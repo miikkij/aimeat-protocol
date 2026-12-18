@@ -13,6 +13,8 @@
  *   - /scaffold, /:name/actions, GET|PUT /:name/scripts/:actionId: authoring endpoints
  *
  * @version-history
+ *   2026-12-17 -- GET /v1/admin/extensions/available reads the installed extensions lean, without their
+ *     action scripts (security review portion 27, C5).
  *   v1.6.0 -- 2026-11-14 -- Every filesystem path built from a route value goes through
  *     extensionsPath(): the segment allowlist plus a resolve-and-prefix check against the bundled
  *     extensions directory (CodeQL js/path-injection). The scaffold writes the description as a JSON
@@ -249,7 +251,8 @@ export function adminExtensionsRouter(config: AimeatConfig, storage: Storage, sc
       const bundled = readBundledExtensions();
 
       // Check which are already installed
-      const installed = await storage.listExtensions();
+      // Names and status only: lean (security review portion 27, C5).
+      const installed = await storage.listExtensions({ lean: true });
       const installedNames = new Set(installed.map(e => e.name));
 
       const available = bundled.map(ext => ({

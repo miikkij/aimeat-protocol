@@ -6,6 +6,9 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — An extension step of an agent's or an ecosystem app's run reads as that principal; a
+ *     definition saved before the rule keeps the owner's reach (services/extension/acts-for-keep.ts;
+ *     coherence review C2).
  *   v1.24.0 — 2026-12-12 — dispatchStep runs a function step here (engine-function-step.ts; AI functions phase 2).
  *   v1.23.0 — 2026-12-09 — StepDeps.startChild, and dispatchStep starts a sub-workflow step's child run through it (L5);
  *     StepDeps.again and .treeAdmit for a fan-out's later child runs and a tree's spend record (security review of L5).
@@ -112,6 +115,7 @@ import { listOwnerScopeMemory, getOwnerScopeMemory } from '../owner/memory.js';
 import { nodeContext } from '../node/context.js';
 import { emitDelivery } from '../event-bus.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
+import { unattendedActsFor, type ActsFor } from '../extension/acts-for-keep.js';
 import { publishPackage, recordFailure } from '../datapackage/store.js';
 import { datapackageGateOf, fileDatapackageAsk } from '../datapackage/publish-ask.js';
 import { askActors, runActor, type PublishActor } from '../publish-actors.js';
@@ -371,6 +375,10 @@ export function dispatchExtensionStep(
   // Beside the extension's installer, the run's principal is who a public file or package of this
   // step is published for: the node's publish gate is asked about both (publish-actors.ts runActor).
   let alsoPublishFor: PublishActor[] = [];
+  // An agent's or an ecosystem app's run reads as that principal, as the run's other steps read
+  // (run-reader.ts); a definition saved before the rule keeps the owner's reach
+  // (services/extension/acts-for-keep.ts; coherence review C2). Asked in fire().
+  let actsFor: ActsFor | undefined;
   const runOnce = (input: Record<string, unknown>, label: string) => runExtensionActionAsSystem(
     { storage: deps.storage, config: deps.config, emailService: deps.emailService },
     {
@@ -386,12 +394,14 @@ export function dispatchExtensionStep(
       producerRef: `${workflowId}/${stepId}`,
       ...(run.defSnapshot.trigger?.kind === 'schedule' ? { producerSchedule: run.defSnapshot.trigger.cron } : {}),
       alsoPublishFor,
+      ...(actsFor ? { actsFor } : {}),
     },
   );
 
   const fire = async (): Promise<ResultWrite | undefined> => {
     const forRun = await runActor(deps.storage, deps.config.nodeId, ownerName, run);
     if (forRun) alsoPublishFor = [forRun];
+    actsFor = await unattendedActsFor(deps.storage, deps.config.nodeId, run.principal, run.defSnapshot.updatedAt);
     const base = templateInput(action.input, run.vars);
     // input_from: an earlier step's deliverable or a person's answer, read from the owner's memory
     // here because the sandbox cannot read it. Over `input`, so a vars default cannot shadow it.

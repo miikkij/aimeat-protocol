@@ -8,6 +8,8 @@
  *   Translated 1:1 from the Prisma implementation against the same tables — jsonb columns go
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
+ *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
+ *     translations are the ones read (security review portion 27, F-bde5fb14b1).
  *   2026-12-16 — listExtensions takes `installedBy` (security review portion 20, F-c3e102841a).
  *   2026-12-14 — updateExtensionIf: an extension written only while its version, actions and config
  *     are the ones a check was made on, for the operator-approved appliers (F-a25c412b6e).
@@ -258,6 +260,25 @@ export const nodeExtEscrowMethods = {
     data.updatedAt = new Date();
     const rows = await this.db.updateTable('ExtensionInstance').set(data as never)
       .where('extensionName', '=', extensionName).where('instanceId', '=', instanceId).returningAll().execute();
+    return rows[0] ? toInstance(rows[0]) : null;
+  },
+  async updateExtensionInstanceIf(
+    this: PostgresKyselyStorage, extensionName: string, instanceId: string,
+    expected: Pick<ExtensionInstanceRecord, 'config' | 'status' | 'translations'>, updates: Partial<ExtensionInstanceRecord>,
+  ): Promise<ExtensionInstanceRecord | null> {
+    const data: Record<string, unknown> = {};
+    if (updates.config !== undefined) data.config = jsonb(updates.config);
+    if (updates.status !== undefined) data.status = updates.status;
+    if (updates.translations !== undefined) data.translations = jsonb(updates.translations ?? null);
+    data.updatedAt = new Date();
+    // jsonb compares by value. Each column is compared in the form toInstance reads it: a null config
+    // reads as {}, and a NULL or JSON-null translations column as none.
+    const rows = await this.db.updateTable('ExtensionInstance').set(data as never)
+      .where('extensionName', '=', extensionName).where('instanceId', '=', instanceId)
+      .where('status', '=', expected.status)
+      .where(sql<boolean>`coalesce(nullif("config", 'null'::jsonb), '{}'::jsonb) = ${jsonb(expected.config ?? {})}`)
+      .where(sql<boolean>`coalesce("translations", 'null'::jsonb) = ${jsonb(expected.translations ?? null)}`)
+      .returningAll().execute();
     return rows[0] ? toInstance(rows[0]) : null;
   },
   async deleteExtensionInstance(this: PostgresKyselyStorage, extensionName: string, instanceId: string): Promise<boolean> {

@@ -14,10 +14,12 @@
  *   code changed since the request (the request binds a digest of it), and a run the paywall or the
  *   script refuses. The one who asked hears the answer either way (services/approval-standard.ts).
  *
- *   The run has no mail service: ctx.email answers false, as on every call path without one.
+ *   ctx.email sends through the node's mail service, as on every call path (invoke.ts).
  * @structure applyExtensionDecision
  * @usage registered in appliers.ts under the kind 'extension-decision'
  * @version-history
+ *   2026-12-17 — The header says the run mails through the node's mail service: invoke.ts takes it when
+ *     no surface passes one (security review portion 27, C1). No code change here.
  *   2026-12-14 — The run is held to the digest too (invoke.ts `expectAction`): the invoke resolves the
  *     extension again, and an action replaced after the check here ran in place of the one the person
  *     allowed; now it runs nothing and the request ends outdated (security review 2026-12-14).

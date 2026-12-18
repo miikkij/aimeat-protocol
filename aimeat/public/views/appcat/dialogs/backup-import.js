@@ -20,11 +20,14 @@
  *     versions only when not all are ticked and says its conflict mode only when it exists. Then the
  *     result: "✔ Restore complete", the versions restored, and what was created, appended to,
  *     imported as a copy (from → to), the new access code of each app restored with one (and that
- *     the code it had before the backup does not open it), skipped, and the errors in red; the lists
- *     are read again.
- * @structure BackupImportDialog({ file, close }) · AccessCodes({ codes })
+ *     the code it had before the backup does not open it), each app whose access the restore could not
+ *     keep, skipped, and the errors in red; the lists are read again.
+ * @structure BackupImportDialog({ file, close }) · AccessCodes({ codes }) · AccessNotKept({ apps })
  * @usage openDialog('backup-import', { file })   (file: the picked .zip File)
  * @version-history
+ *   v1.3.0 — 2026-12-18 — The result names each restored app whose access (signed-in people or one
+ *     shared place's members) the owner may not set now, under the new access codes (the restore
+ *     answer's `access_not_kept`; security review portion 24).
  *   v1.2.0 — 2026-12-17 — The result names each restored app's new access code (the restore answer's
  *     `access_codes`), since the backup never holds the old one (secaudit 2026-12, portion 24).
  *   v1.1.0 — 2026-09-27 — Parity: the status line holds its room at the top (red when refused), the
@@ -132,6 +135,20 @@ function AccessCodes({ codes }) {
   <${Note} kind="aside" size="small">${x('backup.resCodesNote')}<//>`;
 }
 
+/**
+ * Each app the restore created whose backup let only signed-in people or one shared place's members
+ * open it, and whose owner may not set that now (`access_not_kept`): it was stored unlisted, with the
+ * node's access for a new app. Nothing when there is none.
+ */
+function AccessNotKept({ apps }) {
+  if (!apps || apps.length === 0) return null;
+  return html`<${Note} kind="report">
+    <strong>${x('backup.resAccessNotKept')} (${apps.length})</strong>
+    <ul>${apps.map((a) => html`<li key=${a.filename}><${Note} kind="meta" inline mono>${a.filename}<//></li>`)}</ul>
+  <//>
+  <${Note} kind="aside" size="small">${x('backup.resAccessNotKeptNote')}<//>`;
+}
+
 export default function BackupImportDialog({ file, close }) {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState({ text: x('backup.inspecting') });
@@ -234,6 +251,7 @@ export default function BackupImportDialog({ file, close }) {
     <${ResultList} label=${x('backup.resAppended')} items=${s.apps_appended} />
     <${ResultList} label=${x('backup.resCopied')} items=${[...(s.apps_copied || []), ...(s.extensions_copied || [])]} />
     <${AccessCodes} codes=${s.access_codes} />
+    <${AccessNotKept} apps=${s.access_not_kept} />
     <${ResultList} label=${x('backup.resSkipped')} items=${[...(s.apps_skipped || []), ...(s.extensions_skipped || [])]} />
     <${ResultList} label=${x('backup.resErrors')} items=${s.errors} error />`;
 

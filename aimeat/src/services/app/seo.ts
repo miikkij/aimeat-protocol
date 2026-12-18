@@ -36,6 +36,9 @@
  * @usage
  *   if (!appSeoIndexable(app, config)) return disallowRobots();
  * @version-history
+ *   2026-12-18 — appSeoState answers 'gated' for an app only signed-in people or one organism's members
+ *     may open (appAccessOf), as for an access code or a pacing amount: its whole page needs a sign-in,
+ *     so it stays out of the sitemap and IndexNow (security review portion 23, the owner's decision).
  *   2026-12-15 — ownerAppSeoStatus: the "named nothing, here is where it stands" answer of ownerAppSeo,
  *     moved out unchanged and taking the account, so GET /v1/apps/me/:filename/seo answers it for the
  *     owner in person as well as for an agent.
@@ -75,6 +78,7 @@ import { resolveAppOwnerScope } from './owner-scope.js';
 import { emitChange } from '../event-bus.js';
 import { appToll } from './pacing.js';
 import { signedInOnly } from '../../config/visibility.js';
+import { appAccessOf } from './access.js';
 
 /**
  * Why an app is or is not search-visible, in terms an operator can act on. `appSeoIndexable` is the
@@ -82,7 +86,8 @@ import { signedInOnly } from '../../config/visibility.js';
  * operator staring at a list needs to know which one they are looking at.
  */
 export type AppSeoState =
-  /** Gated: access-coded, or taken first for its pacing amount. Never eligible, and not the owner's switch to change. */
+  /** Gated: access-coded, taken first for its pacing amount, or opened only to signed-in people or one
+   *  organism's members. Never eligible, and not the owner's switch to change. */
   | 'gated'
   /** Removed from every public surface by an operator. Search visibility is moot. */
   | 'hidden'
@@ -108,7 +113,9 @@ export function appSeoState(app: AppSummaryRecord, config: AimeatConfig): AppSeo
   // agent-facing documents of its own: its origin answers with the NODE's llms.txt and card, which
   // e2e-app-origin asserts. Advertising its sitemap would send a crawler to a host that refuses to
   // describe the thing we just advertised.
-  if (app.accessCode || appToll(app.manifest) > 0) return 'gated';
+  // An app only signed-in people or one organism's members may open needs a sign-in for its whole
+  // page, so a crawler reads none of it: gated as well (security review portion 23).
+  if (app.accessCode || appToll(app.manifest) > 0 || appAccessOf(app) !== 'anyone') return 'gated';
   if (app.parked || app.operatorHidden) return 'hidden';
   if (app.operatorSeoBlocked) return 'blocked';
 
@@ -418,7 +425,7 @@ export function seoNote(state: AppSeoState, announced = true): string {
     case 'hidden':
       return 'Search visibility is switched on, but the app is hidden, so nothing is findable until it is visible again.';
     case 'gated':
-      return 'Search visibility is switched on, but an app behind an access code, or one that has to be taken first for its morsels of pacing, is never listed in search engines.';
+      return 'Search visibility is switched on, but an app behind an access code, one that has to be taken first for its morsels of pacing, or one that only signed-in people or the members of one shared place may open, is never listed in search engines.';
     case 'off':
     default:
       return 'This app will not be found in search engines. It still works and can be shared by link.';

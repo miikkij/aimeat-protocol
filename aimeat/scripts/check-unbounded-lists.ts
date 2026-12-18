@@ -39,10 +39,17 @@
  *     WHY: GET /v1/apps/:owner/:filename/versions answered anybody through listAppVersions, which read
  *     every version with its content; the take-first rule above did not see an `.execute()` (codebase
  *     analysis 2026-11-03, item A1).
+ *   - EXTENSION LISTS THAT READ THE CODE: every call outside src/storage/ of `listExtensions(...)`
+ *     without `lean: true` in an object literal, which parses every action script of every
+ *     extension (up to 32 MB each). Allowed only in the files named in the baseline's
+ *     `extensionCodeLists`, each with the reason it needs the scripts.
+ *     WHY: GET /v1/extensions answered anybody, signed in or not, through the full read, and so did
+ *     the install quota, the MCP list and the home dashboard's count (security review portion 27,
+ *     F-fdfde3c3bf and C5).
  *   The baseline is security/unbounded-lists-baseline.json. Its entries are seeded `DEBT`: a known
  *   unbounded read nobody has judged yet. Answering one means bounding it, or replacing DEBT with the
  *   reason it cannot grow (a node-wide table of fixed size, for instance).
- * @structure parameterBounds(checker, param) · typedStorageRepositories(root) · unboundedMethods(repos) · wholeTableCalls(file, source, names) · takeFirstWithoutLimit(file, source) · contentListReads(file, source) · compare(...) · compareContentLists(...) · main()
+ * @structure parameterBounds(checker, param) · typedStorageRepositories(root) · unboundedMethods(repos) · wholeTableCalls(file, source, names) · takeFirstWithoutLimit(file, source) · contentListReads(file, source) · extensionCodeReads(file, source) · compare(...) · compareContentLists(...) · compareExtensionCodeLists(...) · main()
  * @usage
  *   cd aimeat && pnpm check:unbounded-lists          # the gate
  *   cd aimeat && pnpm check:unbounded-lists --seed   # rewrite the baseline from today's code (ask first)
@@ -56,6 +63,8 @@
  *   v1.3.0 — 2026-11-04 — A parameter bounds a list by its type, not its name (parameterBounds,
  *     typedStorageRepositories); the baseline rose from 69 to 96 methods, each new one DEBT
  *     (codebase analysis 2026-11-03, item C1).
+ *   2026-12-17 — Extension lists that read every action script (extensionCodeReads), allowed only in
+ *     the files named in extensionCodeLists (security review portion 27, F-fdfde3c3bf and C5).
  */
 import ts from 'typescript';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -136,6 +145,8 @@ export interface Baseline {
     wholeTableCalls: Record<string, Record<string, number>>;
     /** storage method → the reason it may list app rows with their content (contentListReads) */
     contentLists?: Record<string, string>;
+    /** source file → the reason it may read the extension list with every action script (extensionCodeReads) */
+    extensionCodeLists?: Record<string, string>;
 }
 
 /** Every list method of the composite that nothing bounds: by the parameters' types where they were read, else by their names. */
@@ -180,6 +191,38 @@ export function takeFirstWithoutLimit(file: string, source: string): number[] {
     };
     visit(sf);
     return out;
+}
+
+/**
+ * The 1-based line of every `listExtensions(...)` call in one source file that does not pass
+ * `lean: true` in an object literal: a read that parses every action script of every extension.
+ * A call whose argument is a variable is counted too, because the gate cannot see what it holds.
+ */
+export function extensionCodeReads(file: string, source: string): number[] {
+    const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const out: number[] = [];
+    const isLean = (arg: ts.Expression | undefined): boolean => !!arg && ts.isObjectLiteralExpression(arg)
+        && arg.properties.some(p => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'lean'
+            && p.initializer.kind === ts.SyntaxKind.TrueKeyword);
+    const visit = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'listExtensions'
+            && !isLean(n.arguments[0])) {
+            out.push(sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1);
+        }
+        ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return out;
+}
+
+/** Full extension list reads against the baseline's exemptions, per file: the files no entry names, and the entries no read needs. */
+export function compareExtensionCodeLists(reads: Array<{ file: string; line: number }>, exempt: Record<string, string>): { refused: Array<{ file: string; line: number }>; stale: string[]; emptyReasons: string[] } {
+    const files = new Set(reads.map(r => r.file));
+    return {
+        refused: reads.filter(r => !(r.file in exempt)),
+        stale: Object.keys(exempt).filter(f => !files.has(f)),
+        emptyReasons: Object.entries(exempt).filter(([, reason]) => !reason.trim()).map(([f]) => f),
+    };
 }
 
 /** The tables whose rows carry an app's content (the `data` column). */
@@ -348,6 +391,7 @@ function main(): void {
                 ?? `DEBT: ${m.repository}.${m.name}(${m.params.join(', ')}) ${m.wholeTable ? 'reads the whole table' : 'returns every match for its scope'}, with no limit or cursor`])),
             wholeTableCalls: calls,
             ...(prev.contentLists ? { contentLists: prev.contentLists } : {}),
+            ...(prev.extensionCodeLists ? { extensionCodeLists: prev.extensionCodeLists } : {}),
         };
         writeFileSync(path.join(root, BASELINE), JSON.stringify(base, null, 2) + '\n');
         console.log(`seeded ${BASELINE}: ${methods.length} methods, ${totalCalls} whole-table calls in ${Object.keys(calls).length} files`);
@@ -361,6 +405,8 @@ function main(): void {
     const contentReads = [...postgresProviderFiles(root), ...providerFiles(root, SQLITE_PROVIDER)].flatMap(f =>
         contentListReads(f, readFileSync(path.join(root, f), 'utf-8')).map(r => ({ at: `${f}:${r.line}`, method: r.method })));
     const content = compareContentLists(contentReads, base.contentLists ?? {});
+    const extReads = sourceFiles(root).flatMap(f => extensionCodeReads(f, readFileSync(path.join(root, f), 'utf-8')).map(line => ({ file: f, line })));
+    const extCode = compareExtensionCodeLists(extReads, base.extensionCodeLists ?? {});
     const debt = Object.values(base.methods).filter(r => r.startsWith('DEBT')).length;
     console.log(`\n  Unbounded storage lists`);
     console.log(`  ───────────────────────`);
@@ -369,9 +415,23 @@ function main(): void {
     console.log(`  baseline entries still DEBT              ${String(debt).padStart(4)}`);
     console.log(`  Postgres take-first reads with no limit  ${String(takeFirst.length).padStart(4)}   allowed 0`);
     console.log(`  app lists that read the content          ${String(contentReads.length).padStart(4)}   allowed only for the ${Object.keys(base.contentLists ?? {}).length} methods named in contentLists`);
+    console.log(`  extension lists that read every script   ${String(extReads.length).padStart(4)}   allowed only in the ${Object.keys(base.extensionCodeLists ?? {}).length} files named in extensionCodeLists`);
     const bad = v.newMethods.length + v.staleMethods.length + v.emptyReasons.length + v.risen.length + v.fallen.length + takeFirst.length
-        + content.refused.length + content.stale.length + content.emptyReasons.length;
-    if (!bad) { console.log('\n  ✓ no new unbounded list, no new whole-table read, no take-first read without a limit and no new app list with content; the list only shrinks\n'); return; }
+        + content.refused.length + content.stale.length + content.emptyReasons.length
+        + extCode.refused.length + extCode.stale.length + extCode.emptyReasons.length;
+    if (!bad) { console.log('\n  ✓ no new unbounded list, no new whole-table read, no take-first read without a limit, no new app list with content and no new extension list with scripts; the list only shrinks\n'); return; }
+
+    if (extCode.refused.length) {
+        console.error('\n  ✖ Extension lists that read every action script (listExtensions without lean: true):');
+        for (const r of extCode.refused) console.error(`    ${r.file}:${r.line}`);
+        console.error('    Pass { lean: true } (and installedBy or status to scope it): the scripts stay in the database.');
+        console.error('    A file that truly runs or copies the code goes into extensionCodeLists with the reason.');
+    }
+    if (extCode.stale.length || extCode.emptyReasons.length) {
+        console.error(`\n  ✖ ${BASELINE} extensionCodeLists no longer describes the code:`);
+        for (const f of extCode.stale) console.error(`    ${f}: no longer reads the extension list with scripts, delete its entry`);
+        for (const f of extCode.emptyReasons) console.error(`    ${f}: an entry without a reason`);
+    }
 
     if (content.refused.length) {
         console.error('\n  ✖ App lists that read every version\'s content (selectAll / SELECT * on App or AppDraft, run as a list):');

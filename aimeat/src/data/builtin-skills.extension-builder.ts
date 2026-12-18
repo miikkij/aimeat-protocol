@@ -27,6 +27,11 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-18 — Section 4: an action an app tool sells refuses a visitor (401) and an app's registered
+ *     person (PARTY_CANNOT_PAY). Section 10: a person signed in from another node installs nothing here.
+ *     Read against crud.ts (lean list, the one install rule) and instances.ts (the manager's reading of
+ *     a bare name, the PATCH that writes on the row it read): neither changes a sentence of the skill
+ *     (security review portion 27).
  *   2026-12-18 — Section 7: the activate answer names a manifest schedule left out at
  *     schedules.max_per_owner (SCHEDULE_LIMIT warning). Read against crud.ts and schedules.ts.
  *   2026-12-18 — Sections 4, 7 and 10: the ctx.log line budget and size, SEARCH_TOO_LARGE, the schedule
@@ -266,7 +271,10 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
 - An action needs a signed-in caller unless the manifest says \`public: true\` on it. A public action
   also answers a visitor with no account, read-only: \`ctx.caller.anonymous\` is true, memory writes
   throw VISITOR_READ_ONLY, and the capabilities that act for a person are absent. It takes no price
-  and no \`tollMorsels\`. Use it for what a stranger may read: a catalogue, a free episode.
+  and no \`tollMorsels\`. Use it for what a stranger may read: a catalogue, a free episode. An action
+  an app tool sells (a money price or a pacing amount on the tool) asks a visitor to sign in (401) and
+  refuses a person registered to the app (403 \`PARTY_CANNOT_PAY\`), as for a priced action: neither
+  has an account to pay from.
 - An action that records a person's own decision (approve or reject a post, accept a sale, commit a
   bid, open a dispute) says \`decision: person\` in the manifest. The person signed in, and an app
   the person uses, call it as usual. An agent's or an ecosystem app's call does not run it: the node
@@ -472,7 +480,9 @@ Every action can have two values, and they do different jobs:
 ## 10. Who may install
 
 \`AIMEAT_EXT_INSTALL_ROLE\` decides. With the default \`owner\`, every account holder installs in
-person, and an agent installs when it holds \`ext:write\`. With \`operator\`, only the operator's account
+person, and an agent installs when it holds \`ext:write\`. A person signed in from another node
+installs nothing here, whatever scopes their home node was given: they install on their home node and
+call it from there. With \`operator\`, only the operator's account
 writes extension code: the operator in person, and the operator's agents holding \`ext:write\`. Then
 another account, in person or through its agents, can neither install nor redeploy nor change an
 action script; the refusal names the setting and the operator, so tell the person to ask the

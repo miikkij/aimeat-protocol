@@ -52,6 +52,10 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-17 -- SystemRunArgs.actsFor: a run an agent or an ecosystem app of the owner started (its
+ *     schedule, its workflow run, its data product build) reads as that principal with the scopes it
+ *     holds now, as its direct call reads; what was saved before the rule keeps the owner's reach
+ *     (services/extension/acts-for-keep.ts; coherence review C2, the owner's decision).
  *   2026-12-17 -- The owner's 'installer' narrowing reaches the row calls of ctx.workspace too, which read
  *     with the system reader whatever the owner chose (F-c96b4c4bc2). buildExtensionNotify takes no
  *     recipientGaii, which it never read (coherence review remark 4).
@@ -108,7 +112,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord, ContentLabelTarget } from '../../storage/interface.js';
-import { isGEAI } from '../../utils/gaii.js';
+import { isGEAI, ownerGhiiOf } from '../../utils/gaii.js';
 import { saverAuthority } from '../workflow/trigger-authority.js';
 import { executeExtensionAction } from './runtime.js';
 import { trackMemoryAccess } from './runtime-tracking.js';
@@ -198,6 +202,14 @@ export interface SystemRunArgs {
      * refused for a deactivated account, with the sentence of services/account/deactivated.ts.
      */
     servesWaitingCaller?: boolean;
+    /**
+     * The agent or ecosystem app this run acts for: the maker of a schedule, the principal of a
+     * workflow run, the caller of a data product build. Its reads are judged against that principal
+     * with the scopes it holds now, as its direct call is (coherence review C2). Absent for the owner
+     * in person, and for a schedule, a workflow or a data product saved before the rule
+     * (services/extension/acts-for-keep.ts unattendedActsFor).
+     */
+    actsFor?: { kind: 'agent' | 'ecosystem'; id: string };
 }
 
 export interface SystemRunResult {
@@ -248,8 +260,15 @@ export async function unattendedExtensionReader(
     ext: Pick<ExtensionRecord, 'installedByPrincipal' | 'unattendedReadAuthority'>,
     ownerName: string,
     ownerGhii: string,
+    actsFor?: SystemRunArgs['actsFor'],
 ): Promise<UnattendedReader> {
     const asOwner = { gaii: ownerGhii, owner: ownerName, roles: ['owner'], scopes: ['*'] };
+    // A run an agent or an ecosystem app of this owner started reads as that principal, with the
+    // scopes it holds now, as its direct call reads (coherence review C2).
+    if (actsFor && ownerGhiiOf(actsFor.id) === ownerGhii) {
+        const now = await saverAuthority(storage, { kind: actsFor.kind, id: actsFor.id });
+        return { gaii: actsFor.id, owner: ownerName, roles: [actsFor.kind], scopes: now.gone ? [] : now.scopes };
+    }
     if (ext.unattendedReadAuthority !== 'installer') return asOwner;
     const principal = (ext.installedByPrincipal ?? '').trim();
     if (!principal.includes('#')) return asOwner;
@@ -306,7 +325,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     const extMemoryOwner = instanceId ? `ext:${ext.name}.${instanceId}` : `ext:${ext.name}`;
     // Asked before the sandbox starts, and asked again on every run: the owner can narrow or remove
     // an agent after it installed the extension, and the next run must see that.
-    const reader = await unattendedExtensionReader(storage, ext, ownerName, storageOwnerGhii);
+    const reader = await unattendedExtensionReader(storage, ext, ownerName, storageOwnerGhii, args.actsFor);
     // Who a public file or package is published for: the principal that installed the code, and a
     // workflow run's principal when the step passes one. The node's publish gate is asked about each
     // before ctx.files or ctx.datapackage makes anything public (services/publish-actors.ts; secaudit
@@ -316,6 +335,10 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     // owner chose, and every read this run makes through a node service follows it.
     const narrowed = reader.gaii === storageOwnerGhii ? undefined : reader;
     const ai = typeof args.ai === 'function' ? args.ai(narrowed) : args.ai;
+    // Why the run reads less than the owner: the agent that started it, or the owner's 'installer' choice.
+    const narrowedWhy = narrowed && args.actsFor && narrowed.gaii === args.actsFor.id
+        ? `This extension runs unattended for ${narrowed.gaii}, which started it, and reads what that principal may read. Give it the permission at /profile?tab=${args.actsFor.kind === 'ecosystem' ? 'ecosystem' : 'agents'}.`
+        : `This extension runs unattended with the reach of ${narrowed?.gaii ?? ''}, because you set it to read as its installer. Change it on the extension's page at /profile?tab=extensions.`;
 
     // An instance-scoped run gets the same bring-your-own-key config a live instance action would;
     // `type: 'secret'` fields are decrypted just before the VM (services/extension/secrets.ts).
@@ -373,7 +396,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
             readerRoles: reader.roles,
             readerScopes: reader.scopes,
             ...(narrowed ? {
-                narrowedNote: `This extension runs unattended with the reach of ${reader.gaii}, because you set it to read as its installer. Change it on the extension's page at /profile?tab=extensions.`,
+                narrowedNote: narrowedWhy,
             } : {}),
             publishers,
             trail,
@@ -401,8 +424,10 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
             trail,
             ...(narrowed ? {
                 reader: { sub: narrowed.gaii, owner: narrowed.owner, roles: narrowed.roles, scopes: narrowed.scopes },
-                narrowedNote: `This extension runs unattended with the reach of ${narrowed.gaii}, because you set it to read as its installer. `
-                    + 'Change it on the extension\'s page at /profile?tab=extensions, or give that agent the storage:read permission.',
+                narrowedNote: args.actsFor && narrowed.gaii === args.actsFor.id
+                    ? `${narrowedWhy} The storage:read permission lets it read data packages.`
+                    : `This extension runs unattended with the reach of ${narrowed.gaii}, because you set it to read as its installer. `
+                        + 'Change it on the extension\'s page at /profile?tab=extensions, or give that agent the storage:read permission.',
             } : {}),
         }),
         ...(ai ? { ai } : {}),

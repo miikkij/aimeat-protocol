@@ -5,6 +5,13 @@
  * @description Extension instance REST routes — create, list, get, update (PATCH), delete, and
  *   public per-instance translations. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — The installer's routes read a bare `:name` the manager's way (the caller's own
+ *     `<owner>/<name>` first), as every other manage route does; it was read the caller's way, so an
+ *     owner was refused on her own extension when another account held the bare name (security
+ *     review portion 27, C2). PATCH writes on the row it read (updateExtensionInstanceIf) and merges
+ *     again onto a row that moved, so a concurrent secret rotation is kept; after three moves it
+ *     answers 409 CONFLICT and writes nothing (F-bde5fb14b1). The instance GET's comment says what it
+ *     hides: the config, never the instance's existence, which is a public address (remark 7).
  *   2026-10-25 — `:name` is read through services/component-address.ts (`<owner>/<name>`, the alias of a
  *     bare record, a bare name read for the caller); the translations door reads no caller's own
  *     (owner namespaces wish, secaudit2026oct22).
@@ -39,7 +46,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   // ── POST /v1/extensions/:name/instances — Create instance ──────────
   router.post('/v1/extensions/:name/instances', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner);
+      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -139,7 +146,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   // ── GET /v1/extensions/:name/instances — List instances ───────────
   router.get('/v1/extensions/:name/instances', requireAuth(), requireRestScope('ext:invoke', { orScope: 'ext:write' }), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner);
+      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -172,7 +179,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.get('/v1/extensions/:name/instances/:instanceId', requireAuth(), requireRestScope('ext:invoke', { orScope: 'ext:write' }), async (req, res) => {
     try {
       const instanceId = req.params.instanceId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner);
+      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -180,10 +187,14 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
       }
 
       const instance = await storage.getExtensionInstance(name, instanceId);
-      // 404 for "not there" and 404 for "not yours", the same answer, on purpose: the id is the
-      // caller's guess and confirming that somebody else's instance exists answers a question they
-      // did not get to ask. The write doors below say 403 because the caller already had to name a
-      // row they could see. Open until 2026-09-04, when requireAuth() was the whole gate here.
+      // 404 for "not there" and 404 for "not yours", the same answer: what this route keeps private
+      // is the instance's config, which only its creator and the operator read here. The instance's
+      // EXISTENCE is not private: an instance id is a public address, which POST
+      // /v1/ext/:extName/:instanceId/:actionId runs for any caller of a public action and the
+      // translations route below answers without a sign-in, so the same 404 hides the config and
+      // nothing else (coherence review remark 7). The write routes below say 403 because the caller
+      // already had to name a row they could see. Open until 2026-09-04, when requireAuth() was the
+      // whole gate here.
       if (!instance || !canSeeExtensionInstanceAs(req.auth!, instance.createdBy, await isOperatorCaller(storage, req.auth))) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND',
           `Instance "${instanceId}" not found for extension "${name}"`));
@@ -207,7 +218,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.patch('/v1/extensions/:name/instances/:instanceId', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
       const instanceId = req.params.instanceId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner);
+      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -221,10 +232,11 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
         return;
       }
 
-      const instance = await storage.getExtensionInstance(name, instanceId);
+      const notFound = () => res.status(404).json(error(config.nodeId, 'NOT_FOUND',
+        `Instance "${instanceId}" not found for extension "${name}"`));
+      let instance = await storage.getExtensionInstance(name, instanceId);
       if (!instance) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND',
-          `Instance "${instanceId}" not found for extension "${name}"`));
+        notFound();
         return;
       }
 
@@ -243,30 +255,45 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
         return;
       }
 
-      const updates: Partial<ExtensionInstanceRecord> = {
-        updatedAt: new Date().toISOString(),
-      };
       const instSecretKeys = getInstanceSecretKeys(ext);
-      if (newConfig !== undefined) {
-        // Carry forward existing encrypted secrets the masked UI didn't resubmit, then encrypt.
-        // Strip client-supplied ciphertext BEFORE the merge, so the only encrypted values in play
-        // are the stored ones this carries forward.
-        const { config: cleanNewConfig } = stripClientEncryptedValues(newConfig);
-        const merged = preserveMaskedSecrets(cleanNewConfig ?? {}, instance.config, instSecretKeys);
-        const encInstConfig = encryptSecretFields(merged, instSecretKeys, getEncryptionKey(config), { extension: ext.name, instance: instance.id });
-        if (encInstConfig === null) {
-          res.status(503).json(error(config.nodeId, 'ENCRYPTION_NOT_CONFIGURED',
-            'Encryption key not configured. Set AIMEAT_ENCRYPTION_KEY to store secret instance config.'));
-          return;
+      // The merge carries the stored secrets forward from a read, so the write lands only while the
+      // row is still the one read; a concurrent write (a secret rotated by another session of the
+      // installer) makes this read again and merge onto it, so neither write is lost (F-bde5fb14b1).
+      let updated: ExtensionInstanceRecord | null = null;
+      for (let attempt = 0; attempt < 3 && !updated; attempt++) {
+        if (attempt > 0) {
+          instance = await storage.getExtensionInstance(name, instanceId);
+          if (!instance) {
+            notFound();
+            return;
+          }
         }
-        updates.config = encInstConfig;
+        const read: ExtensionInstanceRecord = instance!;
+        const updates: Partial<ExtensionInstanceRecord> = {
+          updatedAt: new Date().toISOString(),
+        };
+        if (newConfig !== undefined) {
+          // Carry forward existing encrypted secrets the masked UI didn't resubmit, then encrypt.
+          // Strip client-supplied ciphertext BEFORE the merge, so the only encrypted values in play
+          // are the stored ones this carries forward.
+          const { config: cleanNewConfig } = stripClientEncryptedValues(newConfig);
+          const merged = preserveMaskedSecrets(cleanNewConfig ?? {}, read.config, instSecretKeys);
+          const encInstConfig = encryptSecretFields(merged, instSecretKeys, getEncryptionKey(config), { extension: ext.name, instance: read.id });
+          if (encInstConfig === null) {
+            res.status(503).json(error(config.nodeId, 'ENCRYPTION_NOT_CONFIGURED',
+              'Encryption key not configured. Set AIMEAT_ENCRYPTION_KEY to store secret instance config.'));
+            return;
+          }
+          updates.config = encInstConfig;
+        }
+        if (status !== undefined) updates.status = status;
+        if (translations !== undefined) updates.translations = translations;
+        updated = await storage.updateExtensionInstanceIf(name, instanceId,
+          { config: read.config, status: read.status, translations: read.translations }, updates);
       }
-      if (status !== undefined) updates.status = status;
-      if (translations !== undefined) updates.translations = translations;
-
-      const updated = await storage.updateExtensionInstance(name, instanceId, updates);
       if (!updated) {
-        res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', 'Failed to update instance'));
+        res.status(409).json(error(config.nodeId, 'CONFLICT',
+          `Instance "${instanceId}" of "${name}" kept changing while this change was saved. Nothing was written; read it again and send the change once more.`));
         return;
       }
 
@@ -289,7 +316,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.delete('/v1/extensions/:name/instances/:instanceId', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
       const instanceId = req.params.instanceId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner);
+      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));

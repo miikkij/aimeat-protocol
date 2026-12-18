@@ -20,6 +20,8 @@
  *   const refusal = await extensionInstallRefusal({ storage, config }, ownerName, isOperator);
  *   if (refusal) return fail(refusal.message);
  * @version-history
+ *   2026-12-17 — extensionInstallRefusal counts from the lean listing, without the action scripts
+ *     (security review portion 27, C5).
  *   v1.0.0 — 2026-08-11 — Extracted after the audit's own diff was checked for duplication and these
  *     three were found copied into the tool surface rather than shared.
  */
@@ -45,7 +47,8 @@ export async function extensionInstallRefusal(
     isOperator: boolean,
 ): Promise<QuotaRefusal | null> {
     const { storage, config } = deps;
-    const installed = await storage.listExtensions();
+    // A count needs no script (security review portion 27, C5).
+    const installed = await storage.listExtensions({ lean: true });
 
     if (installed.length >= config.extensionMaxInstalled) {
         return { status: 409, code: 'LIMIT_EXCEEDED', message: `Maximum ${config.extensionMaxInstalled} extensions allowed` };

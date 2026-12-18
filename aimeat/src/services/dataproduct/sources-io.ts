@@ -20,6 +20,9 @@
  * @structure readExtensionSource · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-18 — An extension source's run reads as the agent or the ecosystem app that builds the
+ *     product, as its direct call of the action does; a definition saved before the rule keeps the
+ *     owner's reach (services/extension/acts-for-keep.ts; coherence review C2, the owner's decision).
  *   2026-12-18 — An extension source's run takes a slot of the node's run pool on the owner's share, and
  *     waits for one when the share is full, as the AI provider's run does (coherence review portion 26, C3).
  *   v1.2.1 — 2026-11-08 — An extension source carries the labels of what the run read (labelSources from
@@ -38,6 +41,7 @@ import type { FieldType } from '../datapackage/contract.js';
 import type { ContentLabelTarget } from '../../storage/interface.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
 import { waitExtensionRunSlot } from '../extension/run-slots.js';
+import { unattendedActsFor } from '../extension/acts-for-keep.js';
 import { extensionWallClockMs } from '../extension/run-deadline.js';
 import { personalRowsFor } from '../datapackage/personal-guard.js';
 import { resolveFileRef } from '../file-refs.js';
@@ -69,6 +73,9 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
         maxWaitMs: extensionWallClockMs({ timeoutMs: deps.config.extensionTimeoutMs }),
     });
     if (!slot.ok) throw sourceError(spec, slot.code, slot.message, 503);
+    // An agent's or an ecosystem app's build reads as that principal, as its direct call of the action
+    // does; a definition saved before the rule keeps the owner's reach (coherence review C2).
+    const actsFor = await unattendedActsFor(deps.storage, deps.config.nodeId, { kind: caller.kind, id: caller.principal }, call.savedAt);
     let result: unknown;
     let labelSources: ContentLabelTarget[];
     try {
@@ -76,6 +83,7 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
             extensionName: spec.ext!, actionId: spec.action!, input: spec.input ?? {},
             ...(spec.instance_id ? { instanceId: spec.instance_id } : {}),
             callerGaii: caller.principal, ownerName: caller.owner, storageOwnerGhii: caller.ownerGhii,
+            ...(actsFor ? { actsFor } : {}),
             logLabel: `dataproduct:${call.productName}:${spec.id}`, producerKind: 'extension',
             producerRef: `dataproducts.${call.productName}`,
         });

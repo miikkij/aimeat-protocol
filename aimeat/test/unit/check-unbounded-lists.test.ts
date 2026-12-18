@@ -15,9 +15,11 @@
  *     (codebase analysis 2026-11-03, item A1).
  *   v1.3.0 — 2026-11-04 — typedStorageRepositories: the parameter's type decides the bound (codebase
  *     analysis 2026-11-03, item C1).
+ *   2026-12-17 — extensionCodeReads and compareExtensionCodeLists (security review portion 27,
+ *     F-fdfde3c3bf and C5).
  */
 import { describe, it, expect } from 'vitest';
-import { unboundedMethods, wholeTableCalls, takeFirstWithoutLimit, contentListReads, compare, compareContentLists, typedStorageRepositories, type Baseline } from '../../scripts/check-unbounded-lists.js';
+import { unboundedMethods, wholeTableCalls, takeFirstWithoutLimit, contentListReads, extensionCodeReads, compare, compareContentLists, compareExtensionCodeLists, typedStorageRepositories, type Baseline } from '../../scripts/check-unbounded-lists.js';
 import { storageRepositories } from '../../scripts/inventory/storage-methods.js';
 
 const repos = [{
@@ -119,6 +121,23 @@ describe('check:unbounded-lists', () => {
         expect(compareContentLists(reads, { listAppsWithContent: 'the copy scan' }).refused).toEqual([reads[0]]);
         expect(compareContentLists(reads, { listAppsWithContent: 'x', listAppVersions: 'y', listGone: 'z' }).stale).toEqual(['listGone']);
         expect(compareContentLists(reads, { listAppsWithContent: ' ', listAppVersions: 'y' }).emptyReasons).toEqual(['listAppsWithContent']);
+    });
+
+    it('names every extension list read without lean: true, and holds the files to extensionCodeLists', () => {
+        const source = [
+            'const all = await storage.listExtensions();',
+            "const active = await storage.listExtensions({ status: 'active' });",
+            'const lean = await storage.listExtensions({ lean: true });',
+            "const mine = await storage.listExtensions({ installedBy: 'alice', lean: true });",
+            'const opts = { lean: true }; await storage.listExtensions(opts);',
+            'await storage.listExtensions({ lean: false });',
+            "const s = 'storage.listExtensions()';",
+        ].join('\n');
+        expect(extensionCodeReads('src/routes/x.ts', source)).toEqual([1, 2, 5, 6]);
+        const reads = [{ file: 'src/a.ts', line: 3 }, { file: 'src/b.ts', line: 9 }];
+        expect(compareExtensionCodeLists(reads, { 'src/a.ts': 'the boot snapshot' }).refused).toEqual([reads[1]]);
+        expect(compareExtensionCodeLists(reads, { 'src/a.ts': 'x', 'src/b.ts': 'y', 'src/gone.ts': 'z' }).stale).toEqual(['src/gone.ts']);
+        expect(compareExtensionCodeLists(reads, { 'src/a.ts': ' ', 'src/b.ts': 'y' }).emptyReasons).toEqual(['src/a.ts']);
     });
 
     it('decides a bound from the parameter type: an options type with a limit bounds, an inline one without it does not, and a scalar named limit does', () => {

@@ -17,6 +17,8 @@
  *   - USAGE_CACHE_TTL_MS — cache lifetime (60s; staleness up to a minute is acceptable here)
  * @usage import { getOwnerUsageSummary } from './summary.js';
  * @version-history
+ *   2026-12-17 — The extension count reads the owner's own extensions lean, without their action
+ *     scripts (security review portion 27, C5).
  *   v1.1.0 — 2026-10-29 — The AI allowance left is the node's key's own limit when that is smaller.
  *   v1.0.0 — 2026-06-22 — Initial: quota usage (memory/storage/micro-memory) + counts + morsels,
  *     60s TTL in-memory cache, for the profile Home usage card.
@@ -134,7 +136,8 @@ async function computeOwnerUsageSummary(
     storage.countActionsForProviders(agents.map(a => a.gaii)),
     storage.listOrganisms({ member: ownerName, perPage: 10000 }),
     storage.listApps({ ownerGaii: ghii, limit: 1 }),
-    storage.listExtensions(),
+    // The owner's own, without scripts: only the count is read (security review portion 27, C5).
+    storage.listExtensions({ installedBy: ownerName, lean: true }),
     storage.listCortexExtensions({ installedBy: ownerName }),
     storage.getGHIIByOwner(ownerName),
   ]);

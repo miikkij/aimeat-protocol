@@ -20,6 +20,8 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const out = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-18 — Each source is read with the definition's last save (savedAt), so an extension source
+ *     of a product saved before the rule keeps the owner's reach (coherence review C2).
  *   2026-12-15 — runProduct gives the publish its app (ctx.app) and the personal columns it includes, so
  *     the personal-data check asks about them; a run an app started or a schedule or a source change
  *     fired cannot confirm on its own: its version is stored below public and one publish request asks
@@ -96,7 +98,7 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
     const exporting = def.visibility !== 'private';
     const sources: ResolvedSource[] = [];
     for (const spec of def.sources) {
-        sources.push(await resolveSource({ deps: ctx.deps, caller: ctx.caller, spec, productName: def.name }, exporting));
+        sources.push(await resolveSource({ deps: ctx.deps, caller: ctx.caller, spec, productName: def.name, savedAt: def.updatedAt }, exporting));
     }
     const combined = combineSources(def, sources);
     const allowed = narrowest(sources.map(s => s.audience));

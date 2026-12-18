@@ -13,6 +13,8 @@
  * @structure ResolvedSource · SourceDeps · tableOf · audienceOfStored · sourceError · needWord · AUDIENCE_RANK
  * @usage const t = tableOf(spec.id, rows, types);
  * @version-history
+ *   2026-12-18 — SourceCall.savedAt: the definition's last save, for the extension source's keep of the
+ *     owner's reach (coherence review C2).
  *   v1.1.1 — 2026-11-08 — labelSources is filled by every source that copies labelled items
  *     (secaudit2026nov08b round 15).
  *   v1.1.0 — 2026-11-08 — ResolvedSource.labelSources: the label addresses of the items the rows were
@@ -52,6 +54,9 @@ export interface SourceCall {
     spec: SourceSpec;
     /** The product's package name, for the extension source's personal-data check. */
     productName: string;
+    /** When the definition was last saved (its `updatedAt`): one saved before unattended runs read as
+     *  the agent that started them keeps the owner's reach (services/extension/acts-for-keep.ts). */
+    savedAt?: string;
 }
 
 /** A refusal that names the source it came from. */

@@ -38,12 +38,16 @@
  *     2026-10, SCHEDULE_KIND_SCOPE:extension-kind-asks-no-ext-invoke).
  *   v1.4.1 — 2026-10-21 — The check is services/schedule-fire-refusal.ts, which keeps an app's older
  *     schedules firing and offers the owner Allow for an agent's missing word (capability-loss review).
+ *   2026-12-17 — A schedule an agent or an ecosystem app made reads as that maker; one made before the
+ *     rule keeps the owner's reach (services/extension/acts-for-keep.ts; coherence review C2).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
 import { scheduleFireRefusal } from './fire-refusal.js';
+import { makerOf } from './actor.js';
+import { unattendedActsFor } from '../extension/acts-for-keep.js';
 import type { EmailService } from '../email.js';
 
 /**
@@ -82,6 +86,10 @@ export async function runExtensionJob(
   // 2026-10-05 and one the keep step kept (services/schedule/fire-refusal.ts).
   const refused = await scheduleFireRefusal(storage, job, { nodeId: config.nodeId, baseUrl: config.baseUrl });
   if (refused) throw new Error(refused);
+  // A schedule an agent or an ecosystem app made reads as that maker, as its direct call reads; one made
+  // before the rule keeps the owner's reach (services/extension/acts-for-keep.ts; coherence review C2).
+  const maker = makerOf(job);
+  const actsFor = await unattendedActsFor(storage, config.nodeId, maker === 'unknown-app' ? null : maker, job.createdAt);
 
   const out = await runExtensionActionAsSystem({ storage, config, emailService }, {
     extensionName: job.extensionName,
@@ -97,6 +105,7 @@ export async function runExtensionJob(
     producerRef: job.id,
     producerSchedule: job.cron,
     trackMemory: true,
+    ...(actsFor ? { actsFor } : {}),
   });
   return { reads: out.reads, writes: out.writes };
 }

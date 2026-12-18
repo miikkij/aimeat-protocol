@@ -5,6 +5,10 @@
  * @description Extension write/manage permission helpers — role/scope gates and ownership guard.
  *   Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — hasExtWritePermission asks canManageExtensionAs with act 'install', the rule the MCP
+ *     install asks, instead of its own copy, so a visitor from another node is refused an install
+ *     there once; extWriteRefusalText tells that visitor to install on its home node (security review
+ *     portion 27, open item and remark 6).
  *   v1.3.3 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-04 — ExtensionCaller, ExtensionAct, canManageExtensionAs and canSeeExtensionInstanceAs,
  *     the rule without an Express request, moved unchanged to services/extension-access/manage.ts,
@@ -30,10 +34,8 @@
 import type { Request } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { isOwnerInPerson } from '../../utils/gaii.js';
-import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { isForeignPrincipal } from '../../utils/gaii.js';
 import { installRoleRefusal } from '../../services/extension/install-role.js';
-import { isOperatorCaller } from '../../services/operator/override.js';
 import { canManageExtensionAs, type ExtensionCaller, type ExtensionAct } from '../../services/extension-access/manage.js';
 
 /** The caller of an Express request in the ExtensionCaller shape, or null without a session. */
@@ -46,28 +48,32 @@ function callerOf(req: Request): ExtensionCaller | null {
 /** The install role as a rule on the account (services/extension/install-role.ts), re-exported for the doors. */
 export { installRoleRefusal };
 
-// Does this caller have permission to write extensions?
-// The operator (isOperatorCaller: in person, or the operator's agent holding operator:admin) passes.
-// Owner role respects the configured extInstallRole gate. Agents pass if they carry the ext:write
-// scope (granted by the owner via the profile agent settings) and, under install role operator,
-// belong to the operator's account (installRoleRefusal).
+/**
+ * Does this caller have permission to install an extension in its own account? The one install rule,
+ * canManageExtensionAs with act 'install' (services/extension-access/manage.ts), which the MCP tool
+ * asks too: the operator (in person, or the operator's agent holding operator:admin) passes; the
+ * owner in person passes where extInstallRole allows; an agent passes with the ext:write scope and,
+ * under install role operator, only in the operator's account; a visitor from another node never.
+ * This was a copy of that rule until 2026-12-17 (coherence review remark 6), so the visitor refusal
+ * lands once.
+ */
 export async function hasExtWritePermission(req: Request, config: AimeatConfig, storage: Storage): Promise<boolean> {
-  const auth = req.auth;
-  if (!auth) return false;
-  if (await isOperatorCaller(storage, auth)) return true;
-  const allowOwner = config.extInstallRole === 'owner';
-  if (allowOwner && isOwnerInPerson(auth)) return true;
-  const scopes = (auth as { scopes?: string[] }).scopes || [];
-  if (!scopeIsCovered(scopes, 'ext:write')) return false;
-  return (await installRoleRefusal(storage, config, auth.owner)) === null;
+  const caller = callerOf(req);
+  if (!caller) return false;
+  return canManageExtensionAs(storage, config, caller, caller.owner, { action: 'install', subject: '(new extension)' });
 }
 
 /**
- * Why an install is refused, in plain words: the install role when that is the reason, otherwise the
- * missing permission word. The doors that answered only "would need your permission" told an agent
- * of an ordinary account to ask its owner for a permission the owner could not give.
+ * Why an install is refused, in plain words: a visitor from another node is told where to install;
+ * the install role when that is the reason; otherwise the missing permission word. The doors that
+ * answered only "would need your permission" told an agent of an ordinary account to ask its owner
+ * for a permission the owner could not give.
  */
 export async function extWriteRefusalText(req: Request, config: AimeatConfig, storage: Storage): Promise<string> {
+  if (isForeignPrincipal(req.auth)) {
+    return 'You are signed in from another node. Install the extension on your home node and call it from there; '
+      + 'an extension on this node is installed by an account of this node.';
+  }
   const byRole = req.auth ? await installRoleRefusal(storage, config, req.auth.owner) : null;
   return byRole ?? 'Your assistant would need your permission to install add-ons for you. You can turn this on in Settings & Controls > Agents.';
 }

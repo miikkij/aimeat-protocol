@@ -6,6 +6,10 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — GET /v1/extensions reads the extensions lean (no action scripts), since the answer
+ *     names none; it parsed every script of every extension on each request, signed in or not
+ *     (security review portion 27, F-fdfde3c3bf). The install asks the one install rule
+ *     (hasExtWritePermission → canManageExtensionAs), which refuses a visitor from another node.
  *   2026-12-18 — The script PATCH writes with newCode, so an operator's email grant written while it
  *     ran stays with the reviewed code (change proof, portion 26).
  *   2026-12-17 — PATCH .../actions/:actionId/script writes through writeExtensionConfig, on the config's
@@ -145,7 +149,10 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
   // ── GET /v1/extensions — List installed extensions ────────────
   router.get('/v1/extensions', optionalAuth(), async (req, res) => {
     try {
-      const extensions = await storage.listExtensions();
+      // Lean: the answer names each action's id and method, never its script, so the scripts stay in
+      // the database. This route answers without a sign-in, and a full read parsed every script of
+      // every extension on each request (F-fdfde3c3bf; check:unbounded-lists holds it).
+      const extensions = await storage.listExtensions({ lean: true });
       // Who calls each extension (apps and cortexes), from the dependency map: one read for the list.
       // Names of parked or hidden apps go only to their owner; the counts go to everyone.
       const deps = await dependencyIndex(storage);

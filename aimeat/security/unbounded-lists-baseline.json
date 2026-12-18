@@ -110,6 +110,7 @@
   },
   "wholeTableCalls": {
     "src/services/app/transfer/sweeps.ts": {"listOwners": 1},
+    "src/services/extension/files-write-keep.ts": {"listOwners": 1},
     "src/services/app/transfer/service.ts": {"listOwners": 2},
     "src/config/overrides.ts": {
       "getAllConfigValues": 1
@@ -412,5 +413,8 @@
   "contentLists": {
     "listAppsWithContent": "Reads the latest version of each app WITH its bytes, by design: the operator's copy scan compares apps' content (routes/apps/catalogue-admin.ts) and the one-time app scope allowance reads each app's code (services/app/scope-allowance.ts). Operator-only and boot-time callers, paged by limit; listApps is the catalogue's door without the bytes.",
     "listAppVersions": "Reads every version of one app WITH its bytes, by design: the owner's backup export writes each version's content into the archive (services/apps-backup-export.ts). The version list reads listAppVersionSummaries and the import preview listAppVersionSizes (codebase analysis 2026-11-03, item A1)."
+  },
+  "extensionCodeLists": {
+    "src/services/component/versions.ts": "backfillComponentVersions snapshots each extension's CURRENT code as its first kept version, so it needs every action script. It runs once at each start, before the node serves, and never in a request (security review portion 27, C5)."
   }
 }

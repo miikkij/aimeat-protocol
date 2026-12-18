@@ -19,7 +19,7 @@
  *
  *   What stays with the surface: how a refusal is written (the paywall writes into the surface's
  *   responder, an HTTP response or a recorder), the request's pay token, internal pass and app-tool
- *   name, and whether mail is available. ctx.buy takes no credential of the caller: the seller's
+ *   name. Mail is the node's own service on every surface. ctx.buy takes no credential of the caller: the seller's
  *   action runs through this same sequence for the buying extension's own GEAI. The paywall function itself is passed in, so this service does not import the route
  *   module that holds it (dependency-cruiser services-do-not-import-routes).
  * @structure invokeExtensionAction · ExtensionInvokeArgs · ExtensionInvokeCaller · ExtensionInvokeOutcome
@@ -27,6 +27,16 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-17 — ctx.email uses the node's mail service (nodeContext().email) when the surface passes
+ *     none, so an action that mails sends over MCP, a person's approved decision and an AI function's
+ *     body as over REST; it answered false there (security review portion 27, C1).
+ *   2026-12-17 — A visitor and a party are refused an action an app tool sells (a money price or a
+ *     pacing amount), 401 UNAUTHORIZED and 403 PARTY_CANNOT_PAY, as for an action priced in its own
+ *     manifest; it ran free for them while a signed-in caller paid the tool (security review portion
+ *     27, C3).
+ *   2026-12-18 — ctx.files.write asks storage:write of an app grant and an ecosystem app too, as POST
+ *     /v1/storage does; an app published, or an ecosystem app approved, before the rule keeps writing
+ *     (services/extension/files-write-keep.ts; F-c93e56827c, the owner's decision).
  *   2026-12-17 — A ctx.buy seller run takes its run slot when it leaves the buying run's seller queue,
  *     so a purchase waiting in the queue holds none (security review portion 26).
  *   2026-12-17 — buildExtensionNotify is called without recipientGaii, which it never read (coherence
@@ -138,6 +148,8 @@ import { askPersonToDecide } from './person-decision.js';
 import { wherePersonDecides } from './decision-where.js';
 import { purchasesForCall } from '../../commerce/product-sale.js';
 import { extensionFnBuilder } from './ai-fn-hook.js';
+import { appFilesWriteAsk } from './files-write-keep.js';
+import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 
 /**
  * What kind of principal runs the action: the caller object's kind (services/caller-context.ts), or
@@ -212,7 +224,8 @@ export interface ExtensionInvokeArgs {
   caller: ExtensionInvokeCaller;
   paywall: { res: PaywallResponder; payToken?: string; internalPass?: string; namedAppTool?: string };
   correlationId?: string | null;
-  /** The mail service; without one ctx.email answers false and logs why. */
+  /** The mail service; without one the node's own (nodeContext().email) is used, and only a node
+   *  with none makes ctx.email answer false and log why. */
   emailService?: EmailService;
   /**
    * Whose share of the node's run slots this run takes (services/extension/run-slots.ts): the
@@ -324,6 +337,17 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   }
   // Nobody signed in, or a person with no account here: the run acts for no account (see below).
   const bare = visitor || !!party;
+  // The same action sold as an app tool (a money price or a pacing amount) costs what the tool costs,
+  // as the paywall charges a signed-in caller (paywall.ts 3.5) and the app-tool route refuses a
+  // visitor (paceFreeToolUse). Neither a visitor nor a party holds a wallet to pay it, so both are
+  // refused as for an action priced in its own manifest; an action no tool sells runs as before
+  // (security review portion 27, C3).
+  if (bare && ext.actions.some(a => a.id === actionId)
+    && (await pricedAppToolsFor(storage, `${ext.installedBy}@${config.nodeId}`, ext.name, actionId)).length) {
+    return visitor
+      ? { kind: 'refused', status: 401, code: 'UNAUTHORIZED', message: 'Sign in to use this action: it is sold as an app tool, and its price or pacing is paid from an account.' }
+      : { kind: 'refused', status: 403, code: 'PARTY_CANNOT_PAY', message: 'This action is sold as an app tool, and a person registered to the app has no account to pay from.' };
+  }
 
   // The caller's standing in the app this extension gates, resolved BEFORE the sandbox. A gate needs
   // the role, but the roster is private and must stay that way, so the node reads it here rather
@@ -438,8 +462,11 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     // is built the same way, except that the extension's memory takes its writes: the party is a
     // known person of the app, and an IAM extension may keep what it decided about it.
     const sellerRuns = createRunQueue(SELLER_RUNS_PER_RUN);
+    // An app grant's or an ecosystem app's ctx.files.write asks storage:write (F-c93e56827c).
+    const appWriteAsk = bare ? undefined : await appFilesWriteAsk(storage, config.nodeId, caller);
     // An account's caller: the branch below runs only when `bare` is false, so the kind is never `party`.
     const account = { ...caller, kind: caller.kind as CallerKind };
+    const mailService = args.emailService ?? nodeContext().email ?? undefined;
     const ctx: ExtensionCtx = bare ? buildExtensionCtx({
       config, storage, extMemoryOwner,
       extension: { name: ext.name, owner: ext.installedBy },
@@ -472,9 +499,12 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         publishers: [invokingActor(storage, config.nodeId, account)], trail,
         // A file write asks storage:write, as POST /v1/storage does. An agent without it is refused
         // with the permission ask that gives its person the one-press address (E2E audit M253).
+        // An app grant and an ecosystem app are asked the same word, from the scopes their own grant
+        // carries, except an app published before the rule (F-c93e56827c; files-write-keep.ts); their
+        // refusal names who adds it, since no one-press page serves them.
         ...(caller.kind === 'agent' && !scopeIsCovered(caller.scopes, 'storage:write') ? {
           writeScopeAsk: permissionAskText({ baseUrl: config.baseUrl, agentGaii: caller.gaii, tool: `the extension action ${ext.name}/${action.id}`, words: ['storage:write'] }),
-        } : {}) }),
+        } : appWriteAsk ? { writeScopeAsk: appWriteAsk } : {}) }),
       // Data packages land in the OWNER's namespace whichever principal called, so one package has
       // one permanent address; `producedBy` still records the exact principal.
       datapackage: makeExtensionDataPackage({
@@ -534,11 +564,14 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         storage, config, extName: ext.name, recipientOwner: caller.owner,
       }),
       changed: buildExtensionChanged({ config, extName: ext.name, extOwner: ext.installedBy, callerOwner: caller.owner }),
-      email: args.emailService
-        ? buildExtensionEmail({ storage, config, extName: ext.name, extConfig: ext.config, ownerName: caller.owner, emailService: args.emailService })
-        // No mail service on this call path. Refusing with a logged false is the behaviour every
+      // The surface's mail service, else the node's own (services/node/context.ts), the one object
+      // the REST router is handed: an action that mails sends alike over REST, MCP, a person's approved
+      // decision and an AI function's body (security review portion 27, C1). Over MCP it answered false.
+      email: mailService
+        ? buildExtensionEmail({ storage, config, extName: ext.name, extConfig: ext.config, ownerName: caller.owner, emailService: mailService })
+        // No mail service on this node. Refusing with a logged false is the behaviour every
         // extension was written against; an absent capability would be a TypeError in the guest.
-        : unavailableEmail(ext.name, 'no mail service on this call path'),
+        : unavailableEmail(ext.name, 'no mail service on this node'),
     });
 
     const limits = sandboxLimits(ext.limits, config);

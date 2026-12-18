@@ -5552,6 +5552,20 @@ components:
             properties:
               filename: { type: string }
               access_code: { type: string }
+        access_not_kept:
+          type: array
+          description: >-
+            Each app the restore created whose backup limited who may open it (app.json `access`: signed-in
+            or organism:<id>) and the owner may not set that now, for example because they left the organism.
+            The app is stored unlisted with the node's new-app access, and `reason` says why. An app whose
+            access the owner may still set keeps it and is not listed here; a backup without the field
+            restores as before.
+          items:
+            type: object
+            properties:
+              filename: { type: string }
+              access: { type: string }
+              reason: { type: string }
 
     SubdomainSiteRecord:
       type: object
@@ -70797,6 +70811,8 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
     delete:

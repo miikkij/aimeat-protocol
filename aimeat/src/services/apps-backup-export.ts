@@ -18,11 +18,14 @@
  *   v1.1.0 — 2026-09-27 — exportAppsBackupToStorage(): writes the ZIP as the private file
  *     backups/apps-<owner>-<date>.zip through writeStorageFile (key fence, size limit, quota,
  *     overage, change events) and answers the key, size and counts. An agent may export now.
+ *   2026-12-18 — app.json records `access`, who may open the app ('signed-in' or 'organism:<id>';
+ *     absent for anyone), so a restore keeps it (security review portion 24, the owner's decision).
  */
 import { ZipArchive } from 'archiver';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import { writeStorageFile, type StorageWriteRefusal } from './stored-files/write.js';
+import { appAccessOf } from './app/access.js';
 
 export const APPS_BACKUP_VERSION = '1.0';
 
@@ -119,6 +122,9 @@ export async function exportAppsBackup(
       mimeType: latest.mimeType,
       downloads: await storage.getAppDownloads(ownerGhii, latest.filename),
       protected: !!latest.accessCode,                       // flag only — the code itself is never exported
+      // Who may open it, when not anyone: 'signed-in' or 'organism:<id>'. A restore keeps it while the
+      // owner may still set it (services/apps-backup-import.ts newAppExposure).
+      ...(appAccessOf(latest) !== 'anyone' ? { access: appAccessOf(latest) } : {}),
       subdomain: subdomainByTarget.get(`${owner}/${latest.filename}`) ?? null,
       versions: versionMeta,
     };

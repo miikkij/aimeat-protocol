@@ -24,6 +24,9 @@
  *     canonical (head and Link header) and leave the sitemap, the node's own pages keep theirs; a
  *     bad address and a second owner are refused.
  * @version-history
+ *   2026-12-18 — An app only signed-in people may open, with search on, is in neither the sitemap index
+ *     nor the IndexNow plan, and its owner's switch reads back on; the app open to anyone stays
+ *     (security review portion 23 (c), the owner's decision). Three tests added; none changed.
  *   v1.4.0 — 2026-11-09 — TARGET-094: the main node's address (seo.primary_node_url).
  *   v1.3.1 — 2026-11-07 — A thin app that has a description is not in the status's without_description.
  *   v1.3.0 — 2026-11-06 — Jouni's rule of 2026-11-06: switching search on below 150 words of the app's
@@ -84,7 +87,7 @@ async function json(path: string, token: string, method = 'GET', body?: unknown)
         body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    let parsed: any = null;
+    let parsed: any;
     try { parsed = JSON.parse(text); } catch { parsed = { _raw: text }; }
     return { status: res.status, body: parsed };
 }
@@ -334,6 +337,45 @@ async function main() {
             assert(steal.status === 404 || steal.status === 403, `a second owner's PATCH got ${steal.status}`);
             const still = await on('app', '/', UNLISTED.sub);
             assert(!still.body.includes('aimeat-app-body') && /noindex/i.test(still.header('x-robots-tag') ?? ''), 'the first owner\'s app became search-visible');
+        });
+
+        // Security review portion 23 (c), decided 2026-12-18: an app whose whole page needs a sign-in
+        // (open_to signed-in or one organism) is gated, as an access code is. Red on the code before:
+        // the signed-in app with search on was in the sitemap index and the IndexNow plan.
+        const SIGNED = { filename: 'signed-demo.html', sub: 'signed-demo' };
+        await test('an app only signed-in people may open, with search on, is in neither the sitemap index nor IndexNow; the owner\'s switch reads back on', async () => {
+            const p = await json('/v1/apps', token, 'POST', {
+                filename: SIGNED.filename, content: b64(HTML), name: 'Signed Demo', description: 'Kept for the people signed in here.', category: 'utility', tags: ['demo'],
+            });
+            assert(p.status === 201, `publish: ${p.status} ${JSON.stringify(p.body).slice(0, 300)}`);
+            await fetch(`${BASE}/v1/apps/${owner}/${SIGNED.filename}?mode=inline`, { redirect: 'manual' });
+            const s = await json(`/v1/apps/${SIGNED.filename}`, token, 'PATCH', { about: SETUP_ABOUT, about_lang: 'en', seo: { index: true } });
+            assert(s.status === 200, `seo on: ${s.status} ${JSON.stringify(s.body).slice(0, 300)}`);
+            const a = await json(`/v1/apps/${SIGNED.filename}`, token, 'PATCH', { open_to: 'signed-in' });
+            assert(a.status === 200 && a.body.data?.open_to === 'signed-in', `open_to: ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
+            const index = await on('apex', '/sitemap-index.xml');
+            assert(index.status === 200 && !index.body.includes(`${SIGNED.sub}.${APP_HOST}`), `the signed-in app is in the sitemap index: ${index.body}`);
+            const plan = await json('/v1/admin/seo/indexnow/plan?scope=all', token);
+            assert(plan.status === 200, `plan: ${plan.status} ${JSON.stringify(plan.body).slice(0, 300)}`);
+            const planned = (plan.body.data.apps as Array<{ filename: string }>).map((x) => x.filename);
+            assert(!planned.includes(SIGNED.filename), `the signed-in app is in the IndexNow plan: ${JSON.stringify(planned)}`);
+            const st = await json(`/v1/apps/me/${SIGNED.filename}/seo`, token);
+            assert(st.status === 200 && st.body.data.state === 'gated' && st.body.data.seo.index === true, `the owner's status: ${JSON.stringify(st.body).slice(0, 300)}`);
+        });
+
+        await test('USE KEPT: the app open to anyone with search on stays in the sitemap index and the IndexNow plan', async () => {
+            const index = await on('apex', '/sitemap-index.xml');
+            assert(index.body.includes(`${FINDABLE.sub}.${APP_HOST}/sitemap.xml`), `the findable app left the sitemap index: ${index.body}`);
+            const plan = await json('/v1/admin/seo/indexnow/plan?scope=all', token);
+            const planned = (plan.body.data.apps as Array<{ filename: string }>).map((x) => x.filename);
+            assert(planned.includes(FINDABLE.filename), `the findable app left the IndexNow plan: ${JSON.stringify(planned)}`);
+        });
+
+        await test('the owner opens the app to anyone again and it is back in the sitemap index', async () => {
+            const a = await json(`/v1/apps/${SIGNED.filename}`, token, 'PATCH', { open_to: 'anyone' });
+            assert(a.status === 200 && a.body.data?.open_to === 'anyone', `open_to: ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
+            const index = await on('apex', '/sitemap-index.xml');
+            assert(index.body.includes(`${SIGNED.sub}.${APP_HOST}/sitemap.xml`), `the app open to anyone is not in the sitemap index: ${index.body}`);
         });
 
         console.log('\nTARGET-090: JavaScript and CSS say noindex, and their tag follows their content');

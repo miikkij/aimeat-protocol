@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — The start log lists the active extensions from the lean listing, without their action
+ *     scripts (security review portion 27, C5).
  *   2026-12-16 — The connector tunnel upgrade asks tunnelHolderRefusal (services/connect-tunnel/connection.ts),
  *     the rule the attach frame asks too: the node's shared anonymous token is refused with 403 FORBIDDEN,
  *     and a refused owner token now carries that code as well (security review portion 21, F-be0c725465).
@@ -309,7 +311,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     if (twoStepWarning) logger.warn(`SECURITY: ${twoStepWarning}`);
 
     // Log active service extensions and their instances
-    storage.listExtensions().then(async (extensions) => {
+    // Lean: the log names actions by id, never their scripts (security review portion 27, C5).
+    storage.listExtensions({ lean: true }).then(async (extensions) => {
       const active = extensions.filter(e => e.status === 'active');
       if (active.length === 0) return;
 

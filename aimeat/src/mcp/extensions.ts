@@ -11,6 +11,9 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-17 — aimeat_extension_list and the extension resource list read the active extensions lean,
+ *     without their action scripts, which neither answers (security review portion 27, C5).
+ *     aimeat_extension_invoke's ctx.email sends through the node's mail service (invoke.ts, C1).
  *   2026-12-17 — aimeat_extension_activate, and aimeat_extension_install with activate, answer a
  *     SCHEDULE_LIMIT warning naming the manifest schedules left out at schedules.max_per_owner, as
  *     POST /v1/extensions/:name/activate does (services/extension/lifecycle.ts scheduleLimitWarning).
@@ -195,8 +198,8 @@ export function registerExtensionsTools(
         'extension-details',
         new ResourceTemplate('aimeat://extensions/{name}', {
             list: async () => {
-                const extensions = await storage.listExtensions();
-                const active = extensions.filter(e => e.status === 'active');
+                // Names and descriptions only: lean, so no script is read (security review portion 27, C5).
+                const active = await storage.listExtensions({ status: 'active', lean: true });
                 return {
                     resources: active.map(ext => ({
                         uri: `aimeat://extensions/${encodeURIComponent(ext.name)}`,
@@ -248,8 +251,8 @@ export function registerExtensionsTools(
             annotations: annotationsFor('aimeat_extension_list'),
         },
         async () => {
-            const extensions = await storage.listExtensions();
-            const active = extensions.filter(e => e.status === 'active');
+            // Lean, as GET /v1/extensions reads it: the answer names no script (security review portion 27, C5).
+            const active = await storage.listExtensions({ status: 'active', lean: true });
             // Who uses each one, from the dependency map — the same rows GET /v1/extensions carries,
             // so an agent deciding whether to build or reuse reads what the page reads.
             const deps = await dependencyIndex(storage);

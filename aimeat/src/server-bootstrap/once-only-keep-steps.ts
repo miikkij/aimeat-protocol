@@ -21,6 +21,11 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-18 -- keepExtensionFilesWriteOnce: the apps published and the ecosystem apps approved before
+ *     ctx.files.write asked them storage:write keep storing files through an extension (F-c93e56827c).
+ *   2026-12-17 -- keepUnattendedActsForOnce: a schedule, a workflow or a data product saved before
+ *     unattended extension runs read as the agent that started them keeps the owner's reach (coherence
+ *     review C2).
  *   2026-12-14 -- recordCatalogueAddressesOnce, right after the data package pointer state step: every
  *     package published before 2026-12-14 gets its catalogue address and tables on its audience record,
  *     so the catalogue listing reads none from a manifest (decision 5 of 2026-12-14).
@@ -138,6 +143,8 @@ import { keepAppExtensionSchedulesOnce } from '../services/schedule/extension-ke
 import { keepAiScheduleReadsOnce } from '../services/schedule/ai-read.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
 import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js';
+import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.js';
+import { keepExtensionFilesWriteOnce } from '../services/extension/files-write-keep.js';
 import { keepAppToolInvokeOnce } from '../services/app/tool-invoke-keep.js';
 import { placeKnowledgeLinkOwnersOnce } from '../services/knowledge/link-owner-keep.js';
 import { moveManifestEntryValuesOnce } from '../services/knowledge/manifest-entry-values.js';
@@ -238,6 +245,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // scheduled run meets the new rule first.
   await keepExtensionPublishOnce(storage, config)
     .catch(err => logger.error('Failed to keep the publishing of the older agent-installed extensions; the next boot tries again', { error: String(err) }));
+  // A schedule, a workflow or a data product saved before its unattended extension runs read as the
+  // agent that started them keeps the owner's reach (services/extension/acts-for-keep.ts; coherence review C2). Awaited, so no
+  // scheduled run meets the new rule first.
+  await keepUnattendedActsForOnce(storage, config)
+    .catch(err => logger.error('Failed to record when unattended runs began to read as the agent that started them; the next boot tries again', { error: String(err) }));
   // The MCP tool scope words of 2026-10-06 (services/tool-scope-words-migration.ts), once per node:
   // an agent approved before them keeps its workspace read tools and its send-as-owner tool.
   // Taken before the chain starts, so the third step below hands its words only to principals that
@@ -275,6 +287,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // awaited, so no kept app meets the new rule first.
   await keepTaskContentForAppGrantsOnce(storage, config, { existedBefore: scopeStepsBegan })
     .catch(err => logger.error('Failed to keep the task content reads of the earlier app grants; the next boot tries again', { error: String(err) }));
+  // The apps published, and the ecosystem apps approved, before ctx.files.write asked them storage:write
+  // keep storing files through an extension (services/extension/files-write-keep.ts; F-c93e56827c).
+  // Awaited, so no kept app meets the new rule first.
+  await keepExtensionFilesWriteOnce(storage, config, { existedBefore: scopeStepsBegan })
+    .catch(err => logger.error('Failed to keep the extension file writes of the earlier apps; the next boot tries again', { error: String(err) }));
   // A stored extension capability whose ref names no extension action gets the operator's disable
   // switch with a note, and nothing is deleted (services/capabilities/extension-ref.ts). Awaited, so no
   // invoke meets such a ref first.

@@ -7,6 +7,10 @@
  *   node MCP tool aimeat_extension_invoke runs too, and render its answer as HTTP. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — The visitor and party runs start through startDetached: an error thrown in the run
+ *     reaches the node's error handler and the request is answered; it was an unhandled rejection and
+ *     the request stayed open (security review portion 27, F-a3db809c0f). The three runs answer
+ *     through one renderer, answerOutcome (coherence review remark 1).
  *   2026-12-01 — The header X-AIMEAT-Purchases names the purchase ids a call presents; the run reads
  *     the paid ones of the gated app as ctx.caller.purchases (commerce/product-sale.ts).
  *   2026-11-21 — An agent's call of an action marked `decision: person` answers 202 with the approval
@@ -90,7 +94,8 @@ import { INTERNAL_PASS_HEADER } from '../../services/extension-access/internal-p
 import { enforcePaywall, APP_TOOL_HEADER } from '../../services/extension-access/paywall.js';
 import type { EmailService } from '../../services/email.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { invokeExtensionAction } from '../../services/extension/invoke.js';
+import { invokeExtensionAction, type ExtensionInvokeOutcome } from '../../services/extension/invoke.js';
+import { logger } from '../../utils/logger.js';
 import { resolveExtensionForCall } from '../../services/component/versions.js';
 import { extensionCallTarget, addressSegment } from '../../services/component/address.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -157,6 +162,15 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
       },
       correlationId: req.header('x-aimeat-correlation') ?? null,
     });
+    answerOutcome(res, out, true);
+  };
+
+  /**
+   * The one HTTP rendering of an invoke outcome, for the signed-in, visitor and party runs alike
+   * (coherence review Q3, remark 1). `links`: the signed-in caller's answer names the extension.
+   * A visitor and a party never reach `awaiting`: they are people, so nothing waits for one.
+   */
+  const answerOutcome = (res: Response, out: ExtensionInvokeOutcome, links: boolean): void => {
     if (out.kind === 'paywall') return;   // the paywall has answered
     if (out.kind === 'refused') {
       if (out.retryAfterSec) res.setHeader('Retry-After', String(out.retryAfterSec));
@@ -171,9 +185,23 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
       ]));
       return;
     }
-    res.json(success(config.nodeId, out.result, [
+    res.json(links ? success(config.nodeId, out.result, [
       { description: 'View extension', method: 'GET', url: `/v1/extensions/${addressSegment(out.extName)}` },
-    ]));
+    ]) : success(config.nodeId, out.result));
+  };
+
+  /**
+   * Start a run Express does not await: the visitor limiter calls back synchronously and drops the
+   * promise. Without a catch a throw in the run (a storage error, a bare name two accounts hold) was
+   * an unhandled rejection and the request was never answered (F-a3db809c0f). The error goes to the
+   * node's error handler, as an awaited handler's would; routes/webmcp.ts starts its detached invoke
+   * the same way.
+   */
+  const startDetached = (res: Response, next: NextFunction, label: string, run: () => Promise<void>): void => {
+    run().catch((err: unknown) => {
+      logger.error('extension action: the detached run threw', { run: label, error: err instanceof Error ? err.message : String(err) });
+      if (!res.headersSent) next(err);
+    });
   };
 
   /**
@@ -202,7 +230,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
     const resolved = await resolveExtensionForCall(storage, target.extRef);
     const action = resolved.ok ? resolved.ext.actions.find(a => a.id === req.params.actionId) : undefined;
     if (!action?.public) { next(); return; }
-    visitorLimit(req, res, () => { void runVisitor(req, res, target); });
+    visitorLimit(req, res, () => { startDetached(res, next, 'visitor', () => runVisitor(req, res, target)); });
   };
   const runVisitor = async (req: Request, res: Response, target: { extRef: string; instanceId?: string }): Promise<void> => {
     const nobody = `anonymous@${config.nodeId}`;
@@ -217,15 +245,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
       // A visitor has no account: its share of the run slots is counted per client address.
       admission: { account: visitorRunShareKey(req.ip) },
     });
-    if (out.kind === 'paywall') return;
-    if (out.kind === 'refused') {
-      if (out.retryAfterSec) res.setHeader('Retry-After', String(out.retryAfterSec));
-      const body = error(config.nodeId, out.code, out.message, undefined, out.reason ? { reason: out.reason } : undefined);
-      res.status(out.status).json(out.keepMessage ? keepErrorMessage(body) : body);
-      return;
-    }
-    // A visitor and a party are people, so their call never waits for one (`awaiting` does not occur).
-    res.json(success(config.nodeId, out.kind === 'ok' ? out.result : out.body));
+    answerOutcome(res, out, false);
   };
 
   /**
@@ -238,7 +258,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
     if (!partyBearer(req)) { next(); return; }
     const v = await appPartyForExtensionCall({ storage, config }, req);
     if (!v.ok) { res.status(v.status).json(error(config.nodeId, v.code, v.message)); return; }
-    visitorLimit(req, res, () => { void runParty(req, res, v.ctx); });
+    visitorLimit(req, res, () => { startDetached(res, next, 'party', () => runParty(req, res, v.ctx)); });
   };
   const runParty = async (req: Request, res: Response, p: AppPartyCtx): Promise<void> => {
     res.setHeader('Cache-Control', 'private, no-store');
@@ -254,15 +274,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
       // A party has no account: its share of the run slots is its own.
       admission: { account: p.partyRef },
     });
-    if (out.kind === 'paywall') return;
-    if (out.kind === 'refused') {
-      if (out.retryAfterSec) res.setHeader('Retry-After', String(out.retryAfterSec));
-      const body = error(config.nodeId, out.code, out.message, undefined, out.reason ? { reason: out.reason } : undefined);
-      res.status(out.status).json(out.keepMessage ? keepErrorMessage(body) : body);
-      return;
-    }
-    // A visitor and a party are people, so their call never waits for one (`awaiting` does not occur).
-    res.json(success(config.nodeId, out.kind === 'ok' ? out.result : out.body));
+    answerOutcome(res, out, false);
   };
 
   // ── POST /v1/ext/:extName/:instanceId/:actionId — Instance-scoped action execution ──

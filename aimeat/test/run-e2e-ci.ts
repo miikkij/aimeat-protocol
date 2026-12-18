@@ -12,6 +12,10 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-18 -- e2e-extension-unattended-acts-for.ts joins the list (not the guard tier): an agent's
+ *     unattended extension run reads as the agent (security review portion 27, coherence review C2).
+ *   2026-12-18 -- e2e-apps-backup-access.ts joins the list (not the guard tier): a restore keeps who may
+ *     open an app while its owner may set it (security review portion 27).
  *   2026-12-17 -- e2e-extension-rows-installer-reader.ts joins the list (not the guard tier): the owner's
  *     'installer' choice reaches an extension's unattended row reads (security review portion 26, fix
  *     agent FY2).
@@ -1104,6 +1108,8 @@ const ALL_SUITES = [
     // SSE change domains are scope-gated (an app must not learn what it has no scope for).
     'test/e2e-sse.ts',
     'test/e2e-apps-backup.ts',
+    // A backup records who may open an app, and a restore keeps it while the owner may set it.
+    'test/e2e-apps-backup-access.ts',
     'test/e2e-board-access.ts',
     'test/e2e-board-ttl.ts',
     'test/e2e-calibrator.ts',
@@ -1192,6 +1198,9 @@ const ALL_SUITES = [
     'test/e2e-extension-rows.ts',
     // The owner's "read as installer" choice reaches the unattended row reads (F-c96b4c4bc2).
     'test/e2e-extension-rows-installer-reader.ts',
+    // An extension run an agent starts with nobody present (its schedule) reads as that agent, as its
+    // direct call does (coherence review C2).
+    'test/e2e-extension-unattended-acts-for.ts',
     // ctx.calendar: the calendar library's computation as host calls, the only way a sandbox with
     // no time-zone data expands a recurrence or converts a zone.
     'test/e2e-extension-calendar.ts',

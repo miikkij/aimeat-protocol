@@ -11,6 +11,8 @@
  *   - listExtensionInstancesByOwner(ownerIdentity): the same rows, read for the owner's data export
  *
  * @version-history
+ *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
+ *     translations are the ones read (security review portion 27, F-bde5fb14b1).
  *   2026-12-13 — listExtensionInstancesByOwner, for the account's data export.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
@@ -21,6 +23,16 @@ export interface ExtensionInstanceRepository {
   getExtensionInstance(extensionName: string, instanceId: string): Promise<ExtensionInstanceRecord | null>;
   listExtensionInstances(extensionName: string): Promise<ExtensionInstanceRecord[]>;
   updateExtensionInstance(extensionName: string, instanceId: string, updates: Partial<ExtensionInstanceRecord>): Promise<ExtensionInstanceRecord | null>;
+  /**
+   * updateExtensionInstance, written only while the row's config, status and translations are still
+   * the `expected` ones (the record the caller merged its change into, as getExtensionInstance read
+   * it). The written record, or null when there is no such row or it moved: a merge made on an old
+   * read lands nowhere, and the caller reads again (F-bde5fb14b1, the shape of updateExtensionIf).
+   */
+  updateExtensionInstanceIf(
+    extensionName: string, instanceId: string,
+    expected: Pick<ExtensionInstanceRecord, 'config' | 'status' | 'translations'>, updates: Partial<ExtensionInstanceRecord>,
+  ): Promise<ExtensionInstanceRecord | null>;
   deleteExtensionInstance(extensionName: string, instanceId: string): Promise<boolean>;
   deleteExtensionInstancesByOwner(ownerIdentity: string): Promise<number>;
   /** The instances deleteExtensionInstancesByOwner deletes (createdBy = ownerIdentity), oldest first, a page at a time. */

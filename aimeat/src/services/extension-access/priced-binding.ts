@@ -46,12 +46,15 @@
  *   v1.3.0 — 2026-12-16 — Each binding carries the tool's `lockedInput`, so the raw route that settles
  *     a contract on it runs the action with the input that product fixes (paywall.ts 3.5). The cached
  *     list is dropped by the memory write that changes a manifest, not only by its 60 s TTL.
+ *   2026-12-17 — A tool whose `action_id` is a capability id sells the action that capability's
+ *     `source.ref` names, as the app-tool route and the paywall's coveringPass read it, so the raw
+ *     route charges it too (security review portion 27, F-d7e220726f).
  */
 import type { Storage } from '../../storage/interface.js';
 import { AppToolsDocSchema, isToolOffered, isToolPriced, toolTollMorsels } from '../../models/app-tool-schemas.js';
 import { cached, TTL } from '../cache.js';
 import { logger } from '../../utils/logger.js';
-import { shortNameOf } from '../component/address.js';
+import { shortNameOf, findBackingCapability } from '../component/address.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 /** The app-tool an extension action is sold as. */
@@ -93,6 +96,27 @@ export async function pricedAppToolsFor(
       // GHII — the caller resolves that, because only it knows the node id.
       const records = await storage.listMemory(ownerGhii, { prefix: APP_TOOLS_PREFIX });
       const out: PricedBinding[] = [];
+      const ownerName = localAccountName(ownerGhii) ?? '';
+      // `action_id` is a capability id, and a capability may be registered under any id: the tool
+      // binds this action when the capability it names has this action as its source, the reading
+      // the app-tool route runs (findBackingCapability) and the paywall's coveringPass accepts. Until
+      // 2026-12-17 only the literal ids matched here, so a tool bound by a capability id left the raw
+      // route free (F-d7e220726f). One read per distinct id, offered tools only.
+      const capabilityRefs = new Map<string, Promise<string | undefined>>();
+      const sellsThisAction = async (actionIdOfTool: string): Promise<boolean> => {
+        if (bindings.has(actionIdOfTool)) return true;
+        if (!capabilityRefs.has(actionIdOfTool)) {
+          // A binding that cannot be read (a bare name two accounts hold) sells nothing here, and the
+          // owner's other tools are still read: one bad row must not make the whole answer empty.
+          capabilityRefs.set(actionIdOfTool, findBackingCapability(storage, actionIdOfTool, ownerName)
+            .then(c => c?.source?.ref, (err: unknown) => {
+              logger.warn('priced-binding: a tool binding could not be read', { ownerGhii, actionId: actionIdOfTool, error: String(err) });
+              return undefined;
+            }));
+        }
+        const ref = await capabilityRefs.get(actionIdOfTool);
+        return !!ref && bindings.has(ref);
+      };
       for (const rec of records) {
         if (!rec.key.endsWith(APP_TOOLS_SUFFIX)) continue;
         const parsed = AppToolsDocSchema.safeParse(rec.value);
@@ -101,7 +125,7 @@ export async function pricedAppToolsFor(
         for (const t of parsed.data.tools) {
           // Offered = a money price or a pacing amount: a free tool with pacing is still a product, so
           // its action is not free through the raw route either.
-          if (t.action_id && bindings.has(t.action_id) && isToolOffered(t)) {
+          if (t.action_id && isToolOffered(t) && await sellsThisAction(t.action_id)) {
             out.push({ appId, tool: t.name, money: isToolPriced(t), tollMorsels: toolTollMorsels(t),
               ...(t.lockedInput ? { lockedInput: t.lockedInput } : {}) });
           }

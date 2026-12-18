@@ -13,6 +13,10 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-18 — An app the restore creates keeps who may open it (app.json `access`) when the owner may
+ *     still set it, asked as the settings route asks; otherwise it is stored unlisted and named in the
+ *     answer's `access_not_kept`. A backup without the field restores as before (security review
+ *     portion 24, the owner's decision).
  *   2026-12-17 — An append reads the app with getAppForWrite and stores its versions in one transaction,
  *     so a change made to the app meanwhile is carried, not undone; an app gone meanwhile gets no
  *     version and an entry in errors (F-34f87f51fd).
@@ -52,6 +56,8 @@ import { appFilenameCandidates } from './app/app-ref.js';
 import { firstStoreExposure } from './app/publish-gate.js';
 import { carriedState } from './app/publish-carry.js';
 import { generateAccessCode } from './app/publish-exposure.js';
+import { parseAppAccessInput } from './app/access.js';
+import { appAccessMembershipRefusal } from './app/settings.js';
 
 const APP_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -82,6 +88,9 @@ export interface ParsedBackupApp {
   versions: ParsedBackupVersion[];   // ascending by version number
   /** The app had an access code when it was exported (app.json `protected`); the code itself is never in the archive. */
   protected: boolean;
+  /** Who could open it when it was exported (app.json `access`): 'signed-in' or 'organism:<id>'.
+   *  Absent for anyone, and in a backup made before 2026-12-18. */
+  access?: string;
 }
 
 export interface ParsedBackupExtension {
@@ -121,7 +130,7 @@ export async function parseAppsBackup(zip: Buffer): Promise<ParsedAppsBackup> {
     const appJsonBuf = files.get(`${folder}/app.json`);
     if (!appJsonBuf) throw new Error(`${folder}/app.json missing`);
     const appJson = JSON.parse(appJsonBuf.toString('utf8')) as {
-      filename?: string; name?: string; protected?: unknown;
+      filename?: string; name?: string; protected?: unknown; access?: unknown;
       versions?: Array<{ version?: number; file?: string; mimeType?: string; size?: number; createdAt?: string; manifest?: AppManifest }>;
     };
 
@@ -146,7 +155,10 @@ export async function parseAppsBackup(zip: Buffer): Promise<ParsedAppsBackup> {
     if (new Set(versions.map(v => v.version)).size !== versions.length) {
       throw new Error(`Duplicate version numbers for app "${filename}"`);
     }
-    apps.push({ filename, name: String(appJson.name ?? filename), versions, protected: appJson.protected === true });
+    apps.push({
+      filename, name: String(appJson.name ?? filename), versions, protected: appJson.protected === true,
+      ...(typeof appJson.access === 'string' && appJson.access !== 'anyone' ? { access: appJson.access } : {}),
+    });
   }
 
   const extensions: ParsedBackupExtension[] = [];
@@ -257,6 +269,13 @@ export interface RestoreSummary {
    * never in the archive, so this answer is where the owner learns the new one.
    */
   access_codes: Array<{ filename: string; access_code: string }>;
+  /**
+   * Each app the restore created whose archive limited who may open it ('signed-in' or
+   * 'organism:<id>'), and the owner may not set that now (they left the organism, or the value is not
+   * one the settings take). The app is stored unlisted, with the node's new-app access, and `reason`
+   * says why; the owner sets who may open it in the app's settings.
+   */
+  access_not_kept: Array<{ filename: string; access: string; reason: string }>;
 }
 
 /** "name.html" → "name-restored.html" (then -restored-2, -3, … until free). */
@@ -309,19 +328,38 @@ function restoredManifest(manifest: AppManifest, owner: string, live: AppRecord 
  * An app the archive marks `protected` (it had an access code when exported) gets a fresh code, since
  * the old one is never exported; the restore's answer names it (`access_codes`), and the owner reads or
  * changes it as for any app (decided 2026-12-17).
+ *
+ * WHO MAY OPEN IT. An archive that records `access` ('signed-in' or 'organism:<id>') keeps it when the
+ * owner may still set it, asked as the settings route asks (services/app/settings.ts
+ * parseAppAccessInput and appAccessMembershipRefusal: an organism needs the owner as an active member).
+ * Both are as narrow as the node's new-app access or narrower, so keeping one never widens the app.
+ * Otherwise the app is stored unlisted and `notKept` says why (decided 2026-12-18). An archive without
+ * the field restores as before.
  */
 async function newAppExposure(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, filename: string, protectedInArchive: boolean,
-): Promise<Partial<AppRecord>> {
+  storage: Storage, config: AimeatConfig, ownerGhii: string, owner: string, filename: string,
+  archived: Pick<ParsedBackupApp, 'protected' | 'access'>,
+): Promise<{ state: Partial<AppRecord>; notKept?: string }> {
   const gated = await firstStoreExposure({ storage, config }, ownerGhii, filename, { mode: 'carry' }, null);
   // With nobody to ask the gate never refuses; a refusal here would be a change in that rule.
   if ('refusal' in gated) throw new Error(`${gated.refusal.code}: ${gated.refusal.message}`);
   const e = gated.exposure;
-  const accessCode = e.accessCode ?? (protectedInArchive ? generateAccessCode() : undefined);
-  return {
+  const accessCode = e.accessCode ?? (archived.protected ? generateAccessCode() : undefined);
+  const state: Partial<AppRecord> = {
     parked: e.parked, community: e.community, access: e.access, forkable: e.forkable,
     ...(accessCode ? { accessCode } : {}),
   };
+  if (!archived.access) return { state };
+  const parsed = parseAppAccessInput(archived.access);
+  let why: string;
+  if ('refusal' in parsed) why = parsed.refusal;
+  else if (!parsed.store) return { state };
+  else {
+    const refused = await appAccessMembershipRefusal(storage, owner, parsed.store);
+    if (!refused) return { state: { ...state, access: parsed.store } };
+    why = refused.message;
+  }
+  return { state: { ...state, parked: true, community: false }, notKept: why };
 }
 
 /** The per-owner app quota a publish applies to a new app, as a sentence, or null. */
@@ -408,7 +446,7 @@ export async function restoreAppsBackup(
     apps_created: [], apps_appended: [], apps_copied: [], apps_skipped: [],
     versions_restored: 0,
     extensions_created: [], extensions_copied: [], extensions_skipped: [],
-    errors: [], access_codes: [],
+    errors: [], access_codes: [], access_not_kept: [],
   };
 
   const byFilename = new Map(parsed.apps.map(a => [a.filename, a]));
@@ -436,8 +474,10 @@ export async function restoreAppsBackup(
       // carry as a publish carries it; a new app (free name, copy) starts with none of the moderation
       // state and with the exposure a first publish takes (newAppExposure), the same for every version.
       const writeVersions = async (filename: string, renumberFrom?: number, live?: AppRecord | null) => {
-        const state = live ? carriedState(live) : await newAppExposure(storage, config, ownerGhii, filename, app.protected);
-        if (!live && state.accessCode) summary.access_codes.push({ filename, access_code: state.accessCode });
+        const fresh = live ? null : await newAppExposure(storage, config, ownerGhii, owner, filename, app);
+        const state = fresh ? fresh.state : carriedState(live!);
+        if (fresh && state.accessCode) summary.access_codes.push({ filename, access_code: state.accessCode });
+        if (fresh?.notKept) summary.access_not_kept.push({ filename, access: app.access!, reason: fresh.notKept });
         let next = renumberFrom ?? 0;
         const named = new Set<string>();
         for (const v of versions) {

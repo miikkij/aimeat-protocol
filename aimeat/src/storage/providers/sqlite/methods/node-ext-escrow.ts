@@ -8,6 +8,8 @@
  * @structure nodeExtEscrowMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeExtEscrowMethods) in ../index.ts
  * @version-history
+ *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
+ *     translations are the ones read (security review portion 27, F-bde5fb14b1).
  *   2026-12-16 — listExtensions takes `installedBy` (security review portion 20, F-c3e102841a).
  *   2026-12-14 — updateExtensionIf: an extension written only while its version, actions and config
  *     are the ones a check was made on, for the operator-approved appliers (F-a25c412b6e).
@@ -328,6 +330,30 @@ export const nodeExtEscrowMethods = {
       extensionName, instanceId,
     );
     return await this.getExtensionInstance(extensionName, instanceId);
+  },
+
+  async updateExtensionInstanceIf(
+    this: SqliteStorage, extensionName: string, instanceId: string,
+    expected: Pick<ExtensionInstanceRecord, 'config' | 'status' | 'translations'>, updates: Partial<ExtensionInstanceRecord>,
+  ): Promise<ExtensionInstanceRecord | null> {
+    const same = (a: unknown, b: unknown) => stableStringify(a ?? null) === stableStringify(b ?? null);
+    const written = this.db.transaction((): boolean => {
+      const row = this.db.prepare('SELECT * FROM extension_instances WHERE extensionName = ? AND id = ?').get(extensionName, instanceId) as Record<string, unknown> | undefined;
+      if (!row) return false;
+      const existing = this.deserializeExtensionInstance(row);
+      if (existing.status !== expected.status || !same(existing.config, expected.config) || !same(existing.translations, expected.translations)) return false;
+      const updated = { ...existing, ...updates };
+      this.db.prepare(
+        `UPDATE extension_instances SET config = ?, status = ?, createdBy = ?, createdByAgent = ?, translations = ?, createdAt = ?, updatedAt = ?
+         WHERE extensionName = ? AND id = ?`
+      ).run(
+        JSON.stringify(updated.config), updated.status, updated.createdBy, updated.createdByAgent ?? null,
+        updated.translations ? JSON.stringify(updated.translations) : null,
+        updated.createdAt, updated.updatedAt, extensionName, instanceId,
+      );
+      return true;
+    })();
+    return written ? await this.getExtensionInstance(extensionName, instanceId) : null;
   },
 
   async deleteExtensionInstance(this: SqliteStorage, extensionName: string, instanceId: string): Promise<boolean> {

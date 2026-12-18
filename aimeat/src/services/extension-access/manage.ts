@@ -9,6 +9,9 @@
  *   canSeeExtensionInstanceAs(caller, createdBy, isOperator)
  * @usage if (!await canManageExtensionAs(storage, config, caller, ext.installedBy, { action: 'delete', subject: name })) refuse();
  * @version-history
+ *   2026-12-17 — canManageExtensionAs refuses a visitor from another node every act that writes code
+ *     (install, redeploy, action script), whatever scopes its home peer was given; the REST install
+ *     asks this rule instead of its own copy (security review portion 27, open item and remark 6).
  *   v1.0.0 — 2026-11-04 — Moved unchanged from routes/extensions/permissions.ts (ExtensionCaller,
  *     ExtensionAct, writesCode, installerMayManage, canManageExtensionAs, canSeeExtensionInstanceAs),
  *     so the MCP tools take the rule from a service; the Express forms stay in permissions.ts
@@ -16,7 +19,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { localAccountName, isOwnerInPerson } from '../../utils/gaii.js';
+import { localAccountName, isOwnerInPerson, isForeignPrincipal } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { installRoleRefusal } from '../extension/install-role.js';
 import { isOperatorCaller, operatorOverride, type OperatorAuth } from '../operator/override.js';
@@ -76,6 +79,11 @@ export async function canManageExtensionAs(
   installedBy: string,
   act: ExtensionAct,
 ): Promise<boolean> {
+  // A visitor from another node writes no code here: it has no account on this node (no wallet,
+  // vault or erasure), and the code would run under its home identity. Its token may carry ext:write
+  // when the operator gave its home peer that scope; app writes, agent creation and app backups
+  // refuse such a session too, and the MCP endpoint admits none (security review portion 27).
+  if (writesCode(act) && isForeignPrincipal(caller)) return false;
   if (writesCode(act) && caller.owner === installedBy && (await installRoleRefusal(storage, config, caller.owner)) !== null) return false;
   if (installerMayManage(caller, config, installedBy, act)) return true;
   if (caller.owner === installedBy) return isOperatorCaller(storage, caller);

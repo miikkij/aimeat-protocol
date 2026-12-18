@@ -39,6 +39,8 @@
  *   await reconcileOwnerOfferings(storage, ownerGhii, { appId: 'prh.html' });
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
+ *   2026-12-17 — The extension actions flagged for sale are read from the owner's own extensions, lean
+ *     (schemas and terms, no action scripts) (security review portion 27, C5).
  *   v1.11.0 — 2026-12-13 — The fifth source: a sold AI function (projection-ai-function.ts), scoped by
  *     `functionName` and reconciled after each write of the function (reconcileAfterFunctionWrite).
  *   v1.10.0 — 2026-11-01 — A datapackage listing carries its freshness, and the hourly freshness check
@@ -251,7 +253,8 @@ async function desiredFromExtActions(
   storage: Storage, ownerName: string, only: string | undefined, skips: ReconcileChange[],
 ): Promise<DesiredListing[]> {
   const out: DesiredListing[] = [];
-  const all = await storage.listExtensions();
+  // The owner's own, lean: the listing reads schemas and terms, never a script (security review portion 27, C5).
+  const all = await storage.listExtensions({ installedBy: ownerName, lean: true });
   for (const ext of all) {
     if (ext.installedBy !== ownerName) continue;
     if (only && ext.name !== only) continue;
