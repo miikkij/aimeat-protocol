@@ -58,10 +58,10 @@ async function stepRan(): Promise<void> {
 }
 
 /** A scheduled extension job made by `maker` at `createdAt`, fired; what the run was asked. */
-async function scheduled(maker: { createdBy: string; createdByAgent?: boolean }, createdAt: string): Promise<Asked> {
+async function scheduled(maker: { createdBy: string; createdByAgent?: boolean }, createdAt: string, updatedAt?: string): Promise<Asked> {
     await runExtensionJob(storage as never, config, undefined, {
         id: 'job-1', kind: 'extension', extensionName: 'probe', actionId: 'read', input: {}, cron: '0 5 * * *',
-        ownerScope: OWNER, createdAt, ...maker,
+        ownerScope: OWNER, createdAt, ...(updatedAt ? { updatedAt } : {}), ...maker,
     } as never);
     return asked.at(-1)!;
 }
@@ -99,6 +99,12 @@ describe('an unattended run an agent or an ecosystem app started reads as it; on
         expect((await scheduled({ createdBy: ECO, createdByAgent: true }, after())).actsFor).toEqual({ kind: 'ecosystem', id: ECO });
         expect((await scheduled({ createdBy: AGENT, createdByAgent: true }, BEFORE)).actsFor).toBeUndefined();
         expect((await scheduled({ createdBy: 'alice' }, after())).actsFor).toBeUndefined();
+    });
+
+    it('a schedule made before the step and edited after it reads as the agent: its last save counts (change proof, portion 27)', async () => {
+        await stepRan();
+        expect((await scheduled({ createdBy: AGENT, createdByAgent: true }, BEFORE, after())).actsFor).toEqual({ kind: 'agent', id: AGENT });
+        expect((await scheduled({ createdBy: AGENT, createdByAgent: true }, BEFORE, BEFORE)).actsFor).toBeUndefined();
     });
 
     it('a workflow: an agent\'s run of a definition saved after the step reads as the agent; one saved before reads as the owner', async () => {

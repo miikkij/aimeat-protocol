@@ -7,6 +7,8 @@
  *   the instance, the sandbox context — is services/extension/system-run.ts, shared with the
  *   workflow engine's `extension` step.
  * @version-history
+ *   2026-12-18 — An agent's schedule keeps the owner's reach only when last saved before the rule
+ *     (updatedAt), as workflows and data products count it (change proof, portion 27).
  *   v1.0.0 — 2026-07-13 — Extracted from scheduler.ts (max-file-lines)
  *   v1.1.0 — 2026-08-10 — Context comes from buildExtensionCtx instead of 174 hand-written lines.
  *                         Fixes what the copy had been missing: memory writes now go through the
@@ -86,10 +88,12 @@ export async function runExtensionJob(
   // 2026-10-05 and one the keep step kept (services/schedule/fire-refusal.ts).
   const refused = await scheduleFireRefusal(storage, job, { nodeId: config.nodeId, baseUrl: config.baseUrl });
   if (refused) throw new Error(refused);
-  // A schedule an agent or an ecosystem app made reads as that maker, as its direct call reads; one made
-  // before the rule keeps the owner's reach (services/extension/acts-for-keep.ts; coherence review C2).
+  // A schedule an agent or an ecosystem app made reads as that maker, as its direct call reads; one last
+  // saved before the rule keeps the owner's reach (services/extension/acts-for-keep.ts; coherence review
+  // C2). Its last save, as a workflow and a data product count theirs: a schedule edited after the rule
+  // (its input replaced) is a new one (change proof, portion 27).
   const maker = makerOf(job);
-  const actsFor = await unattendedActsFor(storage, config.nodeId, maker === 'unknown-app' ? null : maker, job.createdAt);
+  const actsFor = await unattendedActsFor(storage, config.nodeId, maker === 'unknown-app' ? null : maker, job.updatedAt ?? job.createdAt);
 
   const out = await runExtensionActionAsSystem({ storage, config, emailService }, {
     extensionName: job.extensionName,
