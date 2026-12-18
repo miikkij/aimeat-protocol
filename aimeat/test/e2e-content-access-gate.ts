@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-18 — The protected-resource documents of /mcp and of each /v2/mcp/<role> join the open list: RFC 9728
+ *     discovery, public like the /v1/mcp one.
  *   2026-12-16 — The holder routes of a publication and the publisher's notice (federation phase E) join the open list:
  *     each takes only a credential its strategy verifies before the handler.
  *   2026-12-16 — POST /v1/federation/networks/{}/held/ack (federation phase B.4), /directory (C.3) and /own-nodes (C.1)
@@ -166,6 +168,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/mcp/authorize', 'POST /v1/mcp/authorize-consent', 'POST /v1/mcp/register', 'POST /v1/mcp/token', 'POST /v1/mcp/token/revoke',
     'GET /.well-known/aimeat', 'GET /.well-known/api-catalog', 'GET /.well-known/did.json', 'GET /.well-known/http-message-signatures-directory',
     'GET /.well-known/oauth-authorization-server', 'GET /.well-known/oauth-protected-resource',
+    'GET /.well-known/oauth-protected-resource/mcp', 'GET /.well-known/oauth-protected-resource/v2/mcp/{}',
     'POST /v1/agents/device-authorize', 'POST /v1/agents/device-token', 'POST /v1/agents/verify', 'GET /v1/agents/device-authorize/pending', 'GET /v1/agents/verify/info/{}', 'POST /v1/agents/v2/token',
     'GET /v1/app-grants/authorize', 'GET /v1/app-grants/request/{}', 'GET /v1/app-grants/scopes', 'POST /v1/app-grants/authorize-consent', 'POST /v1/app-grants/token',
     'GET /v1/oauth-rounds/{}', 'POST /v1/oauth-rounds/{}/approve',
