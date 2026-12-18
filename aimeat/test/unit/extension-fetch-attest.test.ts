@@ -16,6 +16,7 @@
  *   as extension-fetch-echo-scrub.test.ts does; everything between the sandbox and safeFetch is real.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-fetch-attest.test.ts
  * @version-history
+ *   2026-12-17 — The claim names config.app only when its owner half is the installer (F-8d64e784ae).
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-08 — Initial (wish-node-allekirjoittaa-kutsujan-kun-extension-kutsuu-mikropalve).
  */
@@ -193,6 +194,26 @@ describe('ctx.fetch attest: the node signs who calls', () => {
         expect(await executeExtensionAction(script, ctxFor(ADA), { url: `${origin}/s/ledger/vm` }, { memoryMb: 16, timeoutMs: 5000, maxApiCalls: 4 })).toBe(200);
         const { payload } = await verifyArrived();
         expect(payload.htu).toBe(`${origin}/s/ledger/vm`);
+    });
+});
+
+// F-8d64e784ae, FAIL FIRST 2026-12-17: the first case was red on the old code (the claim named
+// bob/shop.html, signed by the node for ada's extension). The second was green before and after.
+describe("ctx.fetch attest: the claim's app is the installer's own", () => {
+    it("a config.app naming another owner's app is left out of the claim", async () => {
+        arrived = null;
+        const res = await ctxFor(ADA, { extConfig: { app: 'bob/shop.html' } }).fetch(`${origin}/s/ledger/pay`, { attest: true });
+        expect(res.status).toBe(200);
+        const { payload } = await verifyArrived();
+        expect(payload).toMatchObject({ sub: 'ada@node-1', ext: 'ada/ledger' });
+        expect(payload).not.toHaveProperty('app');
+    });
+
+    it("USE KEPT: the installer's own app is named, with its owner", async () => {
+        arrived = null;
+        await ctxFor(ADA, { extConfig: { app: 'ada/ledger.html' } }).fetch(`${origin}/s/ledger/pay`, { attest: true });
+        const { payload } = await verifyArrived();
+        expect(payload.app).toBe('ada/ledger.html');
     });
 });
 

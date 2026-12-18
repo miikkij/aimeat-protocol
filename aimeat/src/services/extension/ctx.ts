@@ -28,6 +28,15 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-17 — ctx.fetch scrubs every answer of the values the run inserted before and of the vault
+ *     secrets bound to the host that answered, so a value the host stored comes back redacted
+ *     (fetch-bound-scrub.ts; F-a36137db71). The caller claim names config.app only when its owner is
+ *     the installer (caller-attestation.ts claimedAppOf; F-8d64e784ae). ctx.consent counts a consent
+ *     that names an extension only for this one (F-624e1af15c). buildExtensionNotify takes no
+ *     recipientGaii, which it never read (coherence review remark 4).
+ *   2026-12-18 — ctx.memory.search refuses with SEARCH_TOO_LARGE, before any value is read, a match
+ *     larger than the sandbox's memory ceiling (F-18bef33d78); ctx.log puts the script's data under
+ *     `ext_data`, so it cannot set node_id or another field of the log line (F-ecca487478).
  *   2026-12-17 — Each ctx.fetch is signalled to the usage watch with the host it calls (kind 6;
  *     services/usage-watch/watch.ts).
  *   2026-12-15 — ctx.fetch sends a `{{secret:NAME}}` header only over https, or over http to a loopback
@@ -168,6 +177,7 @@ import { resolveSecretForHeaders, secretPlaceholderNames } from '../owner/secret
 import { vaultOwnerForCall, decideFirstUse, decideSharedFirstUse, secretRefusalText } from './secret-authority.js';
 import { installerSharedFor } from './shared-vault-secrets.js';
 import { scrubBytes, scrubFormsOf, scrubResponse } from './fetch-scrub.js';
+import { boundSecretScrub } from './fetch-bound-scrub.js';
 import { logger } from '../../utils/logger.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { presentMemories, presentMemory, classificationWarningOf } from '../classification/present-memory.js';
@@ -176,7 +186,7 @@ import { shareCarriesKey } from '../group-shares-classification.js';
 import { capabilityNotDeclared, type ExtensionCapabilitySet } from './capability-declaration.js';
 import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';
-import { CALLER_HEADER, assertAttestable, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from './caller-attestation.js';
+import { CALLER_HEADER, assertAttestable, claimedAppOf, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from './caller-attestation.js';
 import { watchSignal } from '../usage-watch/watch.js';
 
 /** How long one guest-initiated outbound call may take. Same ceiling every copy used. */
@@ -335,9 +345,7 @@ export function buildExtensionNotify(deps: {
     storage: Storage;
     config: AimeatConfig;
     extName: string;
-    /** Namespace the notification list is stored under. */
-    recipientGaii: string;
-    /** Bare owner name, used for the key suffix and the GHII the bell belongs to. */
+    /** Bare owner name (or a GHII): whose bell the notification is stored in. */
     recipientOwner: string;
 }): NonNullable<ExtensionCtx['notify']> {
     const { storage, config, extName, recipientOwner } = deps;
@@ -433,10 +441,8 @@ async function resolveOutboundSecrets(
     const address = await validateOutboundUrl(url);
     if (!address.valid) throw new Error(`Fetch blocked: ${address.reason}`);
 
-    // The extension's name from the record when a road knows it, and otherwise from the namespace,
-    // which is always `ext:{name}` or `ext:{name}.{instanceId}`. Only the usedBy stamp reads it.
-    const extName = deps.extension?.name
-        ?? deps.extMemoryOwner.replace(/^ext:/, '').split('.')[0];
+    // Only the usedBy stamp reads it.
+    const extName = extensionNameOf(deps);
 
     // The vault belongs to the HUMAN, whichever of their principals is calling: the owner at a
     // screen, their agent, their granted app; vaultOwnerForCall collapses all three to one GHII. It
@@ -484,11 +490,29 @@ async function resolveOutboundSecrets(
     return { values: resolved.headers, sensitive, inserted: [...resolved.values, ...sensitive.map(k => resolved.headers[k] ?? '')] };
 }
 
-/** Whether `gaii` holds an active consent of `purpose` whose end time has not passed. */
-async function holdsConsentOf(storage: Storage, gaii: string, purpose: string): Promise<boolean> {
+/** The extension's name from the record when a code path knows it, and otherwise from the namespace,
+ *  which is always `ext:{name}` or `ext:{name}.{instanceId}`. */
+function extensionNameOf(deps: Pick<ExtensionCtxDeps, 'extension' | 'extMemoryOwner'>): string {
+    return deps.extension?.name ?? deps.extMemoryOwner.replace(/^ext:/, '').split('.')[0];
+}
+
+/**
+ * Whether `gaii` holds an active consent of `purpose` whose end time has not passed. A consent whose
+ * data pattern names an extension (`ext:<name>`) counts only for that extension as installed now, the
+ * rule extensionConsentHolds (consent.ts) applies: a consent a person gave to another extension
+ * satisfied this one's ctx.consent.require (F-624e1af15c). A consent naming no extension counts as before.
+ */
+async function holdsConsentOf(storage: Storage, gaii: string, purpose: string, extName: string): Promise<boolean> {
     const now = Date.now();
-    return (await storage.listConsents(gaii, { status: 'active' }))
-        .some(c => c.purpose === purpose && (c.expires === null || !(Date.parse(c.expires) <= now)));
+    const live = (await storage.listConsents(gaii, { status: 'active' }))
+        .filter(c => c.purpose === purpose && (c.expires === null || !(Date.parse(c.expires) <= now)));
+    if (live.some(c => !c.dataPattern.startsWith('ext:'))) return true;
+    if (!live.length) return false;
+    const ext = await storage.getExtension(extName);
+    if (!ext) return false;
+    const names = new Set([`ext:${extName}`, ...(!extName.includes('/') && ext.installedBy ? [`ext:${ext.installedBy}/${extName}`] : [])]);
+    const installedAt = Date.parse(ext.installedAt);
+    return live.some(c => names.has(c.dataPattern) && !(Date.parse(c.grantedAt) < installedAt));
 }
 
 /**
@@ -505,6 +529,13 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
     // One gate per run: fetches started together are queued past the run's in-flight budget, the
     // operator setting extensions.fetch_inflight_mb (0 is no limit).
     const fetchGate = createFetchGate(deps.capabilities.fetchMaxBytes, config.extensionFetchInflightMb);
+    // Which extension this is, for a consent that names one (holdsConsentOf).
+    const ownExtName = extensionNameOf(deps);
+    // The secrets every answer of this run is scrubbed of beyond its own call's: what earlier calls
+    // inserted, and the vault secrets bound to the host that answers (fetch-bound-scrub.ts; F-a36137db71).
+    const callerVault = vaultOwnerForCall(deps.caller);
+    const sharedVault = installerSharedFor(config, deps.extension, deps.extConfig, callerVault);
+    const boundScrub = boundSecretScrub({ storage, config, vaultOwner: callerVault, ...(sharedVault ? { installerShared: sharedVault } : {}) });
 
     const ctx: ExtensionCtx = {
         memory: {
@@ -592,6 +623,10 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             // at once (secaudit2026oct26).
             search: (prefix) => {
                 const run = searchQueue.then(async () => {
+                    // Measured before a value is read (F-18bef33d78): the keys and their stored sizes.
+                    // An answer larger than the sandbox's own memory ceiling could never reach the
+                    // script, so it is refused before the values are loaded, and says what to do.
+                    await searchSizeRefusal(config, storage, extMemoryOwner, prefix);
                     const records = await presentMemories(ownReader, await storage.listMemory(extMemoryOwner, { prefix }));
                     return records.map(r => ({ key: r.key, value: r.value }));
                 });
@@ -693,7 +728,8 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             const outbound = await resolveOutboundSecrets(deps, opts?.headers, url);
             const callerToken = attest ? await signCallerClaim(deps.config, {
                 caller: deps.caller, unattended: deps.unattended === true, extension: deps.extension,
-                app: typeof deps.extConfig?.app === 'string' && deps.extConfig.app ? deps.extConfig.app : undefined,
+                // Only the installer's own app: config.app is a plain field (F-8d64e784ae).
+                app: claimedAppOf(deps.extConfig, deps.extension),
                 url, method: opts?.method || 'GET', body: opts?.body,
             }) : null;
             const sent = inject ? injectProviderHeader(inject, outbound.values) : outbound.values;
@@ -750,8 +786,13 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             // request would hand the script the secret or key it never held (extension-fetch-scrub.ts).
             // The caller claim too, whole and by its signature part, so a script cannot keep a claim an
             // echoing host sent back and present it again.
+            // GUARD (2026-12-17): a value the host stored and serves back on a later call does not come
+            // back either: the run's earlier insertions, and every vault secret bound to the host that
+            // answered (fetch-bound-scrub.ts; F-a36137db71).
+            boundScrub.remember([...outbound.inserted, ...(inject ? [inject.value, inject.value.replace(/^Bearer\s+/i, '')] : [])]);
+            const answeredBy = [url, resp.url].filter(u => !!u && URL.canParse(u)).map(u => new URL(u).host.toLowerCase());
             const forms = scrubFormsOf([
-                ...outbound.inserted, ...(inject ? [inject.value, inject.value.replace(/^Bearer\s+/i, '')] : []),
+                ...await boundScrub.formsFor(answeredBy),
                 ...(callerToken ? [callerToken, callerToken.slice(callerToken.lastIndexOf('.') + 1)] : []),
             ]);
             if (bytes) return { status: resp.status, ok: resp.ok, ...scrubResponse('', headers, forms), base64: scrubBytes(bytes, forms).toString('base64') };
@@ -772,9 +813,9 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
         // A row stays 'active' until the consent-expiry job runs, so the end time is compared here, as
         // extensionConsentHolds does (coherence review C8).
         consent: {
-            check: (gaii, scope) => holdsConsentOf(storage, gaii, scope),
+            check: (gaii, scope) => holdsConsentOf(storage, gaii, scope, ownExtName),
             require: async (gaii, scope) => {
-                if (!(await holdsConsentOf(storage, gaii, scope))) {
+                if (!(await holdsConsentOf(storage, gaii, scope, ownExtName))) {
                     throw new Error(`CONSENT_REQUIRED: ${scope}`);
                 }
             },
@@ -786,10 +827,12 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             },
         },
 
+        // The script's data goes under one key, so it cannot set a field the logger writes itself
+        // (node_id, requestId, gaii, level) or any other top-level field of the line (F-ecca487478).
         log: {
-            info: (msg, data) => logger.info(`${logPrefix} ${msg}`, data),
-            warn: (msg, data) => logger.warn(`${logPrefix} ${msg}`, data),
-            error: (msg, data) => logger.error(`${logPrefix} ${msg}`, data),
+            info: (msg, data) => logger.info(`${logPrefix} ${msg}`, scriptLogData(data)),
+            warn: (msg, data) => logger.warn(`${logPrefix} ${msg}`, scriptLogData(data)),
+            error: (msg, data) => logger.error(`${logPrefix} ${msg}`, scriptLogData(data)),
         },
     };
 
@@ -824,4 +867,26 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
     }
 
     return ctx;
+}
+
+/** A script's ctx.log data as log metadata: one key holding it, or nothing when it gave none. */
+function scriptLogData(data: Record<string, unknown> | undefined): { ext_data: Record<string, unknown> } | undefined {
+    return data === undefined ? undefined : { ext_data: data };
+}
+
+/**
+ * Refuse a ctx.memory.search whose matching records hold more than the sandbox's memory ceiling
+ * (extensions.max_memory_mb): such an answer could not be received by the script, and loading it held
+ * every value in the node's own memory, once per concurrent run (F-18bef33d78). Decided from the
+ * stored sizes (metadata only, no value is loaded). The number of records is not refused on its own:
+ * a namespace holds at most its key ceiling, and a search that fits the bytes keeps answering every
+ * record, as the extension prompt promises.
+ */
+async function searchSizeRefusal(config: AimeatConfig, storage: Storage, owner: string, prefix: string): Promise<void> {
+    const metas = await storage.listMemoryMeta(owner, { prefix });
+    const bytes = metas.reduce((sum, m) => sum + (m.byteSize || 0), 0);
+    if (bytes <= config.extensionMaxMemoryMb * 1024 * 1024) return;
+    throw new Error(`SEARCH_TOO_LARGE: ctx.memory.search('${prefix.slice(0, 100)}') matches ${(bytes / 1024 / 1024).toFixed(1)} MB `
+        + `in ${metas.length} records, more than the ${config.extensionMaxMemoryMb} MB an action's sandbox can receive. `
+        + 'Search a narrower prefix, or read the keys you need with ctx.memory.get.');
 }

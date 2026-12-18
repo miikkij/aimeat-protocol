@@ -26,6 +26,9 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-17 — notify() cuts the title to 200 and the body to 10 000 characters, the bounds of
+ *     aimeat_notify, before it stores or pushes: an extension's ctx.notify stored any length
+ *     (coherence review C5).
  *   2026-11-15 — The dropped-button log line says "an endpoint of this node", not "a door".
  *   2026-11-14 — A notification is written in its recipient's language: notify() resolves the
  *     recipient's locale and stores the title and body from `notiftext.<key>` filled for them, and an
@@ -78,6 +81,11 @@ export const NOTIF_PREFIX = 'notif.';
 const NOTIF_TTL_HOURS = 24 * 90;   // 90 days
 /** How many actions a single notification may carry (bell + web-push button budget). */
 export const MAX_NOTIF_ACTIONS = 3;
+/** The longest title and body a notification keeps: the bounds aimeat_notify's schema refuses past
+ *  (tool-catalog/definitions/agent-messaging.ts). notify() cuts to them, so every sender is held to
+ *  one bound, an extension's ctx.notify included (coherence review C5). */
+export const MAX_NOTIF_TITLE_CHARS = 200;
+export const MAX_NOTIF_BODY_CHARS = 10_000;
 
 /** Visual weight of an action button in the bell (maps to existing btn-* classes). */
 export type NotifActionStyle = 'primary' | 'default' | 'danger';
@@ -262,7 +270,12 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
     // The words in the recipient's own language, decided now (services/notifications/recipient-words.ts): what is stored,
     // shown in the bell and pushed is what this person reads.
     const words = await notifWords(storage, recipientGhii, input.i18n, { title: input.title, body: input.body ?? '' });
-    input = { ...input, title: words.title, body: words.body, ...(words.i18n ? { i18n: words.i18n } : {}) };
+    // Cut, not refused: a sender that writes long text keeps working, and what is stored and pushed
+    // stays a bell line and a few lines of detail.
+    input = {
+      ...input, title: String(words.title ?? '').slice(0, MAX_NOTIF_TITLE_CHARS), body: String(words.body ?? '').slice(0, MAX_NOTIF_BODY_CHARS),
+      ...(words.i18n ? { i18n: words.i18n } : {}),
+    };
     const id = randomUUID();
     const now = new Date().toISOString();
     // The same rule the route serves by, applied before anything is stored or pushed: a button the

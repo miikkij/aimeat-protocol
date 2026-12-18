@@ -70166,6 +70166,9 @@ paths:
         An extension whose code a package brought into an account that may not install extension code
         (extensions.install_role "operator") answers 409 AWAITING_OPERATOR until an operator allows it;
         an operator's activate is that approval.
+        A manifest schedule past schedules.max_per_owner (the account's other schedules counted) is not
+        registered; the extension is switched on, and `data.warnings` holds one SCHEDULE_LIMIT entry
+        naming the schedules left out. MCP: aimeat_extension_activate.
       tags: [Extensions]
       security:
         - BearerAuth: []
@@ -70640,6 +70643,9 @@ paths:
         `approval_request` (awaiting_operator), and until an operator allows it the extension emails
         only the addresses the normal rules allow. POST and PUT /v1/extensions answer the same
         `approval_request` when such a caller's manifest asks for the grant.
+        400 CODE_TOO_LARGE when the script is past the per-script limit, or when the extension's actions
+        would store more code together than the install paths allow (128 times that limit); nothing is
+        written.
       tags: [Extensions]
       security:
         - BearerAuth: []

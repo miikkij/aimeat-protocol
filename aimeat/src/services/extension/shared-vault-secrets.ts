@@ -36,12 +36,15 @@
  *   const out = await setSharedVaultSecrets({ storage, config }, ext, ['MOUSER_KEY'], { principal, accountGhii, mayChooseSecretHosts });
  *   resolveSecretForHeaders({ ..., installerShared: installerSharedFor(config, extension, extConfig, callerVault) });
  * @version-history
+ *   2026-12-17 — The list is written through writeExtensionConfig, on the config's version: a
+ *     concurrent config write brought a stopped share back (F-e76610d3d9).
  *   v1.0.0 — 2026-12-10 — Initial (wish-laajennus-k-ytt-asentajan-holvin-avainta-kaikkien-kutsujien-).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import { SECRET_NAME_RE } from '../owner/secrets.js';
 import { emitChange } from '../event-bus.js';
+import { writeExtensionConfig } from './config-write.js';
 
 /** Where the list is stored on the record's config. __-prefixed, so `config:` cannot set it. */
 export const SHARED_VAULT_SECRETS_KEY = '__sharedVaultSecrets';
@@ -136,7 +139,9 @@ export async function setSharedVaultSecrets(
     const nextConfig: Record<string, unknown> = { ...(ext.config ?? {}) };
     if (entries.length) nextConfig[SHARED_VAULT_SECRETS_KEY] = entries;
     else delete nextConfig[SHARED_VAULT_SECRETS_KEY];
-    const updated = await deps.storage.updateExtension(ext.name, { config: nextConfig });
+    // Laid over the config stored now, on its version, so a concurrent config write neither loses this
+    // list nor brings a stopped one back (config-write.ts; F-e76610d3d9).
+    const updated = await writeExtensionConfig(deps.storage, ext.name, { base: ext.config, next: nextConfig });
     if (!updated) return refuse(500, 'WRITE_NOT_APPLIED', `The shared secrets of "${ext.name}" were NOT changed: the storage write did not apply.`);
     emitChange('extensions');
     return { ok: true, record: updated, shared: entries.map(e => e.name) };

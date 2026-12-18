@@ -29,6 +29,11 @@
  *   await registerExtensionSchedules({ storage, config, scheduler }, ext, actor);
  *   await registerExtensionSchedules({ storage, config, scheduler }, ext, actor, { replace: true });
  * @version-history
+ *   2026-12-18 — registerExtensionSchedules adds the ids it leaves out at schedules.max_per_owner to
+ *     `opts.refused`, so the activate answer names them (services/extension/lifecycle.ts).
+ *   2026-12-18 — A manifest job past schedules.max_per_owner, counted with the owner's other schedules,
+ *     is not registered and the log names the limit; the manifest builder checks each cron's interval
+ *     (manifest-bounds.ts; F-e713dd366c).
  *   v1.0.0 — 2026-08-16 — Extracted from the four hand-built copies, with the ownerScope they all
  *     lacked. Adds the startup backfill, because an already-stored job is not re-created by a deploy.
  *   v1.0.1 — 2026-09-26 — The installer's account name comes from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
@@ -90,7 +95,9 @@ export async function registerExtensionSchedules(
     deps: ExtensionScheduleDeps,
     ext: ExtensionRecord,
     actor: string,
-    opts: { replace?: boolean } = {},
+    /** `refused`: the ids of the manifest schedules left out at schedules.max_per_owner are added to it,
+     *  so the code path that switched the extension on can say so (scheduleLimitWarning). */
+    opts: { replace?: boolean; refused?: string[] } = {},
 ): Promise<number> {
     const { storage, config, scheduler } = deps;
     if (!scheduler) return 0;
@@ -120,10 +127,23 @@ export async function registerExtensionSchedules(
         return 0;
     }
 
+    // schedules.max_per_owner counts every schedule under the owner's scope, these included, as a
+    // schedule made on POST /v1/schedules counts (services/schedule/load-limits.ts; F-e713dd366c).
+    // The manifest builder refused one manifest past it; here the owner's other schedules count too.
+    // A job past it is not registered, and the log names the limit; a job that exists stays.
+    const max = config.scheduleMaxPerOwner;
+    let held = max ? (await storage.listScheduledJobs({ ownerScope })).length : 0;
     let created = 0;
     for (const sched of schedules) {
         const jobId = extensionJobId(ext.name, sched.id as string);
         if (!opts.replace && await storage.getScheduledJob(jobId)) continue;
+        if (max && held >= max) {
+            logger.error(`Extension "${ext.name}": schedule "${String(sched.id)}" was NOT registered: its owner keeps ${held} schedules, `
+                + `the most one owner may keep on this node (schedules.max_per_owner).`, { ownerScope });
+            opts.refused?.push(String(sched.id));
+            continue;
+        }
+        held++;
         const now = new Date().toISOString();
         const jobRecord: ScheduledJobRecord = {
             id: jobId,

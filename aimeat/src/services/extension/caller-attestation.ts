@@ -44,9 +44,12 @@
  *   ONLY OVER HTTPS, or http to localhost (a developer's own service), as the owner's provider key is
  *   sent (ctx.ts): the claim names a person and is a bearer credential for its 60 seconds.
  * @structure CALLER_HEADER · CALLER_TOKEN_TYP · CALLER_TOKEN_SECONDS · callerKindOf(caller) ·
- *   callerClaims(input) · signCallerClaim(config, input) · assertAttestable(url) · refuseOwnCallerHeader(headers)
+ *   callerClaims(input) · claimedAppOf(extConfig, extension) · signCallerClaim(config, input) · assertAttestable(url) ·
+ *   refuseOwnCallerHeader(headers)
  * @usage const token = await signCallerClaim(config, { caller, unattended, extension, app, url, method, body });
  * @version-history
+ *   2026-12-17 — claimedAppOf: the claim's `app` is config.app only when its owner half is the
+ *     installer at the time of the call; a value naming another owner's app is left out (F-8d64e784ae).
  *   v1.0.0 — 2026-12-08 — Initial (wish-node-allekirjoittaa-kutsujan-kun-extension-kutsuu-mikropalve).
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -56,6 +59,7 @@ import type { ExtensionCtx } from './ctx-contract.js';
 import { getNodeCryptoKeys } from '../../auth/jwt.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { principalKindOf, usageActorOfRoles } from '../caller-facts.js';
+import { resolveGatedApp } from '../members-only.js';
 
 /** The request header the claim travels in. Header names are case-insensitive; this is the spelling sent. */
 export const CALLER_HEADER = 'AIMEAT-Caller';
@@ -121,6 +125,24 @@ export function callerClaims(config: Pick<AimeatConfig, 'baseUrl' | 'nodeId'>, i
     htu: `${target.origin}${target.pathname}`,
     ...(input.body ? { bdh: createHash('sha256').update(input.body, 'utf8').digest('base64url') } : {}),
   };
+}
+
+/**
+ * The app a claim may name for this extension: its config.app when the app's owner half is the
+ * extension's installer as the record names it at the time of the call, else none. config.app is a
+ * plain config field an account holder may change after the install, and the node signs the claim,
+ * so a value naming another owner's app would have the node vouch that a call came from that owner's
+ * app (F-8d64e784ae). The owner half is asked as every runtime reader of the gated app asks it
+ * (services/members-only.ts resolveGatedApp). A bare file name with no owner half names no other
+ * owner and is kept as written.
+ */
+export function claimedAppOf(
+  extConfig: Record<string, unknown> | undefined, extension: { owner: string } | undefined,
+): string | undefined {
+  const app = typeof extConfig?.app === 'string' ? extConfig.app : '';
+  if (!app) return undefined;
+  if (!app.includes('/')) return app;
+  return extension && resolveGatedApp({ config: { app }, installedBy: extension.owner }) ? app : undefined;
 }
 
 /** The kid of the node key, computed once per key object. */

@@ -20,6 +20,8 @@
  * @structure readExtensionSource · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-18 — An extension source's run takes a slot of the node's run pool on the owner's share, and
+ *     waits for one when the share is full, as the AI provider's run does (coherence review portion 26, C3).
  *   v1.2.1 — 2026-11-08 — An extension source carries the labels of what the run read (labelSources from
  *     runExtensionActionAsSystem; secaudit2026nov08b round 15,
  *     datapackage/ext-capability:publish-drops-label-source-of-run-reads).
@@ -35,6 +37,8 @@
 import type { FieldType } from '../datapackage/contract.js';
 import type { ContentLabelTarget } from '../../storage/interface.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
+import { waitExtensionRunSlot } from '../extension/run-slots.js';
+import { extensionWallClockMs } from '../extension/run-deadline.js';
 import { personalRowsFor } from '../datapackage/personal-guard.js';
 import { resolveFileRef } from '../file-refs.js';
 import { readerFor } from '../classification/reader.js';
@@ -58,6 +62,13 @@ const now = () => new Date().toISOString();
 export async function readExtensionSource(call: SourceCall): Promise<ResolvedSource> {
     const { deps, caller, spec } = call;
     needWord(call, 'ext:invoke');
+    // The run takes a slot of the node's run pool on the owner's share, as POST /v1/ext and the AI
+    // provider do (run-slots.ts); a build waits for one rather than failing half-way, at most one run's
+    // wall clock (coherence review portion 26, C3).
+    const slot = await waitExtensionRunSlot(deps.config, caller.ownerGhii, {
+        maxWaitMs: extensionWallClockMs({ timeoutMs: deps.config.extensionTimeoutMs }),
+    });
+    if (!slot.ok) throw sourceError(spec, slot.code, slot.message, 503);
     let result: unknown;
     let labelSources: ContentLabelTarget[];
     try {
@@ -73,6 +84,8 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
         labelSources = out.labelSources ?? [];
     } catch (err) {
         throw sourceError(spec, 'SOURCE_FAILED', (err as Error).message, 502);
+    } finally {
+        slot.release();
     }
     const found = spec.rows_at ? atPath(result, spec.rows_at) : result;
     if (!Array.isArray(found)) {

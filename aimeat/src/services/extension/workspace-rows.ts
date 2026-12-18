@@ -22,6 +22,9 @@
  * @usage
  *   workspace: buildUnattendedExtensionWorkspace({ config, storage, ext, ownerGhii }).workspace
  * @version-history
+ *   2026-12-17 — `narrowed`: when the owner chose 'installer', the unattended row calls read as that
+ *     principal, as the run's ctx.files and ctx.datapackage do; on the default the system reader reads
+ *     as before (F-c96b4c4bc2). The type is imported as a type only, so the cycle note above holds.
  *   v1.2.0 — 2026-11-08 — `trail`: the unattended row calls record the label of every row they return,
  *     so a package the run publishes keeps those labels (secaudit2026nov08b round 15). The label trail
  *     imports only the classification and service-record modules, so the cycle note above holds.
@@ -34,7 +37,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import type { ExtensionCtx } from './runtime.js';
-import { systemReader, type ContentReader } from '../classification/reader.js';
+import { readerForCaller, systemReader, type ContentReader } from '../classification/reader.js';
+import type { UnattendedReader } from './system-run.js';
 import { workspaceDeclarationOf, type WorkspaceDeclaration } from './workspace-declaration.js';
 import { appendRows, readRows, readRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import { tracedReader, type LabelTrail } from '../datapackage/label-trail.js';
@@ -113,6 +117,11 @@ export interface UnattendedExtensionWorkspaceDeps {
     ownerGhii: string;
     /** The run's label trail: every row the row calls return is recorded (datapackage/label-trail.ts). */
     trail?: LabelTrail;
+    /**
+     * The principal the run reads as when the owner chose 'installer' for this extension
+     * (system-run.ts unattendedExtensionReader); absent on the owner's reach, the default.
+     */
+    narrowed?: UnattendedReader;
 }
 
 /**
@@ -133,10 +142,15 @@ export function buildUnattendedExtensionWorkspace(deps: UnattendedExtensionWorks
     };
     const unattended = (): never => refuse(403, 'PERMISSION',
         `Extension "${extName}" runs with nobody present here (a schedule or a workflow step), so it may only append to and read row spaces that name it. Records and documents need a caller.`);
+    // Who the rows are read as: the owner's reach by default, which the system reader gives (every row
+    // shown, so the trail records the label of every row read); the narrowed principal when the owner
+    // chose 'installer', as ctx.files, ctx.datapackage and the AI jobs of the same run read
+    // (system-run.ts; F-c96b4c4bc2). The label audience and the AI visibility then decide each row.
+    const readerDeps = { storage: deps.storage, config: deps.config };
+    const reader = deps.narrowed ? readerForCaller(readerDeps, deps.narrowed) : systemReader(readerDeps, deps.ownerGhii);
     const rows = buildRowCalls({
         config: deps.config, storage: deps.storage, extName, installer: deps.ext.installedBy,
-        // The system reader shows every row, so the trail records the label of every row read.
-        declaration, reader: tracedReader(systemReader({ storage: deps.storage, config: deps.config }, deps.ownerGhii), deps.trail), refuse,
+        declaration, reader: tracedReader(reader, deps.trail), refuse,
     });
     const workspace: NonNullable<ExtensionCtx['workspace']> = {
         index: async () => unattended(),

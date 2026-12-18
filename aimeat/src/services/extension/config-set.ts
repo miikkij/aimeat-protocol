@@ -22,6 +22,9 @@
  *   const out = await setExtensionConfig({ storage, config }, ext, { WAZUH_HOST: 'wazuh.example.com' });
  *   if (!out.ok) return refuse(out.status, out.code, out.message);
  * @version-history
+ *   2026-12-17 — The config is written through writeExtensionConfig, laid over the config stored now on
+ *     its version, so a node mark written since the read survives (F-03b0406e0f). A plain value changed
+ *     by a caller that may not choose a secret's host takes the first-use keep away (F-38c974a58f).
  *   2026-12-01 — A plain field set here is marked as set by the owner, so an in-place update keeps
  *     its value (services/extension/owner-config.ts).
  *   2026-10-25 — emailPolicy 'unrestricted' from a caller that is not an operator caller is asked of
@@ -43,6 +46,8 @@ import { hostFieldsOf, parseHostFieldValue, unvettedHostFields, HOST_FIELDS_UNVE
 import { emitChange } from '../event-bus.js';
 import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
 import { markOwnerSet } from './owner-config.js';
+import { withoutFirstUseKeep } from './first-use-keep.js';
+import { writeExtensionConfig } from './config-write.js';
 import {
     askOperatorsForEmailPolicy, grantsUnrestrictedEmail, EMAIL_POLICY_KEY, UNRESTRICTED_EMAIL, type EmailPolicyAsk,
 } from './email-policy-ask.js';
@@ -157,7 +162,16 @@ export async function setExtensionConfig(
         else unvetted.add(field);
     }
     // A plain field set here is the owner's value: an update keeps it (owner-config.ts).
-    const merged: Record<string, unknown> = markOwnerSet({ ...(ext.config ?? {}), ...next }, Object.keys(next));
+    let merged: Record<string, unknown> = markOwnerSet({ ...(ext.config ?? {}), ...next }, Object.keys(next));
+    // The first-use keep freezes the code of an extension older than the first-use rules, and that
+    // code may build its address from a plain config value. A caller that may not choose where the
+    // owner's secrets go (not the account holder in person, no secrets:manage) changing such a value
+    // would choose the host of the next first use through the keep, so the keep goes, and the next
+    // first use is asked as for new code (first-use-keep.ts, secret-authority.ts; F-38c974a58f). A
+    // host field is not counted here: its value is marked unvetted above, which asks the same.
+    const secretFields = new Set(getExtSecretKeys(ext));
+    const plainMoved = Object.keys(next).some(f => !hostFields.has(f) && !secretFields.has(f) && next[f] !== ext.config?.[f]);
+    if (!who.mayChooseSecretHosts && plainMoved) merged = withoutFirstUseKeep(merged);
     if (unvetted.size) merged[HOST_FIELDS_UNVETTED_KEY] = [...unvetted].sort();
     else delete merged[HOST_FIELDS_UNVETTED_KEY];
 
@@ -165,7 +179,9 @@ export async function setExtensionConfig(
     if (prepared === null) {
         return refuse(503, 'ENCRYPTION_NOT_CONFIGURED', 'This node has no encryption key, so a secret field cannot be stored. The operator sets AIMEAT_ENCRYPTION_KEY.');
     }
-    const updated = await deps.storage.updateExtension(ext.name, { config: prepared });
+    // Laid over the config stored now, on its version: a node mark another code path wrote since
+    // `ext` was read (the operator's code hold, a stopped key share) is kept (config-write.ts).
+    const updated = await writeExtensionConfig(deps.storage, ext.name, { base: ext.config, next: prepared });
     if (!updated) {
         return refuse(500, 'WRITE_NOT_APPLIED', `The config of "${ext.name}" was NOT changed: the storage write did not apply.`);
     }

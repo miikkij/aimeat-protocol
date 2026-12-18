@@ -8,6 +8,11 @@
  *   Node.js globals (process, require, Buffer, etc.) -- only a controlled
  *   `ctx` API proxy.
  * @version-history
+ *   2026-12-18 — Every host call, the log included, goes through registerAsyncHostFn, which moved to
+ *     host-bridge.ts by pure extraction with GUEST_CALL_NAMES and registerLogFn: one run's calls share a
+ *     byte gate on what they copy out of the sandbox (F-54b5ef2397), the run's stop ends a call still in
+ *     progress and the nested run ctx.buy or ctx.ai.fn starts (F-72efb1473b), and ctx.log lines have a
+ *     budget and a size (F-ecca487478, F-0f35dec821).
  *   2026-12-14 — `ctx.workspace.createWorkspace` and `addSpace` on two host functions, bridged only
  *     when the capability carries them (services/extension/workspace.ts).
  *   2026-12-12 — `ctx.ai.fn(ref, input, opts)` on the `__ai_fn` host function: an AI function by name (AI functions phase 2).
@@ -94,7 +99,7 @@
  *   v2.3.0 -- 2026-07-18 -- transformScript preserves top-level helpers/consts declared ABOVE `export default` (rewrites the export in place instead of wrapping the whole script) -- fixes QuickJS "unexpected token 'const'" for actions that define a helper above the export, which the extension prompt explicitly permits
  */
 import { newQuickJSWASMModule, shouldInterruptAfterDeadline } from 'quickjs-emscripten';
-import type { QuickJSContext, QuickJSHandle, QuickJSWASMModule } from 'quickjs-emscripten';
+import type { QuickJSContext, QuickJSWASMModule } from 'quickjs-emscripten';
 
 // ── Public interfaces (UNCHANGED) ──────────
 
@@ -105,6 +110,13 @@ export { EXT_HASH_REFERENCE_JS } from './ctx-contract.js';
 import type { ExtensionCtx, ExtensionLimits } from './ctx-contract.js';
 import { EXT_HASH_REFERENCE_JS } from './ctx-contract.js';
 import { EXTENSION_RUN_TIMED_OUT, extensionWallClockMs, untilAborted } from './run-deadline.js';
+import { createHostByteGate } from './host-bounds.js';
+import {
+    EXTENSION_RUN_ABORTED, GUEST_CALL_NAMES, inheritedRunStop, registerAsyncHostFn, registerLogFn,
+    type HostBridge, type LogBudget,
+} from './host-bridge.js';
+
+export { EXTENSION_RUN_ABORTED } from './host-bridge.js';
 
 export { EXTENSION_RUN_TIMED_OUT, extensionWallClockMs } from './run-deadline.js';
 
@@ -118,127 +130,6 @@ function setStringGlobal(vm: QuickJSContext, name: string, value: string | null)
     const handle = vm.newString(value);
     vm.setProp(vm.global, name, handle);
     handle.dispose();
-}
-
-/** Flush the guest microtask queue only while the runtime is still alive. */
-function drainJobs(vm: QuickJSContext): void {
-    if (vm.runtime.alive) vm.runtime.executePendingJobs();
-}
-
-/** The name a script author wrote, for each host function, so a refusal names `ctx.files.write`
- *  rather than the bridge's own `__files_write`. */
-const GUEST_CALL_NAMES: Record<string, string> = {
-    __memory_get: 'ctx.memory.get', __memory_get_versioned: 'ctx.memory.getVersioned',
-    __memory_set: 'ctx.memory.set', __memory_search: 'ctx.memory.search',
-    __memory_delete: 'ctx.memory.delete', __memory_getPublic: 'ctx.memory.getPublic',
-    __fetch: 'ctx.fetch', __files_read: 'ctx.files.read', __files_write: 'ctx.files.write',
-    __dp_publish: 'ctx.datapackage.publish', __dp_validate: 'ctx.datapackage.validate',
-    __dp_infer: 'ctx.datapackage.inferSchema', __dp_open: 'ctx.datapackage.open',
-    __dp_rows: 'ctx.datapackage.rows', __dp_fail: 'ctx.datapackage.fail',
-    __ws_index: 'ctx.workspace.index', __ws_get: 'ctx.workspace.get', __ws_write: 'ctx.workspace.write',
-    __ws_writeDoc: 'ctx.workspace.writeDoc', __ws_publish: 'ctx.workspace.publish',
-    __ws_publishRecords: 'ctx.workspace.publishRecords', __ws_deleteRecords: 'ctx.workspace.deleteRecords',
-    __ws_archiveRecords: 'ctx.workspace.archiveRecords',
-    __ws_appendRows: 'ctx.workspace.appendRows', __ws_readRows: 'ctx.workspace.readRows',
-    __ws_readRow: 'ctx.workspace.readRow',
-    __ws_createWorkspace: 'ctx.workspace.createWorkspace', __ws_addSpace: 'ctx.workspace.addSpace',
-    __cal_occurrences: 'ctx.calendar.occurrences', __cal_freeSlots: 'ctx.calendar.freeSlots',
-    __cal_toInstant: 'ctx.calendar.toInstant', __cal_fromInstant: 'ctx.calendar.fromInstant',
-    __cal_normalize: 'ctx.calendar.normalize', __cal_fromICS: 'ctx.calendar.fromICS', __cal_toICS: 'ctx.calendar.toICS',
-    __wallet_consume: 'ctx.wallet.consume', __wallet_balance: 'ctx.wallet.getBalance',
-    __ext_buy: 'ctx.buy', __ai_start: 'ctx.ai.start', __ai_result: 'ctx.ai.result', __ai_fn: 'ctx.ai.fn',
-    __consent_check: 'ctx.consent.check', __consent_require: 'ctx.consent.require',
-    __trust_getScore: 'ctx.trust.getScore', __notify: 'ctx.notify', __changed: 'ctx.changed', __email: 'ctx.email',
-};
-
-function registerAsyncHostFn(
-    vm: QuickJSContext,
-    name: string,
-    fn: ((...args: string[]) => Promise<unknown>) | null,
-    counter: { count: number },
-    maxApiCalls: number,
-    inflight: Set<Promise<unknown>>,
-): void {
-    if (fn === null) {
-        vm.setProp(vm.global, name, vm.null);
-        return;
-    }
-
-    const fnHandle = vm.newFunction(name, (...argHandles: QuickJSHandle[]) => {
-        // An undefined or null argument is REFUSED, never converted. getString() below turns any
-        // value into its string form, so `ctx.files.write(input.key, input.b64)` with no key used to
-        // reach the host as the key "undefined" (and "undefined" decodes as six bytes of base64), a
-        // real file was written under that name, and the action returned normally, which a scheduled
-        // run or a workflow step records as a success. Every optional argument is JSON-encoded by its
-        // guest wrapper before it gets here, so a raw undefined or null at this point is always a
-        // value the script meant to pass and did not have. Refused before the budget is counted: no
-        // host work happens for it.
-        const bad = argHandles.findIndex(h => vm.typeof(h) === 'undefined' || vm.sameValue(h, vm.null));
-        if (bad !== -1) {
-            const refusal = vm.newPromise();
-            const what = vm.typeof(argHandles[bad]) === 'undefined' ? 'undefined' : 'null';
-            refusal.reject(vm.newString(`${GUEST_CALL_NAMES[name] ?? name}: argument ${bad + 1} is ${what}. `
-                + 'Check the value before the call and throw with your own message when it is missing.'));
-            refusal.settled.then(() => drainJobs(vm));
-            return refusal.handle;
-        }
-
-        const args = argHandles.map(h => vm.getString(h));
-        const promise = vm.newPromise();
-
-        counter.count++;
-        if (counter.count > maxApiCalls) {
-            promise.reject(vm.newString('API call limit exceeded'));
-            promise.settled.then(() => drainJobs(vm));
-            return promise.handle;
-        }
-
-        const hostCall: Promise<void> = fn(...args)
-            .then(result => {
-                if (vm.alive) {
-                    const jsonStr = JSON.stringify(result ?? null);
-                    promise.resolve(vm.newString(jsonStr));
-                }
-            })
-            .catch((err: unknown) => {
-                if (vm.alive) {
-                    const msg = err instanceof Error ? err.message : String(err);
-                    promise.reject(vm.newString(msg));
-                }
-            })
-            .finally(() => {
-                inflight.delete(hostCall);
-                if (vm.alive) promise.settled.then(() => drainJobs(vm));
-            });
-
-        // Track the in-flight call so teardown can wait for it to settle its
-        // guest promise (and dispose those handles) BEFORE the runtime is freed.
-        inflight.add(hostCall);
-        return promise.handle;
-    });
-    vm.setProp(vm.global, name, fnHandle);
-    fnHandle.dispose();
-}
-
-function registerLogFn(
-    vm: QuickJSContext,
-    name: string,
-    fn: (msg: string, data?: Record<string, unknown>) => void,
-): void {
-    const fnHandle = vm.newFunction(name, (...argHandles: QuickJSHandle[]) => {
-        const msg = vm.getString(argHandles[0]);
-        let data: Record<string, unknown> | undefined;
-        if (argHandles.length > 1) {
-            const raw = vm.dump(argHandles[1]);
-            if (raw !== undefined && raw !== null) {
-                const dataJson = typeof raw === 'string' ? raw : JSON.stringify(raw);
-                data = JSON.parse(dataJson) as Record<string, unknown>;
-            }
-        }
-        fn(msg, data);
-    });
-    vm.setProp(vm.global, name, fnHandle);
-    fnHandle.dispose();
 }
 
 function transformScript(scriptContent: string): string {
@@ -371,12 +262,13 @@ const __aimeatCtx = (() => {
         extension: __extensionJson ? JSON.parse(__extensionJson) : undefined,
         config: JSON.parse(__configJson),
         instance: __instanceJson ? JSON.parse(__instanceJson) : undefined,
+        // Through the bridge like every host call; '' is "no data", and the answer is not awaited.
         log: Object.assign(
-            (msg, data) => __log_info(msg, data !== undefined ? JSON.stringify(data) : undefined),
+            (msg, data) => { __log_info(String(msg), data !== undefined ? JSON.stringify(data) ?? '' : ''); },
             {
-                info:  (msg, data) => __log_info(msg, data !== undefined ? JSON.stringify(data) : undefined),
-                warn:  (msg, data) => __log_warn(msg, data !== undefined ? JSON.stringify(data) : undefined),
-                error: (msg, data) => __log_error(msg, data !== undefined ? JSON.stringify(data) : undefined),
+                info:  (msg, data) => { __log_info(String(msg), data !== undefined ? JSON.stringify(data) ?? '' : ''); },
+                warn:  (msg, data) => { __log_warn(String(msg), data !== undefined ? JSON.stringify(data) ?? '' : ''); },
+                error: (msg, data) => { __log_error(String(msg), data !== undefined ? JSON.stringify(data) ?? '' : ''); },
             },
         ),
         notify: __notify ? (async (message, opts) => __call(__notify, [message, opts ? JSON.stringify(opts) : '{}'])) : undefined,
@@ -432,8 +324,8 @@ export function isEngineAbort(err: unknown): boolean {
     return msg.includes('Aborted(') || msg.includes('JS_FreeRuntime') || msg.includes('gc_obj_list');
 }
 
-/** The message a run rejects with when its caller's signal aborts. */
-export const EXTENSION_RUN_ABORTED = 'Extension run aborted';
+// EXTENSION_RUN_ABORTED, the message a run rejects with when its caller's signal aborts, is defined in
+// host-bridge.ts (the bridge answers a stopped host call with it) and re-exported above.
 
 /**
  * Run one action in a fresh sandbox. `opts.signal` is the caller's cancellation (System 2 plan V6:
@@ -449,7 +341,10 @@ export async function executeExtensionAction(
     limits: ExtensionLimits,
     opts?: { signal?: AbortSignal },
 ): Promise<Record<string, unknown>> {
-    const callerSignal = opts?.signal;
+    // A run started from a host call that waits for it (ctx.buy's seller run, ctx.ai.fn's extension
+    // body) ends with the run that waits: its stop joins this run's own signal (F-72efb1473b).
+    const inherited = inheritedRunStop();
+    const callerSignal = opts?.signal && inherited ? AbortSignal.any([opts.signal, inherited]) : opts?.signal ?? inherited;
     if (callerSignal?.aborted) throw new Error(EXTENSION_RUN_ABORTED);
     // The wall-clock deadline of the whole run (QA audit S7-02). The CPU limit is an interrupt
     // handler, which the engine calls only while guest code runs, so a script that awaits a promise
@@ -507,7 +402,12 @@ async function runInSandbox(
     const inflight = new Set<Promise<unknown>>();
 
     try {
-        const counter = { count: 0 };
+        // One bridge per run: every host call shares its budget, its gate and its stop. Without a
+        // signal (never on this path: executeExtensionAction always passes the deadline) nothing stops.
+        const bridge: HostBridge = {
+            counter: { count: 0 }, maxApiCalls: limits.maxApiCalls, inflight,
+            gate: createHostByteGate(), stop: signal ?? new AbortController().signal,
+        };
 
         // ── Serialized data ──────────────────────────────────
         setStringGlobal(vm, '__inputJson', JSON.stringify(input));
@@ -523,11 +423,11 @@ async function runInSandbox(
         // ── Memory API ────────────────────────────────────────
         registerAsyncHostFn(vm, '__memory_get',
             async (key) => ctx.memory.get(key),
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__memory_get_versioned',
             async (key) => ctx.memory.getVersioned(key),
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__memory_set',
             async (key, valueJson, optsJson) => {
@@ -539,22 +439,22 @@ async function runInSandbox(
                 // landed write from a lost one — which is what made every counter here racy.
                 return ctx.memory.set(key, value, opts);
             },
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__memory_search',
             async (prefix, optsJson) => {
                 const opts = JSON.parse(optsJson || '{}') as Record<string, unknown>;
                 return ctx.memory.search(prefix, opts);
             },
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__memory_delete',
             async (key) => ctx.memory.delete(key),
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__memory_getPublic',
             async (namespace, key) => ctx.memory.getPublic(namespace, key),
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Fetch API ─────────────────────────────────────────
         registerAsyncHostFn(vm, '__fetch',
@@ -581,20 +481,20 @@ async function runInSandbox(
                     ]),
                 });
             },
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Files API ─────────────────────────────────────────
         // A capability that works on bytes takes a REFERENCE and answers with one. Both sides are
         // size-capped in the factory before any base64 crosses this bridge.
         registerAsyncHostFn(vm, '__files_read',
             ctx.files ? async (ref) => ctx.files!.read(ref) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__files_write',
             ctx.files
                 ? async (key, b64, optsJson) => ctx.files!.write(key, b64, JSON.parse(optsJson || '{}') as { mime?: string; visibility?: string })
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Data Package API ──────────────────────────────────
         // The library's work, done on the host, because there is no module loader in here and the
@@ -604,22 +504,22 @@ async function runInSandbox(
         // is what makes a failed producer a failed RUN on the roads where nobody is watching.
         registerAsyncHostFn(vm, '__dp_publish',
             ctx.datapackage ? async (json) => ctx.datapackage!.publish(JSON.parse(json || '{}')) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__dp_validate',
             ctx.datapackage ? async (json) => ctx.datapackage!.validate(JSON.parse(json || '[]')) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__dp_infer',
             ctx.datapackage ? async (json) => ctx.datapackage!.inferSchema(JSON.parse(json || '[]')) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__dp_open',
             ctx.datapackage ? async (ref) => ctx.datapackage!.open(ref) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__dp_rows',
             ctx.datapackage ? async (ref, resource, optsJson) => ctx.datapackage!.rows(ref, resource, JSON.parse(optsJson || '{}')) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__dp_fail',
             ctx.datapackage ? async (name, message) => { await ctx.datapackage!.fail(name, message); return { recorded: true }; } : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Workspace API ─────────────────────────────────────
         // The caller's organism workspace, through the same functions the MCP tools run
@@ -629,74 +529,74 @@ async function runInSandbox(
         const wsCap = ctx.workspace;
         registerAsyncHostFn(vm, '__ws_index',
             wsCap ? async (org, ws) => wsCap.index(org, ws) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_get',
             wsCap ? async (org, ws, idsJson, optsJson) => wsCap.get(org, ws, JSON.parse(idsJson || '[]') as string[], JSON.parse(optsJson || '{}') as { space?: string }) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_write',
             wsCap ? async (org, ws, space, id, valueJson, optsJson) => wsCap.write(org, ws, space, id, JSON.parse(valueJson || 'null'), JSON.parse(optsJson || '{}') as { ifVersion?: number }) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_writeDoc',
             wsCap ? async (org, ws, space, docJson, optsJson) => wsCap.writeDoc(org, ws, space, JSON.parse(docJson || '{}') as { title: string; markdown: string }, JSON.parse(optsJson || '{}') as { id?: string; section?: string }) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_publish',
             wsCap ? async (org, ws, ns, id, optsJson) => wsCap.publish(org, ws, ns, id, JSON.parse(optsJson || '{}') as { expectedVersion?: number }) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_publishRecords',
             wsCap ? async (org, ws, ns, recordsJson, optsJson) => wsCap.publishRecords(org, ws, ns,
                 JSON.parse(recordsJson || '[]') as Array<{ id: string; value: unknown; visibility?: string }>,
                 JSON.parse(optsJson || '{}') as { expectedVersions?: Record<string, number | null>; createOnly?: boolean; dryRun?: boolean }) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_deleteRecords',
             wsCap ? async (org, ws, ns, idsJson) => wsCap.deleteRecords(org, ws, ns, JSON.parse(idsJson || '[]') as string[]) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_archiveRecords',
             wsCap ? async (org, ws, ns, idsJson) => wsCap.archiveRecords(org, ws, ns, JSON.parse(idsJson || '[]') as string[]) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_appendRows',
             wsCap ? async (org, ws, space, rowsJson) => wsCap.appendRows(org, ws, space,
                 JSON.parse(rowsJson || '[]') as Array<{ body: Record<string, unknown>; rowId?: string; occurredAt?: string }>) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_readRows',
             wsCap ? async (org, ws, space, optsJson) => wsCap.readRows(org, ws, space,
                 JSON.parse(optsJson || '{}') as Parameters<typeof wsCap.readRows>[3]) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_readRow',
             wsCap ? async (org, ws, space, rowId) => wsCap.readRow(org, ws, space, rowId) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         // Present only when the capability carries them (manifest workspace.structure, a real caller).
         const createWs = wsCap?.createWorkspace, addSpace = wsCap?.addSpace;
         registerAsyncHostFn(vm, '__ws_createWorkspace',
             createWs ? async (org, specJson) => createWs(org, JSON.parse(specJson || '{}') as Parameters<typeof createWs>[1]) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ws_addSpace',
             addSpace ? async (org, ws, spacesJson, optsJson) => addSpace(org, ws, JSON.parse(spacesJson || 'null'), JSON.parse(optsJson || '{}') as { schemas?: Record<string, unknown> }) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Calendar computation (services/extension/calendar.ts) ──
         // Each argument arrives as JSON text, a missing one as "null", which the capability refuses.
         const cal = ctx.calendar;
         const arg = (json: string): unknown => JSON.parse(json);
-        registerAsyncHostFn(vm, '__cal_occurrences', cal ? async (a, b) => cal.occurrences(arg(a), arg(b)) : null, counter, limits.maxApiCalls, inflight);
-        registerAsyncHostFn(vm, '__cal_freeSlots', cal ? async (a, b) => cal.freeSlots(arg(a), arg(b)) : null, counter, limits.maxApiCalls, inflight);
-        registerAsyncHostFn(vm, '__cal_toInstant', cal ? async (a, b) => cal.toInstant(arg(a), arg(b)) : null, counter, limits.maxApiCalls, inflight);
-        registerAsyncHostFn(vm, '__cal_fromInstant', cal ? async (a, b) => cal.fromInstant(arg(a), arg(b)) : null, counter, limits.maxApiCalls, inflight);
-        registerAsyncHostFn(vm, '__cal_normalize', cal ? async (a) => cal.normalize(arg(a)) : null, counter, limits.maxApiCalls, inflight);
-        registerAsyncHostFn(vm, '__cal_fromICS', cal ? async (a, b) => cal.fromICS(arg(a), arg(b)) : null, counter, limits.maxApiCalls, inflight);
-        registerAsyncHostFn(vm, '__cal_toICS', cal ? async (a, b) => cal.toICS(arg(a), arg(b)) : null, counter, limits.maxApiCalls, inflight);
+        registerAsyncHostFn(vm, '__cal_occurrences', cal ? async (a, b) => cal.occurrences(arg(a), arg(b)) : null, bridge);
+        registerAsyncHostFn(vm, '__cal_freeSlots', cal ? async (a, b) => cal.freeSlots(arg(a), arg(b)) : null, bridge);
+        registerAsyncHostFn(vm, '__cal_toInstant', cal ? async (a, b) => cal.toInstant(arg(a), arg(b)) : null, bridge);
+        registerAsyncHostFn(vm, '__cal_fromInstant', cal ? async (a, b) => cal.fromInstant(arg(a), arg(b)) : null, bridge);
+        registerAsyncHostFn(vm, '__cal_normalize', cal ? async (a) => cal.normalize(arg(a)) : null, bridge);
+        registerAsyncHostFn(vm, '__cal_fromICS', cal ? async (a, b) => cal.fromICS(arg(a), arg(b)) : null, bridge);
+        registerAsyncHostFn(vm, '__cal_toICS', cal ? async (a, b) => cal.toICS(arg(a), arg(b)) : null, bridge);
 
         // ── Wallet API ────────────────────────────────────────
         registerAsyncHostFn(vm, '__wallet_consume',
             ctx.wallet.consume
                 ? async (amountStr, reason) => ctx.wallet.consume!(Number(amountStr), reason)
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__wallet_balance',
             ctx.wallet.getBalance
                 ? async () => ctx.wallet.getBalance!()
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Purchase API ──────────────────────────────────────
         // The supply-chain leg: this extension buying a capability from ANOTHER owner, billed to its
@@ -706,7 +606,7 @@ async function runInSandbox(
                 ? async (appRef, tool, inputJson) =>
                     JSON.stringify(await ctx.buy!(appRef, tool, JSON.parse(inputJson || '{}') as Record<string, unknown>))
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Background AI jobs ────────────────────────────────
         // Starting one is cheap and returns at once; it is the WAITING that had to leave the sandbox.
@@ -716,59 +616,61 @@ async function runInSandbox(
                 ? async (optsJson) =>
                     JSON.stringify(await ctx.ai!.start(JSON.parse(optsJson || '{}') as Parameters<NonNullable<ExtensionCtx['ai']>['start']>[0]))
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         registerAsyncHostFn(vm, '__ai_result',
             ctx.ai ? async (jobId) => JSON.stringify(await ctx.ai!.result(jobId)) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
         // An AI function runs while the action waits, as ctx.fetch does: one counted call (ai-fn-hook.ts).
         const aiFn = ctx.ai?.fn;
         registerAsyncHostFn(vm, '__ai_fn',
             aiFn ? async (ref, inputJson, optsJson) => aiFn(ref, JSON.parse(inputJson || 'null'), (JSON.parse(optsJson || 'null') ?? undefined) as { version?: string } | undefined) : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Consent API ───────────────────────────────────────
         registerAsyncHostFn(vm, '__consent_check',
             ctx.consent.check
                 ? async (gaii, scope) => ctx.consent.check!(gaii, scope)
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__consent_require',
             ctx.consent.require
                 ? async (gaii, scope) => ctx.consent.require!(gaii, scope)
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Trust API ─────────────────────────────────────────
         registerAsyncHostFn(vm, '__trust_getScore',
             ctx.trust.getScore
                 ? async (gaii) => ctx.trust.getScore!(gaii)
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
-        // ── Log functions (no API count) ──────────────────────
-        registerLogFn(vm, '__log_info', ctx.log.info);
-        registerLogFn(vm, '__log_warn', ctx.log.warn);
-        registerLogFn(vm, '__log_error', ctx.log.error);
+        // ── Log functions (their own line budget) ─────────────
+        const logBudget: LogBudget = { used: 0, max: limits.maxApiCalls, onFirstDrop: () => ctx.log.warn(
+            `ctx.log: this run wrote ${limits.maxApiCalls} lines, its limit (limits.max_api_calls); further lines are dropped.`) };
+        registerLogFn(vm, '__log_info', ctx.log.info, bridge, logBudget);
+        registerLogFn(vm, '__log_warn', ctx.log.warn, bridge, logBudget);
+        registerLogFn(vm, '__log_error', ctx.log.error, bridge, logBudget);
 
         // ── Notify & Email ────────────────────────────────────
         registerAsyncHostFn(vm, '__notify',
             ctx.notify
                 ? async (message, optsJson) => ctx.notify!(message, optsJson ? JSON.parse(optsJson) as Record<string, string> : undefined)
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__changed',
             ctx.changed
                 ? async (optsJson) => ctx.changed!(optsJson ? JSON.parse(optsJson) as { owners?: string[] } : undefined)
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         registerAsyncHostFn(vm, '__email',
             ctx.email
                 ? async (to, subject, body) => ctx.email!(to, subject, body)
                 : null,
-            counter, limits.maxApiCalls, inflight);
+            bridge);
 
         // ── Build and evaluate ────────────────────────────────
         const userFnDecl = transformScript(scriptContent);

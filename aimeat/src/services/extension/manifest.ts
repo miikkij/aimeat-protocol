@@ -5,6 +5,9 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-18 — A manifest past EXT_MAX_ACTIONS actions, with a repeated action id, or whose actions store
+ *     more code together than the ceiling is refused, and `schedules` is validated and meets the schedule
+ *     interval and count limits before anything is stored (manifest-bounds.ts; F-fe6c3338f1, F-e713dd366c).
  *   2026-12-17 — An action's commercial block may hold `trial: { calls, perDay }`, the free calls of a money-priced
  *     action (federation phase A.6); it needs payMoney.
  *   2026-12-14 — `workspace.structure`: the scripts may create a workspace and add a space, as the
@@ -83,6 +86,7 @@ import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY, parseCapabilityDeclarati
 import { NETWORK_HOST_FIELDS_KEY, hostRefusal, parseNetworkDeclaration } from './network-hosts.js';
 import { USES_SECRETS_KEY, parseUsesSecrets } from './secret-uses.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { actionsBoundRefusal, manifestSchedulesRefusal } from './manifest-bounds.js';
 import { PERSON_DECISION, actionDecisionRefusal } from './decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
@@ -604,6 +608,11 @@ export function buildExtensionRecordFromManifest(
         message: `Action "${action.id as string}": a public action answers callers without an account, who cannot pay, so it takes no price and no tollMorsels` };
     }
   }
+
+  // How many actions, how much code they store together, and which schedules (manifest-bounds.ts).
+  const bounded = actionsBoundRefusal(actions, scripts, config)
+    ?? manifestSchedulesRefusal(manifest.schedules, new Set(actions.map(a => a.id as string)), config);
+  if (bounded) return bounded;
 
   const manifestInstances = manifest.instances as Record<string, unknown> | undefined;
   if (manifestInstances) {

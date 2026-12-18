@@ -18,12 +18,15 @@
  *   visitor rate limiter keys it (visitorRunShareKey). PER PROCESS, as the rate limiters are
  *   (rate-buckets.ts).
  * @structure RunSlotTurn · EXT_RUN_RETRY_AFTER_SEC · takeExtensionRunSlot(config, account) · runSlotsInUse()
- *   · waitExtensionRunSlot(config, account, opts) · visitorRunShareKey(ip) · SELLER_RUNS_PER_RUN · createRunQueue(max)
+ *   · waitExtensionRunSlot(config, account, opts) · occupyExtensionRunSlot(account) · visitorRunShareKey(ip)
+ *   · SELLER_RUNS_PER_RUN · createRunQueue(max)
  * @usage
  *   const slot = takeExtensionRunSlot(config, ownerGhiiOf(caller.gaii));
  *   if (!slot.ok) return refuse(503, slot.code, slot.message, slot.retryAfterSec);
  *   try { ... run ... } finally { slot.release(); }
  * @version-history
+ *   2026-12-18 — occupyExtensionRunSlot: a seller run ctx.buy starts counts in the pool and in the buying
+ *     owner's share while it runs, and is never refused for it (security review portion 26).
  *   v1.3.1 — 2026-12-01 — visitorRunShareKey leaves the IPv4-mapped address to ipRateKey, which now
  *     handles it for every limiter.
  *   v1.3.0 — 2026-10-31 — waitExtensionRunSlot: an AI call served by an extension provider takes a slot
@@ -72,20 +75,7 @@ export function takeExtensionRunSlot(config: AimeatConfig, account: string): Run
         return busy(`This server already has ${nodeMax} extension runs in progress, the most it runs at once `
             + `(the operator setting extensions.run_slots). Try again in ${EXT_RUN_RETRY_AFTER_SEC} seconds.`);
     }
-    inUse++;
-    byAccount.set(account, held + 1);
-    let released = false;
-    return {
-        ok: true,
-        release: () => {
-            if (released) return;
-            released = true;
-            inUse--;
-            const left = (byAccount.get(account) ?? 1) - 1;
-            if (left > 0) byAccount.set(account, left); else byAccount.delete(account);
-            for (const wake of [...slotWaiters]) wake();
-        },
-    };
+    return { ok: true, release: occupyExtensionRunSlot(account) };
 }
 
 /**
@@ -132,6 +122,28 @@ export function visitorRunShareKey(ip: string | undefined): string {
  * sandboxes; past this number a purchase waits its turn, and none is refused (secaudit2026oct26).
  */
 export const SELLER_RUNS_PER_RUN = 4;
+
+/**
+ * Count a run that has already been admitted inside another run (ctx.buy's seller run) in the node's
+ * pool and in `account`'s share, without refusing it: a purchase in progress is never refused for want
+ * of a slot (the reason seller runs took none), and while it runs it counts, so a new request of that
+ * account or on a full node is refused as any run past the pool is. A nested run took no slot before,
+ * so a chain of purchases ran sandboxes the pool never saw (security review portion 26, open item
+ * run-slots.ts:179). The release is idempotent.
+ */
+export function occupyExtensionRunSlot(account: string): () => void {
+    inUse++;
+    byAccount.set(account, (byAccount.get(account) ?? 0) + 1);
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        inUse--;
+        const left = (byAccount.get(account) ?? 1) - 1;
+        if (left > 0) byAccount.set(account, left); else byAccount.delete(account);
+        for (const wake of [...slotWaiters]) wake();
+    };
+}
 
 /** A FIFO queue that runs at most `max` pieces of work at once. Nothing is refused. */
 export function createRunQueue(max: number): <T>(work: () => Promise<T>) => Promise<T> {

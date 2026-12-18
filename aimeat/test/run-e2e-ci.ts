@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-17 -- e2e-extension-rows-installer-reader.ts joins the list (not the guard tier): the owner's
+ *     'installer' choice reaches an extension's unattended row reads (security review portion 26, fix
+ *     agent FY2).
  *   2026-12-17 -- e2e-schema-pattern-safety.ts and e2e-serve-marks-placed.ts join the list (not the guard
  *     tier): a schema's pattern cannot hold the node, and marker text in an app does not turn the node's
  *     marks off (security review portion 25, fix agent FY1).
@@ -1187,6 +1190,8 @@ const ALL_SUITES = [
     // Its row calls: a row space that names the extension, on a call and on a schedule, and the
     // hosts a manifest names as the only ones ctx.fetch reaches (aimeat-soc core).
     'test/e2e-extension-rows.ts',
+    // The owner's "read as installer" choice reaches the unattended row reads (F-c96b4c4bc2).
+    'test/e2e-extension-rows-installer-reader.ts',
     // ctx.calendar: the calendar library's computation as host calls, the only way a sandbox with
     // no time-zone data expands a recurrence or converts a zone.
     'test/e2e-extension-calendar.ts',

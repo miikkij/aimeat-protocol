@@ -27,6 +27,10 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-18 — Section 7: the activate answer names a manifest schedule left out at
+ *     schedules.max_per_owner (SCHEDULE_LIMIT warning). Read against crud.ts and schedules.ts.
+ *   2026-12-18 — Sections 4, 7 and 10: the ctx.log line budget and size, SEARCH_TOO_LARGE, the schedule
+ *     limits a manifest schedule meets, and the action count and stored code ceiling (security review portion 26).
  *   2026-12-17 — The commercial block may hold a free trial (trial: calls, perDay), federation phase A.6.
  *   2026-12-16 — Section 8: one action sold as several app tools; a direct call settles one held tool
  *     and runs with its lockedInput (services/extension-access/paywall.ts 3.5).
@@ -226,7 +230,10 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
   \`JSON.parse(res.text)\`; there is no \`json()\`. It reads at most 4 MB of one answer. A binary
   answer (an image, a map file) needs \`{ responseType: 'base64' }\`, which returns the bytes as
   \`res.base64\`; read as text, every byte that is not valid UTF-8 is lost.
-- \`ctx.log\` is \`{ info, warn, error }\`, not a function. Log calls cost no API call.
+- \`ctx.log\` is \`{ info, warn, error }\`, not a function. Log calls cost no API call. A run writes at
+  most as many lines as its host calls (500 by default); past that one line says so and the rest are
+  dropped, and the run goes on. A message is cut at 2000 characters, and data longer than 4000
+  characters as JSON is logged as its length.
 - \`ctx.memory\` is the extension's own namespace, \`ext:{name}\`. **A key is public unless the write
   passes \`{ visibility: 'private' }\`**: pass it on every write that holds personal data. Write one
   key per period or per collection, never one per item: the namespace holds 1000 keys by default.
@@ -242,7 +249,9 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
   runs as many as its operator allows (\`extensions.run_slots\`, 64; \`extensions.run_slots_per_account\`,
   16) is answered 503 \`EXTENSION_RUNS_BUSY\` with \`Retry-After\`: an app or agent retries after it.
   \`ctx.memory.search(prefix)\` returns values too, so do not read each key
-  again. Many workspace records go through \`ctx.workspace.publishRecords\` in one call.
+  again. A search whose records hold more than the sandbox's memory (64 MB by default) is refused
+  with \`SEARCH_TOO_LARGE\`: search a narrower prefix. Many workspace records go through
+  \`ctx.workspace.publishRecords\` in one call.
 - The sandbox starts fresh for each call. All state is stored in memory.
 - Check the caller in the script: \`ctx.caller.roles\` (an owner in person has \`['owner']\` and no
   scopes, an unattended run has \`['operator']\`), \`ctx.caller.scopes\` (what an agent's or app's
@@ -323,6 +332,13 @@ schedules:
     timezone: Europe/Helsinki    # optional; UTC otherwise
     input: { full: false }       # optional; the same input on every fire
 \`\`\`
+
+A schedule names an \`action\` the manifest declares, and its \`cron\` must parse; an install is refused
+otherwise. A manifest schedule meets the limits every schedule meets: it runs at most once every
+\`schedules.min_interval_seconds\` (60 by default, so \`* * * * *\` is the most often; refused with
+\`SCHEDULE_TOO_FREQUENT\`), and the owner keeps at most \`schedules.max_per_owner\` schedules (1000 by
+default; a job past it is not registered, and the activate answer names it in a \`SCHEDULE_LIMIT\`
+warning).
 
 A schedule names an \`action\`; an action id has no special meaning. A manifest schedule runs for the
 extension, not per instance: an instance's schedule is created with \`aimeat_schedule_create\` (kind
@@ -469,7 +485,10 @@ ships: a new extension under such a name answers 409 NAME_RESERVED with another 
 under an app grant cannot: \`ext:write\` is outside the grantable scopes, because an extension is
 persistent code that outlives the grant and can charge in the owner's name. An app may write a
 manifest and pass it on; the person or an authorised agent installs it. The node caps code at
-\`AIMEAT_EXT_MAX_CODE_SIZE_KB\` (256) per script and \`AIMEAT_EXT_MAX_INSTALLED\` (20) extensions.
+\`AIMEAT_EXT_MAX_CODE_SIZE_KB\` (256) per script and \`AIMEAT_EXT_MAX_INSTALLED\` (20) extensions. One
+extension has at most 200 actions, and every action stores its own copy of its script, so the code
+its actions store together is at most 128 times the per-script cap (32 MB by default; 400
+\`TOO_MANY_ACTIONS\` or \`CODE_TOO_LARGE\`): several operations are one action with an \`op\` input.
 
 ## 11. When an extension is not enough: a service on Microservices Central
 

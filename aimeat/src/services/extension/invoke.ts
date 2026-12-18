@@ -27,6 +27,10 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-17 — A ctx.buy seller run takes its run slot when it leaves the buying run's seller queue,
+ *     so a purchase waiting in the queue holds none (security review portion 26).
+ *   2026-12-17 — buildExtensionNotify is called without recipientGaii, which it never read (coherence
+ *     review remark 4).
  *   2026-12-16 — A call the paywall settled on an app-tool contract runs with that product's
  *     `lockedInput` laid over the caller's input (paywall.ts 3.5).
  *   2026-12-14 — ctx.datapackage of an extension owned by another account reads the caller's data
@@ -125,7 +129,7 @@ import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from './
 import { resolveExtensionForCall } from '../component/versions.js';
 import { readAdult, NOT_VERIFIED } from '../adult-assurance.js';
 import { activeSubscriptions } from '../../commerce/subscriptions.js';
-import { takeExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from './run-slots.js';
+import { takeExtensionRunSlot, occupyExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from './run-slots.js';
 import { scriptRefusal, EXTENSION_REFUSED } from '../extension-access/script-refusal.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { permissionAskText } from '../permission-ask.js';
@@ -506,19 +510,28 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
           // The seller's action runs in-process through this same sequence, for the buying
           // extension's own GEAI; no session of this caller goes with it (secaudit2026oct22).
           // At most SELLER_RUNS_PER_RUN at once for this run, the rest queued (secaudit2026oct26).
-          runSellerAction: (run) => sellerRuns(() => invokeExtensionAction({
-            config, storage, enforcePaywall: args.enforcePaywall, emailService: args.emailService,
-            extRef: run.extRef, actionId: run.actionId, method: 'POST', input: run.input,
-            caller: run.caller, paywall: { res: run.res, internalPass: run.internalPass },
-            // Runs inside this run's slot: taking a second one could refuse a purchase mid-run.
-            admission: 'inherited',
-          })),
+          // The seller run counts in the run pool and the buying owner's share from when it leaves the
+          // queue until it ends, never refused for it (run-slots.ts occupyExtensionRunSlot): a purchase
+          // waiting in the queue holds no slot.
+          runSellerAction: (run) => sellerRuns(async () => {
+            const release = occupyExtensionRunSlot(run.slotAccount);
+            try {
+              return await invokeExtensionAction({
+                config, storage, enforcePaywall: args.enforcePaywall, emailService: args.emailService,
+                extRef: run.extRef, actionId: run.actionId, method: 'POST', input: run.input,
+                caller: run.caller, paywall: { res: run.res, internalPass: run.internalPass },
+                // Admitted as part of this run: taking a slot the refusing way could refuse a purchase mid-run.
+                admission: 'inherited',
+              });
+            } finally {
+              release();
+            }
+          }),
           correlationId: args.correlationId ?? null,
         });
       },
       notify: buildExtensionNotify({
-        storage, config, extName: ext.name,
-        recipientGaii: caller.gaii, recipientOwner: caller.owner,
+        storage, config, extName: ext.name, recipientOwner: caller.owner,
       }),
       changed: buildExtensionChanged({ config, extName: ext.name, extOwner: ext.installedBy, callerOwner: caller.owner }),
       email: args.emailService

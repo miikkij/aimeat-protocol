@@ -14,6 +14,8 @@
  *   safeFetch is replaced by a recorder, the way extension-ai-provider-ctx.test.ts does it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-host-fields.test.ts
  * @version-history
+ *   2026-12-17 — The storage stub answers updateExtensionIf, which the config write now uses
+ *     (config-write.ts; F-03b0406e0f). No assertion changed.
  *   2026-10-25 — A host field value set by a caller that may not choose a secret's host is marked
  *     unvetted and does not count as declared; a redeploy carries the mark (secaudit2026oct22).
  *   v1.2.0 — 2026-10-09 — carryHostFieldValues: an in-place update keeps the held host.
@@ -90,7 +92,10 @@ const ctxOf = (ext: ExtensionRecord) => buildExtensionCtx({
 function storageWith(ext: ExtensionRecord) {
     let stored = ext;
     const updateExtension = vi.fn(async (_name: string, updates: Partial<ExtensionRecord>) => { stored = { ...stored, ...updates }; return stored; });
-    return { storage: { updateExtension, getExtension: async () => stored } as unknown as Storage, updateExtension, current: () => stored };
+    // The config is written on its version (services/extension/config-write.ts): the conditional
+    // update goes through the same recorder, so every assertion on it below reads as before.
+    const updateExtensionIf = (name: string, _expected: unknown, updates: Partial<ExtensionRecord>) => updateExtension(name, updates);
+    return { storage: { updateExtension, updateExtensionIf, getExtension: async () => stored } as unknown as Storage, updateExtension, current: () => stored };
 }
 
 beforeEach(() => { calls.length = 0; });

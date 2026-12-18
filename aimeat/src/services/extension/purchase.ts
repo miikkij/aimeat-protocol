@@ -19,11 +19,17 @@
  *   The end user never learns any of this. They pay the app's price; the app pays its supplier's; the
  *   difference is the app owner's margin, and the correlation id ties the two settlements together so
  *   that margin is readable instead of being two unrelated piles.
- * @structure buyForExtension · ExtensionPurchaseResult
+ * @structure buyForExtension · ExtensionPurchaseResult · PURCHASE_CHAIN_MAX_DEPTH · nextPurchaseDepth ·
+ *   atPurchaseDepth · purchaseChainRefusal
  * @usage
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
+ *   2026-12-18 — The seller run's slot is taken by the runner when the run leaves the buying run's
+ *     seller queue (invoke.ts), so a purchase waiting there holds none; the runner gets `slotAccount`.
+ *   2026-12-18 — A chain of purchases goes PURCHASE_CHAIN_MAX_DEPTH deep at most, refused before anything
+ *     is charged, and a seller run counts in the node's run pool and the buying owner's share while it
+ *     runs (security review portion 26, open item run-slots.ts:179).
  *   2026-12-07 — The seller's manifest at the signed-in level counts on a closed node.
  *   2026-11-21 — SellerActionRunner's outcome names `awaiting`, the invoke sequence's new outcome; a
  *     seller run never gets it (services/extension/person-decision.ts).
@@ -59,6 +65,7 @@
  *     and it is resolved BEFORE the settle so a mis-bound tool never takes money it has to give back.
  *   v1.0.0 — 2026-07-28 — Initial: the leg that turns a capability into a component someone can resell.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
@@ -82,6 +89,40 @@ import { servedAsPublic } from '../closed-node-level.js';
 const ownerNameOf = (principal: string): string => localAccountName(principal);
 
 /**
+ * How many purchases deep one chain may go: a run's ctx.buy is depth 1, a ctx.buy in the seller run it
+ * started depth 2, and so on. Two accounts that sell to each other under a free grant built an endless
+ * chain, every link a sandbox run (security review portion 26, open item run-slots.ts:179). Three
+ * levels keep a supplier's own supplier; a purchase past it is refused before anything is charged.
+ */
+export const PURCHASE_CHAIN_MAX_DEPTH = 3;
+
+/**
+ * The depth of the purchase whose seller run is the current code, carried to the purchases that run
+ * makes. Set around the seller run, so only a ctx.buy inside it reads it; any other run reads none.
+ */
+const purchaseDepth = new AsyncLocalStorage<number>();
+
+/** The depth a purchase made here would have: one more than the seller run it is made in, or 1. */
+export function nextPurchaseDepth(): number {
+  return (purchaseDepth.getStore() ?? 0) + 1;
+}
+
+/** Run `work` (a seller run) as the purchase of `depth`, so the purchases it makes count from there. */
+export function atPurchaseDepth<T>(depth: number, work: () => Promise<T>): Promise<T> {
+  return purchaseDepth.run(depth, work);
+}
+
+/** The refusal for a purchase past PURCHASE_CHAIN_MAX_DEPTH, or null. */
+export function purchaseChainRefusal(depth: number): { ok: false; code: 'PURCHASE_CHAIN_TOO_DEEP'; message: string } | null {
+  if (depth <= PURCHASE_CHAIN_MAX_DEPTH) return null;
+  return {
+    ok: false, code: 'PURCHASE_CHAIN_TOO_DEEP',
+    message: `This purchase would be ${depth} purchases deep: an extension bought from a seller whose run bought again, and so on. `
+      + `A chain goes ${PURCHASE_CHAIN_MAX_DEPTH} purchases deep at most. Nothing was charged.`,
+  };
+}
+
+/**
  * One seller extension action run, as services/extension/invoke.ts invokeExtensionAction runs it.
  * The buying run passes this in, because that module calls this one and the two would otherwise
  * import each other.
@@ -97,6 +138,8 @@ export type SellerActionRunner = (run: {
   /** Where the seller's paywall writes a refusal. */
   res: { status(code: number): { json(body: unknown): unknown } };
   internalPass: string;
+  /** The buying owner's GHII: the share of run slots the seller run counts in while it runs. */
+  slotAccount: string;
   // 'awaiting' does not occur here: a run inside another run is refused PERSON_DECIDES instead (extension/invoke.ts).
 }) => Promise<{ kind: 'ok' | 'refused' | 'paywall' | 'awaiting'; result?: unknown; status?: number; message?: string }>;
 
@@ -115,6 +158,10 @@ async function runSellerExtensionForBuyer(args: {
   runSellerAction: SellerActionRunner;
   /** The extension the ref names in the seller's namespace (sellerExtensionTarget). */
   target: { extRef: string; actionId: string };
+  /** This purchase's depth in its chain; the purchases the seller run makes count from it. */
+  depth: number;
+  /** The buying owner's GHII: the share of run slots the seller run counts in while it runs. */
+  slotAccount: string;
 }): Promise<{ result: unknown }> {
   const { assertCapabilityRunnable } = await import('../capabilities/invoke.js');
   assertCapabilityRunnable(args.cap);
@@ -125,14 +172,18 @@ async function runSellerExtensionForBuyer(args: {
   // The paywall writes a refusal into a responder; this keeps it to report in the thrown error.
   let refusal: { status: number; body: unknown } | null = null;
   const res = { status(code: number) { return { json(body: unknown) { refusal = { status: code, body }; return body; } }; } };
-  const out = await args.runSellerAction({
+  // The seller run counts in the pool and the buying owner's share while it runs, and is not refused
+  // for it: the runner takes the slot (run-slots.ts occupyExtensionRunSlot) when the run leaves the
+  // buying run's seller queue, so a purchase that waits there holds none. The purchases it makes are
+  // one level deeper.
+  const out = await atPurchaseDepth(args.depth, () => args.runSellerAction({
     extRef: sellerExt, actionId, input: args.input,
     caller: {
       gaii: args.buyer, metered: args.buyer, owner: args.buyerOwner,
       kind: 'ecosystem', roles: ['ecosystem'], scopes: [], appGrantId: null,
     },
-    res, internalPass: args.internalPass,
-  });
+    res, internalPass: args.internalPass, slotAccount: args.slotAccount,
+  }));
   if (out.kind === 'ok') return { result: out.result };
   const recorded = refusal as { status: number; body: unknown } | null;
   const message = out.kind === 'refused'
@@ -197,6 +248,10 @@ export async function buyForExtension(args: {
   correlationId?: string | null;
 }): Promise<ExtensionPurchaseResult> {
   const { config, storage, extName, extOwner, appRef, tool, input } = args;
+  // A chain of purchases ends at PURCHASE_CHAIN_MAX_DEPTH, before anything is read or charged.
+  const depth = nextPurchaseDepth();
+  const tooDeep = purchaseChainRefusal(depth);
+  if (tooDeep) return tooDeep;
   const slash = appRef.indexOf('/');
   if (slash < 1 || slash === appRef.length - 1) {
     return { ok: false, code: 'INVALID_APP', message: 'Buy from "ownerName/app" — e.g. "alice/data"' };
@@ -308,6 +363,7 @@ export async function buyForExtension(args: {
       ? await runSellerExtensionForBuyer({
         cap, input: lockedInput, buyer, buyerOwner: extOwner, internalPass: pass,
         runSellerAction: args.runSellerAction, target: sellerTarget,
+        depth, slotAccount: `${extOwner}@${config.nodeId}`,
       })
       : await invokeCapability(
         config, storage, cap, lockedInput, buyer, '', 'normal', pass,

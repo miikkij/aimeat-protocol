@@ -6,6 +6,10 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — PATCH .../actions/:actionId/script writes through writeExtensionConfig, on the config's
+ *     version: a node mark written since the record was read is kept (coherence review remark 5). It also
+ *     refuses with CODE_TOO_LARGE a script that leaves the actions past the stored-code ceiling
+ *     (services/extension/manifest-bounds.ts storedCodeRefusal), as every install path does.
  *   2026-12-10 — The list and the detail answer shared_vault_secrets: the installer's own secrets the
  *     extension uses for every caller, by name (services/extension/shared-vault-secrets.ts).
  *   2026-12-01 — PUT /v1/extensions/:name answers config_kept and config_dropped: the owner's own
@@ -83,7 +87,7 @@ import { emitChange } from '../../services/event-bus.js';
 import type { Scheduler } from '../../services/scheduler.js';
 import { logger } from '../../utils/logger.js';
 import {
-  writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension,
+  writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension, scheduleLimitWarning,
 } from '../../services/extension/lifecycle.js';
 import { carriedConfigAnswer } from '../../services/extension/owner-config.js';
 import { ExtensionInstallSchema, validateBody } from '../../models/schemas.js';
@@ -101,6 +105,8 @@ import { managedChangeRefusal } from '../../services/packages/install/package-ma
 import { hasExtWritePermission, mayManageInstalledExt, extWriteRefusalText, codeWriteRefusalText } from './permissions.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { codeHoldRefusal, takeHoldOff } from '../../services/extension/code-hold.js';
+import { writeExtensionConfig } from '../../services/extension/config-write.js';
+import { storedCodeRefusal } from '../../services/extension/manifest-bounds.js';
 import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { workspaceDeclarationOf } from '../../services/extension/workspace-declaration.js';
@@ -570,6 +576,13 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // Update the action's script
       const updatedActions = [...ext.actions];
       updatedActions[actionIdx] = { ...updatedActions[actionIdx], scriptContent };
+      // The code the actions store together stays under the ceiling every install path holds
+      // (services/extension/manifest-bounds.ts). Refused before anything is written.
+      const tooMuchCode = storedCodeRefusal(updatedActions, config);
+      if (tooMuchCode) {
+        res.status(tooMuchCode.status).json(error(config.nodeId, tooMuchCode.code, tooMuchCode.message));
+        return;
+      }
 
       // The same script again changes nothing, so it keeps the version it has.
       if (ext.actions[actionIdx].scriptContent === scriptContent) {
@@ -611,8 +624,10 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // field tells an account from an agent by the `#` alone (services/extension/system-run.ts), so
       // the two read alike (Semgrep owner-data-must-resolve-identity, code scanning 1765).
       const writer = resolveIdentity(req.auth!, config.nodeId);
-      const updated = await storage.updateExtension(name, {
-        actions: updatedActions, version, config: keptConfig, installedByPrincipal: writer,
+      // The config laid over the one stored now, on its version: a node mark written since `ext` was
+      // read (the operator's code hold, the shared vault list) is kept (config-write.ts; remark 5).
+      const updated = await writeExtensionConfig(storage, name, {
+        base: ext.config, next: keptConfig, also: { actions: updatedActions, version, installedByPrincipal: writer },
       });
       if (updated) {
         await snapshotExtensionVersion(storage, updated, writer)
@@ -703,12 +718,15 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // Status, the schedules the manifest declares, and the @activate jobs — one implementation
       // (services/extension/lifecycle.ts), because aimeat_extension_activate wrote only the status
       // and left the extension switched on with its clock never started.
-      const updated = await activateExtension({ storage, config, scheduler }, isOperator ? await takeHoldOff(storage, ext) : ext, req.auth!.sub);
+      const refusedSchedules: string[] = [];
+      const updated = await activateExtension({ storage, config, scheduler }, isOperator ? await takeHoldOff(storage, ext) : ext, req.auth!.sub, { refusedSchedules });
 
       logger.info(`Extension activated: ${name}`, { by: req.auth!.sub });
+      // A manifest schedule left out at schedules.max_per_owner is said, not only logged.
+      const limited = scheduleLimitWarning(name, refusedSchedules, config.scheduleMaxPerOwner);
 
       // Capability aggregation deferred to explicit admin trigger to avoid race conditions
-      res.json(success(config.nodeId, { extension: shownExtension(updated) }, [
+      res.json(success(config.nodeId, { extension: shownExtension(updated), ...(limited ? { warnings: [limited] } : {}) }, [
         { description: 'Execute an action', method: 'POST', url: `/v1/ext/${addressSegment(name)}/<actionId>` },
         { description: 'Deactivate extension', method: 'POST', url: `/v1/extensions/${addressSegment(name)}/deactivate` },
       ]));

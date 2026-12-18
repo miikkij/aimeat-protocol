@@ -9,6 +9,9 @@
  * Micro-memory:  default 500 KB total per agent (hard limit)
  *
  * @version-history
+ *   2026-12-18 — checkStorageQuota takes `inFlightBytes`: bytes the same writer has asked for and not
+ *     stored yet count toward the projected total, while the store's own size test reads this file
+ *     alone (ctx.files.write through the shared write, security review portion 26, FY3).
  *   2026-12-08 — A file of an app's own space (`app:<appId>`) meets the app space limits
  *     (services/app-space/quota.ts), and chargeOverage bills the app's owner, never the space.
  *   2026-11-08 — checkStorageQuota takes the file's media type: a small file the person's store does
@@ -185,16 +188,22 @@ export async function checkStorageQuota(
     storeChoice?: string,
     /** The file's media type: a store takes a small file only when it is of a kind the store is for. */
     mimeType?: string,
+    /**
+     * Bytes the same writer asked for and has not stored yet (one extension run's writes started
+     * together), which the account total does not count yet. They join the projected total; whether
+     * the person's own store takes the file is asked about this file's size alone.
+     */
+    inFlightBytes = 0,
 ): Promise<QuotaCheckResult> {
     // A file of an app's own space meets the app space limits, and the app's owner pays the excess.
     const space = parseAppSpaceOwner(gaii);
     if (space) {
         const app = await storage.getAppIdentity(space.appId);
         if (!app) return { allowed: false, currentBytes: 0, quotaBytes: 0, overageBytes: 0, overageMorsels: 0, reason: 'The app this space belongs to is gone.' };
-        const q = await checkAppSpaceQuota(config, storage, { app, addBytes: additionalBytes });
+        const q = await checkAppSpaceQuota(config, storage, { app, addBytes: additionalBytes + inFlightBytes });
         return {
             allowed: q.allowed, currentBytes: q.app.bytes, quotaBytes: q.app.quotaBytes,
-            overageBytes: Math.max(0, q.app.bytes + additionalBytes - q.app.quotaBytes), overageMorsels: q.overageMorsels,
+            overageBytes: Math.max(0, q.app.bytes + additionalBytes + inFlightBytes - q.app.quotaBytes), overageMorsels: q.overageMorsels,
             ...(q.reason ? { reason: q.reason } : {}),
         };
     }
@@ -204,7 +213,7 @@ export async function checkStorageQuota(
     if (additionalBytes > 0 && await writesToOwnStore({ storage, config }, gaii, storeChoice, { size: additionalBytes, mimeType })) {
         return { allowed: true, currentBytes, quotaBytes: config.storageQuotaMb * 1024 * 1024, overageBytes: 0, overageMorsels: 0 };
     }
-    const projectedBytes = currentBytes + additionalBytes;
+    const projectedBytes = currentBytes + additionalBytes + inFlightBytes;
     const quotaBytes = config.storageQuotaMb * 1024 * 1024;
 
     if (projectedBytes <= quotaBytes) {

@@ -19,8 +19,11 @@
  *   code write (a redeploy, a ZIP upload, a package reinstall) carries it with carryFirstUseKeep()
  *   only when every script is byte-identical, and drops it when any script changed. The route that
  *   changes a script in place (PATCH /v1/extensions/:name/actions/:id) drops it with
- *   withoutFirstUseKeep(). A config change keeps it, because the code did not change. A new install
- *   after a delete starts without it.
+ *   withoutFirstUseKeep(). A config change by the account holder in person, or by a caller holding
+ *   secrets:manage, keeps it, because the code did not change. A plain value changed by any other
+ *   caller drops it (config-set.ts): the frozen code may build its address from that value, so the
+ *   change chose the host of the next first use (F-38c974a58f). A new install after a delete starts
+ *   without it.
  *
  *   NOT MARKED: the extensions the node seeds itself (installed by `system`, living-hooks and
  *   vocab-finto). living-hooks has its own rule in extension-secret-authority.ts.
@@ -33,6 +36,8 @@
  *   await keepExtensionFirstUseOnce(storage, config);              // server-bootstrap/once-only-keep-steps.ts
  *   if (keepsPreAuditFirstUse(extConfig)) ...                     // extension-secret-authority.ts
  * @version-history
+ *   2026-12-17 — The header says which config change drops the mark: a plain value changed by a caller
+ *     that may not choose a secret's host (config-set.ts; F-38c974a58f).
  *   2026-10-27 — secaudit2026oct26: only an extension installed before the rule's first try on this
  *     node gets the mark, also when the step runs at a later start (keptBefore, madeBefore).
  *   v1.1.0 — 2026-10-21 — carryFirstUseKeep: byte-identical code keeps the mark through a redeploy,

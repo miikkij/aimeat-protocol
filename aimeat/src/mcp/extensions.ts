@@ -11,6 +11,9 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-17 — aimeat_extension_activate, and aimeat_extension_install with activate, answer a
+ *     SCHEDULE_LIMIT warning naming the manifest schedules left out at schedules.max_per_owner, as
+ *     POST /v1/extensions/:name/activate does (services/extension/lifecycle.ts scheduleLimitWarning).
  *   2026-12-10 — aimeat_extension_config_set takes shared_vault_secrets (services/extension/shared-vault-secrets.ts);
  *     aimeat_extension_get answers it.
  *   2026-12-01 — aimeat_extension_install answers config_kept and config_dropped on an update: the
@@ -124,7 +127,7 @@ import { findExtension, placeExtensionInstall } from '../services/component/addr
 import { isOperatorCaller } from '../services/operator/override.js';
 import { codeHoldRefusal, takeHoldOff } from '../services/extension/code-hold.js';
 import {
-    writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension,
+    writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension, scheduleLimitWarning,
 } from '../services/extension/lifecycle.js';
 import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { nodeContext } from '../services/node/context.js';
@@ -478,10 +481,14 @@ export function registerExtensionsTools(
                 // activation registers the manifest's schedules and runs its @activate jobs, which
                 // the status write here never did.
                 let status = result.status;
+                const refusedSchedules: string[] = [];
                 if (activate && status !== 'active') {
-                    const activated = await activateExtension({ storage, config, scheduler }, result, agentGaii);
+                    const activated = await activateExtension({ storage, config, scheduler }, result, agentGaii, { refusedSchedules });
                     status = activated?.status ?? 'active';
                 }
+                // A manifest schedule left out at schedules.max_per_owner is said beside the manifest's warnings.
+                const limited = scheduleLimitWarning(result.name, refusedSchedules, config.scheduleMaxPerOwner);
+                const warnings = [...(built.warnings ?? []), ...(limited ? [limited] : [])];
                 // Actions may have changed (or just went live) — refresh aggregated capabilities.
                 if (status === 'active') {
                     import('../services/capabilities/aggregator.js')
@@ -504,7 +511,7 @@ export function registerExtensionsTools(
                             // What the manifest lost or what the sandbox cannot do. The HTTP door has
                             // always returned these; an author installing through an agent learned
                             // nothing, so a stripped emailPolicy or a Math.random() went unmentioned.
-                            ...(built.warnings?.length ? { warnings: built.warnings } : {}),
+                            ...(warnings.length ? { warnings } : {}),
                             ...(emailAsk && 'approval_request' in emailAsk ? { approval_request: emailAsk.approval_request } : {}),
                             ...(emailAsk && 'warnings' in emailAsk ? { approval_warnings: emailAsk.warnings } : {}),
                         }),
@@ -553,9 +560,13 @@ export function registerExtensionsTools(
                 // and stopped, so an extension switched on by an agent never started its clock —
                 // it looked installed, active and idle. One implementation, in
                 // services/extension/lifecycle.ts.
+                const refusedSchedules: string[] = [];
                 const updated = await activateExtension(
                     { storage, config, scheduler: nodeContext().scheduler }, isOperator ? await takeHoldOff(storage, ext) : ext, getAgentGaii(),
+                    { refusedSchedules },
                 );
+                // A manifest schedule left out at schedules.max_per_owner is said, as POST .../activate says it.
+                const limited = scheduleLimitWarning(name, refusedSchedules, config.scheduleMaxPerOwner);
 
                 // Trigger capability aggregation so the extension appears immediately
                 import('../services/capabilities/aggregator.js')
@@ -571,6 +582,7 @@ export function registerExtensionsTools(
                             name,
                             status: updated?.status ?? 'active',
                             activated_at: updated?.activatedAt ?? null,
+                            ...(limited ? { warnings: [limited] } : {}),
                         }),
                     }],
                 };

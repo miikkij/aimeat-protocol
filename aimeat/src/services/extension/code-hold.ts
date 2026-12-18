@@ -31,6 +31,8 @@
  *   const held = await askOperatorsForExtensionCode({ storage, config }, created, requester, packageName);
  *   const refused = codeHoldRefusal(ext, isOperator); if (refused) return res.status(409)...
  * @version-history
+ *   2026-12-17 — The hold is written and taken off through writeExtensionConfig, on the config's
+ *     version: a config write from an older copy dropped it (F-03b0406e0f).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, extensions-08).
  */
 import type { ExtensionRecord, Storage } from '../../storage/interface.js';
@@ -39,6 +41,7 @@ import type { PublishRequester, PublishStoreCtx } from '../publish-requests/stor
 import { actionCodeDigest } from './email-policy-ask.js';
 import { askerKind } from '../approval-standard.js';
 import { logger } from '../../utils/logger.js';
+import { writeExtensionConfig } from './config-write.js';
 
 /** The node-owned config key a held extension carries: the request id, or 'pending' before it is filed. */
 export const EXTENSION_CODE_HOLD_KEY = '__awaitingOperator';
@@ -78,9 +81,9 @@ export function codeHoldRefusal(ext: Pick<ExtensionRecord, 'name' | 'config'>, i
  */
 export async function takeHoldOff(storage: Storage, ext: ExtensionRecord): Promise<ExtensionRecord> {
     if (!heldCodeRequest(ext.config)) return ext;
-    const config = withoutCodeHold(ext.config ?? {});
-    await storage.updateExtension(ext.name, { config });
-    return { ...ext, config };
+    // Laid over the config stored now, on its version (config-write.ts): only the hold key changes.
+    const written = await writeExtensionConfig(storage, ext.name, { base: ext.config, next: withoutCodeHold(ext.config ?? {}) });
+    return written ?? { ...ext, config: withoutCodeHold(ext.config ?? {}) };
 }
 
 /** The requester as the request store keeps it, from the principal that pressed install. */
@@ -117,7 +120,10 @@ export async function askOperatorsForExtensionCode(
             return null;
         }
         const id = filed.request.id;
-        await ctx.storage.updateExtension(ext.name, { config: { ...(ext.config ?? {}), [EXTENSION_CODE_HOLD_KEY]: id } });
+        // Laid over the config stored now, on its version: an owner's config write since `ext` was
+        // read is kept, and a later one written from an older copy keeps this key (config-write.ts;
+        // F-03b0406e0f).
+        await writeExtensionConfig(ctx.storage, ext.name, { base: ext.config, next: { ...(ext.config ?? {}), [EXTENSION_CODE_HOLD_KEY]: id } });
         return id;
     } catch (err) {
         logger.warn('extension code hold: the question could not be filed', { extension: ext.name, error: String(err) });

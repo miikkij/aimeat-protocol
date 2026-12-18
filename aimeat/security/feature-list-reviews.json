@@ -151,7 +151,7 @@
       "digest": "sha256:7624b558e2fcd7fd8ebe5f87"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",

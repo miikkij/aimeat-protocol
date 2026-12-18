@@ -11,6 +11,7 @@
  *   time (coherence review C8). The live and the open-ended consent were green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-ctx-consent.test.ts
  * @version-history
+ *   2026-12-17 — A consent that names another extension (`ext:<other>`) does not count (F-624e1af15c).
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — Initial (coherence review C8).
  */
@@ -44,6 +45,39 @@ const ctx = () => buildExtensionCtx({
   capabilities: { network: false, ai: false, email: false, payments: false, declared: true },
   config: { nodeId: 'node-1' } as AimeatConfig, storage: s, extMemoryOwner: 'ext:matching',
   caller: { gaii: OWNER, owner: 'alice', roles: ['owner'] }, extConfig: {}, logPrefix: '[ext:matching]',
+});
+
+// F-624e1af15c, FAIL FIRST 2026-12-17: the first case was red on the old code (a consent the person
+// gave to the extension "other" answered true for "matching"). The second was green before and after.
+describe('ctx.consent and a consent that names an extension', () => {
+  const mine = () => buildExtensionCtx({
+    capabilities: { network: false, ai: false, email: false, payments: false, declared: true },
+    config: { nodeId: 'node-1' } as AimeatConfig, storage: s, extMemoryOwner: 'ext:matching',
+    extension: { name: 'matching', owner: 'alice' },
+    caller: { gaii: OWNER, owner: 'alice', roles: ['owner'] }, extConfig: {}, logPrefix: '[ext:matching]',
+  });
+  beforeAll(async () => {
+    const twoHoursAgo = new Date(Date.now() - 7_200_000).toISOString();
+    await s.createExtension({
+      name: 'matching', version: '1.0.0', description: 'consent test', author: 'alice', status: 'active', requiredApis: [],
+      actions: [], config: {}, limits: { memoryMb: 16, timeoutMs: 1000, maxApiCalls: 10 }, federation: { advertise: false, capabilities: [] },
+      installedBy: 'alice', installedAt: twoHoursAgo,
+    } as never);
+    const at = new Date(Date.now() - 3_600_000).toISOString();
+    for (const [id, purpose, dataPattern] of [['c-other', 'extension_email', 'ext:other'], ['c-mine', 'extension_notify', 'ext:matching']]) {
+      await s.createConsent({ id, ownerGaii: OWNER, dataPattern, recipient: '*', purpose, scope: 'local', expires: null, status: 'active', grantedAt: at, revokedAt: null });
+    }
+  });
+
+  it('a consent the person gave to another extension does not count for this one', async () => {
+    expect(await mine().consent.check!(OWNER, 'extension_email')).toBe(false);
+    await expect(mine().consent.require!(OWNER, 'extension_email')).rejects.toThrow('CONSENT_REQUIRED: extension_email');
+  });
+
+  it('USE KEPT: a consent naming this extension, and one naming no extension, count', async () => {
+    expect(await mine().consent.check!(OWNER, 'extension_notify')).toBe(true);
+    expect(await mine().consent.check!(OWNER, 'profile-matching')).toBe(true);
+  });
 });
 
 describe('ctx.consent reads the end time', () => {

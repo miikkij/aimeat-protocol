@@ -32,6 +32,7 @@
  * @structure
  *   - writeExtensionRecord() — create or upsert: quota, secret preparation, idempotency, projection
  *   - activateExtension() — status, schedule registration from the manifest, @activate jobs
+ *   - scheduleLimitWarning() — the activate answer's warning for schedules left out at the limit
  *   - deactivateExtension() — status, schedule removal
  *   - uninstallExtension() — schedules, `ext:` and instance memory, then the row
  * @usage
@@ -39,6 +40,10 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-17 — activateExtension collects the manifest schedules left out at schedules.max_per_owner
+ *     (`refusedSchedules`), and scheduleLimitWarning says so in the activate answer.
+ *   2026-12-17 — uninstallExtension deletes each instance row after its memory: the rows kept other
+ *     accounts' instance config and secret fields for the next install under the name (F-3144b1a6dd).
  *   2026-12-17 — uninstallExtension removes the extension's trial records from its holder's memory
  *     (extension-access/trial.ts forgetTrials; change-prover run of federation phase A.6).
  *   2026-12-14 — activateExtension takes `onRecord`: the switch-on is written only while the stored
@@ -285,6 +290,8 @@ export async function writeExtensionRecord(
         ownerName: listingOwner,
         actor: ctx.actor,
         wasActive: existing.status === 'active',
+        // The config the new one was built from, so a mark written since is kept (config-write.ts).
+        previousConfig: existing.config ?? {},
     });
     // Never answer a write that did not apply with the record we WANTED to store: that looks exactly
     // like proof the deploy worked, while the database still holds the old code.
@@ -323,7 +330,9 @@ export async function activateExtension(
     deps: ExtensionLifecycleDeps,
     ext: ExtensionRecord,
     actor: string,
-    opts: { onRecord?: boolean } = {},
+    /** `refusedSchedules`: the manifest schedules left out at schedules.max_per_owner are added to it
+     *  (registerExtensionSchedules), for the answer's warning (scheduleLimitWarning). */
+    opts: { onRecord?: boolean; refusedSchedules?: string[] } = {},
 ): Promise<ExtensionRecord | null> {
     const { storage, scheduler } = deps;
     const name = ext.name;
@@ -337,7 +346,8 @@ export async function activateExtension(
         : await storage.updateExtension(name, switchOn);
     if (opts.onRecord && !updated) return null;
 
-    await registerExtensionSchedules({ storage, config: deps.config, scheduler }, ext, actor);
+    await registerExtensionSchedules({ storage, config: deps.config, scheduler }, ext, actor,
+        opts.refusedSchedules ? { refused: opts.refusedSchedules } : {});
 
     // Its actions are capability rows before this answers: an app tool bound to one of them is
     // callable from the moment the extension is on, and not five minutes later.
@@ -354,6 +364,21 @@ export async function activateExtension(
     return updated;
 }
 
+/**
+ * The warning an activate answer carries when manifest schedules were left out at
+ * schedules.max_per_owner, or null. The REST route and aimeat_extension_activate both give it.
+ */
+export function scheduleLimitWarning(extName: string, refused: readonly string[], max: number): { code: 'SCHEDULE_LIMIT'; message: string } | null {
+    if (!refused.length) return null;
+    return {
+        code: 'SCHEDULE_LIMIT',
+        message: `${extName} is switched on, and ${refused.length === 1 ? 'its schedule' : 'its schedules'} ${refused.join(', ')} `
+            + `${refused.length === 1 ? 'does' : 'do'} not run: the account already keeps ${max} schedules, the most one account may keep on this node `
+            + '(schedules.max_per_owner). Delete a schedule you no longer need (DELETE /v1/schedules/{id}, or aimeat_schedule_delete), '
+            + 'then switch the extension off and on again.',
+    };
+}
+
 /** Switch an extension off, and stop its clock with it. */
 export async function deactivateExtension(
     deps: ExtensionLifecycleDeps,
@@ -367,7 +392,8 @@ export async function deactivateExtension(
 
 /**
  * Remove an extension and everything it accumulated: its scheduled jobs, its `ext:{name}` memory, the
- * `ext:{name}.{instanceId}` memory of each of its instances, and the trial counts it kept in its holder's memory.
+ * `ext:{name}.{instanceId}` memory and the row of each of its instances, and the trial counts it kept
+ * in its holder's memory.
  *
  * The row alone is not the extension. A job left registered fires against a name that no longer
  * resolves, and a namespace left behind is data nobody can reach and nobody can list.
@@ -399,6 +425,10 @@ export async function uninstallExtension(
         if (instMemory.length > 0) {
             logger.info(`Cleaned ${instMemory.length} memory keys from instance namespace: ${instNamespace}`);
         }
+        // The row too: it holds the instance's config and secret fields, often another account's, and
+        // the next code installed under this name would read them (F-3144b1a6dd). An account erasure
+        // reaches these rows through its call to this function.
+        await storage.deleteExtensionInstance(name, inst.id);
     }
 
     const holder = (await storage.getExtension(name))?.installedBy;

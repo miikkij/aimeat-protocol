@@ -496,7 +496,7 @@
       "digest": "sha256:855a4fea9e1017739b423a27"
     },
     "node:aimeat-extension-builder": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
@@ -506,7 +506,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:33d129845ff8849cbe4616bb"
+      "digest": "sha256:e88c2e72641bb04d49d85104"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-17",
@@ -704,13 +704,13 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:24aed64438595e0fc406898a"
+      "digest": "sha256:808b2cc565f7e3b9488d47b4"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-11",
@@ -763,12 +763,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:0481e67617bdc1b85fca4a44",
+      "digest": "sha256:23f1bcf64c072c5aebdec05c",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -789,13 +789,13 @@
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:7e8d0ab4f8431048df01b68a",
+      "digest": "sha256:69173788af45b2190ff30392",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1011,7 +1011,7 @@
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "ce12676b8c8262a2",
       ".githooks/pre-commit": "60ffdf31d52edf96",
-      "aimeat/src/services/builder/extension-prompt.ts": "c5787fffe1444160"
+      "aimeat/src/services/builder/extension-prompt.ts": "dbf975a5e616f5f0"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
@@ -1082,13 +1082,13 @@
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60"
     },
     "node:aimeat-extension-builder": {
-      "aimeat/src/services/builder/extension-prompt.ts": "c5787fffe1444160",
+      "aimeat/src/services/builder/extension-prompt.ts": "dbf975a5e616f5f0",
       "aimeat/src/services/extension/ctx-contract.ts": "be565e99a4b305d6",
-      "aimeat/src/services/extension/manifest.ts": "23b0b4844d571ddf",
+      "aimeat/src/services/extension/manifest.ts": "7933deb42324b639",
       "aimeat/src/services/extension-access/paywall.ts": "1bf49aa5f2a857ed",
-      "aimeat/src/routes/extensions/crud.ts": "38df83359da61e15",
+      "aimeat/src/routes/extensions/crud.ts": "ec2500f985e1f981",
       "aimeat/src/routes/extensions/instances.ts": "605862fb1d9f8a42",
-      "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
+      "aimeat/src/services/extension/schedules.ts": "7d3a35683cfcd0db"
     },
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "b8888825b0ca7028",
@@ -1203,7 +1203,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "d224fd176add5f3e"
+      "aimeat/test/run-e2e-ci.ts": "63c4f83ac50acc39"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "9c8e27949d061db2"
@@ -1211,7 +1211,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "d224fd176add5f3e"
+      "aimeat/test/run-e2e-ci.ts": "63c4f83ac50acc39"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

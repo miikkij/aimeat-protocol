@@ -14,8 +14,9 @@
  *     WRITE — lands in the caller's own storage under a reserved `ext/{name}/` prefix. The result
  *             belongs to the person who paid for it and shows up in their files, and no extension
  *             can overwrite something they wrote themselves.
- *   Both are size-capped before any base64 crosses the QuickJS bridge, and a write goes through the
- *   ordinary per-file limit and storage quota.
+ *   Both are size-capped before any base64 crosses the QuickJS bridge, and a write is stored by the
+ *   shared file write (services/stored-files/write.ts writeStorageFile), so it meets every step an
+ *   upload of the same file meets.
  *
  *   THE READER AND THE NAMESPACE ARE TWO QUESTIONS. On an attended call they have one answer, the
  *   caller, and `reader*` is left out. They part company with nobody present: a schedule, an
@@ -48,6 +49,19 @@
  *     readerGaii: installer.gaii, readerOwner: installer.owner,
  *     readerRoles: installer.roles, readerScopes: installer.scopes });
  * @version-history
+ *   2026-12-18 — write() stores through writeStorageFile, the write every upload route and
+ *     aimeat_storage_upload use: a file an extension writes now fires the `files` and `memory` change
+ *     events and the MCP resource notifications, reaches the file listeners (the content intake, the data products that run on a change),
+ *     counts in the data counts, is asked about the person's store with its media type, and new bytes
+ *     for a file that is public already wait for the owner when the gate asks about the publisher
+ *     (answer `held: true`). publicFileLevel() gave way to publishGateOf(). Refusals keep the
+ *     `CODE: message` form. read() asks storedFileShownTo, the ask of every read that serves a stored
+ *     file's bytes, so a regulated domain that protects or drops details holds the file back from an
+ *     outside AI reader instead of handing over the original bytes (security review portion 26, FY3;
+ *     coherence review C4).
+ *   2026-12-18 — write() asks the quota about its own bytes and the run's other writes not stored yet,
+ *     so writes started together cannot pass it one by one (F-54b5ef2397), and charges the overage the
+ *     quota answered, as an upload does (coherence review portion 26, C4).
  *   v1.10.0 — 2026-12-14 — write() takes `visibility: 'owner'`: the file opens to the owner's own
  *     agents and apps, so an agent can name a picture the extension made in an icon_upload
  *     (wish-icon-upload-omistajan-agentti-asettaa-ikonin-omistajan-tiedo).
@@ -83,19 +97,18 @@
  *     who the caller is; without them the caller reads as an unattended run.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, StorageFileRecord } from '../../storage/interface.js';
-import type { PublishRequester } from '../publish-requests/store.js';
-import type { ClosedNodeWarning } from '../closed-node-level.js';
-import { closedFileLevel, fileCapRefusal, keptFileLevel, fileFilePublishRequest } from '../stored-files/publish.js';
-import { isRaiseToPublic } from '../publish-gate.js';
-import { askActors, type PublishActor } from '../publish-actors.js';
+import type { Storage } from '../../storage/interface.js';
+import type { StoragePublishGate } from '../stored-files/publish.js';
+import { writeStorageFile } from '../stored-files/write.js';
+import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
+import { publishAskOf } from '../publish-requests/ask.js';
+import type { PublishActor } from '../publish-actors.js';
 import { authorizeRead } from '../access-guard.js';
 import { parseFileRef } from '../file-refs.js';
-import { checkStorageQuota } from '../quota.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { readerForCaller } from '../classification/reader.js';
-import { ClassificationError, fileTarget } from '../classification/labels.js';
-import { fileCopyTargets, packageFileHiddenBySourceLabel } from '../datapackage/source-labels.js';
+import { ClassificationError } from '../classification/labels.js';
+import { fileCopyTargets, storedFileShownTo } from '../datapackage/source-labels.js';
 import type { LabelTrail } from '../datapackage/label-trail.js';
 
 /** The warning a classified file carries when an AI caller is shown it (reader.show). */
@@ -116,42 +129,25 @@ export interface ExtensionFileRef {
  */
 export const parseRef = parseFileRef;
 
-/** Where a sandbox write lands: its level, and who the owner is asked for when publishing it waits. */
-interface WriteLevel {
-    visibility: StorageFileRecord['visibility'];
-    groupId: string | undefined;
-    workspaceRef: string | undefined;
-    requester: PublishRequester | null;
-    warning: ClosedNodeWarning | null;
-}
-
 /**
- * The level a sandbox write stores a file at: what writeStorageFile decides for an upload
- * (services/stored-files/write.ts), asked about the run's publishers. A private write is unchanged. A
- * public one is stored at 'members' on a node that shows its content to signed-in accounts only, is
- * refused past its label's audience cap, and, when it raises the file to public for a principal the
- * owner is asked about, is stored at the level the file had (a new one: private) with the requester
- * the request is filed for. A refusal throws, as every refusal in the sandbox does.
+ * The publish gate a sandbox write hands the shared write (services/stored-files/write.ts), from the
+ * run's publishers (services/publish-actors.ts): the first publisher the node refuses or asks the
+ * owner about, or the first one when every publisher may publish. The shared write then asks that one
+ * as askActors() would answer for all of them: the closed node's level, the label's audience cap, the
+ * raise to public and the hold on new bytes for a file that is public already. A publisher whose
+ * request names a hosted app's GEAI is handed over as that requester. None: the write asks nothing.
  */
-async function publicFileLevel(
-    ctx: { storage: Storage; config: AimeatConfig }, ownerGaii: string, key: string, asked: 'public' | 'private',
-    publishers: readonly PublishActor[],
-): Promise<WriteLevel> {
-    const plain: WriteLevel = { visibility: asked, groupId: undefined, workspaceRef: undefined, requester: null, warning: null };
-    if (asked !== 'public') return plain;
-    const closed = await closedFileLevel(ctx, ownerGaii, key, 'public' as const);
-    const first = publishers[0];
-    const capped = first
-        ? await fileCapRefusal(ctx, ownerGaii, key, closed.visibility, undefined, { caller: first.caller, ...(first.app ? { app: first.app } : {}) })
-        : null;
-    if (capped) throw new Error(`${capped.code}: ${capped.message}`);
-    if (closed.visibility !== 'public') return { ...plain, visibility: closed.visibility, warning: closed.warning };
-    const existing = await ctx.storage.getStorageFileMeta(ownerGaii, key);
-    if (!isRaiseToPublic(existing?.visibility, 'public')) return plain;
-    const ask = askActors(ctx, publishers);
-    if (ask.kind === 'refused') throw new Error(`${ask.code}: ${ask.message}`);
-    if (ask.kind === 'allowed') return plain;
-    return { ...keptFileLevel(existing), requester: ask.requester, warning: null };
+function publishGateOf(ctx: { storage: Storage; config: AimeatConfig }, publishers: readonly PublishActor[] | undefined): StoragePublishGate | undefined {
+    if (!publishers?.length) return undefined;
+    const gateFor = (a: PublishActor): StoragePublishGate => ({ caller: a.caller, ...(a.app ? { app: a.app } : {}) });
+    for (const a of publishers) {
+        // Quiet: this only picks the publisher; the shared write asks it again and notes the use.
+        const ask = publishAskOf(ctx, a.caller, a.app, { quiet: true });
+        if (ask.kind === 'allowed') continue;
+        if (ask.kind === 'ask' && a.requesterPrincipal) return { requester: { ...ask.requester, principal: a.requesterPrincipal } };
+        return gateFor(a);
+    }
+    return gateFor(publishers[0]!);
 }
 
 export function makeExtensionFiles(deps: {
@@ -214,7 +210,7 @@ export function makeExtensionFiles(deps: {
     write(key: string, base64: string, opts?: { mime?: string; visibility?: string }):
         Promise<{
             key: string; gaii: string; owner: string; url: string; size: number; visibility: string;
-            publishRequest?: unknown; warnings?: Array<{ code: string; message: string }>;
+            publishRequest?: unknown; held?: true; warnings?: Array<{ code: string; message: string }>;
         }>;
 } {
     const { config, storage, callerGaii, callerOwner, extName } = deps;
@@ -237,6 +233,8 @@ export function makeExtensionFiles(deps: {
     // that from a real permission problem (Jouni, 2026-10-20: a narrowing must never read as a
     // fault). Empty on every attended road and whenever the reach was not narrowed.
     const narrowedNote = deps.narrowedNote ? ` ${deps.narrowedNote}` : '';
+    // The bytes of this run's writes that passed the quota and are not stored yet (one factory per run).
+    let pendingBytes = 0;
 
     return {
         async read(ref) {
@@ -263,11 +261,14 @@ export function makeExtensionFiles(deps: {
                 throw new Error(`Access denied for ${gaii}/${key}: ${decision.reason ?? 'not permitted'}${narrowedNote}`);
             }
             // And the classification check, as the same caller (TARGET-082): a file this caller may
-            // not see is refused by name, and a warning label rides along on the answer.
-            // A data package version's file is also asked about the labels the version keeps, as
-            // GET /v1/pub asks (datapackage/source-labels.ts).
-            const [shown] = await reader.show([file], () => fileTarget(gaii, key, file.workspaceRef));
-            if (!shown || await packageFileHiddenBySourceLabel({ storage, config }, reader, gaii, key)) {
+            // not see is refused by name, and a warning label rides along on the answer. It is the ask
+            // every read that serves a stored file's bytes makes (datapackage/source-labels.ts
+            // storedFileShownTo, which GET /v1/memory/files/:key and the MCP storage resource call):
+            // the file's label, the labels a data package version keeps, and, because the bytes are
+            // served as they are, a regulated domain that protects or drops details holds the file
+            // back from an outside AI reader. Asked without that, the details reached the extension.
+            const shown = await storedFileShownTo({ storage, config }, reader, gaii, key, file);
+            if (!shown) {
                 throw new ClassificationError('CLASSIFIED', 403, `${gaii}/${key} is classified, and the principal this action runs for may not read it.${narrowedNote}`);
             }
             // What the run read joins its label trail, so a package it publishes keeps these labels.
@@ -308,36 +309,42 @@ export function makeExtensionFiles(deps: {
             if (data.length > MAX_EXT_FILE_BYTES) {
                 throw new Error(`Refusing ${Math.round(data.length / 1024)} kB: over the ${MAX_EXT_FILE_BYTES / 1024 / 1024} MB sandbox limit`);
             }
-            if (data.length > config.storageMaxFileSizeMb * 1024 * 1024) {
-                throw new Error(`File size exceeds the node's ${config.storageMaxFileSizeMb}MB limit`);
-            }
-            const quota = await checkStorageQuota(config, storage, callerGaii, data.length);
-            if (!quota.allowed) throw new Error(quota.reason ?? 'storage quota exceeded');
-
             // 'owner' opens the file to the owner's own agents and apps, as an upload with that level
             // does, and to nobody else: an agent then names it `<owner@node>/<key>` (a picture an
             // extension made, handed to icon_upload). It goes past no gate, because it stays inside
             // the account; every other value is private, as before.
             const asked = opts?.visibility === 'public' ? 'public' : opts?.visibility === 'owner' ? 'owner' : 'private';
-            // A public write meets what an upload meets (services/stored-files/write.ts): the closed
-            // node's level, the label's audience cap and the publish gate, asked about `publishers`.
-            const level: WriteLevel = deps.publishers && asked !== 'owner'
-                ? await publicFileLevel({ storage, config }, callerGaii, full, asked, deps.publishers)
-                : { visibility: asked, groupId: undefined, workspaceRef: undefined, requester: null, warning: null };
-            const file = await storage.createStorageFile({
-                key: full,
-                ownerGaii: callerGaii,
-                visibility: level.visibility,
-                ...(level.groupId ? { groupId: level.groupId } : {}),
-                ...(level.workspaceRef ? { workspaceRef: level.workspaceRef } : {}),
-                mimeType: opts?.mime || 'application/octet-stream',
-                size: data.length,
-                data,
-                tags: [`ext:${extName}`],
-                createdAt: new Date().toISOString(),
-            });
-            // The request the gate asked for, now that the file it names exists.
-            const filed = level.requester ? await fileFilePublishRequest({ storage, config }, level.requester, file) : null;
+            // The file is stored by the shared write, as an upload is (services/stored-files/write.ts):
+            // the node's per-file limit, the account quota and its overage charge, the closed node's
+            // level, the label's audience cap and the publish gate asked about `publishers`, the hold on
+            // new bytes for a file that is public already, the change events, the MCP resource
+            // notifications (services/resource-events.ts, as an upload sends them), the file listeners (the
+            // content intake, the data products that run on a change) and the data counts. The sandbox
+            // stored files by its own hand until 2026-12-18 and skipped most of these (coherence C4).
+            // The quota also counts the run's other writes still in flight: one script starts its
+            // writes together, and each one alone fitted while all of them did not (F-54b5ef2397).
+            // Released once the file is stored or refused, when the total counts it.
+            pendingBytes += data.length;
+            const publishGate = asked === 'owner' ? undefined : publishGateOf({ storage, config }, deps.publishers);
+            let out: Awaited<ReturnType<typeof writeStorageFile>>;
+            try {
+                out = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, callerGaii, {
+                    key: full,
+                    data,
+                    mimeType: opts?.mime || 'application/octet-stream',
+                    visibility: asked,
+                    tags: [`ext:${extName}`],
+                    extension: extName,
+                    inFlightBytes: pendingBytes - data.length,
+                    ...(publishGate ? { publishGate } : {}),
+                });
+            } finally {
+                // Stored or refused: the account total counts it now, or it never will.
+                pendingBytes -= data.length;
+            }
+            // A refusal throws, as every refusal in the sandbox does, with the shared write's code.
+            if (!out.ok) throw new Error(`${out.code}: ${out.message}`);
+            const file = out.file;
             return {
                 key: full,
                 gaii: callerGaii,
@@ -349,10 +356,12 @@ export function makeExtensionFiles(deps: {
                 // A file whose publishing waits for the owner opens at this address once approved.
                 url: `${config.baseUrl}/v1/pub/${encodeURIComponent(callerGaii)}/${full.split('/').map(encodeURIComponent).join('/')}`,
                 size: data.length,
-                visibility: level.visibility,
-                ...(filed?.ok ? { publishRequest: filed.publishRequest } : {}),
-                ...(filed && !filed.ok ? { warnings: [filed.warning] } : {}),
-                ...(level.warning ? { warnings: [level.warning] } : {}),
+                visibility: file.visibility,
+                ...(out.publishRequest ? { publishRequest: out.publishRequest } : {}),
+                // The file was public already and the new bytes wait for the owner: `url` serves the
+                // earlier bytes until the owner approves the request.
+                ...(out.held ? { held: true as const } : {}),
+                ...(out.warnings?.length ? { warnings: out.warnings } : {}),
             };
         },
     };

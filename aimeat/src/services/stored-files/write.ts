@@ -40,6 +40,10 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.21.0 — 2026-12-18 — ctx.files.write (services/extension/files.ts) stores through this write. Two
+ *     inputs for it: `extension`, whose own `ext/{name}/` prefix the key fence opens to the shared
+ *     anonymous agent as it was open before, and `inFlightBytes`, the run's other writes not stored yet,
+ *     which the quota counts (security review portion 26, FY3; coherence review C4).
  *   v1.20.1 — 2026-12-13 — The presigned mint puts `store_by_operator` in the token beside `store`, so the
  *     upload asks the named store again with the writer's own rights (review in portions, unit M2, M2-10).
  *   v1.20.0 — 2026-12-13 — New bytes for a file that is public already, by a writer the publish gate asks
@@ -276,6 +280,18 @@ export interface StorageFileInput {
     store?: StoreChoice;
     /** The writer of a page key when `publishGate` names no caller: a presigned upload's signed `page_writer` (storage-page-keys.ts). */
     pageWriter?: PageWriter;
+    /**
+     * Set only by an extension's sandbox write (services/extension/files.ts), never from a request: the
+     * extension whose run stores the file. The key fence lets the shared anonymous agent write under
+     * that extension's own `ext/{name}/` prefix, as a visitor's run of the extension did before the
+     * sandbox stored through this write.
+     */
+    extension?: string;
+    /**
+     * Bytes the same writer has asked for and not stored yet: an extension run's other writes started
+     * together. The account quota counts them, so writes started at once cannot pass it one by one.
+     */
+    inFlightBytes?: number;
 }
 
 /** A refusal when the named store cannot take a file of `ownerGaii`; null when it can, or none was named. */
@@ -353,11 +369,14 @@ export function appOwnedKeyRefusal(key: string): KeyRefusal | null {
  * the delete, which is the point: the fence is on the act, not on the shape the caller happens to
  * ask for. The DELETE route carried its own copy of this until v1.1.0.
  */
-function checkKey(ownerGaii: string, key: string): KeyRefusal | null {
+function checkKey(ownerGaii: string, key: string, extension?: string): KeyRefusal | null {
     if (!key) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'key is required' };
     }
-    if (isAnonymousGaii(ownerGaii) && !key.startsWith('anonymous/')) {
+    // An extension's sandbox write lands under the extension's own prefix, which no upload can name
+    // for it: the prefix is the extension's, and the anonymous agent's run of it writes there.
+    const ownExtensionKey = !!extension && key.startsWith(`ext/${extension}/`);
+    if (isAnonymousGaii(ownerGaii) && !key.startsWith('anonymous/') && !ownExtensionKey) {
         return {
             ok: false, status: 403, code: 'FORBIDDEN',
             message: 'Anonymous agents can only use keys prefixed with "anonymous/"',
@@ -421,7 +440,7 @@ export async function writeStorageFile(
 
     // A key a page origin serves asks what that page's own route asks (storage-page-keys.ts).
     const writer = input.pageWriter ?? pageWriterOf(deps, input.publishGate);
-    const fenced = checkKey(ownerGaii, input.key) ?? appOwnedKeyRefusal(input.key)
+    const fenced = checkKey(ownerGaii, input.key, input.extension) ?? appOwnedKeyRefusal(input.key)
         ?? await pageKeyWriteRefusal(deps, ownerGaii, input.key, writer);
     if (fenced) return fenced;
 
@@ -485,7 +504,7 @@ export async function writeStorageFile(
     if (storeRefused) return storeRefused;
 
     // M-2 (§8.4): the account-wide ceiling, which is a different gate from the per-file one above.
-    const quota = await checkStorageQuota(config, storage, ownerGaii, size, input.store?.id, input.mimeType);
+    const quota = await checkStorageQuota(config, storage, ownerGaii, size, input.store?.id, input.mimeType, input.inFlightBytes ?? 0);
     if (!quota.allowed) {
         return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: quota.reason! };
     }

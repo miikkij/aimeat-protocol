@@ -19,6 +19,8 @@
  *     { ownerName, actor, wasActive });
  *   if (!out.record) return refuse('the write did not apply');
  * @version-history
+ *   2026-12-17 — With `previousConfig` the swap writes through writeExtensionConfig, on the config's
+ *     version: a node mark written since the record was read is kept (coherence review remark 5).
  *   v1.2.1 — 2026-10-20 — Says why the swap leaves `unattendedReadAuthority` alone: it is the owner's
  *     decision about the extension, not a property of the code (Jouni, 2026-10-20).
  *   v1.2.0 — 2026-10-20 — The swap carries `installedByPrincipal`, so the record never holds a
@@ -34,6 +36,7 @@ import type { Scheduler } from '../scheduler.js';
 import { reconcileAfterExtensionWrite } from '../exchange/projection.js';
 import { registerExtensionSchedules } from './schedules.js';
 import { logger } from '../../utils/logger.js';
+import { writeExtensionConfig } from './config-write.js';
 
 export interface UpsertDeps {
     storage: Storage;
@@ -49,6 +52,9 @@ export interface UpsertContext {
     actor: string;
     /** Whether the extension was ACTIVE before the swap. */
     wasActive: boolean;
+    /** The stored config the new record's config was built from: the write lays its change over the
+     *  config stored now (config-write.ts). Absent, the config is written whole. */
+    previousConfig?: Record<string, unknown>;
 }
 
 /**
@@ -68,13 +74,16 @@ export async function upsertExtensionInPlace(
 ): Promise<{ record: ExtensionRecord | null; reinitialized: boolean }> {
     const { storage, config, scheduler } = deps;
 
-    const updated = await storage.updateExtension(name, {
+    // The config the caller built from the record it read (`ctx.previousConfig`) is laid over the
+    // config stored now, on its version, so a node mark written since that read (the operator's code
+    // hold, the installer's shared vault list) is kept (config-write.ts; coherence review remark 5).
+    // Without the copy it was built from, it is written whole, as before.
+    const fields = {
         version: record.version,
         description: record.description,
         author: record.author,
         requiredApis: record.requiredApis,
         actions: record.actions,
-        config: record.config,
         limits: record.limits,
         federation: record.federation,
         instances: record.instances,
@@ -87,7 +96,10 @@ export async function upsertExtensionInPlace(
         // neither provider touches a column this object leaves out. An agent that could clear the
         // setting by redeploying its own extension would make the setting theatre, which is the one
         // thing it exists to prevent.
-    });
+    };
+    const updated = ctx.previousConfig
+        ? await writeExtensionConfig(storage, name, { base: ctx.previousConfig, next: record.config, also: fields })
+        : await storage.updateExtension(name, { ...fields, config: record.config });
     if (!updated) return { record: null, reinitialized: false };
 
     // The listings this extension's actions declare — a price or a flag may have moved with the code.

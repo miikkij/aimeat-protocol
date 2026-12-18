@@ -52,6 +52,9 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-17 -- The owner's 'installer' narrowing reaches the row calls of ctx.workspace too, which read
+ *     with the system reader whatever the owner chose (F-c96b4c4bc2). buildExtensionNotify takes no
+ *     recipientGaii, which it never read (coherence review remark 4).
  *   2026-11-21 -- An action marked `decision: person` is refused PERSON_DECIDES with the address where
  *     the person makes it: a schedule, a workflow step or any other unattended run does not
  *     (services/extension/person-decision.ts).
@@ -356,7 +359,8 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
         // clock, which is what the scope guard on the attended code paths exists to refuse. The row
         // calls stand on the organism naming this extension in the space (row-service.ts,
         // authorizeExtension) and on the manifest's workspace.rows, never on the owner's session.
-        workspace: buildUnattendedExtensionWorkspace({ config, storage, ext, ownerGhii: storageOwnerGhii, trail }).workspace,
+        // The row reads follow the owner's choice too: as `narrowed` when set (F-c96b4c4bc2).
+        workspace: buildUnattendedExtensionWorkspace({ config, storage, ext, ownerGhii: storageOwnerGhii, trail, ...(narrowed ? { narrowed } : {}) }).workspace,
         // The owner's namespace for a write, and for a read whichever authority the owner chose. See
         // the file header: handing the namespace in as the accessor was the whole defect, and which
         // principal answers the read is `unattendedReadAuthority`.
@@ -403,8 +407,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
         }),
         ...(ai ? { ai } : {}),
         notify: buildExtensionNotify({
-            storage, config, extName: ext.name,
-            recipientGaii: ownerName, recipientOwner: ownerName,
+            storage, config, extName: ext.name, recipientOwner: ownerName,
         }),
         changed: buildExtensionChanged({ config, extName: ext.name, extOwner: ext.installedBy, callerOwner: ownerName }),
         email: buildExtensionEmail({
