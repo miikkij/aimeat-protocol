@@ -2357,13 +2357,13 @@
     "src/services/extension/ctx.ts": {
       "reads": {
         "getMemory": 6,
-        "listMemory": 1
+        "listMemory": 1,
+        "listMemoryMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. Since 2026-12-17 (security review portion 26, F-18bef33d78) ctx.memory.search first reads the matches' stored sizes only (no value), to refuse a search whose answer could not fit the sandbox before any value loads."
     },
     "src/services/extension/files.ts": {
       "reads": {
-        "getStorageFileMeta": 1,
         "getStorageFile": 1
       },
       "why": "Reviewed 2026-10-20 (secaudit 2026-10, extension-system-run:files-read-as-owner-ghii), checked: the file passes reader.show as the READER, after authorizeRead judged against the same reader. The reader is the caller on an attended call and the principal that wrote the extension's code on an unattended one. Since 2026-10-22 (secaudit 2026-10, v68 and v69) the publish gate reads a stored file's metadata only, to learn whether a write raises it to public."

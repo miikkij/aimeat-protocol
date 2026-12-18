@@ -169,6 +169,19 @@ await test("4. USE KEPT: widened back to 'owner', the scheduled read answers bot
     assert(notes.includes(OPEN_ROW) && notes.includes(BOARD_ROW), `both rows: ${JSON.stringify(notes)}`);
 });
 
+await test('5. An agent of the owner without ext:write may not change the choice; it stays as the owner set it', async () => {
+    const reg = await json('/v1/agents', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'rowsreader', owner: A.name, capabilities: ['memory'], scopes: ['memory:read'] }) });
+    assert(reg.status === 201, `agent: ${show(reg)}`);
+    const gaii = reg.body.data.agent.gaii as string;
+    const ts = new Date().toISOString();
+    const sig = Buffer.from(await ed.signAsync(new TextEncoder().encode(gaii + ts), Buffer.from(reg.body.data.private_key as string, 'base64'))).toString('base64');
+    const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp: ts, signature: sig }) });
+    assert(tok.body.ok === true, `agent token: ${show(tok)}`);
+    const r = await json(`/v1/extensions/${EXT}/unattended-reader`, { method: 'PATCH', headers: auth(tok.body.data.token as string), body: JSON.stringify({ authority: 'installer' }) });
+    assert(r.status === 403, `a read-only agent sets the choice: ${show(r)}`);
+    assert(await authority() === 'owner', 'the owner\'s choice is unchanged');
+});
+
 await test('Cleanup: the schedules go', async () => {
     for (const id of schedules) await json(`/v1/schedules/${id}`, { method: 'DELETE', headers: auth(A.token) });
 });
