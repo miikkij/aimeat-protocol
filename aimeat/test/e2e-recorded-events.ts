@@ -9,10 +9,12 @@
  *       principal that was refused;
  *     - a refusal the auth middleware already wrote is in the log once, not twice;
  *     - a password change is on the person's account record (GET /v1/account/events);
- *     - an operator's setting change is a usage row naming the operator and the paths
- *       (GET /v1/admin/usage/calls), and never the value;
+ *     - an operator's setting change is a usage row naming the operator, the paths and the old and
+ *       new value (GET /v1/admin/usage/calls), and a secret's value never;
  *     - the operator role given and taken, and an account turned off and on, are on the person's record.
  * @version-history
+ *   2026-12-18 — A setting change's row carries the old and new value (usage watch brief A5), and a
+ *     secret's value is never written; it named the path alone before (QA audit E2-04).
  *   2026-10-16 — Initial (QA audit S1-02, E2-03, E2-04, E2-07).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-recorded-events
@@ -135,19 +137,39 @@ await test('A password change is on the account record', async () => {
 
 // ── An operator's setting change (E2-04) ────────────────────────────────────────────────────────
 
-await test('A setting change is a usage row naming the operator and the path, not the value', async () => {
+await test('A setting change is a usage row naming the operator, the path and the old and new value; a secret is never written', async () => {
+    // Usage watch brief A5 (2026-12-17): who, when, the old value and the new value. A secret is written
+    // only as whether it was and is configured. Until then (QA audit E2-04) the row named the path alone.
+    const configRow = async (path: string) => {
+        const calls = await json('/v1/admin/usage/calls?surface=operator&limit=200', { headers: auth(op.token) });
+        assert(calls.status === 200, `usage calls ${calls.status}`);
+        return (calls.body.data.calls as any[]).find((c) => c.coordinate === 'config.set' && String(c.meta?.paths ?? '').includes(path));
+    };
     const r = await json('/v1/admin/config', {
         method: 'PUT', headers: auth(op.token),
         body: JSON.stringify({ changes: [{ path: 'morsel_policy.welcome_bonus', value: 4242 }] }),
     });
     assert(r.status === 200, `config change ${r.status} ${JSON.stringify(r.body.error ?? '')}`);
-    const calls = await json('/v1/admin/usage/calls?surface=operator&limit=200', { headers: auth(op.token) });
-    assert(calls.status === 200, `usage calls ${calls.status}`);
-    const row = (calls.body.data.calls as any[]).find((c) => c.coordinate === 'config.set');
+    const row = await configRow('morsel_policy.welcome_bonus');
     assert(!!row, 'no config.set usage row');
     assert(row.actorGaii === `${op.name}@${NODE_ID}`, `actor ${row.actorGaii}`);
-    assert(String(row.meta?.paths ?? '').includes('morsel_policy.welcome_bonus'), `meta ${JSON.stringify(row.meta)}`);
-    assert(!JSON.stringify(row).includes('4242'), 'the value must not be recorded');
+    const changes = JSON.parse(String(row.meta?.changes ?? '[]')) as Array<{ path: string; old: string; new: string }>;
+    const bonus = changes.find((c) => c.path === 'morsel_policy.welcome_bonus');
+    assert(bonus?.new === '4242' && typeof bonus.old === 'string', `old and new value: ${JSON.stringify(changes)}`);
+
+    const secret = `hush-${Date.now().toString(36)}-q7`;
+    const s = await json('/v1/admin/config', {
+        method: 'PUT', headers: auth(op.token),
+        body: JSON.stringify({ changes: [{ path: 'security.siem_webhook_secret', value: secret }] }),
+    });
+    assert(s.status === 200, `secret change ${s.status} ${JSON.stringify(s.body.error ?? '')}`);
+    const secretRow = await configRow('security.siem_webhook_secret');
+    assert(!!secretRow, 'no config.set usage row for the secret');
+    assert(!JSON.stringify(secretRow).includes(secret), 'a secret value must never be recorded');
+    await json('/v1/admin/config', {
+        method: 'PUT', headers: auth(op.token),
+        body: JSON.stringify({ changes: [{ path: 'security.siem_webhook_secret', value: null }] }),
+    });
 });
 
 // ── The operator role and an account turned off and on (S1-02, E2-04) ───────────────────────────

@@ -18,6 +18,9 @@
  *   - mutation routes: validate + persist mutable config, emit change events
  *
  * @version-history
+ *   2026-12-18 -- The PUT trail's usage row carries each setting's old and new value, a secret only as
+ *     configured or not (services/config/admin-view.ts; usage watch brief A5). The 2026-10-16 line
+ *     below, never a value, holds for the reset (DELETE) row only.
  *   2026-12-17 -- A reset of a usage watch setting is signalled to the usage watch (services/usage-watch/config-signal.ts).
  *   2026-11-26 -- DELETE /v1/admin/config/agents.operator_services refuses an entry's credential agent
  *     (services/operator-services/config-write.ts; operator services review, S6).
