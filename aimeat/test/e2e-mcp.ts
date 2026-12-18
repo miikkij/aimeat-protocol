@@ -5,8 +5,8 @@
  *   and the agent-registration discovery documents (/auth.md + the agent_auth block on
  *   /.well-known/oauth-authorization-server).
  * @version-history
- *   2026-12-18 -- Test 35d: /v1/mcp, /mcp and every /v2/mcp/<role> answer a 401 that names their own
- *     protected-resource document, and that document's resource is the address; an unknown role is 404.
+ *   2026-12-18 -- Tests 35b and 35c moved unchanged to e2e-oauth-resource-metadata.ts, which also
+ *     checks the 401 and the document of /mcp and every /v2/mcp/<role>.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: the read-only agent's refused write is read back as absent.
  *   v1.6.4 -- 2026-12-08 -- Phase 13: a PKCE flow without `resource` gets a token bound to the MCP
@@ -1083,75 +1083,7 @@ await test('34. …and knowing a tool exists is not permission to call it', asyn
     assert(res.status === 401, `tools/call without a credential must be refused, got ${res.status}`);
 });
 
-await test('35b. The two protected-resource documents each name what their own address means', async () => {
-    // RFC 9728 §3.1 gives a resource WITH A PATH its metadata at `/.well-known/…-resource<path>`,
-    // so the bare URL describes the ORIGIN. The apex answered `<origin>/v1/mcp` there, which §3.3
-    // entitles a conformant client to reject — and isitagentready did, against production, while
-    // the MCP 401 challenge was pointing every client at exactly that document. The app-origin and
-    // portfolio branches had been fixed for this in July; the branch the fix started from had not.
-    const origin = BASE.replace(/\/+$/, '');
-    const bare = await json('/.well-known/oauth-protected-resource');
-    assert(bare.status === 200, `bare metadata: ${bare.status}`);
-    assert(bare.body.resource === origin,
-        `the bare well-known URL describes the origin, got ${bare.body.resource}`);
-
-    const scoped = await json('/.well-known/oauth-protected-resource/v1/mcp');
-    assert(scoped.status === 200, `scoped metadata: ${scoped.status}`);
-    assert(scoped.body.resource === `${origin}/v1/mcp`,
-        `the path-suffixed URL describes the MCP endpoint, got ${scoped.body.resource}`);
-    assert(Array.isArray(scoped.body.authorization_servers) && scoped.body.authorization_servers.length > 0,
-        'and it still says where to get a token');
-});
-
-await test('35c. The 401 challenge points at the document that matches the resource', async () => {
-    // The half that makes the other half safe. A challenge naming the origin's document sends a
-    // client protecting /v1/mcp to a `resource` it must reject; these two ship together or the
-    // change is worse than what it replaced.
-    const res = await fetch(`${BASE}/v1/mcp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
-    });
-    const challenge = res.headers.get('www-authenticate') ?? '';
-    assert(challenge.includes('/.well-known/oauth-protected-resource/v1/mcp'),
-        `the challenge must name the MCP resource's own metadata, got ${challenge}`);
-    // Fetch what the challenge actually names and check the client would accept it.
-    const named = challenge.match(/resource_metadata="([^"]+)"/)?.[1];
-    assert(!!named, `the challenge carries a resource_metadata URL, got ${challenge}`);
-    const doc = await (await fetch(named!)).json() as any;
-    assert(doc.resource === `${BASE.replace(/\/+$/, '')}/v1/mcp`,
-        `and that document names the resource the client is talking to, got ${doc.resource}`);
-});
-
-await test('35d. Every MCP address names its own document, and that document names the address', async () => {
-    // The /mcp alias and each /v2/mcp/<role> surface are resource identifiers of their own. A 401 on
-    // /v2/mcp/primitives named the /v1/mcp document and /.well-known/…/v2/mcp/primitives was 404, so a
-    // client following RFC 9728 §3.3 found no document it could accept and refused the server
-    // (Copilot Studio: "Can't create MCP server"). Each address is followed the way a client does:
-    // the challenge, then the document it names, then that document's `resource`.
-    const origin = BASE.replace(/\/+$/, '');
-    const roles = ['appdev', 'agent', 'service', 'admin', 'commerce', 'primitives', 'chat', 'full'];
-    for (const path of ['/v1/mcp', '/mcp', ...roles.map(r => `/v2/mcp/${r}`)]) {
-        const res = await fetch(`${BASE}${path}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
-        });
-        assert(res.status === 401, `${path}: initialize without a credential is 401, got ${res.status}`);
-        const challenge = res.headers.get('www-authenticate') ?? '';
-        const named = challenge.match(/resource_metadata="([^"]+)"/)?.[1];
-        assert(named === `${origin}/.well-known/oauth-protected-resource${path}`,
-            `${path}: the challenge names this address's own document, got ${challenge}`);
-        const meta = await fetch(named!);
-        assert(meta.status === 200, `${path}: the named document answers 200, got ${meta.status}`);
-        const doc = await meta.json() as any;
-        assert(doc.resource === `${origin}${path}`, `${path}: the document's resource is the address, got ${doc.resource}`);
-        assert(Array.isArray(doc.authorization_servers) && doc.authorization_servers[0] === origin,
-            `${path}: and it names this node as the authorization server, got ${JSON.stringify(doc.authorization_servers)}`);
-    }
-    const unknown = await fetch(`${BASE}/.well-known/oauth-protected-resource/v2/mcp/nosuchrole`);
-    assert(unknown.status === 404, `an unknown surface has no document, got ${unknown.status}`);
-});
+// Tests 35b and 35c, and the check of every MCP address, are in e2e-oauth-resource-metadata.ts.
 
 await test('35. initialize is still refused, and still points at the OAuth flow', async () => {
     // DELIBERATE, and the temptation to open it is real because a readiness scanner probes exactly

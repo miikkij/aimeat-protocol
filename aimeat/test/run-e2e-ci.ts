@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-18 -- e2e-oauth-resource-metadata.ts joins the list (not the guard tier): every MCP address's
+ *     401 names its own protected-resource document; tests 35b and 35c of e2e-mcp.ts moved there.
  *   2026-12-18 -- e2e-extension-unattended-acts-for.ts joins the list (not the guard tier): an agent's
  *     unattended extension run reads as the agent (security review portion 27, coherence review C2).
  *   2026-12-18 -- e2e-apps-backup-access.ts joins the list (not the guard tier): a restore keeps who may
@@ -2071,6 +2073,9 @@ const ALL_SUITES = [
     // The consolidated inbox and Messages overview carry content risk marks, a stopped agent's own
     // activity log holds its waiting tasks back, and v2 task reads ask the classic rule (portion 20).
     'test/e2e-agent-reads-own-rules.ts',
+    // The 401 of /v1/mcp, /mcp and every /v2/mcp/<role> names that address's own protected-resource
+    // document, whose resource is the address (RFC 9728); tests 35b and 35c of e2e-mcp.ts moved here.
+    'test/e2e-oauth-resource-metadata.ts',
     // A company create, a signatory proposal, a statement and a signature validation or lookup count in
     // their REST route's limit over MCP too (security review portion 17).
     'test/e2e-mcp-a1d-limits.ts',

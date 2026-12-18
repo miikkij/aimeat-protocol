@@ -396,7 +396,7 @@
       "digest": "sha256:9e09407c1e3e85140eddd70e"
     },
     "21. Standards the node speaks": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/security/protocol-versions.json",
         "aimeat/src/routes/wellknown.ts",
@@ -407,7 +407,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:65dc8d0177286d56875a0a12"
+      "digest": "sha256:16948ddcde3b96d072f4a34b"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-12-13",
@@ -1397,7 +1397,7 @@
       "aimeat/src/routes/agui.ts": "2ac032b5f2a216d1",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",
       "aimeat/src/services/oasf-projection.ts": "6fc5ca010c15aac5",
-      "aimeat/src/mcp/oauth-metadata.ts": "3879e08b584ee474",
+      "aimeat/src/mcp/oauth-metadata.ts": "8874b035675f422c",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"
     },
     "22. Companion projects": {

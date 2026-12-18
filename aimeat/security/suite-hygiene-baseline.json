@@ -1610,7 +1610,7 @@
   "test/e2e-mcp.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1376,
+   "lines": 1338,
    "lintErrors": 2
   },
   "test/e2e-members-only-payments.ts": {
@@ -2103,8 +2103,7 @@
   },
   "test/e2e-search-visibility.ts": {
    "ownHarness": 1,
-   "looseRefusal": 1,
-   "lintErrors": 1
+   "looseRefusal": 1
   },
   "test/e2e-secret-canaries.ts": {
    "ownHarness": 1,
