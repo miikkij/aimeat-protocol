@@ -19,6 +19,8 @@
  *     { ownerName, actor, wasActive });
  *   if (!out.record) return refuse('the write did not apply');
  * @version-history
+ *   2026-12-18 — The in-place update writes with newCode, so an email grant written after the read
+ *     stays with the old code (change proof, portion 26).
  *   2026-12-17 — With `previousConfig` the swap writes through writeExtensionConfig, on the config's
  *     version: a node mark written since the record was read is kept (coherence review remark 5).
  *   v1.2.1 — 2026-10-20 — Says why the swap leaves `unattendedReadAuthority` alone: it is the owner's
@@ -98,7 +100,9 @@ export async function upsertExtensionInPlace(
         // thing it exists to prevent.
     };
     const updated = ctx.previousConfig
-        ? await writeExtensionConfig(storage, name, { base: ctx.previousConfig, next: record.config, also: fields })
+        // newCode: the record's config decides the node-owned keys, as the whole write did before; a
+        // grant written after the caller's read does not pass to the redeployed code (config-write.ts).
+        ? await writeExtensionConfig(storage, name, { base: ctx.previousConfig, next: record.config, also: fields, newCode: true })
         : await storage.updateExtension(name, { ...fields, config: record.config });
     if (!updated) return { record: null, reinitialized: false };
 

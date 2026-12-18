@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-18 — The script PATCH writes with newCode, so an operator's email grant written while it
+ *     ran stays with the reviewed code (change proof, portion 26).
  *   2026-12-17 — PATCH .../actions/:actionId/script writes through writeExtensionConfig, on the config's
  *     version: a node mark written since the record was read is kept (coherence review remark 5). It also
  *     refuses with CODE_TOO_LARGE a script that leaves the actions past the stored-code ceiling
@@ -628,6 +630,9 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // read (the operator's code hold, the shared vault list) is kept (config-write.ts; remark 5).
       const updated = await writeExtensionConfig(storage, name, {
         base: ext.config, next: keptConfig, also: { actions: updatedActions, version, installedByPrincipal: writer },
+        // New code: an email grant written after `ext` was read was given to the earlier code and does
+        // not pass to this script (config-write.ts newCode; change proof, portion 26).
+        newCode: true,
       });
       if (updated) {
         await snapshotExtensionVersion(storage, updated, writer)

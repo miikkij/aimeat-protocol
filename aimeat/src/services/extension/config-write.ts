@@ -23,15 +23,27 @@
  *   const updated = await writeExtensionConfig(storage, ext.name, { base: ext.config, next: nextConfig });
  *   if (!updated) return refuse(500, 'WRITE_NOT_APPLIED', …);
  * @version-history
+ *   2026-12-18 — `newCode`: a write that stores new code removes a node-owned key (`emailPolicy`) its
+ *     config does not carry, also one another writer set after the read, so an operator's email grant
+ *     given to the old code while a script PATCH or a redeploy ran does not pass to the new code
+ *     (change proof, portion 26).
  *   2026-12-17 — Initial (security review portion 26, F-03b0406e0f, F-e76610d3d9).
  */
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import { stableStringify } from '../../utils/stable-json.js';
+import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
 
 /** How many times a write lost to another is laid over again before it gives up. */
 const ATTEMPTS = 5;
 
 const same = (a: unknown, b: unknown): boolean => stableStringify(a ?? null) === stableStringify(b ?? null);
+
+/** `config` without the node-owned keys (manifest.ts NODE_OWNED_CONFIG_KEYS) that `next` does not carry. */
+function withoutNodeOwnedNotIn(config: Record<string, unknown>, next: Record<string, unknown>): Record<string, unknown> {
+    const out = { ...config };
+    for (const key of NODE_OWNED_CONFIG_KEYS) if (!(key in next)) delete out[key];
+    return out;
+}
 
 /**
  * `next` laid over `current`, judged against `base`, the copy `next` was made from: a key equal in
@@ -64,12 +76,19 @@ export function mergeConfigChange(
 export async function writeExtensionConfig(
     storage: Pick<Storage, 'getExtension' | 'updateExtensionIf'>,
     name: string,
-    change: { base: Record<string, unknown> | undefined; next: Record<string, unknown>; also?: Partial<ExtensionRecord> },
+    change: {
+        base: Record<string, unknown> | undefined; next: Record<string, unknown>; also?: Partial<ExtensionRecord>;
+        /** The write stores new code: a node-owned key (`emailPolicy`) `next` does not carry is removed,
+         *  also when another writer set it after `base` was read. Such a grant approves specific code,
+         *  so one written while new code was on its way stays with the code it was given to. */
+        newCode?: boolean;
+    },
 ): Promise<ExtensionRecord | null> {
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
         const current = await storage.getExtension(name);
         if (!current) return null;
-        const config = mergeConfigChange(change.base, change.next, current.config);
+        const merged = mergeConfigChange(change.base, change.next, current.config);
+        const config = change.newCode ? withoutNodeOwnedNotIn(merged, change.next) : merged;
         const written = await storage.updateExtensionIf(name, current, { ...(change.also ?? {}), config });
         if (written) return written;
     }
