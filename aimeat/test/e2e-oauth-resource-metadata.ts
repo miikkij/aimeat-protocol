@@ -16,6 +16,9 @@
  *   answered 404; Copilot Studio refused to add a v2 surface).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-oauth-resource-metadata
  * @version-history
+ *   v1.1.0 — 2026-12-18 — Test 4: the token, registration and consent answers carry Cache-Control:
+ *     no-store and Pragma: no-cache on every grant (seen red on the old code at "token,
+ *     authorization_code": no Cache-Control).
  *   v1.0.0 — 2026-12-18 — Tests 35b and 35c moved from e2e-mcp.ts unchanged, and test 3 (every MCP
  *     address) added.
  */
@@ -90,6 +93,31 @@ await test('3. Every MCP address names its own document, and that document names
     }
     const unknown = await json('/.well-known/oauth-protected-resource/v2/mcp/nosuchrole');
     assert(unknown.status === 404, `an unknown surface has no document, got ${unknown.status}`);
+});
+
+await test('4. Every answer that can carry a credential tells a cache not to keep it', async () => {
+    // RFC 6749 5.1: a token response carries Cache-Control: no-store and Pragma: no-cache. Only the
+    // jwt-bearer grant did; the authorization code and refresh token grants answered with no cache
+    // header, so a node got it only when a proxy in front of it added it. A client registration can
+    // carry a client secret, and the consent answer an authorization code, so they say the same.
+    const form = (body: string) => ({ method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+    const answers: Array<[string, Response]> = [
+        ['token, authorization_code', await fetch(`${BASE}/v1/mcp/token`, form('grant_type=authorization_code&code=nosuchcode&client_id=nosuchclient'))],
+        ['token, refresh_token', await fetch(`${BASE}/v1/mcp/token`, form('grant_type=refresh_token&refresh_token=nosuchtoken&client_id=nosuchclient'))],
+        ['token, no grant', await fetch(`${BASE}/v1/mcp/token`, form(''))],
+        ['register', await fetch(`${BASE}/v1/mcp/register`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ client_name: 'cache-header check', redirect_uris: ['https://client.example/cb'] }),
+        })],
+        ['authorize-consent', await fetch(`${BASE}/v1/mcp/authorize-consent`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+        })],
+    ];
+    for (const [what, res] of answers) {
+        await res.arrayBuffer();
+        assert(/\bno-store\b/.test(res.headers.get('cache-control') ?? ''), `${what} (${res.status}): Cache-Control no-store, got ${res.headers.get('cache-control')}`);
+        assert(res.headers.get('pragma') === 'no-cache', `${what} (${res.status}): Pragma no-cache, got ${res.headers.get('pragma')}`);
+    }
 });
 
 finish();

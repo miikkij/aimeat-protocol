@@ -7,7 +7,7 @@
  *   THREE GATEWAY TOOLS, AND THE COUNT NEVER GROWS. list, tools, call — whether the owner attached
  *   one server or twenty. This node already publishes about 340 tools, and a proxy that spilled
  *   every remote tool into that list would make the list the problem. It is the same shape
- *   `aimeat_discover` + `aimeat_invoke` already argue for: twelve tools instead of three hundred,
+ *   `aimeat_discover` + `aimeat_invoke` already argue for: a few tools instead of three hundred,
  *   everything else found rather than carried. Flattening a chosen server into the list WITH its
  *   real schemas is phase 3, per server, because the owner knows which ones they use enough to
  *   spend the list space on.

@@ -150,7 +150,7 @@ export const V2_EXCLUDED: readonly string[] = [
  * `primitives`:
  * The PRIMITIVES surface (/v2/mcp/primitives) — Agent v2, V2.
  *
- * Twelve tools instead of several hundred. Not a smaller version of `agent`: a different
+ * A few tools instead of several hundred (the list below is the count). Not a smaller version of `agent`: a different
  * proposition. The other surfaces answer "here is everything of this kind"; this one answers
  * "here is how to hold this node in your head". Everything else on the node is reachable
  * through `aimeat_discover` (find a capability) and `aimeat_invoke` (run it as yourself), so

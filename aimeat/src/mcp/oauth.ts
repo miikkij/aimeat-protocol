@@ -12,6 +12,10 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-18 — Every answer of POST /v1/mcp/token and POST /v1/mcp/authorize-consent carries
+ *     Cache-Control: no-store and Pragma: no-cache (RFC 6749 5.1). Only the jwt-bearer grant did;
+ *     the authorization code and refresh token grants answered with no cache header, and a node
+ *     behind a proxy got the header only when the proxy added it.
  *   2026-12-15 — One grant from the code exchange to its last refresh (services/mcp/oauth-grant-lineage.ts):
  *     the exchange gives it an id, every rotated refresh row keeps it and every access token names it
  *     (`mcp_grant`). A refresh token the grant already rotated away, presented again past the race
@@ -368,6 +372,9 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
     // POST /v1/mcp/authorize-consent — Browser consent form submission
     // Called by the consent page after user logs in, selects an agent, and clicks "Approve"
     router.post('/v1/mcp/authorize-consent', async (req: Request, res: Response) => {
+        // The answer carries an authorization code: no cache keeps it.
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Pragma', 'no-cache');
         const { client_id, redirect_uri, state, gaii, owner_token, code_challenge, code_challenge_method } = req.body ?? {};
         const consentResources = resourceValues(req.body?.resource);
 
@@ -578,6 +585,10 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
 
     // POST /v1/mcp/token — Token exchange endpoint
     router.post('/v1/mcp/token', async (req: Request, res: Response) => {
+        // A token response is never stored by a cache (RFC 6749 5.1), on every grant and every answer,
+        // as the jwt-bearer grant (oauth-jwt-bearer.ts) already did.
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Pragma', 'no-cache');
         const { grant_type, code, redirect_uri, refresh_token, code_verifier } = req.body ?? {};
         // RFC 8707 §2.2: the token request may name the resource too. Each value must name this node's
         // MCP endpoint (refused from 4.0.0, counted before it), and every token issued here names that

@@ -9,6 +9,8 @@
  * @structure registerOAuthRegisterRoute(router, config, storage)
  * @usage registerOAuthRegisterRoute(router, config, storage) inside registerOAuthRoutes
  * @version-history
+ *   v1.0.1 — 2026-12-18 — The answer carries Cache-Control: no-store and Pragma: no-cache: it can hold
+ *     a client secret.
  *   v1.0.0 — 2026-12-15 — Moved from src/mcp/oauth.ts (max-file-lines). New in the move: a redirect URI
  *     with the javascript:, data: or vbscript: scheme is refused invalid_redirect_uri (lead u003). The
  *     token hash is the shared one of services/owner/session.ts (coherence R5).
@@ -32,6 +34,9 @@ const DCR_MAX_REDIRECT_LENGTH = 2048;
 export function registerOAuthRegisterRoute(router: Router, config: AimeatConfig, storage: Storage): void {
     // POST /v1/mcp/register — Dynamic Client Registration (RFC 7591)
     router.post('/v1/mcp/register', async (req: Request, res: Response) => {
+        // The answer can carry a client secret: no cache keeps it (RFC 7591 3.2.1 answers as RFC 6749 5.1 does).
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Pragma', 'no-cache');
         const { client_name, redirect_uris } = req.body ?? {};
 
         if (!client_name) {
