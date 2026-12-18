@@ -363,7 +363,7 @@
       "digest": "sha256:1791a82171243990a5942d0b"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:1fa42054bd9fe1a99616148e"
+      "digest": "sha256:d29ce5ed46ba06fb7d416d42"
     },
     "20. Security": {
       "reviewedOn": "2026-12-17",
@@ -1367,7 +1367,7 @@
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
       "aimeat/src/routes/admin/security.ts": "044280ae1713492a",
       "aimeat/src/routes/health.ts": "446cf4b85eb807bf",
-      "aimeat/src/routes/admin/config.ts": "bd014a1c02eac664",
+      "aimeat/src/routes/admin/config.ts": "46182ff7e41dee5b",
       "aimeat/src/routes/admin/key-reencrypt.ts": "5076c48c59f86c3b",
       "aimeat/src/routes/admin/node-update.ts": "6fc2fbb2564bf146",
       "aimeat/src/routes/admin/cors.ts": "827ff3c09abd1cd7",
