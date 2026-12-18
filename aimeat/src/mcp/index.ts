@@ -11,6 +11,8 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-18 — A 401 on `/mcp` or `/v2/mcp/<role>` names that address's own protected-resource
+ *     document (mcpPathOf), not the `/v1/mcp` one, whose `resource` such a client rejects.
  *   2026-12-16 — The tool groups get the request token's issue time (credentialIssuedAt), which a
  *     delivery target registered over MCP records (security review portion 19).
  *   2026-12-15 — Flattened remote tools register through the tool chain (mcp/tool-registrar.ts), so a
@@ -186,7 +188,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/server';
-import { mcpResourceMetadataUrl } from '../services/protected-resource.js';
+import { mcpPathOf, mcpResourceMetadataUrl } from '../services/protected-resource.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
@@ -277,7 +279,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // credential here, and from 4.0.0 an MCP OAuth token must name this endpoint at all.
         const audienceRefusal = mcpAudienceRefusal(verified, config);
         if (audienceRefusal) {
-            const resourceMetadataUrl = mcpResourceMetadataUrl(config);
+            const resourceMetadataUrl = mcpResourceMetadataUrl(config, mcpPathOf(req));
             res.status(401)
                 .setHeader('WWW-Authenticate', `Bearer error="invalid_token", resource_metadata="${resourceMetadataUrl}"`)
                 .json({ jsonrpc: '2.0', error: { code: -32001, message: audienceRefusal }, id: req.body?.id ?? null });
@@ -287,7 +289,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // on in the same conversation (mcp/permission-ask-gate.ts).
         const stale = await staleGrantRefusal(verified, storage, config);
         if (stale) {
-            const resourceMetadataUrl = mcpResourceMetadataUrl(config);
+            const resourceMetadataUrl = mcpResourceMetadataUrl(config, mcpPathOf(req));
             res.status(401)
                 .setHeader('WWW-Authenticate', `Bearer error="invalid_token", error_description="permissions changed", resource_metadata="${resourceMetadataUrl}"`)
                 .json({ jsonrpc: '2.0', error: { code: -32001, message: stale }, id: req.body?.id ?? null });

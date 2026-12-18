@@ -110687,6 +110687,76 @@ paths:
                     additionalProperties: true
                     description: 'AIMEAT extension: what this resource is, in the node''s own terms.'
 
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      operationId: getMcpAliasProtectedResource
+      summary: Protected-resource metadata of the /mcp alias (RFC 9728)
+      description: >-
+        The document of the `/mcp` address, at the address RFC 9728 gives a resource with a path. Its
+        `resource` is `<origin>/mcp`, so a client that connected to `/mcp` reads a resource that
+        matches the one it is talking to. The 401 on `/mcp` names this document. Public.
+      tags: [MCP]
+      responses:
+        '200':
+          description: Protected-resource metadata of the /mcp address
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resource: { type: string }
+                  authorization_servers:
+                    type: array
+                    items: { type: string }
+                  scopes_supported:
+                    type: array
+                    items: { type: string }
+                  bearer_methods_supported:
+                    type: array
+                    items: { type: string }
+                  resource_name: { type: string }
+                  resource_documentation: { type: string }
+
+  /.well-known/oauth-protected-resource/v2/mcp/{role}:
+    get:
+      operationId: getMcpSurfaceProtectedResource
+      summary: Protected-resource metadata of one /v2/mcp surface (RFC 9728)
+      description: >-
+        The document of one purpose-scoped MCP surface, at the address RFC 9728 gives a resource with
+        a path. Its `resource` is `<origin>/v2/mcp/<role>`, so a client that connected to that surface
+        reads a resource that matches the one it is talking to. The 401 on `/v2/mcp/<role>` names
+        this document. Public.
+      tags: [MCP]
+      parameters:
+        - name: role
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [appdev, agent, service, admin, commerce, primitives, chat, full]
+      responses:
+        '200':
+          description: Protected-resource metadata of the surface
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resource: { type: string }
+                  authorization_servers:
+                    type: array
+                    items: { type: string }
+                  scopes_supported:
+                    type: array
+                    items: { type: string }
+                  bearer_methods_supported:
+                    type: array
+                    items: { type: string }
+                  resource_name: { type: string }
+                  resource_documentation: { type: string }
+        '404':
+          description: No MCP surface of that name on this node
+
   # ── App-origin markdown mirror (routes/subdomain-origin-docs.ts) ──
   /.md:
     get:

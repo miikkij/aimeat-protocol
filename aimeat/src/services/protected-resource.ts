@@ -19,8 +19,9 @@
  * @structure
  *   - requestOrigin(req, config) — the origin the client used (app/portfolio host aware)
  *   - resourceMetadataUrl(req, config) — that origin's `/.well-known/oauth-protected-resource`
- *   - mcpResourceMetadata(config) — the `/v1/mcp` resource's own document (RFC 9728 §3.1 address)
- *   - mcpResourceMetadataUrl(config) — that document's full address, for the MCP 401 challenge
+ *   - mcpPathOf(req) — the MCP address a request was made to: `/v1/mcp`, `/mcp` or `/v2/mcp/<role>`
+ *   - mcpResourceMetadata(config, mcpPath) — that MCP address's own document (RFC 9728 §3.1 address)
+ *   - mcpResourceMetadataUrl(config, mcpPath) — that document's full address, for the MCP 401 challenge
  *   - buildProtectedResourceMetadata(req, config, storage) — the document to serve
  *   - parseAppScopes(html) — the app's declared scopes; DEFAULT_APP_SCOPES and appScopesOf(html), the
  *     same reading with the SDK's default when it declares none
@@ -28,6 +29,12 @@
  *   import { buildProtectedResourceMetadata } from '../services/protected-resource.js';
  *   res.json(await buildProtectedResourceMetadata(req, config, storage));
  * @version-history
+ *   2026-12-18 — Every MCP address has its own document: mcpPathOf(req) names the address a request
+ *     was made to (`/v1/mcp`, `/mcp`, `/v2/mcp/<role>`), and mcpResourceMetadata and
+ *     mcpResourceMetadataUrl take it. A 401 on `/v2/mcp/primitives` named the `/v1/mcp` document,
+ *     whose `resource` a client connected to `/v2/mcp/primitives` rejects by RFC 9728 §3.3, and
+ *     `/.well-known/oauth-protected-resource/v2/mcp/<role>` answered 404, so an MCP client that
+ *     follows the RFC could not add a v2 surface.
  *   2026-12-16 — parseAppScopes finds the meta tags in one pass (tagAttributes), not with
  *     `/<meta\b[^>]*>/g`, which was quadratic on a head of openers with no `>` (secaudit 2026-12,
  *     portion 23). Same answers.
@@ -51,6 +58,7 @@ import type { Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
+import { stripTrailingSlashes } from '../utils/url-validator.js';
 import { tagAttributes } from '../utils/html-tag-scan.js';
 import { cached, TTL } from './cache.js';
 
@@ -114,19 +122,41 @@ export function resourceMetadataUrl(req: Request, config: AimeatConfig): string 
  */
 export const MCP_RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource/v1/mcp';
 
-/** The full address of the MCP endpoint's metadata, for the `resource_metadata` hint of an MCP 401. */
-export function mcpResourceMetadataUrl(config: Pick<AimeatConfig, 'baseUrl'>): string {
-  return `${config.baseUrl.replace(/\/+$/, '')}${MCP_RESOURCE_METADATA_PATH}`;
+/** The well-known prefix; an MCP address's document is this prefix followed by the address's path. */
+const RESOURCE_METADATA_PREFIX = '/.well-known/oauth-protected-resource';
+
+/**
+ * The path of the MCP address a request was made to: `/v1/mcp`, its `/mcp` alias, or a
+ * `/v2/mcp/<role>` surface. Each one is its own resource identifier, and a client that connected
+ * to `/v2/mcp/primitives` rejects (RFC 9728 §3.3) a document that names `/v1/mcp`. Anything else
+ * answers `/v1/mcp`, the canonical endpoint. The role is not checked against the surface list
+ * here: the MCP route answers an unknown role with 400 before any challenge is written.
+ */
+export function mcpPathOf(req: Pick<Request, 'baseUrl' | 'path'>): string {
+  const path = stripTrailingSlashes(`${req.baseUrl ?? ''}${req.path ?? ''}`);
+  if (path === '/mcp') return '/mcp';
+  if (/^\/v2\/mcp\/[a-z]+$/.test(path)) return path;
+  return '/v1/mcp';
 }
 
-export function mcpResourceMetadata(config: AimeatConfig): ProtectedResourceMetadata {
+/**
+ * The full address of an MCP address's metadata, for the `resource_metadata` hint of its 401.
+ * `mcpPath` is the address the request was made to (mcpPathOf), `/v1/mcp` when left out.
+ */
+export function mcpResourceMetadataUrl(config: Pick<AimeatConfig, 'baseUrl'>, mcpPath = '/v1/mcp'): string {
+  return `${config.baseUrl.replace(/\/+$/, '')}${RESOURCE_METADATA_PREFIX}${mcpPath}`;
+}
+
+/** The RFC 9728 document of one MCP address: `/v1/mcp` when `mcpPath` is left out. */
+export function mcpResourceMetadata(config: AimeatConfig, mcpPath = '/v1/mcp'): ProtectedResourceMetadata {
   const apex = config.baseUrl.replace(/\/+$/, '');
+  const role = /^\/v2\/mcp\/([a-z]+)$/.exec(mcpPath)?.[1];
   return {
-    resource: `${apex}/v1/mcp`,
+    resource: `${apex}${mcpPath}`,
     authorization_servers: [apex],
     scopes_supported: ['aimeat:full'],
     bearer_methods_supported: ['header'],
-    resource_name: 'AIMEAT MCP',
+    resource_name: role ? `AIMEAT MCP (${role})` : 'AIMEAT MCP',
     resource_documentation: `${apex}/.well-known/mcp.json`,
   };
 }

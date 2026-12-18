@@ -5,6 +5,8 @@
  *   and the agent-registration discovery documents (/auth.md + the agent_auth block on
  *   /.well-known/oauth-authorization-server).
  * @version-history
+ *   2026-12-18 -- Test 35d: /v1/mcp, /mcp and every /v2/mcp/<role> answer a 401 that names their own
+ *     protected-resource document, and that document's resource is the address; an unknown role is 404.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: the read-only agent's refused write is read back as absent.
  *   v1.6.4 -- 2026-12-08 -- Phase 13: a PKCE flow without `resource` gets a token bound to the MCP
@@ -1119,6 +1121,36 @@ await test('35c. The 401 challenge points at the document that matches the resou
     const doc = await (await fetch(named!)).json() as any;
     assert(doc.resource === `${BASE.replace(/\/+$/, '')}/v1/mcp`,
         `and that document names the resource the client is talking to, got ${doc.resource}`);
+});
+
+await test('35d. Every MCP address names its own document, and that document names the address', async () => {
+    // The /mcp alias and each /v2/mcp/<role> surface are resource identifiers of their own. A 401 on
+    // /v2/mcp/primitives named the /v1/mcp document and /.well-known/…/v2/mcp/primitives was 404, so a
+    // client following RFC 9728 §3.3 found no document it could accept and refused the server
+    // (Copilot Studio: "Can't create MCP server"). Each address is followed the way a client does:
+    // the challenge, then the document it names, then that document's `resource`.
+    const origin = BASE.replace(/\/+$/, '');
+    const roles = ['appdev', 'agent', 'service', 'admin', 'commerce', 'primitives', 'chat', 'full'];
+    for (const path of ['/v1/mcp', '/mcp', ...roles.map(r => `/v2/mcp/${r}`)]) {
+        const res = await fetch(`${BASE}${path}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+        });
+        assert(res.status === 401, `${path}: initialize without a credential is 401, got ${res.status}`);
+        const challenge = res.headers.get('www-authenticate') ?? '';
+        const named = challenge.match(/resource_metadata="([^"]+)"/)?.[1];
+        assert(named === `${origin}/.well-known/oauth-protected-resource${path}`,
+            `${path}: the challenge names this address's own document, got ${challenge}`);
+        const meta = await fetch(named!);
+        assert(meta.status === 200, `${path}: the named document answers 200, got ${meta.status}`);
+        const doc = await meta.json() as any;
+        assert(doc.resource === `${origin}${path}`, `${path}: the document's resource is the address, got ${doc.resource}`);
+        assert(Array.isArray(doc.authorization_servers) && doc.authorization_servers[0] === origin,
+            `${path}: and it names this node as the authorization server, got ${JSON.stringify(doc.authorization_servers)}`);
+    }
+    const unknown = await fetch(`${BASE}/.well-known/oauth-protected-resource/v2/mcp/nosuchrole`);
+    assert(unknown.status === 404, `an unknown surface has no document, got ${unknown.status}`);
 });
 
 await test('35. initialize is still refused, and still points at the OAuth flow', async () => {

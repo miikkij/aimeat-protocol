@@ -9,6 +9,8 @@
  * @structure registerOAuthMetadataRoutes(router, config, storage)
  * @usage registerOAuthMetadataRoutes(router, config, storage) inside registerOAuthRoutes
  * @version-history
+ *   v1.4.0 — 2026-12-18 — `/mcp` and every `/v2/mcp/<role>` have their own protected-resource
+ *     document at the RFC 9728 §3.1 address, as `/v1/mcp` has; an unknown role answers 404.
  *   v1.3.0 — 2026-12-08 — token_endpoint_auth_methods_supported lists client_secret_basic as well
  *     (mcp/oauth-client-auth.ts v1.1.0).
  *   v1.2.0 — 2026-12-05 — While MCP Enterprise-Managed Authorization is live, the authorization server
@@ -24,6 +26,8 @@ import type { Storage } from '../storage/interface.js';
 import { buildAgentAuthMetadata } from '../services/auth-md.js';
 import { buildProtectedResourceMetadata, mcpResourceMetadata, MCP_RESOURCE_METADATA_PATH } from '../services/protected-resource.js';
 import { TOKEN_ENDPOINT_AUTH_METHODS } from './oauth-client-auth.js';
+import { isV2Role, V2_ROLES } from '../tool-catalog/surfaces.js';
+import { error } from '../middleware/envelope.js';
 import { JWT_BEARER_GRANT } from '../services/sso/ema/grant.js';
 import { mcpAccessLive } from '../services/sso/ema/trust.js';
 
@@ -51,6 +55,23 @@ export function registerOAuthMetadataRoutes(router: Router, config: AimeatConfig
     // so neither shadows the other.
     router.get(MCP_RESOURCE_METADATA_PATH, (_req: Request, res: Response) => {
         res.json(mcpResourceMetadata(config));
+    });
+
+    // The same for the other MCP addresses, each its own resource identifier: the `/mcp` alias and
+    // every `/v2/mcp/<role>` surface. Until 2026-12-18 these answered 404 and the 401 on them named
+    // the `/v1/mcp` document, so a client that connected to `/v2/mcp/primitives` and follows RFC 9728
+    // §3.3 found no document it could accept (Copilot Studio refused to add the server). An unknown
+    // role answers 404 here as the surface itself answers it 400: there is no such resource.
+    router.get('/.well-known/oauth-protected-resource/mcp', (_req: Request, res: Response) => {
+        res.json(mcpResourceMetadata(config, '/mcp'));
+    });
+    router.get('/.well-known/oauth-protected-resource/v2/mcp/:role', (req: Request, res: Response) => {
+        const role = req.params.role as string;
+        if (!isV2Role(role)) {
+            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No MCP surface "${role}" on this node. The surfaces are: ${V2_ROLES.join(', ')}.`));
+            return;
+        }
+        res.json(mcpResourceMetadata(config, `/v2/mcp/${role}`));
     });
 
     // GET /.well-known/oauth-authorization-server — OAuth metadata (RFC 8414), extended with
