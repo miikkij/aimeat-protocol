@@ -16,6 +16,7 @@
  *   can act on, and nothing else of a person's leaves the node here.
  * @structure stixBundle · TAXII_COLLECTION_ID · taxiiDiscovery · taxiiApiRoot · taxiiCollections
  * @version-history
+ *   v1.0.1 — 2026-12-18 — Ids are UUID version 8 over SHA-256, not version 5 over SHA-1 (code scanning #1895).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
 import { createHash } from 'node:crypto';
@@ -26,10 +27,13 @@ export const STIX_MEDIA = 'application/stix+json;version=2.1';
 export const TAXII_COLLECTION_ID = '4f1c6d2e-9a3b-5c7d-8e1f-a0b2c4d6e8f0';
 const VALID_DAYS = 30;
 
-/** A STIX id whose UUID part is derived from a name, so one finding always gets the same ids. */
+/**
+ * A STIX id whose UUID part is derived from a name, so one finding always gets the same ids. The UUID is
+ * version 8 (RFC 9562, a name hashed with SHA-256), not version 5, whose SHA-1 the id does not need.
+ */
 function sid(type: string, name: string): string {
-  const h = createHash('sha1').update(`aimeat:${name}`).digest('hex');
-  return `${type}--${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  const h = createHash('sha256').update(`aimeat:${name}`).digest('hex');
+  return `${type}--${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 /** The STIX pattern of a network: an IPv4 or IPv6 range, or one address. */

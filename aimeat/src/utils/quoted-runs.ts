@@ -22,6 +22,8 @@
  *   blankQuotedRuns(code, { '"': true, "'": true, '`': false })   // each literal becomes ""
  *   const end = quotedRunReader(dict, ')', false); const close = end(openIndex);
  * @version-history
+ *   v1.0.1 — 2026-12-18 — blankQuotedRuns finds a quote character's reader by comparison, not by a map
+ *     lookup keyed by the text's character (code scanning #1896).
  *   v1.0.0 — 2026-12-17 — Initial: services/app/hand-rolled.ts withoutStrings's one-pass reader, moved
  *     here by extraction and given the open and close characters as arguments, for
  *     services/extension/email.ts and services/provenance-embed/pdf.ts (secaudit 2026-12, portion 24).
@@ -71,12 +73,14 @@ export function quotedRunReader(text: string, close: string, lineFeedEnds: boole
  * and closes its run, and `true` when an unescaped line feed ends the run (it fails there).
  */
 export function blankQuotedRuns(text: string, kinds: Record<string, boolean>, replacement = '""'): string {
-  const readers = new Map<string, (open: number) => number>();
-  for (const [q, lineFeedEnds] of Object.entries(kinds)) readers.set(q, quotedRunReader(text, q, lineFeedEnds));
+  // The quote characters are compared one by one, never looked up by the text's own character, so no
+  // character of the text chooses which function runs (code scanning #1896).
+  const readers = Object.entries(kinds).map(([q, lineFeedEnds]) => ({ q, read: quotedRunReader(text, q, lineFeedEnds) }));
   let out = '';
   let at = 0;
   for (let i = 0; i < text.length; i++) {
-    const read = readers.get(text[i]!);
+    const ch = text[i];
+    const read = readers.find(r => r.q === ch)?.read;
     if (!read) continue;
     const close = read(i);
     if (close < 0) continue;

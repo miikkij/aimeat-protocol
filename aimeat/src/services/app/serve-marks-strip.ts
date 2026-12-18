@@ -51,6 +51,8 @@
  *   const { data, removed } = stripServedMarks(upload);
  *   res.json({ ...fields, ...servedMarksResponse(out) });
  * @version-history
+ *   2026-12-18 — The reviewer's author meta and the `<html>` disclosure attribute are compared part by
+ *     part (precededByParts), never joined from a value the page carried (code scanning #1900, #1901).
  *   2026-12-17 — One pass per closer: each closer's positions are listed once and an end is a binary
  *     search, the app body's `>` is looked for only as far as its longest tag, and the AI-disclosure
  *     companions are found at the last `<` before the block; each scan started again from every
@@ -420,8 +422,8 @@ function findCuts(text: string): Cut[] {
     REVIEWED_META.lastIndex = at;
     const m = REVIEWED_META.exec(text);
     if (!m) continue;
-    const author = `<meta name="author" content="${m[1]}">`;
-    const start = precededBy(text, at, author) ? at - author.length : at;
+    const authorAt = precededByParts(text, at, ['<meta name="author" content="', m[1]!, '">']);
+    const start = authorAt >= 0 ? authorAt : at;
     cut('reviewed-by', start, at + m[0].length);
   }
 
@@ -484,6 +486,20 @@ function precededBy(text: string, at: number, literal: string): boolean {
 }
 
 /**
+ * Where `parts`, written one after another, start when they end exactly at `at`, or -1. The parts are
+ * compared one by one and never joined: a value read from the page is only compared with the page, and
+ * no attribute text is built from it (code scanning #1900, #1901).
+ */
+function precededByParts(text: string, at: number, parts: readonly string[]): number {
+  let end = at;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (!precededBy(text, end, parts[i]!)) return -1;
+    end -= parts[i]!.length;
+  }
+  return end;
+}
+
+/**
  * Where a tag opening with `open` ends exactly at `before`, validated against `shape`, or -1.
  *
  * Every shape this is asked with holds no `<` or `>` between its first and its last character, so
@@ -514,8 +530,8 @@ function documentElementDisclosure(text: string, values: ReadonlySet<string>): {
   if (!el) return null;
   const gt = el.end - 1;
   for (const value of values) {
-    const suffix = ` ai-disclosure="${value}"`;
-    if (text.startsWith(suffix, gt - suffix.length)) return { start: gt - suffix.length, end: gt };
+    const start = precededByParts(text, gt, [' ai-disclosure="', value, '"']);
+    if (start >= 0) return { start, end: gt };
   }
   return null;
 }

@@ -191,6 +191,22 @@ describe('validateValueAgainstSchema — what a wide value costs', () => {
     expect(threadCpuMs() - started).toBeLessThan(2000);
   });
 
+  it('the memory write door stops at the first violation on a wide value too, and lists every one on a small value', async () => {
+    // A memory value may be up to 1 MB, and this door listed every violation of it (code scanning #1899).
+    const storage = {
+      findApplicableSchema: async () => ({ keyPattern: 'notes.wide', schemaJson: schema }),
+      listAllMemory: async () => ({ items: [], total: 0 }),
+    } as unknown as Storage;
+    const wide: Record<string, unknown> = { a: 1 };
+    for (let i = 0; i < 40_000; i++) wide[`k${i}`] = 'xxxxxxxxxx';
+    const r = await validateMemoryWrite('notes.wide', wide, storage);
+    expect(r.valid).toBe(false);
+    expect(r.errors?.length).toBe(1);
+    const small = await validateMemoryWrite('notes.wide', { a: 1, b: 1, c: 1 }, storage);
+    expect(small.valid).toBe(false);
+    expect(small.errors?.length).toBe(3);
+  });
+
   it('answers a valid wide value the same as any other', () => {
     const wide: Record<string, unknown> = { a: 'x' };
     for (let i = 0; i < 40_000; i++) wide[`k${i}`] = 'xxxxxxxxxx';

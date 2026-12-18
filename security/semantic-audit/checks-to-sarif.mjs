@@ -17,7 +17,11 @@ import { writeFileSync } from 'node:fs';
 import { AUDIT_CHECKS } from '../../aimeat/scripts/lib/check-registry.mjs';
 
 // Each entry: the pnpm script, and the invariant / concern it guards (shown in the alert).
-const CHECKS = AUDIT_CHECKS.map(({ script, label }) => [script, label]);
+// A `githubOnly` check (check:field-reach) reads facts the CodeQL CLI measures first, and only CI's
+// checks job measures them (ci.yml, field-reach:measure). This job does not, so the check could only
+// fail here and stood as a regression on the Security tab from 2026-12-13 while CI held it green
+// (code scanning #1886). CI gates it; it is not run here.
+const CHECKS = AUDIT_CHECKS.filter(c => !c.githubOnly).map(({ script, label }) => [script, label]);
 
 const results = [];
 const rules = [];

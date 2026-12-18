@@ -8,6 +8,11 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-18 — validateMemoryWrite asks the first-violation validator first too, and builds the full
+ *     list only for a value under 256 kB, as validateValueAgainstSchema did: a memory value of up to
+ *     1 MB with a refused field in every slot built one error object per slot (code scanning #1899).
+ *     Both doors share the two passes (violationsOf), and each validator is compiled at its own call
+ *     site, so the first-violation pass is no longer read as the full one (#1897).
  *   2026-12-17 — A pattern match that cannot be decided in time (SchemaPatternUndecided,
  *     utils/schema-pattern.ts) refuses the value on both doors, validateValueAgainstSchema and
  *     validateMemoryWrite, with a violation (rule `pattern_undecided`) that names the path and the
@@ -117,8 +122,24 @@ const VALIDATOR_CACHE_MAX = 200;
  */
 const FULL_ERRORS_MAX_BYTES = 256 * 1024;
 
+// THE TWO CACHES ARE READ AND WRITTEN ONLY IN THEIR OWN FUNCTION. A validator that went through a
+// shared helper could come back out of the other cache as far as a reader (and CodeQL) can tell, and
+// the first-violation pass would read as the full one (code scanning #1897). The shared helper only
+// drops a key. The key is a schema a caller chose; each cache only ever holds compiled validators,
+// and the `typeof` says so to every caller of the returned function (CodeQL
+// unvalidated-dynamic-method-call).
 function getValidator(schema: Record<string, unknown>): ValidateFunction {
-  return fromCache(validatorCache, ajv, schema);
+  const key = JSON.stringify(schema);
+  const hit = validatorCache.get(key);
+  if (typeof hit === 'function') {
+    validatorCache.delete(key);
+    validatorCache.set(key, hit);
+    return hit;
+  }
+  const compiled = ajv.compile(schema);
+  makeRoom(validatorCache);
+  validatorCache.set(key, compiled);
+  return compiled;
 }
 
 /**
@@ -133,29 +154,22 @@ function getValidator(schema: Record<string, unknown>): ValidateFunction {
  * that the list is worth having.
  */
 function getFirstErrorValidator(schema: Record<string, unknown>): ValidateFunction {
-  return fromCache(firstErrorCache, ajvFirstError, schema);
-}
-
-function fromCache(
-  cache: Map<string, ValidateFunction>,
-  compiler: { compile: (schema: object) => ValidateFunction },
-  schema: Record<string, unknown>,
-): ValidateFunction {
   const key = JSON.stringify(schema);
-  const hit = cache.get(key);
-  // The key is a schema a caller chose. The cache only ever holds compiled validators, and the
-  // `typeof` says so to every caller of the returned function (CodeQL unvalidated-dynamic-method-call).
+  const hit = firstErrorCache.get(key);
   if (typeof hit === 'function') {
-    cache.delete(key);
-    cache.set(key, hit);
+    firstErrorCache.delete(key);
+    firstErrorCache.set(key, hit);
     return hit;
   }
-  const compiled = compiler.compile(schema);
-  if (cache.size >= VALIDATOR_CACHE_MAX) {
-    cache.delete(cache.keys().next().value as string);
-  }
-  cache.set(key, compiled);
+  const compiled = ajvFirstError.compile(schema);
+  makeRoom(firstErrorCache);
+  firstErrorCache.set(key, compiled);
   return compiled;
+}
+
+/** Drop the least recently used key once a cache is full. It reads keys only, never a validator. */
+function makeRoom(cache: Map<string, unknown>): void {
+  if (cache.size >= VALIDATOR_CACHE_MAX) cache.delete(cache.keys().next().value as string);
 }
 
 export function clearValidatorCache(): void {
@@ -223,47 +237,48 @@ export function validateValueAgainstSchema(
   // prerequisites, a workflow signal — and a full violation list costs an object per violation, so
   // a value with a hundred thousand refused fields is a hundred thousand objects this node builds
   // on a stranger's say-so (CodeQL resource-exhaustion-from-deep-object-traversal, alert 1643).
-  let first: ValidateFunction;
-  try { first = getFirstErrorValidator(schema); }
+  try { getFirstErrorValidator(schema); }
   catch (err) { return { ok: false, errors: [`invalid schema: ${(err as Error).message}`] }; }
   if (exceedsMaxDepth(value, 64)) {
     return { ok: false, errors: ['/ value is nested too deeply (max 64 levels)'] };
   }
   // One share of timed pattern matching for both passes over this value (utils/schema-pattern.ts).
-  // A pattern match that cannot be decided in time refuses the value (undecidedViolation).
   return withPatternBudget(() => {
-    let firstOk: boolean;
-    try { firstOk = first(value) as boolean; }
-    catch (err) {
-      const undecided = undecidedViolation(err, value);
-      return { ok: false, errors: [`${undecided.path} ${undecided.message}`], violations: [undecided] };
-    }
-    if (firstOk) return { ok: true };
-
-    // It is wrong, so the caller wants to know everything that is wrong with it — but only for a
-    // value small enough that the answer cannot be turned into a denial of service. Above the
-    // ceiling the first violation is what comes back, with a line saying the rest was not counted.
-    const firstViolations = toViolations(first.errors);
-    if (sizeOf(value) > FULL_ERRORS_MAX_BYTES) {
-      return {
-        ok: false,
-        errors: [...firstViolations.map(v => `${v.path} ${v.message}`),
-          `(only the first violation is listed: the value is over ${FULL_ERRORS_MAX_BYTES / 1024} kB)`],
-        violations: firstViolations,
-      };
-    }
-    const validate = getValidator(schema);
-    let ok: boolean;
-    try { ok = validate(value) as boolean; }
-    catch (err) {
-      // The first pass found a real violation; the full list could not be finished in time.
-      const violations = [...firstViolations, undecidedViolation(err, value)];
-      return { ok: false, errors: violations.map(v => `${v.path} ${v.message}`), violations };
-    }
-    if (ok) return { ok: true };
-    const violations = toViolations(validate.errors);
-    return { ok: false, errors: violations.map(v => `${v.path} ${v.message}`), violations };
+    const checked = violationsOf(value, schema);
+    if (checked.ok) return { ok: true };
+    const errors = checked.violations.map(v => `${v.path} ${v.message}`);
+    if (checked.firstOnly) errors.push(`(only the first violation is listed: the value is over ${FULL_ERRORS_MAX_BYTES / 1024} kB)`);
+    return { ok: false, errors, violations: checked.violations };
   });
+}
+
+/**
+ * The two passes over a value somebody else chose, for both doors (validateValueAgainstSchema and
+ * validateMemoryWrite). The first stops at the first violation, whatever arrives. Only when the value
+ * is wrong and small enough that the answer cannot be turned into a denial of service does the second
+ * list every violation; above the ceiling the first violation is the answer (`firstOnly`). A pattern
+ * match that cannot be decided in time refuses the value (undecidedViolation). Runs inside the
+ * caller's withPatternBudget; a schema that does not compile throws, as it did on both doors.
+ */
+function violationsOf(
+  value: unknown, schema: Record<string, unknown>,
+): { ok: true } | { ok: false; violations: SchemaViolation[]; firstOnly: boolean } {
+  const first = getFirstErrorValidator(schema);
+  let firstOk: boolean;
+  try { firstOk = first(value) as boolean; }
+  catch (err) { return { ok: false, violations: [undecidedViolation(err, value)], firstOnly: false }; }
+  if (firstOk) return { ok: true };
+  const firstViolations = toViolations(first.errors);
+  if (sizeOf(value) > FULL_ERRORS_MAX_BYTES) return { ok: false, violations: firstViolations, firstOnly: true };
+  const validate = getValidator(schema);
+  let ok: boolean;
+  try { ok = validate(value) as boolean; }
+  catch (err) {
+    // The first pass found a real violation; the full list could not be finished in time.
+    return { ok: false, violations: [...firstViolations, undecidedViolation(err, value)], firstOnly: false };
+  }
+  if (ok) return { ok: true };
+  return { ok: false, violations: toViolations(validate.errors), firstOnly: false };
 }
 
 /**
@@ -404,27 +419,21 @@ export async function validateMemoryWrite(
     };
   }
 
-  const validate = getValidator(schemaToValidate);
-  let isValid: boolean;
-  try { isValid = withPatternBudget(() => validate(value)) as boolean; }
-  catch (err) {
-    // A pattern match that cannot be decided in time refuses the write (undecidedViolation).
-    const undecided = undecidedViolation(err, value);
-    getStats()?.increment('schema_validations');
-    getStats()?.increment('schema_validation_failures');
-    return { valid: false, errors: [undecided], schemaKey: schemaRecord.keyPattern };
-  }
+  // The same two passes as validateValueAgainstSchema: the value is the writer's, up to the memory
+  // value ceiling, so the full violation list is built only for a value under FULL_ERRORS_MAX_BYTES.
+  // A pattern match that cannot be decided in time refuses the write (undecidedViolation).
+  const checked = withPatternBudget(() => violationsOf(value, schemaToValidate));
 
   getStats()?.increment('schema_validations');
-  if (!isValid) getStats()?.increment('schema_validation_failures');
+  if (!checked.ok) getStats()?.increment('schema_validation_failures');
 
-  if (isValid) {
+  if (checked.ok) {
     return { valid: true };
   }
 
   return {
     valid: false,
-    errors: explainStrictClose(toViolations(validate.errors), schemaRecord),
+    errors: explainStrictClose(checked.violations, schemaRecord),
     schemaKey: schemaRecord.keyPattern,
   };
 }

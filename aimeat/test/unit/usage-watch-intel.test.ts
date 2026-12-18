@@ -73,6 +73,6 @@ describe('STIX', () => {
     const a = stixBundle([f({})], { nodeId: 'n1', baseUrl: '' }).objects.find(o => o.type === 'indicator')!.id;
     const b = stixBundle([f({})], { nodeId: 'n1', baseUrl: '' }).objects.find(o => o.type === 'indicator')!.id;
     expect(a).toBe(b);
-    expect(String(a)).toMatch(/^indicator--[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(String(a)).toMatch(/^indicator--[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 });
