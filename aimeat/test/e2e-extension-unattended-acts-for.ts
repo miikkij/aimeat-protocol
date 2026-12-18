@@ -118,6 +118,15 @@ await test("2. The agent's schedule of the same action is refused it too", async
     await gone(id);
 });
 
+await test("2b. The agent may not widen its unattended reach: the owner's reader choice refuses it", async () => {
+    const before = await call('GET', `/v1/extensions/${EXT}/unattended-reader`, A.token);
+    assert(before.status === 200, `the setting: ${show(before)}`);
+    const r = await json<Body>(`/v1/extensions/${EXT}/unattended-reader`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${G.token}` }, body: JSON.stringify({ authority: 'owner' }) });
+    assert(r.status === 403, `the agent changes the owner's choice: ${show(r)}`);
+    const after = await call('GET', `/v1/extensions/${EXT}/unattended-reader`, A.token);
+    assert(after.status === 200 && after.body.data.authority === before.body.data.authority, `the choice changed: ${show(after)}`);
+});
+
 await test("3. USE KEPT: the owner's own schedule reads it", async () => {
     const id = await scheduledProbe(A.token, 'ownerrun');
     const probe = await kept('ownerrun');

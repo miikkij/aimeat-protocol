@@ -2354,6 +2354,12 @@
       },
       "why": "Reviewed 2026-12-17 (federation phase A.6), the node's own read: forgetTrials lists the uninstalled extension's own trial-count records (ext.trial.<ext>.*) in its holder's namespace, to delete them. Counts and caller digests, no content, nothing shown to anyone."
     },
+    "src/services/extension/acts-for-keep.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-18 (security review portion 27, decision on agent-started unattended runs). The node's own read: the once-only keep record that names when the change took effect, read to decide whether a schedule, workflow or data product saved before it keeps the owner's reach. No content is shown to anyone."
+    },
     "src/services/extension/ctx.ts": {
       "reads": {
         "getMemory": 6,
@@ -2361,6 +2367,12 @@
         "listMemoryMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. Since 2026-12-17 (security review portion 26, F-18bef33d78) ctx.memory.search first reads the matches' stored sizes only (no value), to refuse a search whose answer could not fit the sandbox before any value loads."
+    },
+    "src/services/extension/files-write-keep.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-18 (security review portion 27, decision on storage:write for apps). The node's own read: the once-only keep record that lists the apps and ecosystem apps published before the change, read to decide whether one keeps writing through ctx.files without storage:write. No content is shown to anyone."
     },
     "src/services/extension/files.ts": {
       "reads": {

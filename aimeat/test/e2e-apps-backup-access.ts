@@ -23,6 +23,7 @@
 import { ZipArchive } from 'archiver';
 import { BASE, assert, finish, json, test, type JsonResponse } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
 
 const stamp = Date.now();
 
@@ -137,6 +138,15 @@ await test('2. After alice left the organism, its restore is unlisted and named 
     assert(row.open_to === control.open_to, `the app opens to ${JSON.stringify(row.open_to)}, a new app to ${JSON.stringify(control.open_to)}`);
     const named = (r.body.data.access_not_kept as Body[] | undefined)?.find(a => a.filename === orgApp);
     assert(named?.access === `organism:${orgId}` && typeof named.reason === 'string' && named.reason.includes('member'), `access_not_kept: ${JSON.stringify(r.body.data.access_not_kept)}`);
+});
+
+await test('2b. A restore is the owner\'s own act: alice\'s agent is refused and nothing is restored', async () => {
+    const agent = await makeAgent(BASE, alice, ['app:write']);
+    const gone = `bkagone${stamp}.html`;
+    const r = await call('POST', '/v1/apps/backup/restore', agent.token, { zip_base64: (await oldBackup(alice.name, gone)).toString('base64'), selections: [{ filename: gone }] });
+    assert(r.status === 403, `the agent restores: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const own = await call('GET', '/v1/apps?own=true&limit=200', alice.token);
+    assert(own.status === 200 && !(own.body.data.apps as Body[]).some(a => a.filename === gone), 'the agent\'s restore created the app');
 });
 
 await test('3. USE KEPT: a backup without the field restores as before, with a new app\'s listing and access', async () => {
