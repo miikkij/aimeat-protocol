@@ -148,7 +148,7 @@ export const GUIDE_OPENINGS: Record<string, GuideOpening> = {
     need: 'decide who may use my app and what each person may do',
     useWhen: 'the app has members of its own: people ask to join, the owner approves them and gives each a role, a role shows or hides features, or the owner sells a membership. The node keeps the member list.',
     notWhen: 'the app only needs to know who is signed in: aimeat-auth does that. Signup without an account is aimeat-parties, loaded before this one. On the Atelier kit, AIMEAT.atelier.members draws the panels over this library.',
-    example: 'await AIMEAT.iam.init({ app: \'alice/club.html\', roles: { member: [\'use\'], admin: [\'use\', \'manage\'] } }); AIMEAT.iam.gate(\'#edit\', \'manage\'); if (AIMEAT.iam.me().canManage) AIMEAT.iam.MemberAdmin({ target: \'#admin\' }); else if (!AIMEAT.iam.can(\'use\')) AIMEAT.iam.JoinPanel({ target: \'#join\' }); // a visitor asks to join',
+    example: 'await AIMEAT.iam.init({ roles: { member: [\'use\'], admin: [\'use\', \'manage\'] } }); AIMEAT.iam.gate(\'#edit\', \'manage\'); if (AIMEAT.iam.me().canManage) AIMEAT.iam.MemberAdmin({ target: \'#admin\' }); else if (!AIMEAT.iam.can(\'use\')) AIMEAT.iam.JoinPanel({ target: \'#join\' }); // a visitor asks to join',
   },
   'aimeat-wallet': {
     need: 'see how many morsels are left and what used them',

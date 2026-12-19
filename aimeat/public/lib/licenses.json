@@ -462,6 +462,67 @@
       "purl": "pkg:npm/dompurify@3.5.1"
     },
     {
+      "id": "markdown-it",
+      "name": "markdown-it",
+      "version": "14.3.3",
+      "spdx": "MIT",
+      "copyright": "Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin",
+      "homepage": "https://github.com/markdown-it/markdown-it",
+      "source": "https://cdn.jsdelivr.net/npm/markdown-it@14.3.3/dist/markdown-it.min.js (the file npm markdown-it@14.3.3 ships; sha256 494ba53db1aac9f676317dda7062bd9545b5f0bbe3f12b0ab1ab4f813825cfb0)",
+      "licenseFile": "LICENSES/markdown-it.txt",
+      "files": [
+        "markdown-it@14.3.3/**"
+      ],
+      "modified": false,
+      "note": "The bundle includes the packages markdown-it depends on at run time: entities (BSD-2-Clause, Copyright (c) Felix Böhm), linkify-it and mdurl (MIT, Copyright (c) 2015 Vitaly Puzrin and Alex Kocharin), punycode.js and uc.micro (MIT, Copyright Mathias Bynens). The licence file contains the text each of them ships.",
+      "purl": "pkg:npm/markdown-it@14.3.3"
+    },
+    {
+      "id": "markdown-it-task-lists",
+      "name": "markdown-it-task-lists",
+      "version": "2.1.1",
+      "spdx": "ISC",
+      "copyright": "Copyright (c) 2016, Revin Guillen",
+      "homepage": "https://github.com/revin/markdown-it-task-lists",
+      "source": "https://cdn.jsdelivr.net/npm/markdown-it-task-lists@2.1.1/dist/markdown-it-task-lists.min.js (the file npm markdown-it-task-lists@2.1.1 ships; sha256 4f3b23f41bb3787957da2602fbccc4df0d017928c1fce62583159e096b832a81)",
+      "licenseFile": "LICENSES/markdown-it-task-lists.txt",
+      "files": [
+        "markdown-it-task-lists@2.1.1/**"
+      ],
+      "modified": false,
+      "purl": "pkg:npm/markdown-it-task-lists@2.1.1"
+    },
+    {
+      "id": "markdown-it-footnote",
+      "name": "markdown-it-footnote",
+      "version": "4.0.0",
+      "spdx": "MIT",
+      "copyright": "Copyright (c) 2014-2015 Vitaly Puzrin, Alex Kocharin",
+      "homepage": "https://github.com/markdown-it/markdown-it-footnote",
+      "source": "https://cdn.jsdelivr.net/npm/markdown-it-footnote@4.0.0/dist/markdown-it-footnote.min.js (the file npm markdown-it-footnote@4.0.0 ships; sha256 d6fee58a3b56c5742fa18f3e01f1d317cc99975683ebd39c9195cb2aff0c2e42)",
+      "licenseFile": "LICENSES/markdown-it-footnote.txt",
+      "files": [
+        "markdown-it-footnote@4.0.0/**"
+      ],
+      "modified": false,
+      "purl": "pkg:npm/markdown-it-footnote@4.0.0"
+    },
+    {
+      "id": "highlightjs",
+      "name": "highlight.js",
+      "version": "11.12.0",
+      "spdx": "BSD-3-Clause",
+      "copyright": "Copyright (c) 2006, Ivan Sagalaev",
+      "homepage": "https://highlightjs.org/",
+      "source": "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js (the file npm @highlightjs/cdn-assets@11.12.0 ships; sha256 8ab71eb09c51f501e5e25157d9cff100e46cc29bcbfc744d0b746d451fca7f53)",
+      "licenseFile": "LICENSES/highlightjs.txt",
+      "files": [
+        "highlightjs@11.12.0/**"
+      ],
+      "modified": false,
+      "purl": "pkg:npm/%40highlightjs/cdn-assets@11.12.0"
+    },
+    {
       "id": "ffmpeg-core",
       "name": "@ffmpeg/core (ffmpeg 5.1.4 compiled to WebAssembly)",
       "version": "0.12.6",

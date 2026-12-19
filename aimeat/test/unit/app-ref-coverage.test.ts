@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   2026-12-19 — GET /v1/prompts/build-app-atelier ?part is listed as a part of the build specification.
  *   2026-12-19 — GET /v1/library-packs/{id} ?part is listed as a part of a library guide, not an app.
  *   2026-12-16 — GET /v1/pub ?filename is listed as a saved file name, not an app.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
@@ -437,6 +438,7 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 /** REST inputs that name something that is not a hosted app, with what they name. */
 const REST_NOT_A_HOSTED_APP: Record<string, string> = {
   'GET /v1/library-packs/{id} ?part': 'One part of a library guide, by the id the answer lists in guide_parts (data/library-packs/guide.ts).',
+  'GET /v1/prompts/build-app-atelier ?part': 'One part or platform section of the build specification, by the id /v1/prompts/build-app-atelier/sections lists (routes/prompts-atelier.ts).',
   'GET /v1/admin/usage-watch/timeline ?target': 'A usage watch timeline search: part of a path, an account or an id the acts named.',
   'POST /v1/admin/usage-watch/steps target': 'What a usage watch step holds: a network, an account, an agent and an act.',
   'DELETE /v1/owners/{name} apps': 'A map keyed by the file names of the apps of the account, matched against the file names their stable ids carry (services/app/transfer/erasure-plan.ts); a name of no app of theirs is no choice.',

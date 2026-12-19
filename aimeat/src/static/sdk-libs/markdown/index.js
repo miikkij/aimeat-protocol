@@ -5,14 +5,18 @@
  *   the DOM with createElement/textContent (never innerHTML for content) so LLM-authored markdown has
  *   no raw-HTML/<script> surface; hrefs + img srcs are scheme-sanitized. renderToString() serializes
  *   the safe subset. renderRich() runs the full GFM pipeline (markdown-it + task lists + footnotes +
- *   DOMPurify + highlight.js from jsDelivr; mermaid 12 from the node's vendored /lib/mermaid@12), falling
- *   back to render() when any CDN dep fails. ```aimeat-memory fences become live data embeds.
+ *   DOMPurify + highlight.js, and mermaid 12, all from the node's own vendored /lib/), falling
+ *   back to render() when one of them does not load. ```aimeat-memory fences become live data embeds.
  *   Componentized ESM source esbuild bundles to the IIFE served, unchanged, at /v1/libs/aimeat-markdown.js.
  *   Ported verbatim from lib-markdown.ts; NODE_URL now comes from _core/config.
  * @structure imports NODE_URL (config) + attach (namespace); sanitize/inline/block parsers; render/
- *   renderToString/renderRich; rich CDN loaders; live memory embeds; attach('md', …).
+ *   renderToString/renderRich; the loaders of the rich pipeline's scripts; live memory embeds; attach('md', …).
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script>  AIMEAT.md.render(md, '#out')
  * @version-history
+ *   v1.3.0 — 2026-12-19 — The rich pipeline loads markdown-it, its two plugins, DOMPurify and
+ *     highlight.js from this node's /lib/ instead of cdn.jsdelivr.net: the same versions and the
+ *     same bytes (each vendored file was checked against the sha384 its jsDelivr address carried).
+ *     An app that renders markdown makes no request to an outside host.
  *   v1.2.5 — 2026-12-11 — The rich pipeline loads markdown-it 14.3.3 instead of 14.1.0, which had six
  *     advisories in which crafted markdown takes quadratic time and holds the reader's tab
  *     (GHSA-gfr2-rv44-r23c, GHSA-r7fv-28h4-cvq7, GHSA-253c-mchw-3w2r for linkify, which is on here,
@@ -301,16 +305,11 @@ function injectRichCss() {
   (document.head || document.documentElement).appendChild(s);
 }
 var _scriptP = {};
-// `integrity` (Subresource Integrity) makes the browser refuse bytes other than the ones measured; a
-// refused script fails like a missing one, so the caller's fallback to the safe subset still applies.
-function loadScript(src, integrity) {
+// A script that does not load rejects, so the caller's fallback to the safe subset applies.
+function loadScript(src) {
   if (_scriptP[src]) return _scriptP[src];
   _scriptP[src] = new Promise(function (resolve, reject) {
     var s = document.createElement('script');
-    if (integrity) {
-      s.integrity = integrity;
-      s.crossOrigin = 'anonymous';
-    }
     s.src = src;
     s.onload = function () { resolve(undefined); };
     s.onerror = function () { delete _scriptP[src]; reject(new Error('failed to load ' + src)); };
@@ -322,21 +321,20 @@ var _richP = null;
 function ensureRich() {
   if (window.markdownit && window.DOMPurify) return Promise.resolve();
   if (_richP) return _richP;
-  // Exact versions, never a range: a range loads whatever the newest release in it is on the day a
-  // visitor opens the app, into the app's origin (secaudit2026oct26). markdown-it is 14.3.3, the
-  // first release with none of the quadratic-time advisories; DOMPurify is 3.5.1, the release after
-  // the end of the 3.4 line.
-  _richP = loadScript('https://cdn.jsdelivr.net/npm/markdown-it@14.3.3/dist/markdown-it.min.js',
-    'sha384-LBg3cu/4PwcPBsol9jWL9Urcnre7UF0sm8zsSI3GeaqIeBt8Pb/EFybhfnkqzEF8').then(function () {
+  // The five files come from THIS node (/lib/, public/lib/VENDORED.md), as mermaid does below: an
+  // app that renders markdown makes no request to an outside host, and it works on a node whose
+  // browsers cannot reach one. Until 2026-12-19 they came from cdn.jsdelivr.net with a sha384 each;
+  // the vendored files are those same bytes, checked against those hashes when they were added.
+  // Exact versions, never a range (secaudit2026oct26): markdown-it is 14.3.3, the first release
+  // with none of the quadratic-time advisories; DOMPurify is 3.5.1, the release after the end of
+  // the 3.4 line.
+  var lib = NODE_URL + '/lib/';
+  _richP = loadScript(lib + 'markdown-it@14.3.3/markdown-it.min.js').then(function () {
     return Promise.all([
-      loadScript('https://cdn.jsdelivr.net/npm/markdown-it-task-lists@2.1.1/dist/markdown-it-task-lists.min.js',
-        'sha384-FKY5Inm02LmR+QgGl8g9DxuTQ+UuOo3tWGSVd7ZmWSPl9DyYsmi7kE3tTjC3ZEow').catch(function () {}),
-      loadScript('https://cdn.jsdelivr.net/npm/markdown-it-footnote@4.0.0/dist/markdown-it-footnote.min.js',
-        'sha384-7mE/Iobn0ulfWG/11wQHPJLIV11r3mVxTdSnuNIL71f/DM1wFjtMREh+nxliUVdY').catch(function () {}),
-      loadScript('https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js',
-        'sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV'),
-      loadScript('https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js',
-        'sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix').catch(function () {}),
+      loadScript(lib + 'markdown-it-task-lists@2.1.1/markdown-it-task-lists.min.js').catch(function () {}),
+      loadScript(lib + 'markdown-it-footnote@4.0.0/markdown-it-footnote.min.js').catch(function () {}),
+      loadScript(lib + 'dompurify@3.5.1/purify.min.js'),
+      loadScript(lib + 'highlightjs@11.12.0/highlight.min.js').catch(function () {}),
     ]);
   }).catch(function (e) { _richP = null; throw e; });
   return _richP;

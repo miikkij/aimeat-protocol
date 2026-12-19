@@ -12,6 +12,8 @@
  *   import { registerAtelierPrompt } from './prompts-atelier.js';
  *   registerAtelierPrompt(router, config);   // BEFORE /v1/prompts/:tier
  * @version-history
+ *   v1.7.0 — 2026-12-19 — ?part=<id> on the whole-text address answers that one part or platform
+ *     section, the same answer as …/sections/<id>, and an unknown id is a 404 that names the ids.
  *   v1.5.0 — 2026-11-19 — ?delivery=paste on the whole text: the preface and the publish-by-hand
  *     section for an AI that cannot connect, which until now got the MCP text and no way back.
  *     …/sections lists the platform sections with their `when`, and
@@ -28,7 +30,7 @@
  *   v1.1.0 — 2026-09-02 — The game shell is a link beside the Atelier shell.
  *   v1.0.0 — 2026-08-27 — Initial (TARGET-074).
  */
-import type { Request, Router } from 'express';
+import type { Request, Response, Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success, error } from '../middleware/envelope.js';
 import { sendPlainText } from '../middleware/plain-text.js';
@@ -68,9 +70,9 @@ export function registerAtelierPrompt(router: Router, config: AimeatConfig, stor
     ]));
   });
 
-  router.get('/v1/prompts/build-app-atelier/sections/:id', async (req, res) => {
-    const id = req.params.id as string;
-    // The same function the MCP handbook tool reads, so the two doors cannot answer differently.
+  // One part or platform section, for both addresses that name one: …/sections/:id and ?part=<id>.
+  const sendPiece = async (req: Request, res: Response, id: string): Promise<void> => {
+    // The same function the MCP handbook tool reads, so the two surfaces cannot answer differently.
     const piece = await atelierPieceWithBook(fullFor(req.query), id, config, storage, readerOf(req));
     if (!piece) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND',
@@ -89,9 +91,17 @@ export function registerAtelierPrompt(router: Router, config: AimeatConfig, stor
     }, [
       { description: 'The whole Atelier specification in one piece', method: 'GET', url: '/v1/prompts/build-app-atelier' },
     ]));
-  });
+  };
 
-  router.get('/v1/prompts/build-app-atelier', (req, res) => {
+  router.get('/v1/prompts/build-app-atelier/sections/:id', (req, res) => sendPiece(req, res, req.params.id as string));
+
+  router.get('/v1/prompts/build-app-atelier', async (req, res) => {
+    // ?part=<id> answers that one part, as …/sections/<id> does. Until 2026-12-19 the query was
+    // ignored and the whole text came back, which a reader took for the part it had asked for.
+    if (typeof req.query.part === 'string' && req.query.part) {
+      await sendPiece(req, res, req.query.part);
+      return;
+    }
     const mode = req.query.mode === 'improve' ? 'improve' as const : 'new' as const;
     const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
     const idea = typeof req.query.idea === 'string' ? req.query.idea : '';

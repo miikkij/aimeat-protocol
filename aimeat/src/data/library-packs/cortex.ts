@@ -9,6 +9,9 @@
  * @structure CORTEX_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-19 — aimeat-ui-viewers, aimeat-ui-dialogs and aimeat-ui-motion are deprecated too,
+ *     superseded by aimeat-atelier. aimeat-surface still requires the first and the third, so its
+ *     include lines keep naming them.
  *   2026-12-19 — Eleven bundled packs follow the Atelier theme tokens (flow, dag, i18n, the five ui-*
  *     packs, ui-motion, canvas, charts); aimeat-canvas has destroy(); aimeat-surface's timeline shows
  *     each event's text.
@@ -80,10 +83,12 @@ export const CORTEX_PACKS: LibraryPack[] = [
     changelog: [
       { version: '1.1.1', date: '2026-12-19', summary: 'The viewers take the page theme colours. Each colour still reads the old variable first (--text, --bg-card, --accent and the rest), then the theme token (--color-base-content, --color-base-200, --color-primary and the rest), then the old fixed value. Borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the viewers now follow the look and dark mode; on a page with the old variables nothing changes. No API change.' },
     ],
-    demoTemplateId: 'comp-data-table',
     interviewTriggers: ['table', 'list', 'taulukko'],
     sizeEstimate: '~15KB',
-    status: 'stable',
+    status: 'deprecated',
+    // The Atelier kit's table, list, cardGrid, carousel, lightbox and timeline do this job. The
+    // file is still served: aimeat-surface loads it, and published apps keep working.
+    supersededBy: 'aimeat-atelier',
     modelTier: 'needs-doc',
     promptLine: '- aimeat-ui-viewers — sortable/filterable DataTable + viewers (`AIMEAT.ui.viewers`)',
   },
@@ -214,7 +219,9 @@ export const CORTEX_PACKS: LibraryPack[] = [
     ],
     interviewTriggers: [],
     sizeEstimate: '~10KB',
-    status: 'stable',
+    status: 'deprecated',
+    // The Atelier kit's confirm, dialog, sheet, toast, callout, contextMenu and menu do this job.
+    supersededBy: 'aimeat-atelier',
     modelTier: 'needs-doc',
     promptLine: '- aimeat-ui-dialogs — modals, toasts, confirms (`AIMEAT.ui.dialogs`)',
   },
@@ -597,7 +604,10 @@ export const CORTEX_PACKS: LibraryPack[] = [
     ],
     interviewTriggers: ['animation', 'dashboard', 'kpi', 'stat', 'polish', 'skeleton', 'transition'],
     sizeEstimate: '~11KB',
-    status: 'preview',
+    status: 'deprecated',
+    // The Atelier kit's statRow, figure, skeleton, stagger, viewSwap, attention and burst do this
+    // job. The file is still served: aimeat-surface loads it, and published apps keep working.
+    supersededBy: 'aimeat-atelier',
     modelTier: 'needs-doc',
   },
   {

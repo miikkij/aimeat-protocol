@@ -34,6 +34,8 @@
  *   // in update(): pad.update(); me.update(pad);
  *   me.on('hit', () => j.shake()); me.on('die', () => this.scene.restart());
  * @version-history
+ *   v1.3.0 — 2026-12-19 — 'jump' fires once per launch, with true for a double jump. A game that
+ *     counts jumps had to watch the body leave the ground, because only 'land' was reported.
  *   v1.2.1 — 2026-09-03 — The hit flash uses setTint() + the FILL tint mode: Phaser 4 removed
  *     setTintFill() and logged a console error on every hit.
  *   v1.2.0 — 2026-09-02 — Initial: the state machine, hit, die, say, update and drive.
@@ -125,7 +127,7 @@ function directionOf(vx, vy, directions, directional) {
  * @property {(dir: string) => void} face
  * @property {(state: string) => boolean} set   a clip by name; a custom clip holds until it
  *   ends or until the next set(), and a looping custom clip holds until the next set()
- * @property {(event: 'state'|'hit'|'die'|'land', fn: (...args: any[]) => void) => () => void} on
+ * @property {(event: 'state'|'hit'|'die'|'land'|'jump', fn: (...args: any[]) => void) => () => void} on
  * @property {(opts?: { from?: { x: number, y: number }, knockback?: number, stunMs?: number,
  *   invulnerableMs?: number }) => boolean} hit   false while the actor is dead or in its grace
  * @property {(cb?: () => void) => void} die
@@ -194,7 +196,7 @@ export function actor(scene, spec) {
   /** @type {any[]} */
   const timers = [];
   /** @type {Record<string, Array<(...args: any[]) => void>>} */
-  const handlers = { state: [], hit: [], die: [], land: [] };
+  const handlers = { state: [], hit: [], die: [], land: [], jump: [] };
 
   /**
    * @param {string} event
@@ -508,6 +510,8 @@ export function actor(scene, spec) {
       }
     }
     jumpHeld = wantJump;
+    // One 'jump' per launch: a held key launches once, and the value says whether it left the air.
+    if (jumped) emit('jump', !onGround);
 
     if (custom) return;
     if (body && (jumped || !onGround)) set(jumped || body.velocity.y < 0 ? 'jump' : 'fall');
@@ -535,7 +539,8 @@ export function actor(scene, spec) {
   /* ── The rest of the surface ───────────────────────────────────────────────────────────── */
 
   /**
-   * Listen for 'state' (next, previous), 'hit' (the options given), 'die' or 'land'.
+   * Listen for 'state' (next, previous), 'hit' (the options given), 'die', 'land' or 'jump'
+   * (once per launch; true when it is a double jump).
    * @param {string} event
    * @param {(...args: any[]) => void} fn
    * @returns {() => void} stop listening

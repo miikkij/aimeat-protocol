@@ -82,6 +82,8 @@ describe('sprites-actor.js against the harness', () => {
     const seen: string[] = [];
     a.on('state', (n: string) => seen.push(n));
     a.on('land', () => seen.push('LAND'));
+    const launches: boolean[] = [];
+    a.on('jump', (double: boolean) => launches.push(double));
     const jump = scene.input.keyboard.addKey('SPACE');
     const body = a.sprite.body;
     body.blocked.down = true;
@@ -111,6 +113,8 @@ describe('sprites-actor.js against the harness', () => {
     a.update({ jump: jump.isDown });
     expect(a.state).toBe('idle');
     expect(seen).toEqual(['jump', 'fall', 'LAND', 'idle']);
+    // 'jump' fired once for the one launch, though the key was held over three frames.
+    expect(launches).toEqual([false]);
     expect(scene.events.listenerCount('shutdown')).toBe(1);
   });
 

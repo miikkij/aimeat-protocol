@@ -26,6 +26,9 @@
  *   if (AIMEAT.iam.can('analyse')) showTab();            // hint
  *   await AIMEAT.iam.guard('bid', () => runScoring());   // asks the server
  * @version-history
+ *   v1.6.0 — 2026-12-19 — init() with neither `app` nor `ext` uses the page's own id, which the node
+ *     writes into every app it serves: init({ roles }) is enough. An app had to work out its own
+ *     `owner/file.html`, and nothing said how.
  *   v1.5.1 — 2026-12-11 — people() answers the address book's people without an account too (node-roster.js).
  *   v1.5.0 — 2026-11-27 — membership.status(), buy(role), finish() and cancel(role): buying a role the
  *     owner sells, with or without an account (iam/membership.js), and JoinPanel's buy button.
@@ -49,6 +52,7 @@
 import { makeSession } from '../_core/session.js';
 import { resolveNodeUrl } from '../_core/config.js';
 import { attach } from '../_core/namespace.js';
+import { appRef } from '../_core/app-ref.js';
 import { detectDialect, callCheck, callAdmin, callRequest, callVocabulary } from './dialect.js';
 import { makeGate } from './gate.js';
 import { mountMemberAdmin, mountJoinPanel, leastPower } from './panel.js';
@@ -222,8 +226,15 @@ const iam = {
    * @returns {Promise<IamMe>}
    */
   async init(opts) {
-    if (!opts || (!opts.ext && !opts.app)) {
-      throw new Error('aimeat-iam: init needs { app } for the node roster, or { ext } for an extension gate');
+    opts = opts || {};
+    // Neither named: the page's own id, which the node writes into every app it serves
+    // (_core/app-ref.js). An app then needs no way of its own to learn `owner/file.html`.
+    if (!opts.ext && !opts.app) {
+      const own = appRef();
+      if (!own) {
+        throw new Error('aimeat-iam: init needs { app } for the node roster, or { ext } for an extension gate (this page is not served by the node, so it has no id of its own)');
+      }
+      opts = Object.assign({}, opts, { app: own.owner + '/' + own.filename });
     }
     // A page opened from a mailed sign-in link is signed in only once aimeat-parties.js has opened
     // the link, so the standing is read after that. Waited for before anything below is set: the

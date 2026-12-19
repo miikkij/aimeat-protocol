@@ -22,6 +22,8 @@
  *         level.on('coin', (n) => hud.set({ score: n }));
  *         // in scene.update(): level.update();
  * @version-history
+ *   v1.2.0 — 2026-12-19 — 'jump' fires once per launch (true for a double jump), for the drawn
+ *     player and for an actor the level was given. A game that counts jumps had only 'land'.
  *   v1.1.1 — 2026-11-28 — The player starts, and returns after a death, with its feet on the floor
  *     of the spawn cell instead of centred on it: a sprite taller than a tile began inside the
  *     ground. A missing texture is drawn through bake() (sharp.js), at the screen's density in a
@@ -197,7 +199,7 @@ export function platformer(scene, spec) {
   for (const t of map.tiles) if (!NOT_SOLID[t.kind]) solidCells.add(t.x + ',' + t.y);
 
   /** @type {Record<string, Array<(value?: any) => any>>} */
-  const handlers = { coin: [], die: [], goal: [], land: [] };
+  const handlers = { coin: [], die: [], goal: [], land: [], jump: [] };
   let coinCount = 0;
   let dead = false;
   let finished = false;
@@ -315,6 +317,12 @@ export function platformer(scene, spec) {
     return handled;
   }
 
+  // An actor launches its own jump (sprites-actor.js), so the level passes that event on: a game
+  // listens for 'jump' on the level whichever player it has.
+  const stopActorJump = given && typeof given.on === 'function'
+    ? given.on('jump', function (/** @type {boolean} */ double) { emit('jump', !!double); })
+    : null;
+
   /**
    * @param {any} _who
    * @param {any} coin
@@ -395,8 +403,9 @@ export function platformer(scene, spec) {
     backdrop: backdrop,
 
     /**
-     * Listen for 'coin' (the running count), 'die', 'goal' or 'land'. A 'die' listener that
-     * returns true has handled the death and the built-in respawn stands down.
+     * Listen for 'coin' (the running count), 'die', 'goal', 'land' or 'jump' (once per launch,
+     * true for a double jump; an actor's own jump is passed on). A 'die' listener that returns
+     * true has handled the death and the built-in respawn stands down.
      * @param {string} event
      * @param {(value?: any) => any} fn
      * @returns {() => void} stop listening
@@ -434,8 +443,9 @@ export function platformer(scene, spec) {
       if (vx !== 0) player.setFlipX(vx < 0);
 
       if (wantJump && !jumpHeld) {
-        if (onGround) player.setVelocityY(-move.jump);
-        else if (move.doubleJump && airJumps < 1) { player.setVelocityY(-move.jump * 0.86); airJumps += 1; }
+        // One 'jump' per launch: a held key launches once, and the value is true for a double jump.
+        if (onGround) { player.setVelocityY(-move.jump); emit('jump', false); }
+        else if (move.doubleJump && airJumps < 1) { player.setVelocityY(-move.jump * 0.86); airJumps += 1; emit('jump', true); }
       }
       jumpHeld = wantJump;
       animate(vx, onGround);
@@ -456,6 +466,7 @@ export function platformer(scene, spec) {
       gone = true;
       scene.events.off('shutdown', api.destroy);
       for (const key in handlers) handlers[key].length = 0;
+      if (stopActorJump) stopActorJump();
       scene.tweens.killTweensOf(player);
       // On a scene shutdown Phaser has already emptied the groups when this runs, and clear() on
       // an emptied group throws inside Phaser; an explicit destroy() mid-play still has them.

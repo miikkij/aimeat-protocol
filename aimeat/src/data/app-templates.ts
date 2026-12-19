@@ -13,6 +13,9 @@
  *     - use-case   : composes an app-shell + components (+ optional package) (future).
  * @structure AppTemplate · getAppTemplates() · demonstratesOnlyDeprecated() · getAppTemplateIndex()
  * @version-history
+ *   v2.2.1 — 2026-12-19 — comp-data-table names its pack, aimeat-ui-viewers, which is deprecated
+ *     (the Atelier kit's table does the job): the index leaves the template out, and it stays
+ *     readable by its id.
  *   v2.2.0 — 2026-12-11 — The index leaves out a template whose every pack is deprecated
  *     (demonstratesOnlyDeprecated): comp-three-scene (three r128) and comp-phaser-arcade (Phaser 3)
  *     are no longer offered to a new app and stay readable by their id. comp-p5-sketch is on p5 2
@@ -151,7 +154,7 @@ const TEMPLATES: AppTemplate[] = [
   { id: 'comp-shared-feed', kind: 'component', title: 'Shared feed', description: 'A public community feed — each user writes their own key, everyone reads.', libs: ['aimeat-data'], content: COMP_SHARED_FEED },
   { id: 'comp-public-intake', kind: 'component', title: 'Public form (anonymous submissions)', description: 'Let not-logged-in visitors submit a lead / contact / feedback / RSVP / quiz form into your workspace — the owner defines the form once, anyone submits with no account. The ONLY anonymous-write path.', libs: ['aimeat-intake'], content: COMP_PUBLIC_INTAKE },
   { id: 'comp-ai-action', kind: 'component', title: 'AI action button', description: "Run the user's own LLM on demand, render into an editable field.", libs: ['aimeat-auth', 'aimeat-ai'], content: COMP_AI_ACTION },
-  { id: 'comp-data-table', kind: 'component', title: 'Data table', description: 'Sortable / filterable / paginated table via the viewers cortex.', libs: ['aimeat-ui-viewers'], content: COMP_DATA_TABLE },
+  { id: 'comp-data-table', kind: 'component', title: 'Data table', description: 'Sortable / filterable / paginated table via the viewers cortex.', libs: ['aimeat-ui-viewers'], packs: ['aimeat-ui-viewers'], content: COMP_DATA_TABLE },
   { id: 'comp-settings', kind: 'component', title: 'Settings panel', description: "Read / write the app's settings from memory.", libs: ['aimeat-data'], content: COMP_SETTINGS },
   { id: 'comp-dated-archive', kind: 'component', title: 'Dated archive', description: 'Group entries by date and render newest-first (news/journal).', libs: ['aimeat-data'], content: COMP_DATED_ARCHIVE },
   { id: 'comp-image-upload', kind: 'component', title: 'Image upload', description: 'Upload an image to storage and get a shareable public URL (marketplace listings, avatars).', libs: ['aimeat-auth', 'aimeat-storage'], content: COMP_IMAGE_UPLOAD },

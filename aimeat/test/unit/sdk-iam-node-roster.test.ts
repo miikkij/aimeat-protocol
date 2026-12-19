@@ -80,6 +80,24 @@ describe('member capabilities on the node roster', () => {
     expect(ran).toBe(true);
   });
 
+  it('takes the page\'s own id when init names neither an app nor an extension', async () => {
+    // The node writes this block into every app it serves (services/app/serve-marks.ts).
+    const found = document.getElementById;
+    document.getElementById = ((id: string) => id === 'aimeat-app-ref'
+      ? { textContent: JSON.stringify({ owner: 'alice', app_id: 'club.html' }) }
+      : found.call(document, id)) as typeof document.getElementById;
+    try {
+      routes['GET ' + BASE + '/me'] = () => ({ ok: true, data: { isOwner: false, member: { role: 'member' } } });
+      await iam.init({ roles: { member: ['use'] } });
+      expect(calls.some((c) => c.path === BASE + '/me')).toBe(true);
+      expect(iam.can('use')).toBe(true);
+    } finally {
+      document.getElementById = found;
+    }
+    // A page the node did not serve has no id of its own, and init says so.
+    await expect(iam.init({ roles: { member: ['use'] } })).rejects.toThrow(/not served by the node/);
+  });
+
   it('lets a member hold their own role name as a capability when roles is a list', async () => {
     routes['GET ' + BASE + '/me'] = () => ({ ok: true, data: { isOwner: false, member: { role: 'member' } } });
     await iam.init({ app: APP, roles: ['member', 'admin'] });

@@ -20931,11 +20931,21 @@ paths:
             paste returns the text for an AI that cannot connect to the node: a preface that skips
             the steps calling aimeat_* tools, and at the end how the person publishes the HTML file
             the AI returns
+        - name: part
+          in: query
+          schema: { type: string }
+          description: >-
+            One part or platform section by its id (the ids are listed at
+            /v1/prompts/build-app-atelier/sections). The answer is then that one piece, the same
+            answer as /v1/prompts/build-app-atelier/sections/{id}: data.id, data.kind
+            (part | section), data.prompt and data.spec_token, and no data.body
         - name: format
           in: query
           schema: { type: string, enum: [txt] }
           description: txt returns the full prompt as text/plain instead of the JSON envelope
       responses:
+        '404':
+          description: With `part`, no part or platform section has that id; the message names the ids
         '200':
           description: The Atelier build prompt (JSON envelope with prompt + body + spec_token, or text/plain with format=txt)
           content:

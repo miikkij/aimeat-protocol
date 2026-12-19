@@ -12,6 +12,9 @@
  *   the library sources names one exact version.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-libs-cdn-pins.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-19 — The markdown library loads its scripts from the node's /lib/: no jsDelivr
+ *     address is left, each such script is a file the node serves, and the two version floors read
+ *     the node addresses as well as CDN addresses.
  *   v1.2.0 — 2026-12-11 — DOMPurify is loaded at 3.5.0 or newer, markdown-it at 14.3.3 or newer.
  *   v1.1.0 — 2026-11-01 — DOMPurify is loaded at 3.4.17 or newer (secaudit2026oct31w2 round 10b).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
@@ -48,19 +51,12 @@ describe('the served libraries load third-party scripts by exact version', () =>
     expect(cdnRefs().length).toBeGreaterThan(0);
   });
 
-  it('every jsDelivr script is loaded with an integrity hash and an anonymous CORS request', () => {
+  // Since 2026-12-19 the markdown library loads its five scripts from the node's own /lib/, the
+  // bytes jsDelivr served under the sha384 each address carried. A script from the node needs no
+  // integrity hash; a new script from jsDelivr would, so none is the rule this holds.
+  it('no served library loads a script from jsDelivr', () => {
     const jsdelivr = cdnRefs().filter(r => r.url.startsWith('https://cdn.jsdelivr.net/'));
-    expect(jsdelivr.length).toBeGreaterThan(0);
-    const withHash = new Set<string>();
-    let corsSet = false;
-    for (const file of sources(ROOT)) {
-      const text = readFileSync(file, 'utf8');
-      for (const m of text.matchAll(/loadScript\(\s*'(https:\/\/cdn\.jsdelivr\.net\/[^']+)'\s*,\s*'(sha384-[A-Za-z0-9+/]{64})'/g)) withHash.add(m[1]!);
-      if (/\.integrity\s*=\s*integrity/.test(text) && /\.crossOrigin\s*=\s*'anonymous'/.test(text)) corsSet = true;
-    }
-    const missing = jsdelivr.filter(r => ![...withHash].some(u => u.startsWith(r.url)));
-    expect(missing.map(r => `${r.file}: ${r.url}`)).toEqual([]);
-    expect(corsSet).toBe(true);
+    expect(jsdelivr.map(r => `${r.file}: ${r.url}`)).toEqual([]);
   });
 
   it('every CDN address names one exact version, never a range', () => {
@@ -68,12 +64,35 @@ describe('the served libraries load third-party scripts by exact version', () =>
     expect(floating.map(r => `${r.file}: ${r.url}`)).toEqual([]);
   });
 
-  /** The references to one npm package that name a version below `floor` (x.y.z). */
+  /** Every script a library loads from the node's /lib/ by `<package>@<x.y.z>/<file>`. */
+  function nodeLibRefs(): Array<{ file: string; pkg: string; version: string; path: string }> {
+    const refs: Array<{ file: string; pkg: string; version: string; path: string }> = [];
+    const re = /['"`/]((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)@(\d+\.\d+\.\d+)\/([a-z0-9._-]+\.min\.js)/gi;
+    for (const file of sources(ROOT)) {
+      for (const m of readFileSync(file, 'utf8').matchAll(re)) {
+        refs.push({ file: relative(ROOT, file), pkg: m[1]!, version: m[2]!, path: `${m[1]}@${m[2]}/${m[3]}` });
+      }
+    }
+    return refs;
+  }
+
+  it('every script loaded from the node by package and version is a file the node serves', () => {
+    const refs = nodeLibRefs();
+    expect(refs.length).toBeGreaterThan(0);
+    const lib = fileURLToPath(new URL('../../public/lib', import.meta.url));
+    const missing = refs.filter(r => { try { return !statSync(join(lib, r.path)).isFile(); } catch { return true; } });
+    expect(missing.map(r => `${r.file}: /lib/${r.path}`)).toEqual([]);
+  });
+
+  /** The references to one package, from a CDN or from the node, that name a version below `floor`. */
   function below(pkg: string, floor: string): string[] {
     const n = (v: string) => { const [a, b, c] = v.split(/[.-]/).map(Number); return a! * 1e6 + b! * 1e3 + c!; };
-    const refs = cdnRefs().filter(r => r.url.endsWith(`/${pkg}@${r.version}`));
+    const refs = [
+      ...cdnRefs().filter(r => r.url.endsWith(`/${pkg}@${r.version}`)).map(r => ({ where: `${r.file}: ${r.url}`, version: r.version ?? '0.0.0' })),
+      ...nodeLibRefs().filter(r => r.pkg === pkg).map(r => ({ where: `${r.file}: /lib/${r.path}`, version: r.version })),
+    ];
     expect(refs.length).toBeGreaterThan(0);
-    return refs.filter(r => n(r.version ?? '0.0.0') < n(floor)).map(r => `${r.file}: ${r.url}`);
+    return refs.filter(r => n(r.version) < n(floor)).map(r => r.where);
   }
 
   // secaudit2026oct31w2 round 10b: DOMPurify 3.4.12 has five published advisories that 3.4.17 fixes

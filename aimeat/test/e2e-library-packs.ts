@@ -267,6 +267,29 @@ await test('/v1/libs catalogue names ⊆ registry sdk pack ids (no drift)', asyn
   assert(body.packs_index === '/v1/library-packs', 'packs_index pointer missing');
 });
 
+// ?part=<id> on the whole-text address used to be ignored: the reader got the whole specification
+// and took it for the part. It is now the same answer as …/sections/<id>.
+await test('?part on the Atelier specification answers that one part, and an unknown part is a 404 naming the ids', async () => {
+  const bySection = await fetch(`${BASE}/v1/prompts/build-app-atelier/sections/engines?format=txt`).then(r => r.text());
+  const byQuery = await fetch(`${BASE}/v1/prompts/build-app-atelier?part=engines&format=txt`);
+  assert(byQuery.status === 200, `?part=engines: ${byQuery.status}`);
+  const text = await byQuery.text();
+  assert(text === bySection, `?part=engines is ${text.length} characters, the section is ${bySection.length}`);
+  const whole = await fetch(`${BASE}/v1/prompts/build-app-atelier?format=txt`).then(r => r.text());
+  assert(text.length < whole.length / 2, `the part (${text.length}) is not the whole text (${whole.length})`);
+
+  const asJson = await fetch(`${BASE}/v1/prompts/build-app-atelier?part=engines`).then(r => r.json()) as any;
+  assert(asJson.data?.id === 'build-app-atelier/engines' && asJson.data?.prompt === bySection && asJson.data?.body === undefined,
+    `the JSON answer is the part: ${JSON.stringify({ id: asJson.data?.id, body: typeof asJson.data?.body })}`);
+
+  const unknown = await fetch(`${BASE}/v1/prompts/build-app-atelier?part=no-such-part`);
+  const body = await unknown.json() as any;
+  assert(unknown.status === 404 && String(body.error?.message).includes('engines'), `unknown part: ${unknown.status} ${body.error?.message}`);
+  // Without the query the address still answers the whole text.
+  const plain = await fetch(`${BASE}/v1/prompts/build-app-atelier`).then(r => r.json()) as any;
+  assert(plain.data?.id === 'build-app-atelier' && typeof plain.data?.body === 'string', 'the whole text lost its shape');
+});
+
 // The Classic build specification carried the pack list until it was retired on 2026-11-19; the
 // Atelier specification names the SDK libraries in its own list and the vendored engines in its
 // platform section `engines`. The Classic styling pack (daisyUI) is in neither by design.

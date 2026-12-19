@@ -169,7 +169,7 @@ export function buildPromptLibrarySections(nodeUrl: string): string {
   for (const p of CORTEX_PACKS) {
     if (p.promptLine && p.status !== 'deprecated') s += p.promptLine + '\n';
   }
-  s += 'Example: <script src="' + nodeUrl + '/v1/cortex/aimeat-ui-viewers/libs/aimeat-ui-viewers.js"></' + 'script>\n\n';
+  s += 'Example: <script src="' + nodeUrl + '/v1/cortex/aimeat-charts/libs/aimeat-charts.js"></' + 'script>\n\n';
   return s + buildCapabilityPackLines(nodeUrl);
 }
 
