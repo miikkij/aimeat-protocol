@@ -106,7 +106,7 @@ const appWith = (filename: string, code: string) => [
         assert(r.status === 201, `a warning must not refuse: ${r.status} ${JSON.stringify(r.body?.error)}`);
         const h = byHand(r);
         assert(h.length === 1, `one hint lists them: ${JSON.stringify(r.body.data.app_hints)}`);
-        for (const word of ['\`aimeat-print\`', 'copyText', '\`aimeat-live\`']) assert(String(h[0].message).includes(word), `the hint names ${word}: ${h[0].message}`);
+        for (const word of ['`aimeat-print`', 'copyText', '`aimeat-live`']) assert(String(h[0].message).includes(word), `the hint names ${word}: ${h[0].message}`);
         assert(await listed(f), 'the app with the hint is in the catalogue');
     });
 
