@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:62175003310f139e4984306e"
+      "digest": "sha256:f127937c6491f27c00e493a1"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-17",
@@ -1123,7 +1123,7 @@
       "aimeat/src/services/app/rollback-ops.ts": "53879d76986379c3"
     },
     "11. Served libraries and the Design Book": {
-      "aimeat/src/data/library-packs/cortex.ts": "37f54248410dc8f3",
+      "aimeat/src/data/library-packs/cortex.ts": "90d388f96559ba8c",
       "aimeat/src/data/library-packs/guide-openings.ts": "d648edd0f8843264",
       "aimeat/src/data/library-packs/guide-sections.ts": "bb25231fc1a125ef",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
@@ -1145,7 +1145,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "87184c120717a0bf",
+      "aimeat/src/data/library-packs/sdk.ts": "ed57abbdeafd5242",
       "aimeat/src/data/library-packs/translations.ts": "90c8defd3e0b52a0",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",
