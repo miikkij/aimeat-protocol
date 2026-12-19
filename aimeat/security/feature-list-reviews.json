@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:ce825a0758cfd4336eaf6cfe"
+      "digest": "sha256:20879f76fb88370a893bf30c"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-17",
@@ -1123,8 +1123,8 @@
       "aimeat/src/services/app/rollback-ops.ts": "53879d76986379c3"
     },
     "11. Served libraries and the Design Book": {
-      "aimeat/src/data/library-packs/cortex.ts": "90d388f96559ba8c",
-      "aimeat/src/data/library-packs/guide-openings.ts": "0da3304bd023c997",
+      "aimeat/src/data/library-packs/cortex.ts": "4e6359e7d45ce113",
+      "aimeat/src/data/library-packs/guide-openings.ts": "46f83bffa9f19511",
       "aimeat/src/data/library-packs/guide-sections.ts": "bb25231fc1a125ef",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
@@ -1142,11 +1142,11 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "4e371b32e8cb8726",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "65437a5b0d75b1b4",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "ed57abbdeafd5242",
+      "aimeat/src/data/library-packs/sdk.ts": "a0276efaed7ec296",
       "aimeat/src/data/library-packs/translations.ts": "90c8defd3e0b52a0",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",

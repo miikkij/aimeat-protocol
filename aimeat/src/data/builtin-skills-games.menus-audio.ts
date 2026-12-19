@@ -13,6 +13,8 @@
  * @structure PHASER_MENUS_LEVELS_SKILL · PHASER_AUDIO_JUICE_SKILL
  * @usage import { PHASER_MENUS_LEVELS_SKILL, PHASER_AUDIO_JUICE_SKILL } from './builtin-skills-games.menus-audio.js';
  * @version-history
+ *   v1.1.2 -- 2026-12-19 -- aimeat-phaser-menus-levels names the level's five events, with 'jump'
+ *     (level.js v1.2.0): the skill showed 'coin', 'die' and 'goal' in examples and listed none.
  *   v1.1.1 -- 2026-11-28 -- aimeat-phaser-menus-levels: titleScene's version line is centred on the
  *     bottom edge (menus.js v1.1.0), where the skill still said bottom right, and onCreate is named.
  *   v1.1.0 -- 2026-09-19 -- The content audit of 2026-09-19. The level-editor section invented a
@@ -178,6 +180,12 @@ and a kind you add is SOLID by default, which is the useful assumption.
 Handle: \`player\`, \`groups\` (\`ground\`, \`coins\`, \`enemies\`, \`spikes\`, \`goal\`), \`map\`,
 \`backdrop\` (the parallax handle, when one was built), \`on(event, fn)\`, \`update()\`,
 \`reset()\`, \`destroy()\`.
+
+The events \`on()\` takes: \`'coin'\` (the running count), \`'die'\` (return true and the built-in
+respawn stands down), \`'goal'\`, \`'land'\` and \`'jump'\`. \`'jump'\` fires once per launch, not once
+per frame the key is held, and its value is true for a double jump; a level that was given an
+actor passes the actor's own jump on. Count jumps with \`level.on('jump', ...)\`, never from the
+key or the physics body.
 
 **It runs with no art.** A texture key that does not exist is drawn on the spot as a plain
 rectangle in the theme's colours, so a level built five minutes into a project already plays
