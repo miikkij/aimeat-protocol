@@ -96,7 +96,7 @@ import type { UsageCallRecord } from '../../storage/interface.js';
 import { siemFormatOf, type SiemFormat } from './siem-formats.js';
 import { enabledKinds, type SiemEvent, type SiemKind } from './siem-wire.js';
 import {
-    enqueue, flushTargets, forgetTargetsExcept, onTargetFailure, sendNow, targetStatus,
+    enqueue, flushTargets, forgetTargetsExcept, onTargetFailure, quietTarget, sendNow, targetStatus,
     type SendTarget, type TargetStatus, type TargetType,
 } from './event-targets/sender.js';
 
@@ -151,11 +151,12 @@ function settingsTargets(cfg: SiemConfig): SendTarget[] {
 }
 
 function forgetGone(): void {
-    // A target that is switched off is forgotten like one that left the list: what its queue held is
-    // dropped and its connection closed, so nothing more reaches a target an operator switched off.
-    const ids = new Set<string>(listed.filter(l => l.enabled).map(l => l.send.id));
+    const ids = new Set<string>(listed.map(l => l.send.id));
     if (bound) for (const t of settingsTargets(bound)) ids.add(t.id);
     forgetTargetsExcept(ids);
+    // A target that is switched off keeps its counts and loses what its queue held, its retry and
+    // its connection, so nothing more reaches a target an operator switched off.
+    for (const l of listed) if (!l.enabled) quietTarget(l.send.id);
 }
 
 /**

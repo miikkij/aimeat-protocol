@@ -29,9 +29,10 @@
  *
  *   A target that starts to fail tells the listeners once, and once more when it takes events again;
  *   while it keeps failing they are told again at most once in ten minutes.
- * @structure SendTarget · TargetStatus · enqueue · sendNow · targetStatus · forgetTargetsExcept · onTargetFailure ·
+ * @structure SendTarget · TargetStatus · enqueue · sendNow · targetStatus · forgetTargetsExcept · quietTarget · onTargetFailure ·
  *   onTargetRecovered · flushTargets · parseSyslogAddress · QUEUE_MAX · RETRY_SECONDS
  * @version-history
+ *   v1.0.2 — 2026-12-19 — quietTarget: a switched-off target loses its queue and keeps its counts.
  *   v1.0.1 — 2026-12-19 — An HTTP target's error names the system's own error (ECONNREFUSED, a
  *     certificate's) and not only "fetch failed".
  *   v1.0.0 — 2026-12-19 — Initial: the transports of siem-export.ts v1.3.0 moved here, with the queue,
@@ -153,6 +154,21 @@ function dropState(id: string): void {
     if (s.timer) clearTimeout(s.timer);
     s.socket?.destroy();
     states.delete(id);
+}
+
+/**
+ * A target that is switched off: what its queue held is dropped and counted, its retry and its
+ * connection end, and it no longer reads as failing. Its counts of sent and dropped events stay.
+ */
+export function quietTarget(id: string): void {
+    const s = states.get(id);
+    if (!s) return;
+    if (s.timer) { clearTimeout(s.timer); s.timer = null; }
+    s.dropped += s.queue.length;
+    s.queue = [];
+    s.socket?.destroy();
+    s.socket = null;
+    s.fails = 0; s.lastError = null; s.lastErrorAt = null; s.notBefore = 0;
 }
 
 /** Forget the state of every target that is not in `ids`: a target the operator removed. */

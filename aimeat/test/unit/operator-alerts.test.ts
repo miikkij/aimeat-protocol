@@ -19,6 +19,11 @@ import type { Storage } from '../../src/storage/interface.js';
 vi.mock('../../src/utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('../../src/services/push.js', () => ({}));
 vi.mock('../../src/services/operator/access-audit.js', () => ({ recordOperatorNodeAct: vi.fn() }));
+const live: Array<[string, string | undefined]> = [];
+vi.mock('../../src/services/event-bus.js', async (original) => ({
+    ...(await original<typeof import('../../src/services/event-bus.js')>()),
+    emitChange: (domain: string, owner?: string) => { live.push([domain, owner]); },
+}));
 const mail = { enabled: true, sent: [] as Array<{ to: string; subject: string; html: string; text: string }>, fail: false };
 vi.mock('../../src/services/node/context.js', () => ({
     nodeContext: () => ({
@@ -63,7 +68,7 @@ const until = async (check: () => Promise<boolean>) => { for (let i = 0; i < 100
 beforeEach(async () => {
     storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as Storage;
     ctx = { storage, config };
-    mail.enabled = true; mail.fail = false; mail.sent.length = 0;
+    mail.enabled = true; mail.fail = false; mail.sent.length = 0; live.length = 0;
     await person('olga', { operator: true, email: 'olga@example.test', locale: 'fi' });
     await person('otto', { operator: true });                              // an operator with no verified address
     await person('alice', { email: 'alice@example.test' });                // not an operator
@@ -86,6 +91,8 @@ describe('the operator alerts', () => {
         expect((await bell('olga')).map(n => [n.type, n.link])).toEqual([['security_incident_opened', '/v1/admin?tab=security']]);
         expect(await bell('otto')).toHaveLength(1);
         expect(await bell('alice')).toEqual([]);
+        // Each operator's open pages hear of it at once, and nobody else's.
+        expect(live.filter(([d]) => d === 'notifications').map(([, o]) => o).sort()).toEqual([`olga@${NODE}`, `otto@${NODE}`]);
         expect(mail.sent.map(m => m.to).sort()).toEqual(['olga@example.test', 'soc@example.test']);
         // Olga reads Finnish; the further address gets the node's language.
         const olga = mail.sent.find(m => m.to === 'olga@example.test')!;

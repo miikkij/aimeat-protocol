@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:bb29d9daa0c27d77e220236e"
+      "digest": "sha256:aa0fb7cbf220911ad3cec162"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-16",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:f6ceed00873e67cc7fc99ae6"
+      "digest": "sha256:455989b3e4ac25072f609f59"
     },
     "20. Security": {
       "reviewedOn": "2026-12-19",
@@ -1201,7 +1201,7 @@
       "aimeat/src/services/notifications/create.ts": "49f7eef0b50f1394",
       "aimeat/src/services/notifications/links.ts": "070023593e8da0e8",
       "aimeat/src/services/notifications/operator-alert-sources.ts": "ba643628bb45364e",
-      "aimeat/src/services/notifications/operator-alerts.ts": "cafa50db99de5c74",
+      "aimeat/src/services/notifications/operator-alerts.ts": "c17d211b703b9040",
       "aimeat/src/services/notifications/recipient-words.ts": "75bc4beba5d8cbad",
       "aimeat/src/services/notifications/settings.ts": "c0f14fce1020aef9",
       "aimeat/src/services/notifications/sweeps.ts": "8e95bc8733b94507",
@@ -1365,16 +1365,16 @@
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",
       "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
       "aimeat/src/services/node-admin/backup-projection.ts": "2338232bd6e1130b",
-      "aimeat/src/services/node-admin/event-targets/sender.ts": "205e4478a420b493",
+      "aimeat/src/services/node-admin/event-targets/sender.ts": "e86a8e352433364a",
       "aimeat/src/services/node-admin/event-targets/service.ts": "63345f481f3c934a",
-      "aimeat/src/services/node-admin/event-targets/store.ts": "39183a372a160439",
+      "aimeat/src/services/node-admin/event-targets/store.ts": "f7abd4ce8d339176",
       "aimeat/src/services/node-admin/node-state-watch.ts": "52ce44baf2b30f5c",
       "aimeat/src/services/node-admin/ops-events.ts": "c2a0381d010a1b1d",
       "aimeat/src/services/node-admin/organism-ownership-view.ts": "6acf17fbaca2b29e",
       "aimeat/src/services/node-admin/password.ts": "db5e6071dd8480a4",
       "aimeat/src/services/node-admin/restore.ts": "5f7e914244ba1c78",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
-      "aimeat/src/services/node-admin/siem-export.ts": "84464b77c6dfa89f",
+      "aimeat/src/services/node-admin/siem-export.ts": "e2620a7163b1d79a",
       "aimeat/src/services/node-admin/siem-formats.ts": "f71b984b8d37350a",
       "aimeat/src/services/node-admin/siem-wire.ts": "1bd25cf0a30551d3",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",

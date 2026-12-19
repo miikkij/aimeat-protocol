@@ -176,6 +176,22 @@ describe('the operator\'s list of event targets', () => {
         expect(await readTargets(ctx)).toEqual([]);
     });
 
+    it('two targets added in the same millisecond both get the next event', async () => {
+        const ctx = { storage, config: cfg() };
+        const url = await receiver();
+        // The clock stands still, as it does for two writes inside one millisecond.
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+        try {
+            ok(await setEventTarget(ctx, BY, { name: 'first', type: 'webhook', address: `${url}?t=first`, kinds: ['incident'] }));
+            ok(await setEventTarget(ctx, BY, { name: 'second', type: 'webhook', address: `${url}?t=second`, kinds: ['incident'] }));
+        } finally {
+            clock.mockRestore();
+        }
+        siemEmit('incident', { id: 'i1', type: 'zip', code: 'ZIP' });
+        await flushSiem();
+        expect(got).toHaveLength(2);
+    });
+
     it('a target that is switched off gets nothing more: what its queue held is dropped', async () => {
         const ctx = { storage, config: cfg() };
         const url = await receiver();
@@ -193,7 +209,8 @@ describe('the operator\'s list of event targets', () => {
             expect(failing.status).toMatchObject({ queued: 1, fails: 1, last_error: 'HTTP 503' });
 
             ok(await setEventTarget(ctx, BY, { id: added.target.id, enabled: false }));
-            expect((await listEventTargets(ctx)).targets.find(t => t.name === 'pausing')!.status).toMatchObject({ queued: 0, fails: 0, last_error: null });
+            // The queue is dropped and counted; the target no longer reads as failing.
+            expect((await listEventTargets(ctx)).targets.find(t => t.name === 'pausing')!.status).toMatchObject({ queued: 0, fails: 0, last_error: null, dropped: 1 });
             // The receiver takes events again, and nothing of the old queue reaches it.
             status = 200;
             siemEmit('incident', { id: 'i2', type: 'zip', code: 'ZIP' });

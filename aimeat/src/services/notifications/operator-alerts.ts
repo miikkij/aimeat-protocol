@@ -29,6 +29,8 @@
  * @structure OPERATOR_ALERTS · ALERT_CHANNELS · ALERT_DEFAULTS · raiseOperatorAlert · operatorAlertsView ·
  *   setOperatorAlerts · testOperatorAlert · sweepOperatorAlertDigest · alertEmail
  * @version-history
+ *   v1.0.1 — 2026-12-19 — An alert tells each operator's open pages through the live event
+ *     `notifications`: the bell showed a new alert only after a reload.
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -37,6 +39,7 @@ import { createT, toLocale, type Locale } from '../../i18n.js';
 import { escapeHtml as esc } from '../../utils/html-escape.js';
 import { logger } from '../../utils/logger.js';
 import { wrapHtml } from '../email/templates.js';
+import { emitChange } from '../event-bus.js';
 import { sendMail } from '../mail-gate.js';
 import { nodeContext } from '../node/context.js';
 import { notify, type NotifyInput } from '../notify.js';
@@ -210,6 +213,8 @@ export async function raiseOperatorAlert(ctx: Ctx, alert: OperatorAlert, input: 
         const notice: NotifyInput = { link: SECURITY_PAGE, ...input };
         const operators = await listOperatorGhiis(ctx.storage, ctx.config);
         await Promise.all(operators.map(ghii => notify(ctx.storage, ghii, notice)));
+        // An operator's open page hears of it at once (notify stores and pushes; the live event is the caller's).
+        for (const ghii of operators) emitChange('notifications', ghii);
         if (channel === 'bell') return 'bell';
         const item: PendingItem = { alert, at: new Date().toISOString(), title: notice.title, body: notice.body ?? '', ...(notice.link ? { link: notice.link } : {}), ...(notice.i18n ? { i18n: notice.i18n } : {}) };
         if (channel === 'email' && takeHourlySlot(alert, Date.now())) {
@@ -291,6 +296,7 @@ export async function testOperatorAlert(ctx: Ctx, by: Actor, channel: 'bell' | '
     recordOperatorNodeAct({ operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'operator_alerts', action: 'test', meta: { channel } });
     if (channel === 'bell') {
         const r = await notify(ctx.storage, by.operatorGhii, { type: 'security_operator_alert_test', title: item.title, body: item.body, link: SECURITY_PAGE, i18n: item.i18n });
+        emitChange('notifications', by.operatorGhii);
         return { ok: true, data: { channel, sent: r.stored ? 1 : 0, tried: 1, mail_on: !!nodeContext().email?.enabled, note: 'One bell notification to your own account.' } };
     }
     const r = await mailOperators(ctx, await read(ctx), [item]);

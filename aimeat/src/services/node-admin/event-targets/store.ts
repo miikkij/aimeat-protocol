@@ -17,6 +17,10 @@
  * @structure EVENT_TARGETS_KEY · StoredTarget · secretContext · sealTargetSecret · openTargetSecret · sendTargetOf ·
  *   readTargets · writeTargets · startEventTargetsSync · stopEventTargetsSync
  * @version-history
+ *   v1.0.2 — 2026-12-19 — Each write hands its list to the exporter: two writes in one millisecond
+ *     shared a version, and the second was not handed over until the five-second refresh.
+ *   v1.0.1 — 2026-12-19 — The live event `event-targets` also fires when a target starts to fail or
+ *     takes events again, so an open Security page shows it without a reload.
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -29,7 +33,7 @@ import { securityOwner } from '../../security-incident.js';
 import { setListedTargets, type ListedTarget } from '../siem-export.js';
 import type { SiemFormat } from '../siem-formats.js';
 import type { SiemKind } from '../siem-wire.js';
-import type { SendTarget, TargetType } from './sender.js';
+import { onTargetFailure, onTargetRecovered, type SendTarget, type TargetType } from './sender.js';
 
 export const EVENT_TARGETS_KEY = 'security.event-targets';
 const SPEC = 'aimeat.event-targets/v1';
@@ -99,6 +103,10 @@ let bound: Ctx | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 // process-local: the record's version this process last handed to the exporter, so an unchanged list is not rebuilt.
 let handedVersion: string | null = null;
+// process-local: how many times this process wrote the list, so each write hands a list of its own to the exporter.
+let writes = 0;
+// process-local: this process's listeners on its own targets' failures and recoveries, for the live event.
+let offState: Array<() => void> = [];
 
 function hand(ctx: Ctx, targets: StoredTarget[], version: string): void {
     if (version === handedVersion) return;
@@ -122,6 +130,11 @@ export function startEventTargetsSync(storage: Storage, config: AimeatConfig): v
     bound = { storage, config };
     void refresh();
     if (timer) return;
+    // An open Security page reads the targets again when one starts to fail or takes events again.
+    offState = [
+        onTargetFailure(f => { if (f.first) emitChange('event-targets'); }),
+        onTargetRecovered(() => emitChange('event-targets')),
+    ];
     // process-local: each process reads the record again every five seconds, so a target added in another sends from here too.
     timer = setInterval(() => { void refresh(); }, SYNC_MS);
     timer.unref?.();
@@ -129,6 +142,8 @@ export function startEventTargetsSync(storage: Storage, config: AimeatConfig): v
 
 export function stopEventTargetsSync(): void {
     if (timer) { clearInterval(timer); timer = null; }
+    for (const off of offState) off();
+    offState = [];
     bound = null;
     handedVersion = null;
 }
@@ -152,8 +167,9 @@ export async function writeTargets(ctx: Ctx, mutate: (cur: StoredTarget[]) => St
         return { spec: SPEC, targets: next };
     }, { tag: 'event-targets' });
     if (changed) {
-        // A version this process has not seen: the write's own time makes it one.
-        hand(ctx, out.targets, `written:${Date.now()}`);
+        // A version this process has not seen. A count, not the time: two writes in one millisecond
+        // had the same time, and the second list was then not handed over until the next refresh.
+        hand(ctx, out.targets, `written:${++writes}`);
         emitChange('event-targets');
     }
     return out.targets;
