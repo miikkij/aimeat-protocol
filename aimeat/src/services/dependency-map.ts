@@ -20,6 +20,11 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.6.0 — 2026-12-19 — A pack whose include line is an inline module script (pdfjs, yaml,
+ *     ffmpeg-core) is matched by the path that line imports or fetches; it had no path and counted
+ *     zero apps. A directory pinned to a full version is matched up to the `@`. Scan generation 5,
+ *     so a running node reads every source once more and the apps that already load these packs,
+ *     and aimeat-rows, are recorded without a republish.
  *   v1.5.1 — 2026-12-04 — 'job' edges are gone with the pair mechanism. None was ever written on a
  *     running node: no source carried the mark.
  *   v1.5.0 — 2026-12-04 — 'job' edges: a job the source's own code does, as its builder marked it
@@ -65,10 +70,11 @@ export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs
 /**
  * The scan generation. Bumped when the scan learns to see something new (2: library packs) or
  * stops seeing something that is not there (3: a pack's prerequisite is not the pack; 4: the
- * Cultivar parts a source holds a copy of), so the boot backfill re-reads every source scanned by
- * an older generation exactly once.
+ * Cultivar parts a source holds a copy of; 5: a pack whose include line is an inline script, a
+ * directory pinned to a full version, and the aimeat-rows pack), so the boot backfill re-reads
+ * every source scanned by an older generation exactly once.
  */
-export const SCAN_MARKER = 'scan:4';
+export const SCAN_MARKER = 'scan:5';
 
 /**
  * A library pack is recognised by the path of its include line with the origin stripped:
@@ -77,15 +83,32 @@ export const SCAN_MARKER = 'scan:4';
  * once; the registry is static.
  */
 let packNeedles: Array<{ id: string; paths: string[] }> | null = null;
+
+/**
+ * The served paths one include line names. A `src` or `href` attribute when the line has one. An
+ * inline module script has neither (pdfjs and yaml import their file, ffmpeg-core fetches it), so
+ * there the path is what follows the node address; until 2026-12-19 such a pack had no path at
+ * all and no app was ever recorded as using it.
+ *
+ * A directory pinned to a full version (`/lib/ffmpeg-core@0.12.6/`) is matched up to the `@`: the
+ * pack is one id across its patch directories, and a bundler writes the version into a variable
+ * and builds the directory from it, so the full path is not in the source as one string.
+ */
+function includePaths(line: string): string[] {
+  const attr = (line.match(/(?:src|href)="(?:\{\{BASE_URL\}\}|https?:\/\/[^/"]+)?(\/[^"]+)"/) ?? [])[1];
+  const found = attr
+    ? [attr]
+    : [...line.matchAll(/(?:\{\{BASE_URL\}\}|https?:\/\/[^/"'`\s]+)(\/(?:lib|v1\/libs)\/[^"'`\s)]+)/g)].map(m => m[1]);
+  return found.map(path => (path.match(/^(\/lib\/[A-Za-z0-9._-]+@)\d+\.\d+\.\d+(?:\/|$)/) ?? [])[1] ?? path);
+}
+
 function packNeedlesOnce(): Array<{ id: string; paths: string[] }> {
   if (packNeedles) return packNeedles;
   packNeedles = getLibraryPacks()
     .filter(p => p.kind !== 'cortex')
     .map(p => ({
       id: p.id,
-      paths: p.include
-        .map(line => (line.match(/(?:src|href)="(?:\{\{BASE_URL\}\}|https?:\/\/[^/"]+)?(\/[^"]+)"/) ?? [])[1])
-        .filter((path): path is string => typeof path === 'string' && path.length > 1),
+      paths: [...new Set(p.include.flatMap(includePaths))].filter(path => path.length > 1),
     }))
     .filter(p => p.paths.length > 0);
   // A pack's include lists its PREREQUISITES beside its own file (aimeat-voice names aimeat-auth.js

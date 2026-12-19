@@ -12,6 +12,7 @@
  * @version-history
  *   v1.0.0 — 2026-09-03 — Initial (dependency map, slice 1; brief doc-mtkr34qa1dg1).
  *   v1.1.0 — 2026-09-03 — A library pack an app includes is an edge: ?pack=, requires.packs, the pack index used_by, and the edge goes with the app.
+ *   v1.2.0 — 2026-12-19 — aimeat-rows is a pack, and a pack loaded from an inline script or a built directory path is an edge; a page that names them in its text only gets none.
  */
 
 import { registerOwner } from './helpers/owner-login.js';
@@ -179,6 +180,41 @@ await test('a library pack an app includes is an edge too: ?pack=, requires.pack
     assert(del.status === 200, `delete ${del.status}`);
     const { body: after } = await json(`/v1/dependencies?pack=chartjs`, auth(tokenA));
     assert(!after.data.used_by.apps.some((a: any) => a.filename === 'dep-pack.html'), 'deleted app still listed under the pack');
+});
+
+// 2026-12-19: the row-space library had no pack, and the packs whose include line is an inline
+// script (ffmpeg-core, pdfjs, yaml) had no path to match, so the pack index answered 0 apps for
+// libraries that published apps load.
+await test('aimeat-rows and a pack loaded from an inline script are edges, and a page that only names them in its text is not', async () => {
+    const src = `<!DOCTYPE html><html><head><script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-rows.js"></script></head><body>
+<script type="module">const su=\`0.12.6\`,cu=\`/lib/ffmpeg-core@\${su}\`;window.loadCore=()=>import(\`\${cu}/ffmpeg-core.js\`);</script>
+<script type="module">window.readPdf=()=>import("/lib/pdfjs@6/pdf.min.mjs");</script></body></html>`;
+    const pub = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: 'dep-rows.html', content: b64(src), name: 'Dep rows app', description: 'loads the row library and two packs from inline scripts', category: 'utility' }) }));
+    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    const { body: r } = await json(`/v1/dependencies?app=${ownerA}/dep-rows.html`, auth(tokenA));
+    const packs = r.data.requires.packs.map((p: any) => p.name).sort();
+    assert(packs.join(',') === 'aimeat-auth,aimeat-rows,ffmpeg-core,pdfjs', `requires.packs: ${JSON.stringify(r.data.requires)}`);
+    const { body: idx } = await json('/v1/library-packs');
+    for (const id of ['aimeat-rows', 'ffmpeg-core', 'pdfjs']) {
+        const pack = idx.data.packs.find((p: any) => p.id === id);
+        assert(pack && pack.used_by.apps >= 1 && pack.used_by.app_names.includes(`${ownerA}/dep-rows.html`), `pack index used_by of ${id}: ${JSON.stringify(pack?.used_by)}`);
+    }
+    const { body: libs } = await json('/v1/libs');
+    assert(libs.libraries.some((l: any) => l.name === 'aimeat-rows' && l.url === '/v1/libs/aimeat-rows.js'), 'GET /v1/libs does not list aimeat-rows');
+
+    // The failure mode: the names in a paragraph are not a load.
+    const prose = `<!DOCTYPE html><html><head><script src="/v1/libs/aimeat-auth.js"></script></head><body><p>This page explains ffmpeg, pdf.js and the aimeat-rows library, and loads none of them.</p></body></html>`;
+    const pub2 = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: 'dep-prose.html', content: b64(prose), name: 'Dep prose app', description: 'names libraries in its text only', category: 'utility' }) }));
+    assert(pub2.status === 201 || pub2.status === 200, `publish prose ${pub2.status}: ${JSON.stringify(pub2.body).slice(0, 200)}`);
+    const { body: r2 } = await json(`/v1/dependencies?app=${ownerA}/dep-prose.html`, auth(tokenA));
+    assert(r2.data.requires.packs.map((p: any) => p.name).join(',') === 'aimeat-auth', `a page that loads only auth: ${JSON.stringify(r2.data.requires.packs)}`);
+
+    for (const f of ['dep-rows.html', 'dep-prose.html']) {
+        const del = await json(`/v1/apps/${f}`, auth(tokenA, { method: 'DELETE' }));
+        assert(del.status === 200, `delete ${f} ${del.status}`);
+    }
+    const { body: after } = await json(`/v1/dependencies?pack=aimeat-rows`, auth(tokenA));
+    assert(!after.data.used_by.apps.some((a: any) => a.filename === 'dep-rows.html'), 'deleted app still listed under aimeat-rows');
 });
 
 await test('?app= without a slash → 400', async () => {

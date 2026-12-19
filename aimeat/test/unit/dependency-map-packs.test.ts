@@ -11,6 +11,8 @@
  *   for an app that loads none of the three, and a builder that read it reported the lie.
  * @usage cd aimeat && pnpm vitest run test/unit/dependency-map-packs.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-19 - An inline-script include line, a directory pinned to a full version, and
+ *     the aimeat-rows pack.
  *   v1.0.0 — 2026-09-19 — Initial; the first unit test this module has.
  */
 import { describe, it, expect } from 'vitest';
@@ -47,5 +49,32 @@ describe('what an app is recorded as using', () => {
 
   it('two versions of one engine stay two packs', () => {
     expect(packs('<script src="/lib/phaser@4.min.js"></script>')).not.toContain('phaser');
+  });
+
+  // Until 2026-12-19 a pack was matched only by a src or href attribute of its include line. The
+  // include lines of pdfjs, yaml and ffmpeg-core are inline module scripts with neither, so the
+  // three packs had no path to match and every app that loads them counted as zero.
+  it('a pack whose include line is an inline module script is found by the path it imports', () => {
+    expect(packs('<script type="module">import * as pdfjsLib from "/lib/pdfjs@6/pdf.min.mjs";</script>')).toContain('pdfjs');
+    expect(packs('<script type="module">import { parse } from "https://node.example/lib/yaml.mjs";</script>')).toContain('yaml');
+  });
+
+  it('a directory pinned to a full version is found however the app writes the version', () => {
+    // As the pack's own include line writes it.
+    expect(packs('<script type="module">const B="/lib/ffmpeg-core@0.12.6";fetch(`${B}/ffmpeg-core.wasm`)</script>')).toContain('ffmpeg-core');
+    // As a bundler leaves it: the version in one variable, the directory built from it.
+    expect(packs('<script>const su=`0.12.6`,cu=`/lib/ffmpeg-core@${su}`;fetch(`${cu}/ffmpeg-core.js`)</script>')).toContain('ffmpeg-core');
+    expect(packs('<script src="/lib/duckdb-wasm@1.32.0/duckdb-browser.js"></script>')).toContain('duckdb-wasm');
+  });
+
+  it('a page that names none of those paths uses none of those packs', () => {
+    const found = packs(DECISION_APP + '<p>ffmpeg, pdf.js and YAML are mentioned in the text only.</p>');
+    expect(found).not.toContain('ffmpeg-core');
+    expect(found).not.toContain('pdfjs');
+    expect(found).not.toContain('yaml');
+  });
+
+  it('the row-space library is a pack, so an app that loads it is recorded', () => {
+    expect(packs('<script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-rows.js"></script>')).toEqual(['aimeat-auth', 'aimeat-rows']);
   });
 });
