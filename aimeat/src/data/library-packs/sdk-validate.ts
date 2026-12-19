@@ -28,6 +28,7 @@ export const VALIDATE_PACKS: LibraryPack[] = [
     requires: [],
     license: 'MIT',
     apiSurface: 'AIMEAT.validate',
+    example: 'const v = AIMEAT.validate.compile(schema); const r = v.check(values, { lang: \'fi\' }); if (!r.valid) show(r.fields); // on the kit, the form does this from its schema',
     status: 'preview',
     modelTier: 'needs-doc',
     interviewTriggers: ['form', 'validation', 'validate', 'input', 'lomake', 'validointi', 'tarkistus', 'y-tunnus', 'iban', 'henkilötunnus', 'formulario'],

@@ -17,6 +17,7 @@
  *   about what the author meant. → docs/pitfalls.md on the hook reading the worktree.
  * @structure PackChange · PackProof · LibraryPack
  * @version-history
+ *   2026-12-19 — LibraryPack.example: the smallest working example, which the need search answers.
  *   v1.2.0 — 2026-11-19 — tierHint is gone: it named the Classic track's shell tier, which is retired.
  *   v1.1.0 — 2026-10-09 — Now the one definition: library-packs.ts imports and re-exports these three
  *     instead of keeping its own copy, and vendored-media.ts imports from here, so a pack file no
@@ -126,6 +127,13 @@ export interface LibraryPack {
    * drawRect() (v7, removed)". Keep it to the single most load-bearing gotcha.
    */
   apiCaveat?: string;
+  /**
+   * The smallest working example: one or two statements that do the library's main job, with
+   * only calls the library exports (test/unit/library-pack-guides.test.ts holds each to the served
+   * bundle). The need search answers it (services/appdev/library-need.ts), so an AI starts from
+   * code that runs and reads the guide for the rest.
+   */
+  example?: string;
   /** Exact line used in the build-app prompt (sdk/cortex packs that the prompt lists). */
   promptLine?: string;
   /** Build-app-prompt grouping for sdk packs. */

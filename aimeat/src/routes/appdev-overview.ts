@@ -9,6 +9,7 @@
  * @structure appdevOverviewRouter(config, storage) → Router
  * @usage app.use(appdevOverviewRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-19 — GET /v1/appdev/overview takes ?needs=, what the app must do, and answers library_matches.
  *   2026-12-16 — The limits of POST /v1/appdev/templates and POST /v1/appdev/proofs are named
  *     ('appdev.templates', 'appdev.proofs'), so aimeat_app_template_propose and
  *     aimeat_appdev_proof_attach count in them; the numbers are the same (security review portion 16,
@@ -49,6 +50,7 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { buildAppdevOverview } from '../services/appdev/overview.js';
+import { NEED_MAX_CHARS } from '../services/appdev/library-need.js';
 import { readerFor } from '../services/classification/reader.js';
 import { callerOf } from '../middleware/caller.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
@@ -87,7 +89,9 @@ export function appdevOverviewRouter(config: AimeatConfig, storage: Storage): Ro
     const areas = typeof req.query.areas === 'string'
       ? req.query.areas.slice(0, 200).split(',').map(s => s.trim()).filter(Boolean).slice(0, 12)
       : undefined;
-    const overview = await buildAppdevOverview(storage, config, reader, { model, sections, view, areas });
+    // What the app must do, in the person's words: the answer then names the libraries that do it.
+    const needs = typeof req.query.needs === 'string' ? req.query.needs.slice(0, NEED_MAX_CHARS) : undefined;
+    const overview = await buildAppdevOverview(storage, config, reader, { model, sections, view, areas, needs });
     res.json(success(config.nodeId, overview, [
       { description: 'Curated pitfalls', method: 'GET', url: '/v1/appdev/pitfalls' },
       { description: 'Library pack detail', method: 'GET', url: '/v1/library-packs/{id}' },

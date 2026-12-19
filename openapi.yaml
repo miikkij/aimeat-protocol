@@ -23060,6 +23060,13 @@ paths:
           in: query
           schema: { type: string }
           description: Localized title/description where a translation exists (e.g. fi)
+        - name: need
+          in: query
+          schema: { type: string, maxLength: 600 }
+          description: >-
+            What an app must do, in a person's words. The answer is then the libraries that do it
+            (`need`, `items`, `note`), each with its include lines, its smallest working example and
+            where its guide is read, in place of the whole index.
       responses:
         '200':
           description: The pack index (data.packs)
@@ -23224,6 +23231,13 @@ paths:
           description: >-
             Comma-separated areas the draft uses (app, auth, data, ext, ...). Both pitfall sections then
             list only the entries whose areas or category name one of them.
+        - name: needs
+          in: query
+          schema: { type: string, maxLength: 600 }
+          description: >-
+            What the app must do, in the person's own words and language. The answer then carries
+            `library_matches`: the libraries of this node that do it, each with its include lines, its
+            smallest working example and where its guide is read.
       responses:
         '200':
           description: >-

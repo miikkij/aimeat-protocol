@@ -7,6 +7,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=appdev-overview).
  * @version-history
+ *   2026-12-19 — needs: the need search over REST, MCP and the public pack index, and its quiet cases.
  *   v1.6.1 — 2026-11-21 — areas=mobile is proven by what it keeps and drops, not by a count of one: a
  *     second curated entry for phones (offline-parts-other-origin) is enforced at publish too.
  *   v1.6.0 — 2026-11-21 — Curated entries a publish check enforces are listed under enforced (and
@@ -611,6 +612,37 @@ const centralFor = async (token: string) => {
     assert(status === 200, `overview ${status}: ${JSON.stringify(body?.error)}`);
     return body.data.microservices;
 };
+
+// The need search (services/appdev/library-need.ts): what the app must do, in a person's words,
+// answers the library that does it, on REST, on MCP and on the public pack index.
+await test('needs: what the app must do answers the library that does it, with its example, over REST and MCP', async () => {
+    const need = 'the app prints a weekly report as a PDF';
+    const rest = await json(`/v1/appdev/overview?sections=apps&needs=${encodeURIComponent(need)}`, { headers: { Authorization: `Bearer ${tokenA}` } });
+    assert(rest.status === 200, `overview ${rest.status}`);
+    const s = await openSession(BASE, ovAsOwner.token, 'ov-needs');
+    const mcp = await callTool(s, 'aimeat_appdev_overview', { sections: ['apps'], needs: need });
+    assert(!mcp.isError, `overview tool: ${mcp.text.slice(0, 300)}`);
+    for (const [who, d] of [['REST', rest.body.data], ['MCP', mcp.data]] as const) {
+        const first = d.library_matches?.items?.[0];
+        assert(first?.id === 'aimeat-print', `${who}: the first library is aimeat-print: ${JSON.stringify(d.library_matches).slice(0, 300)}`);
+        assert(/AIMEAT\.print\.preview\(/.test(first.example) && first.include.some((l: string) => l.includes('/v1/libs/aimeat-print.js')) && first.guide === 'GET /v1/library-packs/aimeat-print',
+            `${who}: it carries the example, the include line and the guide: ${JSON.stringify(first).slice(0, 400)}`);
+        assert(d.library_matches.need === need, `${who}: the answer says which need it read`);
+    }
+    // In Finnish, on the public index, with no sign-in: the same search.
+    const fi = await json(`/v1/library-packs?need=${encodeURIComponent('ajanvaraus kalenteriin')}`);
+    assert(fi.status === 200 && fi.body.data.items[0]?.id === 'aimeat-calendar', `the pack index answers a Finnish need: ${fi.status} ${JSON.stringify(fi.body.data).slice(0, 200)}`);
+});
+
+await test('needs: a need that names nothing answers no library and says where the list is; without needs there is no such part', async () => {
+    const none = await json(`/v1/appdev/overview?sections=apps&needs=${encodeURIComponent('xyzzy frobnicate quux')}`, { headers: { Authorization: `Bearer ${tokenA}` } });
+    assert(none.status === 200 && Array.isArray(none.body.data.library_matches.items) && none.body.data.library_matches.items.length === 0, `no library: ${JSON.stringify(none.body.data.library_matches)}`);
+    assert(/GET \/v1\/libs/.test(none.body.data.library_matches.note), 'the note names the whole list');
+    const plain = await json('/v1/appdev/overview?sections=apps', { headers: { Authorization: `Bearer ${tokenA}` } });
+    assert(plain.status === 200 && plain.body.data.library_matches === undefined, 'an overview without needs carries no library_matches');
+    const anon = await json(`/v1/appdev/overview?needs=${encodeURIComponent('print')}`);
+    assert(anon.status === 401, `the overview still needs a sign-in: ${anon.status}`);
+});
 
 await test('microservices: with no Central named, the overview says so and gives the criteria', async () => {
     const m = await centralFor(tokenB);

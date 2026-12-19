@@ -10,6 +10,7 @@
  *   something other than `)`. A Corp setup chat failed on a guide that named calls with no arguments.
  * @usage pnpm exec vitest run test/unit/library-pack-guides.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-19 - Every example calls only what its library exports.
  *   v1.1.2 - 2026-12-19 - aimeat-rows's main calls (append, read, stats).
  *   v1.1.1 - 2026-12-15 - aimeat-embed's main calls (mount, revoke).
  *   v1.1.0 - 2026-12-14 - aimeat-phaser and aimeat-game are checked too; only atelier stays out.
@@ -197,6 +198,29 @@ describe('every exported call is named in its library guide', () => {
       expect(calls.length, 'the library exported no calls').toBeGreaterThan(0);
       const missing = calls.filter((n) => !named(pack.aiDoc, n));
       expect(missing, `${pack.id}'s aiDoc does not name these calls with ( `).toEqual([]);
+    });
+  }
+});
+
+// A pack's `example` is what the need search hands an AI to start from (services/appdev/library-need.ts),
+// so every call in it must be one the served bundle has. An example that names a call the library
+// does not export is copied into an app and fails on its first run.
+describe('every smallest working example calls only what its library exports', () => {
+  const withExample = PACKS.filter((p) => p.example && sourceOf(p));
+  it('the libraries that are most often done by hand have one', () => {
+    const ids = withExample.map((p) => p.id);
+    for (const id of ['aimeat-print', 'aimeat-markdown', 'aimeat-live', 'aimeat-agentface', 'aimeat-speech', 'aimeat-offline', 'aimeat-data', 'aimeat-validate', 'aimeat-events', 'aimeat-rows', 'aimeat-app-space']) {
+      expect(ids, `no example for ${id}`).toContain(id);
+    }
+  });
+  for (const pack of withExample) {
+    it(`${pack.id}: ${pack.example!.slice(0, 60)}`, () => {
+      const calls = [...pack.example!.matchAll(/\bAIMEAT\.([A-Za-z]+)\.([A-Za-z]+)\s*\(/g)].map((m) => [m[1], m[2]] as const);
+      expect(calls.length, 'the example calls nothing of AIMEAT').toBeGreaterThan(0);
+      for (const [space, fn] of calls) {
+        const surface = loadSurface(sourceOf(pack)!, `AIMEAT.${space}`);
+        expect(typeof surface[fn], `AIMEAT.${space}.${fn} is not a function of ${pack.id}`).toBe('function');
+      }
     });
   }
 });

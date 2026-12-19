@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-19 -- The research step passes `needs` to aimeat_appdev_overview and uses library_matches
+ *     before a mechanism is written by hand. Additive.
  *   2026-12-15 — ADDITIVE: an application made elsewhere runs on a Central and is shown here with
  *     aimeat-embed (skill aimeat-msc-applications), offered only when a Central is named.
  *   2026-12-14 — ADDITIVE, step 7: both languages, and a broken header in the builder's own
@@ -392,7 +394,11 @@ changed after you fetched it says so.
    each genre is and gives an address to LOOK at each; send the links, or recommend one and say
    why. A fixed genre can be made to follow by moving its colours to the theme's \`--ak-*\` tokens,
    shown in both modes beside the original before the owner decides.
-2. **Research first** — \`aimeat_appdev_overview\`, existing apps and skills, the pitfalls, and
+2. **Research first** — \`aimeat_appdev_overview\`, with \`needs\` set to what the app must do in the
+   person's own words ("prints a weekly report", "ajanvaraus kalenteriin", "a leaderboard every
+   player sees"): the answer's \`library_matches\` names the libraries of this node that already do
+   it, each with its include lines and an example to start from, so you use them before you write
+   a mechanism yourself. Then the existing apps and skills, the pitfalls, and
    **on an app that already exists, its design spec** (\`aimeat_app_manage\` \`{ action: "spec",
    owner, filename }\`: what it is for, its screens, where its data lives, what was decided and what
    is open; after the publish, write it back with \`spec_set\`), **its structure page**

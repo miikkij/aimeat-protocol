@@ -18,6 +18,8 @@
  *   communityPackDetail() · libraryPackIds()
  * @usage app.use(libraryPacksRouter(config, storage)) from routes-loader.
  * @version-history
+ *   2026-12-19 — GET /v1/library-packs?need= answers the libraries that do what the need says
+ *     (services/appdev/library-need.ts), in place of the index.
  *   2026-12-19 — A library the node's operator added (a cortex whose manifest says `spec.shelf: node`,
  *     services/cortex/library.ts) is listed with scope `node` and `added: true`. Every cortex entry
  *     carries its files, its licence facts and `licence_status`; the detail carries `used_by` and the
@@ -54,6 +56,7 @@ import { localAccountName } from '../utils/gaii.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
 import { libraryFactsOf, licenceStatusOf, nodeShelfNames, mainLibOf, libraryFilesOf } from '../services/cortex/library.js';
 import { listVersions } from '../services/component/versions.js';
+import { librariesForNeed } from '../services/appdev/library-need.js';
 import { logger } from '../utils/logger.js';
 
 /** The public memory prefix the proof ledger lives under — packProofsKey() in
@@ -200,6 +203,15 @@ export function libraryPacksRouter(config: AimeatConfig, storage: Storage): Rout
     const status = typeof req.query.status === 'string' ? req.query.status : undefined;
     const scope = typeof req.query.scope === 'string' ? req.query.scope : undefined;
     const lang = typeof req.query.lang === 'string' ? req.query.lang : undefined;
+    // ?need=<what the app must do>: the libraries that do it, each with its include lines and its
+    // smallest example (services/appdev/library-need.ts), in place of the whole index.
+    if (typeof req.query.need === 'string' && req.query.need.trim()) {
+      res.json(success(config.nodeId, librariesForNeed(req.query.need, config.baseUrl), [
+        { description: 'One library with its whole guide', method: 'GET', url: '/v1/library-packs/{id}' },
+        { description: 'Every library', method: 'GET', url: '/v1/library-packs' },
+      ]));
+      return;
+    }
 
     const staticIndex = getLibraryPackIndex(lang).map(p => ({
       ...p,

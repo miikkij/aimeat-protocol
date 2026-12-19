@@ -14,6 +14,8 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-19 — opts.needs (what the app must do): the answer carries library_matches, the libraries
+ *     that do it (library-need.ts).
  *   2026-12-10 — secrets_note: one key for every user, the installer's own (shared_vault_secrets).
  *   2026-11-26 — A curated entry verified more than two minor versions before the node carries
  *     needs_recheck: true, and pitfalls_curated counts them (the learned entries' rule, kb-quality.ts).
@@ -91,6 +93,7 @@ const CAP = 25;
 
 // In models/ since 2026-10-05: the tool catalog states them (secaudit 2026-10, M3).
 import { OVERVIEW_SECTIONS } from '../../models/tool-input-vocabulary.js';
+import { librariesForNeed } from './library-need.js';
 export { OVERVIEW_SECTIONS };
 export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];
 
@@ -104,6 +107,11 @@ export interface AppdevOverviewOpts {
      * entries whose areas or category name one of them. Without it every entry is a candidate.
      */
     areas?: string[];
+    /**
+     * What the app must do, in the person's own words. The answer then carries `library_matches`:
+     * the libraries of this node that do it, each with its include lines and its smallest example.
+     */
+    needs?: string;
     /**
      * Who reads the owner-scope sections, for ownerScopeView: the caller's principal and whether it
      * reads as the owner (services/owner/scope-read.ts readsAsOwner). Without it the caller is read
@@ -203,6 +211,10 @@ export async function buildAppdevOverview(
                 + 'wires that up. A gap here is the publish check telling you what is missing.',
         };
     }
+
+    // ── The libraries that do what the app needs (services/appdev/library-need.ts) ──
+    // Answered whatever the sections say: it is the question the caller asked.
+    if (opts.needs?.trim()) out.library_matches = librariesForNeed(opts.needs, config.baseUrl);
 
     // ── Library packs (registry index + per-model proof summary) ──
     if (wanted.has('library_packs')) {
