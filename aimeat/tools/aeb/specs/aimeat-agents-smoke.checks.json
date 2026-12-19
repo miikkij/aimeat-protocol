@@ -1,0 +1,21 @@
+{
+  "pack": "aimeat-agents",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-agents.js"],
+    "calls": ["AIMEAT.agents."],
+    "never": ["/v1/agents"]
+  },
+  "steps": [
+    { "fill": "#job", "value": "Find three venues for a team day in Tampere" },
+    { "expect": "(function () { var box = document.querySelector('#job'); box.value = box.value + ' ' + Date.now(); box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); sessionStorage.setItem('aebJob', box.value); return true; })()", "what": "set-up, always true: the job text gets a number of this run, so the node does not answer with an equal job of an earlier run" },
+    { "click": "#send" },
+    { "wait": 2500 },
+    { "expect": "Array.from(document.querySelectorAll('#agent option')).some(function (o) { return o.value === 'bot'; }) && Array.from(document.querySelectorAll('#tasks li')).some(function (li) { return li.textContent.indexOf(sessionStorage.getItem('aebJob')) >= 0 && ['draft', 'queued', 'revision_requested', 'active', 'paused', 'stalled', 'done', 'failed', 'declined'].indexOf(li.getAttribute('data-status')) >= 0; })", "what": "the drop-down lists the person's own agent, and the job is in the list right after it was given, with one of the node's own status names" },
+    { "reload": true },
+    { "expect": "Array.from(document.querySelectorAll('#tasks li')).some(function (li) { return li.textContent.indexOf(sessionStorage.getItem('aebJob')) >= 0 && ['draft', 'queued', 'revision_requested', 'active', 'paused', 'stalled', 'done', 'failed', 'declined'].indexOf(li.getAttribute('data-status')) >= 0; })", "what": "after a reload the job is in the list again, so the page read it from the node" },
+    { "expect": "(window.__tasks = null, AIMEAT.agents.tasks('bot').then(function (list) { window.__tasks = list; }, function (e) { window.__tasks = 'ERROR ' + (e && e.message); }), true)", "what": "set-up, always true: the check asks the node, through the library, for the agent's jobs" },
+    { "wait": 2000 },
+    { "expect": "Array.isArray(window.__tasks) && window.__tasks.some(function (t) { return String(t.description || '').indexOf(sessionStorage.getItem('aebJob')) >= 0; })", "what": "the node holds this run's job for the agent: it was created there, not only drawn in the page" }
+  ]
+}

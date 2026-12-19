@@ -1,0 +1,19 @@
+{
+  "pack": "aimeat-speech",
+  "signIn": false,
+  "static": {
+    "loads": ["/v1/libs/aimeat-speech.js"],
+    "calls": ["AIMEAT.speech."],
+    "never": ["speechSynthesis.speak(", "new SpeechSynthesisUtterance("]
+  },
+  "steps": [
+    { "expect": "!!document.querySelector('#read') && !!document.querySelector('#stop') && document.querySelector('#text').value.trim().length >= 40", "what": "the text box holds the sample text, and both buttons are on the page" },
+    { "expect": "(window.__spoken = [], window.__cancelled = 0, window.speechSynthesis.speak = function (u) { window.__spoken.push(String(u && u.text)); }, window.speechSynthesis.cancel = function () { window.__cancelled += 1; }, true)", "what": "set-up, always true: the check takes the place of the browser's voice and records what it is asked to say, so no loudspeaker is needed" },
+    { "click": "#read" },
+    { "wait": 500 },
+    { "expect": "AIMEAT.speech.speaking === true", "what": "pressing Read made the library start speaking (its own state says so)" },
+    { "expect": "window.__spoken.length >= 1 && window.__spoken[0].indexOf(document.querySelector('#text').value.trim().slice(0, 9)) === 0", "what": "the browser's voice was asked for the text of the box, from its start" },
+    { "click": "#stop" },
+    { "expect": "AIMEAT.speech.speaking === false && window.__cancelled >= 1", "what": "pressing Stop ended the speech through the library" }
+  ]
+}

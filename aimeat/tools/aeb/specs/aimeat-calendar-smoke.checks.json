@@ -1,0 +1,19 @@
+{
+  "pack": "aimeat-calendar",
+  "signIn": false,
+  "static": {
+    "loads": ["/v1/libs/aimeat-calendar.js"],
+    "calls": ["AIMEAT.calendar."],
+    "never": ["BEGIN:VCALENDAR", "getTimezoneOffset("]
+  },
+  "steps": [
+    { "expect": "document.querySelectorAll('#lessons li').length === 5", "what": "five lessons take place: six in the series, one cancelled" },
+    { "expect": "(function () { var rows = document.querySelectorAll('#lessons li'); return Date.parse(rows[0].getAttribute('data-start')) === Date.parse('2026-03-23T07:00:00Z') && Date.parse(rows[1].getAttribute('data-start')) === Date.parse('2026-03-30T06:00:00Z'); })()", "what": "the lesson stays at 09:00 Helsinki time across the start of summer time: 07:00 UTC before it, 06:00 UTC after it" },
+    { "expect": "Array.prototype.map.call(document.querySelectorAll('#lessons li'), function (li) { return Date.parse(li.getAttribute('data-start')); }).join(',') === ['2026-03-23T07:00:00Z', '2026-03-30T06:00:00Z', '2026-04-14T08:00:00Z', '2026-04-20T06:00:00Z', '2026-04-27T06:00:00Z'].map(function (s) { return Date.parse(s); }).join(',')", "what": "the lesson of 6 April is left out and the lesson of 13 April is at its moved time, 14 April 11:00 Helsinki time" },
+    { "expect": "(function () { var rows = document.querySelectorAll('#free li'); var at = function (row, name) { return Date.parse(row.getAttribute(name)); }; return rows.length === 2 && at(rows[0], 'data-start') === Date.parse('2026-03-23T06:00:00Z') && at(rows[0], 'data-end') === Date.parse('2026-03-23T07:00:00Z') && at(rows[1], 'data-start') === Date.parse('2026-03-23T08:00:00Z') && at(rows[1], 'data-end') === Date.parse('2026-03-23T10:00:00Z'); })()", "what": "the free times around the lesson are 08:00 to 09:00 and 10:00 to 12:00 Helsinki time" },
+    { "click": "#export-ics" },
+    { "wait": 800 },
+    { "expect": "(function () { var text = document.querySelector('#ics-text').value; return text.indexOf('BEGIN:VTIMEZONE') >= 0 && text.indexOf('Europe/Helsinki') >= 0 && text.indexOf('RRULE:') >= 0 && text.indexOf('FREQ=WEEKLY') >= 0; })()", "what": "the calendar file holds one repeating event with its repeat rule and a time zone block for Helsinki" },
+    { "expect": "(function () { var text = document.querySelector('#ics-text').value; return text.indexOf('20260414T110000') >= 0 && text.indexOf('20260406T090000') >= 0 && (text.indexOf('STATUS:CANCELLED') >= 0 || text.indexOf('EXDATE') >= 0); })()", "what": "the calendar file holds both exceptions: the cancelled lesson of 6 April and the lesson moved to 14 April at 11:00" }
+  ]
+}

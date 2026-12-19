@@ -1,0 +1,18 @@
+{
+  "pack": "aimeat-iam",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-iam.js"],
+    "calls": ["AIMEAT.iam."],
+    "never": ["/members'", "/members\"", "/members`"]
+  },
+  "steps": [
+    { "wait": 2500 },
+    { "expect": "!!AIMEAT.iam.me() && AIMEAT.iam.me().isOwner === true", "what": "the app asked the node for the person's standing in this app, and the node answered that the person is the owner" },
+    { "expect": "document.querySelector('#role').textContent.toLowerCase().indexOf('owner') >= 0", "what": "the standing field shows what the node answered" },
+    { "expect": "document.querySelectorAll('#agenda li').length >= 3 && document.querySelector('#agenda').offsetParent !== null", "what": "the owner sees the agenda with its three items" },
+    { "expect": "!!document.querySelector('#edit-agenda') && document.querySelector('#edit-agenda').offsetParent !== null", "what": "the edit button shows for the owner, who may edit" },
+    { "expect": "!!document.querySelector('#members-panel .aim-iam .aim-iam-sec, #members-panel .ak-mem')", "what": "the member administration in the member area is the library's own panel (or the kit's panel over it), drawn for an owner" },
+    { "expect": "(function () { var j = document.querySelector('#join-panel'); return !j || j.offsetParent === null || !j.querySelector('input, textarea, form'); })()", "what": "the owner is not shown the form to ask to join" }
+  ]
+}

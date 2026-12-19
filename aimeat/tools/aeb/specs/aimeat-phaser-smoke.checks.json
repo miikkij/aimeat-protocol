@@ -1,0 +1,19 @@
+{
+  "pack": "aimeat-phaser",
+  "signIn": false,
+  "static": {
+    "loads": ["/v1/libs/aimeat-phaser.js"],
+    "calls": ["AIMEAT.phaser."],
+    "never": ["new Phaser.Game(", "/lib/phaser@", "phaser.min.js"]
+  },
+  "steps": [
+    { "expect": "!!window.AIMEAT && !!AIMEAT.phaser && !!window.Phaser && !!window.Phaser.Game", "what": "the game base is loaded, and it loaded the game engine" },
+    { "expect": "!!document.querySelector('.ak-phaser canvas') && document.querySelector('.ak-phaser canvas').width >= 100", "what": "the game's canvas is on the page, inside the frame the game base makes when it starts a game" },
+    { "expect": "document.querySelector('#jumps').textContent.trim() === '0'", "what": "the jump counter starts at 0" },
+    { "expect": "(document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', keyCode: 32, which: 32, bubbles: true, cancelable: true })), true)", "what": "set-up, always true: the Space key goes down (a press step lets it up within one frame, and a game reads its keys once per frame)" },
+    { "wait": 300 },
+    { "expect": "(document.body.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', keyCode: 32, which: 32, bubbles: true, cancelable: true })), true)", "what": "set-up, always true: the Space key comes up after 300 milliseconds" },
+    { "wait": 500 },
+    { "expect": "parseInt(document.querySelector('#jumps').textContent, 10) >= 1", "what": "holding the Space key made the hero jump, and the counter went up" }
+  ]
+}

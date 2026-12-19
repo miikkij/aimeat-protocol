@@ -1,0 +1,54 @@
+{
+  "pack": "aimeat-markdown",
+  "signIn": false,
+  "static": {
+    "loads": [
+      "/v1/libs/aimeat-markdown.js"
+    ],
+    "never": [
+      "navigator.clipboard.writeText(",
+      "execCommand(",
+      "marked.parse("
+    ]
+  },
+  "steps": [
+    {
+      "expect": "!!document.querySelector('#doc .md-body')",
+      "what": "the report is drawn by the node's markdown renderer, inside the doc element"
+    },
+    {
+      "expect": "!!document.querySelector('#doc h1') && !!document.querySelector('#doc strong') && document.querySelectorAll('#doc li').length === 3 && document.querySelectorAll('#doc tbody tr').length === 2",
+      "what": "the sample shows as a heading, bold text, three list items and a table with two body rows"
+    },
+    {
+      "expect": "(function () { var a = document.querySelector('#doc a'); return !!a && a.getAttribute('href') === 'https://example.org/report' && (a.getAttribute('rel') || '').indexOf('noopener') >= 0; })()",
+      "what": "the web link is a link, and it carries the renderer's own safe link attributes"
+    },
+    {
+      "expect": "!window.reportHacked && !document.querySelector('#doc img, #doc script') && document.querySelector('#doc').textContent.indexOf('<img') >= 0",
+      "what": "the HTML line of the sample shows as text and ran nothing"
+    },
+    {
+      "click": "#copy"
+    },
+    {
+      "fill": "#source",
+      "value": "**Stock** is low. See [the order form](javascript:window.reportHacked=2)."
+    },
+    {
+      "click": "#show"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "!document.querySelector('#doc h1') && !document.querySelector('#doc a') && !!document.querySelector('#doc strong') && document.querySelector('#doc strong').textContent === 'Stock' && !window.reportHacked",
+      "what": "the new text replaced the report, and a link that is not a web address became plain text"
+    },
+    {
+      "expect": "document.querySelector('#copy-status').textContent.trim().length > 0",
+      "what": "the copy button reported whether the copy worked"
+    }
+  ],
+  "note": "No static.calls: an Atelier app may draw markdown through the kit's doc block, which uses this library; step 1 proves the node's renderer drew the report."
+}

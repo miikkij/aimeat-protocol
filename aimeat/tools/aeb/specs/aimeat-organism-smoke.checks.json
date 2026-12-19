@@ -1,0 +1,20 @@
+{
+  "pack": "aimeat-organism",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-organism.js"],
+    "calls": ["AIMEAT.organism."],
+    "never": ["/v1/organisms"]
+  },
+  "steps": [
+    { "wait": 3000 },
+    { "expect": "document.querySelector('#workspace-name').textContent.trim().length > 0 && !!document.querySelector('#tasks')", "what": "the app found or made its workspace without a question and shows its name and the task list" },
+    { "expect": "(function () { var title = 'Check task ' + Date.now(); sessionStorage.setItem('aebTask', title); var input = document.querySelector('#task-title'); input.value = title; input.dispatchEvent(new Event('input', { bubbles: true })); return input.value === title; })()", "what": "set-up: the check types a task title that no earlier run used" },
+    { "click": "#add-task" },
+    { "wait": 3000 },
+    { "expect": "Array.prototype.some.call(document.querySelectorAll('#tasks li'), function (li) { return li.textContent.indexOf(sessionStorage.getItem('aebTask')) >= 0 && (li.getAttribute('data-status') || '').indexOf('published') >= 0; })", "what": "the new task is in the list as published, with no reload" },
+    { "reload": true },
+    { "wait": 3000 },
+    { "expect": "Array.prototype.some.call(document.querySelectorAll('#tasks li'), function (li) { return li.textContent.indexOf(sessionStorage.getItem('aebTask')) >= 0 && (li.getAttribute('data-status') || '').indexOf('published') >= 0; })", "what": "after a reload the app opens the same workspace again, and it still holds the published task" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "pack": "aimeat-offline",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-offline.js"],
+    "calls": ["AIMEAT.offline.shell.", "AIMEAT.offline."],
+    "never": ["serviceWorker.register(", "caches.open(", "indexedDB.open(", "localStorage.setItem("]
+  },
+  "steps": [
+    { "fill": "#note-text", "value": "Valve 7 checked and sealed" },
+    { "click": "#add-note" },
+    { "wait": 2500 },
+    { "expect": "Array.from(document.querySelectorAll('#notes li')).some(function (li) { return li.textContent.indexOf('Valve 7 checked and sealed') >= 0; }) && document.querySelectorAll('#notes li').length >= 2 && /^[0-9]+$/.test(document.querySelector('#waiting').textContent.trim())", "what": "the new note is in the list, and the page shows how many changes wait to be sent, as a number" },
+    { "expect": "AIMEAT.offline.shell.declared() === true && ['yes', 'no'].indexOf(document.querySelector('#offline-state').getAttribute('data-kept')) >= 0 && document.querySelector('#offline-state').textContent.trim().length > 0", "what": "the page asks to be kept on the device, and shows the state the library reported (on a test node the page is opened under the node's own address, where it cannot be kept, so no is a right answer)" },
+    { "reload": true },
+    { "expect": "Array.from(document.querySelectorAll('#notes li')).some(function (li) { return li.textContent.indexOf('Valve 7 checked and sealed') >= 0; })", "what": "the note is still there after a reload" },
+    { "expect": "(window.__dbs = null, indexedDB.databases().then(function (list) { window.__dbs = list.map(function (d) { return d.name; }); }, function () { window.__dbs = []; }), true)", "what": "set-up, always true: the check asks the browser which device stores this address has" },
+    { "wait": 800 },
+    { "expect": "Array.isArray(window.__dbs) && window.__dbs.indexOf('aimeat-offline') >= 0", "what": "the library's own device store exists, so the copy or the waiting list was kept through the library" }
+  ]
+}

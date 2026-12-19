@@ -12,6 +12,9 @@
  * @usage cd aimeat && pnpm aeb:prove pixi --model claude-haiku-4-5
  * @structure parseArgs() · packBlock() · main() — writes tools/aeb/runs/<pack>/{prompt-A,prompt-B,results-stub}.md
  * @version-history
+ *   v2.1.0 — 2026-12-19 — Arm B gets the guide as the node serves it (the opening with when to use the
+ *     library, when not and its example, then the guide) and include lines with the node's address;
+ *     it got the bare aiDoc and unfilled {{BASE_URL}} lines. The check without a person is aeb-check.ts.
  *   v2.0.0 — 2026-11-19 — The arms are built on the Atelier specification (paste delivery): A is the
  *     specification, B adds the pack's include lines and usage doc. The Classic specification they
  *     were cut from is retired, so a proof recorded before this date compared a different A and B.
@@ -22,7 +25,8 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../src/config.js';
 import { buildAtelierPrompt } from '../src/services/builder/atelier-prompt.js';
-import { getLibraryPack } from '../src/data/library-packs.js';
+import { getLibraryPack, renderPackText } from '../src/data/library-packs.js';
+import { renderGuide } from '../src/data/library-packs/guide.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const AEB = resolve(__dirname, '../tools/aeb');
@@ -42,12 +46,16 @@ function parseArgs(argv: string[]) {
  * page's long prompt gives a chosen pack (landing-builder.js). The control is the specification
  * without it.
  */
-function packBlock(reg: ReturnType<typeof getLibraryPack>): string {
+function packBlock(reg: ReturnType<typeof getLibraryPack>, url: string): string {
   if (!reg) return '';
+  // The guide as the node serves it (GET /v1/library-packs/<id>): the opening with when to use the
+  // library, when not and its smallest example, then the whole guide, with this node's address in it.
+  const requires = reg.requires.map((r) => getLibraryPack(r)).filter((p): p is NonNullable<typeof p> => !!p);
+  const guide = renderGuide(reg, url, {}, requires)?.text ?? reg.aiDoc;
   return '\n## Selected capability pack (self-hosted on my node: use it, never a CDN)\n'
     + '### Pack: ' + reg.id + ' — ' + reg.title + '\n'
-    + 'Include (in order):\n' + reg.include.join('\n') + '\n'
-    + 'Usage:\n' + reg.aiDoc + '\n';
+    + 'Include (in order):\n' + reg.include.map((line) => renderPackText(line, url)).join('\n') + '\n'
+    + 'Usage:\n' + guide + '\n';
 }
 
 function readSpec(pack: string): { spec: string; checklist: string; testSet: string } {
@@ -74,7 +82,7 @@ function main() {
   const config = { baseUrl: url } as AimeatConfig;
   // The Atelier specification in its paste delivery: a fresh builder in a chat cannot connect.
   const full = buildAtelierPrompt(config, { mode: 'new', delivery: 'paste' }).full;
-  const promptB = full + packBlock(reg);
+  const promptB = full + packBlock(reg, url);
   const promptA = full;
   const { spec, checklist, testSet } = readSpec(pack);
 

@@ -1,0 +1,19 @@
+{
+  "pack": "aimeat-auth",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-auth.js"],
+    "calls": ["AIMEAT.auth."],
+    "never": ["loginWithPassword(", "/v1/ghii/login", "type=\"password\""]
+  },
+  "steps": [
+    { "expect": "(function () { var s = window.AIMEAT.auth.getSession(); var t = document.querySelector('#user-name').textContent.trim(); return !!s && t.length > 0 && (t === s.displayName || t.indexOf(s.owner) >= 0); })()", "what": "the page found the person who signed in on the node and shows their name" },
+    { "expect": "document.querySelector('#user-address').textContent.indexOf(window.AIMEAT.auth.getSession().owner) >= 0", "what": "it shows that person's own account address" },
+    { "expect": "document.querySelector('#member-area').getClientRects().length > 0 && document.querySelectorAll('#notes li').length === 3", "what": "the member area with its three notices shows to the signed-in person" },
+    { "click": "#sign-out" },
+    { "wait": 2000 },
+    { "expect": "(function () { var m = document.querySelector('#member-area'); return !window.AIMEAT.auth.getSession() && (!m || m.getClientRects().length === 0); })()", "what": "sign-out ends the session and hides the member area, with no reload" },
+    { "expect": "Array.prototype.some.call(document.querySelectorAll('#login button'), function (b) { return b.getClientRects().length > 0; })", "what": "the signed-out page shows a sign-in button in the login element" },
+    { "expect": "!document.querySelector('input[type=password]')", "what": "the page has no password field of its own" }
+  ]
+}

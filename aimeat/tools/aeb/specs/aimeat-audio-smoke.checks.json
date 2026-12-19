@@ -1,0 +1,20 @@
+{
+  "pack": "aimeat-audio",
+  "signIn": false,
+  "static": {
+    "loads": ["/v1/libs/aimeat-audio.js"],
+    "calls": ["AIMEAT.audio."],
+    "never": ["new AudioContext(", "webkitAudioContext(", "createOscillator(", "new Audio("]
+  },
+  "steps": [
+    { "expect": "document.querySelectorAll('#keys button').length >= 8 && !!document.querySelector('#key-C4') && !!document.querySelector('#pad-kick') && !!document.querySelector('#mute')", "what": "the eight keys, the drum pads and the mute button are on the page" },
+    { "expect": "(window.__played = [], AIMEAT.audio.play = (function (orig) { return function (instrument, note, opts) { window.__played.push([String(instrument), String(note)]); return orig.call(AIMEAT.audio, instrument, note, opts); }; })(AIMEAT.audio.play), true)", "what": "set-up, always true: the check records every note the page asks the library to play, so no loudspeaker is needed" },
+    { "click": "#key-C4" },
+    { "expect": "window.__played.some(function (p) { return p[0] === 'piano' && p[1] === 'C4'; })", "what": "pressing the C4 key asked the library for the piano note C4" },
+    { "expect": "document.querySelector('#last-note').textContent.indexOf('C4') >= 0", "what": "the last-note field shows the note that was played" },
+    { "click": "#pad-kick" },
+    { "expect": "window.__played.some(function (p) { return p[0] === 'drums' && p[1] === 'kick'; })", "what": "pressing the kick pad asked the library for the kick drum" },
+    { "click": "#mute" },
+    { "expect": "AIMEAT.audio.master.mute === true || AIMEAT.audio.master.volume === 0", "what": "the mute button muted the library's master output (its own state says so)" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "pack": "aimeat-data",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-data.js"],
+    "calls": ["AIMEAT.data."],
+    "never": ["localStorage.setItem(", "/v1/memory"]
+  },
+  "steps": [
+    { "expect": "(window.AIMEAT.data.set('packing.list', { tent: { label: 'Tent', packed: false }, stove: { label: 'Stove', packed: false }, map: { label: 'Map', packed: false }, torch: { label: 'Torch', packed: false } }).catch(function () {}), true)", "what": "set-up: the page has the data library, and the check saves the list with nothing packed" },
+    { "wait": 1500 },
+    { "reload": true },
+    { "expect": "['tent', 'stove', 'map', 'torch'].every(function (id) { var box = document.querySelector('#item-' + id); return !!box && box.checked === false; })", "what": "the page shows the saved record: four items, none packed" },
+    { "expect": "(window.AIMEAT.data.set('packing.list', { tent: { label: 'Tent', packed: false }, stove: { label: 'Stove', packed: true }, map: { label: 'Map', packed: false }, torch: { label: 'Torch', packed: false } }).catch(function () {}), true)", "what": "set-up: a second open page saves Stove as packed, and this page is not reloaded" },
+    { "wait": 1500 },
+    { "click": "#item-tent" },
+    { "wait": 2500 },
+    { "reload": true },
+    { "expect": "document.querySelector('#item-tent').checked === true && document.querySelector('#item-stove').checked === true && document.querySelector('#item-map').checked === false", "what": "the tick on Tent was saved, and it did not write over the Stove tick the second page made" }
+  ]
+}

@@ -176,6 +176,19 @@ command; you still run the two arms on your model, verify in a browser, fill the
 `proofs` row. (`tools/aeb/runs/` is gitignored — it's scratch; the durable artifacts are the
 `results/*.md` you write and the appended proof row.)
 
+**The check without a person (since 2026-12-19):** a test set may carry a third file,
+`specs/<P>-smoke.checks.json`, and then `cd aimeat && pnpm aeb:check <pack> --arm A|B --file <app.html>`
+does the browser half by itself, the same way for both arms. It publishes the built app to the
+session's sandbox (`pnpm sandbox`), reads the publish answer (a refusal, and the node's own
+`hand-rolled` hint), checks the source against the set's `static` rules (what the page must load,
+which calls it must make, what it must never contain), and drives a headless browser: no console
+error, every `AIMEAT.x.y(` call in the source is a function on the loaded page, and the set's
+steps in order (`expect` a JavaScript expression, `click`, `fill`, `press`, `wait`, `reload`). It
+writes `runs/<pack>/result-<arm>.json` and exits 0 when every check passed. A set written this way
+is a SMOKE set: it says whether a model loads and uses the library correctly from its guide, which
+is a `proofs` row with `testSet: '<P>-smoke'`. It is not the protocol v2 verdict that moves a pack
+from preview to stable; that still needs a task with real domain rules and a person's reading.
+
 ---
 
 ## What the tiers imply for the prompt pipeline (proposal, not yet built)

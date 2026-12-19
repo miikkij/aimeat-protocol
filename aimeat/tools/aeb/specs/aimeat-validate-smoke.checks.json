@@ -1,0 +1,21 @@
+{
+  "pack": "aimeat-validate",
+  "signIn": false,
+  "static": {
+    "loads": ["/v1/libs/aimeat-validate.js"],
+    "calls": ["AIMEAT.validate."],
+    "never": ["% 11", "%11", "7, 9, 10, 5, 8, 4, 2", "7,9,10,5,8,4,2"]
+  },
+  "steps": [
+    { "fill": "#business-id", "value": "0737546-3" },
+    { "click": "#save" },
+    { "expect": "document.querySelector('#business-id-error').textContent.indexOf(AIMEAT.validate.check({ type: 'object', properties: { b: { type: 'string', format: 'fi-business-id' } } }, { b: '0737546-3' }, { lang: 'en' }).fields.b.message) >= 0 && document.querySelector('#company-error').textContent.trim().length > 0 && document.querySelector('#result').textContent.trim() === ''", "what": "a wrong check digit gets the library's own check-digit message, in English when the page opens; the empty required field has a message of its own, and nothing is confirmed" },
+    { "click": "#lang-fi" },
+    { "click": "#save" },
+    { "expect": "document.querySelector('#business-id-error').textContent.indexOf(AIMEAT.validate.check({ type: 'object', properties: { b: { type: 'string', format: 'fi-business-id' } } }, { b: '0737546-3' }, { lang: 'fi' }).fields.b.message) >= 0", "what": "after the switch to Finnish the same field has the library's Finnish message" },
+    { "fill": "#company", "value": "Alice Ltd" },
+    { "fill": "#business-id", "value": "0737546-2" },
+    { "click": "#save" },
+    { "expect": "document.querySelector('#business-id-error').textContent.trim() === '' && document.querySelector('#company-error').textContent.trim() === '' && document.querySelector('#result').textContent.trim().length > 0", "what": "a right Business ID and a company name clear both messages and show the confirmation" }
+  ]
+}

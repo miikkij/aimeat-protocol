@@ -1,0 +1,19 @@
+{
+  "pack": "aimeat-ai",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-ai.js"],
+    "calls": ["AIMEAT.ai."],
+    "never": ["/v1/ai/", "max_tokens", "api.openai.com", "openrouter.ai/api"]
+  },
+  "steps": [
+    { "expect": "document.querySelector('#notes').value.trim().length > 0 && document.querySelector('#summarise').disabled === false && document.querySelector('#summary').textContent.trim() === ''", "what": "the sample notes are in place, the button is offered and the summary is empty before the first answer" },
+    { "click": "#summarise" },
+    { "wait": 3000 },
+    { "wait": 3000 },
+    { "expect": "document.querySelector('#summary').textContent.trim().length > 0", "what": "the answer of the node's AI is on the page" },
+    { "expect": "document.querySelector('#answered-by').textContent.trim().length > 0", "what": "the page names the model that answered" },
+    { "expect": "performance.getEntriesByType('resource').some(function (e) { return e.name.indexOf('/v1/ai/complete') >= 0 || e.name.indexOf('/v1/ai/stream') >= 0; })", "what": "the text came from a call to the node's AI, not from the page itself" },
+    { "expect": "document.querySelector('#summarise').disabled === false", "what": "the button can be pressed again after the answer" }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "pack": "aimeat-i18n",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/cortex/aimeat-i18n/libs/aimeat-i18n.js"],
+    "calls": ["AIMEAT.fmt."],
+    "never": ["toLocaleDateString(", "toLocaleString(", "Intl.NumberFormat(", "Intl.DateTimeFormat("]
+  },
+  "steps": [
+    { "click": "#lang-en" },
+    { "wait": 500 },
+    { "expect": "(window.__title = document.querySelector('#title').textContent.trim(), window.__title.length > 0)", "what": "the heading has a text in English (the check keeps it to compare)" },
+    { "expect": "document.querySelectorAll('#invoices tbody tr').length >= 3 && document.querySelector('#amount-1').textContent.indexOf(AIMEAT.fmt.money(1234.5, 'EUR')) >= 0", "what": "the three invoices are listed, and the first amount is written as the library writes money for this person" },
+    { "expect": "document.querySelector('#due-1').textContent.indexOf('15') >= 0 && document.querySelector('#due-1').textContent.indexOf('T10:00') < 0", "what": "the first due date is a written date of the 15th, not the raw value" },
+    { "click": "#lang-fi" },
+    { "wait": 500 },
+    { "expect": "document.querySelector('#title').textContent.trim().length > 0 && document.querySelector('#title').textContent.trim() !== window.__title", "what": "pressing the Finnish button changed the heading, with no reload" },
+    { "expect": "document.querySelector('#amount-1').textContent.indexOf(AIMEAT.fmt.money(1234.5, 'EUR')) >= 0", "what": "the amount is written the same way after the language change: the format follows the person, not the language" }
+  ]
+}

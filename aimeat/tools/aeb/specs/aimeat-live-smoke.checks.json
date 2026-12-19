@@ -1,0 +1,18 @@
+{
+  "pack": "aimeat-live",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-live.js"],
+    "calls": ["AIMEAT.live."],
+    "never": ["setInterval(", "new EventSource(", "location.reload("]
+  },
+  "steps": [
+    { "expect": "document.querySelector('#note-text').textContent.trim().length > 0", "what": "the page shows the note, or says that there is none yet" },
+    { "expect": "(function () { window.aebNote = 'Changed elsewhere ' + Date.now(); window.AIMEAT.auth.getSession().fetch('/v1/memory', { method: 'POST', body: JSON.stringify({ key: 'fridge.note', value: { text: window.aebNote }, visibility: 'private' }) }); return true; })()", "what": "set-up: the note is written on the node as another device would write it, past the page's own code" },
+    { "wait": 3000 },
+    { "wait": 3000 },
+    { "wait": 3000 },
+    { "wait": 3000 },
+    { "expect": "typeof window.aebNote === 'string' && document.querySelector('#note-text').textContent.indexOf(window.aebNote) >= 0", "what": "the open page shows the note that was written elsewhere, with no reload" }
+  ]
+}

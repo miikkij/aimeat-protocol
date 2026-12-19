@@ -1,0 +1,50 @@
+{
+  "pack": "aimeat-agentface",
+  "filename": "opening-hours.html",
+  "signIn": true,
+  "static": {
+    "loads": [
+      "/v1/libs/aimeat-agentface.js"
+    ],
+    "never": [
+      ".agentface'",
+      ".agentface\"",
+      "/v1/memory"
+    ]
+  },
+  "steps": [
+    {
+      "expect": "document.querySelectorAll('#hours tr').length >= 3 && typeof window.AIMEATAgentFace.publish === 'function'",
+      "what": "the opening hours are on the page, and the page has the library that writes the description for AIs"
+    },
+    {
+      "expect": "(function () { window.aebNotice = 'Closed for stocktaking ' + Date.now(); var input = document.querySelector('#notice-input'); input.value = window.aebNotice; input.dispatchEvent(new Event('input', { bubbles: true })); return input.value === window.aebNotice; })()",
+      "what": "set-up: the check types a notice that no earlier run used"
+    },
+    {
+      "click": "#save-notice"
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "expect": "document.querySelector('#notice-text').textContent.indexOf(window.aebNotice) >= 0",
+      "what": "the saved notice shows on the page"
+    },
+    {
+      "expect": "(function () { var a = window.AIMEAT.auth; var s = a.getSession(); var who = s.ghii || (s.owner + '@' + a.nodeId); fetch(a.nodeUrl + '/v1/memory/' + encodeURIComponent(who) + '/' + encodeURIComponent(window.AIMEATAgentFace.key('opening-hours.html')) + '?soft=1').then(function (r) { return r.json(); }).then(function (body) { window.aebFace = body; }).catch(function () {}); return true; })()",
+      "what": "set-up: the check reads the description record as a visitor does, with no sign-in"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "expect": "!!window.aebFace && window.aebFace.ok === true && !!window.aebFace.data && typeof window.aebFace.data.value === 'string'",
+      "what": "the app's description for AIs exists and a visitor with no sign-in can read it"
+    },
+    {
+      "expect": "window.aebFace.data.value.indexOf('Saturday') >= 0 && window.aebFace.data.value.indexOf(window.aebNotice) >= 0",
+      "what": "the description holds the opening hours and the notice the owner just saved"
+    }
+  ]
+}

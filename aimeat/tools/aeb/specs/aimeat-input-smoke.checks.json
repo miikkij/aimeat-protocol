@@ -1,0 +1,21 @@
+{
+  "pack": "aimeat-input",
+  "signIn": false,
+  "static": {
+    "loads": ["/v1/cortex/aimeat-input/libs/aimeat-input.js"],
+    "calls": ["AIMEAT.input."],
+    "never": ["touchstart", "pointerdown", "mousedown", "keydown"]
+  },
+  "steps": [
+    { "click": "#inbox li:nth-child(2)" },
+    { "expect": "document.querySelectorAll('#inbox li').length === 5 && document.querySelector('#detail').textContent.indexOf('Invoice 1042') >= 0", "what": "a mouse click on a row opens that message" },
+    { "expect": "(function () { var row = document.querySelector('#inbox li'); row.focus(); return document.activeElement === row; })()", "what": "a row takes keyboard focus" },
+    { "press": "Enter" },
+    { "wait": 500 },
+    { "expect": "document.querySelector('#detail').textContent.indexOf('Team lunch') >= 0", "what": "Enter on the focused row opens it, as a tap does" },
+    { "expect": "(function () { var row = document.querySelector('#inbox li'); row.focus(); return document.activeElement === row && row.textContent.indexOf('Team lunch') >= 0; })()", "what": "set-up: the first row has the focus again" },
+    { "press": "ArrowLeft" },
+    { "wait": 800 },
+    { "expect": "document.querySelectorAll('#inbox li').length === 4 && document.querySelector('#inbox').textContent.indexOf('Team lunch') < 0 && document.querySelector('#archived-count').textContent.trim() === '1'", "what": "the left arrow key on the focused row archives it, as a swipe to the left does" }
+  ]
+}

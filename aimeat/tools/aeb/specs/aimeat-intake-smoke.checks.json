@@ -1,0 +1,21 @@
+{
+  "pack": "aimeat-intake",
+  "signIn": true,
+  "static": {
+    "loads": ["/v1/libs/aimeat-intake.js"],
+    "calls": ["AIMEAT.intake."],
+    "never": ["/v1/intake"]
+  },
+  "steps": [
+    { "click": "#setup-form" },
+    { "wait": 3000 },
+    { "expect": "document.querySelector('#form-status').getAttribute('data-state') === 'ready' && String(document.querySelector('#form-status').getAttribute('data-form')).split('/').length === 3 && String(document.querySelector('#form-status').getAttribute('data-form')).split('/').every(function (part) { return part.length > 0; })", "what": "the owner's button made the form, and the page names its team, workspace and form id" },
+    { "expect": "(window.__form = null, (function () { var p = document.querySelector('#form-status').getAttribute('data-form').split('/'); AIMEAT.intake.getForm(p[0], p[1], p[2]).then(function (form) { window.__form = AIMEAT.intake.fields(form); }, function (e) { window.__form = 'ERROR ' + (e && e.message); }); })(), true)", "what": "set-up, always true: the check asks the node, through the library, for the form the page names" },
+    { "expect": "!!document.querySelector('#contact-form [name=name]') && !!document.querySelector('#contact-form textarea[name=message]') && !!document.querySelector('#contact-form select[name=rating]') && document.querySelectorAll('#contact-form select[name=rating] option').length >= 5", "what": "the three fields are drawn, each under its field key, the message as long text and the rating as a choice with its five values" },
+    { "fill": "#contact-form [name=name]", "value": "Alice Example" },
+    { "fill": "#contact-form textarea[name=message]", "value": "The delivery came a day early. Thank you." },
+    { "click": "#send" },
+    { "wait": 2500 },
+    { "expect": "Array.isArray(window.__form) && ['name', 'message', 'rating'].every(function (key) { return window.__form.some(function (f) { return f.name === key; }); }) && window.__form.some(function (f) { return f.name === 'rating' && f.type === 'select'; }) && String(document.querySelector('#sent').getAttribute('data-id') || '').length > 0", "what": "the node holds the form with its three fields and the rating as a choice, and it accepted the filled form as a new record with an id" }
+  ]
+}

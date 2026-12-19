@@ -1,0 +1,18 @@
+{
+  "pack": "aimeat-print",
+  "signIn": false,
+  "static": {
+    "loads": ["/v1/libs/aimeat-print.js"],
+    "calls": ["AIMEAT.print."],
+    "never": ["window.print("]
+  },
+  "steps": [
+    { "expect": "!!document.querySelector('#report') && !!document.querySelector('#print-report')", "what": "the report and the print button are on the page" },
+    { "expect": "document.querySelectorAll('#report tbody tr').length >= 5", "what": "the report table has its five rows" },
+    { "click": "#print-report" },
+    { "wait": 2000 },
+    { "expect": "!!document.querySelector('style[data-aimeat-print]')", "what": "the library was asked for a printable document (it adds its own style element when it is)" },
+    { "expect": "Array.from(document.querySelectorAll('iframe')).some(function (f) { try { return f.contentDocument.querySelectorAll('.ap-page').length >= 1 && f.contentDocument.querySelectorAll('.ap-page tr').length >= 4; } catch (e) { return false; } })", "what": "the printable document has at least one measured page, and the report's rows are on it" },
+    { "expect": "!!document.querySelector('dialog.ap-preview[open], dialog[open] iframe, [role=dialog] iframe')", "what": "pressing the button opens a preview dialog, not the browser's own print dialog" }
+  ]
+}
