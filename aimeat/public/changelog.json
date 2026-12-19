@@ -4,6 +4,28 @@
     {
       "date": "2026-12-19",
       "kind": "feature",
+      "id": "2026-12-19-apps-load-faster",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Apps load faster",
+        "fi": "Sovellukset latautuvat nopeammin"
+      },
+      "body": {
+        "en": "The browser keeps the server's libraries and asks only whether they changed, so an app does not download them again on every load. A new server version or a changed setting still reaches the next load. The libraries are also smaller: the largest one is about a third smaller on the server, and about 15 percent smaller as a browser receives it.",
+        "fi": "Selain säilyttää palvelimen kirjastot ja kysyy vain, ovatko ne muuttuneet, joten sovellus ei lataa niitä uudelleen joka kerta. Palvelimen uusi versio tai muutettu asetus näkyy silti heti seuraavalla latauksella. Kirjastot ovat myös pienempiä: suurin on palvelimella noin kolmanneksen pienempi ja selaimen vastaanottamana noin 15 prosenttia pienempi."
+      },
+      "summary": {
+        "en": "The browser keeps the server's libraries, so an app does not download them on every load.",
+        "fi": "Selain säilyttää palvelimen kirjastot, joten sovellus ei lataa niitä joka kerta uudelleen."
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "kind": "feature",
       "id": "2026-12-19-the-server-names-the-library-that-does-what-an-app-needs",
       "highlight": false,
       "audience": [
