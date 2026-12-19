@@ -737,6 +737,11 @@ export interface CortexLibComponent {
   filename: string;
   exports: string[];
   api_surface: string;
+  /**
+   * True for a file the library needs beside its entry script (a stylesheet, a worker, a
+   * WebAssembly module): it declares no exports and is no capability (services/cortex/library.ts).
+   */
+  asset?: boolean;
 }
 
 export type CortexComponent =

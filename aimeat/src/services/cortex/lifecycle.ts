@@ -43,6 +43,9 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-19 — installCortex refuses `spec.shelf: node` from anyone but an operator before its
+ *     first write, and a library on the node's shelf takes a file up to the node's file size; a
+ *     binary file is measured by the bytes it serves (services/cortex/library.ts).
  *   2026-12-16 — The header says both doors give the same operator answer (comment only).
  *   2026-12-14 — installCortex's publishGate may be the answer a ZIP upload address carried (DoorGate).
  *   2026-11-21 — canSeeCortex lets a shipped cortex through by the `system@` prefix
@@ -123,6 +126,7 @@ import { placeCortexInstall, releaseBareName, settleReclaimed, findCortex } from
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
+import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
 
 export interface CortexDeps {
     storage: Storage;
@@ -307,10 +311,16 @@ export async function installCortex(
             `Manifest size ${Math.round(manifestSizeKb)}KB exceeds limit of ${config.cortexMaxLibSizeKb}KB`);
     }
 
+    // The node's own shelf of libraries is the operator's to fill (services/cortex/library.ts).
+    const shelf = shelfRefusal(manifest, caller.isOperator);
+    if (shelf) return refuse(shelf.status, shelf.code, shelf.message);
+
     // The node's cortex ceiling, from services/install/quotas.ts.
     const overQuota = await cortexInstallRefusal({ storage, config }, true);
     if (overQuota) return refuse(overQuota.status, overQuota.code, overQuota.message);
 
+    // One file's ceiling: the cortex setting, or the node's file size for a library on the node's shelf.
+    const fileLimitKb = libFileLimitKb(config, shelfAsked(manifest) === 'node');
     const libs: Record<string, string> = {};
     let hasLibs = false;
     if (input.libs && typeof input.libs === 'object') {
@@ -318,10 +328,10 @@ export async function installCortex(
             if (typeof content !== 'string') {
                 return refuse(400, 'INVALID_INPUT', `libs["${filename}"] must be a string`);
             }
-            const sizeKb = Buffer.byteLength(content, 'utf8') / 1024;
-            if (sizeKb > config.cortexMaxLibSizeKb) {
+            const sizeKb = libFileSizeKb(filename, content);
+            if (sizeKb > fileLimitKb) {
                 return refuse(413, 'QUOTA_EXCEEDED',
-                    `Lib "${filename}" is ${sizeKb.toFixed(1)}KB, max is ${config.cortexMaxLibSizeKb}KB`);
+                    `Lib "${filename}" is ${sizeKb.toFixed(1)}KB, max is ${fileLimitKb}KB`);
             }
             libs[filename] = content;
             hasLibs = true;

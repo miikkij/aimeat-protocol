@@ -10,6 +10,9 @@
  * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers)
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-19 — upsertCortex refuses `spec.shelf: node` from anyone but an operator before its
+ *     first write, and a library on the node's shelf takes a file up to the node's file size
+ *     (services/cortex/library.ts).
  *   2026-12-14 — upsertCortex's publishGate may be the answer a ZIP upload address carried (DoorGate).
  *   2026-11-13 — Moved unchanged from src/routes/cortex/upsert.ts, so mcp/cortex.ts imports no route
  *     file (structure programme 2026-11, unit 2).
@@ -78,6 +81,7 @@ import {
 } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
+import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
 
 /** What an upsert did. `record` carries what the answer and lib_urls are built from. */
 export type CortexUpsertResult =
@@ -133,17 +137,23 @@ export async function upsertCortex(
       `Manifest size ${Math.round(manifestSizeKb)}KB exceeds limit of ${config.cortexMaxLibSizeKb}KB`);
   }
 
-  // Validate + normalise lib payload
+  // The node's own shelf of libraries is the operator's to fill (services/cortex/library.ts).
+  const shelf = shelfRefusal(manifest, caller.isOperator);
+  if (shelf) return upsertRefusal(shelf.status, shelf.code, shelf.message);
+
+  // Validate + normalise lib payload. One file's ceiling is the cortex setting, or the node's file
+  // size for a library on the node's shelf.
+  const fileLimitKb = libFileLimitKb(config, shelfAsked(manifest) === 'node');
   const newLibs: Record<string, string> = {};
   if (libs && typeof libs === 'object') {
     for (const [filename, content] of Object.entries(libs as Record<string, unknown>)) {
       if (typeof content !== 'string') {
         return upsertRefusal(400, 'INVALID_INPUT', `libs["${filename}"] must be a string`);
       }
-      const sizeKb = Buffer.byteLength(content, 'utf8') / 1024;
-      if (sizeKb > config.cortexMaxLibSizeKb) {
+      const sizeKb = libFileSizeKb(filename, content);
+      if (sizeKb > fileLimitKb) {
         return upsertRefusal(413, 'QUOTA_EXCEEDED',
-          `Lib "${filename}" is ${sizeKb.toFixed(1)}KB, max is ${config.cortexMaxLibSizeKb}KB`);
+          `Lib "${filename}" is ${sizeKb.toFixed(1)}KB, max is ${fileLimitKb}KB`);
       }
       newLibs[filename] = content;
     }

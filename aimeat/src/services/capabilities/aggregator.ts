@@ -344,7 +344,8 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
         if (lib.exports) libExports = libExports.concat(lib.exports);
         const surface = (lib as { apiSurface?: string }).apiSurface || lib.api_surface;
         if (surface) apiSurface += surface + '\n';
-        if (lib.filename) libFilename = lib.filename;
+        // An asset (a stylesheet, a worker, a .wasm) is not the script a caller loads.
+        if (lib.filename && !lib.asset) libFilename = lib.filename;
       }
 
       // Extract prompt content for usage guidance

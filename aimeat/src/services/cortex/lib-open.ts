@@ -19,6 +19,8 @@
  * @structure cortexLibAddress(path) · strangerMayLoadCortexLib(storage, method, path)
  * @usage if (await strangerMayLoadCortexLib(storage, req.method, req.path)) return next();
  * @version-history
+ *   v1.1.0 — 2026-12-19 — A library the operator put on the node's shelf (services/cortex/library.ts)
+ *     loads as the shipped ones do.
  *   v1.0.0 — 2026-12-14 — Initial: the node's own cortex libraries load without a sign-in on a
  *     signed-in-only node, on the apex and on an app or page origin.
  */
@@ -27,6 +29,7 @@ import { findCortex } from '../component/address.js';
 import { splitPinnedName } from '../component/versions.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { logger } from '../../utils/logger.js';
+import { isNodeShelfLibrary } from './library.js';
 
 /**
  * GET /v1/cortex/:name/libs/:libFile and GET /v1/cortex/:owner/:name/libs/:libFile, as
@@ -49,8 +52,9 @@ export function cortexLibAddress(path: string): string | null {
 }
 
 /**
- * True when `path` is a lib file of an active cortex this node ships itself. A cortex an owner
- * installed answers false whatever its visibility, so the gate refuses it as before.
+ * True when `path` is a lib file of an active cortex this node ships itself, or of a library its
+ * operator put on the node's shelf. Any other cortex an owner installed answers false whatever its
+ * visibility, so the gate refuses it as before.
  */
 export async function strangerMayLoadCortexLib(
   storage: Storage,
@@ -63,7 +67,9 @@ export async function strangerMayLoadCortexLib(
   const { name } = splitPinnedName(raw);
   try {
     const record = await findCortex(storage, name);
-    return !!record && record.status === 'active' && isNodeSeedLock(record.installedBy);
+    if (!record || record.status !== 'active') return false;
+    // The node's own: what it ships, and a library its operator put on the node's shelf.
+    return isNodeSeedLock(record.installedBy) || await isNodeShelfLibrary(storage, record);
   } catch (err) {
     // Two accounts holding the name (AmbiguousComponentName): neither is the node's own library.
     logger.debug('Cortex lib address not resolved for a stranger', { path, error: String(err) });

@@ -2258,6 +2258,10 @@ const ALL_SUITES = [
     // The Cortex extensions page: the dependant count the whole page is arranged by, the pieces one
     // cortex put here, and the promise that a switch-off leaves the files and the written data.
     'test/e2e-admin-cortex-page.ts',
+    // A third-party library the operator adds to the running node: its script, stylesheet and
+    // WebAssembly module served as their kinds, the node's shelf in the pack index, a new version
+    // beside the kept one, and the refusals (another owner, the size ceiling, other bytes).
+    'test/e2e-cortex-node-library.ts',
     // The MSM page: where each manifest points and what it offers, which is what the page groups
     // by, and the auth variable the operator is shown and the public answer is not.
     'test/e2e-admin-msm-page.ts',

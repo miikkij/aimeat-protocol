@@ -12,6 +12,9 @@
  * @usage
  *   import { parseExtensionZip, parseCortexZip } from './zip.js';
  * @version-history
+ *   v1.6.0 — 2026-12-19 — parseCortexZip keeps a binary lib file (.wasm) as base64 text, and takes
+ *     `operator`: an operator's library on the node's shelf is bounded by the node's file size, one
+ *     file and the ZIP (services/cortex/library.ts).
  *   v1.5.0 — 2026-12-14 — Entries are read through inflate-step.ts openEntryStream (1 MB inflate
  *     steps, not yauzl's 16 KB), and the ratio refusal destroys the entry's stream, which inflated on
  *     to the end of the entry after the refusal. The caps and the error are unchanged.
@@ -38,6 +41,7 @@ import yauzl from 'yauzl';
 import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord, CortexExtensionRecord } from '../../storage/interface.js';
 import { parseCortexManifest } from '../cortex/manifest.js';
+import { libFileLimitKb, libFileType, libraryZipLimitBytes, shelfAsked } from '../cortex/library.js';
 import { isUnsafeName } from '../safe-zip.js';
 import { openEntryStream } from '../compression/inflate-step.js';
 import { buildExtensionRecordFromManifest } from '../extension/manifest.js';
@@ -134,13 +138,16 @@ interface CortexZipResult {
 
 export async function parseCortexZip(
     buffer: Buffer, config: AimeatConfig, ownerName: string,
+    /** `operator`: the uploader is an operator, who may put a library on the node's shelf. */
+    opts: { operator?: boolean } = {},
 ): Promise<CortexZipResult> {
     if (buffer.length < 4 || !buffer.subarray(0, 4).equals(ZIP_MAGIC)) {
         return { ok: false, error: 'Not a valid ZIP file (missing magic bytes)' };
     }
 
     const maxFiles = zipMaxFiles(config);
-    const maxBytes = config.cortexMaxLibSizeKb * 1024 * maxFiles;
+    const usualBytes = config.cortexMaxLibSizeKb * 1024 * maxFiles;
+    const maxBytes = opts.operator ? libraryZipLimitBytes(config, usualBytes) : usualBytes;
     if (buffer.length > maxBytes) {
         return { ok: false, error: 'ZIP exceeds maximum size' };
     }
@@ -164,17 +171,19 @@ export async function parseCortexZip(
         return { ok: false, error: `Manifest size ${Math.round(manifestSizeKb)}KB exceeds limit of ${config.cortexMaxLibSizeKb}KB` };
     }
 
-    // Extract libs from libs/ directory
+    // Extract libs from libs/ directory. A binary file (a .wasm) is kept as base64 text, which is
+    // how the store and the inline door hold it (services/cortex/library.ts). One file's ceiling is
+    // the cortex setting, or the node's file size for an operator's library on the node's shelf.
+    const fileLimitKb = libFileLimitKb(config, opts.operator === true && shelfAsked(manifestStr) === 'node');
     const libs: Record<string, string> = {};
     for (const [path, buf] of files) {
         if (path.startsWith('libs/') && path.length > 'libs/'.length) {
             const filename = path.slice('libs/'.length);
-            const content = buf.toString('utf-8');
-            const sizeKb = Buffer.byteLength(content, 'utf-8') / 1024;
-            if (sizeKb > config.cortexMaxLibSizeKb) {
-                return { ok: false, error: `Lib "${filename}" is ${sizeKb.toFixed(1)}KB, max is ${config.cortexMaxLibSizeKb}KB` };
+            const sizeKb = buf.length / 1024;
+            if (sizeKb > fileLimitKb) {
+                return { ok: false, error: `Lib "${filename}" is ${sizeKb.toFixed(1)}KB, max is ${fileLimitKb}KB` };
             }
-            libs[filename] = content;
+            libs[filename] = libFileType(filename).binary ? buf.toString('base64') : buf.toString('utf-8');
         }
     }
 

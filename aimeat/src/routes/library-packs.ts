@@ -18,6 +18,10 @@
  *   communityPackDetail() · libraryPackIds()
  * @usage app.use(libraryPacksRouter(config, storage)) from routes-loader.
  * @version-history
+ *   2026-12-19 — A library the node's operator added (a cortex whose manifest says `spec.shelf: node`,
+ *     services/cortex/library.ts) is listed with scope `node` and `added: true`. Every cortex entry
+ *     carries its files, its licence facts and `licence_status`; the detail carries `used_by` and the
+ *     kept versions, which a community pack's detail did not have.
  *   2026-11-19 — A community pack carries no tierHint (the Classic tiers are retired).
  *   2026-10-25 — A community pack's url is built by cortexLibPath, so a cortex named `<owner>/<name>`
  *     is served from its two segments (owner namespaces wish, secaudit2026oct22).
@@ -48,6 +52,8 @@ import { success, error } from '../middleware/envelope.js';
 import { getLibraryPacks, getLibraryPackIndex, getLibraryPack, renderPackText } from '../data/library-packs.js';
 import { localAccountName } from '../utils/gaii.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
+import { libraryFactsOf, licenceStatusOf, isNodeShelfLibrary, mainLibOf, libraryFilesOf } from '../services/cortex/library.js';
+import { listVersions } from '../services/component/versions.js';
 import { logger } from '../utils/logger.js';
 
 /** The public memory prefix the proof ledger lives under — packProofsKey() in
@@ -75,37 +81,86 @@ async function communityExtensions(storage: Storage): Promise<CortexExtensionRec
   );
 }
 
-/** Compact index entry for a community cortex — same field shape as the static index. */
-function communityIndexEntry(ext: CortexExtensionRecord, baseUrl: string) {
-  const lib = ext.components.find(c => c.type === 'lib') as unknown as { filename: string };
+/**
+ * The cortexes among `exts` that stand on the node's own shelf: the manifest asks for it and the
+ * account that installed the cortex is an operator now (services/cortex/library.ts). One owner read
+ * per installing account.
+ */
+async function nodeShelfNames(storage: Storage, exts: CortexExtensionRecord[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const byInstaller = new Map<string, boolean>();
+  for (const ext of exts) {
+    if (libraryFactsOf(ext).shelf !== 'node') continue;
+    let operator = byInstaller.get(ext.installedBy);
+    if (operator === undefined) {
+      operator = await isNodeShelfLibrary(storage, ext);
+      byInstaller.set(ext.installedBy, operator);
+    }
+    if (operator) out.add(ext.name);
+  }
+  return out;
+}
+
+/**
+ * Compact index entry for a cortex library that is not in the registry: a community pack, or
+ * (`nodeShelf`) a library the node's operator added to the node's own shelf. Same field shape as
+ * the static index.
+ */
+function communityIndexEntry(ext: CortexExtensionRecord, baseUrl: string, nodeShelf: boolean = false) {
+  const files = libraryFilesOf(ext);
+  const lib = mainLibOf(ext) ?? (ext.components.find(c => c.type === 'lib') as unknown as { filename: string });
   const url = cortexLibPath(ext.name, lib.filename);
+  const base = baseUrl.replace(/\/+$/, '');
+  const facts = libraryFactsOf(ext);
+  // A stylesheet the library brings is linked before its script; a worker or a .wasm is fetched by
+  // the library itself from the address in `files`.
+  const sheets = files.filter(f => f.asset && f.content_type.startsWith('text/css'))
+    .map(f => `<link rel="stylesheet" href="${base}${cortexLibPath(ext.name, f.filename)}">`);
   return {
     id: ext.name,
     kind: 'cortex' as const,
-    scope: 'community' as const,
+    scope: nodeShelf ? 'node' as const : 'community' as const,
+    // Always said of a library the operator added, never of what the node ships.
+    ...(nodeShelf ? { added: true } : {}),
     category: communityCategory(ext),
     title: ext.shortName || ext.name,
     description: ext.description,
     url,
-    include: [`<script src="${baseUrl.replace(/\/+$/, '')}${url}"></script>`],
+    include: [...sheets, `<script src="${base}${url}"></script>`],
     requires: [] as string[],
     version: ext.version,
-    license: ext.license || 'unspecified',
-    apiSurface: `AIMEAT (see ai_doc — community lib by ${ext.author || ext.installedBy})`,
+    license: facts.licence || ext.license || 'unspecified',
+    ...(facts.copyright ? { copyright: facts.copyright } : {}),
+    ...(facts.source ? { source_url: facts.source } : {}),
+    // What the installer said about the licence: 'unknown' without a licence or a holder.
+    licence_status: licenceStatusOf(facts),
+    files: files.map(f => ({ ...f, url: cortexLibPath(ext.name, f.filename) })),
+    apiSurface: nodeShelf
+      ? 'see ai_doc (a third-party library this node\'s operator added)'
+      : `AIMEAT (see ai_doc — community lib by ${ext.author || ext.installedBy})`,
     interviewTriggers: ext.tags || [],
     sizeEstimate: '?',
-    // Community packs are unvetted by the node — always preview (no AEB gate ran on them).
+    // No AEB gate ran on a library installed on the running node, the operator's included — always preview.
     status: 'preview' as const,
   };
 }
 
 /** Full detail for a community cortex: ai_doc = its type:prompt content ({{node_url}} rendered). */
-function communityPackDetail(ext: CortexExtensionRecord, baseUrl: string) {
-  const entry = communityIndexEntry(ext, baseUrl);
+function communityPackDetail(ext: CortexExtensionRecord, baseUrl: string, nodeShelf: boolean = false) {
+  const entry = communityIndexEntry(ext, baseUrl, nodeShelf);
   const prompt = ext.components.find(c => c.type === 'prompt') as { content?: string } | undefined;
-  const lib = ext.components.find(c => c.type === 'lib') as { api_surface?: string } | undefined;
+  const lib = mainLibOf(ext);
   const doc = (prompt && prompt.content) || (lib && lib.api_surface) || ext.description;
   const base = baseUrl.replace(/\/+$/, '');
+  if (nodeShelf) {
+    return {
+      ...entry,
+      ai_doc: String(doc).replaceAll('{{node_url}}', base).replaceAll('{{BASE_URL}}', base),
+      changelog: [
+        { version: ext.version, date: (ext.activatedAt || ext.installedAt || '').slice(0, 10), summary: `Third-party library added to this node by its operator (${ext.installedBy}). Every version is kept: the address with @<version> after the name serves that version for good.` },
+      ],
+    };
+  }
   return {
     ...entry,
     ai_doc: String(doc).replaceAll('{{node_url}}', base).replaceAll('{{BASE_URL}}', base),
@@ -172,7 +227,8 @@ export function libraryPacksRouter(config: AimeatConfig, storage: Storage): Rout
     try {
       const exts = await communityExtensions(storage);
       const proofsByPack = await loadCommunityProofs(storage, exts);
-      community = exts.map(e => withCommunityProofs(communityIndexEntry(e, config.baseUrl), proofsByPack));
+      const onShelf = await nodeShelfNames(storage, exts);
+      community = exts.map(e => withCommunityProofs(communityIndexEntry(e, config.baseUrl, onShelf.has(e.name)), proofsByPack));
     } catch (err) { logger.warn('GET /v1/library-packs: community listing is best-effort — the curated index always serves', { error: String(err) }); }
 
     // Who uses each pack, from the dependency map: cortex-kind packs (node and community) are
@@ -202,8 +258,15 @@ export function libraryPacksRouter(config: AimeatConfig, storage: Storage): Rout
         const ext = exts.find(e => e.name === id);
         if (ext) {
           const proofsByPack = await loadCommunityProofs(storage, exts);
+          const onShelf = await nodeShelfNames(storage, [ext]);
+          const [idx, { visible }, versions] = await Promise.all([dependencyIndex(storage), visibleAppRefs(storage), listVersions(storage, 'cortex', ext.name)]);
           res.json(success(config.nodeId, {
-            pack: withCommunityProofs(communityPackDetail(ext, config.baseUrl), proofsByPack),
+            pack: {
+              ...withCommunityProofs(communityPackDetail(ext, config.baseUrl, onShelf.has(ext.name)), proofsByPack),
+              used_by: usedBySummary(idx.byCortex.get(ext.name), visible),
+              // The kept versions, newest first: `<name>@<version>` in the address serves that one for good.
+              versions: versions.map(v => ({ version: v.version, created_at: v.createdAt })),
+            },
           }));
           return;
         }

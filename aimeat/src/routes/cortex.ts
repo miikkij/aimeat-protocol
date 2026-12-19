@@ -11,6 +11,9 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-19 — GET /:name/libs/:libFile serves a file as its extension says (a script, a stylesheet,
+ *     JSON, a WebAssembly module from its base64 text), and an operator's presigned address takes a
+ *     library for the node's shelf (services/cortex/library.ts).
  *   2026-12-14 — POST /v1/cortex mode presigned asks the publish gate and the upload address carries the
  *     answer, so an app grant's cortex ZIP waits for the owner's approval as its inline install does.
  *   2026-11-13 — upsertCortex (from ./cortex/upsert.ts) and cortexLibUrls move unchanged to
@@ -89,6 +92,7 @@ import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/depe
 import { heldForRequest } from '../services/cortex/holder-change.js';
 import { resolveCortexLib, listVersions } from '../services/component/versions.js';
 import { findCortex } from '../services/component/address.js';
+import { libFileType, libFileBody } from '../services/cortex/library.js';
 import { cortexOntologyToSkos } from '../services/cortex/ontology-skos.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
@@ -160,7 +164,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
       // owner, whom the PUT alone would read as the owner in person (publish-requests/door.ts).
       const gate = publishGateOf(req);
       const ask = publishAskOf({ storage, config }, gate.caller, gate.app, { quiet: true });
-      res.json(success(config.nodeId, await cortexUploadOffer(config, resolveIdentity(req.auth!, config.nodeId), ask)));
+      res.json(success(config.nodeId, await cortexUploadOffer(config, resolveIdentity(req.auth!, config.nodeId), ask, (await callerOf(req)).isOperator)));
       return;
     }
     const { manifest, libs } = req.body ?? {};
@@ -527,11 +531,14 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    // The file's extension decides what it is served as: a script (as every lib file was until
+    // 2026-12-19), a stylesheet, JSON or a WebAssembly module, whose stored text is base64
+    // (services/cortex/library.ts). The node's helmet sets nosniff, so the type is what a browser uses.
+    res.setHeader('Content-Type', libFileType(libFile).contentType);
     // A pinned version never changes, so it may be cached; the bare address is swapped in place by
     // PUT and must not be.
     res.setHeader('Cache-Control', found.pinned ? 'public, max-age=31536000, immutable' : 'no-cache');
-    res.send(found.content);
+    res.send(libFileBody(libFile, found.content));
   };
   router.get('/v1/cortex/:name/libs/:libFile', async (req, res) => {
     await serveLib(req, res, decodeURIComponent(req.params.name as string));

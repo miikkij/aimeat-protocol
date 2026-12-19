@@ -10,6 +10,8 @@
  *   import { registerCortexTools } from './cortex.js';
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-19 — The upload address of an operator's agent takes a library for the node's shelf
+ *     (services/cortex/library.ts).
  *   2026-12-16 — aimeat_cortex_activate, _deactivate and _delete pass the operator answer of this agent
  *     (an operator account's agent holding operator:admin), as their REST routes do; the three passed
  *     false and refused that agent another person's cortex (security review portion 16, C3).
@@ -231,7 +233,7 @@ export function registerCortexTools(
 
             // --- UPLOAD MODE: no manifest, the presigned offer POST /v1/cortex answers for mode presigned ---
             if (!manifest) {
-                return { content: [{ type: 'text' as const, text: JSON.stringify(await cortexUploadOffer(config, agentGaii)) }] };
+                return { content: [{ type: 'text' as const, text: JSON.stringify(await cortexUploadOffer(config, agentGaii, undefined, (await resolveOperatorAgentName(storage, agentGaii, scopes)) !== null)) }] };
             }
 
             // --- INLINE MODE: manifest provided, process immediately ---

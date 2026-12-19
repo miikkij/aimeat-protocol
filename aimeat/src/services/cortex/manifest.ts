@@ -8,6 +8,9 @@
  * @structure parseCortexManifest() entry point; validate*Component() per type; validateNamespaceOwnership().
  * @usage import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
  * @version-history
+ *   2026-12-19 — A lib component may say `asset: true`: a file the library needs beside its entry
+ *     script, with a listed extension and no exports. A binary file's text that is not base64 is a
+ *     validation error naming the file (services/cortex/library.ts).
  *   2026-12-17 — A schema component whose pattern has a shape that can take exponential time is a
  *     validation error (SCHEMA_PATTERN_UNSAFE, secaudit 2026-12, portion 25, F-266b9b6454).
  *   v1.2.0 — 2026-09-13 — A lib component's `api_surface` that is not a string, and `exports` that is
@@ -21,6 +24,7 @@
 import { parse as parseYaml } from 'yaml';
 import { createRequire } from 'node:module';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
+import { LIBRARY_FILE_TYPES, listedFileType, libFileType, binaryRefusal } from './library.js';
 import type {
   CortexExtensionRecord,
   CortexComponent,
@@ -442,15 +446,42 @@ function validateLibComponent(
 
   const filename = raw.filename as string;
 
+  // An asset is a file the library needs beside its entry script (services/cortex/library.ts): a
+  // stylesheet, a worker script, a WebAssembly module. It has a listed extension, because the
+  // extension decides what the address serves it as, and it declares no exports.
+  if (raw.asset !== undefined && raw.asset !== null && typeof raw.asset !== 'boolean') {
+    errors.push(`components[${index}]: asset must be true or false, got ${typeof raw.asset}`);
+    return;
+  }
+  const asset = raw.asset === true;
+  if (asset && !listedFileType(filename)) {
+    errors.push(`components[${index}]: an asset file is one of ${Object.keys(LIBRARY_FILE_TYPES).map(e => '.' + e).join(', ')}, got "${filename}"`);
+    return;
+  }
+  const binary = libFileType(filename).binary;
+
   // Check that lib content was provided
   if (libs && libs[filename]) {
     const content = libs[filename];
-    // Static safety checks — produce WARNINGS, not errors
-    for (const { pattern, label } of UNSAFE_PATTERNS) {
-      if (pattern.test(content)) {
-        warnings.push(`components[${index}]: lib "${filename}" contains ${label} — review before activation`);
+    const notBase64 = binaryRefusal(filename, content);
+    if (notBase64) {
+      errors.push(`components[${index}]: ${notBase64}`);
+      return;
+    }
+    // Static safety checks — produce WARNINGS, not errors. A binary file is base64 text, which
+    // holds no source to read.
+    if (!binary) {
+      for (const { pattern, label } of UNSAFE_PATTERNS) {
+        if (pattern.test(content)) {
+          warnings.push(`components[${index}]: lib "${filename}" contains ${label} — review before activation`);
+        }
       }
     }
+  }
+
+  if (asset) {
+    components.push({ type: 'lib', name: raw.name as string, filename, exports: [], api_surface: '', asset: true });
+    return;
   }
 
   // The two discovery fields are refused BY NAME when they have the wrong shape. `api_surface`

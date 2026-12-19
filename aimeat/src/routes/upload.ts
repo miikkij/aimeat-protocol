@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-19 — A cortex ZIP is read with the uploader's operator answer, so an operator's library
+ *     for the node's shelf takes its own size ceiling (services/cortex/library.ts).
  *   2026-12-16 — The app publish answer carries `listing` (listed, community, unlisted).
  *   2026-12-14 — A cortex ZIP whose token names an owner (an app grant's address) asks the publish gate
  *     with the answer the mint carried (`publish_ask`); the PUT alone read it as the owner in person.
@@ -609,7 +611,10 @@ async function handleCortexUpload(
     // The ZIP is this door's own business: magic bytes, entry extraction, the manifest.yaml + libs/
     // layout. What comes out of it is the manifest text and the lib sources, which is what the
     // shared install takes.
-    const result = await parseCortexZip(data, config, ownerName);
+    // Asked before the ZIP is read: an operator's library for the node's shelf has its own size ceiling
+    // (services/cortex/library.ts), and the answer also buys the namespace claim below.
+    const isOperator = await uploaderIsOperator(storage, sub);
+    const result = await parseCortexZip(data, config, ownerName, { operator: isOperator });
     if (!result.ok) {
         res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: result.error });
         return;
@@ -618,8 +623,7 @@ async function handleCortexUpload(
 
     // The operator answer buys one thing: a namespace this owner does not own. POST /v1/cortex and
     // the MCP tool both grant it, and this door must answer as they do, or the same bundle installs as
-    // an inline manifest and is refused as a ZIP.
-    const isOperator = await uploaderIsOperator(storage, sub);
+    // an inline manifest and is refused as a ZIP. (isOperator is asked above, before the ZIP is read.)
 
     // The cortex under that name (services/component/address.ts): `<owner>/<name>` as written, or for
     // a bare manifest name the bare record as before, else the uploader's own of that name.
