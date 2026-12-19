@@ -10,6 +10,8 @@
  * @structure buildCortexPrompt(config, opts) → { full, body }
  * @usage const { full } = buildCortexPrompt(config, { owner, lang, idea });
  * @version-history
+ *   v1.1.0 — 2026-12-19 — ADDITIVE: how an operator adds a third-party library to the node's own
+ *     shelf (spec.shelf, the licence fields, asset files, a .wasm; services/cortex/library.ts).
  *   v1.0.1 — 2026-10-25 — ADDITIVE: the owner is part of a cortex's address too (`owner`, `full_name`,
  *     `/v1/cortex/<account>/<name>/libs/<file>`); the bare address keeps working (owner namespaces
  *     wish, secaudit2026oct22; reworded 2026-10-26 when the owner became additive).
@@ -73,6 +75,26 @@ function manifestSection(owner: string): string {
     'api_surface must describe every function with parameter names, types and return shapes, because',
     'that text is what an AI reads to use the library. Seed-data keys must not collide with a schema',
     'key_pattern.',
+    '',
+    '### A third-party library for the node\'s own shelf (operator only)',
+    '',
+    'An operator adds a third-party browser library (a chart library, a game engine, a WebAssembly',
+    'build) to the running node as a cortex. Put `shelf: node` under `spec`, with the licence the',
+    'person gave you: `license` (for example MIT), `copyright` (the holder) and `source` (the https',
+    'address the files came from). Ask the person for the licence and the holder before you add one:',
+    'without both the library is listed as licence unknown, and the operator answers for it. The node',
+    'refuses `shelf: node` from anyone but an operator (403).',
+    '',
+    'The entry script is a lib component as above. Every other file is a lib component with',
+    '`asset: true` and no exports: a stylesheet (.css), a worker script (.js, .mjs), JSON, or a',
+    'WebAssembly module (.wasm). The address serves each with the content type of its extension. In',
+    'the inline libs map a .wasm is base64 text; in a ZIP it is the file as it is. One file of such a',
+    'library may be as large as the node\'s file size limit (quota.storage_max_file_size_mb), and the',
+    'operator\'s upload address takes a ZIP of three such files. Put the major version in the name',
+    '(`chartlib-v4`): a new major version is a new library. A type: prompt component is the guide an',
+    'AI reads before it uses the library, so write how to load it, the main calls with their',
+    'arguments, and what goes wrong. `GET /v1/library-packs` then lists it with scope `node` and',
+    '`added: true`, its licence facts, its files and the apps that load it.',
     '',
   ].join('\n');
 }

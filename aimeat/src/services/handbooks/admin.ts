@@ -11,6 +11,8 @@
  *     organism owners' notice (the developer's decisions of 2026-12-15).
  *   2026-12-15 -- The incidents with entries name the usernames an erasure keeps reserved
  *     (erasure_name_reserved, "retry" or "keep"; F-2eeac82ed3).
+ *   v1.59.0 -- 2026-12-19 -- Third-party libraries for apps: an operator adds one to the running node
+ *     with aimeat_cortex_install (spec.shelf: node, the licence fields, asset files).
  *   v1.58.0 -- 2026-12-15 -- The federation paragraph says that the name on a relay without a claim is
  *     not verified (not_ready_note, last_unclaimed_note; F-29cf179106).
  *   v1.57.0 -- 2026-12-14 -- Merging two networks: aimeat_network_agreement hand_over and retire (federation phase 4, 4.5).
@@ -221,6 +223,19 @@ only check is that the bytes are woff2. \`remove: true\` is refused while a styl
 \`aimeat_theme_list\` lists every face under \`fonts\`, and for the operator also the fonts owners keep
 in their own storage for their apps: those are each owner's own, an inventory only. Owners do not
 add theme faces.
+
+**Third-party libraries for apps (operator).** \`aimeat_cortex_install\` adds a third-party browser
+library (a chart library, a game engine, a WebAssembly build) to this node while it runs, so apps
+load it from here with no update: a manifest with \`spec.shelf: node\`, the entry script as a lib
+component, every other file (a stylesheet, a worker, a \`.wasm\`) as a lib component with
+\`asset: true\`, a prompt component as the guide an AI reads, and the licence (\`spec.license\`,
+\`spec.copyright\`, \`spec.source\`). Ask the person for the licence and the copyright holder first:
+without them the library is listed as licence unknown, and the operator answers for what they add.
+Its code runs inside every app that loads it, so add only code the person trusts. An update is
+\`update: true\` with a new \`spec.version\`: every version is kept and served for good at
+\`<name>@<version>\`, and a kept version takes no other bytes. \`GET /v1/library-packs\` lists the
+library with scope \`node\` and \`added: true\`, its licence facts and the apps that load it; the
+admin Cortex page has the same as a section and a dialog. Only an operator may ask for the shelf.
 
 **Federation (operator).** \`aimeat_admin_federation\` — where this node stands with the other nodes
 it talks to. Lead with \`needs\`, not with the peer count: approving a peering request does NOT

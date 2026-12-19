@@ -16,6 +16,14 @@ entry claims, which is the gate that stops a library arriving without its notice
 `pnpm gen:notices` regenerates `THIRD-PARTY-NOTICES.md` from it. This table stays the version and
 compatibility contract; the licence half lives in the JSON so tools can read it.
 
+**A library an operator adds to a running node is not in this folder.** It is installed as a cortex
+pack whose manifest says `spec.shelf: node` (`aimeat/src/services/cortex/library.ts`), served from
+`/v1/cortex/<name>/libs/`, with the licence, the copyright holder and the source the operator gave.
+It is listed in `GET /v1/library-packs` with `added: true`, never as part of what the node ships,
+and it is outside `licenses.json`, `THIRD-PARTY-NOTICES.md` and the vulnerability scan: the operator
+answers for it. The same version rule holds there: the name carries the major version, and every
+version is kept at `<name>@<version>`.
+
 | File | Package | Version | Pack id | Source | License |
 |------|---------|---------|---------|--------|---------|
 | `tailwindcss@4.js` | `@tailwindcss/browser` (jsDelivr's minified default file, `dist/index.global.min.js`) | 4.3.5 | `styling` | `https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5` | MIT |
