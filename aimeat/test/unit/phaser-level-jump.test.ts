@@ -13,6 +13,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { installGlobals, makeScene } from './phaser-stub.mjs';
 
+// The library is plain JavaScript with no declaration files, so its modules are loaded by a path
+// the compiler does not resolve (as phaser-stub.test.ts does).
+const LIB = '../../src/static/sdk-libs/phaser/';
+
 let restore: () => void;
 let platformer: any;
 let actor: any;
@@ -20,9 +24,9 @@ let spriteSheet: any;
 
 beforeAll(async () => {
   restore = installGlobals();
-  ({ platformer } = await import('../../src/static/sdk-libs/phaser/level.js'));
-  ({ actor } = await import('../../src/static/sdk-libs/phaser/sprites-actor.js'));
-  ({ spriteSheet } = await import('../../src/static/sdk-libs/phaser/sprites.js'));
+  ({ platformer } = await import(LIB + 'level.js'));
+  ({ actor } = await import(LIB + 'sprites-actor.js'));
+  ({ spriteSheet } = await import(LIB + 'sprites.js'));
 });
 afterAll(() => restore());
 

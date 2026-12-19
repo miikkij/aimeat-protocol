@@ -82,17 +82,18 @@ describe('member capabilities on the node roster', () => {
 
   it('takes the page\'s own id when init names neither an app nor an extension', async () => {
     // The node writes this block into every app it serves (services/app/serve-marks.ts).
-    const found = document.getElementById;
-    document.getElementById = ((id: string) => id === 'aimeat-app-ref'
+    const doc = (globalThis as any).document;
+    const found = doc.getElementById;
+    doc.getElementById = (id: string) => id === 'aimeat-app-ref'
       ? { textContent: JSON.stringify({ owner: 'alice', app_id: 'club.html' }) }
-      : found.call(document, id)) as typeof document.getElementById;
+      : found.call(doc, id);
     try {
       routes['GET ' + BASE + '/me'] = () => ({ ok: true, data: { isOwner: false, member: { role: 'member' } } });
       await iam.init({ roles: { member: ['use'] } });
       expect(calls.some((c) => c.path === BASE + '/me')).toBe(true);
       expect(iam.can('use')).toBe(true);
     } finally {
-      document.getElementById = found;
+      doc.getElementById = found;
     }
     // A page the node did not serve has no id of its own, and init says so.
     await expect(iam.init({ roles: { member: ['use'] } })).rejects.toThrow(/not served by the node/);
