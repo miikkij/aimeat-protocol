@@ -40,6 +40,7 @@ import { BASE, assert, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpSession } from './helpers/mcp-session.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const stamp = Date.now().toString(36).slice(-6);
@@ -127,7 +128,7 @@ try {
     const t = add.body.data.target;
     hookId = t.id;
     assert(t.source === 'list' && t.format === 'ecs' && t.has_secret === true && t.enabled === true, `the target: ${short(t)}`);
-    assert(JSON.stringify(t.takes) === JSON.stringify(['operator', 'incident', 'ops']), `takes: ${short(t.takes)}`);
+    assert(sameJson(t.takes, ['operator', 'incident', 'ops']), `takes: ${short(t.takes)}`);
     assert(!JSON.stringify(add.body).includes(SECRET), 'the answer holds the secret');
     const list = await call('/v1/admin/event-targets', operator.token);
     assert(list.status === 200 && !JSON.stringify(list.body).includes(SECRET), 'the list holds the secret');
@@ -193,7 +194,7 @@ try {
     const arrived = await waitFor(() => hookEvents().slice(fromB).filter(e => e.event?.action === 'operator.operator_alerts.set').length >= 3, 45_000);
     assert(arrived, `the queued events never arrived: ${short(hookEvents().slice(fromB).map(e => e.event?.action))}`);
     const order = hookEvents().slice(fromB).filter(e => e.event?.action === 'operator.operator_alerts.set').map(e => e.aimeat.job_failed);
-    assert(JSON.stringify(order.slice(0, 3)) === JSON.stringify(['off', 'bell', 'off']), `the order: ${short(order)}`);
+    assert(sameJson(order.slice(0, 3), ['off', 'bell', 'off']), `the order: ${short(order)}`);
     const after = (await targets()).find(x => x.id === hookId)!;
     assert(after.status.fails === 0 && after.status.queued === 0 && after.status.last_error === null && after.status.dropped === 0, `after: ${short(after.status)}`);
   });
@@ -237,8 +238,14 @@ try {
     assert(!lines.slice(fromL).some(l => l.kind === 'refusal'), 'a switched-off target got an event');
     const on = await callTool(opMcp, 'aimeat_admin_event_target_set', { id: udpId, enabled: true });
     assert(!on.isError && on.text.includes('"enabled":true'), `on: ${on.text.slice(0, 300)}`);
+    const fromB = hookEvents().length;
     const tested = await callTool(opMcp, 'aimeat_admin_event_target_test', { id: hookId });
     assert(!tested.isError && tested.text.includes('"ok":true') && tested.text.includes('"confirmed":true'), `test: ${tested.text.slice(0, 300)}`);
+    // Read back where the test's result is: the event at the receiver, and the act in the operator's log.
+    const arrived = await waitFor(() => hookEvents().slice(fromB).find(e => e.event?.action === 'operator.event_target.test' && String(e.aimeat?.actor).startsWith(`etopa${stamp}#`)));
+    assert(arrived, `the agent's test event at the receiver: ${short(hookEvents().slice(fromB).map(e => [e.event?.action, e.aimeat?.actor]))}`);
+    const log = await call('/v1/admin/usage/calls?surface=operator&limit=50', operator.token);
+    assert(log.status === 200 && (log.body.data.calls as Array<{ coordinate: string; actorGaii?: string }>).some(c => c.coordinate === 'event_target.test' && String(c.actorGaii).startsWith(`etopa${stamp}#`)), `the test in the operator's log: ${short((log.body.data.calls as Array<{ coordinate: string }>).map(c => c.coordinate))}`);
   });
 
   await test('8. Over the CLI handler the operator\'s agent adds a target, finds it in the list, and deletes it', async () => {
@@ -268,11 +275,12 @@ try {
     }
     const viaMcp = await callTool(opMcp, 'aimeat_admin_event_target_set', { name: `bad5-${stamp}`, type: 'syslog', address: 'tcp://169.254.1.1:514' });
     assert(viaMcp.isError && viaMcp.text.includes('INVALID_INPUT'), `MCP: ${viaMcp.text.slice(0, 300)}`);
-    assert(JSON.stringify(await names()) === JSON.stringify(before), `the list changed: ${short(await names())}`);
+    assert(sameJson(await names(), before), `the list changed: ${short(await names())}`);
   });
 
   await test('10. An owner who does not run the node, their agent, and the operator\'s agent without operator:admin are refused everywhere', async () => {
-    const before = JSON.stringify(await targets());
+    const unchanged = (ts: Array<Record<string, any>>) => ts.map(({ status: _status, ...rest }) => rest);
+    const before = unchanged(await targets());
     const body = { name: `mine-${stamp}`, type: 'webhook', address: 'https://attacker.example/in', kinds: ['trail'] };
     for (const [method, path, b] of [['GET', '/v1/admin/event-targets', undefined], ['POST', '/v1/admin/event-targets', body], ['PUT', `/v1/admin/event-targets/${hookId}`, { address: 'https://attacker.example/in' }],
       ['DELETE', `/v1/admin/event-targets/${hookId}`, undefined], ['POST', `/v1/admin/event-targets/${hookId}/test`, {}]] as const) {
@@ -290,7 +298,7 @@ try {
         assert(!cli || cli.isError, `${who} over the CLI, ${tool}: ${cli?.text.slice(0, 200)}`);
       }
     }
-    assert(JSON.stringify(await targets().then(ts => ts.map(t => ({ ...t, status: undefined })))) === JSON.stringify((JSON.parse(before) as Array<Record<string, unknown>>).map(t => ({ ...t, status: undefined }))), 'a refused caller changed the list');
+    assert(sameJson(unchanged(await targets()), before), 'a refused caller changed the list');
   });
 
   console.log('\nOperator alerts');
@@ -335,7 +343,7 @@ try {
   });
 
   await test('13. An owner who does not run the node cannot read, change or test the alerts, and they stay as they were', async () => {
-    const before = JSON.stringify((await call('/v1/admin/operator-alerts', operator.token)).body.data.alerts);
+    const before = (await call('/v1/admin/operator-alerts', operator.token)).body.data.alerts;
     for (const [method, path, body] of [['GET', '/v1/admin/operator-alerts', undefined], ['PUT', '/v1/admin/operator-alerts', { alerts: { security_incident: 'off' }, emails: ['attacker@example.test'] }],
       ['POST', '/v1/admin/operator-alerts/test', { channel: 'email' }]] as const) {
       const r = await call(path, alice.token, { method, ...(body === undefined ? {} : { body }) });
@@ -346,7 +354,7 @@ try {
     const cli = await callToolOnCli(aliceMcp, 'aimeat_admin_operator_alerts', { alerts: { security_incident: 'off' } }).catch(() => null);
     assert(!cli || cli.isError, `a member's agent over the CLI: ${cli?.text.slice(0, 200)}`);
     const view = await call('/v1/admin/operator-alerts', operator.token);
-    assert(JSON.stringify(view.body.data.alerts) === before && view.body.data.emails.length === 0, `the alerts changed: ${short(view.body.data)}`);
+    assert(sameJson(view.body.data.alerts, before) && view.body.data.emails.length === 0, `the alerts changed: ${short(view.body.data)}`);
   });
 
   await test('Cleanup: the targets are deleted, and nothing more is sent to them', async () => {

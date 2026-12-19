@@ -13,6 +13,18 @@
       },
       "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the watch's day records of findings and its corrections count (security.watch.*) under the node's security account. No person's content: a finding holds rule names, codes, counts, actors and networks."
     },
+    "src/services/node-admin/event-targets/store.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-19 (event targets), the node's own read: the operator's list of event targets (security.event-targets) under the node's security account: names, addresses, kinds and sealed secrets. No person's content."
+    },
+    "src/services/notifications/operator-alerts.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-19 (operator alerts), the node's own read: the operator alerts record (security.operator-alerts) under the node's security account: a channel per alert, the further addresses and the alerts waiting for the daily email. No person's content."
+    },
     "src/services/usage-watch/steps-store.ts": {
       "reads": {
         "getMemory": 2

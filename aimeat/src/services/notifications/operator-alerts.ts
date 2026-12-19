@@ -34,6 +34,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { createT, toLocale, type Locale } from '../../i18n.js';
+import { escapeHtml as esc } from '../../utils/html-escape.js';
 import { logger } from '../../utils/logger.js';
 import { wrapHtml } from '../email/templates.js';
 import { sendMail } from '../mail-gate.js';
@@ -128,8 +129,6 @@ function takeHourlySlot(alert: OperatorAlert, now: number): boolean {
     mailedAt.set(alert, recent);
     return true;
 }
-
-const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
  * The email of one alert, or of the day's alerts: the subject names this node, each alert has its

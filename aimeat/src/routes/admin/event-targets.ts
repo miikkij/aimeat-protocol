@@ -53,6 +53,8 @@ const AlertsBody = z.object({
   emails: z.array(z.string().max(254)).max(5).optional(),
 }).strict();
 const AlertTestBody = z.object({ channel: z.enum(['bell', 'email']).optional() }).strict();
+/** A request that takes no field: an empty object, or no body at all. */
+const NoFields = z.object({}).strict().optional();
 
 export function adminEventTargetsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -85,7 +87,7 @@ export function adminEventTargetsRouter(config: AimeatConfig, storage: Storage):
     answer(res, await deleteEventTarget(ctx, by(req), req.params.id as string));
   });
 
-  router.post('/v1/admin/event-targets/:id/test', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/event-targets/:id/test', requireAuth(), requireOperator(storage), validateBody(NoFields, config.nodeId), async (req, res) => {
     answer(res, await testEventTarget(ctx, by(req), req.params.id as string));
   });
 
