@@ -294,7 +294,8 @@ describe('aimeat-wallet', () => {
   it('the badge draws in the page theme, with no emoji', () => {
     expect(bundle).toContain('--color-base-200');
     expect(bundle).toContain('--color-base-content');
-    expect(bundle, 'no emoji in an interface').not.toMatch(/\u\{1F36A\}|\uD83C\uDF6A|🍪/);
+    expect(bundle.includes(String.fromCodePoint(0x1F36A)), 'no emoji in an interface').toBe(false);
+    expect(bundle, 'nor its escape').not.toContain('1F36A');
   });
   it('still answers the four data calls', () => {
     const { AIMEAT } = load('aimeat-wallet.js');
