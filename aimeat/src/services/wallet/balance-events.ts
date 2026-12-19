@@ -15,13 +15,24 @@
  *   installed. A write that moved something fires `wallet` for the account whose balance it is, so
  *   the event reaches that account's own streams and no other. The stream sends at most one frame a
  *   second per connection and a frame holds only the domain name, so a burst of paced calls is one
- *   frame. A debit inside a transaction that later rolls back has already fired: the page reads the
- *   balance again and finds it unchanged, which costs one read and shows nothing wrong.
+ *   frame.
+ *
+ *   THE EVENT WAITS FOR THE COMMIT. Most spends debit inside storage.transaction() with more writes
+ *   after the debit (a board post: the ledger row, the provenance record, the post). The stream
+ *   sends the first change of a quiet second at once and the page reads the balance at once, so an
+ *   event fired at the debit let the page read before the commit: on PostgreSQL, where that read
+ *   has its own connection, it read the old balance, and no second event came for the same spend
+ *   (proof run 2026-12-19, test/unit/wallet-balance-event-visible.test.ts). So `transaction` is
+ *   wrapped too: a balance write inside one is held until the outermost transaction has committed,
+ *   and a transaction that fails tells nothing, because nothing moved.
  * @structure BALANCE_WRITES · installBalanceEvents(storage)
  * @usage installBalanceEvents(database)   // server-bootstrap/config-init.ts, once
  * @version-history
+ *   v1.1.0 — 2026-12-19 — A write inside a transaction is told after the outermost commit, and a
+ *     failed transaction tells nothing.
  *   v1.0.0 — 2026-12-19 — Initial.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 
@@ -30,11 +41,14 @@ export const BALANCE_WRITES = ['debitBalance', 'creditBalance', 'creditBalanceCa
 
 const INSTALLED = Symbol.for('aimeat.balanceEvents');
 
+/** The principals whose balance moved inside the transaction that is open in this async context. */
+const held = new AsyncLocalStorage<Set<string>>();
+
 /**
  * Wrap the balance writes of `storage` so each one that moved something fires the wallet domain
- * for its principal. Called once at boot; a second call does nothing. `debitBalance` and
- * `creditBalance` answer whether they moved the balance, `creditBalanceCapped` the amount it added:
- * a refused debit and a credit of nothing fire no event.
+ * for its principal, after the transaction it ran in has committed. Called once at boot; a second
+ * call does nothing. `debitBalance` and `creditBalance` answer whether they moved the balance,
+ * `creditBalanceCapped` the amount it added: a refused debit and a credit of nothing fire no event.
  */
 export function installBalanceEvents(storage: Storage): void {
   const target = storage as unknown as Record<string | symbol, unknown>;
@@ -44,8 +58,24 @@ export function installBalanceEvents(storage: Storage): void {
     if (typeof original !== 'function') continue;
     target[name] = function balanceWrite(this: unknown, gaii: string, ...rest: unknown[]): Promise<boolean | number> {
       return original.call(this, gaii, ...rest).then((moved) => {
-        if (moved) emitChange('wallet', gaii);
+        if (moved) {
+          const open = held.getStore();
+          if (open) open.add(gaii); else emitChange('wallet', gaii);
+        }
         return moved;
+      });
+    };
+  }
+  const transaction = target.transaction as (<T>(this: unknown, fn: () => Promise<T>) => Promise<T>) | undefined;
+  if (typeof transaction === 'function') {
+    target.transaction = function heldTransaction<T>(this: unknown, fn: () => Promise<T>): Promise<T> {
+      // A transaction inside an open one joins it (storage/interface.ts), so its writes are told
+      // with the outermost one.
+      if (held.getStore()) return transaction.call(this, fn) as Promise<T>;
+      const moved = new Set<string>();
+      return held.run(moved, () => transaction.call(this, fn) as Promise<T>).then((out) => {
+        for (const gaii of moved) emitChange('wallet', gaii);
+        return out;
       });
     };
   }
