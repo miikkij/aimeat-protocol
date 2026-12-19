@@ -10,6 +10,10 @@
  *   the request to an internal target.
  * @usage const resp = await safeFetch(url, { method, headers, body });
  * @version-history
+ *   2026-12-19 -- isLinkLocalHost reads every spelling of an address that carries a link-local one
+ *     (`::ffff:a9fe:a9fe`, NAT64, 6to4) through blockedIpReason; it read only the dotted forms, so an
+ *     operator-named origin written as an IPv4-mapped IPv6 address reached 169.254.169.254
+ *     (change-prover run of the event targets, finding 3).
  *   2026-10-19 -- Comment at safeFetch's fetch call: why CodeQL js/request-forgery 1745 is a false
  *     positive there. No code change.
  *   2026-10-16 — The loopback exception is decided on an address (a literal, or what a name resolves to),
@@ -53,6 +57,7 @@
  */
 import { URL } from 'node:url';
 import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { logger } from '../utils/logger.js';
 import { blockedIpReason, isLoopbackIp, isLoopbackLiteral, loopbackEgressAllowed } from './blocked-ip.js';
 import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
@@ -63,7 +68,11 @@ import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
  */
 export function isLinkLocalHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, '');
-  return /^169\.254\./.test(h) || /^fe[89ab][0-9a-f]:/.test(h) || /^::ffff:169\.254\./.test(h);
+  if (/^169\.254\./.test(h) || /^fe[89ab][0-9a-f]:/.test(h) || /^::ffff:169\.254\./.test(h)) return true;
+  // Every other spelling of an address that carries a link-local one, decided on the address a
+  // connect would use: `::ffff:a9fe:a9fe` (how new URL() rewrites `[::ffff:169.254.169.254]`), NAT64
+  // and 6to4. Until 2026-12-19 only the dotted forms above were read, so the rewritten form passed.
+  return isIP(h) !== 0 && /link-local/i.test(blockedIpReason(h) ?? '');
 }
 
 export async function validateOutboundUrl(

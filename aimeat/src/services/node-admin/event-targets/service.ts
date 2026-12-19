@@ -25,6 +25,9 @@
  * @structure MAX_TARGETS · EventTargetResult · EventTargetView · listEventTargets · setEventTarget · deleteEventTarget ·
  *   testEventTarget
  * @version-history
+ *   v1.0.1 — 2026-12-19 — setEventTarget builds the target inside the versioned write: it read the list
+ *     before the write, so of two changes to one target at once the first was lost, and two adds of
+ *     one name at once both held (change-prover run of this change, findings 1 and 2).
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import { randomBytes } from 'node:crypto';
@@ -120,16 +123,18 @@ export async function listEventTargets(ctx: Ctx): Promise<{
     };
 }
 
+type Refusal = { ok: false; status: number; code: string; message: string };
+type Built = { ok: true; target: StoredTarget; old: StoredTarget | null } | Refusal;
+
 /**
- * Add a target (no `id`) or change one (`id`). A field left out keeps its value on a change. `secret`
- * as an empty string removes the secret; left out, the stored one stays.
+ * The target `input` asks for, built on the list as it is NOW: every field the input leaves out
+ * comes from the stored target, and the name and the limit are checked against this list. Pure, so
+ * the versioned write can run it again on a list another writer changed meanwhile.
  */
-export async function setEventTarget(ctx: Ctx, by: Actor, input: Record<string, unknown>): Promise<EventTargetResult<{ outcome: 'added' | 'changed'; target: EventTargetView }>> {
-    const id = typeof input.id === 'string' && input.id ? input.id : null;
-    if (id?.startsWith('settings:')) return bad('A target of the settings is changed on the Config page (security.siem_syslog, security.siem_otlp_url, security.siem_webhook_url).');
-    const current = await readTargets(ctx);
-    const old = id ? current.find(t => t.id === id) ?? null : null;
+function buildTarget(config: AimeatConfig, cur: readonly StoredTarget[], id: string | null, input: Record<string, unknown>, by: Actor, now: string): Built {
+    const old = id ? cur.find(t => t.id === id) ?? null : null;
     if (id && !old) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No event target has the id ${id}.` };
+    if (!id && cur.length >= MAX_TARGETS) return { ok: false, status: 409, code: 'LIMIT_REACHED', message: `The list holds at most ${MAX_TARGETS} event targets. Delete one first.` };
 
     const type = (input.type ?? old?.type) as TargetType;
     if (!TARGET_TYPES.includes(type)) return bad('`type` is syslog, otlp or webhook.');
@@ -137,7 +142,7 @@ export async function setEventTarget(ctx: Ctx, by: Actor, input: Record<string, 
     const name = typeof input.name === 'string' ? input.name.trim() : old?.name ?? '';
     if (!NAME.test(name)) return bad('`name` is 1 to 60 letters, digits, spaces, dots, hyphens or underscores, and starts with a letter or a digit.');
     if (name.startsWith('security.')) return bad('A name that starts with security. is a setting\'s name. Choose another.');
-    if (current.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) return { ok: false, status: 409, code: 'CONFLICT', message: `Another event target is named ${name}.` };
+    if (cur.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) return { ok: false, status: 409, code: 'CONFLICT', message: `Another event target is named ${name}.` };
 
     const rawAddress = typeof input.address === 'string' ? input.address : old?.address ?? '';
     const addr = checkAddress(type, rawAddress);
@@ -173,7 +178,7 @@ export async function setEventTarget(ctx: Ctx, by: Actor, input: Record<string, 
         if (s.length > 4096) return bad('`secret` is at most 4096 characters.');
         if (!s) secret = undefined;
         else {
-            const sealed = sealTargetSecret(ctx.config, s);
+            const sealed = sealTargetSecret(config, s);
             // The same refusal a node file store's key gets (services/file-store/node-file-store-actions.ts).
             if (!sealed) return { ok: false, status: 503, code: 'NO_ENCRYPTION_KEY', message: 'This node has no data key (AIMEAT_ENCRYPTION_KEY), so it stores no secret. Set the key, or add the target without a secret.' };
             secret = sealed;
@@ -182,24 +187,38 @@ export async function setEventTarget(ctx: Ctx, by: Actor, input: Record<string, 
     if (type === 'syslog') secret = undefined;
     if (secret && addr.plainHttp) return bad('A secret is not sent over plain http to another machine. Use an https:// address, or add the target without a secret.');
 
-    const now = new Date().toISOString();
-    let saved: StoredTarget | null = null;
-    let full = false;
-    const targets = await writeTargets(ctx, cur => {
-        const at = id ? cur.findIndex(t => t.id === id) : -1;
-        if (id && at < 0) return UNCHANGED;
-        if (!id && cur.length >= MAX_TARGETS) { full = true; return UNCHANGED; }
-        const base = at >= 0 ? cur[at] : null;
-        saved = {
-            id: base?.id ?? `tgt-${randomBytes(6).toString('hex')}`, name, type, address: addr.address, format, kinds, enabled,
+    return {
+        ok: true, old,
+        target: {
+            id: old?.id ?? `tgt-${randomBytes(6).toString('hex')}`, name, type, address: addr.address, format, kinds, enabled,
             ...(header ? { header } : {}), ...(ca ? { ca } : {}), ...(secret ? { secret } : {}),
-            createdAt: base?.createdAt ?? now, createdBy: base?.createdBy ?? by.principal, updatedAt: now, updatedBy: by.principal,
-        };
-        return at >= 0 ? cur.map((t, i) => (i === at ? saved! : t)) : [...cur, saved];
+            createdAt: old?.createdAt ?? now, createdBy: old?.createdBy ?? by.principal, updatedAt: now, updatedBy: by.principal,
+        },
+    };
+}
+
+/**
+ * Add a target (no `id`) or change one (`id`). A field left out keeps its value on a change. `secret`
+ * as an empty string removes the secret; left out, the stored one stays. The target is built inside
+ * the versioned write, on the list as that write reads it: two changes of one target at once both
+ * hold, and of two adds of one name one is refused.
+ */
+export async function setEventTarget(ctx: Ctx, by: Actor, input: Record<string, unknown>): Promise<EventTargetResult<{ outcome: 'added' | 'changed'; target: EventTargetView }>> {
+    const id = typeof input.id === 'string' && input.id ? input.id : null;
+    if (id?.startsWith('settings:')) return bad('A target of the settings is changed on the Config page (security.siem_syslog, security.siem_otlp_url, security.siem_webhook_url).');
+
+    const now = new Date().toISOString();
+    let built: Built | null = null;
+    const targets = await writeTargets(ctx, cur => {
+        const b = buildTarget(ctx.config, cur, id, input, by, now);
+        built = b;
+        if (!b.ok) return UNCHANGED;
+        return b.old ? cur.map(t => (t.id === b.target.id ? b.target : t)) : [...cur, b.target];
     });
-    if (full) return { ok: false, status: 409, code: 'LIMIT_REACHED', message: `The list holds at most ${MAX_TARGETS} event targets. Delete one first.` };
-    const stored = saved as StoredTarget | null;
-    if (!stored) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No event target has the id ${id}.` };
+    const out = built as Built | null;
+    if (!out) return { ok: false, status: 500, code: 'INTERNAL_ERROR', message: 'The list of event targets was not read.' };
+    if (!out.ok) return out;
+    const { target: stored, old } = out;
 
     recordOperatorNodeAct({
         operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: old ? 'set' : 'add',

@@ -206,7 +206,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:f3af73f5b9f7f0c0ee92e1f6"
+      "digest": "sha256:85ba6bf631ebde8dd03936d8"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-03",
@@ -574,7 +574,7 @@
       "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
       "aimeat/src/services/node-admin/backup-projection.ts": "2338232bd6e1130b",
       "aimeat/src/services/node-admin/event-targets/sender.ts": "0d681cf261405fda",
-      "aimeat/src/services/node-admin/event-targets/service.ts": "955c5bbe2c5d9e98",
+      "aimeat/src/services/node-admin/event-targets/service.ts": "2bd401f080a92945",
       "aimeat/src/services/node-admin/event-targets/store.ts": "39183a372a160439",
       "aimeat/src/services/node-admin/node-state-watch.ts": "52ce44baf2b30f5c",
       "aimeat/src/services/node-admin/ops-events.ts": "c2a0381d010a1b1d",

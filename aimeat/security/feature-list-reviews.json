@@ -379,10 +379,10 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:72864adc910fc9d1de85d94e"
+      "digest": "sha256:b685d769d9009ef9d78d3204"
     },
     "20. Security": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-19",
       "watches": [
         "aimeat/src/middleware/app-origin-sign-in.ts",
         "aimeat/src/middleware/rate-limit.ts",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:9e09407c1e3e85140eddd70e"
+      "digest": "sha256:073aca0688203f2ff7ac038b"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-18",
@@ -1365,7 +1365,7 @@
       "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
       "aimeat/src/services/node-admin/backup-projection.ts": "2338232bd6e1130b",
       "aimeat/src/services/node-admin/event-targets/sender.ts": "0d681cf261405fda",
-      "aimeat/src/services/node-admin/event-targets/service.ts": "955c5bbe2c5d9e98",
+      "aimeat/src/services/node-admin/event-targets/service.ts": "2bd401f080a92945",
       "aimeat/src/services/node-admin/event-targets/store.ts": "39183a372a160439",
       "aimeat/src/services/node-admin/node-state-watch.ts": "52ce44baf2b30f5c",
       "aimeat/src/services/node-admin/ops-events.ts": "c2a0381d010a1b1d",
@@ -1396,7 +1396,7 @@
       "aimeat/src/middleware/app-origin-sign-in.ts": "ce5c3b0348c532d1",
       "aimeat/src/middleware/rate-limit.ts": "b66dfad7254f77d5",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
-      "aimeat/src/utils/url-validator.ts": "d708733642f5456b",
+      "aimeat/src/utils/url-validator.ts": "c62c5d7a5b71451b",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",
       "aimeat/src/services/rate-buckets.ts": "a96ec2b08aff5e50",
       "aimeat/src/services/web-bot-auth.ts": "5930a27c7093fe02",
