@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question
+    url: https://github.com/miikkij/aimeat-protocol/discussions
+    about: Ask how something works or how to do it. Questions go to Discussions.
