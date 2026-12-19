@@ -219,7 +219,7 @@ await test('a kept version takes no other bytes, and still serves what it held',
 
 await test('another owner cannot update the operator\'s library, and it serves as before', async () => {
     const res = await json(`/v1/cortex/${encodeURIComponent(LIB)}`, { method: 'PUT', headers: auth(makerToken), body: JSON.stringify({ manifest: manifest(LIB, makerName, '9.0.0', { assets: false }), libs: { 'shelfdemo.js': 'window.Evil = 1;' } }) });
-    assert(res.status === 403, `refused: ${res.status} ${JSON.stringify(res.body.error)}`);
+    expectRefusal(res, 403, 'FORBIDDEN');
     assert((await fetchFile(LIB, 'shelfdemo.js')).bytes.toString('utf8') === SCRIPT_V2, 'the operator\'s script is still the one served');
 });
 
@@ -263,7 +263,8 @@ await test('a package part that asks for the node\'s shelf is refused to another
     assert(pkg.status === 201, `the package is made: ${pkg.status} ${JSON.stringify(pkg.body.error)}`);
     const group = pkg.body.data.packageGroupId as string;
     const inst = await json(`/v1/packages/${encodeURIComponent(group)}/install`, { method: 'POST', headers: auth(makerToken), body: JSON.stringify({ label: 'library' }) });
-    assert(inst.status >= 400 && JSON.stringify(inst.body).includes('shelf'), `the install is refused with the field named: ${inst.status} ${JSON.stringify(inst.body).slice(0, 300)}`);
+    expectRefusal(inst, 403, 'FORBIDDEN');
+    assert(String(inst.body.error.message).includes('spec.shelf'), `the refusal names the field: ${inst.body.error.message}`);
     const list = await json('/v1/cortex', { headers: auth(operatorToken) });
     const rows = (list.body.data.extensions as any[]).filter(e => String(e.name).includes(part));
     assert(list.status === 200 && rows.length === 0, `no cortex was installed from the package: ${JSON.stringify(rows.map(e => e.name))}`);

@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-19 — A cortex part that asks for the node's own shelf of libraries is refused to anyone but
+ *     an operator before anything registers, with its own status and code (services/cortex/library.ts).
  *   2026-12-12 — A `function` component keeps its own name, as a skill does (AI functions phase 5).
  *   2026-12-05 — Which copy of a named package an install uses follows package-dependencies.ts v1.1.0:
  *     the set install's own, the one the caller names in `dependencyInstances`, or the owner's only
@@ -130,6 +132,8 @@ import { logger } from '../../../utils/logger.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
 import { installRoleRefusal } from '../../extension/install-role.js';
 import { packageLockCaller, cortexLockRuleRefusal } from './package-schema-lock.js';
+import { cortexComponentsOf } from '../compose/package-component-collisions.js';
+import { shelfRefusal } from '../../cortex/library.js';
 import { ownerPrefixed } from '../../csm-service.js';
 import { htmlFilenameOf } from '../../app/app-ref.js';
 import type { PeerInfo } from '../../federation.js';
@@ -477,6 +481,10 @@ export async function installPackage(
         if (comp.type === 'cortex') {
             const ruled = await cortexLockRuleRefusal({ storage, config }, lockCaller, comp.content, comp.id);
             if (ruled) return { ok: false, status: ruled.status, code: ruled.code, message: `${ruled.message} Nothing was installed.` };
+            // Nor the node's own shelf of libraries, which only an operator fills (services/cortex/library.ts):
+            // asked here so the refusal keeps its own status and code; the registrar asks again.
+            const shelf = shelfRefusal(cortexComponentsOf(comp.content).manifestStr, lockCaller.isOperator);
+            if (shelf) return { ok: false, status: shelf.status, code: shelf.code, message: `Component "${comp.id}": ${shelf.message} Nothing was installed.` };
         }
     }
     // The config the install was given (package-config.ts): every value checked against what its part

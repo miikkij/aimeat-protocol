@@ -987,9 +987,6 @@
   "test/e2e-dataproduct.ts": {
    "ownHarness": 1
   },
-  "test/e2e-dependency-map.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-designbook-kits.ts": {
    "ownHarness": 1,
    "looseRefusal": 1
