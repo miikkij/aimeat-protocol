@@ -4,6 +4,28 @@
     {
       "date": "2026-12-19",
       "kind": "feature",
+      "id": "2026-12-19-the-server-names-the-library-that-does-what-an-app-needs",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "The server names the library that does what an app needs",
+        "fi": "Palvelin kertoo, mikä kirjasto tekee sen, mitä sovellus tarvitsee"
+      },
+      "body": {
+        "en": "An AI that builds an app tells the server what the app must do, in the person's own words, and the server answers with the libraries that do it. Each answer has the lines that load the library, and eleven libraries also have a smallest working example. The AI asks when it reads the app-building overview, and anyone can ask at /v1/library-packs?need=. When an app is published, the server also points out six things the app does by hand although a library does them: printing, copying to the clipboard, showing markdown, its own offline support, checking a Finnish business ID, personal identity code or IBAN, and asking the server again on a timer. The notice is advice. It never stops a publish.",
+        "fi": "Kun tekoäly rakentaa sovellusta, se kertoo palvelimelle ihmisen omin sanoin, mitä sovelluksen pitää tehdä, ja palvelin vastaa kirjastot, jotka tekevät sen. Jokaisessa vastauksessa ovat rivit, joilla kirjasto ladataan, ja yhdellätoista kirjastolla on lisäksi pienin toimiva esimerkki. Tekoäly kysyy tätä, kun se lukee sovelluksen rakentamisen yleiskuvan, ja kuka tahansa voi kysyä osoitteesta /v1/library-packs?need=. Kun sovellus julkaistaan, palvelin huomauttaa lisäksi kuudesta asiasta, jotka sovellus tekee itse, vaikka kirjasto tekisi ne: tulostus, kopiointi leikepöydälle, markdownin näyttäminen, oma offline-tuki, Y-tunnuksen, henkilötunnuksen tai IBAN-tilinumeron tarkistus ja palvelimelta ajastimella kysyminen. Huomautus on neuvo. Se ei koskaan estä julkaisua."
+      },
+      "summary": {
+        "en": "Tell the server what an app must do, and it answers with the libraries that do it.",
+        "fi": "Kerro palvelimelle, mitä sovelluksen pitää tehdä, ja se vastaa kirjastot, jotka tekevät sen."
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "kind": "feature",
       "id": "2026-12-19-the-operator-adds-third-party-libraries-without-a-new-server-version",
       "highlight": false,
       "audience": [
