@@ -14,6 +14,8 @@
  *   of their own agents is theirs and alerts nobody. A record that is resolved as it is written (a dry
  *   run) alerts nobody. A finding an operator confirmed became an incident by that operator's own
  *   act and alerts nobody. Every other incident is the alert `security_incident`.
+ *
+ *   It also runs the hourly look at the alerts that wait for the one email a day.
  * @structure startOperatorAlertSources · stopOperatorAlertSources · alertOfIncident
  * @version-history
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
@@ -22,7 +24,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { onTargetFailure, QUEUE_MAX } from '../node-admin/event-targets/sender.js';
 import { onSecurityIncidentRecorded, type IncidentOpened } from '../security-incident.js';
-import { raiseOperatorAlert, type OperatorAlert } from './operator-alerts.js';
+import { claimedSweep } from '../process-lease.js';
+import { logger } from '../../utils/logger.js';
+import { raiseOperatorAlert, sweepOperatorAlertDigest, type OperatorAlert } from './operator-alerts.js';
 
 const STOP_SOURCE = 'agent-stop-';
 
@@ -36,6 +40,7 @@ export function alertOfIncident(i: Pick<IncidentOpened, 'type' | 'source' | 'sta
 
 // process-local: each process listens to the incidents it records and the targets it sends to.
 let detach: Array<() => void> = [];
+const DIGEST_SWEEP_MS = 3_600_000;
 
 /** Start listening. Called once at boot. */
 export function startOperatorAlertSources(storage: Storage, config: AimeatConfig): void {
@@ -48,8 +53,10 @@ export function startOperatorAlertSources(storage: Storage, config: AimeatConfig
                 const reach = i.source.slice(STOP_SOURCE.length);
                 void raiseOperatorAlert(ctx, alert, {
                     type: 'security_agents_stopped',
-                    title: reach === 'node' ? 'Every agent on this node was stopped' : 'The agents\' work in a shared place was stopped',
-                    body: `${i.actor} stopped them. They start no new work until a person starts them again. The Security page has the report.`,
+                    title: reach === 'node' ? 'Every agent on this server was stopped' : 'The agents\' work in a shared place was stopped',
+                    body: reach === 'node'
+                        ? `${i.actor} stopped them. They start no new work until a person starts them again. The Security page has the report.`
+                        : `${i.actor} stopped it. The agents start no new work there until a person starts them again. The Security page has the report.`,
                     i18n: { key: reach === 'node' ? 'agents_stopped_node' : 'agents_stopped_place', vars: { by: i.actor } },
                 });
             } else if (alert === 'security_incident') {
@@ -67,11 +74,22 @@ export function startOperatorAlertSources(storage: Storage, config: AimeatConfig
             void raiseOperatorAlert(ctx, 'export_failed', {
                 type: 'security_export_failed',
                 title: `The event target ${f.name} stopped taking events`,
-                body: `${f.error}. This node keeps up to ${QUEUE_MAX} events for it and tries again by itself; what arrives past that is dropped.`,
+                body: `${f.error}. This server keeps up to ${QUEUE_MAX} events for it and tries again by itself. What arrives past that is dropped.`,
                 i18n: { key: 'export_failed', vars: { name: f.name, error: f.error, max: QUEUE_MAX } },
             });
         }),
     ];
+    // The alerts that wait for the one email a day: looked at every hour, by one process at a time
+    // (services/process-lease.ts), and the email itself is claimed in the record before it is sent.
+    const sweep = claimedSweep(storage, config, 'operator-alert-digest', DIGEST_SWEEP_MS, () => {
+        sweepOperatorAlertDigest(ctx).catch(err => logger.warn('operator alerts: the daily email sweep failed', { error: String(err) }));
+    });
+    const first = setTimeout(sweep, 180_000);
+    first.unref?.();
+    // process-local: every process runs the hourly timer, and the lease lets one of them sweep; the record's claim sends the email once.
+    const every = setInterval(sweep, DIGEST_SWEEP_MS);
+    every.unref?.();
+    detach.push(() => { clearTimeout(first); clearInterval(every); });
 }
 
 export function stopOperatorAlertSources(): void {

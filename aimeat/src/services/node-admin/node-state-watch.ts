@@ -71,10 +71,10 @@ export async function checkNodeState(ctx: { storage: Storage; config: AimeatConf
         logger.warn('node state: a part of the node stopped working', { part });
         void raiseOperatorAlert(ctx, 'node_degraded', {
             type: 'security_node_degraded',
-            title: part === 'storage' ? 'This node\'s database stopped answering' : 'This node\'s mail transport fails',
+            title: part === 'storage' ? 'This server\'s database stopped answering' : 'This server\'s mail transport fails',
             body: part === 'storage'
                 ? 'A read of the database got no answer within two seconds. Requests fail until it answers again. Check the database server.'
-                : 'The newest mail this node tried to send was refused or did not leave. Verification codes, invitations and alerts by email do not arrive until it works. The admin Email page shows the error.',
+                : 'The newest mail this server tried to send was refused or did not leave. Verification codes, invitations and alerts by email do not arrive until it works. The admin Email page shows the error.',
             link: part === 'mail' ? '/v1/admin?tab=email' : '/v1/admin?tab=security',
             i18n: { key: part === 'storage' ? 'node_degraded_storage' : 'node_degraded_mail' },
         });

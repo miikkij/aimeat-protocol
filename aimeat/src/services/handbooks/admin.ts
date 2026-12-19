@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
+ *     _event_target_set, _delete, _test, aimeat_admin_operator_alerts).
  *   2026-12-17 -- Typical uses: the usage watch's findings and steps (aimeat_admin_usage_watch, _decide, _steps).
  *   2026-12-15 -- SSO: an agent changes the mcp_ fields while the grant is on; create's restore and the
  *     organism owners' notice (the developer's decisions of 2026-12-15).
@@ -657,6 +659,20 @@ the operator says. The incident is resolved with the last entry.
   steps that follow a finding (mark, slow, block one act or a network, stop an agent, limit an account to
   reading) are \`aimeat_admin_usage_watch_steps\`: approve, decline or lift only on the operator's word,
   and say whose account a step holds. Off by default: the operator switches it on, in shadow mode first.
+- Answer "send our events to the SIEM, the log system or the monitoring": \`aimeat_admin_event_targets\`
+  lists where events go now and what each target has sent, queued and dropped;
+  \`aimeat_admin_event_target_set\` adds a target (syslog over UDP, TCP or TLS, OTLP with a header's
+  secret, or a signed webhook), each with the kinds it takes and the shape of an event (ecs by default,
+  the shape Microservices Central sends too); \`aimeat_admin_event_target_test\` sends one test event
+  and says whether it arrived, so test every target you add; \`aimeat_admin_event_target_delete\`
+  removes one. The kinds trail, gateway and ops go only to a target that names them: say what each
+  carries before you add it (trail: every person's calls; ops: how the node runs). A secret is kept
+  encrypted and never read back.
+- Answer "tell us when something needs us": \`aimeat_admin_operator_alerts\` shows what the operators
+  are told and how (off, bell, email at once, or one email a day), changes a channel with \`alerts\`,
+  adds a further address such as a SOC mailbox with \`emails\`, and sends a test alert with \`test\`.
+  A security incident and the node's own state are mailed at once by default. When \`mail_on\` is false
+  or no operator has a verified address, say that no email reaches anyone yet.
 - Answer "what knowledge is on this node, and what has nobody looked at": \`aimeat_admin_knowledge\`,
   leading with the total and the shape rather than with the first page of names.
 - Answer "is our federation healthy, does anything need me": \`aimeat_admin_federation\`, reading

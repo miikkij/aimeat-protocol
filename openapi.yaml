@@ -1515,6 +1515,80 @@ components:
             asked_at: { type: string, format: date-time }
             confirmed_at: { type: [string, 'null'], format: date-time }
             leaving: { type: object, description: "While the move waits: what it would carry from here", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer } } }
+    EventTarget:
+      type: object
+      description: One outside system the node sends its events to. Never holds the secret.
+      properties:
+        id: { type: string, description: 'The id of a listed target, or settings:syslog, settings:otlp, settings:webhook.' }
+        name: { type: string }
+        source: { type: string, enum: [settings, list] }
+        type: { type: string, enum: [syslog, otlp, webhook] }
+        address: { type: string }
+        format: { type: string, enum: [aimeat, ocsf, ecs, cef] }
+        kinds: { type: array, items: { type: string }, description: 'The kinds the target names; empty is the default kinds.' }
+        takes: { type: array, items: { type: string }, description: 'The kinds it takes now.' }
+        enabled: { type: boolean }
+        has_secret: { type: boolean }
+        secret_readable: { type: boolean, description: 'False when the node''s data key no longer opens the stored secret.' }
+        header: { type: string, nullable: true }
+        has_ca: { type: boolean }
+        created_at: { type: string, format: date-time, nullable: true }
+        created_by: { type: string, nullable: true }
+        updated_at: { type: string, format: date-time, nullable: true }
+        updated_by: { type: string, nullable: true }
+        status:
+          type: object
+          description: What the process that answered has done since it started.
+          properties:
+            queued: { type: integer }
+            sent: { type: integer }
+            dropped: { type: integer }
+            fails: { type: integer, description: 'Sends in a row that failed; 0 while the target takes events.' }
+            last_ok_at: { type: string, format: date-time, nullable: true }
+            last_error: { type: string, nullable: true }
+            last_error_at: { type: string, format: date-time, nullable: true }
+            next_try_at: { type: string, format: date-time, nullable: true }
+    EventTargetInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 60 }
+        type: { type: string, enum: [syslog, otlp, webhook] }
+        address: { type: string, maxLength: 2048 }
+        format: { type: string, enum: [aimeat, ocsf, ecs, cef] }
+        kinds: { type: array, items: { type: string, enum: [refusal, operator, incident, team, trail, gateway, agent, stop, finding, ops] } }
+        enabled: { type: boolean }
+        secret: { type: string, maxLength: 4096, description: 'otlp: the header''s value. webhook: the signing secret. Empty removes it.' }
+        header: { type: string, maxLength: 64, description: 'otlp: the request header that takes the secret. Default Authorization.' }
+        ca: { type: string, maxLength: 20000, description: 'syslog over TLS: the PEM certificate of the receiver''s own authority.' }
+    OperatorAlerts:
+      type: object
+      properties:
+        alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              channel: { type: string, enum: [off, bell, email, digest] }
+              default: { type: string, enum: [off, bell, email, digest] }
+        channels: { type: array, items: { type: string } }
+        emails: { type: array, items: { type: string } }
+        max_emails: { type: integer }
+        mail_on: { type: boolean }
+        recipients:
+          type: object
+          properties:
+            operators: { type: integer }
+            operators_with_address: { type: integer }
+            further_addresses: { type: integer }
+        digest:
+          type: object
+          properties:
+            waiting: { type: integer }
+            last_sent_at: { type: string, format: date-time, nullable: true }
+            every_hours: { type: integer }
+        emails_per_hour: { type: integer }
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -98189,6 +98263,332 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: No such collection
+  /v1/admin/event-targets:
+    get:
+      operationId: adminEventTargetsList
+      tags: [Admin]
+      summary: Where the node sends its events (operator)
+      description: |
+        Operator-only. Every outside system the node sends its events to: the targets of the three
+        settings (`source: settings`: security.siem_syslog, security.siem_otlp_url,
+        security.siem_webhook_url) and the targets of the operator's list (`source: list`). Each has
+        its transport (`type`), `address`, the shape of each event (`format`), the kinds it names
+        (`kinds`) and takes (`takes`), whether it is on, whether it has a secret (never the secret),
+        and `status`: what the process that answered has sent, queued and dropped since it started,
+        how many sends in a row failed, the last error and when the next try is due. A node with
+        several processes counts in each. Also `max` (the most targets the list holds), `kinds`,
+        `default_kinds`, `formats` and `secrets_storable` (false on a node without a data key).
+        The same as `aimeat_admin_event_targets`.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The targets
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          targets: { type: array, items: { $ref: '#/components/schemas/EventTarget' } }
+                          max: { type: integer }
+                          kinds: { type: array, items: { type: string } }
+                          default_kinds: { type: array, items: { type: string } }
+                          formats: { type: array, items: { type: string } }
+                          secrets_storable: { type: boolean }
+                          counts_are: { type: string, enum: [this-process] }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminEventTargetAdd
+      tags: [Admin]
+      summary: Add an event target (operator)
+      description: |
+        Operator-only. Adds an outside system to the list: `name`, `type` and `address` are required.
+        syslog takes `udp://host:port`, `tcp://host:port` or `tls://host:port` (TLS checks the
+        receiver's certificate; `ca` names the receiver's own authority); otlp takes an OTLP/HTTP logs
+        URL and sends `secret` in the request header `header` (Authorization by default); webhook
+        takes an https URL and signs each batch with `secret`. `format` is `ecs` by default. An empty
+        `kinds` takes every kind but `trail`, `gateway` and `ops`. The secret is kept encrypted and
+        never returned. Refused with 400: an address that is not the transport's form, a link-local
+        host, a webhook over plain http, a secret over plain http to another machine. 409 `CONFLICT`:
+        the name is in use. 409 `LIMIT_REACHED`: the list is full. 503 `NO_ENCRYPTION_KEY`: a secret
+        on a node without a data key. The same as `aimeat_admin_event_target_set`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventTargetInput' }
+      responses:
+        '201':
+          description: The target as added
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          outcome: { type: string, enum: [added, changed] }
+                          target: { $ref: '#/components/schemas/EventTarget' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The name is in use (CONFLICT), or the list is full (LIMIT_REACHED)
+        '503':
+          description: The node has no data key, so it stores no secret (NO_ENCRYPTION_KEY)
+  /v1/admin/event-targets/{id}:
+    put:
+      operationId: adminEventTargetChange
+      tags: [Admin]
+      summary: Change an event target (operator)
+      description: |
+        Operator-only. Changes one target of the list. A field left out keeps its value; `secret` as
+        an empty string removes the secret, and `header` or `ca` as an empty string removes that
+        value. A target keeps its type. A target of the settings (`settings:syslog`, `settings:otlp`,
+        `settings:webhook`) is changed with `PUT /v1/admin/config` and answers 400 here. Switching a
+        target off, or taking `refusal`, `operator` or `incident` from its kinds, is told to the usage
+        watch as a narrowed export. The same as `aimeat_admin_event_target_set` with `id`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventTargetInput' }
+      responses:
+        '200':
+          description: The target as changed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          outcome: { type: string, enum: [added, changed] }
+                          target: { $ref: '#/components/schemas/EventTarget' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The name is in use (CONFLICT)
+        '503':
+          description: The node has no data key, so it stores no secret (NO_ENCRYPTION_KEY)
+    delete:
+      operationId: adminEventTargetDelete
+      tags: [Admin]
+      summary: Take an event target off the list (operator)
+      description: |
+        Operator-only. Nothing more is sent to the target, and what its queue held is dropped. The
+        usage watch is told, as of a narrowed export. The same as `aimeat_admin_event_target_delete`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The target that was removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, properties: { deleted: { type: string }, name: { type: string } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/event-targets/{id}/test:
+    post:
+      operationId: adminEventTargetTest
+      tags: [Admin]
+      summary: Send one test event to a target (operator)
+      description: |
+        Operator-only. Sends one event of the kind `operator` with the act `event_target.test` to the
+        target now, apart from its queue, and answers whether the receiver took it: `ok`, `confirmed`
+        (false for syslog over UDP, which gives no answer) and `error` when nothing arrived: a status
+        code or the system's own error, never the secret. Works for a target of the settings and for
+        one that is switched off. The same as `aimeat_admin_event_target_test`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: How the test went
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          name: { type: string }
+                          ok: { type: boolean }
+                          confirmed: { type: boolean }
+                          error: { type: string }
+                          sent: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/operator-alerts:
+    get:
+      operationId: adminOperatorAlertsGet
+      tags: [Admin]
+      summary: What the operators are told, and how (operator)
+      description: |
+        Operator-only. The operator alerts and the channel each has: `off`, `bell` (a notification),
+        `email` (a notification and an email at once) or `digest` (a notification and a place in one
+        email a day). The alerts: `security_incident`, `usage_watch_finding`, `agents_stopped`,
+        `export_failed`, `node_degraded`, `certificate_failed`, `hook_action_missing`, `job_failed`.
+        Also who gets the email (`recipients`: the operators, how many of them have a verified
+        address, and the further addresses in `emails`), whether the node sends mail (`mail_on`) and
+        what waits for the day's email (`digest`). A person's own email settings are not in it. The
+        same as `aimeat_admin_operator_alerts` with no input.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The alerts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/OperatorAlerts' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      operationId: adminOperatorAlertsSet
+      tags: [Admin]
+      summary: Change the operator alerts (operator)
+      description: |
+        Operator-only. `alerts` changes the channel of the alerts it names; `emails` replaces the
+        further addresses (at most 5). What is left out stays. The change is an operator act in the
+        operator's log. The same as `aimeat_admin_operator_alerts` with `alerts` or `emails`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                alerts:
+                  type: object
+                  additionalProperties: { type: string, enum: [off, bell, email, digest] }
+                emails: { type: array, maxItems: 5, items: { type: string, maxLength: 254 } }
+      responses:
+        '200':
+          description: The alerts as they are now
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/OperatorAlerts' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/operator-alerts/test:
+    post:
+      operationId: adminOperatorAlertsTest
+      tags: [Admin]
+      summary: Send one test alert (operator)
+      description: |
+        Operator-only. `channel` `bell` sends one notification to the caller's own operator account;
+        `email` (the default) sends one email to every operator with a verified address and to each
+        further address. Answers how many were sent. 409 `MAIL_OFF` when the node sends no mail. The
+        same as `aimeat_admin_operator_alerts` with `test`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                channel: { type: string, enum: [bell, email] }
+      responses:
+        '200':
+          description: How many were sent
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          channel: { type: string, enum: [bell, email] }
+                          sent: { type: integer }
+                          tried: { type: integer }
+                          mail_on: { type: boolean }
+                          note: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The node sends no mail (MAIL_OFF)
   /v1/usage-watch/mine:
     get:
       operationId: usageWatchMine

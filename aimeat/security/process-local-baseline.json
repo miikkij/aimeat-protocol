@@ -517,29 +517,9 @@
       "count": 1,
       "reason": "nothing; every process binds the same config at boot and sends its own events"
     },
-    "src/services/node-admin/siem-export.ts :: set :: warned": {
-      "count": 1,
-      "reason": "nothing; each process warns once in its own log"
-    },
     "src/services/node-admin/siem-export.ts :: let :: offTrail": {
       "count": 1,
       "reason": "nothing; each process listens to its own usage stream, which holds its own calls"
-    },
-    "src/services/node-admin/siem-export.ts :: let :: udp": {
-      "count": 1,
-      "reason": "nothing; each process opens its own socket to the collector"
-    },
-    "src/services/node-admin/siem-export.ts :: let :: tcp": {
-      "count": 1,
-      "reason": "nothing; each process keeps its own connection to the collector"
-    },
-    "src/services/node-admin/siem-export.ts :: let :: batch": {
-      "count": 1,
-      "reason": "a process that stops loses its last second of OTLP events; each process posts its own"
-    },
-    "src/services/node-admin/siem-export.ts :: let :: flushTimer": {
-      "count": 1,
-      "reason": "nothing; each process flushes its own batch"
     },
     "src/services/team/action-gate.ts :: set :: ACTIONS": {
       "count": 1,
@@ -2163,13 +2143,26 @@
     },
     "src/services/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
     "src/services/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
-    "src/services/node-admin/siem-export.ts :: set :: failureListeners": { "count": 1, "reason": "This process's listeners on its own transports' failures (the usage watch). A second process tells its own." },
-    "src/services/node-admin/siem-export.ts :: map :: lastFailureTold": { "count": 1, "reason": "When this process last told of a transport's failure, for once in ten minutes. A second process tells of its own failures, so the watch may record one finding per process." },
-    "src/services/node-admin/siem-export.ts :: let :: hookBatch": { "count": 1, "reason": "The webhook events this process sends within a second; a process that stops loses that second, as with the OTLP batch." },
-    "src/services/node-admin/siem-export.ts :: let :: hookTimer": { "count": 1, "reason": "This process's webhook flush timer." },
     "src/services/usage-watch/findings-store.ts :: let :: bound": { "count": 1, "reason": "The storage this process writes findings to; every process binds the same at boot." },
     "src/services/usage-watch/findings-store.ts :: map :: pending": { "count": 1, "reason": "The findings this process made in the last two seconds, before they are written; a process that stops writes them first (stopFindingsFlush), one that dies loses them." },
     "src/services/usage-watch/findings-store.ts :: let :: timer": { "count": 1, "reason": "This process's findings flush timer." },
+    "src/services/node-admin/event-targets/sender.ts :: map :: states": { "count": 1, "reason": "Each target's queue, counters and connection in this process. A second process keeps its own, so a target's counts are per process and a process that stops loses what its queues hold." },
+    "src/services/node-admin/event-targets/sender.ts :: set :: failureListeners": { "count": 1, "reason": "This process's listeners on its own targets' failures (the usage watch, the operator alerts). A second process tells its own, so a target that fails is told once per process." },
+    "src/services/node-admin/event-targets/sender.ts :: set :: recoveryListeners": { "count": 1, "reason": "This process's listeners on its own targets' recoveries." },
+    "src/services/node-admin/event-targets/sender.ts :: let :: clock": { "count": 1, "reason": "The clock of retries, replaced only by a test." },
+    "src/services/node-admin/event-targets/store.ts :: let :: bound": { "count": 1, "reason": "The storage and settings this process reads the target list with; every process binds the same at boot." },
+    "src/services/node-admin/event-targets/store.ts :: let :: timer": { "count": 1, "reason": "This process's five-second refresh of the target list." },
+    "src/services/node-admin/event-targets/store.ts :: let :: handedVersion": { "count": 1, "reason": "The version of the target list this process last handed to the exporter. A second process reads the record within five seconds of a change made in another." },
+    "src/services/node-admin/event-targets/store.ts :: interval :: startEventTargetsSync": { "count": 1, "reason": "Each process reads the target list again every five seconds, so a target added in one process is sent to from the others within that time." },
+    "src/services/node-admin/node-state-watch.ts :: let :: timer": { "count": 1, "reason": "This process's once-a-minute read of its own database connection and mail transport." },
+    "src/services/node-admin/node-state-watch.ts :: map :: failing": { "count": 1, "reason": "What this process last saw of its database and its mail transport. A second process sees its own, so a database outage is one event and one operator alert per process." },
+    "src/services/node-admin/node-state-watch.ts :: interval :: startNodeStateWatch": { "count": 1, "reason": "Each process checks its own state once a minute and tells its own changes." },
+    "src/services/node-admin/siem-export.ts :: let :: listed": { "count": 1, "reason": "The operator's list of targets as this process last read it; event-targets/store.ts refreshes it every five seconds." },
+    "src/services/node-admin/siem-export.ts :: let :: warnedEmit": { "count": 1, "reason": "Nothing; each process warns once in its own log." },
+    "src/services/notifications/operator-alert-sources.ts :: let :: detach": { "count": 1, "reason": "This process's listeners on the incidents it records and the targets it sends to; every process starts its own at boot." },
+    "src/services/notifications/operator-alert-sources.ts :: interval :: startOperatorAlertSources": { "count": 1, "reason": "Every process runs the hourly timer of the operators' daily alert email; the process lease lets one of them look, and the email is claimed in the record before it is sent, so it goes out once." },
+    "src/services/notifications/operator-alerts.ts :: map :: mailedAt": { "count": 1, "reason": "The immediate alert emails this process sent in the last hour, per alert. N processes allow N times the hourly limit; the alerts past it go into the one daily email, which is claimed in the record." },
+    "src/services/security-incident.ts :: set :: openedListeners": { "count": 1, "reason": "This process's listeners on the incidents it records (the operator alerts). An incident is recorded in one process, so it is told once." },
     "src/services/usage-watch/findings-store.ts :: interval :: startFindingsFlush": { "count": 1, "reason": "Each process writes the findings it made every two seconds; the day record merges them by id on its version." },
     "src/services/usage-watch/model-assist.ts :: let :: faults": { "count": 1, "reason": "A count of model faults for this process's log only." },
     "src/services/usage-watch/rules-engine.ts :: map :: regexCache": { "count": 1, "reason": "A cache of compiled patterns; each process compiles its own." },
