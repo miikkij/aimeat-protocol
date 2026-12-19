@@ -12,6 +12,7 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-19 — Balance events are installed on the storage at boot (services/wallet/balance-events.ts).
  *   2026-11-26 — The Consul watch runs the operator-services sweep after a change (services/operator-services/sweep.ts).
  *   2026-11-19 — A stored `hooks.<name>.when_missing` row loads into the running config (services/hooks/when-missing.ts).
  *   2026-11-05 — A purchase plan the Consul watch applies gives the store place's default to the agents that have
@@ -63,6 +64,7 @@ import type { AimeatConfig, HookName } from '../config.js';
 import { applyConfigOverrides } from '../config.js';
 import { createStorage } from '../storage/storage-factory.js';
 import { instrumentStorage } from '../services/perf-trace.js';
+import { installBalanceEvents } from '../services/wallet/balance-events.js';
 import { installRequestMemo } from '../services/request/memo.js';
 import { ConfigProvenance, bindConfigProvenance } from '../services/config/provenance.js';
 import { ALL_CONFIG_MAP, ENV_TO_DOT_PATH } from '../services/config/schema.js';
@@ -113,6 +115,9 @@ export async function initializeConfig(
   // The request memo (services/request/memo.ts): every write through this storage drops what the
   // request memoised, so only a storage prepared here is memoised at all.
   installRequestMemo(database);
+  // Every write that moves a morsel balance fires the wallet domain for its account
+  // (services/wallet/balance-events.ts), so an open balance follows a spend without asking again.
+  installBalanceEvents(database);
   // PostgreSQL only: a statement made while a request is answered takes storage.request_statement_ms,
   // read on every connection it takes, so a change on the Config tab applies without a restart.
   const statementLimit = (database as { requestStatementLimit?: { ms: () => number } }).requestStatementLimit;

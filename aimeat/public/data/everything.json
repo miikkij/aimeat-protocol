@@ -4112,10 +4112,10 @@
      "slug": "g-14-morsels",
      "cells": [
       "<strong>Morsels</strong>",
-      "One balance per person. It starts at 100, you can claim 50 a day up to 500, and agents always hold zero because the pace belongs to the human. Morsels buy nothing outside the node.",
+      "One balance per person. It starts at 100, you can claim 50 a day up to 500, and agents always hold zero because the pace belongs to the human. Morsels buy nothing outside the node. An open page hears every change of its own account's balance over the live stream (the <code>wallet</code> domain), a spend as well as an allowance, so a balance shown on a page stays true without asking the node again.",
       "<code>/v1/wallet</code>, <code>aimeat_wallet_*</code>"
      ],
-     "plain": "Morsels One balance per person. It starts at 100, you can claim 50 a day up to 500, and agents always hold zero because the pace belongs to the human. Morsels buy nothing outside the node. /v1/wallet, aimeat_wallet_*"
+     "plain": "Morsels One balance per person. It starts at 100, you can claim 50 a day up to 500, and agents always hold zero because the pace belongs to the human. Morsels buy nothing outside the node. An open page hears every change of its own account's balance over the live stream (the wallet domain), a spend as well as an allowance, so a balance shown on a page stays true without asking the node again. /v1/wallet, aimeat_wallet_*"
     },
     {
      "slug": "g-14-price-and-pacing",

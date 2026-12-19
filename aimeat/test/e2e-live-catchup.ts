@@ -9,6 +9,8 @@
  *   A position the node cannot answer for gives `domains: null`, which makes the page reload
  *   everything, as every reopen did before (performance work 2026-11, architecture item 6).
  * @version-history
+ *   v1.1.0 — 2026-12-19 — A spend (a paced board post) comes back as the wallet domain for the
+ *     spender and not for another owner.
  *   v1.0.1 — 2026-12-13 — Another owner's read of a private key answers as a missing key (404).
  *   v1.0.0 — 2026-11-10 — Initial.
  */
@@ -132,6 +134,32 @@ await test('The owner\'s own change while away comes back as its domain', async 
   const frames = await openStream(A.token, at, f => f.event === 'catchup');
   const c = catchupOf(frames);
   assert(c && Array.isArray(c.domains) && c.domains.includes('memory'), `catch-up after the owner's write: ${JSON.stringify(c)}`);
+});
+
+// Until 2026-12-19 a spend fired no event: the wallet domain was fired for an allowance and a mint,
+// and an open balance view asked the node again on a timer to learn of anything else.
+await test('A spend comes back as the wallet domain for the spender, and not for another owner', async () => {
+  const positionOf = async (token: string) => helloAt(await openStream(token, null, f => f.event === 'hello', 3000)) ?? '';
+  const balanceOf = async () => { const w = await json('/v1/wallet', { headers: auth(A.token) }); return Number(w.body.data?.available ?? w.body.data?.balance); };
+  const board = await json('/v1/boards', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: `Catch-up board ${stamp}`, visibility: 'public' }) });
+  assert(board.status === 201, `board ${board.status}: ${JSON.stringify(board.body.error)}`);
+  const before = await balanceOf();
+  const [atA, atB] = [await positionOf(A.token), await positionOf(B.token)];
+
+  // A post on a public board is paced: it costs the author morsels.
+  const post = await json(`/v1/boards/${board.body.data.id}/posts`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ title: 'A paced post', body: 'This post costs its author morsels.' }) });
+  assert(post.status === 201, `post ${post.status}: ${JSON.stringify(post.body.error)}`);
+  const after = await balanceOf();
+  assert(after < before, `the post was a spend: ${before} → ${after}`);
+  await sleep(300);
+
+  const mine = catchupOf(await openStream(A.token, atA, f => f.event === 'catchup'));
+  assert(mine && Array.isArray(mine.domains) && mine.domains.includes('wallet'), `the spender's catch-up names the wallet: ${JSON.stringify(mine)}`);
+  const theirs = catchupOf(await openStream(B.token, atB, f => f.event === 'catchup'));
+  assert(theirs && Array.isArray(theirs.domains) && !theirs.domains.includes('wallet'), `another owner hears nothing of it: ${JSON.stringify(theirs)}`);
+
+  const del = await json(`/v1/boards/${board.body.data.id}`, { method: 'DELETE', headers: auth(A.token) });
+  assert(del.status === 200, `board delete ${del.status}`);
 });
 
 await test('A position the node cannot answer for says reload everything (domains null)', async () => {
