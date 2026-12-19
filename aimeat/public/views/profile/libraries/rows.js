@@ -10,6 +10,8 @@
  * @structure packRow · packOpen
  * @usage import { packRow } from './rows.js';
  * @version-history
+ *   v1.18.0 -- 2026-12-19 -- A row also says how many published apps do the library's job by hand
+ *     without loading it (by_hand of GET /v1/library-packs), and the detail names them.
  *   v1.17.0 -- 2026-12-19 -- A library the operator added says so on its row, and its detail shows
  *     the copyright holder, the source and a note when its licence is unknown.
  *   v1.16.1 -- 2026-11-28 -- A library's text for the person's AI copies under common.copyForAi ("Copy
@@ -61,8 +63,12 @@ function subLine(p) {
 
 function usesWords(p) {
   const n = p.used_by?.apps || 0;
-  if (!n) return x('usedNone');
-  return n === 1 ? x('usedOne') : x('usedMany', { n });
+  const used = !n ? x('usedNone') : n === 1 ? x('usedOne') : x('usedMany', { n });
+  // The apps that do the library's job in their own code and do not load it: the number that
+  // says whether a builder finds the library.
+  const h = p.by_hand?.apps || 0;
+  if (!h) return used;
+  return `${used} · ${h === 1 ? x('byHandOne') : x('byHandMany', { n: h })}`;
 }
 
 export function packRow(ctx, p) {
@@ -76,7 +82,7 @@ export function packRow(ctx, p) {
         meta=${deprecated && p.supersededBy ? `${statusWord(p)} → ${p.supersededBy}` : subLine(p)} warn=${deprecated}
         note=${mine.length ? x('yourAppsLoad', { list: mine.map(appName).join(', ') }) : undefined}>${p.title || p.id}<//>
       <${Desc}>${p.description || ''}<//>
-      <${Cell} code sub=${usesWords(p)} subQuiet=${!(p.used_by?.apps || 0)}>${p.apiSurface || p.id}<//>
+      <${Cell} code sub=${usesWords(p)} subQuiet=${!(p.used_by?.apps || 0) && !(p.by_hand?.apps || 0)}>${p.apiSurface || p.id}<//>
       <${Doors}>
         <${Action} small row onClick=${() => ctx.toggle(p)}>${open ? x('close') : x('open')}<//>
         <${Action} small row soft onClick=${() => ctx.copyForAi(p)}>${t('common.copyForAi')}<//>
@@ -126,6 +132,7 @@ function packOpen(ctx, p) {
   const include = Array.isArray(d.include) ? d.include : (p.include || []);
   const proofs = p.proofs || d.proofs || [];
   const used = p.used_by || {};
+  const byHand = p.by_hand || {};
   const changelog = Array.isArray(d.changelog) ? d.changelog.slice().reverse() : [];
   const aiText = aiTextFor(p, d);
   return html`
@@ -145,6 +152,9 @@ function packOpen(ctx, p) {
         (used.apps || 0)
           ? { k: x('usedBy'), v: html`${(used.app_names || []).map((ref) => html`${link(appUrlOf(ref), appName(ref), ref)} `)}${(used.apps || 0) > (used.app_names || []).length ? x('usedMore', { n: used.apps - (used.app_names || []).length }) : ''}`, sub: x('usedBySub') }
           : { k: x('usedBy'), v: x('usedNone'), sub: x('usedNoneSub') },
+        (byHand.apps || 0) > 0 && { k: x('byHand'),
+          v: html`${(byHand.app_names || []).map((ref) => html`${link(appUrlOf(ref), appName(ref), ref)} `)}${byHand.apps > (byHand.app_names || []).length ? x('usedMore', { n: byHand.apps - (byHand.app_names || []).length }) : ''}`,
+          sub: x('byHandSub') },
         (p.showcaseUrl || p.demoTemplateId) && { k: x('seeWorking'),
           v: html`${p.showcaseUrl ? html`${link(p.showcaseUrl, 'Design Book')} ` : null}${p.demoTemplateId ? html`<span>${p.showcaseUrl ? ' · ' : ''}${x('demoTemplate', { id: p.demoTemplateId })}</span>` : null}`,
           sub: x('seeWorkingSub') },

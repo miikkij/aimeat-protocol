@@ -10,6 +10,8 @@
  *   something other than `)`. A Corp setup chat failed on a guide that named calls with no arguments.
  * @usage pnpm exec vitest run test/unit/library-pack-guides.test.ts
  * @version-history
+ *   v1.3.0 - 2026-12-19 - Every library a builder is offered has an example, and a call is resolved
+ *     along its whole path (AIMEAT.ui.viewers.DataTable), which the cortex libraries need.
  *   v1.2.0 - 2026-12-19 - Every example calls only what its library exports.
  *   v1.1.2 - 2026-12-19 - aimeat-rows's main calls (append, read, stats).
  *   v1.1.1 - 2026-12-15 - aimeat-embed's main calls (mount, revoke).
@@ -33,7 +35,7 @@ const KIT_PACKS: Record<string, string> = {
 
 /** Exported names that are not calls in a real browser, or are shared by every library. */
 const NOT_CALLS: Record<string, string[]> = {
-  '*': ['escapeHtml'], // attached by every library; aimeat-auth's aiDoc documents it
+  '*': ['escapeHtml', 'copyText'], // attached by every library; aimeat-auth's aiDoc documents both
   'aimeat-auth': ['nodeUrl'], // a string, the node address read from the page
 };
 
@@ -207,22 +209,41 @@ describe('every exported call is named in its library guide', () => {
 // does not export is copied into an app and fails on its first run.
 describe('every smallest working example calls only what its library exports', () => {
   const withExample = PACKS.filter((p) => p.example && sourceOf(p));
-  it('the libraries that are most often done by hand have one', () => {
-    const ids = withExample.map((p) => p.id);
-    for (const id of ['aimeat-print', 'aimeat-markdown', 'aimeat-live', 'aimeat-agentface', 'aimeat-speech', 'aimeat-offline', 'aimeat-data', 'aimeat-validate', 'aimeat-events', 'aimeat-rows', 'aimeat-app-space']) {
-      expect(ids, `no example for ${id}`).toContain(id);
-    }
+  it('every library that an app chooses has one', () => {
+    // A library with no trigger words is never offered to a builder (the need search and the need
+    // table both leave it out), so it may stand without an example. Every other one has it.
+    const without = PACKS.filter((p) => p.status !== 'deprecated' && p.interviewTriggers.length > 0 && !p.example).map((p) => p.id);
+    expect(without, 'these libraries are offered to a builder with no example to start from').toEqual([]);
   });
   for (const pack of withExample) {
     it(`${pack.id}: ${pack.example!.slice(0, 60)}`, () => {
-      const calls = [...pack.example!.matchAll(/\bAIMEAT\.([A-Za-z]+)\.([A-Za-z]+)\s*\(/g)].map((m) => [m[1], m[2]] as const);
+      expect(pack.example, 'an example is one line with no backtick').not.toMatch(/[`\n]/);
+      // A call is written with its whole path (AIMEAT.ui.viewers.DataTable(), and every step of the
+      // path must be there: the last one a function, or a class a `new` in front of it builds.
+      const calls = [...pack.example!.matchAll(/\bAIMEAT((?:\.[A-Za-z_$][\w$]*)+)\s*\(/g)].map((m) => m[1].slice(1).split('.'));
       expect(calls.length, 'the example calls nothing of AIMEAT').toBeGreaterThan(0);
-      for (const [space, fn] of calls) {
-        const surface = loadSurface(sourceOf(pack)!, `AIMEAT.${space}`);
-        expect(typeof surface[fn], `AIMEAT.${space}.${fn} is not a function of ${pack.id}`).toBe('function');
+      for (const path of calls) {
+        let at: unknown = loadSurface(sourceOf(pack)!, `AIMEAT.${path[0]}`);
+        for (const step of path.slice(1)) at = (at as Record<string, unknown> | undefined)?.[step];
+        expect(typeof at, `AIMEAT.${path.join('.')} is not a function of ${pack.id}`).toBe('function');
       }
     });
   }
+});
+
+// Until 2026-12-19 the shared clipboard write was reached only through AIMEAT.agentface, and 70 of
+// the 76 published apps that copied to the clipboard wrote their own.
+describe('any one library puts the shared helpers on the page', () => {
+  for (const id of ['aimeat-auth', 'aimeat-data', 'aimeat-print', 'aimeat-markdown']) {
+    it(`${id} alone gives AIMEAT.copyText and AIMEAT.escapeHtml`, () => {
+      const ns = loadSurface(sourceOf(getLibraryPacks().find((p) => p.id === id)!)!, 'AIMEAT');
+      expect(typeof ns.copyText, 'AIMEAT.copyText').toBe('function');
+      expect(typeof ns.escapeHtml, 'AIMEAT.escapeHtml').toBe('function');
+    });
+  }
+  it('the sign-in library\'s guide names the copy call with its argument', () => {
+    expect(getLibraryPacks().find((p) => p.id === 'aimeat-auth')!.aiDoc).toContain('AIMEAT.copyText(text)');
+  });
 });
 
 describe('the main calls of each guide carry their arguments', () => {

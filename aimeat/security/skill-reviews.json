@@ -257,14 +257,14 @@
       "note": "The skill points at the build specification rather than repeating it, so it watches the doors to the specification and not the specification's text."
     },
     "node:aimeat-app-builder-atelier": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-19",
       "watches": [
         "aimeat/src/services/builder/atelier-prompt.ts",
         "aimeat/src/services/builder/atelier-layers.ts",
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:f25a9c049c9a0671cc70ad70"
+      "digest": "sha256:051e24bf15bc27f7d00bc2db"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-12-08",
@@ -654,7 +654,7 @@
       "digest": "sha256:211fe94d36fb1531c0091070"
     },
     "project:aimeat-app-building": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-19",
       "watches": [
         "aimeat/src/services/builder/app-layers.ts",
         "aimeat/src/routes/app-templates.ts",
@@ -666,7 +666,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:c112c2d7ca36f87ba2405c51",
+      "digest": "sha256:c2b145bf7b23a249ddbd3af1",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -864,8 +864,8 @@
       "aimeat/src/services/app/spec-gate.ts": "95bb1883f65b8ebb"
     },
     "node:aimeat-app-builder-atelier": {
-      "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
-      "aimeat/src/services/builder/atelier-layers.ts": "888885707e227f7b",
+      "aimeat/src/services/builder/atelier-prompt.ts": "8fd04404af6184da",
+      "aimeat/src/services/builder/atelier-layers.ts": "60570dcb9ac20908",
       "aimeat/src/static/sdk-libs/atelier/describe-data.js": "d1645cb0f991b2e0",
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
     },
@@ -981,7 +981,7 @@
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/app-layers.ts": "cd660abae0242bce",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
-      "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
+      "aimeat/src/services/builder/atelier-prompt.ts": "8fd04404af6184da",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13",
       "aimeat/src/services/app/publish.ts": "15133206755049d7",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",

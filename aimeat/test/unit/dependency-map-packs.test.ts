@@ -11,6 +11,7 @@
  *   for an app that loads none of the three, and a builder that read it reported the lie.
  * @usage cd aimeat && pnpm vitest run test/unit/dependency-map-packs.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-19 - What a page does by hand is recorded under the library that does it (byHand).
  *   v1.1.0 - 2026-12-19 - An inline-script include line, a directory pinned to a full version, and
  *     the aimeat-rows pack.
  *   v1.0.0 — 2026-09-19 — Initial; the first unit test this module has.
@@ -76,5 +77,27 @@ describe('what an app is recorded as using', () => {
 
   it('the row-space library is a pack, so an app that loads it is recorded', () => {
     expect(packs('<script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-rows.js"></script>')).toEqual(['aimeat-auth', 'aimeat-rows']);
+  });
+});
+
+describe('what a page does by hand is recorded under the library that does it', () => {
+  const page = (libs: string, code: string) => `<!DOCTYPE html><html><head><script src="/v1/libs/aimeat-auth.js"></script>${libs}</head><body><script>${code}</script></body></html>`;
+  const CODE = 'function out() { window.print(); } function share(t) { navigator.clipboard.writeText(t); } setInterval(function () { fetch("/v1/apps").then(function () {}); }, 5000);';
+
+  it('printing, copying and a timer that asks again are three libraries the page did not find', () => {
+    const found = extractDependencies(page('', CODE));
+    expect(found.byHand.sort()).toEqual(['aimeat-agentface', 'aimeat-live', 'aimeat-print']);
+    expect(found.packs.map(p => p.name), 'by hand is never a load').toEqual(['aimeat-auth']);
+  });
+
+  it('a library the page loads is a load, and no longer by hand', () => {
+    const found = extractDependencies(page('<script src="/v1/libs/aimeat-print.js"></script>', CODE));
+    expect(found.byHand.sort()).toEqual(['aimeat-agentface', 'aimeat-live']);
+    expect(found.packs.map(p => p.name).sort()).toEqual(['aimeat-auth', 'aimeat-print']);
+  });
+
+  it('a page with no script, and the word in its text only, does nothing by hand', () => {
+    expect(extractDependencies('<!DOCTYPE html><html><body><p>Press window.print() to print.</p></body></html>').byHand).toEqual([]);
+    expect(extractDependencies(page('', 'const note = "call window.print() here";')).byHand).toEqual([]);
   });
 });

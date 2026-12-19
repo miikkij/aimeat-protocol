@@ -28,6 +28,10 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.57.0 — 2026-12-19 — ADDITIVE: the section "What this node already does: find the need
+ *     before you design" after "The Atelier track", in part `start`: one line per need a person
+ *     says, with the library that does it (buildNeedTable, from the registry). The library list was
+ *     83 000 characters into the text, and most apps wrote by hand what a library does.
  *   v1.56.0 — 2026-12-04 — ADDITIVE: the section "Cultivar: a part is copied between two marks"
  *     after the Design Book's mosaic section (atelier-cultivar.ts), in part `book`: how a working
  *     part is found, copied between its marks and never loaded from an address, and that an app
@@ -226,7 +230,7 @@ import { renderCustomisation, renderLiving, renderPatterns } from './atelier-rec
 import { ATELIER_FORK_PEOPLE_SECTION, ATELIER_MOSAIC_IN_GENRE, ATELIER_PROPOSAL_SECTION } from './atelier-people.js';
 import { ATELIER_CULTIVAR_SECTION } from './atelier-cultivar.js';
 import { atelierEventsFirst } from './events-first.js';
-import { buildAtelierLibrarySection } from '../../data/library-packs.js';
+import { buildAtelierLibrarySection, buildNeedTable } from '../../data/library-packs.js';
 import { atelierLayoutRules, ATELIER_WORKBENCH_COMPONENTS } from './atelier-layout-rules.js';
 import { atelierMotionParts } from './atelier-motion-parts.js';
 import { ATELIER_DATA_MAP_STEER, buildDataMapStep } from './data-map-step.js';
@@ -455,6 +459,10 @@ function composeBody(config: AimeatConfig): string {
   body += 'The head is eight lines and stays that way: the boilerplate (theme restore, login boot, '
     + 'mobile guards, designed states, accessibility wiring, motion) is in the served kit, '
     + 'not in your file. Every byte you add is a byte you re-read on every edit.\n\n';
+
+  // The need table (data/library-packs.ts): what a person asks for and the library that does it,
+  // read before any design. The library list itself stays where it is, in part `libraries`.
+  body += buildNeedTable(base);
 
   body += '## The components (`AIMEAT.atelier`)\n\n';
   body += 'Every component takes a spec and returns `{ el, set(patch), destroy() }`. Copying an '

@@ -17,6 +17,8 @@
  *     whether the copy is as taken, changed with a reason, or changed without one.
  *   v1.3.0 — 2026-12-04 — 'job' edges: a job the app's own code does, as its builder marked it.
  *   v1.4.0 — 2026-12-04 — 'job' edges are gone again with the pair mechanism.
+ *   v1.5.0 — 2026-12-19 — 'hand' edges: a library pack whose job the app does by hand, so the
+ *     Libraries page can say how many apps did not find the library.
  */
 
 /** Who depends: an app (fromRef "owner/filename") or a cortex (fromRef its name). */
@@ -26,9 +28,11 @@ export type DependencyFromKind = 'app' | 'cortex';
  * pack from the registry, matched by its include path); 'none' marks a scanned source with no
  * dependencies, and its toName carries the scan generation ('scan:2') so a later, wider scan can
  * tell an old scan from a current one. A 'part' is a Cultivar part: the app does not load it, it
- * holds a copy of it between two marks (services/cultivar/marks.ts).
+ * holds a copy of it between two marks (services/cultivar/marks.ts). 'hand' is the opposite of a
+ * 'pack' edge: the app does NOT load that library pack and writes by hand what the pack does, as
+ * the publish check reads it (services/app/hand-rolled.ts). It is never a requirement of the app.
  */
-export type DependencyToKind = 'cortex' | 'extension' | 'pack' | 'part' | 'none';
+export type DependencyToKind = 'cortex' | 'extension' | 'pack' | 'part' | 'hand' | 'none';
 
 /**
  * How the edge is known. 'source' = read from the bytes; 'manifest' = declared in the app manifest

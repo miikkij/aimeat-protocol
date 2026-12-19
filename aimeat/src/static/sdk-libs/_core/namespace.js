@@ -8,11 +8,14 @@
  * @structure namespace() · attach(key, value)
  * @usage import { attach } from '../_core/namespace.js';  attach('speech', speech);
  * @version-history
+ *   v1.2.0 — 2026-12-19 — The namespace carries AIMEAT.copyText (_core/clipboard.js), the clipboard
+ *     write with its fallback, so an app that loads any library has it.
  *   v1.1.0 — 2026-11-21 — The namespace carries AIMEAT.escapeHtml (_core/escape.js), the escape for
  *     text and quoted attributes, so an app does not write one that leaves quotes as they are.
  *   v1.0.0 — 2026-07-19 — Initial: extracted from the per-lib inline global attach (SDK-libs migration Phase 0).
  */
 import { escapeHtml } from './escape.js';
+import { copyText } from './clipboard.js';
 
 /**
  * The global `window.AIMEAT` object, created on first use.
@@ -23,6 +26,10 @@ export function namespace() {
   // The one escape for markup an app builds as a string (_core/escape.js), on whichever library
   // the page loads first. An app's own `escapeHtml` set before is left as it is.
   if (typeof window.AIMEAT.escapeHtml !== 'function') window.AIMEAT.escapeHtml = escapeHtml;
+  // The one clipboard write (_core/clipboard.js), on whichever library the page loads first, for
+  // the same reason: of 76 published apps that copied to the clipboard, 70 wrote their own, because
+  // the shared one was reached only through the agent face library, whose name says something else.
+  if (typeof window.AIMEAT.copyText !== 'function') window.AIMEAT.copyText = copyText;
   return window.AIMEAT;
 }
 

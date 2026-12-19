@@ -17,6 +17,8 @@
  *   about what the author meant. → docs/pitfalls.md on the hook reading the worktree.
  * @structure PackChange · PackProof · LibraryPack
  * @version-history
+ *   2026-12-19 — LibraryPack.need, useWhen and notWhen: the opening every guide starts with, and the
+ *     line of the build specification's need table (./guide-openings.ts holds the values).
  *   2026-12-19 — LibraryPack.example: the smallest working example, which the need search answers.
  *   v1.2.0 — 2026-11-19 — tierHint is gone: it named the Classic track's shell tier, which is retired.
  *   v1.1.0 — 2026-10-09 — Now the one definition: library-packs.ts imports and re-exports these three
@@ -134,6 +136,16 @@ export interface LibraryPack {
    * code that runs and reads the guide for the rest.
    */
   example?: string;
+  /**
+   * What a person wants that this library does, in a few words and without the library's name
+   * ("print a page or a report, or save it as a PDF"). One line of the build specification's need
+   * table (buildNeedTable), which an AI reads before it designs anything.
+   */
+  need?: string;
+  /** Completes "Use it when ...": the first line of the guide (./guide.ts, guideOpening). */
+  useWhen?: string;
+  /** Completes "Not when ...": the case where the library is the wrong choice, and what does the job then. */
+  notWhen?: string;
   /** Exact line used in the build-app prompt (sdk/cortex packs that the prompt lists). */
   promptLine?: string;
   /** Build-app-prompt grouping for sdk packs. */
@@ -144,6 +156,11 @@ export interface LibraryPack {
    * 23 984 characters of 24 000 on a long node address when this field was added (2026-11-10), so a
    * library written after that goes to the track every new app is built on. Every pack stays in
    * GET /v1/libs and GET /v1/library-packs whatever this says.
+   *
+   * On a CORTEX pack it means one more thing: the Atelier specification's library section names
+   * it (buildAtelierLibrarySection). That section leaves the node-bundled libraries out by
+   * default, because the older UI bundles style themselves for the retired Classic track; a
+   * bundled library that works beside the kit is marked here.
    */
   promptTrack?: 'atelier';
 }

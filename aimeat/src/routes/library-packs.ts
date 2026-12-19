@@ -18,6 +18,9 @@
  *   communityPackDetail() · libraryPackIds()
  * @usage app.use(libraryPacksRouter(config, storage)) from routes-loader.
  * @version-history
+ *   2026-12-19 — GET /v1/library-packs/:id: the guide starts with when to use the library, when not
+ *     and its smallest example; ?view=core answers the core of a long guide with one line per part,
+ *     ?part=<id> one part (an unknown part is 404 with the parts named); guide_parts lists them.
  *   2026-12-19 — GET /v1/library-packs?need= answers the libraries that do what the need says
  *     (services/appdev/library-need.ts), in place of the index.
  *   2026-12-19 — A library the node's operator added (a cortex whose manifest says `spec.shelf: node`,
@@ -53,10 +56,11 @@ import type { Storage, CortexExtensionRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { getLibraryPacks, getLibraryPackIndex, getLibraryPack, renderPackText } from '../data/library-packs.js';
 import { localAccountName } from '../utils/gaii.js';
-import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
+import { dependencyIndex, visibleAppRefs, usedBySummary, byHandSummary } from '../services/dependency-map.js';
 import { libraryFactsOf, licenceStatusOf, nodeShelfNames, mainLibOf, libraryFilesOf } from '../services/cortex/library.js';
 import { listVersions } from '../services/component/versions.js';
 import { librariesForNeed } from '../services/appdev/library-need.js';
+import { renderGuide, guideParts } from '../data/library-packs/guide.js';
 import { logger } from '../utils/logger.js';
 
 /** The public memory prefix the proof ledger lives under — packProofsKey() in
@@ -231,7 +235,11 @@ export function libraryPacksRouter(config: AimeatConfig, storage: Storage): Rout
     // everyone; names only what is listed to the public, since this door has no viewer.
     const [idx, { visible }] = await Promise.all([dependencyIndex(storage), visibleAppRefs(storage)]);
     const usedBy = (p: { id: string; kind: string }) => usedBySummary(p.kind === 'cortex' ? idx.byCortex.get(p.id) : idx.byPack.get(p.id), visible);
-    let packs: Array<Record<string, unknown>> = [...staticIndex, ...community].map(p => ({ ...p, used_by: usedBy(p as { id: string; kind: string }) }));
+    // by_hand: the apps that do by hand what the library does and do not load it, as the publish
+    // check read them. Beside used_by it says whether a builder finds the library.
+    let packs: Array<Record<string, unknown>> = [...staticIndex, ...community].map(p => ({
+      ...p, used_by: usedBy(p as { id: string; kind: string }), by_hand: byHandSummary(idx.byHand.get(String(p.id)), visible),
+    }));
     if (kind) packs = packs.filter(p => p.kind === kind);
     if (category) packs = packs.filter(p => p.category === category);
     if (status) packs = packs.filter(p => p.status === status);
@@ -269,6 +277,18 @@ export function libraryPacksRouter(config: AimeatConfig, storage: Storage): Rout
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No library pack "${id}"`));
       return;
     }
+    // The guide starts with when to use the library, when not, and its smallest example. A long
+    // guide is also read as its core (?view=core) or one part (?part=<id>); with neither, the whole.
+    const partAsked = typeof req.query.part === 'string' ? req.query.part : undefined;
+    const requires = pack.requires.map(r => getLibraryPack(r)).filter((p): p is NonNullable<typeof p> => !!p);
+    const guide = renderGuide(pack, config.baseUrl, { view: req.query.view === 'core' ? 'core' : undefined, part: partAsked }, requires);
+    if (!guide) {
+      const parts = guideParts(pack).parts.map(p => p.id);
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', parts.length
+        ? `The guide of "${id}" has no part "${partAsked}". Its parts: ${parts.join(', ')}.`
+        : `The guide of "${id}" has no parts: read it whole with GET /v1/library-packs/${id}.`));
+      return;
+    }
     // Strip the prompt-rendering fields (promptLine/promptGroup) — they are build-prompt
     // internals, not part of the pack contract.
     const rest: Record<string, unknown> = { ...pack };
@@ -281,8 +301,11 @@ export function libraryPacksRouter(config: AimeatConfig, storage: Storage): Rout
         ...rest,
         scope: 'node',
         include: pack.include.map(l => renderPackText(l, config.baseUrl)),
-        ai_doc: renderPackText(pack.aiDoc, config.baseUrl),
+        ai_doc: guide.text,
+        // The parts of a long guide, each read alone with ?part=<id>; empty for a guide served whole.
+        guide_parts: guide.parts.map(p => ({ id: p.id, title: p.title, what: p.what, chars: p.text.length })),
         used_by: usedBySummary(pack.kind === 'cortex' ? idx.byCortex.get(pack.id) : idx.byPack.get(pack.id), visible),
+        by_hand: byHandSummary(idx.byHand.get(pack.id), visible),
       },
     }));
   });

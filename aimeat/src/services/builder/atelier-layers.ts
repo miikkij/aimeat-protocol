@@ -86,6 +86,8 @@ export const ATELIER_HEADING_PART: Record<string, AtelierPartId> = {
   'First, a short interview': 'start',
   'Then propose, and wait for the answer': 'start',
   'The Atelier track': 'start',
+  // Since 2026-12-19 (data/library-packs.ts, buildNeedTable): read before any design, so in the first part.
+  'What this node already does: find the need before you design': 'start',
   'The components (`AIMEAT.atelier`)': 'start',
   // Moved to `book` on 2026-11-07, when the introduction question and the designs line took
   // `start` past the limit: it is about customising a component instead of making a copy, which

@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:98b452583a87d543fd9e95be"
+      "digest": "sha256:7dc20b442f9b85ec63383969"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-19",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:e3b1f36efdb127f333f3f1c4"
+      "digest": "sha256:62175003310f139e4984306e"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-17",
@@ -1119,11 +1119,14 @@
       "aimeat/src/services/app/visitors.ts": "05abcbde702aa99c",
       "aimeat/src/routes/apps-backup.ts": "5e4d1733898781b1",
       "aimeat/src/routes/app-store.ts": "f488878b23581694",
-      "aimeat/src/services/dependency-map.ts": "8f11938a4953fac6",
+      "aimeat/src/services/dependency-map.ts": "1200a449e965d36a",
       "aimeat/src/services/app/rollback-ops.ts": "53879d76986379c3"
     },
     "11. Served libraries and the Design Book": {
-      "aimeat/src/data/library-packs/cortex.ts": "3af164d19b5c9841",
+      "aimeat/src/data/library-packs/cortex.ts": "37f54248410dc8f3",
+      "aimeat/src/data/library-packs/guide-openings.ts": "d648edd0f8843264",
+      "aimeat/src/data/library-packs/guide-sections.ts": "bb25231fc1a125ef",
+      "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/sdk-ai.ts": "0d94376d1f26ccba",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "af017914da615077",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b7fa2b7a5c7e4a2a",
@@ -1142,9 +1145,9 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "31c6567f4345c650",
+      "aimeat/src/data/library-packs/sdk.ts": "87184c120717a0bf",
       "aimeat/src/data/library-packs/translations.ts": "90c8defd3e0b52a0",
-      "aimeat/src/data/library-packs/types.ts": "e812884879c483e3",
+      "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",
       "aimeat/src/data/library-packs/vendored-maps.ts": "2f095deb037c6de9",
       "aimeat/src/data/library-packs/vendored-media.ts": "28ceec528cc4b6e4",

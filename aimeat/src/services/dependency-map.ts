@@ -20,6 +20,10 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.7.0 — 2026-12-19 — 'hand' edges: the library packs whose job an app does by hand and does
+ *     not load, read with the publish check's rules (services/app/hand-rolled.ts). The Libraries
+ *     page counts them beside the apps that load the pack, which is the number that says whether a
+ *     builder finds the library. Scan generation 6, so a running node reads every app once more.
  *   v1.6.0 — 2026-12-19 — A pack whose include line is an inline module script (pdfjs, yaml,
  *     ffmpeg-core) is matched by the path that line imports or fetches; it had no path and counted
  *     zero apps. A directory pinned to a full version is matched up to the `@`. Scan generation 5,
@@ -59,13 +63,15 @@ import type { AppManifest } from '../storage/interface.js';
 import type { DependencyEdge, DependencyFromKind, DependencyToKind } from '../storage/types/dependencies.js';
 import { logger } from '../utils/logger.js';
 import { getLibraryPacks } from '../data/library-packs.js';
+import { handRolledLibraries } from './app/hand-rolled.js';
 import { findExtension, splitComponentAddress } from './component/address.js';
 import { blocksIn } from './cultivar/marks.js';
 
 export interface Dep { name: string; version: string | null; via: 'source' | 'manifest' }
 /** A Cultivar part the source holds a copy of: the version taken, and where the copy stands. */
 export interface PartCopy { name: string; taken: string; state: 'copy' | 'copy-changed' | 'copy-unexplained' }
-export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs: Dep[]; parts: PartCopy[] }
+/** `byHand`: the library packs whose job the source does by hand and does not load (services/app/hand-rolled.ts). */
+export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs: Dep[]; parts: PartCopy[]; byHand: string[] }
 
 /**
  * The scan generation. Bumped when the scan learns to see something new (2: library packs) or
@@ -74,7 +80,7 @@ export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs
  * directory pinned to a full version, and the aimeat-rows pack), so the boot backfill re-reads
  * every source scanned by an older generation exactly once.
  */
-export const SCAN_MARKER = 'scan:5';
+export const SCAN_MARKER = 'scan:6';
 
 /**
  * A library pack is recognised by the path of its include line with the origin stripped:
@@ -159,7 +165,11 @@ export function extractDependencies(text: string, declaredCortex: string[] = [])
   for (const p of packNeedlesOnce()) {
     if (p.paths.some(path => text.includes(path))) packs.push({ name: p.id, version: null, via: 'source' });
   }
-  return { cortex: [...cortex.values()], extensions: [...extensions.values()], packs, parts: extractPartCopies(text) };
+  // The opposite of a pack edge: what the page does by hand although a pack does it. Read with the
+  // publish check's own rules, which are silent when the page loads the library.
+  const known = new Set(getLibraryPacks().map(p => p.id));
+  const byHand = handRolledLibraries(text).filter(id => known.has(id));
+  return { cortex: [...cortex.values()], extensions: [...extensions.values()], packs, parts: extractPartCopies(text), byHand };
 }
 
 /**
@@ -185,6 +195,7 @@ function edgesOf(fromKind: DependencyFromKind, fromRef: string, fromVersion: str
     ...found.extensions.map(d => ({ fromKind, fromRef, fromVersion, toKind: 'extension' as DependencyToKind, toName: d.name, toVersion: d.version, via: d.via, updatedAt: now })),
     ...found.packs.map(d => ({ fromKind, fromRef, fromVersion, toKind: 'pack' as DependencyToKind, toName: d.name, toVersion: d.version, via: d.via, updatedAt: now })),
     ...found.parts.map(p => ({ fromKind, fromRef, fromVersion, toKind: 'part' as DependencyToKind, toName: p.name, toVersion: p.taken, via: p.state, updatedAt: now })),
+    ...found.byHand.map(id => ({ fromKind, fromRef, fromVersion, toKind: 'hand' as DependencyToKind, toName: id, toVersion: null, via: 'source' as const, updatedAt: now })),
   ];
   // The marker: scanned by THIS generation of the scan. Without it the backfill would read this
   // source on every boot; with an older generation's marker it is read once more, then not again.
@@ -225,6 +236,7 @@ export async function refreshCortexDependencies(storage: Storage, name: string, 
   found.cortex = [];   // a cortex loading another cortex is not a thing the address form expresses
   found.packs = [];    // a library file mentioning a pack path is documentation, not a load
   found.parts = [];    // a part is copied into an app; a cortex library that quotes the marks holds none
+  found.byHand = [];   // the publish check reads an app's page, never a library file
   await storage.replaceDependencyEdges('cortex', name, edgesOf('cortex', name, version, found));
   return found;
 }
@@ -319,16 +331,20 @@ export async function requirementsOf(storage: Storage, fromKind: DependencyFromK
  */
 export async function dependencyIndex(storage: Storage): Promise<{
   byCortex: Map<string, Dependants>; byExtension: Map<string, Dependants>; byPack: Map<string, Dependants>; byApp: Map<string, Requirements>;
+  /** By pack id: the apps that do by hand what the pack does, and do not load it. */
+  byHand: Map<string, Dependants>;
 }> {
   const edges = await storage.listDependencyEdges();
   const byCortex = new Map<string, DependencyEdge[]>();
   const byExtension = new Map<string, DependencyEdge[]>();
   const byPack = new Map<string, DependencyEdge[]>();
+  const byHand = new Map<string, DependencyEdge[]>();
   const byApp = new Map<string, Requirements>();
   for (const e of edges) {
     if (e.toKind === 'cortex') (byCortex.get(e.toName) ?? byCortex.set(e.toName, []).get(e.toName)!).push(e);
     else if (e.toKind === 'extension') (byExtension.get(e.toName) ?? byExtension.set(e.toName, []).get(e.toName)!).push(e);
     else if (e.toKind === 'pack') (byPack.get(e.toName) ?? byPack.set(e.toName, []).get(e.toName)!).push(e);
+    else if (e.toKind === 'hand') (byHand.get(e.toName) ?? byHand.set(e.toName, []).get(e.toName)!).push(e);
     if (e.fromKind === 'app') {
       const r = byApp.get(e.fromRef) ?? { cortex: [], extensions: [], packs: [] };
       if (e.toKind === 'cortex') r.cortex.push({ name: e.toName, pinned: e.toVersion, via: e.via === 'manifest' ? 'manifest' : 'source' });
@@ -338,7 +354,7 @@ export async function dependencyIndex(storage: Storage): Promise<{
     }
   }
   const group = (m: Map<string, DependencyEdge[]>) => new Map([...m].map(([k, v]) => [k, groupDependants(v)]));
-  return { byCortex: group(byCortex), byExtension: group(byExtension), byPack: group(byPack), byApp };
+  return { byCortex: group(byCortex), byExtension: group(byExtension), byPack: group(byPack), byApp, byHand: group(byHand) };
 }
 
 /**
@@ -352,6 +368,16 @@ export async function visibleAppRefs(storage: Storage, viewerGhii?: string): Pro
   const visible = new Set<string>();
   for (const a of apps) visible.add(appRef(a.ownerName, a.filename));
   return { visible };
+}
+
+/**
+ * The apps that do by hand what a library pack does: the count over everyone, names only for what
+ * the viewer may see. Beside `usedBySummary` it says how well builders find the library.
+ */
+export function byHandSummary(d: Dependants | undefined, visible: Set<string>): { apps: number; app_names: string[] } {
+  if (!d) return { apps: 0, app_names: [] };
+  const names = d.apps.filter(a => visible.has(appRef(a.owner, a.filename))).map(a => `${a.owner}/${a.filename}`);
+  return { apps: d.apps.length, app_names: names.slice(0, 8) };
 }
 
 /** The shape every list row carries: counts over everyone, names only for what the viewer may see. */

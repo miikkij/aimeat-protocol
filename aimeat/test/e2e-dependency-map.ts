@@ -13,6 +13,7 @@
  *   v1.0.0 — 2026-09-03 — Initial (dependency map, slice 1; brief doc-mtkr34qa1dg1).
  *   v1.1.0 — 2026-09-03 — A library pack an app includes is an edge: ?pack=, requires.packs, the pack index used_by, and the edge goes with the app.
  *   v1.2.0 — 2026-12-19 — aimeat-rows is a pack, and a pack loaded from an inline script or a built directory path is an edge; a page that names them in its text only gets none.
+ *   v1.3.0 — 2026-12-19 — An app that does a library's job by hand is counted under the library as by_hand and never as a user, until it loads the library; the count goes with the app.
  */
 
 import { registerOwner } from './helpers/owner-login.js';
@@ -218,6 +219,40 @@ await test('aimeat-rows and a pack loaded from an inline script are edges, and a
     }
     const { body: after } = await json(`/v1/dependencies?pack=aimeat-rows`, auth(tokenA));
     assert(!after.data.used_by.apps.some((a: any) => a.filename === 'dep-rows.html'), 'deleted app still listed under aimeat-rows');
+});
+
+// 2026-12-19: the pack index counted the apps that load a library and never the apps that do the
+// same in their own code, which is the number that says whether a builder finds the library.
+await test('an app that prints by hand is counted under aimeat-print as by hand, never as a user, until it loads the library', async () => {
+    const page = (libs: string) => `<!DOCTYPE html><html><head><script src="/v1/libs/aimeat-auth.js"></script>${libs}</head><body><button id="p">Print</button>
+<script>document.getElementById('p').onclick = function () { window.print(); };</script></body></html>`;
+    const publish = (html: string) => json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: 'dep-hand.html', content: b64(html), name: 'Dep hand app', description: 'prints with the browser call', category: 'utility' }) }));
+    const printPack = async () => (await json('/v1/library-packs')).body.data.packs.find((p: any) => p.id === 'aimeat-print');
+    const mine = `${ownerA}/dep-hand.html`;
+
+    const before = await printPack();
+    const pub = await publish(page(''));
+    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    const byHand = await printPack();
+    assert(byHand.by_hand.apps === before.by_hand.apps + 1 && byHand.by_hand.app_names.includes(mine), `counted as by hand: ${JSON.stringify(byHand.by_hand)}`);
+    assert(!byHand.used_by.app_names.includes(mine) && byHand.used_by.apps === before.used_by.apps, `never as a user: ${JSON.stringify(byHand.used_by)}`);
+    const one = (await json('/v1/library-packs/aimeat-print')).body.data.pack;
+    assert(one.by_hand.app_names.includes(mine), `the library's own answer names it: ${JSON.stringify(one.by_hand)}`);
+    // It is not a requirement of the app: the app loads auth and nothing else.
+    const { body: r } = await json(`/v1/dependencies?app=${mine}`, auth(tokenA));
+    assert(r.data.requires.packs.map((p: any) => p.name).join(',') === 'aimeat-auth', `requires: ${JSON.stringify(r.data.requires.packs)}`);
+
+    // The same app with the library loaded is a user, and no longer by hand.
+    const again = await publish(page('<script src="/v1/libs/aimeat-print.js"></script>'));
+    assert(again.status === 201 || again.status === 200, `republish ${again.status}`);
+    const loaded = await printPack();
+    assert(loaded.by_hand.apps === before.by_hand.apps && !loaded.by_hand.app_names.includes(mine), `by hand is gone: ${JSON.stringify(loaded.by_hand)}`);
+    assert(loaded.used_by.app_names.includes(mine), `now a user: ${JSON.stringify(loaded.used_by)}`);
+
+    const del = await json('/v1/apps/dep-hand.html', auth(tokenA, { method: 'DELETE' }));
+    assert(del.status === 200, `delete ${del.status}`);
+    const after = await printPack();
+    assert(!after.used_by.app_names.includes(mine) && !after.by_hand.app_names.includes(mine), 'the deleted app is still counted');
 });
 
 await test('?app= without a slash → 400', async () => {

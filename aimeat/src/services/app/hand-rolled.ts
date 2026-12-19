@@ -20,9 +20,13 @@
  *   ONE hint that lists what it found, never one per rule, and always a WARNING: every one of
  *   these has a legitimate use somewhere, and the builder is told which library to look at, not
  *   that it may not publish.
- * @structure HAND_ROLLED_RULES · handRolledFindings(html)
+ * @structure HAND_ROLLED_RULES · handRolledFindings(html) · handRolledLibraries(html)
  * @usage const hints = handRolledFindings(html);
  * @version-history
+ *   2026-12-19 — The clipboard hint names AIMEAT.copyText, which every library now puts on the page
+ *     (_core/namespace.js).
+ *   2026-12-19 — handRolledLibraries: the libraries whose job a page does by hand, for the dependency
+ *     map (toKind hand) and the count beside a library on the Libraries page.
  *   2026-12-17 — withoutStrings's reader moved to utils/quoted-runs.ts blankQuotedRuns by extraction,
  *     shared with services/extension/email.ts and services/provenance-embed/pdf.ts (portion 24).
  *   2026-12-17 — withoutStrings blanks the string literals in one pass; the pattern it replaces was
@@ -115,11 +119,11 @@ export const HAND_ROLLED_RULES: Rule[] = [
     // The kit has its own (atelier/copy.js), so a page that loads the kit is told as well: what
     // silences this rule is the library whose page code is the clipboard write.
     what: 'a clipboard write of its own', test: /\bnavigator\s*\.\s*clipboard\s*\.\s*writeText\s*\(/, libs: ['aimeat-agentface'],
-    instead: '`AIMEAT.atelier.copy(text)` on a page that loads the kit, or `AIMEAT.agentface.copyText(text)`, copies with a fallback for a browser that refuses and answers whether it worked',
+    instead: '`AIMEAT.copyText(text)` copies with a fallback for a browser that refuses and answers whether it worked; every AIMEAT library puts it on the page, and `AIMEAT.atelier.copy(text)` on the kit is the same call',
   },
   {
     what: 'a clipboard write of its own', test: /\bexecCommand\s*\(\s*["']copy["']/, address: true, libs: ['aimeat-agentface'],
-    instead: '`AIMEAT.atelier.copy(text)` on a page that loads the kit, or `AIMEAT.agentface.copyText(text)`, copies with a fallback for a browser that refuses and answers whether it worked',
+    instead: '`AIMEAT.copyText(text)` copies with a fallback for a browser that refuses and answers whether it worked; every AIMEAT library puts it on the page, and `AIMEAT.atelier.copy(text)` on the kit is the same call',
   },
   {
     // aimeat-push registers the app origin's worker itself, so its page code names the same call.
@@ -196,7 +200,12 @@ const loaded = (html: string, lib: string): boolean => html.includes(`/v1/libs/$
   // A cortex pack loads from its own address.
   || html.includes(`/v1/cortex/${lib}/`);
 
-export function handRolledFindings(html: string): AppArtifactFinding[] {
+/**
+ * The findings of one page. `byHand`, when given, collects the library that does each thing the
+ * page does by hand (the first of the rule's libraries), which the dependency map records so the
+ * Libraries page can count the apps that did not find a library.
+ */
+export function handRolledFindings(html: string, byHand?: Set<string>): AppArtifactFinding[] {
   const code = codeOf(html);
   if (!code.trim()) return [];
   const bare = withoutStrings(code);
@@ -208,10 +217,12 @@ export function handRolledFindings(html: string): AppArtifactFinding[] {
     const said = `${rule.what}: ${rule.instead ?? rule.libs.slice(0, 2).map(l => '`' + l + '`').join(' or ') + ' does this'}`;
     // Two rules may name one thing (the clipboard through its API and through execCommand).
     if (!found.includes(said)) found.push(said);
+    if (rule.libs[0]) byHand?.add(rule.libs[0]);
   }
   // A timer that asks the node again. Live data arrives as an event over the node's one stream,
   // which a tab shares and which costs nothing while nothing changes.
   if (!['aimeat-live', 'aimeat-agents'].some(l => loaded(html, l)) && pollsOnATimer(bare)) {
+    byHand?.add('aimeat-live');
     found.push('a timer that asks the node again (`setInterval` with a fetch or a reload in it): `aimeat-live` tells the page when something changed (`AIMEAT.live.subscribe([...], reload)`), so it reads again only then');
   }
   // A chart built in code, on a page that loads the kit and never calls its chart or its gauge.
@@ -229,6 +240,7 @@ export function handRolledFindings(html: string): AppArtifactFinding[] {
   // A draft and a preference are not a store; a third key is.
   const keys = new Set([...code.matchAll(/\blocalStorage\.setItem\s*\(\s*(["'`])([^"'`]+)\1/g)].map(m => m[2]));
   if (keys.size >= 3 && !loaded(html, 'aimeat-data')) {
+    byHand?.add('aimeat-data');
     found.push(`${keys.size} different keys kept in \`localStorage\`, which stays on one device and is lost with it: \`aimeat-data\` keeps a person's data on their node, one record per thing`);
   }
   if (!found.length) return [];
@@ -241,4 +253,11 @@ export function handRolledFindings(html: string): AppArtifactFinding[] {
       + 'is deliberate, say why to the owner.',
     url: `/v1/appdev/pitfalls/${PITFALL}`,
   }];
+}
+
+/** The libraries whose job this page does by hand: what handRolledFindings names, as pack ids. */
+export function handRolledLibraries(html: string): string[] {
+  const byHand = new Set<string>();
+  handRolledFindings(html, byHand);
+  return [...byHand];
 }

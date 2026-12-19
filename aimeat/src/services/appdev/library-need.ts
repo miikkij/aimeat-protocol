@@ -24,9 +24,12 @@
  * @structure NEED_MAX_CHARS · NEED_MAX_MATCHES · needWords · wordMatch · librariesForNeed
  * @usage const { items } = librariesForNeed('the app prints a weekly report', config.baseUrl);
  * @version-history
+ *   v1.1.0 — 2026-12-19 — An item says when to use the library and when not (use_when, not_when), and
+ *     points at the core of a long guide.
  *   v1.0.0 — 2026-12-19 — Initial (wish-tarvehaku-teko-ly-kertoo-tarpeen-node-vastaa-sopivat-kirjast).
  */
 import { getLibraryPacks, renderPackText, type LibraryPack } from '../../data/library-packs.js';
+import { guideParts } from '../../data/library-packs/guide.js';
 
 /** The longest need text that is read; the rest is cut. */
 export const NEED_MAX_CHARS = 600;
@@ -75,6 +78,9 @@ export interface LibraryMatch {
   include: string[];
   /** What it adds to the page (`AIMEAT.print`). */
   api?: string;
+  /** Completes "Use it when ...", and "Not when ..." with what does the job then. */
+  use_when?: string;
+  not_when?: string;
   /** Its smallest working example, when its registry entry has one. */
   example?: string;
   /** Where its whole guide is read. */
@@ -124,8 +130,11 @@ export function librariesForNeed(need: string, nodeUrl: string): LibraryNeedAnsw
     what: pack.description,
     include: pack.include.map(line => renderPackText(line, nodeUrl)),
     ...(pack.apiSurface ? { api: pack.apiSurface } : {}),
+    ...(pack.useWhen ? { use_when: pack.useWhen } : {}),
+    ...(pack.notWhen ? { not_when: pack.notWhen } : {}),
     ...(pack.example ? { example: pack.example } : {}),
-    guide: `GET /v1/library-packs/${pack.id}`,
+    // A long guide is read as its core first; the core lists the parts (data/library-packs/guide.ts).
+    guide: `GET /v1/library-packs/${pack.id}` + (guideParts(pack).parts.length ? '?view=core' : ''),
   }));
   return {
     need: need.slice(0, NEED_MAX_CHARS),

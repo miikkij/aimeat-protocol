@@ -23040,7 +23040,10 @@ paths:
         a lib component; always status "preview", no tier/proofs — unvetted by the node). Every pack
         also includes used_by ({apps, cortexes, app_names[], cortex_names[]}: the published apps whose
         source includes the pack, read by the dependency map), and a node pack may have supersededBy
-        (a deprecated pack's replacement) and showcaseUrl (where it is seen working). Public (CORS *).
+        (a deprecated pack's replacement) and showcaseUrl (where it is seen working). Every pack also
+        includes by_hand ({apps, app_names[]}: the published apps that do in their own code what the
+        pack does and do not load it, as the publish check read them), which beside used_by says
+        whether a builder finds the library. Public (CORS *).
       tags:
         - Discovery
       parameters:
@@ -23079,7 +23082,14 @@ paths:
         One pack WITH ai_doc (the 10–40 line usage doc an AI reads BEFORE writing code that
         uses the pack) and changelog (what changed and what it means for existing apps —
         the conscious-upgrade contract). Include lines are rendered against this node's base
-        URL. Public (CORS *).
+        URL. The ai_doc of an AIMEAT-made pack starts with when to use the library (USE IT WHEN),
+        when not and what does the job then (NOT WHEN), and its smallest working example as a code
+        block with the lines that load it; the same three are the fields useWhen, notWhen and
+        example, and need is the person's need in a few words. A long guide is also read in
+        pieces: guide_parts lists its parts ({id, title, what, chars}), view=core answers the
+        opening, the core every user of the library needs and one line per part, and part=<id>
+        answers that part alone. With neither, ai_doc is the whole guide. by_hand is as in the
+        index. Public (CORS *).
       tags:
         - Discovery
       parameters:
@@ -23087,11 +23097,19 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: view
+          in: query
+          schema: { type: string, enum: [core] }
+          description: core answers a long guide as its opening, its core and one line per part. A guide with no parts is answered whole.
+        - name: part
+          in: query
+          schema: { type: string }
+          description: The id of one part of the guide, from guide_parts. ai_doc is then that part alone.
       responses:
         '200':
           description: The pack (data.pack with ai_doc + changelog)
         '404':
-          description: No such pack
+          description: No such pack, or the guide has no part of that id (the message names the parts it has)
 
   /v1/libs:
     get:

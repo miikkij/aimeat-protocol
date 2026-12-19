@@ -9,6 +9,10 @@
  * @structure CORTEX_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-19 — aimeat-ui-forms, aimeat-ui-layout and aimeat-ui-nav are deprecated, superseded by
+ *     aimeat-atelier: the kit does their job and no new app is built on the Classic track. They stay
+ *     served. aimeat-input, aimeat-viewport and aimeat-i18n are marked for the Atelier
+ *     specification's library section (promptTrack), and aimeat-viewport has a prompt line.
  *   v1.0.0 — 2026-07-16 — initial: 8 bundled cortex packs (Library Acceleration Program, Phase 1).
  *   v1.1.0 — 2026-07-16 — aimeat-flow (Wave 1): configuration-first flow/mindmap editor pack.
  *   v1.2.0 — 2026-07-16 — aimeat-dag (auto-layout DAG canvas with live state layer) +
@@ -106,7 +110,10 @@ export const CORTEX_PACKS: LibraryPack[] = [
     changelog: [],
     interviewTriggers: ['form', 'lomake'],
     sizeEstimate: '~12KB',
-    status: 'stable',
+    status: 'deprecated',
+    // The Atelier kit does this job on every app built since the Classic track was retired
+    // (2026-11-19), and this library's own stylesheet does not follow an Atelier page's look.
+    supersededBy: 'aimeat-atelier',
     modelTier: 'needs-doc',
     promptLine: '- aimeat-ui-forms — form builder with validation (`AIMEAT.ui.forms`)',
   },
@@ -135,7 +142,10 @@ export const CORTEX_PACKS: LibraryPack[] = [
     changelog: [],
     interviewTriggers: [],
     sizeEstimate: '~10KB',
-    status: 'stable',
+    status: 'deprecated',
+    // The Atelier kit does this job on every app built since the Classic track was retired
+    // (2026-11-19), and this library's own stylesheet does not follow an Atelier page's look.
+    supersededBy: 'aimeat-atelier',
     modelTier: 'needs-doc',
     promptLine: '- aimeat-ui-layout — responsive layout helpers, master/detail (`AIMEAT.ui.layout`)',
   },
@@ -163,7 +173,10 @@ export const CORTEX_PACKS: LibraryPack[] = [
     ],
     interviewTriggers: [],
     sizeEstimate: '~10KB',
-    status: 'stable',
+    status: 'deprecated',
+    // The Atelier kit does this job on every app built since the Classic track was retired
+    // (2026-11-19), and this library's own stylesheet does not follow an Atelier page's look.
+    supersededBy: 'aimeat-atelier',
     modelTier: 'needs-doc',
     promptLine: '- aimeat-ui-nav — navbars, tabs, menus (`AIMEAT.ui.nav`)',
   },
@@ -381,6 +394,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     status: 'preview',
     modelTier: 'needs-doc',
     promptLine: '- aimeat-input — tap/swipe/long-press/drag + a virtual thumbstick, each with a keyboard equivalent (`AIMEAT.input`). Use `tappable()` for every button, card and row.',
+    promptTrack: 'atelier',
   },
   {
     id: 'aimeat-viewport',
@@ -437,6 +451,8 @@ export const CORTEX_PACKS: LibraryPack[] = [
     sizeEstimate: '~17KB',
     status: 'preview',
     modelTier: 'needs-doc',
+    promptLine: '- aimeat-viewport — the camera for a movable surface of your own content: pan, zoom at the cursor, pinch, fit (`AIMEAT.viewport`). The kit\'s board is built on it.',
+    promptTrack: 'atelier',
   },
   {
     id: 'aimeat-flow',
@@ -584,6 +600,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     status: 'stable',
     modelTier: 'needs-doc',
     promptLine: '- aimeat-i18n — app translations: init, t(), setLocale, LanguageSwitcher (`AIMEAT.i18n`)',
+    promptTrack: 'atelier',
   },
   {
     id: 'aimeat-vocab',

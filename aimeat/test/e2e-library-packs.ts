@@ -135,6 +135,42 @@ await test('unknown pack id → 404 NOT_FOUND', async () => {
   assert(body.error?.code === 'NOT_FOUND', `Expected NOT_FOUND, got ${body.error?.code}`);
 });
 
+// Since 2026-12-19 every guide starts with when to use the library, when not, and its smallest
+// working example, and a long guide is also read as a core and parts (data/library-packs/guide.ts).
+await test('a guide starts with when to use the library, and a long one is read as its core and one part', async () => {
+  const whole = (await json('/v1/library-packs/aimeat-commerce')).body.data.pack;
+  assert(whole.ai_doc.startsWith('USE IT WHEN '), `the guide starts with when to use it: ${whole.ai_doc.slice(0, 80)}`);
+  assert(whole.ai_doc.includes('\nNOT WHEN ') && whole.ai_doc.includes('SMALLEST WORKING EXAMPLE:\n```html\n'), 'when not, and the example as a code block');
+  assert(/<script src="https?:\/\/[^"]+\/v1\/libs\/aimeat-auth\.js"><\/script>\n<script src="https?:\/\/[^"]+\/v1\/libs\/aimeat-commerce\.js">/.test(whole.ai_doc) && !whole.ai_doc.includes('{{BASE_URL}}'),
+    'the example loads what the library needs first, at this node\'s address');
+  assert(typeof whole.useWhen === 'string' && typeof whole.notWhen === 'string' && typeof whole.need === 'string', 'the opening is also in fields');
+  assert(Array.isArray(whole.guide_parts) && whole.guide_parts.length >= 3, `a long guide names its parts: ${JSON.stringify(whole.guide_parts)}`);
+
+  const core = (await json('/v1/library-packs/aimeat-commerce?view=core')).body.data.pack;
+  assert(core.ai_doc.startsWith('USE IT WHEN '), 'the core has the same opening');
+  assert(core.ai_doc.length < whole.ai_doc.length / 2, `the core is a fraction of the whole: ${core.ai_doc.length} of ${whole.ai_doc.length}`);
+  for (const p of whole.guide_parts) assert(core.ai_doc.includes('- `' + p.id + '`: ' + p.title), `the core lists part ${p.id}`);
+
+  const first = whole.guide_parts[0];
+  const part = await json(`/v1/library-packs/aimeat-commerce?part=${first.id}`);
+  assert(part.status === 200, `one part: ${part.status}`);
+  const text: string = part.body.data.pack.ai_doc;
+  assert(text.length <= first.chars + 400 && text.length >= first.chars, `the part alone: ${text.length} for a part of ${first.chars}`);
+  assert(whole.ai_doc.includes(text.slice(text.indexOf('\n\n') + 2)), 'the part is the guide\'s own text, unchanged');
+
+  const short = (await json('/v1/library-packs/aimeat-print?view=core')).body.data.pack;
+  assert(short.guide_parts.length === 0 && short.ai_doc.startsWith('USE IT WHEN '), 'a short guide is served whole, with the opening');
+});
+
+await test('a part the guide does not have → 404 NOT_FOUND that names the parts it has', async () => {
+  const parts = (await json('/v1/library-packs/aimeat-commerce')).body.data.pack.guide_parts as Array<{ id: string }>;
+  const r = await json('/v1/library-packs/aimeat-commerce?part=no-such-part');
+  assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `expected 404 NOT_FOUND, got ${r.status} ${r.body.error?.code}`);
+  assert(r.body.error.message.includes(parts[0].id), `the refusal names the parts: ${r.body.error.message}`);
+  const none = await json('/v1/library-packs/aimeat-print?part=anything');
+  assert(none.status === 404 && /no parts/.test(none.body.error?.message ?? ''), `a guide served whole says so: ${none.status} ${none.body.error?.message}`);
+});
+
 await test('every include URL resolves 200 on this node', async () => {
   const urls = new Set<string>();
   for (const p of packs) {

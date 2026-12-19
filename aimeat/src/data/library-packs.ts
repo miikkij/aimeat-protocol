@@ -20,6 +20,10 @@
  *   · buildLlmsPacksTable()
  * @usage import { getLibraryPacks, buildPromptLibrarySections } from '../data/library-packs.js';
  * @version-history
+ *   v1.5.0 — 2026-12-19 — Every AIMEAT-made pack carries its guide opening (need, useWhen, notWhen,
+ *     example), laid over the pack files from ./library-packs/guide-openings.ts. buildNeedTable: the
+ *     Atelier specification's table of need to library. The Atelier library section names the
+ *     node-bundled libraries marked promptTrack 'atelier'.
  *   v1.4.0 — 2026-11-19 — The index carries no tierHint: the Classic track's T1/T2/T3 are retired.
  *     buildCapabilityPackLines: the capability-pack block of buildPromptLibrarySections, extracted
  *     unchanged, for the Atelier platform section `engines`.
@@ -35,16 +39,34 @@
  *     Phase 1: kills the 4-way hardcoded lib-list drift).
  */
 
-import { SDK_PACKS } from './library-packs/sdk.js';
-import { CORTEX_PACKS } from './library-packs/cortex.js';
+import { SDK_PACKS as SDK_PACK_FILES } from './library-packs/sdk.js';
+import { CORTEX_PACKS as CORTEX_PACK_FILES } from './library-packs/cortex.js';
 import { VENDORED_PACKS } from './library-packs/vendored.js';
 import { TRANSLATIONS } from './library-packs/translations.js';
+import { GUIDE_OPENINGS } from './library-packs/guide-openings.js';
 
 import type { LibraryPack, PackChange, PackProof } from './library-packs/types.js';
 // The record types moved to ./library-packs/types.ts (pure extraction, 2026-10-09) so a pack file
 // can import them without this file, which imports every pack file. Re-exported here unchanged.
 export type { LibraryPack, PackChange, PackProof };
 
+/**
+ * A pack with its guide opening laid over it (./library-packs/guide-openings.ts). What the pack's
+ * own file says stays: its example wins, and its trigger words come first.
+ */
+function withOpening(pack: LibraryPack): LibraryPack {
+  const o = GUIDE_OPENINGS[pack.id];
+  if (!o) return pack;
+  return {
+    ...pack,
+    need: o.need, useWhen: o.useWhen, notWhen: o.notWhen,
+    example: pack.example ?? o.example,
+    interviewTriggers: o.triggers?.length ? [...new Set([...pack.interviewTriggers, ...o.triggers])] : pack.interviewTriggers,
+  };
+}
+
+const SDK_PACKS: LibraryPack[] = SDK_PACK_FILES.map(withOpening);
+const CORTEX_PACKS: LibraryPack[] = CORTEX_PACK_FILES.map(withOpening);
 const PACKS: LibraryPack[] = [...SDK_PACKS, ...CORTEX_PACKS, ...VENDORED_PACKS];
 
 
@@ -189,8 +211,37 @@ export function buildAtelierLibrarySection(nodeUrl: string): string {
     s += heading.replace(' (prompt-driven — see the AI section below)', '') + '\n';
     s += lines.map(p => p.promptLine as string).join('\n') + '\n\n';
   }
+  // The node-bundled libraries that are current on this track. Until 2026-12-19 this section named
+  // none of them, although one was loaded by 34 published apps and another by 16.
+  const bundled = CORTEX_PACKS.filter(p => p.promptTrack === 'atelier' && p.promptLine && p.status !== 'deprecated');
+  if (bundled.length > 0) {
+    s += 'Node-bundled (load from ' + nodeUrl + '/v1/cortex/<name>/libs/<name>.js; each works beside the kit):\n';
+    s += bundled.map(p => p.promptLine as string).join('\n') + '\n\n';
+  }
   s += 'Each library\'s full usage is one call away: `GET ' + nodeUrl + '/v1/library-packs/<id>` (the `ai_doc` field), or `GET ' + nodeUrl + '/v1/libs` for the list with sizes. '
     + 'Third-party engines the node hosts itself (maps, charts, 3D, editors, game engines) are in `GET ' + nodeUrl + '/v1/library-packs`; never load one from an outside CDN.\n\n';
+  return s;
+}
+
+/**
+ * The need table of the Atelier specification: one line per thing a person asks for, with the
+ * library of this node that does it. It stands near the start of the specification, before any
+ * design is made, because the library list is 83 000 characters into the text and a builder that
+ * has already designed a mechanism does not go looking for a library that replaces it.
+ *
+ * A pack is on the table when it has a `need` and trigger words: the same packs the need search can
+ * answer (services/appdev/library-need.ts). A deprecated pack is never on it.
+ */
+export function buildNeedTable(nodeUrl: string): string {
+  const base = nodeUrl.replace(/\/+$/, '');
+  const rows = [...SDK_PACKS, ...CORTEX_PACKS]
+    .filter(p => p.need && p.status !== 'deprecated' && p.interviewTriggers.length > 0);
+  if (rows.length === 0) return '';
+  let s = '## What this node already does: find the need before you design\n\n';
+  s += 'Each line is something a person asks for, and the library of this node that does it. When the app needs one of these, the app uses the library: you never write that mechanism yourself, and the publish names it when you do (`app_hints`, pitfall `hand-rolled`). '
+    + 'Every guide starts with when to use the library, when not, and a smallest working example: `GET ' + base + '/v1/library-packs/<id>?view=core`. '
+    + 'For a need that is not on a line here, ask the node in the person\'s own words: `aimeat_appdev_overview { needs: "<what the app must do>" }`, or `GET ' + base + '/v1/library-packs?need=<words>`.\n\n';
+  s += rows.map(p => `- ${p.need}: \`${p.id}\``).join('\n') + '\n\n';
   return s;
 }
 
