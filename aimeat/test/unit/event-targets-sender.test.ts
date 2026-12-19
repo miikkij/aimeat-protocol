@@ -127,6 +127,10 @@ describe('the event targets\' sender', () => {
         expect(r).toEqual({ ok: false, confirmed: false, error: 'HTTP 401' });
         // A test send is apart from the queue: it leaves no state behind.
         expect(targetStatus('otlp-3')).toBeNull();
+        // A receiver nothing listens on: the error is the system's own, not only "fetch failed".
+        await new Promise<void>(r => rx.server.close(() => r()));
+        const down = await sendNow(t, event(2), NODE);
+        expect(down).toMatchObject({ ok: false, confirmed: false, error: 'ECONNREFUSED' });
     });
 
     it('syslog over TLS frames each line with its length, and refuses a receiver whose certificate it does not trust', async () => {

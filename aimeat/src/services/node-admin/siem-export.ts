@@ -69,6 +69,8 @@
  *   configureSiem(config);                                  // once, at boot
  *   siemEmit('refusal', { status: 401, code: 'AUTH_REQUIRED', path: '/v1/memory' });
  * @version-history
+ *   v1.4.1 — 2026-12-19 — A target that is switched off loses its queue and its connection at once; its
+ *     queued events were still tried again after the switch.
  *   v1.4.0 — 2026-12-19 — The operator's list of targets beside the three settings, each with its own
  *     kinds; a queue and a retry per target, syslog over TLS and the kind `ops`. The transports moved
  *     to event-targets/sender.ts and the lines and bodies to siem-wire.ts
@@ -149,7 +151,9 @@ function settingsTargets(cfg: SiemConfig): SendTarget[] {
 }
 
 function forgetGone(): void {
-    const ids = new Set<string>(listed.map(l => l.send.id));
+    // A target that is switched off is forgotten like one that left the list: what its queue held is
+    // dropped and its connection closed, so nothing more reaches a target an operator switched off.
+    const ids = new Set<string>(listed.filter(l => l.enabled).map(l => l.send.id));
     if (bound) for (const t of settingsTargets(bound)) ids.add(t.id);
     forgetTargetsExcept(ids);
 }

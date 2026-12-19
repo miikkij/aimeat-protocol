@@ -176,6 +176,37 @@ describe('the operator\'s list of event targets', () => {
         expect(await readTargets(ctx)).toEqual([]);
     });
 
+    it('a target that is switched off gets nothing more: what its queue held is dropped', async () => {
+        const ctx = { storage, config: cfg() };
+        const url = await receiver();
+        // A second receiver that refuses, so the target has something queued when it is switched off.
+        let status = 503;
+        const refused: string[] = [];
+        const bad = createServer((req, res) => { let body = ''; req.on('data', d => { body += d; }); req.on('end', () => { if (status === 200) refused.push(body); res.statusCode = status; res.end('{}'); }); });
+        await new Promise<void>(r => bad.listen(0, '127.0.0.1', () => r()));
+        try {
+            const added = ok(await setEventTarget(ctx, BY, { name: 'pausing', type: 'webhook', address: `http://127.0.0.1:${(bad.address() as AddressInfo).port}/in`, kinds: ['incident'] }));
+            ok(await setEventTarget(ctx, BY, { name: 'steady', type: 'webhook', address: url, kinds: ['incident'] }));
+            siemEmit('incident', { id: 'i1', type: 'zip', code: 'ZIP' });
+            await flushSiem();
+            const failing = (await listEventTargets(ctx)).targets.find(t => t.name === 'pausing')!;
+            expect(failing.status).toMatchObject({ queued: 1, fails: 1, last_error: 'HTTP 503' });
+
+            ok(await setEventTarget(ctx, BY, { id: added.target.id, enabled: false }));
+            expect((await listEventTargets(ctx)).targets.find(t => t.name === 'pausing')!.status).toMatchObject({ queued: 0, fails: 0, last_error: null });
+            // The receiver takes events again, and nothing of the old queue reaches it.
+            status = 200;
+            siemEmit('incident', { id: 'i2', type: 'zip', code: 'ZIP' });
+            await flushSiem();
+            await new Promise(r => setTimeout(r, 200));
+            expect(refused).toEqual([]);
+            // The other target got both events.
+            expect(got.flatMap(g => (JSON.parse(g.body) as { events: Array<{ aimeat: { id: string } }> }).events.map(e => e.aimeat.id))).toEqual(['i1', 'i2']);
+        } finally {
+            bad.close();
+        }
+    });
+
     it('a secret another data key sealed leaves the target without one and says so, and the re-encrypt job reseals the record', async () => {
         const ctxA = { storage, config: cfg() };
         ok(await setEventTarget(ctxA, BY, { name: 'hook', type: 'webhook', address: 'https://soc.example/in', secret: 'under-key-a' }));

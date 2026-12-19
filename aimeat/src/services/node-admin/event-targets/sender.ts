@@ -32,6 +32,8 @@
  * @structure SendTarget · TargetStatus · enqueue · sendNow · targetStatus · forgetTargetsExcept · onTargetFailure ·
  *   onTargetRecovered · flushTargets · parseSyslogAddress · QUEUE_MAX · RETRY_SECONDS
  * @version-history
+ *   v1.0.1 — 2026-12-19 — An HTTP target's error names the system's own error (ECONNREFUSED, a
+ *     certificate's) and not only "fetch failed".
  *   v1.0.0 — 2026-12-19 — Initial: the transports of siem-export.ts v1.3.0 moved here, with the queue,
  *     the retry, syslog over TLS and the OTLP header (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
@@ -170,8 +172,10 @@ export function parseSyslogAddress(raw: string): { proto: 'udp' | 'tcp' | 'tls';
 
 /** A short text of what went wrong, with nothing of the secret in it. */
 function errorText(e: unknown, secret?: string): string {
-    const err = e as { code?: string; message?: string; name?: string };
-    let text = err?.name === 'TimeoutError' || err?.name === 'AbortError' ? `no answer within ${SEND_MS / 1000} seconds` : String(err?.code ?? err?.message ?? e);
+    const err = e as { code?: string; message?: string; name?: string; cause?: { code?: string; message?: string } };
+    // fetch says only "fetch failed" and keeps the system's own error (ECONNREFUSED, ENOTFOUND, a certificate's) in `cause`.
+    const own = err?.code ?? err?.cause?.code ?? (err?.message === 'fetch failed' ? err?.cause?.message : undefined) ?? err?.message ?? e;
+    let text = err?.name === 'TimeoutError' || err?.name === 'AbortError' ? `no answer within ${SEND_MS / 1000} seconds` : String(own);
     if (secret) text = text.split(secret).join('[hidden]');
     // Control characters out: the text goes into a log line, a notification and an event.
     return Array.from(text, c => (c.charCodeAt(0) < 32 ? ' ' : c)).join('').slice(0, 300);

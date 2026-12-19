@@ -18,6 +18,9 @@
  *   header would cross the network in the clear), a secret on a node without a data key, a name
  *   another target has, and an eleventh target.
  *
+ *   A TARGET THAT IS SWITCHED OFF gets nothing: no new event, and what its queue held is dropped
+ *   (siem-export.ts setListedTargets), as for a target that is deleted.
+ *
  *   EVERY CHANGE is an operator act (services/operator/access-audit.ts): a usage row, a log line and
  *   an `operator` event to the targets, without the secret. A target that is removed, switched off or
  *   loses one of the kinds refusal, operator or incident is also told to the usage watch, as a
@@ -25,6 +28,7 @@
  * @structure MAX_TARGETS · EventTargetResult · EventTargetView · listEventTargets · setEventTarget · deleteEventTarget ·
  *   testEventTarget
  * @version-history
+ *   v1.0.2 — 2026-12-19 — The header says what switching a target off does to its queue.
  *   v1.0.1 — 2026-12-19 — setEventTarget builds the target inside the versioned write: it read the list
  *     before the write, so of two changes to one target at once the first was lost, and two adds of
  *     one name at once both held (change-prover run of this change, findings 1 and 2).
