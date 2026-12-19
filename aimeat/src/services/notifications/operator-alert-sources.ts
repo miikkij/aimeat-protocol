@@ -15,14 +15,19 @@
  *   run) alerts nobody. A finding an operator confirmed became an incident by that operator's own
  *   act and alerts nobody. Every other incident is the alert `security_incident`.
  *
- *   It also runs the hourly look at the alerts that wait for the one email a day.
+ *   It also runs the hourly look at the alerts that wait for the one email a day, and tells an open
+ *   Security page (the live event `event-targets`) when a target starts to fail or takes events again.
  * @structure startOperatorAlertSources · stopOperatorAlertSources · alertOfIncident
  * @version-history
+ *   v1.0.1 — 2026-12-19 — The live event `event-targets` on a target's failure and recovery. It was in
+ *     event-targets/store.ts, where the import of the sender made every reader of the target list
+ *     reach the outbound code, and pnpm ready's reach for an unrelated file grew past its share.
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { onTargetFailure, QUEUE_MAX } from '../node-admin/event-targets/sender.js';
+import { emitChange } from '../event-bus.js';
+import { onTargetFailure, onTargetRecovered, QUEUE_MAX } from '../node-admin/event-targets/sender.js';
 import { onSecurityIncidentRecorded, type IncidentOpened } from '../security-incident.js';
 import { claimedSweep } from '../process-lease.js';
 import { logger } from '../../utils/logger.js';
@@ -68,9 +73,13 @@ export function startOperatorAlertSources(storage: Storage, config: AimeatConfig
                 });
             }
         }),
+        // An open Security page reads the targets again when one takes events again.
+        onTargetRecovered(() => emitChange('event-targets')),
         onTargetFailure(f => {
             // The reminders the sender gives while a target keeps failing are for the usage watch's finding.
             if (!f.first) return;
+            // An open Security page reads the targets again when one starts to fail.
+            emitChange('event-targets');
             void raiseOperatorAlert(ctx, 'export_failed', {
                 type: 'security_export_failed',
                 title: `The event target ${f.name} stopped taking events`,

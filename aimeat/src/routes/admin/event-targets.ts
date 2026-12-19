@@ -15,8 +15,10 @@
  *   - POST   /v1/admin/event-targets/:id/test   send one test event now and say whether it arrived
  *   - GET    /v1/admin/operator-alerts          what the operators are told, and how
  *   - PUT    /v1/admin/operator-alerts          { alerts?: { <alert>: off|bell|email|digest }, emails?: [...] }
- *   - POST   /v1/admin/operator-alerts/test     send one test alert on a channel { channel }
+ *   - POST   /v1/admin/operator-alerts/test     send one test alert on a channel { test: bell | email }
  * @version-history
+ *   v1.0.1 — 2026-12-19 — The test endpoint's field is `test`, the name the MCP tool's parameter has:
+ *     the CLI handler sent `channel`, which check:field-reach reads as a parameter no route reads.
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import { Router, type Request, type Response } from 'express';
@@ -52,7 +54,7 @@ const AlertsBody = z.object({
   alerts: z.partialRecord(z.enum(OPERATOR_ALERTS), z.enum(ALERT_CHANNELS)).optional(),
   emails: z.array(z.string().max(254)).max(5).optional(),
 }).strict();
-const AlertTestBody = z.object({ channel: z.enum(['bell', 'email']).optional() }).strict();
+const AlertTestBody = z.object({ test: z.enum(['bell', 'email']).optional() }).strict();
 /** A request that takes no field: an empty object, or no body at all. */
 const NoFields = z.object({}).strict().optional();
 
@@ -100,7 +102,7 @@ export function adminEventTargetsRouter(config: AimeatConfig, storage: Storage):
   });
 
   router.post('/v1/admin/operator-alerts/test', requireAuth(), requireOperator(storage), validateBody(AlertTestBody, config.nodeId), async (req, res) => {
-    answer(res, await testOperatorAlert(ctx, by(req), (req.body as { channel?: 'bell' | 'email' }).channel ?? 'email'));
+    answer(res, await testOperatorAlert(ctx, by(req), (req.body as { test?: 'bell' | 'email' }).test ?? 'email'));
   });
 
   return router;

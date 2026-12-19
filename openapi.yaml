@@ -98548,7 +98548,7 @@ paths:
       tags: [Admin]
       summary: Send one test alert (operator)
       description: |
-        Operator-only. `channel` `bell` sends one notification to the caller's own operator account;
+        Operator-only. `test` `bell` sends one notification to the caller's own operator account;
         `email` (the default) sends one email to every operator with a verified address and to each
         further address. Answers how many were sent. 409 `MAIL_OFF` when the node sends no mail. The
         same as `aimeat_admin_operator_alerts` with `test`.
@@ -98562,7 +98562,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                channel: { type: string, enum: [bell, email] }
+                test: { type: string, enum: [bell, email] }
       responses:
         '200':
           description: How many were sent

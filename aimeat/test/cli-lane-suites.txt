@@ -87,6 +87,7 @@ e2e-dsp
 e2e-ecosystem-capabilities
 e2e-einvoice-operator
 e2e-evals
+e2e-event-targets
 e2e-exchange-mcp
 e2e-exposure-conflicts
 e2e-exposure-report

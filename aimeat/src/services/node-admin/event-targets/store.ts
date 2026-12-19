@@ -17,10 +17,11 @@
  * @structure EVENT_TARGETS_KEY · StoredTarget · secretContext · sealTargetSecret · openTargetSecret · sendTargetOf ·
  *   readTargets · writeTargets · startEventTargetsSync · stopEventTargetsSync
  * @version-history
+ *   v1.0.3 — 2026-12-19 — The secret's context is `event-target:node@<node>`: the first form read as an
+ *     owner name the server writes under (test/unit/synthetic-owner-names.test.ts). A secret stored in
+ *     the hour the first form was on main does not open and is entered again (`secret_readable`).
  *   v1.0.2 — 2026-12-19 — Each write hands its list to the exporter: two writes in one millisecond
  *     shared a version, and the second was not handed over until the five-second refresh.
- *   v1.0.1 — 2026-12-19 — The live event `event-targets` also fires when a target starts to fail or
- *     takes events again, so an open Security page shows it without a reload.
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -33,7 +34,7 @@ import { securityOwner } from '../../security-incident.js';
 import { setListedTargets, type ListedTarget } from '../siem-export.js';
 import type { SiemFormat } from '../siem-formats.js';
 import type { SiemKind } from '../siem-wire.js';
-import { onTargetFailure, onTargetRecovered, type SendTarget, type TargetType } from './sender.js';
+import type { SendTarget, TargetType } from './sender.js';
 
 export const EVENT_TARGETS_KEY = 'security.event-targets';
 const SPEC = 'aimeat.event-targets/v1';
@@ -66,7 +67,7 @@ const parse = (v: unknown): TargetsRecord => {
 };
 
 /** The context a target's secret is bound to; the data key's re-encrypt job reseals it with it. */
-export const secretContext = (nodeId: string): string => `event-target@${nodeId}`;
+export const secretContext = (nodeId: string): string => `event-target:node@${nodeId}`;
 
 /** The secret sealed for this node. Null when the node has no data key: nothing is stored then. */
 export function sealTargetSecret(config: AimeatConfig, secret: string): string | null {
@@ -105,8 +106,6 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let handedVersion: string | null = null;
 // process-local: how many times this process wrote the list, so each write hands a list of its own to the exporter.
 let writes = 0;
-// process-local: this process's listeners on its own targets' failures and recoveries, for the live event.
-let offState: Array<() => void> = [];
 
 function hand(ctx: Ctx, targets: StoredTarget[], version: string): void {
     if (version === handedVersion) return;
@@ -130,11 +129,6 @@ export function startEventTargetsSync(storage: Storage, config: AimeatConfig): v
     bound = { storage, config };
     void refresh();
     if (timer) return;
-    // An open Security page reads the targets again when one starts to fail or takes events again.
-    offState = [
-        onTargetFailure(f => { if (f.first) emitChange('event-targets'); }),
-        onTargetRecovered(() => emitChange('event-targets')),
-    ];
     // process-local: each process reads the record again every five seconds, so a target added in another sends from here too.
     timer = setInterval(() => { void refresh(); }, SYNC_MS);
     timer.unref?.();
@@ -142,8 +136,6 @@ export function startEventTargetsSync(storage: Storage, config: AimeatConfig): v
 
 export function stopEventTargetsSync(): void {
     if (timer) { clearInterval(timer); timer = null; }
-    for (const off of offState) off();
-    offState = [];
     bound = null;
     handedVersion = null;
 }

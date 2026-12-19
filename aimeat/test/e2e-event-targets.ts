@@ -345,7 +345,7 @@ try {
   await test('13. An owner who does not run the node cannot read, change or test the alerts, and they stay as they were', async () => {
     const before = (await call('/v1/admin/operator-alerts', operator.token)).body.data.alerts;
     for (const [method, path, body] of [['GET', '/v1/admin/operator-alerts', undefined], ['PUT', '/v1/admin/operator-alerts', { alerts: { security_incident: 'off' }, emails: ['attacker@example.test'] }],
-      ['POST', '/v1/admin/operator-alerts/test', { channel: 'email' }]] as const) {
+      ['POST', '/v1/admin/operator-alerts/test', { test: 'email' }]] as const) {
       const r = await call(path, alice.token, { method, ...(body === undefined ? {} : { body }) });
       assert(r.status === 401 || r.status === 403, `${method} ${path} as a member: ${r.status}`);
     }

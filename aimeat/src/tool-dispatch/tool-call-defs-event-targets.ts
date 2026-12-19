@@ -63,7 +63,7 @@ export const eventTargetCliTools: ConnectCliToolDefinition[] = [
         const last = await client.put('/v1/admin/operator-alerts', { ...(alerts ? { alerts } : {}), ...(emails ? { emails } : {}) });
         if (!test) return last;
       }
-      if (test) return client.post('/v1/admin/operator-alerts/test', { channel: test });
+      if (test) return client.post('/v1/admin/operator-alerts/test', { test });
       return client.get('/v1/admin/operator-alerts');
     },
   },
