@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * v2.24.0 - 2026-12-19 - A served library answers Cache-Control: no-cache in place of no-store, so a browser keeps it and a repeat load is a 304 with no body.
  * v2.23.0 - 2026-12-15 - aimeat-embed.js joins SDK_LIB_NAMES: an app hosts an application of its own address (AIMEAT.embed).
  * v2.22.0 - 2026-12-08 - aimeat-app-space.js joins SDK_LIB_NAMES: an app's own space (AIMEAT.appSpace).
  * v2.21.0 - 2026-12-02 - The aimeat-auth prelude carries the band beside the sign-in dialog (signInBand: auth.sign_in_band, _background, _text_color and _image), or null when the operator set neither a word nor a picture.
@@ -247,9 +248,15 @@ const SDK_LIB_NAMES = [
   'embed',
 ] as const;
 
+/**
+ * Sends one library. `no-cache` lets a browser keep the file and makes it ask on every use whether
+ * it changed: Express answers 304 with no body when the ETag it computes over the source still
+ * matches, so a deploy or a changed setting in the prelude reaches the next page load, and an
+ * unchanged library is not downloaded again. Until 2026-12-19 the header was `no-store`, and every
+ * page load of every app downloaded every library whole.
+ */
 function sendJavascriptLibrary(res: Response, source: string): void {
-  res.set('Cache-Control', 'no-store');
-  res.set('Pragma', 'no-cache');
+  res.set('Cache-Control', 'no-cache');
   res.type('application/javascript').send(source);
 }
 

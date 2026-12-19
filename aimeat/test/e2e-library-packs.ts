@@ -10,6 +10,8 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=library-packs).
  * @version-history
+ *   2026-12-19 - A served library answers no-cache with an ETag and a 304 to a browser that holds it,
+ *     and the bundles ship without spacing, with their names kept.
  *   2026-11-19 - The Classic specification is retired: the pack ids are looked for in the Atelier text
  *     and its platform sections, the frontier caveats in its section `engines`.
  *   2026-11-15 - Audit M160, L067: each frontier pack's caveat is looked for in its own prompt
@@ -24,6 +26,7 @@
  *   v1.2.0 — 2026-09-03 — A deprecated pack names its successor; every pack carries used_by; showcaseUrl; the fi and es overlays.
  */
 import { readFileSync } from 'node:fs';
+import { get as httpGet } from 'node:http';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -156,6 +159,56 @@ await test('every include URL resolves 200 on this node', async () => {
     await new Promise(r => setTimeout(r, 1000));
   }
   assert(misses.length === 0, `Include URLs not served: ${misses.join(', ')}`);
+});
+
+// A served library is downloaded by every page load of every app. Until 2026-12-19 it answered
+// Cache-Control: no-store, so a browser could not keep it and the largest one crossed the network
+// whole each time. It now answers no-cache with an ETag: the browser keeps the file and asks whether
+// it changed, which is what lets a deploy still reach the next page load.
+// The conditional read goes through node:http, as a browser's cache sends it. fetch() cannot ask
+// this question: given an If-None-Match of the caller's it adds Cache-Control: no-cache to the
+// request (the Fetch standard's no-store mode), and a server rightly answers that with the whole file.
+const conditionalGet = (path: string, etag: string) => new Promise<{ status: number; body: string }>((done, fail) => {
+  httpGet(`${BASE}${path}`, { headers: { 'If-None-Match': etag } }, (res) => {
+    let body = '';
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { body += chunk; });
+    res.on('end', () => done({ status: res.statusCode ?? 0, body }));
+  }).on('error', fail);
+});
+
+await test('a served library is kept by the browser and re-read only when it changed', async () => {
+  for (const lib of ['aimeat-atelier', 'aimeat-auth', 'aimeat-header', 'portfolio-standalone']) {
+    const first = await fetch(`${BASE}/v1/libs/${lib}.js`);
+    assert(first.status === 200, `${lib}: ${first.status}`);
+    const cache = first.headers.get('cache-control') ?? '';
+    assert(cache === 'no-cache', `${lib}: a browser must be allowed to keep it and made to ask, got "${cache}"`);
+    const etag = first.headers.get('etag') ?? '';
+    assert(etag.length > 0, `${lib}: no ETag, so nothing to ask with`);
+    const whole = await first.text();
+    assert(whole.length > 1000, `${lib}: the first answer carries the library`);
+
+    const again = await conditionalGet(`/v1/libs/${lib}.js`, etag);
+    assert(again.status === 304, `${lib}: an unchanged library must answer 304, got ${again.status}`);
+    assert(again.body.length === 0, `${lib}: a 304 carries no body`);
+
+    const other = await conditionalGet(`/v1/libs/${lib}.js`, '"not-this-version"');
+    assert(other.status === 200, `${lib}: a browser holding another version must get the file, got ${other.status}`);
+    assert(other.body === whole, `${lib}: and it is the same file the first read gave`);
+  }
+});
+
+// The bundles ship without spacing and with shortened syntax since 2026-12-19
+// (scripts/build-sdk-libs.ts). A bundle rebuilt without that is almost half again as large, and
+// nothing else would notice. The names are kept, so a console error still names the library function.
+await test('the served bundles ship without spacing, and keep their names', async () => {
+  for (const [lib, ceilingKb] of [['aimeat-atelier', 1150], ['aimeat-auth', 240], ['aimeat-data', 20]] as const) {
+    const src = await (await fetch(`${BASE}/v1/libs/${lib}.js`)).text();
+    const kb = Math.round(Buffer.byteLength(src, 'utf8') / 1024);
+    assert(kb <= ceilingKb, `${lib} is ${kb} kB, over ${ceilingKb} kB: was it built without minifyWhitespace?`);
+  }
+  const data = await (await fetch(`${BASE}/v1/libs/aimeat-data.js`)).text();
+  assert(/function \w{4,}\(/.test(data) && data.includes('authFetch'), 'the function names are kept in the bundle');
 });
 
 await test('every demoTemplateId exists in /v1/app-templates', async () => {

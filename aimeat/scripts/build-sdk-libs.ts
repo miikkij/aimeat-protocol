@@ -15,6 +15,10 @@
  *   - checkSdkLibs()  → --check: fail (non-zero) if any committed bundle is stale vs its sources
  * @usage  pnpm build:sdk   ·   pnpm check:sdk   (also run by `pnpm dev`)
  * @version-history
+ *   v1.20.0 - 2026-12-19 - The bundles ship without spacing and with shortened syntax (esbuild
+ *     minifyWhitespace and minifySyntax; names are kept): the largest fell from 1452 kB to 999 kB, and
+ *     from 316 kB to 268 kB as a browser receives it. The readable code is the source under
+ *     src/static/sdk-libs/<name>/; a test that reads a bundle never asserts on spacing.
  *   v1.19.0 - 2026-12-15 - Register aimeat-embed (AIMEAT.embed: the host side of the host bridge msc-host/1).
  *   v1.18.0 - 2026-12-08 - Register aimeat-app-space (AIMEAT.appSpace: an app's own space).
  *   v1.17.1 - 2026-11-22 - Comment only: the removed src/static/app-catalog.html is no longer named.
@@ -135,6 +139,14 @@ async function bundleLib(lib: SdkLib): Promise<string> {
     platform: 'browser',
     charset: 'utf8',
     legalComments: 'none',
+    // Every app downloads these, so they ship without spacing and with shortened syntax. The names
+    // stay (no minifyIdentifiers): a console error in somebody's app then names the library function
+    // it came from, which is what the person's AI reads to repair the app, and the tests that read a
+    // bundle keep finding the names they assert. Shortening the names too would take the largest
+    // bundle from 999 kB to 845 kB, and from 268 kB to 248 kB as a browser receives it. Deterministic
+    // like the rest of the build: the same sources give the same bytes, which --check relies on.
+    minifyWhitespace: true,
+    minifySyntax: true,
     // A stylesheet a served library needs is inlined as a string, not emitted as a second output
     // file — an IIFE at /v1/libs/aimeat-<name>.js has nowhere to put a sibling .css.
     loader: { '.css': 'text' },
