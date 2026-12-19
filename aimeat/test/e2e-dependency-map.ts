@@ -16,6 +16,7 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { expectHiddenFromOther } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 100000;
@@ -159,7 +160,9 @@ await test('a parked app is counted for a stranger and named only to its owner',
     assert(!theirs.data.used_by.apps.some((a: any) => a.owner === ownerB), `stranger was handed a parked app's name: ${JSON.stringify(theirs.data.used_by)}`);
     // Feature-list audit row 113: ?app= answered a parked app's requirements to anyone signed in.
     const strangerApp = await json(`/v1/dependencies?app=${ownerB}/${PARKED_APP}`, auth(tokenA));
-    assert(strangerApp.status === 404 && !strangerApp.body?.data?.requires, `a stranger read a parked app's requirements: ${strangerApp.status} ${JSON.stringify(strangerApp.body?.data)}`);
+    // Another owner's refused read answers as a missing record, and the owner's own read below is the positive control.
+    expectHiddenFromOther(strangerApp, 'another owner reading a parked app\'s requirements');
+    assert(!strangerApp.body?.data?.requires, `a stranger read a parked app's requirements: ${JSON.stringify(strangerApp.body?.data)}`);
     const ownerApp = await json(`/v1/dependencies?app=${ownerB}/${PARKED_APP}`, auth(tokenB));
     assert(ownerApp.status === 200 && typeof ownerApp.body?.data?.requires === 'object' && ownerApp.body.data.requires !== null, `the owner reads their parked app's requirements: ${ownerApp.status}`);
 });
