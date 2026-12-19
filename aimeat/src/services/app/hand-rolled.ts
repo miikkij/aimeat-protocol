@@ -42,6 +42,10 @@
  *     in one pass. Both patterns it replaces scanned to the end of the file from every `<script`
  *     and every `/*`, which is quadratic on a page that closes neither (CodeQL js/polynomial-redos,
  *     alert 1641). An unterminated comment now takes the rest of the file, as a parser does.
+ *   2026-12-19 — Six more things done by hand: printing (window.print), a markdown renderer, a
+ *     clipboard write, a service worker or a cache, a hand-written check of a Finnish identifier or
+ *     an IBAN, and a timer that asks the node again (pollsOnATimer). Measured on 283 public apps
+ *     that day; none had a rule. Two rules that name one thing are said once.
  *   v1.1.0 — 2026-09-19 — A chart drawn in code on a page that loads the Atelier kit. NOT a genre's
  *     own drawing: the first reading of three measured builds called their bar strip hand-drawn, and
  *     it was the almanac genre's own `.bars`, kept as a fork should keep it. So the rule is quiet for
@@ -94,7 +98,64 @@ export const HAND_ROLLED_RULES: Rule[] = [
     what: 'a language control of its own (`auth.setLang(` called from the page)', test: /\bauth\s*\.\s*setLang\s*\(/i, libs: [],
     instead: 'the sign-in bar has the language switch (`AIMEAT.auth.mountLoginButton`, or the Atelier shell): declare `aimeat-locales` with two languages and repaint on the change',
   },
+  // The six below were measured on 283 public apps on 2026-12-19, among the apps made after each
+  // library existed: 9 of 10 that print called window.print(), 8 of 12 rendered markdown themselves,
+  // 70 of 76 wrote the clipboard themselves, 3 of 3 registered a worker of their own.
+  {
+    what: 'printing through `window.print()`', test: /\bwindow\s*\.\s*print\s*\(/, libs: ['aimeat-print'],
+    instead: '`aimeat-print` prints HTML, Markdown, tables and cards as measured pages with repeated headers, footers, page numbers and a preview',
+  },
+  {
+    what: 'a markdown renderer of its own',
+    test: /\bmarked\s*\.\s*parse\s*\(|\bmarked\s*\(|\bmarkdownit\s*\(|\bshowdown\s*\.\s*Converter\b|\bfunction\s+(?:renderMarkdown|renderMd|mdToHtml|markdownToHtml|parseMarkdown)\s*\(/,
+    libs: ['aimeat-markdown', 'aimeat-editor'],
+    instead: '`aimeat-markdown` renders it sanitized (`AIMEAT.md.render(text, target)`), with tables, task lists, code highlighting and diagrams in `renderRich`',
+  },
+  {
+    // The kit has its own (atelier/copy.js), so a page that loads the kit is told as well: what
+    // silences this rule is the library whose page code is the clipboard write.
+    what: 'a clipboard write of its own', test: /\bnavigator\s*\.\s*clipboard\s*\.\s*writeText\s*\(/, libs: ['aimeat-agentface'],
+    instead: '`AIMEAT.atelier.copy(text)` on a page that loads the kit, or `AIMEAT.agentface.copyText(text)`, copies with a fallback for a browser that refuses and answers whether it worked',
+  },
+  {
+    what: 'a clipboard write of its own', test: /\bexecCommand\s*\(\s*["']copy["']/, address: true, libs: ['aimeat-agentface'],
+    instead: '`AIMEAT.atelier.copy(text)` on a page that loads the kit, or `AIMEAT.agentface.copyText(text)`, copies with a fallback for a browser that refuses and answers whether it worked',
+  },
+  {
+    // aimeat-push registers the app origin's worker itself, so its page code names the same call.
+    what: 'a service worker or a cache of its own (`serviceWorker.register`, `caches.open`)',
+    test: /\bnavigator\s*\.\s*serviceWorker\s*\.\s*register\s*\(|\bcaches\s*\.\s*open\s*\(/, libs: ['aimeat-offline', 'aimeat-push'],
+    instead: '`aimeat-offline` keeps the page and a copy of the person\'s data on the device and sends the waiting changes in order when the node answers again',
+  },
+  {
+    what: 'a check of a Finnish identifier or an IBAN written by hand',
+    test: /\b(?:isValid|validate|check)(?:Ytunnus|YTunnus|BusinessId|Hetu|PersonalId|Iban|IBAN)\w*\s*\(/, libs: ['aimeat-validate'],
+    instead: 'the Atelier form checks these from the schema (`format: "fi-business-id"`, `"fi-personal-id"`, `"iban"`) with the check digit and a message per field, and `aimeat-validate` does the same without the kit',
+  },
 ];
+
+/** What a timer's own work names when it asks the node again. */
+const ASKS_AGAIN = /\b(?:fetch|poll\w*|refresh\w*|reload\w*|load(?:Data|Items|List|All|Rows|Records|Feed|Messages|State)?)\s*[(,]/;
+/** Where a `setInterval(` call ends: its interval argument. */
+const INTERVAL_END = /,\s*\d[\d_]*\s*\)/;
+/** How far a timer's callback is read when no interval argument closes it. */
+const TIMER_REACH = 400;
+
+/**
+ * A `setInterval` whose own work asks the node again: a fetch, or a call named for loading,
+ * refreshing, reloading or polling. Each timer is read up to its interval argument, so a fetch in
+ * the next statement is not the timer's. One pass over the timers, each read at most TIMER_REACH
+ * characters.
+ */
+function pollsOnATimer(bare: string): boolean {
+  for (const m of bare.matchAll(/\bsetInterval\s*\(/g)) {
+    const start = (m.index ?? 0) + m[0].length;
+    const reach = bare.slice(start, start + TIMER_REACH);
+    const end = INTERVAL_END.exec(reach);
+    if (ASKS_AGAIN.test(end ? reach.slice(0, end.index + 1) : reach)) return true;
+  }
+  return false;
+}
 
 /** The page's inline scripts, with comments and string literals blanked, so only CODE is matched. */
 function codeOf(html: string): string {
@@ -144,7 +205,14 @@ export function handRolledFindings(html: string): AppArtifactFinding[] {
     if (rule.libs.some(l => loaded(html, l))) continue;
     const hay = rule.address ? code : bare;
     if (!rule.test.test(hay)) continue;
-    found.push(`${rule.what}: ${rule.instead ?? rule.libs.slice(0, 2).map(l => '`' + l + '`').join(' or ') + ' does this'}`);
+    const said = `${rule.what}: ${rule.instead ?? rule.libs.slice(0, 2).map(l => '`' + l + '`').join(' or ') + ' does this'}`;
+    // Two rules may name one thing (the clipboard through its API and through execCommand).
+    if (!found.includes(said)) found.push(said);
+  }
+  // A timer that asks the node again. Live data arrives as an event over the node's one stream,
+  // which a tab shares and which costs nothing while nothing changes.
+  if (!['aimeat-live', 'aimeat-agents'].some(l => loaded(html, l)) && pollsOnATimer(bare)) {
+    found.push('a timer that asks the node again (`setInterval` with a fetch or a reload in it): `aimeat-live` tells the page when something changed (`AIMEAT.live.subscribe([...], reload)`), so it reads again only then');
   }
   // A chart built in code, on a page that loads the kit and never calls its chart or its gauge.
   // Quiet when the forked genre draws in SVG or canvas itself: keeping the genre's own figures

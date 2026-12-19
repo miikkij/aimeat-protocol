@@ -8,6 +8,8 @@
  *   teaches people to stop reading hints.
  * @usage cd aimeat && pnpm vitest run test/unit/app-hand-rolled.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-19 — Six more: printing, a markdown renderer, a clipboard write, a service worker
+ *     or a cache, a hand-written identifier check, and a timer that asks the node again.
  *   v1.0.1 — 2026-12-08 — An AudioContext constructor taken through window into a variable is a use.
  *   v1.0.0 — 2026-09-19 — Initial.
  */
@@ -40,6 +42,64 @@ describe('done by hand where the node has a library', () => {
     const f = handRolledFindings(page([], 'new AudioContext(); new MediaRecorder(s); fetch("/v1/memory")'));
     expect(f).toHaveLength(1);
     expect(names(page([], 'new AudioContext(); new MediaRecorder(s); fetch("/v1/memory")')).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// Measured on 283 public apps on 2026-12-19, counting the apps made after each library existed:
+// 9 of 10 that print call window.print(), 8 of 12 that show markdown render it themselves, 70 of
+// 76 that copy to the clipboard write it themselves, 4 of 4 that refresh ask again on a timer and
+// 3 of 3 that work offline register a worker of their own. None of the five had a rule.
+describe('six more things done by hand (2026-12-19)', () => {
+  const text = (html: string) => handRolledFindings(html).map(f => f.message).join(' ');
+
+  it('printing through the browser', () => {
+    expect(names(page(['aimeat-auth'], 'btn.onclick = function () { window.print(); };'))).toContain('`aimeat-print`');
+  });
+  it('a markdown renderer of its own, a library or a function', () => {
+    expect(names(page([], 'out.innerHTML = marked.parse(text);'))).toContain('`aimeat-markdown`');
+    expect(names(page([], 'function renderMarkdown(t) { return t; } out.innerHTML = renderMarkdown(v);'))).toContain('`aimeat-markdown`');
+  });
+  it('a clipboard write of its own, also on a page that loads the kit, which has its own', () => {
+    expect(text(page(['aimeat-atelier'], 'navigator.clipboard.writeText(link).then(done);'))).toMatch(/AIMEAT\.atelier\.copy/);
+    expect(text(page([], 'area.select(); document.execCommand("copy");'))).toMatch(/copyText/);
+  });
+  it('a timer that asks the node again', () => {
+    expect(names(page(['aimeat-auth'], 'setInterval(function () { fetch("/v1/apps").then(render); }, 5000);'))).toContain('`aimeat-live`');
+    expect(names(page(['aimeat-auth'], 'setInterval(refreshList, 3000);'))).toContain('`aimeat-live`');
+    expect(names(page(['aimeat-auth'], 'setInterval(async () => { const r = await session.fetch(url); show(r); }, 10000);'))).toContain('`aimeat-live`');
+  });
+  it('a service worker or a cache of its own', () => {
+    expect(names(page([], 'navigator.serviceWorker.register("/sw.js");'))).toContain('`aimeat-offline`');
+    expect(names(page([], 'caches.open("v1").then(function (c) { return c.addAll(files); });'))).toContain('`aimeat-offline`');
+  });
+  it('a check of a Finnish identifier or an IBAN written by hand', () => {
+    expect(text(page(['aimeat-atelier'], 'function isValidIban(v) { return mod97(v) === 1; } if (!isValidIban(x)) warn();'))).toMatch(/aimeat-validate/);
+    expect(text(page([], 'if (!validateYtunnus(input.value)) show(err);'))).toMatch(/fi-business-id/);
+  });
+
+  it('each is quiet with its library loaded', () => {
+    expect(handRolledFindings(page(['aimeat-print'], 'window.print();'))).toEqual([]);
+    expect(handRolledFindings(page(['aimeat-markdown'], 'marked.parse(t);'))).toEqual([]);
+    expect(handRolledFindings(page(['aimeat-agentface'], 'navigator.clipboard.writeText(t);'))).toEqual([]);
+    expect(handRolledFindings(page(['aimeat-live'], 'setInterval(function () { fetch(u); }, 5000);'))).toEqual([]);
+    expect(handRolledFindings(page(['aimeat-offline'], 'navigator.serviceWorker.register("/sw-offline.js");'))).toEqual([]);
+    expect(handRolledFindings(page(['aimeat-push'], 'navigator.serviceWorker.register("/sw.js");'))).toEqual([]);
+    expect(handRolledFindings(page(['aimeat-validate'], 'validateIban(v);'))).toEqual([]);
+  });
+  it('a timer that asks nobody is quiet: a clock, a counter, a frame', () => {
+    expect(handRolledFindings(page([], 'setInterval(tick, 1000);'))).toEqual([]);
+    expect(handRolledFindings(page([], 'setInterval(function () { el.textContent = new Date().toLocaleTimeString(); }, 1000);'))).toEqual([]);
+    // The fetch is the next statement, not the timer's own work.
+    expect(handRolledFindings(page(['aimeat-data'], 'setInterval(tick, 1000); fetch("/v1/apps").then(show);'))).toEqual([]);
+  });
+  it('the words in a string or a comment are quiet', () => {
+    expect(handRolledFindings(page([], 'var help = "Press Ctrl+P or call window.print() yourself"; // marked.parse(x) was here\nvar n = 1;'))).toEqual([]);
+    expect(handRolledFindings(page([], 'var tip = "navigator.clipboard.writeText(text) copies it";'))).toEqual([]);
+  });
+  it('the same thing found twice is said once', () => {
+    const f = handRolledFindings(page([], 'navigator.clipboard.writeText(a); document.execCommand("copy");'));
+    expect(f).toHaveLength(1);
+    expect(f[0].message.match(/a clipboard write/g)).toHaveLength(1);
   });
 });
 

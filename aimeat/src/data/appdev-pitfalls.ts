@@ -12,6 +12,8 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-19 — hand-rolled names the six cases its check gained (printing, markdown, the clipboard,
+ *     a worker or a cache of its own, an identifier check, a timer that asks again).
  *   2026-12-16 — inline-assets-and-data sends files and the manifest to the app's own space (aimeat-assets
  *     1.4.0 writes there when the page has one), as the learned entry on shared content says; the
  *     two had given opposite advice. grid-track-blowout names both ways scrollWidth misleads.
@@ -256,12 +258,12 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     id: 'hand-rolled',
     enforcedBy: 'hand-rolled:handRolledFindings',
     title: 'A mechanism written by hand that a library of this node already is',
-    symptom: 'The app runs its own speech recognition loop, its own audio graph, its own `fetch` to `/v1/memory`, `/v1/ai/` or `/v1/storage`, its own `EventSource` to the node, its own notification, its own language control, keeps a person\'s data under several `localStorage` keys, or draws a chart in code (SVG shapes or a 2d canvas) on a page that loads the Atelier kit. It works on the day it ships. It stops following the platform the day the route, the token handling or the consent rule behind it changes, and nobody is told. Publishing warns (`app_hints`, pitfall `hand-rolled`) when the page uses the browser API and loads none of the libraries that would have done it.',
-    fix: 'Read the list of libraries BEFORE writing a mechanism: `GET /v1/libs`, or part `libraries` of the build specification. Speech and conversation: `aimeat-voice`. Instruments and samples: `aimeat-audio`. A person\'s data: `aimeat-data`, one record per thing. A model: `aimeat-ai`, or `aimeat-decide` for a decision. Files: `aimeat-storage`. Live updates: `aimeat-live`. Notifications: `aimeat-push`. A chart, a gauge or a radar: `AIMEAT.atelier.chart` (with `kind: "radar"` for a radar) and `AIMEAT.atelier.gauge`, which draw in the page\'s own tokens; a genre that draws its own figures keeps them, and the warning stays quiet there. The language switch is in the sign-in bar. A draft or a preference in `localStorage` is fine. If the hand-written mechanism is deliberate, say why to the owner.',
+    symptom: 'The app runs its own speech recognition loop, its own audio graph, its own `fetch` to `/v1/memory`, `/v1/ai/` or `/v1/storage`, its own `EventSource` to the node, its own notification, its own language control, prints with `window.print()`, renders markdown itself, writes the clipboard itself, registers a service worker or opens a cache of its own, checks a Finnish identifier or an IBAN by hand, asks the node again on a `setInterval` timer, keeps a person\'s data under several `localStorage` keys, or draws a chart in code (SVG shapes or a 2d canvas) on a page that loads the Atelier kit. It works on the day it ships. It stops following the platform the day the route, the token handling or the consent rule behind it changes, and nobody is told. Publishing warns (`app_hints`, pitfall `hand-rolled`) when the page uses the browser API and loads none of the libraries that would have done it.',
+    fix: 'Read the list of libraries BEFORE writing a mechanism: `GET /v1/libs`, or part `libraries` of the build specification. Speech and conversation: `aimeat-voice`. Instruments and samples: `aimeat-audio`. A person\'s data: `aimeat-data`, one record per thing. A model: `aimeat-ai`, or `aimeat-decide` for a decision. Files: `aimeat-storage`. Live updates: `aimeat-live`. Notifications: `aimeat-push`. Printing: `aimeat-print`. Markdown: `aimeat-markdown`. The clipboard: `AIMEAT.atelier.copy(text)` on a page that loads the kit, else `AIMEAT.agentface.copyText(text)`. Working with no connection: `aimeat-offline`. A Finnish identifier or an IBAN: a schema format in the Atelier form (`fi-business-id`, `fi-personal-id`, `iban`), or `aimeat-validate`. Data that changes: `AIMEAT.live.subscribe`, never a timer that asks again. A chart, a gauge or a radar: `AIMEAT.atelier.chart` (with `kind: "radar"` for a radar) and `AIMEAT.atelier.gauge`, which draw in the page\'s own tokens; a genre that draws its own figures keeps them, and the warning stays quiet there. The language switch is in the sign-in bar. A draft or a preference in `localStorage` is fine. If the hand-written mechanism is deliberate, say why to the owner.',
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
-    updatedAt: '2026-10-17',
+    updatedAt: '2026-12-19',
     ...CHECKED,
   }),
   E({
