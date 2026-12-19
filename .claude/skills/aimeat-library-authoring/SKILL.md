@@ -36,6 +36,8 @@ sharing code through `_core/`, **under 800 lines per file**, esbuild-bundled to 
 - **No backticks in a served lib's JSDoc** while any template-string path remains. A stray one
   closes the literal and typecheck fails with TS1005.
 - **The bundle is cached: restart the dev server** or you are testing the previous build.
+- **The bundle ships without spacing and with shortened syntax, and keeps its names** (`minifyWhitespace` and `minifySyntax` in `scripts/build-sdk-libs.ts`, since 2026-12-19). Read and debug the source under `src/static/sdk-libs/<name>/`, never `dist/`. A test that reads a bundle asserts on names and string literals, never on spacing or on how a constant is spelled (`1000000` ships as `1e6`).
+- **A browser keeps a served lib and asks whether it changed** (`Cache-Control: no-cache` with an ETag, a 304 when it did not). A rebuilt lib therefore reaches the next page load with a plain reload. Never give a lib route `no-store` again, and never a `max-age`: the first downloads every lib whole on every page load, the second serves a stale lib after a deploy.
 - A lib is the right home for behaviour every app would otherwise re-implement. When an app needs
   something the platform should own, fix the lib rather than the app; the fix then reaches every app.
 
