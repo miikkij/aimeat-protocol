@@ -20,6 +20,8 @@
  *   · buildLlmsPacksTable()
  * @usage import { getLibraryPacks, buildPromptLibrarySections } from '../data/library-packs.js';
  * @version-history
+ *   v1.6.0 — 2026-12-19 — A pack's proofs are the rows of its own file followed by the rows of
+ *     ./library-packs/proof-ledger.ts, where a proof run that covers many libraries writes them.
  *   v1.5.0 — 2026-12-19 — Every AIMEAT-made pack carries its guide opening (need, useWhen, notWhen,
  *     example), laid over the pack files from ./library-packs/guide-openings.ts. buildNeedTable: the
  *     Atelier specification's table of need to library. The Atelier library section names the
@@ -44,6 +46,7 @@ import { CORTEX_PACKS as CORTEX_PACK_FILES } from './library-packs/cortex.js';
 import { VENDORED_PACKS } from './library-packs/vendored.js';
 import { TRANSLATIONS } from './library-packs/translations.js';
 import { GUIDE_OPENINGS } from './library-packs/guide-openings.js';
+import { PROOF_LEDGER } from './library-packs/proof-ledger.js';
 
 import type { LibraryPack, PackChange, PackProof } from './library-packs/types.js';
 // The record types moved to ./library-packs/types.ts (pure extraction, 2026-10-09) so a pack file
@@ -65,8 +68,14 @@ function withOpening(pack: LibraryPack): LibraryPack {
   };
 }
 
-const SDK_PACKS: LibraryPack[] = SDK_PACK_FILES.map(withOpening);
-const CORTEX_PACKS: LibraryPack[] = CORTEX_PACK_FILES.map(withOpening);
+/** A pack with the rows of the proof ledger after the rows its own file has (./library-packs/proof-ledger.ts). */
+function withProofs(pack: LibraryPack): LibraryPack {
+  const more = PROOF_LEDGER[pack.id];
+  return more?.length ? { ...pack, proofs: [...(pack.proofs ?? []), ...more] } : pack;
+}
+
+const SDK_PACKS: LibraryPack[] = SDK_PACK_FILES.map(withOpening).map(withProofs);
+const CORTEX_PACKS: LibraryPack[] = CORTEX_PACK_FILES.map(withOpening).map(withProofs);
 const PACKS: LibraryPack[] = [...SDK_PACKS, ...CORTEX_PACKS, ...VENDORED_PACKS];
 
 

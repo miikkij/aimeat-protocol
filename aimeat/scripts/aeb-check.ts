@@ -21,6 +21,9 @@
  *   Writes tools/aeb/runs/<pack>/result-<arm>.json and prints one line per check. Exit 0 = passed.
  * @structure parseArgs · readChecks · publish · callPaths · runBrowser · main
  * @version-history
+ *   v1.0.1 — 2026-12-19 — The sign-in is one request to the node from a page of its own origin: the
+ *     first form looked for a session in localStorage, which the node does not keep there, so every
+ *     set with a signed-in person timed out. Comments are removed before the calls are listed.
  *   v1.0.0 — 2026-12-19 — Initial.
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -78,7 +81,10 @@ function codeOf(html: string): string {
 }
 
 /** Every `AIMEAT.a.b(` path the code calls, each once. */
-function callPaths(code: string): string[] {
+function callPaths(source: string): string[] {
+  // Comments go first: "AIMEAT.i18n (the page language)" in a comment is prose, and it was read
+  // as a call of a function named i18n. A `//` after a colon or a quote is an address in a string.
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
   return [...new Set([...code.matchAll(/\bAIMEAT((?:\.[A-Za-z_$][\w$]*)+)\s*\(/g)].map((m) => 'AIMEAT' + m[1]))];
 }
 
@@ -99,14 +105,15 @@ async function publish(sb: Sandbox, filename: string, html: string): Promise<{ s
 }
 
 async function signIn(page: Page, sb: Sandbox): Promise<void> {
-  await page.goto(`${sb.webUrl}/spa.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(1500);
-  if (await page.evaluate(() => !!localStorage.getItem('aimeat_session'))) return;
-  await page.getByRole('button', { name: /^sign in$/i }).first().click();
-  await page.locator('#aimeat-username').fill(sb.owners[0].name);
-  await page.locator('#aimeat-password').fill(sb.owners[0].password);
-  await page.locator('#aimeat-password').press('Enter');
-  await page.waitForFunction(() => !!localStorage.getItem('aimeat_session'), null, { timeout: 15000 });
+  // The node's session is two cookies (the refresh cookie and its hint), which POST /v1/ghii/login
+  // sets. The request is made from a page of the node's own origin, so the browser keeps them, and
+  // the auth library on the app's page then finds the session the way it does for a returning person.
+  await page.goto(`${sb.webUrl}/v1/build`, { waitUntil: 'domcontentloaded' });
+  const status = await page.evaluate(async (body) => {
+    const res = await fetch('/v1/ghii/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) });
+    return res.status;
+  }, { username: sb.owners[0].name, password: sb.owners[0].password });
+  if (status !== 200) throw new Error(`the sandbox sign-in answered ${status}: run \`pnpm sandbox\` for fresh accounts`);
 }
 
 async function runBrowser(sb: Sandbox, checks: Checks, filename: string, html: string): Promise<Line[]> {

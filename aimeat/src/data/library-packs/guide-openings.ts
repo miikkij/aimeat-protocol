@@ -362,7 +362,7 @@ export const GUIDE_OPENINGS: Record<string, GuideOpening> = {
   },
   'aimeat-input': {
     need: 'use the app by touch, mouse and keyboard alike',
-    useWhen: 'an element needs a gesture a click does not give: a row that swipes, a long press, a double tap, a drag, or a thumbstick for a game. Each gesture also answers the keyboard and the mouse.',
+    useWhen: 'an element needs a gesture a click does not give: a swipe, a long press, a double tap, a drag, or a game thumbstick. Enter, Space and the arrow keys fire the same gestures, so add no click or key listener of your own.',
     notWhen: 'the element is an Atelier kit component: its rows and buttons already answer taps and keys. For a surface the person pans and zooms, use aimeat-viewport. aimeat-dag, aimeat-flow and aimeat-canvas handle their own input.',
     example: 'AIMEAT.input.on(\'#row\', { swipe: function (dir, info) { if (dir === \'left\') document.querySelector(\'#row\').remove(); }, tap: function (ev, info) { console.log(\'opened by\', info.source); } }, { axis: \'x\' }); // a swipe left removes the row, and the page still scrolls up and down',
   },
