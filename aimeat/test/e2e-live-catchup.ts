@@ -160,6 +160,9 @@ await test('A spend comes back as the wallet domain for the spender, and not for
 
   const del = await json(`/v1/boards/${board.body.data.id}`, { method: 'DELETE', headers: auth(A.token) });
   assert(del.status === 200, `board delete ${del.status}`);
+  const left = await json('/v1/boards', { headers: auth(A.token) });
+  assert(left.status === 200 && !(left.body.data.boards as any[]).some(b => b.id === board.body.data.id), 'the deleted board is still in the list');
+  assert(await balanceOf() === after, 'the balance stays where the post left it');
 });
 
 await test('A position the node cannot answer for says reload everything (domains null)', async () => {

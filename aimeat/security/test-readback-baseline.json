@@ -1771,8 +1771,8 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "write-no-readback :: DELETE /v1/memory/{key}": 2,
-        "write-no-readback :: POST /v1/events/ticket": 3,
-        "write-no-readback :: POST /v1/memory": 2
+        "write-no-readback :: POST /v1/events/ticket": 2,
+        "write-no-readback :: POST /v1/memory": 1
       }
     },
     "e2e-live-page-events": {
