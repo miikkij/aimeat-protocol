@@ -89,6 +89,9 @@ async function fetchFile(name: string, file: string): Promise<{ status: number; 
     return { status: res.status, type: res.headers.get('content-type') ?? '', cache: res.headers.get('cache-control') ?? '', bytes: Buffer.from(await res.arrayBuffer()) };
 }
 
+/** The names in an answer of GET /v1/cortex. */
+const installedNames = (res: { body: any }): string[] => ((res.body?.data?.extensions ?? []) as any[]).map(e => e.name);
+
 const packOf = async (id: string, query = '') => {
     const { body } = await json(`/v1/library-packs${query}`);
     return (body.data.packs as any[]).find(p => p.id === id);
@@ -120,8 +123,8 @@ await test('another owner asking for the node\'s shelf is refused, and nothing i
     const res = await json('/v1/cortex', { method: 'POST', headers: auth(makerToken), body: JSON.stringify({ manifest: manifest(OWN, makerName, '1.0.0', { shelf: true }), libs: libsOf(SCRIPT_V1, WASM_V1) }) });
     expectRefusal(res, 403, 'FORBIDDEN');
     assert(/shelf/.test(res.body.error.message), `the refusal names the field: ${res.body.error.message}`);
-    const after = await json(`/v1/cortex/${encodeURIComponent(OWN)}`, { headers: auth(makerToken) });
-    assert(after.status === 404, `nothing was installed: ${after.status}`);
+    const list = await json('/v1/cortex', { headers: auth(makerToken) });
+    assert(list.status === 200 && !installedNames(list).includes(OWN), `nothing was installed: ${list.status} ${installedNames(list).join(',')}`);
     assert((await fetchFile(OWN, 'shelfdemo.js')).status === 404, 'no file serves under the refused name');
 });
 
@@ -129,7 +132,8 @@ await test('a binary file that is not base64 is refused by name, and nothing is 
     const res = await json('/v1/cortex', { method: 'POST', headers: auth(operatorToken), body: JSON.stringify({ manifest: manifest(LIB, operatorName, '1.0.0', { shelf: true }), libs: { ...libsOf(SCRIPT_V1, WASM_V1), 'core.wasm': 'not base64 at all!' } }) });
     expectRefusal(res, 400, 'INVALID_MANIFEST');
     assert(JSON.stringify(res.body.error).includes('core.wasm'), `the refusal names the file: ${JSON.stringify(res.body.error).slice(0, 300)}`);
-    assert((await json(`/v1/cortex/${encodeURIComponent(LIB)}`, { headers: auth(operatorToken) })).status === 404, 'nothing was installed');
+    const list = await json('/v1/cortex', { headers: auth(operatorToken) });
+    assert(list.status === 200 && !installedNames(list).includes(LIB), `nothing was installed: ${list.status}`);
 });
 
 await test('the operator adds the library: a script, a stylesheet and a WebAssembly module', async () => {

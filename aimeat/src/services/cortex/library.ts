@@ -142,10 +142,12 @@ function specOf(manifest: string): Record<string, unknown> | null {
   }
 }
 
-const factsCache = new Map<string, LibraryFacts>();
+/** The words one of which a manifest holds when it states any library fact. */
+const FACT_WORDS = /\b(?:shelf|license|copyright|source)\b/;
 
-/** The library facts of a manifest text. */
+/** The library facts of a manifest text. A text that names none of the fields is not parsed. */
 export function libraryFactsOfManifest(manifest: string): LibraryFacts {
+  if (!FACT_WORDS.test(manifest)) return NO_FACTS;
   const spec = specOf(manifest);
   if (!spec) return NO_FACTS;
   return {
@@ -158,14 +160,7 @@ export function libraryFactsOfManifest(manifest: string): LibraryFacts {
 
 /** The library facts of an installed cortex, read from the manifest it was installed with. */
 export function libraryFactsOf(record: Pick<CortexExtensionRecord, 'name' | 'version' | 'manifest'>): LibraryFacts {
-  const manifest = record.manifest ?? '';
-  const key = `${record.name}\n${record.version}\n${manifest.length}`;
-  const hit = factsCache.get(key);
-  if (hit) return hit;
-  const facts = libraryFactsOfManifest(manifest);
-  if (factsCache.size > 2000) factsCache.clear();
-  factsCache.set(key, facts);
-  return facts;
+  return libraryFactsOfManifest(record.manifest ?? '');
 }
 
 /** 'declared' when the library names a licence and a holder, else 'unknown'. */
