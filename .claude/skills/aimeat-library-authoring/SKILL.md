@@ -57,6 +57,17 @@ is refused; it serves from the bare name.
   `'1,500.00'` came to read as 1.5 in three places at once.
 - Cortex is the layer that reads extension data and calls extension actions. It never bypasses the
   extension, and an app never bypasses cortex.
+- **A third-party library an operator adds to a running node is a cortex pack, not a file under
+  `public/lib/`** (since 2026-12-19, `src/services/cortex/library.ts`). Its manifest says
+  `spec.shelf: node`, with `spec.license`, `spec.copyright` and `spec.source`; a lib component with
+  `asset: true` is a file beside the entry script (`.js`, `.mjs`, `.css`, `.json`, `.wasm`), served
+  with the content type of its extension, and a `.wasm` is base64 in the `libs` map and the file as
+  it is in a ZIP. Only an operator may ask for the shelf, and the answer is read again on every use:
+  the shelf holds while the installing account is an operator. `GET /v1/library-packs` lists it with
+  scope `node` and `added: true`. **Every code path that stores a cortex manifest asks
+  `shelfRefusal`**: the install, the update, the package registrar and the backup restore. A new
+  writer of `createCortexExtension` that skips it puts any manifest on the shelf, which is the
+  defect the change-prover found before this reached main.
 
 ## Extensions
 
