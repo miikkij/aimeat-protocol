@@ -15,6 +15,9 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-19 — A cortex part whose manifest asks for the node's own shelf of libraries
+ *     (`spec.shelf: node`) is refused to anyone but an operator, before the first write and on a dry
+ *     run, as installCortex refuses it (services/cortex/library.ts).
  *   2026-12-12 — A `function` component: an AI function made in the installer's account, removed only when this package made it (AI functions phase 5).
  *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
  *   2026-11-08 — A cortex component's schema parts ask the schema lock rule (package-schema-lock.ts)
@@ -104,6 +107,7 @@ import { putProgramMap } from '../data-map/data-map-access.js';
 import { installPackageAppTools } from '../packages/install/package-app-tools.js';
 import { forgetDependencies, appRef } from '../dependency-map.js';
 import { removeCortex } from '../cortex/lifecycle.js';
+import { shelfRefusal } from '../cortex/library.js';
 import { holdAppLabels } from '../held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
 import { memoryComponentEntries, reservedKeysInComponent, reservedComponentMessage } from '../packages/install/package-memory-component.js';
@@ -395,6 +399,14 @@ export async function registerComponent(
         // And the lock rule the schema route and the activation ask (package-schema-lock.ts).
         const ruled = await cortexLockRuleRefusal({ storage, config: input.config }, input.lockCaller ?? ownerLockCaller(owner, ownerGaii), content, componentId);
         if (ruled) return { success: false, componentId, registeredAs, error: ruled.error };
+        // The node's own shelf of libraries is the operator's to fill (services/cortex/library.ts). This
+        // registration stores the manifest as installCortex does, so it asks the same question of the
+        // same caller, before the first write and on a dry run: a package part whose manifest says
+        // `spec.shelf: node` is refused to anyone but the operator in person or the operator's agent
+        // holding operator:admin. Without it an agent refused by POST /v1/cortex put the same manifest
+        // on the shelf by installing it as a package (change-prover run of 2026-12-19).
+        const shelf = shelfRefusal(manifestStr, (input.lockCaller ?? ownerLockCaller(owner, ownerGaii)).isOperator);
+        if (shelf) return { success: false, componentId, registeredAs, error: `${shelf.code}: ${shelf.message}` };
 
         if (input.dryRun) break;
         await storage.createCortexExtension({

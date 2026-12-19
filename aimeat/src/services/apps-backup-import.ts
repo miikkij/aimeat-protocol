@@ -13,6 +13,9 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-19 — A restored cortex whose manifest asks for the node's own shelf of libraries is
+ *     refused to anyone but an operator, and such a library's files are bounded by the node's file
+ *     size (services/cortex/library.ts).
  *   2026-12-18 — An app the restore creates keeps who may open it (app.json `access`) when the owner may
  *     still set it, asked as the settings route asks; otherwise it is stored unlisted and named in the
  *     answer's `access_not_kept`. A backup without the field restores as before (security review
@@ -54,6 +57,7 @@ import { libsWithoutContent, missingLibsMessage } from './cortex/lifecycle.js';
 import { managedIntakeForms } from './app/intake-forms.js';
 import { appFilenameCandidates } from './app/app-ref.js';
 import { firstStoreExposure } from './app/publish-gate.js';
+import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './cortex/library.js';
 import { carriedState } from './app/publish-carry.js';
 import { generateAccessCode } from './app/publish-exposure.js';
 import { parseAppAccessInput } from './app/access.js';
@@ -389,9 +393,16 @@ async function restoredExtension(
   isOperator: boolean,
 ): Promise<CortexExtensionRecord> {
   const libs = Object.fromEntries(ext.libs);
+  const backupManifest = typeof ext.record.manifest === 'string' ? ext.record.manifest : '';
+  // The node's own shelf of libraries is the operator's to fill, in a restore as in an install
+  // (services/cortex/library.ts): a backup whose manifest asks for it is refused to anyone else,
+  // before anything is written, and only then does the shelf's larger file size apply.
+  const shelf = shelfRefusal(backupManifest, isOperator);
+  if (shelf) throw new Error(`${shelf.code}: ${shelf.message}`);
+  const fileLimitKb = libFileLimitKb(config, shelfAsked(backupManifest) === 'node');
   for (const [lib, content] of ext.libs) {
-    if (Buffer.byteLength(content, 'utf8') / 1024 > config.cortexMaxLibSizeKb) {
-      throw new Error(`QUOTA_EXCEEDED: The library "${lib}" is larger than this server allows (${config.cortexMaxLibSizeKb} KB).`);
+    if (libFileSizeKb(lib, content) > fileLimitKb) {
+      throw new Error(`QUOTA_EXCEEDED: The library "${lib}" is larger than this server allows (${fileLimitKb} KB).`);
     }
   }
   const ceiling = await cortexInstallRefusal({ storage, config }, true);

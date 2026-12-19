@@ -5,6 +5,8 @@
  * @description E2E tests for app-catalog backup export + selective import.
  *   Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-apps-backup
  * @version-history
+ *   2026-12-19 — A restored cortex that asks for the node's own shelf of libraries is refused to an
+ *     owner who is not the operator, and nothing is installed.
  *   2026-11-15 — Audit M274, M275: an installed cortex is exported and counted; an agent and an
  *     anonymous caller are refused on inspect and restore.
  *   2026-10-27 — A restored app keeps the intake forms its owner manages and leaves out the others,
@@ -544,6 +546,21 @@ await test('A restored cortex extension in another owner\'s namespace is refused
     assert(ext?.namespace === owner2, `namespace: ${JSON.stringify(ext?.namespace)}`);
     assert(Array.isArray(ext?.components) && ext.components.length === 1, `components come from the manifest, not from ext.json: ${JSON.stringify(ext?.components)}`);
     await json(`/v1/cortex/${encodeURIComponent(own)}`, authed({ method: 'DELETE' }, token2));
+});
+
+// A restore stores the manifest the ZIP carries, so it asks what an install asks about the node's own
+// shelf of libraries (services/cortex/library.ts): only an operator may put a library there.
+await test('A restored cortex whose manifest asks for the node\'s shelf is refused to an owner who is not the operator', async () => {
+    const shelf = `bksh${Date.now() % 100000}`;
+    const record = extRecord(shelf, owner2);
+    record.manifest = record.manifest.replace('  version: "1.0.0"\n', '  version: "1.0.0"\n  shelf: node\n');
+    const zip = await forgedZip({ exts: [{ name: shelf, record }] });
+    const { status, body } = await restoreAs(token2, zip, { selections: [], extensions: [{ name: shelf }] });
+    assert(status === 200, `restore: ${status} ${JSON.stringify(body.error)}`);
+    assert(!body.data.extensions_created.includes(shelf), `the shelf library was restored: ${JSON.stringify(body.data)}`);
+    assert(body.data.errors.some((e: any) => e.item === shelf && String(e.message).startsWith('FORBIDDEN') && String(e.message).includes('shelf')), `no refusal naming the shelf: ${JSON.stringify(body.data.errors)}`);
+    const list = await json('/v1/cortex', authed({}, token2));
+    assert(list.status === 200 && !(list.body.data.extensions as any[]).some(e => e.name === shelf), 'nothing was installed under that name');
 });
 
 // Inspect and restore are owner-only (requireRole('owner')): an agent of the owner, even with every

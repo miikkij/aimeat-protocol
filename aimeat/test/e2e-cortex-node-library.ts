@@ -18,6 +18,8 @@
  *   version (409), each followed by a read that shows nothing changed.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cortex-node-library
  * @version-history
+ *   v1.1.0 — 2026-12-19 — The same manifest as a package part: refused to another owner with nothing
+ *     installed, and installed for the operator (change-prover run of 2026-12-19).
  *   v1.0.0 — 2026-12-19 — Initial (wish-kirjastojen-hallinta-operaattorin-valikosta).
  */
 import { ZipArchive } from 'archiver';
@@ -247,6 +249,46 @@ await test('an app that loads the library is counted as its user', async () => {
     assert(pack.used_by.apps === 1 && pack.used_by.app_names.includes(`${makerName}/${APP}`), `the index counts the app: ${JSON.stringify(pack.used_by)}`);
     const del = await json(`/v1/apps/${APP}`, { method: 'DELETE', headers: auth(makerToken) });
     assert(del.status === 200, `delete app ${del.status}`);
+});
+
+// The same manifest as a package part. A package install stores the manifest as a direct install
+// does, so it asks the same question: on 2026-12-19 it did not, and a caller refused by
+// POST /v1/cortex put the library on the shelf by installing it as a package.
+await test('a package part that asks for the node\'s shelf is refused to another owner, and installs nothing', async () => {
+    const part = `pkglib-v1-${stamp}`;
+    const pkg = await json('/v1/packages', { method: 'POST', headers: auth(makerToken), body: JSON.stringify({
+        name: `${part}-pkg`, description: 'a library as a package part', category: 'tools', visibility: 'private',
+        components: [{ id: 'cx', type: 'cortex', label: 'library', dependencies: [], content: JSON.stringify({ manifest: manifest(part, makerName, '1.0.0', { shelf: true, assets: false }), libs: { 'shelfdemo.js': SCRIPT_V1 } }) }],
+    }) });
+    assert(pkg.status === 201, `the package is made: ${pkg.status} ${JSON.stringify(pkg.body.error)}`);
+    const group = pkg.body.data.packageGroupId as string;
+    const inst = await json(`/v1/packages/${encodeURIComponent(group)}/install`, { method: 'POST', headers: auth(makerToken), body: JSON.stringify({ label: 'library' }) });
+    assert(inst.status >= 400 && JSON.stringify(inst.body).includes('shelf'), `the install is refused with the field named: ${inst.status} ${JSON.stringify(inst.body).slice(0, 300)}`);
+    const list = await json('/v1/cortex', { headers: auth(operatorToken) });
+    const rows = (list.body.data.extensions as any[]).filter(e => String(e.name).includes(part));
+    assert(list.status === 200 && rows.length === 0, `no cortex was installed from the package: ${JSON.stringify(rows.map(e => e.name))}`);
+    assert(!(list.body.data.extensions as any[]).some(e => e.node_library && e.installed_by === makerName), 'and nothing of that owner is a library of the node');
+    await json(`/v1/packages/${encodeURIComponent(group)}`, { method: 'DELETE', headers: auth(makerToken) });
+});
+
+await test('the operator installs the same kind of package, and its library is the node\'s', async () => {
+    const part = `oplib-v1-${stamp}`;
+    const pkg = await json('/v1/packages', { method: 'POST', headers: auth(operatorToken), body: JSON.stringify({
+        name: `${part}-pkg`, description: 'a library as a package part', category: 'tools', visibility: 'private',
+        components: [{ id: 'cx', type: 'cortex', label: 'library', dependencies: [], content: JSON.stringify({ manifest: manifest(part, operatorName, '1.0.0', { shelf: true, assets: false }), libs: { 'shelfdemo.js': SCRIPT_V1 } }) }],
+    }) });
+    assert(pkg.status === 201, `the package is made: ${pkg.status} ${JSON.stringify(pkg.body.error)}`);
+    const group = pkg.body.data.packageGroupId as string;
+    const inst = await json(`/v1/packages/${encodeURIComponent(group)}/install`, { method: 'POST', headers: auth(operatorToken), body: JSON.stringify({ label: 'library' }) });
+    assert(inst.status === 201, `the operator's install goes through: ${inst.status} ${JSON.stringify(inst.body).slice(0, 300)}`);
+    const list = await json('/v1/cortex', { headers: auth(operatorToken) });
+    const row = (list.body.data.extensions as any[]).find(e => String(e.name).includes(part));
+    assert(list.status === 200 && row?.node_library === true, `its cortex is a library of the node: ${JSON.stringify(row).slice(0, 300)}`);
+    const served = await fetchFile(row.name, 'shelfdemo.js');
+    assert(served.status === 200 && served.bytes.toString('utf8') === SCRIPT_V1, `and its script is served: ${served.status}`);
+    const del = await json(`/v1/cortex/${encodeURIComponent(row.name)}`, { method: 'DELETE', headers: auth(operatorToken) });
+    assert(del.status === 200 || del.status === 409, `cleanup: ${del.status} ${JSON.stringify(del.body.error)}`);
+    await json(`/v1/packages/${encodeURIComponent(group)}`, { method: 'DELETE', headers: auth(operatorToken) });
 });
 
 await test('removing the library takes it off the shelf and stops its files', async () => {
