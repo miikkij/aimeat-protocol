@@ -4,6 +4,27 @@
     {
       "date": "2026-12-19",
       "kind": "feature",
+      "id": "2026-12-19-settings-are-easier-to-find",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Settings are easier to find",
+        "fi": "Asetukset löytyvät helpommin"
+      },
+      "body": {
+        "en": "The admin Config page lists the settings in order of importance under eleven headings, and the largest groups have sub-headings. The settings an operator sets first on a new server are listed at the top of the index. Groups of one or two settings now stand as parts of a related group, and a group's name writes its abbreviation out, for example Two-step sign-in (TOTP). Search and the saved values work as before.",
+        "fi": "Ylläpidon Asetukset-sivu näyttää asetukset tärkeysjärjestyksessä yhdentoista otsikon alla, ja suurimmissa ryhmissä on väliotsikot. Sisällysluettelon alussa ovat asetukset, jotka operaattori asettaa uudella palvelimella ensin. Yhden tai kahden asetuksen ryhmät ovat nyt aiheeltaan läheisen ryhmän osia, ja ryhmän nimessä lyhenne on kirjoitettu auki, esimerkiksi Kaksivaiheinen kirjautuminen (TOTP). Haku ja tallennetut arvot toimivat kuten ennenkin."
+      },
+      "summary": {
+        "en": "The admin Config page lists the settings in order of importance under eleven headings.",
+        "fi": "Ylläpidon Asetukset-sivu näyttää asetukset tärkeysjärjestyksessä yhdentoista otsikon alla."
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "kind": "feature",
       "id": "2026-12-19-apps-load-faster",
       "highlight": false,
       "audience": [
