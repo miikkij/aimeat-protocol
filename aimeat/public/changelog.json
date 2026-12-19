@@ -25,6 +25,50 @@
     {
       "date": "2026-12-19",
       "kind": "feature",
+      "id": "2026-12-19-the-balance-updates-the-moment-it-changes",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "The balance updates the moment it changes",
+        "fi": "Saldo päivittyy heti, kun se muuttuu"
+      },
+      "body": {
+        "en": "The balance badge in an app now follows every change of the morsel balance, a spend as well as an earning, as soon as the change is saved. It no longer asks the server on a timer.",
+        "fi": "Sovelluksen saldomerkki seuraa nyt jokaista murusaldon muutosta, kulutusta ja ansiota, heti kun muutos on tallennettu. Se ei enää kysy saldoa palvelimelta ajastimella."
+      },
+      "summary": {
+        "en": "An app's balance badge follows every spend and earning at once, with no timer.",
+        "fi": "Sovelluksen saldomerkki seuraa jokaista kulutusta ja ansiota heti, ilman ajastinta."
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "kind": "feature",
+      "id": "2026-12-19-libraries-tell-an-ai-when-to-use-them",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "Libraries tell an AI when to use them",
+        "fi": "Kirjastot kertovat tekoälylle, milloin niitä käytetään"
+      },
+      "body": {
+        "en": "Every library guide now starts the same way: the need it answers, when to use it, when not and what to use then, and a small working example. The app-building guide opens with a table from need to library, so an AI finds the library before it writes the same thing by hand. The Libraries page shows for each library how many apps use it and how many do the same by hand.",
+        "fi": "Jokaisen kirjaston ohje alkaa nyt samalla tavalla: mihin tarpeeseen kirjasto vastaa, milloin sitä käytetään, milloin ei ja mitä silloin käytetään, sekä pieni toimiva esimerkki. Sovelluksen rakennusohje alkaa taulukolla tarpeesta kirjastoon, joten tekoäly löytää kirjaston ennen kuin kirjoittaa saman itse. Kirjastot-sivu näyttää jokaisesta kirjastosta, moniko sovellus käyttää sitä ja moniko tekee saman käsin."
+      },
+      "summary": {
+        "en": "A library guide starts with when to use it, and the Libraries page counts what apps do by hand.",
+        "fi": "Kirjaston ohje alkaa siitä, milloin sitä käytetään, ja Kirjastot-sivu laskee käsin tehdyn työn."
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "kind": "feature",
       "id": "2026-12-19-settings-are-easier-to-find",
       "highlight": false,
       "audience": [
