@@ -158,7 +158,9 @@ await test('each file comes back, with no credential, as its kind and with its e
     assert(wasm.status === 200 && wasm.type === 'application/wasm', `module: ${wasm.status} ${wasm.type}`);
     assert(wasm.bytes.equals(WASM_V1), `the module's bytes are the ones sent, not their base64 text: ${wasm.bytes.toString('hex')}`);
     // The bytes are a module a browser can compile.
-    assert(WebAssembly.validate(wasm.bytes), 'the served bytes are a valid WebAssembly module');
+    // (The test's type settings carry no WebAssembly value, so it is read off the global.)
+    const wa = (globalThis as unknown as { WebAssembly: { validate(bytes: Uint8Array): boolean } }).WebAssembly;
+    assert(wa.validate(wasm.bytes), 'the served bytes are a valid WebAssembly module');
 });
 
 await test('the pack index lists it on the node\'s shelf with its licence, its files and its guide', async () => {
