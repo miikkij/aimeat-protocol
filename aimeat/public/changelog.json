@@ -4,6 +4,27 @@
     {
       "date": "2026-12-19",
       "kind": "feature",
+      "id": "2026-12-19-send-events-to-several-monitoring-systems",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Send events to several monitoring systems",
+        "fi": "Tapahtumat useaan valvontajärjestelmään"
+      },
+      "body": {
+        "en": "Add your SIEM, log system and monitoring as event targets, each with its own kinds of event. A target keeps events while its receiver is down. Operators choose which alerts arrive by email.",
+        "fi": "Lisää SIEM, lokijärjestelmä ja valvonta tapahtumien kohteiksi, kullekin omat tapahtumalajinsa. Kohde säilyttää tapahtumat vastaanottajan katkon ajan. Operaattorit valitsevat, mitkä hälytykset tulevat sähköpostiin."
+      },
+      "summary": {
+        "en": "Add your SIEM, log system and monitoring as event targets, each with its own kinds of event.",
+        "fi": "Lisää SIEM, lokijärjestelmä ja valvonta tapahtumien kohteiksi, kullekin omat tapahtumalajinsa."
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "kind": "feature",
       "id": "2026-12-19-settings-are-easier-to-find",
       "highlight": false,
       "audience": [
