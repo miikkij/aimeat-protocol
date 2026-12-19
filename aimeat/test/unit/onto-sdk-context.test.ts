@@ -32,9 +32,12 @@ describe('aimeat-onto: the served prefixes are the node\'s prefixes', () => {
   it('the committed bundle carries every one of them', () => {
     // check:sdk already proves the bundle matches its sources; this catches the narrower case of a
     // stale bundle being served while the source has been corrected.
+    // The bundle ships without spacing since 2026-12-19 (scripts/build-sdk-libs.ts), so the pair is
+    // looked for with or without a space after the colon, and a prefix with a hyphen in its quotes.
     const dist = readFileSync(DIST, 'utf8');
     for (const [prefix, iri] of Object.entries(DEFAULT_CONTEXT)) {
-      expect(dist, `bundle is missing ${prefix}`).toContain(`${prefix}: "${iri}"`);
+      const pair = dist.includes(`${prefix}:"${iri}"`) || dist.includes(`${prefix}: "${iri}"`) || dist.includes(`"${prefix}":"${iri}"`);
+      expect(pair, `bundle is missing ${prefix}: "${iri}"`).toBe(true);
     }
   });
 });
