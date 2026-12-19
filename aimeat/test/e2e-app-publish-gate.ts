@@ -27,7 +27,6 @@
  *   visible afterwards) · blocking artifacts on all three REST doors · the warnings · next_steps
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-publish-gate
  * @version-history
- *   2026-12-19 — Printing, copying and a timer that asks again, done by hand, are named in one hint.
  *   (2026-12-15) Rule 2b: an app that publishes with a warning, and a Classic app with no register, is read back from the owner's catalogue.
  *   (2026-11-28) A spec part is held to 50 000 characters, the hard limit; 24 000 is the recommended size.
  *   (2026-11-19) One track: build-app hands out the Atelier token, a new non-Atelier page is warned
@@ -379,24 +378,6 @@ const publish = (token: string, body: Record<string, unknown>) =>
         const again = await publish(o.token, { filename: name, mime_type: 'text/html', content: b64(withLib), name: 'By hand', description: 'Runs its own speech loop.', spec_token: specToken });
         assert(again.status === 201, `publish ${again.status}: ${JSON.stringify(again.body?.error)}`);
         assert(hintsOf(again, 'hand-rolled').length === 0, `with the library loaded the rule stands down: ${JSON.stringify(hintsOf(again, 'hand-rolled'))}`);
-    });
-
-    // 2026-12-19: printing, a clipboard write and a timer that asks again had no rule, while most
-    // published apps did each by hand.
-    await test('printing, copying and asking again on a timer by hand are named with what does them; the libraries loaded are silence', async () => {
-        const name = `gatemore${Date.now()}.html`;
-        const byHand = app(name).replace('async function start() {',
-            'function out() { window.print(); }\nfunction share(t) { navigator.clipboard.writeText(t); }\nsetInterval(function () { fetch("/v1/apps").then(function () {}); }, 5000);\nasync function start() {');
-        const r = await publish(o.token, { filename: name, mime_type: 'text/html', content: b64(byHand), name: 'More by hand', description: 'Prints, copies and polls by itself.', spec_token: specToken });
-        assert(r.status === 201, `a warning must never refuse: ${r.status} ${JSON.stringify(r.body?.error)}`);
-        const h = hintsOf(r, 'hand-rolled');
-        assert(h.length === 1, `one hint lists them: ${JSON.stringify(r.body.data.app_hints)}`);
-        for (const word of ['`aimeat-print`', 'copyText', '`aimeat-live`']) assert(h[0].message.includes(word), `the hint names ${word}: ${h[0].message}`);
-        const libs = ['aimeat-print', 'aimeat-agentface', 'aimeat-live'].map(l => `<script src="/v1/libs/${l}.js"></` + 'script>').join('');
-        const withLibs = byHand.replace('<script src="/v1/libs/aimeat-auth.js">', libs + '<script src="/v1/libs/aimeat-auth.js">');
-        const again = await publish(o.token, { filename: name, mime_type: 'text/html', content: b64(withLibs), name: 'More by hand', description: 'Prints, copies and polls by itself.', spec_token: specToken });
-        assert(again.status === 201, `publish ${again.status}: ${JSON.stringify(again.body?.error)}`);
-        assert(hintsOf(again, 'hand-rolled').length === 0, `with the libraries loaded the rules stand down: ${JSON.stringify(hintsOf(again, 'hand-rolled'))}`);
     });
 
     await test('a chart drawn in code beside a loaded kit is named with the kit\'s chart; calling the kit\'s chart is silence', async () => {

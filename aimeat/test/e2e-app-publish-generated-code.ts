@@ -14,6 +14,8 @@
  *   check that blocks a working app teaches people to route around it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-publish-generated-code
  * @version-history
+ *   v1.1.0 — 2026-12-19 — Printing, a clipboard write and a timer that asks again, done by hand, publish
+ *     with the hand-rolled hint; with the libraries loaded they publish without it.
  *   v1.0.0 — 2026-11-26 — Initial (wish-publish-lint-checks-for-the-faults-of-generated-code).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -91,6 +93,30 @@ const appWith = (filename: string, code: string) => [
         const r = await publish(f, appWith(f, 'document.querySelector(".card").innerHTML = `<ul>${items.map(i => "<li>" + AIMEAT.escapeHtml(i.value.title) + "</li>").join("")}</ul>`;'));
         assert(r.status === 201, `escaped publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
         assert(hintsOf(r).length === 0, `an escaped page must not warn: ${JSON.stringify(r.body.data.app_hints)}`);
+    });
+
+    // Printing, a clipboard write and a timer that asks the node again had no rule until 2026-12-19,
+    // while most published apps did each by hand (src/services/app/hand-rolled.ts).
+    const byHand = (r: any) => ((r.body?.data?.app_hints ?? []) as any[]).filter(h => h.pitfall === 'hand-rolled');
+    const HAND = 'window.print(); navigator.clipboard.writeText(String(items.length)); setInterval(function () { fetch("/v1/apps").then(function () {}); }, 5000);';
+
+    await test('printing, copying and asking again on a timer by hand publish with one hint that names what does each', async () => {
+        const f = `genhand${Date.now()}.html`;
+        const r = await publish(f, appWith(f, HAND));
+        assert(r.status === 201, `a warning must not refuse: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        const h = byHand(r);
+        assert(h.length === 1, `one hint lists them: ${JSON.stringify(r.body.data.app_hints)}`);
+        for (const word of ['\`aimeat-print\`', 'copyText', '\`aimeat-live\`']) assert(String(h[0].message).includes(word), `the hint names ${word}: ${h[0].message}`);
+        assert(await listed(f), 'the app with the hint is in the catalogue');
+    });
+
+    await test('the same page with the three libraries loaded publishes without the hint', async () => {
+        const f = `genlibs${Date.now()}.html`;
+        const libs = ['aimeat-print', 'aimeat-agentface', 'aimeat-live'].map(l => `<script src="/v1/libs/${l}.js"></` + 'script>').join('');
+        const r = await publish(f, appWith(f, HAND).replace('<script src="/v1/libs/aimeat-auth.js">', libs + '<script src="/v1/libs/aimeat-auth.js">'));
+        assert(r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(byHand(r).length === 0, `with the libraries loaded the rules stand down: ${JSON.stringify(byHand(r))}`);
+        assert(await listed(f), 'the app is in the catalogue');
     });
 
     await test('another owner cannot publish a draft into this owner\'s app: the lint runs only for the app\'s own builders', async () => {
