@@ -15,6 +15,9 @@
  *   while REST let it act.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-cortex-operator
  * @version-history
+ *   v1.1.0 — 2026-12-19 — A library for the node's own libraries (spec.shelf: node) installs over MCP
+ *     only for the operator's agent holding operator:admin; the two other agents are refused and
+ *     nothing is installed.
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 16, C3).
  */
 import { BASE, assert, finish, test } from './helpers/harness.js';
@@ -126,6 +129,61 @@ await test('4. the operator\'s agent removes it over MCP, and it is gone for the
     const del = await callTool(opAdmin, 'aimeat_cortex_delete', { name: CX });
     assert(!del.isError, `MCP delete: ${del.text.slice(0, 300)}`);
     assert(await statusOf() === 404, `gone after the delete: ${await statusOf()}`);
+});
+
+// A third-party library for the node's own libraries (services/cortex/library.ts): the same
+// operator answer decides who may ask for it over MCP.
+const LIBNAME = `cxlib-v1-${stamp}`;
+const libraryManifest = (namespace: string) => `apiVersion: cortex.aimeat.org/v1
+kind: Extension
+metadata:
+  name: ${LIBNAME}
+  namespace: ${namespace}
+  description: A demo library, for the node's own libraries.
+spec:
+  version: "1.0.0"
+  license: MIT
+  copyright: Example Authors
+  shelf: node
+  components:
+    - type: lib
+      name: main
+      filename: demo.js
+      exports: [demo]
+      api_surface: demo()
+    - type: lib
+      name: sheet
+      filename: demo.css
+      asset: true
+`;
+const libraryFiles = { 'demo.js': 'window.demo = function () { return 1; };', 'demo.css': '.demo { color: teal; }' };
+const libraryRow = async (): Promise<Body | undefined> => {
+    const list = await call('GET', '/v1/cortex', op.token);
+    assert(list.status === 200, `the operator reads the cortex list: ${list.status}`);
+    return (list.body.data.extensions as Body[]).find(e => e.name === LIBNAME);
+};
+
+await test('5. only the operator\'s agent holding operator:admin puts a library among the node\'s own, over MCP', async () => {
+    for (const [who, s, namespace] of [
+        ['the operator\'s agent without operator:admin', opPlain, op.name],
+        ['another owner\'s agent holding operator:admin', daveAdmin, dave.name],
+    ] as const) {
+        const r = await callTool(s, 'aimeat_cortex_install', { manifest: libraryManifest(namespace), libs: libraryFiles });
+        assert(r.isError && r.text.includes('shelf'), `${who} is refused with the field named: ${r.text.slice(0, 300)}`);
+        assert(!(await libraryRow()), `${who}: nothing was installed`);
+    }
+    const inst = await callTool(opAdmin, 'aimeat_cortex_install', { manifest: libraryManifest(op.name), libs: libraryFiles });
+    assert(!inst.isError, `the operator's agent installs it: ${inst.text.slice(0, 300)}`);
+    const on = await callTool(opAdmin, 'aimeat_cortex_activate', { name: LIBNAME });
+    assert(!on.isError, `and switches it on: ${on.text.slice(0, 300)}`);
+    const row = await libraryRow();
+    assert(row?.node_library === true && row.library.licence_status === 'declared', `the list marks it as a library of the node: ${short(row)}`);
+    const sheet = await fetch(`${N}/v1/cortex/${LIBNAME}/libs/demo.css`);
+    assert(sheet.status === 200 && (sheet.headers.get('content-type') ?? '').startsWith('text/css') && (await sheet.text()) === libraryFiles['demo.css'],
+        `its stylesheet is served as a stylesheet: ${sheet.status} ${sheet.headers.get('content-type')}`);
+    const del = await callTool(opAdmin, 'aimeat_cortex_delete', { name: LIBNAME });
+    assert(!del.isError, `cleanup: ${del.text.slice(0, 300)}`);
+    assert(!(await libraryRow()), 'it is gone from the list');
 });
 
 await new Promise<void>((r) => node.server.close(() => r()));
