@@ -16,6 +16,8 @@
  *     (Zod validation for the descriptor is added in Phase 3 with the CRUD routes)
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-19 -- WorkflowRun.opsReported (a failed run's operations event goes out once); the run's event
+ *     line, journal mark, step failure and log mark moved to workflow-run-marks.ts and are re-exported here.
  *   v1.0.0 — 2026-06-13 — Initial: signal grammar (shared with offers) + descriptor/run types.
  *   v1.1.0 — 2026-06-13 — Phase 3: Zod for the descriptor (WorkflowDefInputSchema) — CRUD validation.
  *   v1.2.0 — 2026-06-15 — Add WorkflowDef.notify_on_finish (owner opt-in finish notification) +
@@ -119,6 +121,7 @@ import { WorkflowStepActionSchema } from './workflow-step-action-schema.js';
 import { WorkflowJoinSchema, WorkflowForEachSchema, type WorkflowJoin, type WorkflowForEach, type WorkflowRunBranch } from './workflow-fanout.js';
 import type { WorkflowChildAction, WorkflowChildRef, WorkflowRunParent, WorkflowRunTreeCost, WorkflowTreeLedger } from './workflow-subflow.js';
 import type { WorkflowFunctionStepAction, WorkflowRunFunctionChain } from './workflow-function-step.js';
+import type { WorkflowRunEvent, WorkflowRunJournalMark, WorkflowStepFailure, WorkflowRunLogMark } from './workflow-run-marks.js';
 
 // ── Localized string ─────────────────────────────────────────────────────────
 // A plain string, or a { locale: text } map (e.g. { en_US: "…", fi_FI: "…" }).
@@ -372,35 +375,7 @@ export type HumanWorkKind = 'choose' | 'approve' | 'answer' | 'do' | 'provide';
  */
 export interface WorkflowScope { organism: string; ws: string; id: string; version: number; publishedBy: string; owner?: string }
 
-/** One line of what happened in a run of a workspace workflow, for its members to read. */
-export interface WorkflowRunEvent { at: string; what: string; step?: string; who?: string; note?: string }
-
-/** What a run's event lines have said so far: its status and, per step, the state and the two marks
- *  a line is written for without a state change (a question moved on, why a step waits for its doer). */
-export interface WorkflowRunJournalMark {
-  status: string;
-  steps: Record<string, { state: string; human?: { escalatedAt?: string }; waitingDoer?: { reason?: string } }>;
-}
-
-/** Why a step failed: a code a caller can test, a short message with no secrets or prompt text, when, and the attempt. */
-export interface WorkflowStepFailure {
-  code: string; message: string; at: string; attempt?: number;
-  /** A sub-workflow step's failure: the child run it names (an id the message's redaction would cut). */
-  childRun?: string;
-}
-
-/**
- * What a run's log (services/workflow/run-log.ts) has said so far: the last line's number and hash, the
- * run's status and reruns, and per step what a line is written for when it changes.
- */
-export interface WorkflowRunLogMark {
-  seq: number; hash: string; status: string; reruns: number;
-  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string; branches?: string; children?: string }>;
-  /** Each loop's round and status as the log last said them. */
-  loops?: Record<string, { round: number; status: string }>;
-  /** The cost guards as the log last said them: the 80 % notice given, and how many raises of the cap. */
-  cost?: { warned?: boolean; raises?: number };
-}
+export type { WorkflowRunEvent, WorkflowRunJournalMark, WorkflowStepFailure, WorkflowRunLogMark } from './workflow-run-marks.js';
 
 export interface WorkflowStep {
   id: string;                         // stable; marks "what happened where" per run
@@ -777,6 +752,9 @@ export interface WorkflowRun {
   /** Set once the finish notification (notify_on_finish) has been sent, so it fires exactly once even
    *  if the run is re-persisted (retries, restart re-sync). */
   notifiedFinish?: boolean;
+  /** Set once the run's failure went out as an operations event (services/node-admin/ops-events.ts),
+   *  so it is sent once however often the ended run is saved again. */
+  opsReported?: boolean;
   /**
    * Each time the run was continued from a failed step (services/workflow/engine-rerun.ts): the
    * step, when, who asked, and the steps that went back to pending with it.

@@ -16,6 +16,8 @@
 import { notify, type NotifAction } from '../notify.js';
 import { notifyOperators } from '../internet-opening/opening-notify.js';
 import { emitChange } from '../event-bus.js';
+import { opsEvent } from '../node-admin/ops-events.js';
+import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 import type { DomainCtx } from './store.js';
 import type { AppDomainRecord } from './contract.js';
 
@@ -51,7 +53,15 @@ export async function tellOperators(ctx: DomainCtx, type: OperatorNotice, r: App
     },
   };
   const t = texts[type];
-  await notifyOperators(ctx, { type, title: t.title, body: t.body, link: DOMAINS_PAGE, ...(t.actions ? { actions: t.actions } : {}), i18n: { key: type, vars: all } });
+  const notice = { type, title: t.title, body: t.body, link: DOMAINS_PAGE, ...(t.actions ? { actions: t.actions } : {}), i18n: { key: type, vars: all } };
+  // A failed certificate is an operator alert, on the channel the operators chose (the bell by default,
+  // as before), and an operations event for a monitoring that takes the kind `ops`.
+  if (type === 'app_domain_certificate_failed') {
+    opsEvent('certificate_failed', 'failed', r.domain, { app, attempts: r.cert.attempts });
+    await raiseOperatorAlert(ctx, 'certificate_failed', notice);
+  } else {
+    await notifyOperators(ctx, notice);
+  }
   emitChange('app-domains');
 }
 

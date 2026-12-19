@@ -79,6 +79,7 @@ import { readJson, readText } from '../utils/read-capped.js';
  *  action does not decide how much memory a request takes (secaudit 2026-10, C6). */
 const HOOK_ANSWER_MAX_BYTES = 256 * 1024;
 import { recordHookRun, type HookAnswer } from './hook-log.js';
+import { opsEvent } from './node-admin/ops-events.js';
 import { whenMissingOf, tellOperatorsActionMissing } from './hooks/when-missing.js';
 
 /**
@@ -390,6 +391,10 @@ async function record(
     subject: string | undefined,
     reason?: string,
 ): Promise<void> {
+    // A gate whose action is missing, has no address or gives no answer: for a monitoring that takes the kind `ops`.
+    if (answer === 'missing' || answer === 'no_address' || answer === 'no_answer') {
+        opsEvent('hook_gate', answer, hook, { action: actionRef, allowed, ...(status !== null ? { status } : {}) });
+    }
     await recordHookRun(storage, {
         at: new Date().toISOString(),
         hook, actionRef,

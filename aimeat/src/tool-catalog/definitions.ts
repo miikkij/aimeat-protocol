@@ -65,6 +65,7 @@
  *   v1.x -- 2026-11-01 -- definitions/datapackage-sell.ts: aimeat_datapackage_sell (plan doc-mvwxcas3dom3, D5.1).
  *   v1.x -- 2026-11-01 -- definitions/party.ts: aimeat_party (plan doc-mvwxcas3dom3, D2, D3.4).
  *   v1.x -- 2026-11-01 -- definitions/dataproduct.ts: aimeat_dataproduct (plan doc-mvwxcas3dom3, D9).
+ *   v1.x -- 2026-12-19 -- definitions/event-targets.ts: the node's event targets and the operator alerts (five tools).
  *   v1.x -- 2026-10-29 -- definitions/file-store.ts: where stored files keep their bytes (eight tools).
  *   v1.x -- 2026-10-29 -- definitions/operator-config.ts: the two operator propose-then-confirm tools, moved out of capabilities-groups-skills.ts, in the same place in the order.
  *   v1.x -- 2026-10-26 -- definitions/dm-reactions.ts: aimeat_dm_react (a mark on one message).
@@ -163,6 +164,7 @@ import { appSpaceTools } from './definitions/app-space.js';
 import { appTransferTools } from './definitions/app-transfer.js';
 import { appOrganismTools } from './definitions/app-organism.js';
 import { fileStoreTools } from './definitions/file-store.js';
+import { eventTargetTools } from './definitions/event-targets.js';
 import { dmGroupTools } from './definitions/dm-groups.js';
 import { dmReactionTools } from './definitions/dm-reactions.js';
 import { organismAgentTools } from './definitions/organism-agents.js';
@@ -259,6 +261,7 @@ const CATALOG: CatalogTool[] = [
     ...appTransferTools,
     ...appOrganismTools,
     ...fileStoreTools,
+    ...eventTargetTools,
     ...dmGroupTools,
     ...dmReactionTools,
     ...organismAgentTools,
@@ -327,7 +330,7 @@ export type CatalogTool =
     | (typeof goalTools)[number] | (typeof exposureTools)[number] | (typeof internetOpeningTools)[number]
     | (typeof privacyProofTools)[number]
     | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number] | (typeof appOrganismTools)[number]
-    | (typeof fileStoreTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
+    | (typeof fileStoreTools)[number] | (typeof eventTargetTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]

@@ -39,7 +39,7 @@ import {
   recordSecurityIncident, listSecurityIncidents, findSecurityIncident, saveSecurityIncident, deleteSecurityIncident,
   securityIncidentsOfType, type SecurityIncidentValue,
 } from '../security-incident.js';
-import { siemStatus } from '../node-admin/siem-export.js';
+import { siemHasTarget, siemSendsKind } from '../node-admin/siem-export.js';
 import { logger } from '../../utils/logger.js';
 import type { StopSurvey, SurveyPoint } from './stop-survey.js';
 
@@ -93,9 +93,8 @@ const aboutOf = (r: Pick<StopReport, 'reach' | 'owner' | 'organism'>): string =>
 
 /** Whether the SIEM export sends the `stop` kind now. */
 export function siemState(): StopReport['log']['siem'] {
-  const s = siemStatus();
-  if (!s.syslog && !s.otlp_url) return 'not_configured';
-  return s.events.includes('stop') ? 'sent' : 'kind_off';
+  if (!siemHasTarget()) return 'not_configured';
+  return siemSendsKind('stop') ? 'sent' : 'kind_off';
 }
 
 const TYPE: Record<StopKind, typeof STOP_INCIDENT_TYPES[number]> = { stop: 'agent_misuse', dry_run: 'agent_drill', drill: 'agent_drill' };

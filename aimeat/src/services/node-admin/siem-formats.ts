@@ -58,6 +58,8 @@ function severityWord(e: FormattableEvent): string {
   if (e.kind === 'finding') return str(e.fields.severity) || 'medium';
   if (e.kind === 'incident') return 'high';
   if (e.kind === 'refusal' || e.kind === 'stop') return 'medium';
+  // An operations event says how the node runs: one that reports trouble is medium, a recovery is info.
+  if (e.kind === 'ops') return str(e.fields.state) === 'ok' ? 'info' : 'medium';
   return 'info';
 }
 
@@ -71,6 +73,7 @@ function summary(e: FormattableEvent): string {
     case 'finding': return `${str(f.title)}: ${str(f.reason)}`.slice(0, 500);
     case 'refusal': return `Refused ${str(f.status)} ${str(f.code)} ${str(f.method)} ${str(f.path)}`.trim();
     case 'incident': return `Security incident ${str(f.type)} ${str(f.code)}`.trim();
+    case 'ops': return `${str(f.event)} ${str(f.state)} ${str(f.subject)}`.replace(/\s+/g, ' ').trim();
     default: return `${e.kind} ${str(f.act ?? f.event ?? f.action ?? f.call)}`.trim();
   }
 }
@@ -130,7 +133,7 @@ export function ocsfEvent(e: FormattableEvent): Record<string, unknown> {
     };
   }
   // API Activity: a refusal failed; everything else is an act the node recorded.
-  const failed = e.kind === 'refusal' || str(f.outcome) === 'denied' || str(f.outcome) === 'error';
+  const failed = e.kind === 'refusal' || str(f.outcome) === 'denied' || str(f.outcome) === 'error' || (e.kind === 'ops' && str(f.state) !== 'ok');
   return {
     class_uid: 6003, class_name: 'API Activity', category_uid: 6, category_name: 'Application Activity',
     activity_id: 99, type_uid: 600399, status_id: failed ? 2 : 1, ...common,
@@ -147,7 +150,30 @@ export function ocsfEvent(e: FormattableEvent): Record<string, unknown> {
 const ECS_CATEGORY: Record<string, string[]> = {
   finding: ['intrusion_detection'], incident: ['intrusion_detection'], refusal: ['authentication'],
   operator: ['configuration'], agent: ['iam'], team: ['iam'], stop: ['iam'], trail: ['web'], gateway: ['network'],
+  ops: ['process'],
 };
+
+/**
+ * What happened, as one word a rule can match: the kind and the event's own act, such as
+ * `agent.created`, `operator.config.set`, `refusal.AUTH_REQUIRED` or `ops.workflow_failed`. Microservices
+ * Central sends its audit action in the same field, so one rule reads both products.
+ */
+export function eventAction(e: FormattableEvent): string {
+  const f = e.fields;
+  const act = str(e.kind === 'refusal' ? f.code : e.kind === 'incident' ? f.type : f.act ?? f.event ?? f.status ?? f.call ?? f.action ?? f.type ?? f.code);
+  return act ? `${e.kind}.${act}`.slice(0, 120) : e.kind;
+}
+
+/** Whether the event says that something failed or was refused; `unknown` for every other event. */
+export function eventOutcome(e: FormattableEvent): 'failure' | 'success' | 'unknown' {
+  const f = e.fields;
+  if (e.kind === 'refusal') return 'failure';
+  const outcome = str(f.outcome);
+  if (outcome === 'ok') return 'success';
+  if (outcome) return 'failure';
+  if (e.kind === 'ops') return str(f.state) === 'ok' ? 'success' : 'failure';
+  return 'unknown';
+}
 
 export function ecsEvent(e: FormattableEvent): Record<string, unknown> {
   const f = e.fields;
@@ -164,10 +190,10 @@ export function ecsEvent(e: FormattableEvent): Record<string, unknown> {
       type: e.kind === 'refusal' ? ['denied'] : e.kind === 'operator' || e.kind === 'agent' ? ['change'] : ['info'],
       module: 'aimeat', dataset: `aimeat.${e.kind}`, provider: e.node,
       severity: (OCSF_SEVERITY[word] ?? OCSF_SEVERITY.info)[0],
-      ...(e.kind === 'refusal' ? { outcome: 'failure' } : {}),
+      action: eventAction(e), outcome: eventOutcome(e),
       ...(f.id ? { id: str(f.id) } : {}),
     },
-    observer: { vendor: 'AIMEAT', product: 'AIMEAT', version: getSoftwareVersion(), name: e.node },
+    observer: { vendor: 'AIMEAT', product: 'AIMEAT', type: 'aimeat', version: getSoftwareVersion(), name: e.node },
     ...(src ? { source: { address: src, ...(ip ? { ip } : {}) } } : {}),
     ...(actorUid ? { user: { id: actorUid, name: actorUid } } : {}),
     ...(actorUid || account ? { related: { user: [...new Set([actorUid, account].filter(Boolean))] } } : {}),

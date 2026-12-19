@@ -6,8 +6,11 @@
  *   a refusal arrives at a syslog listener over UDP and over TCP as one RFC 5424 line with the
  *   refusal's facts and never the credential; nothing is sent with no target or for a kind the
  *   operator left out; the trail is out unless named; the OTLP body is the logs signal's shape; a
- *   target that is not udp:// or tcp:// sends nothing and throws nothing.
+ *   target that is not udp://, tcp:// or tls:// sends nothing and throws nothing; a target of the
+ *   operator's list gets only the kinds it names, beside the settings' target.
  * @version-history
+ *   v1.2.0 — 2026-12-19 — Over TCP the first event is no longer dropped while the connection is made;
+ *     a listed target takes its own kinds, and `ops` goes out only to a target that names it.
  *   v1.1.2 — 2026-12-17 — The default kinds include `finding` (the usage watch).
  *   v1.1.1 — 2026-12-06 — The default kinds include `agent` and `stop` (an agent's life and a stop of
  *     agents); the trail and the gateway still go out only when named.
@@ -19,14 +22,14 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { configureSiem, siemEmit, syslogLine, otlpBody, enabledKinds, siemStatus } from '../../src/services/node-admin/siem-export.js';
+import { configureSiem, siemEmit, syslogLine, otlpBody, enabledKinds, siemStatus, setListedTargets, eventTargetsStatus, siemSendsKind, siemHasTarget } from '../../src/services/node-admin/siem-export.js';
 import { recordAuthFailure } from '../../src/services/auth-audit.js';
 import { recordUsageCall } from '../../src/services/usage/usage-buffer.js';
 
 const cfg = { nodeId: 'test-node', siemSyslog: '', siemOtlpUrl: '', siemEvents: '' };
 const udp = createSocket('udp4');
 let tcp: Server | null = null;
-afterAll(() => { udp.close(); tcp?.close(); configureSiem({ ...cfg }); });
+afterAll(() => { udp.close(); tcp?.close(); setListedTargets([]); configureSiem({ ...cfg }); });
 
 async function udpPort(): Promise<number> {
     await new Promise<void>(r => udp.bind(0, '127.0.0.1', () => r()));
@@ -78,14 +81,18 @@ describe('siem export', () => {
         await new Promise<void>(r => tcp!.listen(0, '127.0.0.1', () => r()));
         const port = (tcp.address() as AddressInfo).port;
         configureSiem({ ...cfg, siemSyslog: `tcp://127.0.0.1:${port}` });
-        siemEmit('operator', { act: 'config.set', n: 0 });          // opens the connection; dropped
+        // The first event opens the connection and waits in the target's queue until it is made. Until
+        // 2026-12-19 it was dropped, and this test asserted the drop (two lines).
+        siemEmit('operator', { act: 'config.set', n: 0 });
         await new Promise(r => setTimeout(r, 200));
         siemEmit('operator', { act: 'config.set', n: 1 });
         siemEmit('team', { action: 'team:delete', status: 'pending' });
         await new Promise(r => setTimeout(r, 300));
-        expect(lines.length).toBe(2);
-        expect(lines[0]).toMatch(/^<109>1 .* aimeat - operator - /);
-        expect(lines[1]).toContain('"action":"team:delete"');
+        expect(lines.length).toBe(3);
+        expect(lines[0]).toMatch(/^<109>1 .* aimeat - operator - .*"n":0/);
+        expect(lines[1]).toContain('"n":1');
+        expect(lines[2]).toContain('"action":"team:delete"');
+        expect(siemStatus().sent).toMatchObject({ syslog: 3, dropped: 0 });
     });
 
     it('a call passed on to an attached MCP server goes out as `gateway` only when named, with names and codes and nothing else', async () => {
@@ -122,9 +129,51 @@ describe('siem export', () => {
         expect(await none).toBe('nothing');
     }, 10_000);
 
-    it('a target that is not udp:// or tcp:// sends nothing and throws nothing', () => {
+    it('a target that is not udp://, tcp:// or tls:// sends nothing and throws nothing', () => {
         configureSiem({ ...cfg, siemSyslog: 'http://127.0.0.1:514' });
         expect(() => siemEmit('incident', { code: 'X' })).not.toThrow();
+    });
+
+    it('a listed target gets the kinds it names, beside the settings\' target with its own', async () => {
+        const port = (udp.address() as AddressInfo).port;
+        const got: string[] = [];
+        const onMsg = (m: Buffer) => got.push(m.toString('utf8'));
+        udp.on('message', onMsg);
+        try {
+            // The settings' target takes incidents only; the listed one takes operations events only.
+            configureSiem({ ...cfg, siemSyslog: `udp://127.0.0.1:${port}`, siemEvents: 'incident' });
+            setListedTargets([
+                { send: { id: 'tgt-ops', name: 'ops-monitor', type: 'syslog', address: `udp://127.0.0.1:${port}`, format: 'ecs' }, kinds: ['ops'], enabled: true },
+                { send: { id: 'tgt-off', name: 'switched-off', type: 'syslog', address: `udp://127.0.0.1:${port}`, format: 'aimeat' }, kinds: [], enabled: false },
+            ]);
+            expect(siemHasTarget()).toBe(true);
+            expect(siemSendsKind('ops')).toBe(true);
+            expect(siemSendsKind('refusal')).toBe(false);
+            expect(siemEmit('refusal', { code: 'NOBODY_TAKES_IT' })).toBeNull();
+            siemEmit('incident', { id: 'i1', type: 'zip', code: 'ZIP' });
+            siemEmit('ops', { event: 'workflow_failed', state: 'failed', subject: 'wf-1' });
+            await new Promise(r => setTimeout(r, 300));
+            expect(got).toHaveLength(2);
+            const incident = got.find(l => l.includes(' - incident - '))!;
+            const ops = got.find(l => l.includes(' - ops - '))!;
+            expect(JSON.parse(incident.slice(incident.indexOf('{')))).toMatchObject({ kind: 'incident', code: 'ZIP' });
+            // local0, warning: an operations event that reports trouble.
+            expect(ops).toMatch(/^<132>1 /);
+            expect(JSON.parse(ops.slice(ops.indexOf('{')))).toMatchObject({
+                event: { action: 'ops.workflow_failed', outcome: 'failure', dataset: 'aimeat.ops' }, observer: { type: 'aimeat', name: 'test-node' },
+                aimeat: { kind: 'ops', event: 'workflow_failed', subject: 'wf-1' },
+            });
+            const rows = eventTargetsStatus();
+            expect(rows.map(r => [r.id, r.source, r.enabled, r.status.sent])).toEqual([
+                ['settings:syslog', 'settings', true, 1], ['tgt-ops', 'list', true, 1], ['tgt-off', 'list', false, 0],
+            ]);
+            // A target that leaves the list is forgotten, and nothing is sent to it.
+            setListedTargets([]);
+            expect(siemSendsKind('ops')).toBe(false);
+            expect(siemEmit('ops', { event: 'workflow_failed', state: 'failed' })).toBeNull();
+        } finally {
+            udp.off('message', onMsg);
+        }
     });
 
     it('the syslog line and the OTLP body have their formats', () => {

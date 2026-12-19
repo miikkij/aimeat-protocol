@@ -30,6 +30,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { opsEvent } from '../node-admin/ops-events.js';
 
 interface AlertState { fired: number[]; updatedAt: string }
 
@@ -67,6 +68,8 @@ export async function evaluateBudgetAlerts(storage: Storage, ownerGhii: string):
   if (!firedBefore) return;
 
   const pct = crossed === 100 ? '100%' : '80%';
+  // For a monitoring that takes the kind `ops`: the account and the level, never who spent it.
+  opsEvent('budget_alert', crossed === 100 ? 'exhausted' : 'warning', ownerGhii, { percent: crossed, spent_usd: Number(status.spentUsd.toFixed(4)), budget_usd: status.dailyBudgetUsd });
   const top = status.topConsumers
     .map(c => `${c.agentGaii} $${c.costUsd.toFixed(4)}`)
     .join(', ');

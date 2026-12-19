@@ -135,6 +135,7 @@ import { memoryTarget } from '../classification/labels.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { openItemLink } from '../notifications/links.js';
 import { doerOwnerOf, askees, tellAskees } from './team-doer.js';
+import { opsEvent } from '../node-admin/ops-events.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -690,6 +691,19 @@ export async function maybeAlertAgentOffline(deps: StepDeps, ownerGhii: string, 
 }
 
 /**
+ * A live run that ended red or partial goes out once as the operations event `workflow_failed`, for
+ * an organisation whose monitoring takes the kind `ops`: the workflow's id, the run, the account and
+ * how many steps failed. Never a step's input or output. Sets run.opsReported, which the caller saves.
+ */
+function reportFailedRun(ownerGhii: string, run: WorkflowRun): void {
+  if (run.mode !== 'full-live' || run.opsReported) return;
+  if (run.status !== 'red' && run.status !== 'partial') return;
+  run.opsReported = true;
+  const failed = run.defSnapshot.steps.filter(s => FAILED_STEP.has(run.steps[s.id]?.state)).length;
+  opsEvent('workflow_failed', run.status === 'red' ? 'failed' : 'partial', run.workflowId, { run: run.runId, account: ownerGhii, failed_steps: failed, steps: run.defSnapshot.steps.length });
+}
+
+/**
  * Finish-notification (Rule: owner opt-in). When a full-live run reaches a terminal state AND the
  * owner ticked `notify_on_finish` on the workflow, drop a single notification — the in-app inbox
  * always, plus an email when the owner has a notification email and SMTP is configured — telling
@@ -699,6 +713,7 @@ export async function maybeAlertAgentOffline(deps: StepDeps, ownerGhii: string, 
  * caller persists the notifiedFinish flag).
  */
 export async function onRunFinished(deps: StepDeps, ownerGhii: string, run: WorkflowRun): Promise<boolean> {
+  reportFailedRun(ownerGhii, run);
   if (run.mode !== 'full-live') return false;
   if (!run.defSnapshot.notify_on_finish) return false;
   if (run.notifiedFinish) return false;

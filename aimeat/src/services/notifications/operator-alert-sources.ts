@@ -1,0 +1,80 @@
+/**
+ * @file src/services/notifications/operator-alert-sources.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Joins two of the operator alerts to where their events happen, by listening: a
+ *   recorded security incident (services/security-incident.ts) and an event target that stopped
+ *   taking events (services/node-admin/event-targets/sender.ts). Both modules are read by the alerts
+ *   themselves, so they tell listeners instead of importing the alerts. The other alerts are raised
+ *   where their event is written (the usage watch, the certificate task, the hooks, the fault report,
+ *   the node state watch).
+ *
+ *   WHICH INCIDENT IS WHICH ALERT. A stop of agents is recorded as an incident whose source names
+ *   its reach: on a shared place or the whole node it is the alert `agents_stopped`; a person's stop
+ *   of their own agents is theirs and alerts nobody. A record that is resolved as it is written (a dry
+ *   run) alerts nobody. A finding an operator confirmed became an incident by that operator's own
+ *   act and alerts nobody. Every other incident is the alert `security_incident`.
+ * @structure startOperatorAlertSources · stopOperatorAlertSources · alertOfIncident
+ * @version-history
+ *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { onTargetFailure, QUEUE_MAX } from '../node-admin/event-targets/sender.js';
+import { onSecurityIncidentRecorded, type IncidentOpened } from '../security-incident.js';
+import { raiseOperatorAlert, type OperatorAlert } from './operator-alerts.js';
+
+const STOP_SOURCE = 'agent-stop-';
+
+/** The alert an incident raises, or null when it raises none. */
+export function alertOfIncident(i: Pick<IncidentOpened, 'type' | 'source' | 'status'>): OperatorAlert | null {
+    if (i.status === 'resolved') return null;
+    if (i.source.startsWith(STOP_SOURCE)) return i.source.slice(STOP_SOURCE.length) === 'own' ? null : 'agents_stopped';
+    if (i.type === 'usage_watch') return null;
+    return 'security_incident';
+}
+
+// process-local: each process listens to the incidents it records and the targets it sends to.
+let detach: Array<() => void> = [];
+
+/** Start listening. Called once at boot. */
+export function startOperatorAlertSources(storage: Storage, config: AimeatConfig): void {
+    if (detach.length) return;
+    const ctx = { storage, config };
+    detach = [
+        onSecurityIncidentRecorded(i => {
+            const alert = alertOfIncident(i);
+            if (alert === 'agents_stopped') {
+                const reach = i.source.slice(STOP_SOURCE.length);
+                void raiseOperatorAlert(ctx, alert, {
+                    type: 'security_agents_stopped',
+                    title: reach === 'node' ? 'Every agent on this node was stopped' : 'The agents\' work in a shared place was stopped',
+                    body: `${i.actor} stopped them. They start no new work until a person starts them again. The Security page has the report.`,
+                    i18n: { key: reach === 'node' ? 'agents_stopped_node' : 'agents_stopped_place', vars: { by: i.actor } },
+                });
+            } else if (alert === 'security_incident') {
+                void raiseOperatorAlert(ctx, alert, {
+                    type: 'security_incident_opened',
+                    title: `A security incident was opened: ${i.type}`,
+                    body: `Code ${i.code}. Nothing was deleted. Read it and decide on the Security page.`,
+                    i18n: { key: 'security_incident_opened', vars: { type: i.type, code: i.code } },
+                });
+            }
+        }),
+        onTargetFailure(f => {
+            // The reminders the sender gives while a target keeps failing are for the usage watch's finding.
+            if (!f.first) return;
+            void raiseOperatorAlert(ctx, 'export_failed', {
+                type: 'security_export_failed',
+                title: `The event target ${f.name} stopped taking events`,
+                body: `${f.error}. This node keeps up to ${QUEUE_MAX} events for it and tries again by itself; what arrives past that is dropped.`,
+                i18n: { key: 'export_failed', vars: { name: f.name, error: f.error, max: QUEUE_MAX } },
+            });
+        }),
+    ];
+}
+
+export function stopOperatorAlertSources(): void {
+    for (const d of detach) d();
+    detach = [];
+}

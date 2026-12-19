@@ -26,7 +26,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { SsoConnectionView } from './connections.js';
-import { enabledKinds, type SiemKind } from '../node-admin/siem-export.js';
+import { enabledKinds, siemHasTarget, type SiemKind } from '../node-admin/siem-export.js';
 import { AGENT_LIFECYCLE_EVENTS, agentEventsStatus, agentEventSample } from '../agent/lifecycle-events.js';
 import { AGENT_ENDPOINT, agentListLastRead, scimAgentExample } from './scim-agents.js';
 import { logger } from '../../utils/logger.js';
@@ -82,7 +82,8 @@ export async function buildAgentsVisible(
 ): Promise<AgentsVisible> {
   const kinds = [...enabledKinds(config.siemEvents)];
   const kindOn = kinds.includes('agent');
-  const targetSet = !!(config.siemSyslog?.trim() || config.siemOtlpUrl?.trim());
+  // Any target counts: one of the three settings, or an enabled one of the operator's list.
+  const targetSet = siemHasTarget();
   const status = agentEventsStatus();
 
   let example: { entry: unknown; total: number } = { entry: null, total: 0 };

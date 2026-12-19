@@ -44,6 +44,7 @@
  *   v1.18.0 -- 2026-11-01 -- partyCliTools: aimeat_party (plan doc-mvwxcas3dom3, D2, D3.4).
  *   v1.18.0 -- 2026-11-01 -- buildWithYouCliTools: aimeat_build_request_submit, _status and aimeat_trail_list.
  *   v1.17.0 -- 2026-11-01 -- dataProductCliTools: aimeat_dataproduct (plan doc-mvwxcas3dom3, D9).
+ *   v1.x -- 2026-12-19 -- eventTargetCliTools: the node's event targets and the operator alerts (five tools).
  *   v1.16.0 -- 2026-10-29 -- fileStoreCliTools: where stored files keep their bytes (eight tools).
  *   v1.15.0 -- 2026-10-25 -- internetOpeningCliTools: an app opened to the internet on a closed node (six tools).
  *   v1.15.0 -- 2026-10-26 -- dmReactionCliTools: aimeat_dm_react (a mark on one message).
@@ -135,6 +136,7 @@ import { appSpaceCliTools } from './tool-call-defs-app-space.js';
 import { appTransferCliTools } from './tool-call-defs-app-transfer.js';
 import { appOrganismCliTools } from './tool-call-defs-app-organism.js';
 import { fileStoreCliTools } from './tool-call-defs-file-store.js';
+import { eventTargetCliTools } from './tool-call-defs-event-targets.js';
 import { publishCliTools } from './tool-call-defs-publish.js';
 import { aiStandingCliTools } from './tool-call-defs-ai-standing.js';
 import { organismAppsCliTools } from './tool-call-defs-organism-apps.js';
@@ -227,6 +229,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...appTransferCliTools,
     ...appOrganismCliTools,
     ...fileStoreCliTools,
+    ...eventTargetCliTools,
     ...publishCliTools,
     ...aiStandingCliTools,
     ...organismAppsCliTools,

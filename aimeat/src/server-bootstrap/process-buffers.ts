@@ -18,6 +18,8 @@
  *   const { webhookDispatcher, stats } = await initProcessBuffers(config, storage);
  *   await flushProcessBuffers(); // at shutdown
  * @version-history
+ *   2026-12-19 — startEventTargetsSync, and one last send of the event targets' queues at shutdown
+ *     (services/node-admin/event-targets/).
  *   2026-12-17 — configureUsageWatch, and the findings queue written at shutdown (services/usage-watch/).
  *   2026-12-13 — flushProcessBuffers merges the visibility and behaviour counts still waiting for their
  *     ten-second timer, which a stop lost before (review in portions, unit M3, item M3-14).
@@ -66,6 +68,9 @@ import { runAsNode } from '../utils/gaii.js';
 import { initStats } from '../services/stats.js';
 import { configureAuthAudit } from '../services/auth-audit.js';
 import { configureSiem } from '../services/node-admin/siem-export.js';
+import { startEventTargetsSync } from '../services/node-admin/event-targets/store.js';
+import { startOperatorAlertSources } from '../services/notifications/operator-alert-sources.js';
+import { startNodeStateWatch } from '../services/node-admin/node-state-watch.js';
 import { configureUsageWatch } from '../services/usage-watch/watch.js';
 import { watchAgentLifecycle } from '../services/agent/lifecycle-events.js';
 import { initTelemetryBuffer } from '../services/telemetry-buffer.js';
@@ -103,6 +108,14 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // The same refusals, and the other security events, to the organisation's monitoring when the
   // operator named a syslog or OTLP target (services/node-admin/siem-export.ts).
   configureSiem(config);
+  // The operator's list of further targets, read now and every five seconds
+  // (services/node-admin/event-targets/store.ts).
+  startEventTargetsSync(storage, config);
+  // The operators' alerts for a recorded incident and a target that stopped taking events
+  // (services/notifications/operator-alert-sources.ts), and the node's own state read once a minute
+  // (services/node-admin/node-state-watch.ts).
+  startOperatorAlertSources(storage, config);
+  startNodeStateWatch(storage, config);
   // The usage watch: it reads the usage stream and the refusal log above and judges each act; while
   // usage_watch.mode is off it reads nothing (services/usage-watch/watch.ts).
   configureUsageWatch(config, storage);
@@ -195,6 +208,14 @@ export async function flushProcessBuffers(): Promise<void> {
   await stopFindingsFlush();
   const { stopStepsSync } = await import('../services/usage-watch/steps-store.js');
   stopStepsSync();
+  // One last send of what the event targets' queues hold, after the usage buffer above handed its
+  // last calls over. A receiver that is down keeps its events only in memory, so they end with the process.
+  const { flushSiem } = await import('../services/node-admin/siem-export.js');
+  await flushSiem().catch(err => logger.warn('process-buffers: the last send to the event targets failed', { error: String(err) }));
+  const { stopEventTargetsSync } = await import('../services/node-admin/event-targets/store.js');
+  stopEventTargetsSync();
+  const { stopNodeStateWatch } = await import('../services/node-admin/node-state-watch.js');
+  stopNodeStateWatch();
   const { shutdownScopeUse } = await import('../services/scope/use.js');
   await shutdownScopeUse();
   const { shutdownStandingUse } = await import('../services/ai-standing/use.js');

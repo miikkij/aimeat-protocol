@@ -60,6 +60,7 @@
  *   2026-10-31 — registerAiGenRulesTools (aimeat_ai_gen_rules, aimeat_ai_gen_rules_set).
  *   2026-10-27 — registerAppsTools receives the app a role-'app' bearer names, so a publish through an app's grant names that app (secaudit2026oct26).
  *   2026-10-25 — registerSecretHostAskTools: aimeat_secret_host_ask (secaudit2026oct22).
+ *   2026-12-19 — registerEventTargetTools: the node's event targets and the operator alerts (five tools).
  *   2026-10-29 — registerFileStoreTools: where stored files keep their bytes, the node's store and a person's own (eight tools).
  *   2026-10-25 — registerInternetOpeningTools: an app opened to the internet on a closed node (six tools).
  *   2026-10-22 — registerDecideTools takes the session's caller, so a decision run reads and shows only what the session may read (secaudit 2026-10, v83, v84).
@@ -181,6 +182,7 @@ import { registerAppSpaceTools } from './app-space.js';
 import { registerAppTransferTools } from './app-transfer.js';
 import { registerAppOrganismTools } from './app-organism.js';
 import { registerFileStoreTools } from './file-store.js';
+import { registerEventTargetTools } from './event-targets.js';
 import { registerDmGroupTools } from './dm-groups.js';
 import { registerDmReactionTools } from './dm-reactions.js';
 import { registerPublishRequestTools } from './publish-requests.js';
@@ -381,6 +383,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerAppTransferTools(mcp, storage, config, caller);
     registerAppOrganismTools(mcp, storage, config, caller);
     registerFileStoreTools(mcp, storage, config, caller);
+    registerEventTargetTools(mcp, storage, config, caller);
     registerPublishRequestTools(mcp, storage, config, caller);
     registerAiStandingTools(mcp, storage, config, caller);
     registerOrganismAppsTools(mcp, storage, config, caller);

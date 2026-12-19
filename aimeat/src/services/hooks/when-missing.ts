@@ -35,8 +35,7 @@ import type { AimeatConfig, HookName, HookWhenMissing } from '../../config-types
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { notify } from '../notify.js';
-import { listOperatorGhiis } from '../operators.js';
+import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 import { storeConfigValue } from '../config/apply.js';
 
 export const HOOK_WHEN_MISSING_VALUES: readonly HookWhenMissing[] = ['pass', 'refuse'];
@@ -134,10 +133,10 @@ export async function tellOperatorsActionMissing(
     const body = mode === 'refuse'
       ? `${hook} is bound to ${ref}, which is not published on this node or has no address. The hook refuses every event it checks until you publish the action again, bind another one or clear the hook.`
       : `${hook} is bound to ${ref}, which is not published on this node or has no address. The hook lets every event through until you publish the action again, bind another one or clear the hook. You can set the hook to refuse instead.`;
-    const operators = await listOperatorGhiis(storage, config);
-    await Promise.all(operators.map(ghii => notify(storage, ghii, {
+    // On the channel the operators chose for this alert: the bell by default, as before.
+    await raiseOperatorAlert({ storage, config }, 'hook_action_missing', {
       type, title, body, link: '/v1/admin?tab=hooks', i18n: { key: type, vars: { hook, ref } },
-    })));
+    });
     return true;
   } catch (err) {
     logger.warn('hooks: the operators were not told that a blocking hook has no action', { hook, ref, error: String(err) });

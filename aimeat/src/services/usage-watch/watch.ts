@@ -41,6 +41,7 @@ import { exportFinding, watchExportFailures } from './export.js';
 import { configureSteps, stepsForFinding } from './steps.js';
 import { configureEnforce } from './steps-enforce.js';
 import { assessFinding } from './model-assist.js';
+import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 
 /** Whether the config handed in is the node's whole config (it carries the step policy). */
 function isFullConfig(c: WatchConfig): c is AimeatConfig {
@@ -177,6 +178,14 @@ function onTrigger(config: WatchConfig, t: Trigger): void {
   queueFinding(finding);
   // A finding that grows inside its window is not sent again: the SOC has its id from the first.
   exportFinding(config, finding, 'new');
+  // The operators' alert, in live mode only: shadow mode records and does nothing else.
+  if (full && storageRef && finding.mode === 'live' && (finding.class === 'attack' || finding.class === 'malicious') && (finding.severity === 'high' || finding.severity === 'critical')) {
+    void raiseOperatorAlert({ storage: storageRef, config: full }, 'usage_watch_finding', {
+      type: 'security_usage_watch_finding', title: `The usage watch recorded a finding: ${finding.title}`,
+      body: `${finding.severity}, ${finding.class}. ${finding.reason}`.slice(0, 400),
+      i18n: { key: 'usage_watch_finding', vars: { title: finding.title, severity: finding.severity, class: finding.class, reason: finding.reason.slice(0, 300) } },
+    });
+  }
   // A model's second view, when the operator switched it on (model-assist.ts); never awaited.
   if (full && storageRef && full.usageWatchModelAssist) void assessFinding(full, storageRef, finding);
 }

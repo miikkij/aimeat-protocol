@@ -5,9 +5,9 @@
  * @description Every place the node stores a value sealed with its data key, and how the re-encrypt
  *   job (job.ts) seals each one again with the current key.
  *
- *   THE LIST. Memory records under eight key prefixes (the payment provider record, the AI and
- *   decision provider keys, the file store credentials, the stored mail, a first sign-in's password
- *   waiting for a verified address), and twelve table columns
+ *   THE LIST. Memory records under nine key prefixes (the payment provider record, the AI and
+ *   decision provider keys, the file store credentials, the event targets' secrets, the stored mail,
+ *   a first sign-in's password waiting for a verified address), and twelve table columns
  *   (connected accounts and their app secrets, MCP server credentials and transport values, a
  *   person's MCP sign-in, a company's SMTP password, the secrets vault, a secret share's content
  *   under protection open or sealed, two-step sign-in secrets,
@@ -33,6 +33,8 @@
  * @structure SourceCtx · RowPlan · ReencryptSource · REENCRYPT_SOURCES · SEALED_BY
  * @usage for (const s of REENCRYPT_SOURCES) { const rows = await storage.listSealedColumn(s.column, { prefix: s.prefix, ... }); }
  * @version-history
+ *   v1.0.4 — 2026-12-19 — The secrets of the operator's event targets (security.event-targets) are a
+ *     source; services/node-admin/event-targets/store.ts is in SEALED_BY.
  *   v1.0.3 — 2026-12-06 — A company's own e-invoice operator key (Company.einvoiceAccountKeyEnc) is a
  *     source; services/company/company-einvoice-account.ts is in SEALED_BY. A data key rotation left it
  *     sealed with the old key.
@@ -50,6 +52,8 @@ import { secretContext, isEncryptedValue } from '../extension/secrets.js';
 import { contextFor as transportContext } from '../mcp-client/transport-secrets.js';
 import { credentialContext as nodeStoreContext, NODE_STORES_KEY } from '../file-store/node-file-stores.js';
 import { credentialContext as ownerStoreContext, OWNER_STORE_PREFIX } from '../file-store/owner-file-store.js';
+import { secretContext as eventTargetContext, EVENT_TARGETS_KEY } from '../node-admin/event-targets/store.js';
+import { securityOwner } from '../security-incident.js';
 import { contextOf as mailContext } from '../email/outbox.js';
 import { HELD_KEY_PREFIX, NS_HELD, heldContext } from '../key-credentials.js';
 import { contextOf as settingContext, SEALED_SETTING_PREFIX } from '../config/at-rest.js';
@@ -131,6 +135,16 @@ export const REENCRYPT_SOURCES: readonly ReencryptSource[] = [
       if (rec.key !== NODE_STORES_KEY || rec.ownerGaii !== systemOwner(ctx.config.nodeId)) return null;
       const tally = emptyTally();
       const r = resealTree(rec.value, ctx.key, path => (path[0] === 'stores' && path[2] === 'credential' ? nodeStoreContext(ctx.config.nodeId) : null), tally);
+      return r.changed ? { next: r.value, tally } : { tally };
+    },
+  },
+  {
+    // The secrets of the operator's event targets: one record under the node's security account.
+    id: 'event targets', column: 'memory', prefix: EVENT_TARGETS_KEY,
+    planRecord: (rec, ctx) => {
+      if (rec.key !== EVENT_TARGETS_KEY || rec.ownerGaii !== securityOwner(ctx.config.nodeId)) return null;
+      const tally = emptyTally();
+      const r = resealTree(rec.value, ctx.key, path => (path[0] === 'targets' && path[2] === 'secret' ? eventTargetContext(ctx.config.nodeId) : null), tally);
       return r.changed ? { next: r.value, tally } : { tally };
     },
   },
@@ -292,6 +306,7 @@ export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/services/decide/settings.ts': 'decision provider keys',
   'src/services/file-store/node-file-stores.ts': 'node file stores',
   'src/services/file-store/owner-file-store.ts': 'personal file stores',
+  'src/services/node-admin/event-targets/store.ts': 'event targets',
   'src/services/email/outbox.ts': 'mail waiting to be sent',
   'src/services/key-credentials.ts': 'sign-in details waiting for a verified address',
   'src/services/connections/credential.ts': 'connected accounts, connected account apps',

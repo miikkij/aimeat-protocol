@@ -50,6 +50,8 @@ import { logger } from '../utils/logger.js';
 import { redactCredentialText } from '../utils/redact-credentials.js';
 import { findOperatorGhii } from './operators.js';
 import { sendDirectMessage } from './message/send.js';
+import { opsEvent } from './node-admin/ops-events.js';
+import { raiseOperatorAlert } from './notifications/operator-alerts.js';
 
 /**
  * The codes that mean the node failed, as opposed to a caller getting the call wrong.
@@ -140,6 +142,14 @@ export async function reportJobFault(
     input: JobFaultInput,
 ): Promise<void> {
     if (!firstInWindow(`JOB_FAILED ${input.jobId}`)) return;
+    // For a monitoring that takes the kind `ops`, and as an operator alert when the operators switched
+    // it on (it is off by default, because the message below already reaches them).
+    opsEvent('job_failed', 'failed', input.jobId, { job: input.jobName });
+    void raiseOperatorAlert(deps, 'job_failed', {
+        type: 'security_job_failed', title: `The scheduled job ${input.jobName} failed`,
+        body: 'The job keeps its schedule and runs again at its next time. The Scheduler tab of the admin page lists its runs.',
+        link: '/v1/admin?tab=scheduler', i18n: { key: 'job_failed', vars: { job: input.jobName } },
+    });
     const body = [
         `The scheduled job **${input.jobName}** (\`${input.jobId}\`) ended in error.`,
         '',

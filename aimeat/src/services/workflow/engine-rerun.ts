@@ -78,6 +78,7 @@ export function resetForRerun(run: WorkflowRun, stepId: string, now: string, by:
   delete run.endedAt;
   delete run.reason;
   delete run.notifiedFinish;
+  delete run.opsReported;
   run.reruns = [...(run.reruns ?? []), { stepId, at: now, by, reset }];
   return { ok: true, reset };
 }

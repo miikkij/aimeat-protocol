@@ -23,6 +23,8 @@
  *   undecidedCases · undecidedMessage · securityIncidentsOfType · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-19 -- onSecurityIncidentRecorded: a listener is told of each recorded incident, so the
+ *     operators' alerts need no import here (services/notifications/operator-alerts.ts).
  *   2026-12-16 -- The incident reads take the newest 1000 records, not the first 1000 in key order;
  *     findSecurityIncident and securityIncidentsOfType read every record when needed (security review
  *     portion 19).
@@ -88,6 +90,21 @@ const QUARANTINE_MAX_BYTES = 10 * 1024 * 1024;   // never store a multi-GB bomb 
 const LIST_CAP = 200;
 
 export const securityOwner = (nodeId: string) => `security-system@${nodeId}`;
+
+/** What a listener of onSecurityIncidentRecorded is told: names and codes, never the detail or the blob. */
+export interface IncidentOpened { id: string; type: string; code: string; actor: string; source: string; status: string }
+// process-local: each process tells its own listeners of the incidents it recorded.
+const openedListeners = new Set<(i: IncidentOpened) => void>();
+
+/**
+ * Be told of every incident this process records, as it is recorded (the operator alerts listen:
+ * services/notifications/operator-alert-sources.ts). `status` is `resolved` for a record that leaves
+ * nothing to decide, such as a dry run. Answers the detach.
+ */
+export function onSecurityIncidentRecorded(listener: (i: IncidentOpened) => void): () => void {
+  openedListeners.add(listener);
+  return () => { openedListeners.delete(listener); };
+}
 
 /** A hook binding an incident names. `gate`: the moment decides whether the thing happens. */
 export interface IncidentBinding {
@@ -288,6 +305,12 @@ export async function recordSecurityIncident(
   // To the organisation's monitoring as it opens (services/node-admin/siem-export.ts, T10): the category, the
   // code, who and where, and whether evidence was kept. The detail stays on the Security page.
   siemEmit('incident', { id, type: input.type, code: input.code, actor: input.actorGhii, source: input.source ?? '', quarantined: quarantineKey !== null });
+  if (recorded) {
+    const opened: IncidentOpened = { id, type: input.type, code: input.code, actor: input.actorGhii, source: input.source ?? '', status: input.status ?? 'open' };
+    for (const l of openedListeners) {
+      try { l(opened); } catch (err) { logger.warn('recordSecurityIncident: a listener threw', { error: String(err) }); }
+    }
+  }
 
   return { id, quarantined: quarantineKey !== null, recorded };
 }

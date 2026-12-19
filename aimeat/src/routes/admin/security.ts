@@ -15,6 +15,7 @@
  *   - POST   /v1/admin/security/incidents/:id/resolve   (with { name, resolution }: decide one case)
  *   - DELETE /v1/admin/security/incidents/:id
  * @version-history
+ *   2026-12-19 -- Mounts the event targets' and the operator alerts' endpoints (event-targets.ts).
  *   2026-12-17 -- Deleting an incident is signalled to the usage watch (services/usage-watch/watch.ts).
  *   2026-12-15 -- An entry's action can be "retry" (a username an erasure keeps reserved,
  *     services/owner/erasure-retry.ts); the refusal of a malformed decision names it (F-2eeac82ed3).
@@ -50,6 +51,7 @@
  *   v1.0.0 -- 2026-06-09 -- Initial: list / inspect / resolve / delete security incidents.
  */
 import { Router } from 'express';
+import { adminEventTargetsRouter } from './event-targets.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -175,5 +177,7 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
     res.json(success(config.nodeId, { deleted: true, id }));
   });
 
+  // The event targets and the operator alerts are part of the Security page (event-targets.ts).
+  router.use(adminEventTargetsRouter(config, storage));
   return router;
 }

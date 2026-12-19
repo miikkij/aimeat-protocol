@@ -1,0 +1,254 @@
+/**
+ * @file src/services/node-admin/event-targets/service.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The operator's list of event targets: the outside systems the node sends its events
+ *   to, beside the three settings (security.siem_syslog, siem_otlp_url, siem_webhook_url). One
+ *   implementation of list, set, delete and test, called by the REST route (routes/admin/event-targets.ts)
+ *   and the MCP tools (mcp/event-targets.ts) alike.
+ *
+ *   A TARGET is a name, a transport (syslog, otlp or webhook), an address, the shape of each event
+ *   (ecs by default: the Elastic Common Schema, which Microservices Central sends too, so one rule
+ *   reads both), the kinds it takes, and for otlp and webhook a secret. The list holds at most
+ *   MAX_TARGETS.
+ *
+ *   WHAT IS REFUSED, before anything is written: an address that is not the transport's form, a
+ *   link-local host (where a cloud keeps its metadata), a webhook over plain http to anything but
+ *   this machine, a secret for an OTLP target over plain http to anything but this machine (the
+ *   header would cross the network in the clear), a secret on a node without a data key, a name
+ *   another target has, and an eleventh target.
+ *
+ *   EVERY CHANGE is an operator act (services/operator/access-audit.ts): a usage row, a log line and
+ *   an `operator` event to the targets, without the secret. A target that is removed, switched off or
+ *   loses one of the kinds refusal, operator or incident is also told to the usage watch, as a
+ *   narrowed export is (services/usage-watch/config-signal.ts).
+ * @structure MAX_TARGETS · EventTargetResult · EventTargetView · listEventTargets · setEventTarget · deleteEventTarget ·
+ *   testEventTarget
+ * @version-history
+ *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
+ */
+import { randomBytes } from 'node:crypto';
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import { isLinkLocalHost } from '../../../utils/url-validator.js';
+import { getEncryptionKey } from '../../encryption.js';
+import { recordOperatorNodeAct } from '../../operator/access-audit.js';
+import { watchSignal } from '../../usage-watch/watch.js';
+import { eventTargetsStatus, sendTestEvent, settingsTarget, SETTINGS_TARGET_IDS, type EventTargetStatusRow } from '../siem-export.js';
+import { SIEM_FORMATS, type SiemFormat } from '../siem-formats.js';
+import { enabledKinds, isSiemKind, SIEM_KINDS, type SiemKind } from '../siem-wire.js';
+import { parseSyslogAddress, type TargetType } from './sender.js';
+import { openTargetSecret, readTargets, sealTargetSecret, sendTargetOf, writeTargets, UNCHANGED, type StoredTarget } from './store.js';
+
+export const MAX_TARGETS = 10;
+const TARGET_TYPES: readonly TargetType[] = ['syslog', 'otlp', 'webhook'];
+const NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/;
+const HEADER = /^[A-Za-z0-9-]{1,64}$/;
+/** Headers the node sets itself, or that change how the request is read. */
+const HEADERS_NOT_ALLOWED = new Set(['content-type', 'content-length', 'host', 'transfer-encoding', 'connection']);
+/** The kinds whose loss narrows what a security monitoring sees. */
+const CORE_KINDS: readonly SiemKind[] = ['refusal', 'operator', 'incident'];
+
+export type EventTargetResult<T> = { ok: true; data: T } | { ok: false; status: number; code: string; message: string };
+type Ctx = { storage: Storage; config: AimeatConfig };
+/** Who acts: the operator's account, and the exact principal (the operator in person, or their agent). */
+export interface Actor { operatorGhii: string; principal: string }
+
+export interface EventTargetView extends Omit<EventTargetStatusRow, 'kinds'> {
+    /** The kinds as the target names them; empty: every kind but the ones sent only when named. */
+    kinds: SiemKind[];
+    /** The kinds it takes now, the default set spelled out. */
+    takes: SiemKind[];
+    has_secret: boolean;
+    /** False when the target has a secret this node's data key no longer opens: enter it again. */
+    secret_readable: boolean;
+    header: string | null;
+    has_ca: boolean;
+    created_at: string | null; created_by: string | null; updated_at: string | null; updated_by: string | null;
+}
+
+const bad = (message: string): { ok: false; status: number; code: string; message: string } => ({ ok: false, status: 400, code: 'INVALID_INPUT', message });
+const isLocalHost = (h: string): boolean => h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
+
+/** The address in the form its transport takes, or a sentence saying what is wrong with it. */
+function checkAddress(type: TargetType, raw: string): { ok: true; address: string; plainHttp: boolean } | { ok: false; message: string } {
+    const address = raw.trim();
+    if (type === 'syslog') {
+        if (!parseSyslogAddress(address)) return { ok: false, message: 'A syslog target\'s address is udp://host:port, tcp://host:port or tls://host:port. An address of the link-local range (169.254.0.0/16, fe80::/10) is refused.' };
+        return { ok: true, address, plainHttp: false };
+    }
+    let url: URL;
+    try { url = new URL(address); } catch { return { ok: false, message: `An ${type} target's address is a URL, such as https://collector.example:4318/v1/logs.` }; }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return { ok: false, message: 'The address starts with https:// (or http:// for a receiver on this machine or on your own network).' };
+    if (url.username || url.password) return { ok: false, message: 'The address holds no user name or password. Give the secret in `secret`.' };
+    if (isLinkLocalHost(url.hostname)) return { ok: false, message: 'An address of the link-local range (169.254.0.0/16, fe80::/10) is refused.' };
+    const plainHttp = url.protocol === 'http:' && !isLocalHost(url.hostname);
+    if (type === 'webhook' && plainHttp) return { ok: false, message: 'A webhook is an https:// address. Plain http is taken only for a receiver on this machine (localhost).' };
+    return { ok: true, address, plainHttp };
+}
+
+function viewOf(config: AimeatConfig, rows: readonly EventTargetStatusRow[], t: StoredTarget): EventTargetView {
+    const row = rows.find(r => r.id === t.id);
+    return {
+        id: t.id, name: t.name, source: 'list', type: t.type, address: t.address, format: t.format, enabled: t.enabled,
+        kinds: t.kinds, takes: [...enabledKinds(t.kinds)],
+        has_secret: !!t.secret, secret_readable: !t.secret || openTargetSecret(config, t) !== null,
+        header: t.type === 'otlp' && t.secret ? t.header ?? 'Authorization' : null, has_ca: !!t.ca,
+        created_at: t.createdAt, created_by: t.createdBy, updated_at: t.updatedAt, updated_by: t.updatedBy,
+        status: row?.status ?? { queued: 0, sent: 0, dropped: 0, fails: 0, last_ok_at: null, last_error: null, last_error_at: null, next_try_at: null },
+    };
+}
+
+/**
+ * Every target the node sends to: the settings' (changed on the Config page, `source: "settings"`)
+ * and the listed ones, each with what this process has sent, queued and dropped since it started.
+ */
+export async function listEventTargets(ctx: Ctx): Promise<{
+    targets: EventTargetView[]; max: number; kinds: readonly SiemKind[]; default_kinds: SiemKind[]; formats: readonly SiemFormat[];
+    secrets_storable: boolean; counts_are: 'this-process';
+}> {
+    const rows = eventTargetsStatus();
+    const stored = await readTargets(ctx);
+    const fromSettings: EventTargetView[] = rows.filter(r => r.source === 'settings').map(r => ({
+        ...r, takes: r.kinds, has_secret: r.id === SETTINGS_TARGET_IDS.webhook && !!ctx.config.siemWebhookSecret?.trim(), secret_readable: true,
+        header: null, has_ca: false, created_at: null, created_by: null, updated_at: null, updated_by: null,
+    }));
+    return {
+        targets: [...fromSettings, ...stored.map(t => viewOf(ctx.config, rows, t))],
+        max: MAX_TARGETS, kinds: SIEM_KINDS, default_kinds: [...enabledKinds('')], formats: SIEM_FORMATS,
+        secrets_storable: getEncryptionKey(ctx.config) !== null, counts_are: 'this-process',
+    };
+}
+
+/**
+ * Add a target (no `id`) or change one (`id`). A field left out keeps its value on a change. `secret`
+ * as an empty string removes the secret; left out, the stored one stays.
+ */
+export async function setEventTarget(ctx: Ctx, by: Actor, input: Record<string, unknown>): Promise<EventTargetResult<{ outcome: 'added' | 'changed'; target: EventTargetView }>> {
+    const id = typeof input.id === 'string' && input.id ? input.id : null;
+    if (id?.startsWith('settings:')) return bad('A target of the settings is changed on the Config page (security.siem_syslog, security.siem_otlp_url, security.siem_webhook_url).');
+    const current = await readTargets(ctx);
+    const old = id ? current.find(t => t.id === id) ?? null : null;
+    if (id && !old) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No event target has the id ${id}.` };
+
+    const type = (input.type ?? old?.type) as TargetType;
+    if (!TARGET_TYPES.includes(type)) return bad('`type` is syslog, otlp or webhook.');
+    if (old && type !== old.type) return bad('A target keeps its type. Delete it and add one of the other type.');
+    const name = typeof input.name === 'string' ? input.name.trim() : old?.name ?? '';
+    if (!NAME.test(name)) return bad('`name` is 1 to 60 letters, digits, spaces, dots, hyphens or underscores, and starts with a letter or a digit.');
+    if (name.startsWith('security.')) return bad('A name that starts with security. is a setting\'s name. Choose another.');
+    if (current.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) return { ok: false, status: 409, code: 'CONFLICT', message: `Another event target is named ${name}.` };
+
+    const rawAddress = typeof input.address === 'string' ? input.address : old?.address ?? '';
+    const addr = checkAddress(type, rawAddress);
+    if (!addr.ok) return bad(addr.message);
+
+    const format = (input.format ?? old?.format ?? 'ecs') as SiemFormat;
+    if (!SIEM_FORMATS.includes(format)) return bad(`\`format\` is one of ${SIEM_FORMATS.join(', ')}.`);
+    const rawKinds = input.kinds ?? old?.kinds ?? [];
+    if (!Array.isArray(rawKinds) || !rawKinds.every(isSiemKind)) return bad(`\`kinds\` is a list of ${SIEM_KINDS.join(', ')}. An empty list takes every kind but trail, gateway and ops.`);
+    const kinds = SIEM_KINDS.filter(k => (rawKinds as SiemKind[]).includes(k));
+    const enabled = typeof input.enabled === 'boolean' ? input.enabled : old?.enabled ?? true;
+
+    let header = old?.header;
+    if (input.header !== undefined) {
+        const h = String(input.header).trim();
+        if (h && (!HEADER.test(h) || HEADERS_NOT_ALLOWED.has(h.toLowerCase()))) return bad('`header` is a request header\'s name, such as Authorization or x-api-key.');
+        header = h || undefined;
+    }
+    if (type !== 'otlp') header = undefined;
+
+    let ca = old?.ca;
+    if (input.ca !== undefined) {
+        const c = String(input.ca).trim();
+        if (c && (!/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(c) || c.length > 20_000)) return bad('`ca` is a certificate in PEM form (-----BEGIN CERTIFICATE-----), at most 20 000 characters.');
+        ca = c || undefined;
+    }
+    if (ca && !(type === 'syslog' && addr.address.toLowerCase().startsWith('tls://'))) return bad('`ca` belongs to a syslog target over TLS (tls://host:port).');
+
+    // The secret: absent keeps the stored one, an empty string removes it, a value replaces it.
+    let secret = old?.secret;
+    if (input.secret !== undefined) {
+        const s = String(input.secret);
+        if (s.length > 4096) return bad('`secret` is at most 4096 characters.');
+        if (!s) secret = undefined;
+        else {
+            const sealed = sealTargetSecret(ctx.config, s);
+            // The same refusal a node file store's key gets (services/file-store/node-file-store-actions.ts).
+            if (!sealed) return { ok: false, status: 503, code: 'NO_ENCRYPTION_KEY', message: 'This node has no data key (AIMEAT_ENCRYPTION_KEY), so it stores no secret. Set the key, or add the target without a secret.' };
+            secret = sealed;
+        }
+    }
+    if (type === 'syslog') secret = undefined;
+    if (secret && addr.plainHttp) return bad('A secret is not sent over plain http to another machine. Use an https:// address, or add the target without a secret.');
+
+    const now = new Date().toISOString();
+    let saved: StoredTarget | null = null;
+    let full = false;
+    const targets = await writeTargets(ctx, cur => {
+        const at = id ? cur.findIndex(t => t.id === id) : -1;
+        if (id && at < 0) return UNCHANGED;
+        if (!id && cur.length >= MAX_TARGETS) { full = true; return UNCHANGED; }
+        const base = at >= 0 ? cur[at] : null;
+        saved = {
+            id: base?.id ?? `tgt-${randomBytes(6).toString('hex')}`, name, type, address: addr.address, format, kinds, enabled,
+            ...(header ? { header } : {}), ...(ca ? { ca } : {}), ...(secret ? { secret } : {}),
+            createdAt: base?.createdAt ?? now, createdBy: base?.createdBy ?? by.principal, updatedAt: now, updatedBy: by.principal,
+        };
+        return at >= 0 ? cur.map((t, i) => (i === at ? saved! : t)) : [...cur, saved];
+    });
+    if (full) return { ok: false, status: 409, code: 'LIMIT_REACHED', message: `The list holds at most ${MAX_TARGETS} event targets. Delete one first.` };
+    const stored = saved as StoredTarget | null;
+    if (!stored) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No event target has the id ${id}.` };
+
+    recordOperatorNodeAct({
+        operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: old ? 'set' : 'add',
+        meta: { target: stored.name, type: stored.type, format: stored.format, kinds: stored.kinds.join(',') || 'default', enabled: String(stored.enabled), secret: stored.secret ? 'configured' : 'none' },
+    });
+    // Switched off, or one of the kinds a security monitoring reads taken away: the export is narrower than it was.
+    if (old) {
+        const before = enabledKinds(old.kinds); const after = enabledKinds(stored.kinds);
+        const narrowed = (old.enabled && !stored.enabled) || CORE_KINDS.some(k => before.has(k) && !after.has(k));
+        if (narrowed) watchSignal({ name: 'watch_config', actor: by.principal, target: `event-target:${stored.name}`, code: 'export_off', entry: 'event-targets' });
+    }
+    return { ok: true, data: { outcome: old ? 'changed' : 'added', target: viewOf(ctx.config, eventTargetsStatus(), targets.find(t => t.id === stored.id) ?? stored) } };
+}
+
+/** Take a target off the list. What its queue held is dropped. */
+export async function deleteEventTarget(ctx: Ctx, by: Actor, id: unknown): Promise<EventTargetResult<{ deleted: string; name: string }>> {
+    if (typeof id !== 'string' || !id) return bad('`id` names the target: the id the list gives it.');
+    if (id.startsWith('settings:')) return bad('A target of the settings is removed by emptying its setting on the Config page.');
+    let gone: StoredTarget | null = null;
+    await writeTargets(ctx, cur => {
+        const hit = cur.find(t => t.id === id);
+        if (!hit) return UNCHANGED;
+        gone = hit;
+        return cur.filter(t => t.id !== id);
+    });
+    const removed = gone as StoredTarget | null;
+    if (!removed) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No event target has the id ${id}.` };
+    recordOperatorNodeAct({ operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: 'delete', meta: { target: removed.name, type: removed.type } });
+    if (removed.enabled) watchSignal({ name: 'watch_config', actor: by.principal, target: `event-target:${removed.name}`, code: 'export_off', entry: 'event-targets' });
+    return { ok: true, data: { deleted: removed.id, name: removed.name } };
+}
+
+/**
+ * Send one test event to a target now and answer whether its receiver took it. `confirmed` is false
+ * for syslog over UDP, which gives no answer. A target that is switched off is tested all the same.
+ */
+export async function testEventTarget(ctx: Ctx, by: Actor, id: unknown): Promise<EventTargetResult<{ id: string; name: string; ok: boolean; confirmed: boolean; error?: string; sent: string }>> {
+    if (typeof id !== 'string' || !id) return bad('`id` names the target: the id the list gives it.');
+    const fromSettings = id === SETTINGS_TARGET_IDS.syslog ? settingsTarget('syslog') : id === SETTINGS_TARGET_IDS.otlp ? settingsTarget('otlp') : id === SETTINGS_TARGET_IDS.webhook ? settingsTarget('webhook') : null;
+    const stored = fromSettings ? null : (await readTargets(ctx)).find(t => t.id === id) ?? null;
+    const target = fromSettings ?? (stored ? sendTargetOf(ctx.config, stored) : null);
+    if (!target) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No event target has the id ${id}.` };
+    const r = await sendTestEvent(target, by.principal);
+    recordOperatorNodeAct({ operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: 'test', meta: { target: target.name, ok: String(r.ok) } });
+    return {
+        ok: true,
+        data: {
+            id: target.id, name: target.name, ok: r.ok, confirmed: r.confirmed, ...(r.error ? { error: r.error } : {}),
+            sent: r.ok ? (r.confirmed ? 'One test event, kind operator, act event_target.test. The receiver took it.' : 'One test event left over UDP, which confirms nothing. Look for it at the receiver: kind operator, act event_target.test.') : 'Nothing arrived.',
+        },
+    };
+}

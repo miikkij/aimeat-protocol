@@ -18,7 +18,7 @@ import { watchSignal } from './watch.js';
 
 interface Applied { path: string; old_value: unknown; new_value: unknown }
 
-const EXPORT_TARGETS = new Set(['security.siem_syslog', 'security.siem_otlp_url']);
+const EXPORT_TARGETS = new Set(['security.siem_syslog', 'security.siem_otlp_url', 'security.siem_webhook_url']);
 const WATCH_SETTINGS = new Set([
   'usage_watch.rule_settings', 'usage_watch.custom_rules', 'usage_watch.known_sources', 'usage_watch.retention_days',
   'security.ip_precision_v4', 'security.ip_precision_v6', 'usage_watch.mode',
