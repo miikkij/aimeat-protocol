@@ -3,6 +3,28 @@
   "entries": [
     {
       "date": "2026-12-19",
+      "kind": "feature",
+      "id": "2026-12-19-the-operator-adds-third-party-libraries-without-a-new-server-version",
+      "highlight": false,
+      "audience": [
+        "operator",
+        "developer"
+      ],
+      "title": {
+        "en": "The operator adds third-party libraries without a new server version",
+        "fi": "Ylläpitäjä lisää kolmannen osapuolen kirjastoja ilman palvelimen uutta versiota"
+      },
+      "body": {
+        "en": "An operator adds a third-party library, such as a chart library, a game engine or a WebAssembly build, to the running server: on the admin Cortex page, or by asking their own AI. The operator gives the files, the licence, the copyright holder and a guide for the AI that will use the library. Apps load it from the server at once. Every version is kept, so an app that names a version keeps loading that version. The Libraries page lists the library among the third-party libraries, marked as added on this server. Only an operator can add one, and the operator answers for its licence.",
+        "fi": "Ylläpitäjä lisää kolmannen osapuolen kirjaston, esimerkiksi kaaviokirjaston, pelimoottorin tai WebAssembly-käännöksen, käynnissä olevaan palvelimeen: hallinnan Cortex-sivulla tai pyytämällä omaa tekoälyään. Ylläpitäjä antaa tiedostot, lisenssin, tekijänoikeuden haltijan ja ohjeen tekoälylle, joka kirjastoa käyttää. Sovellukset lataavat kirjaston palvelimelta heti. Jokainen versio säilyy, joten sovellus, joka nimeää version, lataa aina sen version. Kirjastot-sivu näyttää kirjaston kolmannen osapuolen kirjastojen joukossa merkinnällä ”lisätty tälle palvelimelle”. Kirjaston voi lisätä vain ylläpitäjä, ja ylläpitäjä vastaa sen lisenssistä."
+      },
+      "summary": {
+        "en": "An operator adds a third-party library to the running server, and apps load it at once.",
+        "fi": "Ylläpitäjä lisää kolmannen osapuolen kirjaston käynnissä olevaan palvelimeen, ja sovellukset saavat sen heti."
+      }
+    },
+    {
+      "date": "2026-12-19",
       "kind": "fix",
       "id": "2026-12-19-library-usage-counts-are-complete",
       "highlight": false,
