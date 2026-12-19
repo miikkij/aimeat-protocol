@@ -523,6 +523,22 @@
       "purl": "pkg:npm/%40highlightjs/cdn-assets@11.12.0"
     },
     {
+      "id": "codemirror-md",
+      "name": "CodeMirror 6 for markdown (codemirror, @codemirror/lang-markdown, @codemirror/theme-one-dark and their dependencies)",
+      "version": "codemirror 6.0.2, bundle v1",
+      "spdx": "MIT",
+      "copyright": "Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others",
+      "homepage": "https://codemirror.net",
+      "source": "built by scripts/vendor-codemirror.mjs from 25 npm tarballs, each checked against the registry integrity the script pins; sha256 of the bundle 43285df4e45059ec9df25a855a3e20abd92d02508651ca23e916e112bf939374",
+      "licenseFile": "LICENSES/codemirror-md.txt",
+      "files": [
+        "codemirror-md@1.min.js"
+      ],
+      "modified": false,
+      "note": "Bundled with esbuild into one classic script; the sources themselves are unmodified. The 25 packages, all MIT: codemirror 6.0.2; @codemirror/autocomplete 6.20.4, commands 6.11.2, lang-css 6.3.1, lang-html 6.4.12, lang-javascript 6.2.5, lang-markdown 6.5.3, language 6.13.1, lint 6.9.8, search 6.7.3, state 6.7.6, streamparser 6.0.0, theme-one-dark 6.1.3, view 6.44.3; @lezer/common 1.5.7, css 1.3.9, highlight 1.2.5, html 1.3.14, javascript 1.5.8, lr 1.4.14, markdown 1.8.3; @marijn/find-cluster-break 1.0.4; crelt 1.0.7; style-mod 4.1.5; w3c-keyname 2.2.8. The licence file contains the text each of them ships.",
+      "purl": "pkg:npm/codemirror@6.0.2"
+    },
+    {
       "id": "ffmpeg-core",
       "name": "@ffmpeg/core (ffmpeg 5.1.4 compiled to WebAssembly)",
       "version": "0.12.6",

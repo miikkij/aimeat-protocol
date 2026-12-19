@@ -12,6 +12,8 @@
  * @structure ak-list · ak-listdetail · ak-grid + ak-card · ak-mediacard · ak-timeline
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v1.2.0 — 2026-12-19 — The list drawn as a real <ul> or <ol> (`as`): no bullets and no indent,
+ *     and a pickable <li> row gets the pointer and the hover a <button> row has.
  *   v1.1.0 — 2026-11-04 — The marker: <mark> wears --ak-mark and --ak-mark-ink, proven on every look.
  *   v0.39.0 — 2026-09-05 — The list, the card grid and the timeline read their own tokens instead
  *     of the literals they carried: --ak-list-gap / -row-gap / -row-pad-y / -row-pad-x /
@@ -71,8 +73,10 @@
   touch-action: manipulation;
   transition: box-shadow var(--ak-motion) var(--ak-ease), border-color var(--ak-motion) var(--ak-ease);
 }
-button.ak-list__row { cursor: pointer; }
-button.ak-list__row:hover { box-shadow: var(--ak-elev-1); }
+button.ak-list__row, li.ak-list__row[role='button'] { cursor: pointer; }
+button.ak-list__row:hover, li.ak-list__row[role='button']:hover { box-shadow: var(--ak-elev-1); }
+/* `as: 'ul' | 'ol'`: a real HTML list wears the same rows, without the browser's bullets and indent. */
+ul.ak-list, ol.ak-list { list-style: none; margin: 0; padding: 0; }
 .ak-list__row--selected { border-color: var(--ak-accent); box-shadow: var(--ak-elev-1); }
 .ak-list__row--changed { animation: ak-row-flash calc(var(--ak-motion) * 3) var(--ak-ease) 1; }
 @keyframes ak-row-flash {

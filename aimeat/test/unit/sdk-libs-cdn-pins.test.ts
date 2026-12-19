@@ -12,6 +12,9 @@
  *   the library sources names one exact version.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-libs-cdn-pins.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-19 — The editor's CodeMirror is a bundle the node serves: no address of a public
+ *     CDN is left in any served library, and the bundle's 25 packages are pinned by exact version
+ *     and registry integrity in its build script.
  *   v1.3.0 — 2026-12-19 — The markdown library loads its scripts from the node's /lib/: no jsDelivr
  *     address is left, each such script is a file the node serves, and the two version floors read
  *     the node addresses as well as CDN addresses.
@@ -36,10 +39,10 @@ function sources(dir: string): string[] {
   return out;
 }
 
-/** Every jsDelivr npm or esm.sh address, with the version it names (or none). */
+/** Every address of a package on a public CDN, with the version it names (or none). */
 function cdnRefs(): Array<{ file: string; url: string; version: string | null }> {
   const refs: Array<{ file: string; url: string; version: string | null }> = [];
-  const re = /https:\/\/(?:cdn\.jsdelivr\.net\/npm|esm\.sh)\/((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)(?:@([^/'"`\s?]+))?/gi;
+  const re = /https:\/\/(?:cdn\.jsdelivr\.net\/npm|esm\.sh|unpkg\.com|cdnjs\.cloudflare\.com\/ajax\/libs|cdn\.skypack\.dev)\/((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)(?:@([^/'"`\s?]+))?/gi;
   for (const file of sources(ROOT)) {
     for (const m of readFileSync(file, 'utf8').matchAll(re)) refs.push({ file: relative(ROOT, file), url: m[0], version: m[2] ?? null });
   }
@@ -47,21 +50,34 @@ function cdnRefs(): Array<{ file: string; url: string; version: string | null }>
 }
 
 describe('the served libraries load third-party scripts by exact version', () => {
-  it('finds the CDN addresses it checks', () => {
-    expect(cdnRefs().length).toBeGreaterThan(0);
+  // Since 2026-12-19 no served library loads from a public CDN: the markdown library's five
+  // scripts and the editor's CodeMirror come from the node's own /lib/. A script from the node
+  // needs no integrity hash and cannot change under an app; a CDN address would bring both
+  // questions back, so none is the rule this holds.
+  it('no served library names a package on a public CDN', () => {
+    expect(cdnRefs().map(r => `${r.file}: ${r.url}`)).toEqual([]);
   });
 
-  // Since 2026-12-19 the markdown library loads its five scripts from the node's own /lib/, the
-  // bytes jsDelivr served under the sha384 each address carried. A script from the node needs no
-  // integrity hash; a new script from jsDelivr would, so none is the rule this holds.
-  it('no served library loads a script from jsDelivr', () => {
-    const jsdelivr = cdnRefs().filter(r => r.url.startsWith('https://cdn.jsdelivr.net/'));
-    expect(jsdelivr.map(r => `${r.file}: ${r.url}`)).toEqual([]);
+  it('the editor loads its CodeMirror bundle from the node, and the node serves that file', () => {
+    const editor = readFileSync(join(ROOT, 'editor', 'index.js'), 'utf8');
+    const named = editor.match(/'\/lib\/(codemirror-md@\d+\.min\.js)'/);
+    expect(named).not.toBeNull();
+    const lib = fileURLToPath(new URL('../../public/lib', import.meta.url));
+    expect(statSync(join(lib, named![1]!)).isFile()).toBe(true);
+    expect(editor).not.toMatch(/\bimport\(/);
   });
 
-  it('every CDN address names one exact version, never a range', () => {
-    const floating = cdnRefs().filter(r => !r.version || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(r.version));
-    expect(floating.map(r => `${r.file}: ${r.url}`)).toEqual([]);
+  // The bundle is built from packages the build script pins: an exact version and the registry's
+  // integrity for each, so the bundle cannot pick up a release nobody chose.
+  it('the CodeMirror bundle is built from packages pinned by exact version and integrity', () => {
+    const script = readFileSync(fileURLToPath(new URL('../../scripts/vendor-codemirror.mjs', import.meta.url)), 'utf8');
+    const rows = [...script.matchAll(/^\s*\['([^']+)', '([^']+)', '([^']+)'\],$/gm)];
+    expect(rows.length).toBe(25);
+    const loose = rows.filter(r => !/^\d+\.\d+\.\d+$/.test(r[2]!) || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(r[3]!));
+    expect(loose.map(r => `${r[1]}@${r[2]}`)).toEqual([]);
+    for (const name of ['codemirror', '@codemirror/lang-markdown', '@codemirror/theme-one-dark']) {
+      expect(rows.some(r => r[1] === name), name).toBe(true);
+    }
   });
 
   /** Every script a library loads from the node's /lib/ by `<package>@<x.y.z>/<file>`. */

@@ -26,6 +26,9 @@
  * @usage  const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  *         a.main.appendChild(view);   // the main element is yours to fill
  * @version-history
+ *   v0.75.0 — 2026-12-19 — `title`, `tagline` and `footer` take a function as well as words, read
+ *     again on every language change. An app in two languages had the bar's title stay in the
+ *     first one: the shell re-set the same string, and nothing said to call set({ title }).
  *   v0.72.0 — 2026-12-12 — An app that was updated and asks for a new permission (AIMEAT.auth
  *     pendingConsent(), the 'consent-needed' event) shows its card at once, saying the app asks for a
  *     new permission and where to allow it, not "Sign in to continue": the person is signed in.
@@ -180,7 +183,7 @@ const MODE_BUTTON = '#aimeat-mode-switch button[data-mode]';
  * @property {HTMLElement} main  the main region; with `frame: 'stage'`, the stage's surface
  * @property {HTMLElement|null} controls  the stage's controls panel to fill; null without `frame: 'stage'` and `controls`
  * @property {{ setOpen: (on: boolean) => void, setTitle: (text: string) => void }|null} stage  the stage's panel, to fold or name; null without a stage
- * @property {(patch: { title?: string, look?: string, density?: 'comfortable'|'compact',
+ * @property {(patch: { title?: string|(() => string), look?: string, density?: 'comfortable'|'compact',
  *   quiet?: boolean, ambient?: AmbientWish }) => void} set
  * @property {(kind: 'loading'|'ready'|'empty'|'error'|'signin'|'none', opts?: { title?: string, hint?: string, onRetry?: () => void }) => void} status
  * @property {(key: string, vars?: Record<string, any>) => string} t
@@ -224,7 +227,8 @@ function ambientSpec(want) {
 /**
  * The app shell.
  * @param {{
- *   target?: string|Element, title: string, tagline?: string, look?: string, footer?: string,
+ *   target?: string|Element, title: string|(() => string), tagline?: string|(() => string),
+ *   look?: string, footer?: string|(() => string),
  *   logo?: string, help?: { button: () => HTMLElement },
  *   tour?: false | AppTourHandle,
  *   navItems?: Array<{ id: string, label: string, count?: number|string, tone?: string,
@@ -235,6 +239,11 @@ function ambientSpec(want) {
  *   onReady?: (session: any) => void, onLogout?: () => void,
  *   onSession?: (session: any) => void, onOffline?: (who: { owner: string, ghii: string, displayName: string, at: string }) => void,
  * }} spec
+ *   `title`, `tagline` and `footer` are words, or a function that returns the words in the
+ *   language of the moment: `title: () => a.t('app.title')` (or AIMEAT.atelier.i18n.t). The
+ *   function form is read again on every language change, so the bar and the footer follow the
+ *   language switch with no listener in the app; plain words stay as they were given until
+ *   `set({ title })`.
  *   `margins` puts one of the node's margin figures ('a'..'h', margins.js) on the empty sides of a
  *   wide frame; the person's own home choice is the app's to read and hand to margins().
  *   `logo` is the app's own square mark (an https or storage URL, or a data:image of at most 8192
@@ -262,8 +271,25 @@ export function app(spec) {
 
   const state = { title: spec.title, look: spec.look || 'vivid' };
   const titleId = uid('ak-app-title');
+  /**
+   * A text the app gave as words, or as a function that returns the words in the language of the
+   * moment. The function form is read again on every language change, so the bar, the footer and
+   * the sign-in card follow the language switch without the app listening for it.
+   * @param {string|(() => string)|null|undefined} value
+   * @returns {string}
+   */
+  function words(value) {
+    if (typeof value !== 'function') return value == null ? '' : String(value);
+    try {
+      const said = value();
+      return said == null ? '' : String(said);
+    } catch (err) {
+      console.debug('aimeat-atelier: a text function of the app shell threw', err);
+      return '';
+    }
+  }
 
-  const heading = el('span', { class: 'ak-app__title', id: titleId, text: state.title });
+  const heading = el('span', { class: 'ak-app__title', id: titleId, text: words(state.title) });
   const pill = el('span', { class: 'ak-app__pill', id: 'login' });
 
   // The LESS-MOTION switch, beside the account pill's own theme control: one small button, its
@@ -351,7 +377,7 @@ export function app(spec) {
   const framed = spec.nav === 'side' ? null : frameOf(spec.frame);
   const stage = framed === 'stage' ? stageFrame(main, spec.controls) : null;
   const footer = spec.footer != null
-    ? el('footer', { class: 'ak-app__foot', text: spec.footer })
+    ? el('footer', { class: 'ak-app__foot', text: words(spec.footer) })
     : null;
 
   const root = el('div', {
@@ -395,7 +421,7 @@ export function app(spec) {
   function openMenu() {
     if (menuSheet) return;
     menuSheet = sheet({
-      title: spec.navLabel || state.title || t('menu'),
+      title: spec.navLabel || words(state.title) || t('menu'),
       body: function (host) {
         sideNav({
           target: host,
@@ -513,9 +539,9 @@ export function app(spec) {
       // An app that was updated and asks for a new permission is not a signed-out page: the person
       // is signed in on the node, so the card says what the app asks and where to allow it.
       signin: {
-        title: o.title || state.title,
+        title: o.title || words(state.title),
         hint: o.hint != null ? o.hint
-          : (spec.tagline ? spec.tagline + ' ' : '') + (consentAsked()
+          : (spec.tagline ? words(spec.tagline) + ' ' : '') + (consentAsked()
             ? t('consentAsk') + ' ' + t('consentAskHint')
             : t('signIn') + ' ' + t('signInHint')),
       },
@@ -641,7 +667,8 @@ export function app(spec) {
   }
 
   const stopLang = i18n.onChange(function () {
-    heading.textContent = state.title;
+    heading.textContent = words(state.title);
+    if (footer) footer.textContent = words(spec.footer);
     motionBtn.setAttribute('title', motionLabel());
     motionBtn.setAttribute('aria-label', motionLabel());
   });
@@ -658,11 +685,11 @@ export function app(spec) {
     controls: stage ? stage.body : null,
     stage: stage && stage.body ? { setOpen: stage.setOpen, setTitle: stage.setTitle } : null,
 
-    /** @param {{ title?: string, look?: string, density?: 'comfortable'|'compact',
+    /** @param {{ title?: string|(() => string), look?: string, density?: 'comfortable'|'compact',
      *    quiet?: boolean, ambient?: AmbientWish }} patch */
     set(patch) {
       if (!patch) return;
-      if (patch.title != null) { state.title = patch.title; heading.textContent = state.title; }
+      if (patch.title != null) { state.title = patch.title; heading.textContent = words(state.title); }
       // The ambient follows the same door as the constructor: false switches the layer to
       // none, a preset or a wish overrides the look, null hands the decision back to it.
       if ('ambient' in patch) {

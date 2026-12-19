@@ -33,6 +33,9 @@
  * @fork listDetail Do not fork the container: mark your detail's own heading .ak-listdetail__title and the picked row's words travel into it. Its `variant` and `parts` are the list's, handed to the master pane.
  * @use listDetail list · open
  * @version-history
+ *   v0.75.0 — 2026-12-19 — `as: 'ul' | 'ol'` draws the list as a real HTML list with one <li> per
+ *     row; a pickable <li> row is a tab stop that Enter and Space pick. An app whose markup needed
+ *     list items built its own <ul> beside the kit and gave up the keyed rows and the empty state.
  *   v0.70.0 — 2026-11-21 — listDetail.set({ items }) leaves the detail pane alone while the person
  *     has typed in it and its item is still in the list; it drew the pane again and the text was
  *     gone. `keepDetail: 'always' | false` chooses otherwise; select(id) always draws.
@@ -119,20 +122,32 @@ function fillRow(row, item, spec) {
 
 /**
  * The keyed list.
+ * IN A TEST a row is reached by its record: `[data-ak-id="<item.id>"]`. With `as: 'ul'` (or
+ * 'ol') the list is a real <ul> of <li> rows, so `ul li` and `li:nth-child(2)` reach them too;
+ * give the element you pass as `target` the id a test or a link addresses.
  * @param {{
  *   target?: string|Element, items: ListItem[],
  *   onPick?: (item: ListItem) => void,
+ *   as?: 'ul'|'ol',
  *   variant?: 'dense'|'numbered'|'plain',
  *   parts?: Record<string, any>,
  *   empty?: { title?: string, hint?: string, action?: { label: string, onClick?: () => void } },
- * }} spec
+ * }} spec  `as` draws the list as that HTML element with one <li> per row; left out, the rows
+ *   are <div>s, or <button>s when the list has an onPick
  * @returns {{ el: HTMLElement, set: (patch: { items: ListItem[] }) => void, destroy: () => void }}
  */
 export function list(spec) {
   /** @type {Map<string, { row: HTMLElement, item: ListItem }>} */
   const shown = new Map();
   const pickable = typeof spec.onPick === 'function';
-  const root = el('div', { class: 'ak-root ak-list', role: pickable ? 'list' : null, 'data-ak-part': 'root' });
+  // `as: 'ul'` or 'ol' draws a real HTML list: the root is that element and every row is an <li>,
+  // for a page whose markup or whose test addresses list items. A row someone can pick is then an
+  // <li> that acts as a button (role, tab stop, Enter and Space), because a <button> cannot be a
+  // list's child.
+  const listTag = spec.as === 'ul' || spec.as === 'ol' ? spec.as : null;
+  const root = el(listTag || 'div', {
+    class: 'ak-root ak-list', role: pickable && !listTag ? 'list' : null, 'data-ak-part': 'root',
+  });
   applyVariant(root, spec, LIST_VARIANTS);
   if (spec.target) resolve(spec.target).appendChild(root);
 
@@ -140,14 +155,20 @@ export function list(spec) {
 
   /** @param {ListItem} item @returns {HTMLElement} */
   function buildRow(item) {
-    const row = el(pickable ? 'button' : 'div', {
+    const row = el(listTag ? 'li' : (pickable ? 'button' : 'div'), {
       class: 'ak-list__row',
-      type: pickable ? 'button' : null,
-      role: pickable ? 'listitem' : null,
+      type: pickable && !listTag ? 'button' : null,
+      role: pickable ? (listTag ? 'button' : 'listitem') : null,
+      tabindex: pickable && listTag ? '0' : null,
       'data-ak-part': 'row',
       'data-ak-noguard': true,
       'data-ak-id': item.id,
-      on: pickable ? { click: function () {
+      on: pickable ? { keydown: function (/** @type {KeyboardEvent} */ ev) {
+        // A <button> row gets Enter and Space from the browser; an <li> row gets them here.
+        if (!listTag || ev.target !== row || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+        ev.preventDefault();
+        row.click();
+      }, click: function () {
         // The pick leaves a mark: without it, a click whose detail renders elsewhere (or below
         // the fold) reads as "nothing happened" — the first AEB review's exact words.
         for (const other of root.querySelectorAll('.ak-list__row--selected')) {

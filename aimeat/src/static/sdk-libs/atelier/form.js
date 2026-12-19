@@ -50,6 +50,9 @@
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.75.0 — 2026-12-19 — `submitId` gives the submit button a fixed id, and the reference says
+ *     that a field's `id` is its control's fixed id. Builders that needed an id set one by hand on
+ *     the kit's elements or built the field beside the kit.
  *   2026-11-28 — Comment only: form()'s JSDoc says how a test reaches a field and the submit button.
  *     A measured build's first scenario failed on a guessed selector.
  *   v0.66.0 — 2026-10-05 — Validation from one JSON Schema: field `format`, `pattern`, `minLength`,
@@ -102,7 +105,8 @@ import { schemaFromFields } from './form-check.js';
  * @property {string} [sameAs]  the name of a field this one must equal
  * @property {Record<string, string|Record<string, string>>} [messages]  the words for one rule of this
  *   field ({ pattern: 'Kirjoita kolme kirjainta.' }), text or per language
- * @property {string} [id]  the control's id, when the host wires its own label or readout to it
+ * @property {string} [id]  the control's id: a fixed one a test, a link or the host's own label
+ *   or readout addresses; left out, the kit makes one that changes from load to load
  * @property {'short'|'date'|'medium'|'long'|'full'} [width]  how wide the control is drawn: short
  *   (a number, about 10 characters), date (18), medium (a name, 30), long (a URL or a sentence,
  *   32rem) or full. Omitted, the control fills its column as before.
@@ -183,9 +187,14 @@ function modelControl(field, id, describedBy) {
  * `[data-ak-field="<name>"]` and the control is inside it, so `[data-ak-field="title"] input`
  * (or `select`, `textarea`). The controls carry no `name` attribute. The submit button is
  * `[data-ak-part="submit"]`.
+ * A FIXED ID, for a page whose test, label or link addresses an element by id: a field's `id`
+ * becomes its control's id (`{ name: 'notice', label: 'Notice', id: 'notice-input' }`), and
+ * `submitId` becomes the submit button's. Left out, the kit makes ids of its own that change
+ * from one page load to the next.
  * @param {{
  *   target?: string|Element, fields: FormField[],
- *   submitLabel?: string, submit?: boolean, cancel?: { label?: string, onClick?: () => void },
+ *   submitLabel?: string, submitId?: string, submit?: boolean,
+ *   cancel?: { label?: string, onClick?: () => void },
  *   onSubmit?: (values: Record<string, any>) => any,
  *   schema?: Record<string, any>, gate?: boolean,
  *   onValidity?: (state: { valid: boolean, missing: string[] }) => void,
@@ -511,8 +520,10 @@ export function form(spec) {
   }
 
   const wantsBar = spec.submit !== false;
-  const submitBtn = el('button', { type: 'submit', class: 'ak-btn ak-btn--primary', 'data-ak-part': 'submit', 'data-ak-noguard': true },
-    spec.submitLabel || t('save'));
+  const submitBtn = el('button', {
+    type: 'submit', class: 'ak-btn ak-btn--primary', 'data-ak-part': 'submit', 'data-ak-noguard': true,
+    id: spec.submitId || null,
+  }, spec.submitLabel || t('save'));
   const bar = wantsBar ? el('div', { class: 'ak-form__bar', 'data-ak-part': 'bar' }, [
     spec.cancel ? el('button', {
       type: 'button', class: 'ak-btn ak-btn--ghost', 'data-ak-part': 'cancel', 'data-ak-noguard': true,

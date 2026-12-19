@@ -795,9 +795,17 @@ await test('GET /v1/libs/aimeat-editor.js — serves CM6 editor with fallback', 
     // Componentized (SDK-libs migration): attaches via _core `attach('editor', …)` rather than a
     // literal `AIMEAT.editor =`, so assert on the stable editor-surface marker (split) instead.
     assert(text.includes('split'), 'should expose the editor API (split)');
-    assert(text.includes('codemirror@6.0.2'), 'CM6 must be exact-pinned (the @6 range resolves to CM5 on esm.sh)');
+    // Since 2026-12-19 CodeMirror is one file of this node (scripts/vendor-codemirror.mjs pins its
+    // 25 packages), where the library used to import three modules from esm.sh.
+    assert(text.includes('/lib/codemirror-md@1.min.js'), 'the editor must load its CodeMirror bundle from the node');
+    assert(!/esm\.sh|cdn\.jsdelivr|unpkg\.com/.test(text), 'the editor must not name an outside CDN');
     assert(text.includes('textarea'), 'should include the textarea fallback');
     assert(text.includes('toolbar'), 'should include the toolbar builder');
+    // The file the library names is served, and it is the bundle: it sets the global the library reads.
+    const bundle = await fetch(`${BASE}/lib/codemirror-md@1.min.js`);
+    assert(bundle.status === 200, `the CodeMirror bundle: ${bundle.status}`);
+    const code = await bundle.text();
+    assert(code.includes('CodeMirrorMd') && code.length > 300_000, `the bundle is ${code.length} characters and must set window.CodeMirrorMd`);
 });
 
 await test('GET /v1/libs/aimeat-commerce.js — serves checkout + money-formatting client', async () => {

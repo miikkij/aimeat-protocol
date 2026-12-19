@@ -1,32 +1,35 @@
 /**
  * @file editor/index.js
  * @description The aimeat-editor library (SDK-libs migration Phase 1). Mounts a CodeMirror 6 markdown
- *   editor (dynamic esm.sh import, pinned codemirror@6.0.2) with markdown highlighting + a one-dark
- *   theme in dark mode, falling back to a plain auto-growing <textarea> when the CDN import fails or
- *   times out — so the editor always works. Exposes a uniform adapter (getValue/setValue/wrap/
+ *   editor (one bundle from this node's /lib/, loaded when the first editor mounts) with markdown
+ *   highlighting + a one-dark theme in dark mode, falling back to a plain auto-growing <textarea>
+ *   when the bundle does not load or times out — so the editor always works. Exposes a uniform adapter (getValue/setValue/wrap/
  *   prefixLine/focus) a toolbar + save flows target regardless of engine; split() adds a live preview
  *   pane through AIMEAT.md.renderRich. Componentized ESM source esbuild bundles to the IIFE served,
- *   unchanged, at /v1/libs/aimeat-editor.js. Ported verbatim from lib-editor.ts; the CDN import
- *   specifiers are held in variables so tsc/esbuild leave them as runtime dynamic imports.
- * @structure imports attach (namespace); injectCss/loadCM; mount()/toolbar()/split(); attach('editor', …).
+ *   unchanged, at /v1/libs/aimeat-editor.js. Ported from lib-editor.ts.
+ * @structure imports attach (namespace) + NODE_URL (config); injectCss/loadCM; mount()/toolbar()/split(); attach('editor', …).
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script><script src="/v1/libs/aimeat-editor.js"></script>
  *   const { adapter } = AIMEAT.editor.split(host, { value: md, onChange: t => dirty = true });
  * @version-history
+ *   v1.1.0 — 2026-12-19 — CodeMirror loads from this node (/lib/codemirror-md@1.min.js, one file of
+ *     25 packages at exact versions) instead of three modules from esm.sh. An app with an editor
+ *     makes no request to an outside host, and every package in the editor is the one that was built.
  *   v1.0.2 — 2026-12-11 — @codemirror/lang-markdown 6.3.2 -> 6.5.3 and @codemirror/theme-one-dark 6.1.2 -> 6.1.3, still exact versions.
  *   v1.0.1 — 2026-10-27 — The two CodeMirror modules load by exact version, not by the major-6 range (secaudit2026oct26).
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-editor.ts (SDK-libs migration Phase 1).
  */
 import { attach } from '../_core/namespace.js';
+import { NODE_URL } from '../_core/config.js';
 
 var BT = String.fromCharCode(96); // backtick
 var FENCE = BT + BT + BT;
 
-// CDN import specifiers held in variables so tsc can't resolve them (Promise<any>) and esbuild
-// leaves them as runtime dynamic imports (not bundled) — the browser imports them at mount time.
-var CM_URL = 'https://esm.sh/codemirror@6.0.2'; // exact pin — the "@6" range resolves to a CM5 build on esm.sh
-// Exact versions, never a range: a range loads the newest release on the day the app opens (secaudit2026oct26).
-var CM_MD_URL = 'https://esm.sh/@codemirror/lang-markdown@6.5.3';
-var CM_DARK_URL = 'https://esm.sh/@codemirror/theme-one-dark@6.1.3';
+// CodeMirror comes from THIS node: one file that holds codemirror 6.0.2, @codemirror/lang-markdown
+// 6.5.3, @codemirror/theme-one-dark 6.1.3 and the 22 packages they need, each at one exact version
+// (scripts/vendor-codemirror.mjs builds it; public/lib/VENDORED.md). It is loaded when the first
+// editor mounts. Until 2026-12-19 the three modules were imported from esm.sh, which chose the
+// version of every other package on the day a visitor opened the editor (secaudit2026oct26).
+var CM_URL = NODE_URL + '/lib/codemirror-md@1.min.js';
 
 var CSS = '.aimeat-ed-host .cm-editor{border:1px solid var(--color-base-300,#3a3a3a);border-radius:8px;font-size:.95rem;background:transparent;}' +
   '.aimeat-ed-host .cm-editor.cm-focused{outline:none;border-color:var(--color-primary,#4f9eff);}' +
@@ -52,15 +55,23 @@ function injectCss() {
 }
 
 var _cmModsP = null;
+/** The bundle's global: { basicSetup, EditorView, markdown, oneDark }, once the script has run. */
 function loadCM() {
+  var w = /** @type {any} */ (window);
+  if (w.CodeMirrorMd) return Promise.resolve(w.CodeMirrorMd);
   if (_cmModsP) return _cmModsP;
   _cmModsP = Promise.race([
-    Promise.all([
-      import(CM_URL),
-      import(CM_MD_URL).catch(function () { return null; }),
-      import(CM_DARK_URL).catch(function () { return null; }),
-    ]),
-    new Promise(function (_, rej) { setTimeout(function () { rej(new Error('editor cdn timeout')); }, 10000); }),
+    new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = CM_URL;
+      s.onload = function () {
+        if (w.CodeMirrorMd) resolve(w.CodeMirrorMd);
+        else reject(new Error('the editor bundle did not load'));
+      };
+      s.onerror = function () { reject(new Error('the editor bundle did not load')); };
+      document.head.appendChild(s);
+    }),
+    new Promise(function (_, rej) { setTimeout(function () { rej(new Error('the editor bundle timed out')); }, 10000); }),
   ]).catch(function (e) { _cmModsP = null; throw e; });
   return _cmModsP;
 }
@@ -142,17 +153,16 @@ function mount(host, opts) {
     ta.addEventListener('input', emit);
     host.innerHTML = ''; host.appendChild(ta); A.ta = ta;
   }
-  loadCM().then(function (mods) {
+  loadCM().then(function (cmr) {
     if (A.ta || A.cm || !host.isConnected) return;
-    var cmr = mods[0], mdm = mods[1], darkm = mods[2];
     var base = [cmr.basicSetup, cmr.EditorView.lineWrapping,
       cmr.EditorView.updateListener.of(function (u) { if (u.docChanged) emit(); })];
     var exts = base.slice();
-    try { if (mdm && mdm.markdown) exts.push(mdm.markdown()); } catch { /* markdown ext optional */ }
-    if (darkm && darkm.oneDark && document.documentElement.getAttribute('data-theme') === 'dark') exts.push(darkm.oneDark);
+    try { if (cmr.markdown) exts.push(cmr.markdown()); } catch { /* markdown ext optional */ }
+    if (cmr.oneDark && document.documentElement.getAttribute('data-theme') === 'dark') exts.push(cmr.oneDark);
     var view;
     try { view = new cmr.EditorView({ doc: A._initial, extensions: exts }); }
-    catch { view = new cmr.EditorView({ doc: A._initial, extensions: base }); } // dual-instance ext mismatch → plain setup
+    catch { view = new cmr.EditorView({ doc: A._initial, extensions: base }); } // an extension that does not fit → the plain setup
     host.innerHTML = ''; host.appendChild(view.dom); A.cm = view;
   }).catch(function () { mountTa(); });
   return A;

@@ -57,6 +57,10 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.75.0 — 2026-12-19 — Three things an app built beside the kit to get: the app shell's `title`,
+ *     `tagline` and `footer` take a function read again on a language change (shell.js); list takes
+ *     `as: 'ul' | 'ol'` for a real HTML list of <li> rows (list.js); form takes `submitId`, and a
+ *     field's `id` is named as its control's fixed id (form.js).
  *   v0.74.1 — 2026-12-11 — The motion parts load Motion 15 (/lib/motion@15.min.js) and anime.js 5
  *     (/lib/anime@5.min.js) instead of Motion 13 and anime.js 4; the calls they make keep their form.
  *   v0.74.0 — 2026-12-11 — personPicker (person-picker.js): the one field that adds a person, listing
@@ -544,7 +548,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.74.0',
+  version: '0.75.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's

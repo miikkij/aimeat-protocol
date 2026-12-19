@@ -56,6 +56,8 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.75.0 — 2026-12-19 — content.css: the list drawn as a real <ul> or <ol> has no bullets and no
+ *     indent, and a pickable <li> row gets the pointer and the hover of a <button> row.
  *   v0.74.0 — 2026-12-11 — members.css: the person picker's list, headings, notes and keyboard row.
  *   v0.73.1 — 2026-12-03 — shell.css: while the sign-in card shows, the bottom navigation is hidden,
  *     and on a narrow or low window the card stands at the top of the page.
