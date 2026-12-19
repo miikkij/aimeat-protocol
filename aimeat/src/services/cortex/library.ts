@@ -34,7 +34,7 @@
  *   as a font the operator adds is.
  * @structure LIBRARY_FILE_TYPES · libFileType · libFileSizeKb · binaryRefusal · libraryFactsOf ·
  *   shelfAsked · shelfRefusal · libFileLimitKb · libraryZipLimitBytes · isNodeShelfLibrary ·
- *   mainLibOf · libraryFilesOf
+ *   nodeShelfNames · mainLibOf · libraryFilesOf
  * @usage
  *   const limitKb = libFileLimitKb(config, caller.isOperator && shelfAsked(manifest) === 'node');
  *   if (await isNodeShelfLibrary(storage, record)) { ... }
@@ -225,6 +225,28 @@ export async function isNodeShelfLibrary(
   if (libraryFactsOf(record).shelf !== 'node') return false;
   const owner = await storage.getOwner(record.installedBy);
   return !!owner && isOperatorAccount(owner);
+}
+
+/**
+ * The cortexes among `records` that stand on the node's own shelf. One owner read per installing
+ * account, so a list of any length costs as many reads as it has installers that ask for the shelf.
+ */
+export async function nodeShelfNames(
+  storage: Pick<Storage, 'getOwner'>,
+  records: ReadonlyArray<Pick<CortexExtensionRecord, 'name' | 'version' | 'manifest' | 'installedBy'>>,
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  const byInstaller = new Map<string, boolean>();
+  for (const record of records) {
+    if (libraryFactsOf(record).shelf !== 'node') continue;
+    let operator = byInstaller.get(record.installedBy);
+    if (operator === undefined) {
+      operator = await isNodeShelfLibrary(storage, record);
+      byInstaller.set(record.installedBy, operator);
+    }
+    if (operator) out.add(record.name);
+  }
+  return out;
 }
 
 const isLib = (c: { type: string }): c is CortexLibComponent => c.type === 'lib';

@@ -22,6 +22,8 @@
  * @structure CortexTab (default) · RightNow · WhatOffDoes · WhoCanRead · CortexList · the dialogs
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.1.0 — 2026-12-19 — The libraries the operator added have a section of their own, with the
+ *     dialog that adds one or gives one a new version (cortex-tab.library.js).
  *   v3.0.0 — 2026-09-27 — Every part is a library component that gets data (admin page group G7): the
  *     sections are Section, the strip the FigureStrip whose figures are buttons, the search the
  *     SearchLine with its magnifier, the table the List (a column's name said before its value once
@@ -62,6 +64,7 @@ import { swallowed } from '/js/swallowed.js';
 import * as cortexService from '/js/services/cortex.js';
 import { groupUnused, isSiteOwn } from './cortex-tab.groups.js';
 import CortexDetail from './cortex-tab.detail.js';
+import { LibrariesSection, LibraryDialog } from './cortex-tab.library.js';
 
 const html = htm.bind(h);
 const C = (key, params) => t('admin.cortex.' + key, params);
@@ -170,6 +173,8 @@ export default function CortexTab() {
     const [turningOff, setTurningOff] = useState(null);
     const [removing, setRemoving] = useState(null);
     const [removingBatch, setRemovingBatch] = useState(null);
+    // The library dialog: null when closed, { library } when open (library null adds a new one).
+    const [libraryDialog, setLibraryDialog] = useState(null);
 
     const load = useCallback(async () => {
         try {
@@ -397,6 +402,11 @@ export default function CortexTab() {
 
       <${RightNow} facts=${facts} number=${n()} onBusiest=${() => setQuery(facts.busiestName)} />
 
+      <${LibrariesSection} number=${n()} rows=${all.filter(e => e.node_library)} busy=${busy}
+        onAdd=${() => setLibraryDialog({ library: null })}
+        onNewVersion=${(e) => setLibraryDialog({ library: e })}
+        onOpen=${openDetail} />
+
       <${Section} id="adm-cx-loaded" num=${n()} title=${C('loaded.title')}
         doors=${html`<${Note} kind="meta" inline>${C('loaded.count', { n: num(loaded.length), total: num(facts.all) })}<//>`}>
         <${SearchLine} find text value=${query} placeholder=${C('find.placeholder')}
@@ -417,6 +427,14 @@ export default function CortexTab() {
 
       ${offDialog()}
       ${removeDialog()}
+      ${libraryDialog && html`<${LibraryDialog} library=${libraryDialog.library}
+        onClose=${() => setLibraryDialog(null)}
+        onSaved=${async (name) => {
+            const wasNew = !libraryDialog.library;
+            setLibraryDialog(null);
+            showOk(C(wasNew ? 'lib.added' : 'lib.versionSaved', { name }));
+            await load();
+        }} />`}
 
       <${Modal} open=${!!removingBatch} onClose=${() => setRemovingBatch(null)} title=${C('dialog.batchTitle')}
         footer=${removingBatch && html`

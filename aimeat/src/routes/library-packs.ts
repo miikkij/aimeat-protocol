@@ -52,7 +52,7 @@ import { success, error } from '../middleware/envelope.js';
 import { getLibraryPacks, getLibraryPackIndex, getLibraryPack, renderPackText } from '../data/library-packs.js';
 import { localAccountName } from '../utils/gaii.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
-import { libraryFactsOf, licenceStatusOf, isNodeShelfLibrary, mainLibOf, libraryFilesOf } from '../services/cortex/library.js';
+import { libraryFactsOf, licenceStatusOf, nodeShelfNames, mainLibOf, libraryFilesOf } from '../services/cortex/library.js';
 import { listVersions } from '../services/component/versions.js';
 import { logger } from '../utils/logger.js';
 
@@ -79,26 +79,6 @@ async function communityExtensions(storage: Storage): Promise<CortexExtensionRec
     && !staticIds.has(ext.name)
     && ext.components.some(c => c.type === 'lib'),
   );
-}
-
-/**
- * The cortexes among `exts` that stand on the node's own shelf: the manifest asks for it and the
- * account that installed the cortex is an operator now (services/cortex/library.ts). One owner read
- * per installing account.
- */
-async function nodeShelfNames(storage: Storage, exts: CortexExtensionRecord[]): Promise<Set<string>> {
-  const out = new Set<string>();
-  const byInstaller = new Map<string, boolean>();
-  for (const ext of exts) {
-    if (libraryFactsOf(ext).shelf !== 'node') continue;
-    let operator = byInstaller.get(ext.installedBy);
-    if (operator === undefined) {
-      operator = await isNodeShelfLibrary(storage, ext);
-      byInstaller.set(ext.installedBy, operator);
-    }
-    if (operator) out.add(ext.name);
-  }
-  return out;
 }
 
 /**
@@ -135,8 +115,11 @@ function communityIndexEntry(ext: CortexExtensionRecord, baseUrl: string, nodeSh
     // What the installer said about the licence: 'unknown' without a licence or a holder.
     licence_status: licenceStatusOf(facts),
     files: files.map(f => ({ ...f, url: cortexLibPath(ext.name, f.filename) })),
+    // The names the entry script adds to the page, as its manifest declares them.
+    exports: mainLibOf(ext)?.exports ?? [],
+    // What the library adds to the page, as its entry script declares it; else the script's name.
     apiSurface: nodeShelf
-      ? 'see ai_doc (a third-party library this node\'s operator added)'
+      ? (mainLibOf(ext)?.exports.join(', ') || lib.filename)
       : `AIMEAT (see ai_doc — community lib by ${ext.author || ext.installedBy})`,
     interviewTriggers: ext.tags || [],
     sizeEstimate: '?',

@@ -165,6 +165,7 @@ await test('the pack index lists it on the node\'s shelf with its licence, its f
     assert(pack.files.some((f: any) => f.filename === 'core.wasm' && f.asset === true && f.content_type === 'application/wasm'), 'the module is listed as an asset');
     assert(pack.include.length === 2 && pack.include[0].includes('rel="stylesheet"') && pack.include[0].includes('shelfdemo.css') && pack.include[1].includes('shelfdemo.js'),
         `the include lines link the stylesheet, then the script: ${JSON.stringify(pack.include)}`);
+    assert(pack.exports.join() === 'hello' && pack.apiSurface === 'hello', `the row names what the script adds to the page: ${JSON.stringify({ e: pack.exports, a: pack.apiSurface })}`);
     assert(!(await packOf(LIB, '?scope=community')), 'it is not listed as a community pack');
 
     const { status, body } = await json(`/v1/library-packs/${encodeURIComponent(LIB)}`);

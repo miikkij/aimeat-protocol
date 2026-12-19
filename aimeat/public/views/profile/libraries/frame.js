@@ -10,6 +10,7 @@
  *   aiTextFor · crumb · pageLinks
  * @usage import { x, shelfOf, statusWord, modelWord } from './frame.js';
  * @version-history
+ *   v1.2.0 — 2026-12-19 — A library the operator added stands on the third-party shelf.
  *   v1.1.0 — 2026-09-26 — The crumb and the rail's sibling pages are data for SettingsPage (component
  *     plan C9); this file writes no markup (page group G8).
  *   v1.0.0 — 2026-09-03 — Initial (design canvas "AIMEAT Kirjastot-sivu", direction A).
@@ -18,9 +19,12 @@ import { t } from '/js/i18n.js';
 
 export const x = (key, vars) => t('libspage.' + key, vars);
 
-/** The shelf a pack sits on: 'base' (SDK), 'ui' (cortex, node or community), 'third' (vendored and the styling bundle). */
+/** The shelf a pack sits on: 'base' (SDK), 'ui' (cortex, node or community), 'third' (vendored, the styling bundle and what the operator added). */
 export function shelfOf(p) {
   if (p.kind === 'sdk') return 'base';
+  // A third-party library the operator added to the running node is installed as a cortex pack
+  // (src/services/cortex/library.ts), and it stands with the other third-party libraries.
+  if (p.added) return 'third';
   if (p.kind === 'cortex') return 'ui';
   return 'third';
 }

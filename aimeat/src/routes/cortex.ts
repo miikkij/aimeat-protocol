@@ -92,7 +92,7 @@ import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/depe
 import { heldForRequest } from '../services/cortex/holder-change.js';
 import { resolveCortexLib, listVersions } from '../services/component/versions.js';
 import { findCortex } from '../services/component/address.js';
-import { libFileType, libFileBody } from '../services/cortex/library.js';
+import { libFileType, libFileBody, nodeShelfNames, libraryFactsOf, licenceStatusOf } from '../services/cortex/library.js';
 import { cortexOntologyToSkos } from '../services/cortex/ontology-skos.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
@@ -130,10 +130,18 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     // Who loads each cortex, from the dependency map: one read for the whole list.
     const deps = await dependencyIndex(storage);
     const { visible } = await visibleAppRefs(storage, `${req.auth!.owner}@${config.nodeId}`);
+    // The libraries the operator put on the node's own shelf (services/cortex/library.ts).
+    const onShelf = await nodeShelfNames(storage, extensions);
+    const libraryOf = (e: (typeof extensions)[number]) => {
+      if (!onShelf.has(e.name)) return {};
+      const facts = libraryFactsOf(e);
+      return { node_library: true, library: { licence: facts.licence, copyright: facts.copyright, source: facts.source, licence_status: licenceStatusOf(facts) } };
+    };
 
     res.json(success(config.nodeId, {
       extensions: extensions.map(e => ({
         used_by: usedBySummary(deps.byCortex.get(e.name), visible),
+        ...libraryOf(e),
         name: e.name,
         namespace: e.namespace,
         short_name: e.shortName,

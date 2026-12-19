@@ -10,6 +10,8 @@
  * @structure packRow · packOpen
  * @usage import { packRow } from './rows.js';
  * @version-history
+ *   v1.17.0 -- 2026-12-19 -- A library the operator added says so on its row, and its detail shows
+ *     the copyright holder, the source and a note when its licence is unknown.
  *   v1.16.1 -- 2026-11-28 -- A library's text for the person's AI copies under common.copyForAi ("Copy
  *     the prompt for your AI"), the one name of a prompt copy.
  *   v1.16.0 -- 2026-11-27 -- A deprecated library that the reader's own apps still load names them in
@@ -51,7 +53,8 @@ import { ChangeLog } from '/components/ChangeLog.js';
 import { x, statusWord, modelWord, proofWord, isCommunity, appName, appUrlOf, aiTextFor } from './frame.js';
 
 function subLine(p) {
-  const parts = [isCommunity(p) ? x('communityWord') : '', statusWord(p), modelWord(p), proofWord(p)].filter(Boolean);
+  // A library the operator added is always said to be added, as an added font is.
+  const parts = [p.added ? x('facesAdded') : '', isCommunity(p) ? x('communityWord') : '', statusWord(p), modelWord(p), proofWord(p)].filter(Boolean);
   if ((p.requires || []).length) parts.push(x('requiresShort', { list: p.requires.join(', ') }));
   return parts.join(' · ');
 }
@@ -146,7 +149,7 @@ function packOpen(ctx, p) {
           v: html`${p.showcaseUrl ? html`${link(p.showcaseUrl, 'Design Book')} ` : null}${p.demoTemplateId ? html`<span>${p.showcaseUrl ? ' · ' : ''}${x('demoTemplate', { id: p.demoTemplateId })}</span>` : null}`,
           sub: x('seeWorkingSub') },
         { k: x('versionSize'),
-          v: html`${[p.version || x('noVersion'), p.license, p.sizeEstimate].filter(Boolean).join(' · ')}${d.sourceUrl ? html` · ${link(d.sourceUrl, withoutScheme(d.sourceUrl))}` : null}`,
+          v: html`${[p.version || x('noVersion'), p.license, p.copyright, p.sizeEstimate !== '?' && p.sizeEstimate].filter(Boolean).join(' · ')}${(d.sourceUrl || p.source_url) ? html` · ${link(d.sourceUrl || p.source_url, withoutScheme(d.sourceUrl || p.source_url))}` : null}${p.added && p.licence_status === 'unknown' ? html`<${Note} kind="aside" size="small">${x('facesUnknown')}<//>` : null}`,
           sub: p.version ? x('versionSub') : x('noVersionSub') },
         p.status === 'deprecated' && { k: x('deprecatedK'), v: p.supersededBy ? x('deprecatedWith', { id: p.supersededBy }) : x('deprecatedWithout') },
         changelog.length > 0 && { k: x('changes'),
