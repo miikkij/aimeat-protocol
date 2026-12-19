@@ -1,6 +1,6 @@
 # 10 Logging and monitoring
 
-> Checked against AIMEAT node 4.7.0 (commit a70dd9f76) on 2026-12-17. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.7.0 (commit 66d93237b) on 2026-12-19. Maintained with the code: see the README for how.
 
 This page is for the sysadmin and the SOC that must watch a node. It lists what the node records, where each record lives and how long it is kept, what the process log looks like and what it masks, how to get the records into a SIEM, which health and metrics endpoints exist, what to alert on, and which compliance reports the node keeps. The operator's own monitoring guide is [aimeat/docs/observability-guide.md](../../aimeat/docs/observability-guide.md); health checks are in [Production deployment](../operations/production-deployment.md#health-checks).
 
@@ -62,9 +62,13 @@ Records in the database are in every database backup, so the backup retention in
 
 ## Export to a SIEM
 
-The node pushes its security events to your SIEM as they happen, as syslog lines (RFC 5424 over UDP or TCP, facility 13 log audit) to `AIMEAT_SIEM_SYSLOG`, as OTLP log records (JSON over HTTP) to `AIMEAT_SIEM_OTLP_URL`, and as a JSON batch a second to an HTTPS webhook `AIMEAT_SIEM_WEBHOOK_URL`, signed with HMAC-SHA256 under `AIMEAT_SIEM_WEBHOOK_SECRET` when one is set. Each is off while empty, and each can be changed on the admin Config page without a restart (`aimeat/src/services/node-admin/siem-export.ts`). `AIMEAT_SIEM_FORMAT` picks the shape of each event: the node's own JSON (default), OCSF 1.9.0, Elastic Common Schema 9.4.0, or a CEF line, which Microsoft Sentinel reads through the Azure Monitor Agent (`aimeat/src/services/node-admin/siem-formats.ts`). An event contains names, codes, routes and ids, never a record's content and never a credential (a refusal contains the same truncated digest as the refusal log). A collector that is down never slows or refuses a request: the events are dropped and the process log warns once; with the usage watch on, a failed transport is also recorded as a finding. A Wazuh decoder and rules for the syslog stream, tested on Wazuh 4.14.8, and the Sentinel fields are in [SIEM and Wazuh](../operations/siem-wazuh.md).
+The node pushes its security events to your SIEM as they happen. Three settings name one target each: syslog lines (RFC 5424, facility 13 log audit) to `AIMEAT_SIEM_SYSLOG`, over UDP (`udp://`), TCP (`tcp://`) or TLS (`tls://`, RFC 5425, which checks the receiver's certificate against the system's roots); OTLP log records (JSON over HTTP) to `AIMEAT_SIEM_OTLP_URL`; and a JSON batch a second to an HTTPS webhook `AIMEAT_SIEM_WEBHOOK_URL`, signed with HMAC-SHA256 under `AIMEAT_SIEM_WEBHOOK_SECRET` when one is set. Each is off while empty, and each can be changed on the admin Config page without a restart (`aimeat/src/services/node-admin/siem-export.ts`). `AIMEAT_SIEM_FORMAT` picks the shape of each event for these three: the node's own JSON (default), OCSF 1.9.0, Elastic Common Schema 9.4.0, or a CEF line, which Microsoft Sentinel reads through the Azure Monitor Agent (`aimeat/src/services/node-admin/siem-formats.ts`). An event contains names, codes, routes and ids, never a record's content and never a credential (a refusal contains the same truncated digest as the refusal log). A Wazuh decoder and rules for the syslog stream, tested on Wazuh 4.14.8, and the Sentinel fields are in [SIEM and Wazuh](../operations/siem-wazuh.md).
 
-| Kind (`AIMEAT_SIEM_EVENTS`) | Trigger | Default |
+**Further targets.** An operator adds up to 10 more targets without a server change or a restart: `aimeat_admin_event_target_set`, `POST /v1/admin/event-targets` (`aimeat/src/services/node-admin/event-targets/service.ts`). Each target has its own transport (syslog over UDP, TCP or TLS; OTLP; webhook), address, shape, kinds and secret: an OTLP target sends its secret in a request header the operator names (Authorization by default), and a webhook signs each batch with it. A new target sends Elastic Common Schema unless another shape is chosen. The list is one record in the database; a secret is encrypted with the node's data key (`AIMEAT_ENCRYPTION_KEY`), is never returned by a route or a tool, and is refused on a node without that key. Refused as a target: an address in the link-local range (where a cloud keeps its metadata), a webhook over plain http to another machine, and a secret over plain http to another machine. A syslog target over TLS can name the receiver's own certificate authority (`ca`, a PEM certificate). `aimeat_admin_event_target_test` sends one test event and answers whether the receiver took it. Every change to the list is an operator act in the operator's log and an `operator` event.
+
+**A receiver that is down.** A collector that is down never slows or refuses a request. A TCP, TLS, OTLP or webhook target keeps up to 2000 events per node process in memory, in order, and tries the send again after 5 seconds, then 30 seconds, then 2, 5 and 15 minutes, for as long as it fails (`aimeat/src/services/node-admin/event-targets/sender.ts`). An event that arrives at a full queue is dropped and counted. `GET /v1/admin/event-targets` shows per target what the answering process has sent, queued and dropped, its last error and when the next try is due. Syslog over UDP confirms nothing, so nothing is queued for it. A target that starts to fail is an operator alert (below), and with the usage watch on also a finding.
+
+| Kind (`AIMEAT_SIEM_EVENTS`, or a listed target's `kinds`) | Trigger | Default |
 |---|---|---|
 | `refusal` | 401 and 403 the node answered, and a wrong reset code: the refusal log line | on |
 | `operator` | operator act on the node (a setting changed) or in a person's account (data read, deleted, exported) | on |
@@ -75,6 +79,7 @@ The node pushes its security events to your SIEM as they happen, as syslog lines
 | `finding` | a finding of the usage watch recorded, and the operator's correction, confirmation or dismissal of one: the rule, class, severity, caller, account, source network, reason and the ATT&CK, ATLAS and OWASP LLM ids; never an evidence line. Only while the watch's part `export` runs | on |
 | `trail` | MCP tool call and authenticated REST change (who, what, outcome) | off: name it to send it |
 | `gateway` | call the node passed on to an attached MCP server, and call it stopped (who, the server's short name and the tool, the outcome and its code, the classification label and rule ids when a rule matched) | off: name it to send it |
+| `ops` | how the node runs, for a monitoring that also watches operations (`aimeat/src/services/node-admin/ops-events.ts`): the database stopped answering or the mail transport started to fail, and when either works again (`node_state`, read once a minute in each process); a workflow run that ended red or partial (`workflow_failed`: the workflow, the run, the account, how many steps failed); an account that crossed 80 % or 100 % of its daily AI budget (`budget_alert`); a hook gate whose action is missing, has no address or gives no answer (`hook_gate`); a custom domain's certificate that was not issued (`certificate_failed`); a scheduled job of the node that failed (`job_failed`). Never a step's input or output | off: name it to send it |
 
 Other sources to collect from:
 
@@ -105,7 +110,7 @@ Other sources to collect from:
 
 | Event | Signal | Suggested trigger |
 |---|---|---|
-| Node down or degraded | `/v1/health` `status` | any `degraded` or no answer for 2 checks |
+| Node down or degraded | `/v1/health` `status`, read by a monitor outside the node; for the database and the mail transport also the operator alert `node_degraded` and the SIEM kind `ops`, event `node_state` | any `degraded` or no answer for 2 checks |
 | Unexpected version | `/v1/build` commit | differs from the approved release |
 | Credential guessing | metric aimeat_auth_failures_total, tarpit warning line, refusal log grouped by source | the thresholds in the [observability guide](../../aimeat/docs/observability-guide.md) (warning above 10 per hour, critical above 50) |
 | One dead token retried, or many tokens tried | refusal log credential digest | many lines with one digest, or many digests from one source |
@@ -116,14 +121,32 @@ Other sources to collect from:
 | Operator access to a person's data | operator usage rows, `memory_accessed_by_operator` account events | every occurrence, reviewed |
 | Two-step sign-in reset by an operator | `two_factor_reset_by_operator` account event | every occurrence |
 | Reused refresh token | `session_token_reused` account event | every occurrence: possible stolen session |
-| Security incident opened | admin Security page open count | any |
+| Security incident opened | the operator alert `security_incident` (a notification and an email at once by default); SIEM kind `incident`; admin Security page open count | any |
 | Agents stopped, or a drill | SIEM kind `stop`; an open incident of type `agent_misuse` | every occurrence outside an agreed drill |
 | An agent given more permissions | SIEM kind `agent`, event `permissions_changed` | a word outside the wildcard, or an operator word |
 | Attacking or harmful use | SIEM kind `finding` with `act` new; the admin Security page | class `attack` or `malicious` at severity high or critical; a harmless finding (a person's own automation) never |
 | The monitoring itself touched | SIEM kind `finding` of kind 12: the watch, the refusal log or the export switched off, its rules changed, an incident deleted, or the export no longer reaching its receiver (`uw-export-broken`) | every occurrence |
 | Federation peer offline or relay refused | federation heartbeat log lines | per [Federation](../operations/federation.md) |
 | Failing hook gate | `failing` in `aimeat_admin_hooks` | any |
-| Hook gate with a missing action | `missing` in `aimeat_admin_hooks`; the operator notification `hook_action_missing_pass` or `hook_action_missing_refuse` | any |
+| Hook gate with a missing action | `missing` in `aimeat_admin_hooks`; the operator alert `hook_action_missing` (notification types `hook_action_missing_pass` and `hook_action_missing_refuse`); SIEM kind `ops`, event `hook_gate` | any |
+| An event target stopped taking events | the operator alert `export_failed`; `fails` and `last_error` in `GET /v1/admin/event-targets`; with the usage watch on, a finding of `uw-export-broken` | any |
+
+## Operator alerts
+
+The node tells the people who run it when something needs them. An operator chooses a channel per alert on the admin Security page, with `aimeat_admin_operator_alerts` or with `PUT /v1/admin/operator-alerts` (`aimeat/src/services/notifications/operator-alerts.ts`): `off`, `bell` (a notification in the node's own notification list), `email` (the notification and an email at once) or `digest` (the notification and a place in one email a day). These alerts are separate from a person's own email settings, which they do not change.
+
+| Alert | Raised when | Default |
+|---|---|---|
+| `security_incident` | a security incident is recorded open. Not for a dry run, a person's stop of their own agents, or a finding an operator confirmed | email |
+| `node_degraded` | the node's database stops answering a read within 2 seconds, or its mail transport's newest send failed; read once a minute in each process | email |
+| `usage_watch_finding` | the usage watch records a new finding of class attack or malicious at severity high or critical, in live mode. Shadow mode alerts nobody | bell |
+| `agents_stopped` | agents are stopped on a shared place or the whole node | bell |
+| `export_failed` | an event target starts to fail | bell |
+| `certificate_failed` | a custom domain's certificate is not issued: the first failure and every fifth | bell |
+| `hook_action_missing` | a blocking hook's action is missing: once per hook and action a day | bell |
+| `job_failed` | a scheduled job of the node fails. The node already writes its operators a message about it, so the alert is off by default | off |
+
+The email goes to every operator account with a verified address, in that operator's language, and to up to 5 further addresses the operators name (a SOC mailbox). It contains the alert's title, one sentence and a link to the admin Security page; an incident's detail stays on that page. `POST /v1/admin/operator-alerts/test` sends one test alert. A change to the alerts is an operator act in the operator's log and an `operator` SIEM event.
 
 ## Compliance reports and monthly snapshots
 
@@ -138,7 +161,8 @@ The compliance register and records of processing are described in [Data classif
 
 ## Limits
 
-- The SIEM export keeps no queue. An event that arrives while the collector is down, or while the TCP connection to it is being made, is dropped; syslog over UDP has no delivery confirmation; the OTLP export and the webhook each send at most 500 events per second from each process and drop the rest (`aimeat/src/services/node-admin/siem-export.ts`). The usage trail goes out only when `trail` is named in `AIMEAT_SIEM_EVENTS`.
+- The SIEM export's queues are in memory. A TCP, TLS, OTLP or webhook target keeps up to 2000 events per node process while its receiver is down; an event past that is dropped and counted, and a process that stops or crashes loses what its queues hold, after one last send at an orderly stop. Syslog over UDP has no delivery confirmation and no queue. Syslog over TCP confirms that the connection took the bytes, not that the receiver read them. The counts in `GET /v1/admin/event-targets` are those of the process that answered. The usage trail goes out only to a target that names `trail`, and the operations events only to one that names `ops` (`aimeat/src/services/node-admin/event-targets/sender.ts`).
+- An operator alert by email needs the node's mail transport and at least one operator with a verified address or one further address; `aimeat_admin_operator_alerts` says whether either is missing (`mail_on`, `recipients`). At most 10 immediate emails leave per alert in an hour from one process; the alerts past that go into the one email a day. An alert that the mail transport fails cannot arrive by email. A process whose database is down cannot store a notification or read who the operators are, so `node_degraded` for the database reaches nobody from that process; the `ops` event still leaves. With several node processes, each raises `node_degraded` for itself. A node that is down entirely tells nothing: a monitor outside the node reads `GET /v1/health/ready`.
 - The usage watch counts in each process's memory: with several node processes behind one address, each judges the acts it served, so a threshold is reached per process. A finding that grows inside its window is sent to the SIEM once, when it is new. At most 300 findings are written per day; the rest are counted as dropped on the overview.
 - The usage watch's steps (mark, slow, block one act, block a network for requests without a sign-in, stop an agent, limit an account to reading and exporting) hold only in live mode with the part `act` on; switching either off releases every hold at once, and the steps record stays. A step written in one process holds in the others within five seconds. The watch takes by itself only the steps named in `AIMEAT_USAGE_WATCH_AUTO_STEPS` (empty by default); limiting an account always waits for a person. No step deletes anything, holds an operator's account, or keeps a person from reading and exporting their own data, and the node's own loopback is never blocked or slowed: behind a reverse proxy, set `AIMEAT_TRUST_PROXY` so the watch sees the caller's address. Each step is in the steps record (`security.watch.steps`, ended steps kept 30 days), the operator's usage stream and the SIEM export (kind `finding`, act `step`); the person a step holds is told in a notification and their account feed, unless the operator holds the notice back for at most seven days.
 - The shipped systemd unit does not set `NODE_ENV=production`, so the process log is not JSON under it until the operator adds the variable.

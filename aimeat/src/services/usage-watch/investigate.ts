@@ -15,6 +15,8 @@
  * @structure WatchActor · watchOverview · readFindings · readFinding · readTimeline · correctFinding ·
  *   confirmFinding · dismissFinding · demoProfileChanges
  * @version-history
+ *   v1.2.0 — 2026-12-19 — The overview's `export` says what waits in the targets' queues, which targets
+ *     fail and how many targets the operator listed; `sends_findings` counts the listed targets too.
  *   v1.1.0 — 2026-12-17 — A correction, confirmation or dismissal goes out through the security
  *     export as a `finding` event (export.ts).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -32,7 +34,7 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { getFinding, listFindings, readCorrections, recordCorrection, storeStatus, updateFinding, type FindingFilter } from './findings-store.js';
 import { currentRules, watchStatus } from './watch.js';
 import { exportFinding } from './export.js';
-import { siemStatus } from '../node-admin/siem-export.js';
+import { siemSendsKind, siemStatus } from '../node-admin/siem-export.js';
 import { actorKindOf, principalId } from './events.js';
 import { CLASSES, type EvidenceLine, type WatchClass, type WatchFinding } from './types.js';
 
@@ -63,8 +65,10 @@ export async function watchOverview(config: AimeatConfig, storage: Storage, by: 
       known_sources: config.usageWatchKnownSources.length,
     },
     // Where findings go and how many went: the security export's own status, no secret in it.
-    export: (({ syslog, otlp_url, webhook_url, webhook_signed, format, events, sent }) => ({
-      syslog, otlp_url, webhook_url, webhook_signed, format, sends_findings: events.includes('finding'), sent,
+    // `queued` and `failing` cover every target, the operator's listed ones included (GET /v1/admin/event-targets
+    // has each target's own counts); a target that fails keeps its events and tries again.
+    export: (({ syslog, otlp_url, webhook_url, webhook_signed, format, sent, queued, failing, listed_targets }) => ({
+      syslog, otlp_url, webhook_url, webhook_signed, format, sends_findings: siemSendsKind('finding'), sent, queued, failing, listed_targets,
     }))(siemStatus()),
     rules: rules.map(r => ({
       id: r.id, title: r.title, kind: r.kind, class: r.class, severity: r.severity, mode: r.mode ?? null,

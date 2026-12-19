@@ -245,12 +245,24 @@ export function siemHasTarget(): boolean {
     return !!bound && (settingsTargets(bound).length > 0 || listed.some(l => l.enabled));
 }
 
+/** What waits and what fails across every target this process sends to. */
+function queuesNow(): { queued: number; failing: string[]; listed_targets: number } {
+    const rows = eventTargetsStatus();
+    return {
+        queued: rows.reduce((n, r) => n + r.status.queued, 0),
+        failing: rows.filter(r => r.status.fails > 0).map(r => r.name),
+        listed_targets: rows.filter(r => r.source === 'list').length,
+    };
+}
+
 const NO_STATUS: TargetStatus = { queued: 0, sent: 0, dropped: 0, fails: 0, last_ok_at: null, last_error: null, last_error_at: null, next_try_at: null };
 
 /** For the operator's Security page and a test: where the settings' events go and how many went. */
 export function siemStatus(): {
     syslog: string | null; otlp_url: string | null; webhook_url: string | null; webhook_signed: boolean;
     format: SiemFormat; events: SiemKind[]; sent: { syslog: number; otlp: number; webhook: number; dropped: number };
+    /** Events that wait in the queues of every target, the listed ones included, and the targets that fail now. */
+    queued: number; failing: string[]; listed_targets: number;
 } {
     const of = (id: string) => targetStatus(id) ?? NO_STATUS;
     const s = of(SETTINGS_TARGET_IDS.syslog); const o = of(SETTINGS_TARGET_IDS.otlp); const w = of(SETTINGS_TARGET_IDS.webhook);
@@ -259,6 +271,7 @@ export function siemStatus(): {
         webhook_url: bound?.siemWebhookUrl?.trim() || null, webhook_signed: !!bound?.siemWebhookSecret?.trim(),
         format: formatNow(), events: [...enabledKinds(bound?.siemEvents)],
         sent: { syslog: s.sent, otlp: o.sent, webhook: w.sent, dropped: s.dropped + o.dropped + w.dropped },
+        ...queuesNow(),
     };
 }
 

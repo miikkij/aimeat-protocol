@@ -24,6 +24,8 @@
  *     switch at once.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch-export
  * @version-history
+ *   v1.1.0 — 2026-12-19 — Step 8: a refused webhook batch waits in the target's queue and is delivered
+ *     when the receiver takes events again; the step asserted a drop while the export had no queue.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 4).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -250,8 +252,17 @@ async function main() {
       const f = (r.body.data?.items ?? [])[0];
       assert(f && f.group.target?.startsWith('webhook:http://127.0.0.1:'), `the finding names the transport: ${short(f)}`);
       const o = await api('/v1/admin/usage-watch', operator.token);
-      assert(o.body.data.export.webhook_signed === true && o.body.data.export.sent.dropped >= 1 && o.body.data.export.sends_findings === true, `the export status: ${short(o.body.data.export)}`);
+      // The refused batch is kept, not dropped: until 2026-12-19 the export had no queue, and this step
+      // asserted the drop (sent.dropped >= 1). The status now names the target that fails and what waits.
+      const ex = o.body.data.export;
+      assert(ex.webhook_signed === true && ex.sends_findings === true && ex.sent.dropped === 0 && ex.queued >= 1 && ex.failing.includes('security.siem_webhook_url'), `the export status: ${short(ex)}`);
       hookStatus = 200;
+      // The receiver takes events again: what waited arrives at the next try (five seconds after the first failure).
+      let again = ex;
+      for (const end = Date.now() + 20_000; Date.now() < end && (again.queued > 0 || again.failing.length > 0); await sleep(250)) {
+        again = (await api('/v1/admin/usage-watch', operator.token)).body.data.export;
+      }
+      assert(again.queued === 0 && again.failing.length === 0 && again.sent.dropped === 0, `the queued events were not delivered after the receiver came back: ${short(again)}`);
     });
 
     await test('9. A webhook over plain http to another machine is refused, and the secret is never shown', async () => {

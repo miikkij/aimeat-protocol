@@ -287,6 +287,7 @@
  *   2026-12-17 -- test/e2e-usage-watch.ts and test/e2e-usage-watch-export.ts join ALL_SUITES (not the guard tier): the usage watch's simulated attacks, investigation and export.
  *   2026-12-15 -- test/e2e-memory-read-back-as-owner.ts joins ALL_SUITES (not the guard tier): an agent reads back the person's memory it wrote, or is told it lacks memory:read-as-owner.
  *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
+ *   2026-12-19 -- test/e2e-event-targets.ts joins ALL_SUITES (not the guard tier): the node's event targets and the operator alerts.
  *   2026-12-06 -- NextGen 2026-12 E2E coverage joins ALL_SUITES (not the guard tier): e2e-privacy-proof,
  *     e2e-ai-act-status, e2e-agent-mandate, e2e-siem-agent-events, e2e-handover,
  *     e2e-visibility-answer-test and e2e-agent-stop-all.
@@ -2830,6 +2831,9 @@ const ALL_SUITES = [
     // Agents in an organisation's security tools: the SIEM kinds agent and stop on a syslog receiver
     // (29117), and the read-only SCIM agent list fenced to each connection (NextGen 2026-12 #14).
     'test/e2e-siem-agent-events.ts',
+    // The node's event targets and the operator alerts: a webhook and a syslog receiver of the suite's
+    // own, the queue across a receiver's pause, the kind ops, and REST, MCP and the CLI handler.
+    'test/e2e-event-targets.ts',
     // The usage watch on a node of its own: a simulated attack of each of the twelve kinds gives its
     // finding, harmless traffic does not, and the operator investigates on REST, MCP and the CLI.
     'test/e2e-usage-watch.ts',
