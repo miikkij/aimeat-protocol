@@ -3,6 +3,33 @@
   "entries": [
     {
       "date": "2026-12-19",
+      "kind": "security",
+      "id": "2026-12-19-libraries-load-no-code-from-outside-servers",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer",
+        "operator"
+      ],
+      "title": {
+        "en": "Libraries load no code from outside servers",
+        "fi": "Kirjastot eivät lataa koodia ulkopuolisilta palvelimilta"
+      },
+      "body": {
+        "en": "The Markdown view and the text editor in an app now load their code from the node itself. Before, the browser fetched it from two public servers, jsDelivr and esm.sh, so those servers saw the visitor's address, and the app showed a plainer version when one of them did not answer. No library of the node loads program code from another server now. A map still fetches its map tiles from OpenStreetMap.",
+        "fi": "Sovelluksen Markdown-näkymä ja tekstieditori lataavat nyt koodinsa nodelta itseltään. Ennen selain haki sen kahdelta julkiselta palvelimelta, jsDelivristä ja esm.sh:sta, joten nämä palvelimet näkivät kävijän osoitteen, ja sovellus näytti pelkistetyn version, kun toinen niistä ei vastannut. Yksikään noden kirjasto ei enää lataa ohjelmakoodia toiselta palvelimelta. Kartta hakee yhä karttakuvansa OpenStreetMapista."
+      },
+      "summary": {
+        "en": "The Markdown view and the text editor load their code from the node, not from public servers.",
+        "fi": "Markdown-näkymä ja tekstieditori lataavat koodinsa nodelta, eivät julkisilta palvelimilta."
+      },
+      "impact": {
+        "en": "Your use does not change, and you do nothing. Your browser no longer contacts jsDelivr or esm.sh when you open such an app.",
+        "fi": "Käyttösi ei muutu, eikä sinun tarvitse tehdä mitään. Selaimesi ei enää ota yhteyttä jsDelivriin tai esm.sh:hon, kun avaat tällaisen sovelluksen."
+      }
+    },
+    {
+      "date": "2026-12-19",
       "kind": "feature",
       "id": "2026-12-19-send-events-to-several-monitoring-systems",
       "highlight": false,
