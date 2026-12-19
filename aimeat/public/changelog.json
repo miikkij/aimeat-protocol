@@ -2,6 +2,32 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-19",
+      "kind": "fix",
+      "id": "2026-12-19-library-usage-counts-are-complete",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "operator"
+      ],
+      "title": {
+        "en": "Library usage counts are complete",
+        "fi": "Kirjastojen käyttöluvut ovat kattavat"
+      },
+      "body": {
+        "en": "The Libraries page showed no apps for ffmpeg, PDF.js and YAML, although published apps load them, and it did not list the aimeat-rows library at all. The page now lists aimeat-rows and counts the apps that load these libraries, also when an app builds the library's address from a version number. A library that an app carries inside its own bundle, or loads from another address, is still not counted.",
+        "fi": "Kirjastot-sivu näytti ffmpegille, PDF.js:lle ja YAMLille nolla sovellusta, vaikka julkaistut sovellukset lataavat niitä, eikä aimeat-rows-kirjasto ollut sivulla lainkaan. Nyt sivu näyttää aimeat-rowsin ja laskee sovellukset, jotka lataavat nämä kirjastot, myös silloin kun sovellus rakentaa kirjaston osoitteen versionumerosta. Kirjastoa, jonka sovellus kantaa omassa paketissaan tai lataa muusta osoitteesta, ei edelleenkään lasketa."
+      },
+      "summary": {
+        "en": "The Libraries page lists aimeat-rows and counts the apps that load ffmpeg, PDF.js and YAML.",
+        "fi": "Kirjastot-sivu näyttää aimeat-rowsin ja laskee sovellukset, jotka lataavat ffmpegin, PDF.js:n ja YAMLin."
+      },
+      "impact": {
+        "en": "Nothing to do: the counts were read again from every app when the server started.",
+        "fi": "Sinun ei tarvitse tehdä mitään: luvut luettiin uudelleen jokaisesta sovelluksesta, kun palvelin käynnistyi."
+      }
+    },
+    {
       "date": "2026-12-17",
       "kind": "feature",
       "id": "2026-12-17-usage-watch-the-server-notices-attacks-and-harmful-use",
