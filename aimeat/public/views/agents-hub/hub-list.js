@@ -20,6 +20,9 @@
  * @usage html`<${HubList} items=${items} problems=${byName} waitingCount=${n} selected=${name} view=${v} pc=${id} computers=${pcs}
  *          onOpen=${open} onOverview=${home} onNew=${newAgent} onComputers=${pcsView} />`
  * @version-history
+ *   v3.0.1 — 2026-12-19 — The search field reads its text from the input event. It stored the event
+ *     itself (SearchLine calls onInput with the event, TextField with the text), so the page failed
+ *     at the first character typed. `pnpm check:find-fields` now refuses that handler.
  *   v3.0.0 — 2026-12-12 — "New agent" heads the list and the computers stand at its foot, each
  *     opening in the page's working area (canvas M1), so neither leads to another page. Only the
  *     computer pressed is lit, and the area brings its card into view.
@@ -65,7 +68,7 @@ export function HubList({ items, problems, waitingCount, selected, view, pc, com
   return html`
     <${ConversationList}>
       <${ConversationTools} count=${q ? `${shown.length} / ${items.length}` : undefined}>
-        <${SearchLine} find text value=${find} onInput=${setFind} placeholder=${w('find', 'Find an agent')} />
+        <${SearchLine} find text value=${find} onInput=${(e) => setFind(e.target.value)} placeholder=${w('find', 'Find an agent')} />
         <${Loud} control onClick=${onNew}>+ ${w('new', 'New agent')}<//>
       <//>
       <${ConversationRows}>

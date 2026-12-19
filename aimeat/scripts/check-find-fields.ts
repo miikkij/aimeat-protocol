@@ -20,10 +20,19 @@
  *     field that only looks like a find field carries `data-not-find`.
  *   - a `<${TextField}>` whose placeholder or label says it is a find field has the `search`
  *     prop, which makes it type="search".
+ *   - a `<${SearchLine}>`, `<${SearchBar}>`, `<${PasteBox}>`, `<${TextInput}>` or `<${PwInput}>` does
+ *     not take a state setter (`onInput=${setQ}`) as its handler. These components call `onInput`
+ *     with the input event, where TextField, TextArea, Select, Choice and Check call it with the
+ *     value, so a setter copied from a TextField stores the event as the text and the page fails
+ *     at the first character typed.
  *   Each refusal names the file, the line and the fix.
- * @structure FIND_WORDS · tagsOf() · checkInput() · checkTextField() · main()
+ * @structure FIND_WORDS · tagsOf() · checkInput() · checkTextField() · EVENT_HANDLER_COMPONENTS ·
+ *   checkEventHandler() · main()
  * @usage cd aimeat && pnpm check:find-fields
  * @version-history
+ *   v1.1.0 — 2026-12-19 — checkEventHandler: a state setter given as the handler of a component
+ *     that passes the input event is refused. The Agents page search stored the event as its text
+ *     and failed at the first character.
  *   v1.0.1 — 2026-11-14 — namingText removes event handlers until nothing changes (CodeQL
  *     js/incomplete-multi-character-sanitization).
  *   v1.0.0 — 2026-11-14 — Initial.
@@ -108,11 +117,23 @@ export function checkTextField(tag: string): string | null {
     return FIND_WORDS.test(withoutProse(named)) ? 'a TextField whose words say it finds something, without the `search` prop' : null;
 }
 
+/** Components whose `onInput` receives the input event; TextField and its family pass the typed text. */
+export const EVENT_HANDLER_COMPONENTS = ['SearchLine', 'SearchBar', 'PasteBox', 'TextInput', 'PwInput'];
+
+/** A refusal for a tag of one of EVENT_HANDLER_COMPONENTS, or null when it is fine. */
+export function checkEventHandler(tag: string): string | null {
+    const setter = /\bon(?:Input|Change)=\$\{\s*((?:[A-Za-z_$][\w$]*\??\.)*set[A-Z][\w$]*)\s*\}/.exec(tag);
+    return setter
+        ? `the state setter ${setter[1]} as the handler: this component passes the input event, so the state becomes an event object`
+        : null;
+}
+
 function main(): void {
     const files = execFileSync('git', ['ls-files', 'public'], { cwd: ROOT, encoding: 'utf8' })
         .split('\n').map((s) => s.trim())
         .filter((f) => /\.(js|html)$/.test(f) && !f.startsWith('public/lib/'));
     const refusals: string[] = [];
+    const handlers: string[] = [];
     for (const file of files) {
         const src = readFileSync(join(ROOT, file), 'utf8');
         for (const t of tagsOf(src, '<input')) {
@@ -123,6 +144,12 @@ function main(): void {
             const why = checkTextField(t.text);
             if (why) refusals.push(`${file}:${t.line}  ${why}`);
         }
+        for (const name of EVENT_HANDLER_COMPONENTS) {
+            for (const t of tagsOf(src, '<${' + name + '}')) {
+                const why = checkEventHandler(t.text);
+                if (why) handlers.push(`${file}:${t.line}  ${why}`);
+            }
+        }
     }
     if (refusals.length) {
         console.error(`check:find-fields: ${refusals.length} find field(s) the autofill guard cannot see.\n`);
@@ -130,9 +157,16 @@ function main(): void {
         console.error('\nFix: give the field type="search" (TextField: the `search` prop; SearchLine and SearchBar are guarded already),'
             + '\nor mark a find field drawn as type="text" with data-find. A field that only looks like a find field carries data-not-find.'
             + '\nWhy: the browser writes the sign-in name into it (public/js/find-field-guard.js).');
-        process.exit(1);
     }
-    console.log(`check:find-fields: ok (${files.length} files, every find field is guarded)`);
+    if (handlers.length) {
+        console.error(`${refusals.length ? '\n' : ''}check:find-fields: ${handlers.length} field(s) whose handler stores the input event as the text.\n`);
+        for (const r of handlers) console.error(`  ${r}`);
+        console.error('\nFix: read the text from the event, onInput=${(e) => setQ(e.target.value)}.'
+            + `\nWhy: ${EVENT_HANDLER_COMPONENTS.join(', ')} call onInput with the event, where TextField calls it with the text.`
+            + '\nThe page fails at the first character typed, when it reads the state as a string.');
+    }
+    if (refusals.length || handlers.length) process.exit(1);
+    console.log(`check:find-fields: ok (${files.length} files, every find field is guarded and reads its event)`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

@@ -5,13 +5,15 @@
  *   is trusted, and one an extension made, which is not, and lets a person's typing and an emptied
  *   field through. The gate (scripts/check-find-fields.ts) refuses a find field the guard cannot
  *   see and stays quiet for a guarded one and for a field that only contains a find word in its
- *   fallback sentence.
+ *   fallback sentence. The gate also refuses a state setter given as the handler of a component
+ *   that passes the input event, and accepts a handler that reads the event.
  * @usage cd aimeat && pnpm exec vitest run test/unit/check-find-fields.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-19 — The handler rule (checkEventHandler).
  *   v1.0.0 — 2026-11-14 — Initial, with the guard and the gate.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { checkInput, checkTextField } from '../../scripts/check-find-fields.js';
+import { checkInput, checkTextField, checkEventHandler } from '../../scripts/check-find-fields.js';
 
 type Guard = typeof import('../../public/js/find-field-guard.js');
 let guard: Guard;
@@ -77,5 +79,20 @@ describe('check:find-fields', () => {
     expect(checkTextField('<${TextField} search placeholder=${c(\'searchPlaceholder\')} value=${q} />')).toBeNull();
     expect(checkTextField('<${TextField} placeholder=${g(\'askPlaceholder\', \'For example: find out our competitors\')} />')).toBeNull();
     expect(checkTextField('<${TextField} placeholder=${g(\'skillsPh\', \'research, writing\')} />')).toBeNull();
+  });
+
+  it('refuses a state setter as the handler of a component that passes the input event', () => {
+    // The Agents page, 2026-12-19: the first character typed made the search text an event object.
+    expect(checkEventHandler('<${SearchLine} find text value=${find} onInput=${setFind} placeholder=${w(\'find\', \'Find an agent\')} />')).not.toBeNull();
+    expect(checkEventHandler('<${SearchBar} value=${q} onInput=${ctx.setQuery} />')).not.toBeNull();
+    expect(checkEventHandler('<${PasteBox} id="x" value=${v}\n  onInput=${setPaste} />')).not.toBeNull();
+  });
+
+  it('accepts a handler that reads the event, a prop passed through and a demo no-op', () => {
+    expect(checkEventHandler('<${SearchLine} find text value=${find} onInput=${(e) => setFind(e.target.value)} />')).toBeNull();
+    expect(checkEventHandler('<${SearchLine} value=${q} onInput=${e => { setQuery(e.target.value); setAll(false); }} />')).toBeNull();
+    expect(checkEventHandler('<${SearchBar} value=${q} onInput=${onInput} />')).toBeNull();
+    expect(checkEventHandler('<${SearchLine} value="" onInput=${noop} placeholder="Find a skill" />')).toBeNull();
+    expect(checkEventHandler('<${SearchLine} value=${q} placeholder=${x(\'search\')} />')).toBeNull();
   });
 });
