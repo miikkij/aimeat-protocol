@@ -5,7 +5,7 @@
  * @description The config rows of how this node offers support (config/support-upstream.ts): the
  *   switch for the Support item and form, and the node that answers this node's support. Its own
  *   file because schema.ts is at the line ceiling; the section `support` is a group of its own on the
- *   Config page (public/views/admin/config-tab.js DOMAINS).
+ *   Config page (public/views/admin/config-layout.js DOMAINS).
  *
  *   The switch applies at once (services/federation/support-upstream.ts supportKind reads it on every
  *   request). The link is made at start, so the four node rows apply at the next restart. The

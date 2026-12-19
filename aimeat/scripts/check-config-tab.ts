@@ -15,9 +15,14 @@
  *       the text into a field the code reads as an array;
  *     - thirteen whole-number settings that accepted a fraction, and one number with no range.
  *   check:config-coverage asks the opposite question (is every variable the node reads on the page).
- * @structure main() · groups vs DOMAINS · names · dead locale keys · unread settings · list and number rows
+ * @structure main() · groups vs the page's layout · names · dead locale keys · unread settings · list and number rows
  * @usage pnpm check:config-tab
  * @version-history
+ *   v1.2.0 — 2026-12-19 — The page's layout is public/views/admin/config-layout.js, loaded as a module
+ *     in place of a pattern read of config-tab.js. New refusals: a group named under two headings, an
+ *     entry of a part that names no setting, a setting of a group shown in parts that no part names,
+ *     a START_HERE name that is no group, a heading or a part with no name, and a dead
+ *     dashboard.cfgDomain_ or dashboard.cfgPart_ key.
  *   v1.1.0 — 2026-11-01 — The page's PAGE_GROUPS (a group that collects settings of several sections, the
  *     "Data out" group of WP9b): a path one names counts in that group for the DOMAINS check, the group
  *     needs its name, an entry that names no setting fails, and a section's name stays alive.
@@ -28,6 +33,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { CONFIG_FIELDS } from '../src/services/config/schema.js';
 import { numericRangeOf } from '../src/services/config/schema-validators.js';
 import { RATE_LIMIT_KEYS } from '../src/services/config/rate-limit-sync.js';
@@ -48,26 +54,50 @@ const fail = (title: string, items: string[], fix: string): void => {
   problems.push(`\n  ✖ ${title} (${items.length})\n${items.map(i => `      ${i}`).join('\n')}\n    → ${fix}`);
 };
 
-// ── 1. Sections and the page's DOMAINS list ──
-const tab = readFileSync(join(ROOT, 'public', 'views', 'admin', 'config-tab.js'), 'utf8');
-const listed = new Set<string>();
-for (const m of tab.matchAll(/\{ id: '\w+', groups: \[([^\]]+)\] \}/g)) for (const g of m[1].split(',')) listed.add(g.trim().replace(/'/g, ''));
-// The page groups that collect settings of several sections (PAGE_GROUPS in config-tab.js): an entry is
-// a dot-path or `<section>.*`. A path one names is shown in that group, not in its section.
-const pageGroups: Array<[string, string[]]> = [];
-const pageBlock = /const PAGE_GROUPS = \{([\s\S]*?)\n\};/.exec(tab)?.[1] ?? '';
-for (const m of pageBlock.matchAll(/(\w+): \[([^\]]*)\]/g)) pageGroups.push([m[1], m[2].split(',').map(s => s.trim().replace(/'/g, '')).filter(Boolean)]);
-const groupOfPath = (p: string): string => pageGroups.find(([, list]) => list.some(e => (e.endsWith('.*') ? p.startsWith(e.slice(0, -1)) : e === p)))?.[0] ?? p.split('.')[0];
-const deadEntries = pageGroups.flatMap(([g, list]) => list.filter(e => !paths.some(p => (e.endsWith('.*') ? p.startsWith(e.slice(0, -1)) : e === p))).map(e => `${g}: ${e}`));
-fail('PAGE_GROUPS entries that name no setting', deadEntries, 'correct the dot-path in PAGE_GROUPS (public/views/admin/config-tab.js), or delete the entry');
-/** The groups the page shows: a page group, or a section none of them takes whole. */
-const groups = new Set(paths.map(groupOfPath));
+// ── 1. Sections and the page's layout (public/views/admin/config-layout.js) ──
+// The page's own data and functions, loaded as the browser loads them: the file has no import.
+interface Part { id: string; paths: string[] }
+interface Layout {
+  DOMAINS: Array<{ id: string; groups: string[] }>;
+  START_HERE: string[];
+  PAGE_GROUPS: Record<string, string[]>;
+  GROUP_PARTS: Record<string, Part[]>;
+  OTHER_PART: string;
+  entryMatches: (entry: string, path: string) => boolean;
+  groupOfPath: (path: string) => string;
+  partsOf: (group: string, items: Array<{ path: string }>) => Array<{ id: string; own: boolean; items: Array<{ path: string }> }>;
+}
+const LAYOUT_FILE = 'public/views/admin/config-layout.js';
+const layout = await import(pathToFileURL(join(ROOT, LAYOUT_FILE)).href) as Layout;
+const listed = new Set(layout.DOMAINS.flatMap(d => d.groups));
+const twice = layout.DOMAINS.flatMap(d => d.groups).filter((g, i, all) => all.indexOf(g) !== i);
+fail('Groups DOMAINS names twice', twice, `name the group under one heading in DOMAINS (${LAYOUT_FILE})`);
+// An entry of PAGE_GROUPS or of a part is a path the page shows, or a prefix that ends in `*`.
+const entries = [
+  ...Object.entries(layout.PAGE_GROUPS).flatMap(([g, list]) => list.map(e => ({ where: `PAGE_GROUPS.${g}`, e }))),
+  ...Object.entries(layout.GROUP_PARTS).flatMap(([g, parts]) => parts.flatMap(part => part.paths.map(e => ({ where: `GROUP_PARTS.${g}.${part.id}`, e })))),
+];
+fail('Layout entries that name no setting', entries.filter(({ e }) => !paths.some(p => layout.entryMatches(e, p))).map(({ where, e }) => `${where}: ${e}`),
+  `correct the path in ${LAYOUT_FILE}, or delete the entry`);
+/** The groups the page shows: a page group, a group shown in parts, or a section none of them takes. */
+const groups = new Set(paths.map(layout.groupOfPath));
 /** The sections themselves: their names still name the settings elsewhere (the admin menu find). */
 const sections = new Set(paths.map(p => p.split('.')[0]));
 const named = new Set([...groups, ...sections]);
-if (listed.size === 0) fail('DOMAINS not found in public/views/admin/config-tab.js', ['the list changed shape, so this gate is checking nothing'], 'fix the pattern in scripts/check-config-tab.ts');
-fail('Sections of the schema the index puts under "Other"', [...groups].filter(g => !listed.has(g)), 'name the section in DOMAINS (public/views/admin/config-tab.js)');
+if (listed.size === 0) fail(`DOMAINS not found in ${LAYOUT_FILE}`, ['the list changed shape, so this gate is checking nothing'], 'fix the read in scripts/check-config-tab.ts');
+fail('Sections of the schema the index puts under "Other"', [...groups].filter(g => !listed.has(g)), `name the section in DOMAINS (${LAYOUT_FILE})`);
 fail('Names in DOMAINS that are no section of the schema', [...listed].filter(g => !groups.has(g)), 'delete the name from DOMAINS, or correct it to the first segment of the settings\' dot-path');
+fail('START_HERE names that are no group of DOMAINS', layout.START_HERE.filter(g => !listed.has(g) || !groups.has(g)), `name a group of DOMAINS in START_HERE (${LAYOUT_FILE})`);
+// A group shown in parts names every one of its settings in a part: a setting no part names is shown
+// last under "Other settings", which is where a new setting of a divided section lands unnoticed.
+const unplaced: string[] = [];
+for (const g of Object.keys(layout.GROUP_PARTS)) {
+  const own = paths.filter(p => layout.groupOfPath(p) === g).map(path => ({ path }));
+  for (const part of layout.partsOf(g, own)) if (part.id === layout.OTHER_PART) unplaced.push(...part.items.map(it => `${g}: ${it.path}`));
+}
+fail('Settings of a group shown in parts that no part names', unplaced, `name the setting in one part of the group in GROUP_PARTS (${LAYOUT_FILE})`);
+/** The parts that need a name of their own: every part that is neither its group nor a section. */
+const partNames = new Set(Object.entries(layout.GROUP_PARTS).flatMap(([g, parts]) => parts.filter(part => part.id !== g && !sections.has(part.id)).map(part => `${g}_${part.id}`)));
 
 // ── 2. Names a person reads (English is the source of truth for which keys exist) ──
 const flat = (o: unknown, pre = '', out: Record<string, string> = {}): Record<string, string> => {
@@ -81,6 +111,8 @@ const en = locale('en');
 fail('Settings with no name: the page prints the raw key twice', paths.filter(p => !(`dashboard.cfg_${under(p)}` in en)),
   'add dashboard.cfg_<path with dots as underscores> to locales/en.json, then fi and es');
 fail('Sections with no name', [...named].filter(g => !(`dashboard.cfgGroup_${g}` in en)), 'add dashboard.cfgGroup_<section> to locales/en.json, then fi and es');
+fail('Headings of the index with no name', layout.DOMAINS.map(d => d.id).filter(id => !(`dashboard.cfgDomain_${id}` in en)), 'add dashboard.cfgDomain_<heading> to locales/en.json, then fi and es');
+fail('Parts of a group with no name', [...partNames].filter(n => !(`dashboard.cfgPart_${n}` in en)), 'add dashboard.cfgPart_<group>_<part> to locales/en.json, then fi and es');
 const rawChoices: string[] = [];
 for (const f of fields) if (f.choices && !f.immutable && f.adminDisplay !== 'hidden') for (const c of f.choices) if (!(`dashboard.cfgOpt_${under(f.dotPath)}_${c}` in en)) rawChoices.push(`${f.dotPath} = ${c}`);
 fail('Fixed values the page shows as the raw value', rawChoices, 'add dashboard.cfgOpt_<path>_<value> to locales/en.json, then fi and es');
@@ -95,6 +127,8 @@ for (const tag of ['en', 'fi', 'es']) {
     || (/^dashboard\.cfgDesc_/.test(k) && !validNames.has(k.slice('dashboard.cfgDesc_'.length)))
     || (/^dashboard\.cfgGroup_/.test(k) && !named.has(k.slice('dashboard.cfgGroup_'.length)))
     || (/^dashboard\.cfgHelp_/.test(k) && !named.has(k.slice('dashboard.cfgHelp_'.length)))
+    || (/^dashboard\.cfgDomain_/.test(k) && k !== 'dashboard.cfgDomain_other' && !layout.DOMAINS.some(d => `dashboard.cfgDomain_${d.id}` === k))
+    || (/^dashboard\.cfgPart_/.test(k) && !partNames.has(k.slice('dashboard.cfgPart_'.length)))
     || (/^dashboard\.cfgOpt_/.test(k) && !choicePrefixes.some(p => k.startsWith(p))));
   fail(`Config-tab keys in locales/${tag}.json that name no setting or section`, dead, 'delete the key: the setting it named is gone or was renamed');
 }

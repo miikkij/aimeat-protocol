@@ -25,6 +25,8 @@
  *     is, that this address reached it, when to try again, that a party key is not counted, and where
  *     the operator changes it on the Config tab; the setting's name, the limit and the wait are in
  *     `details`.
+ *   v1.2.1 — 2026-12-19 — The 429 names the Config tab's heading and group as they are now
+ *     (Security and compliance, Consents).
  */
 import { Router } from 'express';
 import type { Request, Response } from 'express';
@@ -71,7 +73,7 @@ export function exchangePartyBuyRouter(config: AimeatConfig, storage: Storage): 
                     `You started ${perHour} purchases this hour from this address, which is this server's limit. Try again in ${wait}. `
                     + `A buyer who already has a party key can buy again with it now: those purchases are not counted. `
                     + `The limit is ${perHour} purchases an hour from one address without a party key, and it keeps one address from holding a seller's purchases without paying. `
-                    + `The server's operator can change it under Admin, Config, Identity and access, Consent: "Purchases one address may start an hour" (consent.party_purchases_per_hour).`,
+                    + `The server's operator can change it under Admin, Config, Security and compliance, Consents: "Purchases one address may start an hour" (consent.party_purchases_per_hour).`,
                     undefined, { setting: 'consent.party_purchases_per_hour', limit: perHour, retry_after_seconds: counted.retryAfterSec, retry_at: at }));
                 return;
             }

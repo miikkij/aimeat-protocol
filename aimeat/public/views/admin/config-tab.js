@@ -24,8 +24,9 @@
  *   The layout (the pinned row, the index, one line per setting, the old → new list) is
  *   components/SettingsIndex.js; this file gives it the schema as data.
  * @structure
- *   - DOMAINS / domainOf — the grouping behind the index
- *   - PAGE_GROUPS / pageRank / groupOfPath — a group of the page that collects settings of several sections
+ *   - ./config-layout.js — the grouping behind the index: the headings, the groups under each in a
+ *     set order, the groups that collect several sections, and the parts of a group
+ *   - partLabel — the sub-heading of one part of a group
  *   - choiceLabel / shownIn — a fixed value in words
  *   - rangeWords — a number's range as "recommended …" or "allowed …"
  *   - rangeMin / refusalWords — why the node did not save a value, in the page's language
@@ -33,6 +34,11 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-19 -- The index in the order an operator needs it: eleven headings in place of eight, the
+ *     groups under a heading in a set order (they stood in the schema's), the groups an operator sets
+ *     first listed at the top of the index, sections of one or two settings shown as parts of a
+ *     neighbour, and the five largest sections divided into parts under a SubHeading. The data and
+ *     its functions moved to ./config-layout.js, which `pnpm check:config-tab` loads.
  *   2026-12-17 -- The usage watch's settings (usage_watch) stand with Identity and security.
  *   2026-12-14 -- A text setting's field is kept out of password managers (TextField noManager), and a
  *     secret's field says new-password (TextField v1.9.0): the browser filled the operator's sign-in
@@ -153,6 +159,8 @@ import { Check } from '/components/Check.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { jsonListText, jsonListFromText } from './config-json-list.js';
 import { Select } from '/components/Select.js';
+import { SubHeading } from '/components/SubHeading.js';
+import { DOMAINS, START_HERE, OTHER_PART, groupOfPath, domainOf, groupRank, partsOf } from './config-layout.js';
 
 // Map config source to Badge type for visual distinction
 const SOURCE_BADGE = {
@@ -167,49 +175,10 @@ const SOURCE_BADGE = {
 };
 
 /**
- * Sections of sections. A dot-path's first segment is its section (`ai`, `rate_limits`, `email`);
- * this puts those fifty sections under eight headings so the index can be read at a glance.
- * A section nobody has classified lands in `other` and still appears — a missing entry here must
- * never make a field unreachable. `pnpm check:config-coverage` holds this list to the schema in both
- * directions: every section of the schema is named here, and every name here is a section. Until
- * 2026-10-11 nothing did, and twenty sections (87 settings) stood under Other while ten names here
- * matched nothing (`quotas` for `quota`, `sync` for `federation_sync`, `tunnel` for `connect_tunnel`).
- */
-const DOMAINS = [
-  { id: 'ai', groups: ['ai', 'decide', 'content_class', 'content_risk', 'agent','agents', 'tasks', 'mcp', 'cortex', 'proactive'] },
-  { id: 'money', groups: ['morsel_policy', 'help', 'commerce', 'marketplace', 'work', 'portfolio'] },
-  { id: 'identity', groups: ['auth', 'passkey', 'totp', 'eudiw', 'docsign', 'sso', 'registration', 'scopes', 'consent', 'classification', 'compliance', 'companies', 'security', 'usage_watch', 'moderation', 'account_events', 'echat'] },
-  { id: 'data_out', groups: ['data_out'] },
-  { id: 'node', groups: ['node', 'operator', 'storage', 'setup', 'consul', 'stats', 'metrics', 'usage', 'features', 'packages'] },
-  { id: 'limits', groups: ['quota', 'file_store', 'rate_limits', 'boards', 'extensions', 'realtime', 'schedules'] },
-  { id: 'federation', groups: ['federation', 'federation_sync', 'cross_federation', 'personal_nodes', 'connect_tunnel', 'msm'] },
-  { id: 'integrations', groups: ['email', 'push', 'support', 'indexing', 'seo', 'cors', 'site', 'themes', 'apps', 'app_domains', 'cookies', 'connections', 'csm', 'visibility', 'geo'] },
-];
-
-/**
- * Groups of the page that collect settings from more than one section, in the order they are shown:
- * an entry is one dot-path, or `<section>.*` for every setting of a section. The stored dot-paths
- * stay as they are; only where the page shows them changes. "Data out" (design canvas "Data ulos",
- * board Admin-Config) holds what decides how data leaves this node. `pnpm check:config-tab` reads
- * this map, so a page group needs its dashboard.cfgGroup_<group> name like a section does.
- */
-const PAGE_GROUPS = {
-  data_out: ['consent.data_intermediation', 'consent.party_self_registration', 'consent.app_party_signups_per_hour', 'consent.app_party_pending_hours', 'consent.app_party_max', 'dataspace.*', 'consent.share_max_days'],
-};
-
-/** The place of `path` in a page group's list, or -1 when no entry names it. */
-function pageRank(list, path) {
-  return list.findIndex(e => (e.endsWith('.*') ? path.startsWith(e.slice(0, -1)) : e === path));
-}
-/** The group the page shows `path` in: a page group that names it, else its section. */
-function groupOfPath(path) {
-  for (const [g, list] of Object.entries(PAGE_GROUPS)) if (pageRank(list, path) >= 0) return g;
-  return path.split('.')[0];
-}
-
-/**
  * A section that needs an action of its own beside its fields, rendered under them. The decision
  * model's key is the first: a key an operator cannot test is a key they find out about from users.
+ * In a group shown in parts (config-layout.js GROUP_PARTS) the action stands under the part that
+ * carries the section's name.
  */
 const SECTION_ACTIONS = {
   decide: DecideKeyTest,
@@ -218,11 +187,6 @@ const SECTION_ACTIONS = {
   // The operator services' accounts and the operator's switch per account (config-operator-services.js).
   agents: OperatorServiceAccounts,
 };
-
-function domainOf(group) {
-  for (const d of DOMAINS) if (d.groups.includes(group)) return d.id;
-  return 'other';
-}
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 
@@ -249,6 +213,14 @@ function groupLabel(g) {
 export { label as configLabel, groupLabel as configGroupLabel };
 function domainLabel(id) {
   return tr('dashboard.cfgDomain_' + id, id.charAt(0).toUpperCase() + id.slice(1));
+}
+/**
+ * The sub-heading of one part of a group: dashboard.cfgPart_<group>_<part>, else the name of the
+ * section the part is (dashboard.cfgGroup_<part>). The part of settings no part names says "Other".
+ */
+function partLabel(group, part) {
+  if (part === OTHER_PART) return tr('dashboard.cfgPartOther', 'Other settings');
+  return tr('dashboard.cfgPart_' + group + '_' + part, groupLabel(part));
 }
 /** Where the value came from, as a person reads it: default, changed on this node, environment… */
 function sourceWord(src) {
@@ -428,7 +400,9 @@ export default function ConfigTab({ data, reload, configFind }) {
       || (entry.description || '').toLowerCase().includes(needle);
   };
 
-  // Group by first path segment, then those groups by domain for the index.
+  // Group by the group the page shows a setting in (config-layout.js), then those groups by domain
+  // for the index. A group's parts hold its settings in the page's order, not in the schema's.
+  /** @type {Record<string, Array<{ path: string, entry: any }>>} */
   const groups = {};
   for (const path in schema) {
     if (!matches(path, schema[path])) continue;
@@ -436,17 +410,16 @@ export default function ConfigTab({ data, reload, configFind }) {
     if (!groups[group]) groups[group] = [];
     groups[group].push({ path, entry: schema[path] });
   }
-  // A page group shows its settings in its own order, not in the schema's.
-  for (const [g, list] of Object.entries(PAGE_GROUPS)) {
-    if (groups[g]) groups[g].sort((a, b) => pageRank(list, a.path) - pageRank(list, b.path));
-  }
   const groupEntries = Object.entries(groups);
+  /** @type {Map<string, Array<[string, Array<{ path: string, entry: any }>]>>} */
   const byDomain = new Map();
   for (const entry of groupEntries) {
     const d = domainOf(entry[0]);
     if (!byDomain.has(d)) byDomain.set(d, []);
     byDomain.get(d).push(entry);
   }
+  // The groups under a heading stand in the order DOMAINS names them, not in the schema's.
+  for (const list of byDomain.values()) list.sort((a, b) => groupRank(a[0]) - groupRank(b[0]));
   const domainOrder = [...DOMAINS.map(d => d.id), 'other'].filter(d => byDomain.has(d));
 
   function jumpTo(group) {
@@ -586,16 +559,23 @@ export default function ConfigTab({ data, reload, configFind }) {
       ? html`<${Note} kind="message">${result.msg}<//>`
       : html`<${ErrorBox} message=${result.msg} />`)}`;
 
-  const index = domainOrder.map(domain => ({
-    key: domain,
-    label: domainLabel(domain),
-    items: byDomain.get(domain).map(([g, items]) => ({
-      key: g,
-      label: html`${groupLabel(g)}${editedIn(items) > 0 ? html` ${editedMark('●')}` : null}`,
-      count: items.length,
-      onClick: () => jumpTo(g),
+  const indexItem = (g, items) => ({
+    key: g,
+    label: html`${groupLabel(g)}${editedIn(items) > 0 ? html` ${editedMark('●')}` : null}`,
+    count: items.length,
+    onClick: () => jumpTo(g),
+  });
+  // The groups an operator sets first stand at the top of the index while the whole page is shown;
+  // a search or the only-changed filter shows what it found and nothing else.
+  const startItems = needle || onlyChanged ? [] : START_HERE.filter(g => groups[g]).map(g => ({ ...indexItem(g, groups[g]), key: 'start-' + g }));
+  const index = [
+    ...(startItems.length > 0 ? [{ key: 'start', label: tr('dashboard.cfgStartHere', 'Start here'), items: startItems }] : []),
+    ...domainOrder.map(domain => ({
+      key: domain,
+      label: domainLabel(domain),
+      items: byDomain.get(domain).map(([g, items]) => indexItem(g, items)),
     })),
-  }));
+  ];
 
   return html`
     <${SettingsIndex}
@@ -617,12 +597,20 @@ export default function ConfigTab({ data, reload, configFind }) {
             const hasHelp = helpText !== helpKey;
             const editedHere = editedIn(items);
             const changedHere = items.filter(({ entry }) => isChanged(entry)).length;
-            const SectionAction = SECTION_ACTIONS[g];
             return html`
               <${Section} key=${g} id=${'cfg-' + g} title=${groupLabel(g)}
                 count=${html`${(items.length === 1 ? tr('dashboard.cfgSecCountOne', '{n} setting') : tr('dashboard.cfgSecCount', '{n} settings')).replace('{n}', items.length)}${changedHere ? ' · ' + tr('dashboard.cfgSecChanged', '{n} changed').replace('{n}', changedHere) : ''}${editedHere > 0 ? html` ${editedMark(`● ${editedHere}`)}` : ''}`}>
                 ${hasHelp && html`<${ExpandableHelp} title=${t('dashboard.cfgHelpTitle')}>${helpText}<//>`}
-                ${items.map(({ path: p, entry: e }) => {
+                ${partsOf(g, items).map((part) => {
+                  // A part that is a section carries that section's help and action; the group's own
+                  // part has the group's help above it already.
+                  const partHelpKey = 'dashboard.cfgHelp_' + part.id;
+                  const partHelp = !part.own && t(partHelpKey) !== partHelpKey ? t(partHelpKey) : null;
+                  const SectionAction = SECTION_ACTIONS[part.id];
+                  return html`
+                ${!part.own && html`<${SubHeading} rule id=${'cfg-' + g + '-' + part.id}>${partLabel(g, part.id)}<//>`}
+                ${partHelp && html`<${ExpandableHelp} title=${t('dashboard.cfgHelpTitle')}>${partHelp}<//>`}
+                ${part.items.map(({ path: p, entry: e }) => {
                   const edited = p in pending;
                   const val = edited ? pending[p] : e.value;
                   return html`<${SettingLine} key=${p} id=${'cfgf-' + p.replace(/\./g, '-')}
@@ -636,7 +624,8 @@ export default function ConfigTab({ data, reload, configFind }) {
                     editor=${fieldEditor(p, e, val, editable, pending, onChange, p in refused && edited)}
                     end=${e.canReset && editable && (e.mutable || e.set_path) ? html`<${Action} small onClick=${() => resetConfig(p)}>${t('dashboard.cfgReset')}<//>` : null} />`;
                 })}
-                ${SectionAction && html`<${SectionAction} />`}
+                ${SectionAction && html`<${SectionAction} />`}`;
+                })}
               <//>`;
           })}
         <//>`)}
