@@ -10,6 +10,7 @@
  *   something other than `)`. A Corp setup chat failed on a guide that named calls with no arguments.
  * @usage pnpm exec vitest run test/unit/library-pack-guides.test.ts
  * @version-history
+ *   v1.1.2 - 2026-12-19 - aimeat-rows's main calls (append, read, stats).
  *   v1.1.1 - 2026-12-15 - aimeat-embed's main calls (mount, revoke).
  *   v1.1.0 - 2026-12-14 - aimeat-phaser and aimeat-game are checked too; only atelier stays out.
  *   v1.0.0 - 2026-12-14 - Initial: every SDK and cortex pack's exports and main calls.
@@ -74,6 +75,7 @@ const MAIN_CALLS: Record<string, string[]> = {
   'aimeat-validate': ['compile', 'check', 'hint', 'addFormat', 'lang'],
   'aimeat-parties': ['signUp', 'signIn', 'fetch', 'get', 'set', 'remove'],
   'aimeat-app-space': ['get', 'set', 'remove', 'list', 'fileUrl', 'upload', 'files', 'removeFile', 'onChange', 'rows'],
+  'aimeat-rows': ['append', 'read', 'stats'],
   'aimeat-offline': ['copy', 'queue'],
   'aimeat-embed': ['mount', 'revoke'],
   'aimeat-calendar': ['normalize', 'occurrences', 'overlaps', 'freeSlots', 'toInstant', 'fromInstant', 'week', 'toICS', 'fromICS'],

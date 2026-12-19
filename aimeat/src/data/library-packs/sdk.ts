@@ -10,6 +10,8 @@
  * @structure SDK_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-19 - aimeat-rows (ROWS_PACKS, sdk-rows.ts): the pack of the row-space library the node
+ *     has served since 2026-08-29.
  *   2026-12-16 - aimeat-storage aiDoc: a download link names its file with ?filename= on the /v1/pub
  *     address, because a browser ignores <a download> on another origin.
  *   2026-12-15 - aimeat-embed (EMBED_PACKS, sdk-embed.ts): the host side of the host bridge msc-host/1.
@@ -233,6 +235,7 @@ import { REFINERY_PACKS } from './sdk-refinery.js';
 import { WORKFLOWS_PACKS } from './sdk-workflows.js';
 import { WEBHOOK_PACKS } from './sdk-webhook.js';
 import { APP_SPACE_PACKS } from './sdk-app-space.js';
+import { ROWS_PACKS } from './sdk-rows.js';
 import { INTAKE_CONNECT_PACKS } from './sdk-intake-connect.js';
 import { AI_PACKS } from './sdk-ai.js';
 import { LABELS_PACKS } from './sdk-labels.js';
@@ -341,6 +344,7 @@ export const SDK_PACKS: LibraryPack[] = [
   ...WEBHOOK_PACKS,
   ...INTAKE_CONNECT_PACKS,
   ...APP_SPACE_PACKS,
+  ...ROWS_PACKS,
   {
     id: 'aimeat-onto',
     kind: 'sdk',
