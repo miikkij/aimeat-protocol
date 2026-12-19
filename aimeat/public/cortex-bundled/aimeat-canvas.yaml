@@ -16,7 +16,7 @@ spec:
   # unshipped ever since: the seeder skips a pack whose stored version matches the bundled one.
   # 1.0.2 — save creates the record (POST /v1/memory, expected_version 0) and updates it with the
   # version the node returned; the update route refuses a PUT without one (2026-11-15).
-  version: "1.0.2"
+  version: "1.0.3"
   license: MIT
   components:
     - type: schema
@@ -124,6 +124,7 @@ spec:
           - setLineWidth(px): sets the line width in pixels (1-20)
           - loadFromStorage(): returns Promise — loads drawing from AIMEAT memory
           - saveToStorage(): returns Promise — saves drawing to AIMEAT memory
+          - destroy(): removes the document keydown listener and the canvas elements; safe to call twice
 
         Available tools:
           - pen: freehand drawing
@@ -241,7 +242,7 @@ spec:
           Returns: {
             canvas, export(format), clear(), undo(), redo(),
             setTool(name), setColor(hex), setLineWidth(px),
-            loadFromStorage(), saveToStorage()
+            loadFromStorage(), saveToStorage(), destroy()
           }
 
         No external dependencies — pure Canvas API.

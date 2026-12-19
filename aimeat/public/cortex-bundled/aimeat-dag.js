@@ -39,6 +39,8 @@
  *   v1.1.5 — 2026-11-21 — The embedded camera is aimeat-viewport 1.1.0 (onTap(ev, target)).
  *   v1.1.6 — 2026-11-25 — The embedded camera is aimeat-viewport 1.2.0: a real mouse click on a
  *     button inside a node card (renderNode) reaches the button.
+ *   v1.1.7 — 2026-12-19 — Colours fall back to the Atelier theme tokens; edges and borders read
+ *     --color-base-300, never --border (a width in the theme).
  */
 
 /* The camera lives in aimeat-viewport.js and is copied in verbatim below so this pack keeps
@@ -525,20 +527,20 @@
   // (position, overflow, touch-action, cursor, transform, transition) — the two sets are kept
   // disjoint so injection order never matters and no rule fights another.
   var THEME_CSS = [
-    '.ad-host { width: 100%; height: 100%; min-height: 320px; background: var(--bg, transparent); border-radius: 12px; }',
+    '.ad-host { width: 100%; height: 100%; min-height: 320px; background: var(--bg, var(--color-base-100, transparent)); border-radius: 12px; }',
     '.ad-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }',
-    '.ad-edge { fill: none; stroke: var(--border, #94a3b8); stroke-width: 2; pointer-events: stroke; cursor: pointer; transition: stroke 200ms; }',
-    '.ad-edge.ad-selected { stroke: var(--accent, #e8564a); stroke-width: 2.5; }',
-    '.ad-edge.ad-edge-active { stroke: var(--accent, #e8564a); stroke-dasharray: 7 5; animation: ad-dash 700ms linear infinite; }',
+    '.ad-edge { fill: none; stroke: var(--color-base-300, #94a3b8); stroke-width: 2; pointer-events: stroke; cursor: pointer; transition: stroke 200ms; }',
+    '.ad-edge.ad-selected { stroke: var(--accent, var(--color-primary, #e8564a)); stroke-width: 2.5; }',
+    '.ad-edge.ad-edge-active { stroke: var(--accent, var(--color-primary, #e8564a)); stroke-dasharray: 7 5; animation: ad-dash 700ms linear infinite; }',
     '@keyframes ad-dash { to { stroke-dashoffset: -12; } }',
-    '.ad-node { position: absolute; box-sizing: border-box; min-width: 130px; max-width: 240px; background: var(--card, #fff); color: var(--text, #1a1a2e); border: 1.5px solid var(--border, #e5e7eb); border-radius: 12px; padding: 10px 14px; box-shadow: 0 2px 8px rgba(0,0,0,.10); cursor: pointer; transition: border-color 200ms, box-shadow 200ms, transform 200ms; }',
+    '.ad-node { position: absolute; box-sizing: border-box; min-width: 130px; max-width: 240px; background: var(--card, var(--color-base-200, #fff)); color: var(--text, var(--color-base-content, #1a1a2e)); border: 1.5px solid var(--color-base-300, #e5e7eb); border-radius: 12px; padding: 10px 14px; box-shadow: 0 2px 8px rgba(0,0,0,.10); cursor: pointer; transition: border-color 200ms, box-shadow 200ms, transform 200ms; }',
     '.ad-node:hover { box-shadow: 0 4px 14px rgba(0,0,0,.16); transform: translateY(-1px); }',
     '.ad-node.ad-dragging { cursor: grabbing; transition: none; z-index: 3; }',
-    '.ad-node.ad-selected { border-color: var(--accent, #e8564a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #e8564a) 22%, transparent), 0 4px 14px rgba(0,0,0,.14); }',
+    '.ad-node.ad-selected { border-color: var(--accent, var(--color-primary, #e8564a)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, var(--color-primary, #e8564a)) 22%, transparent), 0 4px 14px rgba(0,0,0,.14); }',
     '.ad-label { font: 600 13px/1.35 system-ui, sans-serif; overflow-wrap: break-word; }',
     '.ad-sub { font: 400 11px/1.35 system-ui, sans-serif; opacity: .65; margin-top: 2px; overflow-wrap: break-word; }',
     '.ad-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }',
-    '.ad-badge { font: 600 10px/1 system-ui, sans-serif; padding: 3px 7px; border-radius: 999px; background: var(--bg-dim, rgba(127,127,127,.12)); color: inherit; }',
+    '.ad-badge { font: 600 10px/1 system-ui, sans-serif; padding: 3px 7px; border-radius: 999px; background: var(--bg-dim, var(--color-base-100, rgba(127,127,127,.12))); color: inherit; }',
     '.ad-badge.ad-tone-ok { background: rgba(34,197,94,.15); color: #16a34a; }',
     '.ad-badge.ad-tone-warn { background: rgba(245,158,11,.16); color: #b45309; }',
     '.ad-badge.ad-tone-bad { background: rgba(239,68,68,.15); color: #dc2626; }',
@@ -546,7 +548,7 @@
     // ── state layer ──
     '.ad-node.ad-state-green { border-color: #22c55e; }',
     '.ad-node.ad-state-red, .ad-node.ad-state-input-red, .ad-node.ad-state-output-red, .ad-node.ad-state-timed-out, .ad-node.ad-state-agent-offline { border-color: #ef4444; }',
-    '.ad-node.ad-state-running, .ad-node.ad-state-dispatched { border-color: var(--accent, #e8564a); }',
+    '.ad-node.ad-state-running, .ad-node.ad-state-dispatched { border-color: var(--accent, var(--color-primary, #e8564a)); }',
     '.ad-node.ad-state-skipped { opacity: .5; }',
     '.ad-node.ad-state-waiting-human { border-color: #f59e0b; animation: ad-pulse 1.6s ease-in-out infinite; }',
     '@keyframes ad-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,.45); } 50% { box-shadow: 0 0 0 9px rgba(245,158,11,0); } }',

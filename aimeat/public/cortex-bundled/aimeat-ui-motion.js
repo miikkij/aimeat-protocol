@@ -19,6 +19,8 @@
  *   </script>
  *
  * @version-history
+ *   v1.0.3 — 2026-12-19 — Colours fall back to the Atelier theme tokens; the stat tile border reads
+ *     --color-base-300, never --border (a width in the theme).
  *   v1.0.2 — 2026-09-13 — Two primitives on one element leave it visible. .aum-stagger-item held a
  *     static opacity:0 that only its own animation lifted, and highlightRow/pulse replace that
  *     animation, so a staggered card that was then highlighted stayed invisible for good (appdev
@@ -45,7 +47,7 @@
     // skeleton shimmer
     '.aum-skeleton { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }',
     '.aum-skel-row { display: flex; gap: 10px; align-items: center; }',
-    '.aum-skel-bar, .aum-skel-avatar { background: var(--bg-dim, rgba(127,127,127,.14)); border-radius: 8px; position: relative; overflow: hidden; }',
+    '.aum-skel-bar, .aum-skel-avatar { background: var(--bg-dim, var(--color-base-100, rgba(127,127,127,.14))); border-radius: 8px; position: relative; overflow: hidden; }',
     '.aum-skel-avatar { width: 36px; height: 36px; border-radius: 50%; flex: 0 0 auto; }',
     '.aum-skel-bar { height: 14px; flex: 1; }',
     '.aum-skel-bar::after, .aum-skel-avatar::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent); animation: aum-shimmer 1.4s infinite; }',
@@ -63,24 +65,24 @@
     '@keyframes aum-enter-view { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }',
     // stat tiles
     '.aum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }',
-    '.aum-tile { background: var(--card, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 14px; padding: 14px 16px; min-width: 0; }',
+    '.aum-tile { background: var(--card, var(--color-base-200, #fff)); border: 1px solid var(--color-base-300, #e5e7eb); border-radius: 14px; padding: 14px 16px; min-width: 0; }',
     '.aum-tile-top { display: flex; align-items: center; gap: 8px; }',
     '.aum-tile-icon { font-size: 18px; line-height: 1; }',
     '.aum-tile-label { font: 500 11px/1.3 system-ui, sans-serif; opacity: .65; text-transform: uppercase; letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
-    '.aum-tile-value { font: 700 26px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; margin-top: 4px; color: var(--text, inherit); }',
+    '.aum-tile-value { font: 700 26px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; margin-top: 4px; color: var(--text, var(--color-base-content, inherit)); }',
     '.aum-tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; min-height: 22px; }',
     '.aum-trend { font: 600 11px/1 system-ui, sans-serif; padding: 3px 8px; border-radius: 999px; }',
     '.aum-trend-up { background: rgba(34,197,94,.15); color: #16a34a; }',
     '.aum-trend-down { background: rgba(239,68,68,.15); color: #dc2626; }',
-    '.aum-trend-flat { background: var(--bg-dim, rgba(127,127,127,.12)); opacity: .8; }',
+    '.aum-trend-flat { background: var(--bg-dim, var(--color-base-100, rgba(127,127,127,.12))); opacity: .8; }',
     '.aum-spark { flex: 1; max-width: 90px; height: 22px; }',
-    '.aum-spark path { fill: none; stroke: var(--accent, #e8564a); stroke-width: 1.6; }',
-    '.aum-spark .aum-spark-fill { fill: var(--accent, #e8564a); opacity: .12; stroke: none; }',
+    '.aum-spark path { fill: none; stroke: var(--accent, var(--color-primary, #e8564a)); stroke-width: 1.6; }',
+    '.aum-spark .aum-spark-fill { fill: var(--accent, var(--color-primary, #e8564a)); opacity: .12; stroke: none; }',
     // micro-bling
     '.aum-pulse { animation: aum-pulse 1.4s ease-in-out infinite; }',
     '@keyframes aum-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }',
     '.aum-highlight { animation: aum-highlight 900ms ease; }',
-    '@keyframes aum-highlight { 0% { background-color: color-mix(in srgb, var(--accent, #e8564a) 20%, transparent); } 100% { background-color: transparent; } }',
+    '@keyframes aum-highlight { 0% { background-color: color-mix(in srgb, var(--accent, var(--color-primary, #e8564a)) 20%, transparent); } 100% { background-color: transparent; } }',
     '.aum-confetti-bit { position: absolute; width: 6px; height: 6px; border-radius: 2px; pointer-events: none; animation: aum-confetti 700ms cubic-bezier(.22,1,.36,1) forwards; }',
     '@keyframes aum-confetti { to { transform: translate(var(--aum-dx), var(--aum-dy)) rotate(var(--aum-rot)); opacity: 0; } }',
     '@media (prefers-reduced-motion: reduce) {',
@@ -309,7 +311,7 @@
   function glow(el, color) {
     el = resolveEl(el);
     if (!el || reduced()) return;
-    var c = color || 'var(--accent, #e8564a)';
+    var c = color || 'var(--accent, var(--color-primary, #e8564a))';
     var prev = el.style.boxShadow;
     el.style.transition = 'box-shadow 700ms ease';
     el.style.boxShadow = '0 0 0 4px color-mix(in srgb, ' + c + ' 40%, transparent)';

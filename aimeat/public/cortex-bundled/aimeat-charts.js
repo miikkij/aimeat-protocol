@@ -13,6 +13,9 @@
  *   AIMEAT.charts.ChartPanel({ elementId: 'my-chart', chartKey: 'chart:sales-2024', nodeUrl: '...' })
  *
  * @version-history
+ *   v1.1.4 — 2026-12-19 — Legend, title and tick text take --color-base-content and grid lines
+ *     --color-base-300 from the chart's element, and follow a light/dark switch. A page without
+ *     those tokens, or a caller that sets its own scales or color, keeps Chart.js's colours.
  *   v1.1.3 — 2026-09-13 — elementId may name a <canvas>. The lib emptied the element and appended
  *     its own wrapper and canvas, so a canvas id (the Chart.js habit) put a canvas inside a canvas:
  *     a blank box, no error, nothing logged (appdev pitfall chartbuilder-wants-container-not-canvas).
@@ -303,6 +306,9 @@
           ds.backgroundColor = src.backgroundColor;
           ds.borderColor = src.borderColor;
         });
+        // Text and grid colours follow a light/dark switch too, unless the caller set its own.
+        var ink = rec.ink ? themeInk(rec.el) : null;
+        if (ink) applyInk(rec.chart.options, rec.type, ink);
         /* A plain update(), not update('none'): the 'none' mode skips the element style cache
            as well as the animation, so a bar chart kept its old fill while its own legend showed
            the new one. Measured on canvas pixels, not inferred. The colour transition it animates
@@ -398,14 +404,57 @@
     chart._aimeatResizeObserver = observer;
   }
 
+  /** Chart types drawn on x/y axes. */
+  var CARTESIAN_TYPES = ['bar', 'line', 'scatter', 'bubble'];
+
+  /**
+   * The text and grid-line colours of the theme, read from the chart's element.
+   *
+   * @param {Element=} host element to resolve against.
+   * @returns {{text: string, grid: string}|null} null when the page defines neither token.
+   */
+  function themeInk(host) {
+    try {
+      var cs = window.getComputedStyle(host || document.documentElement);
+      var text = String(cs.getPropertyValue('--color-base-content') || '').trim();
+      var grid = String(cs.getPropertyValue('--color-base-300') || '').trim();
+      return text && grid ? { text: text, grid: grid } : null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  /**
+   * Set the text colour (legend, title, ticks) and the grid-line colour on an options object.
+   *
+   * @param {object} options Chart.js options, changed in place.
+   * @param {string=} type   Chart type; pie and doughnut get no scales.
+   * @param {{text: string, grid: string}} ink Colours from themeInk().
+   */
+  function applyInk(options, type, ink) {
+    options.color = ink.text;
+    if (CARTESIAN_TYPES.indexOf(type) !== -1) {
+      options.scales = {
+        x: { ticks: { color: ink.text }, grid: { color: ink.grid } },
+        y: { ticks: { color: ink.text }, grid: { color: ink.grid } }
+      };
+    } else if (type === 'radar') {
+      options.scales = {
+        r: { ticks: { color: ink.text }, grid: { color: ink.grid }, angleLines: { color: ink.grid }, pointLabels: { color: ink.text } }
+      };
+    }
+  }
+
   /**
    * Build default Chart.js options, merged with any caller-supplied overrides.
    *
    * @param {string}  title   Optional chart title string.
    * @param {object=} extras  Caller-supplied Chart.js options to merge in.
+   * @param {string=} type    Chart type, for the theme's axis colours.
+   * @param {Element=} host   The chart's element, to read the theme tokens from.
    * @returns {object} Merged options object.
    */
-  function buildOptions(title, extras) {
+  function buildOptions(title, extras, type, host) {
     var base = {
       responsive: true,
       maintainAspectRatio: true,
@@ -414,6 +463,11 @@
         tooltip: { enabled: true }
       }
     };
+
+    // Text and grid lines follow the theme when it defines the tokens; without them Chart.js
+    // keeps its own default colours, as before. A caller's own scales or color win (merge below).
+    var ink = themeInk(host);
+    if (ink) applyInk(base, type, ink);
 
     // Add title plugin when a title string is provided.
     if (title) {
@@ -491,7 +545,7 @@
     try {
       var canvas = createCanvas(el);
       var chartData = applyPalette(opts.data, opts.type, el);
-      var chartOptions = buildOptions(opts.title, opts.options);
+      var chartOptions = buildOptions(opts.title, opts.options, opts.type, el);
 
       var chart = new window.Chart(canvas, {
         type: opts.type,
@@ -501,7 +555,8 @@
 
       observeResize(chart, el);
       pruneLive();
-      live.push({ chart: chart, el: el, data: opts.data, type: opts.type });
+      var ownInk = !!(opts.options && (opts.options.scales || opts.options.color));
+      live.push({ chart: chart, el: el, data: opts.data, type: opts.type, ink: !ownInk });
       watchTheme();
       return chart;
     } catch (err) {
@@ -607,7 +662,9 @@
         var chartData = applyPalette(chartDef.data, chartDef.type);
         var chartOptions = buildOptions(
           chartDef.title,
-          chartDef.options || opts.options
+          chartDef.options || opts.options,
+          chartDef.type,
+          el
         );
 
         var chart = new window.Chart(canvas, {
@@ -642,7 +699,7 @@
     ChartPanel: ChartPanel,
     ChartBuilder: ChartBuilder,
     TYPES: TYPES,
-    VERSION: '1.1.3',
+    VERSION: '1.1.4',
     /** The palette a chart would draw with right now, for legends and non-canvas visuals. */
     palette: themePalette
   };

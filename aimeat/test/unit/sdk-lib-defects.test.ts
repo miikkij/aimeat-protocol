@@ -13,6 +13,7 @@
  *   (the stream and the visitor ticket at the node's address) and aimeat-tunnel (version).
  * @usage pnpm exec vitest run test/unit/sdk-lib-defects.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-19 - aimeat-wallet: the badge sets no timer, follows the live stream and draws in the page theme.
  *   v1.0.1 - 2026-12-14 - waitFor at cancelled asserts no millisecond bound; its rejection text names the path.
  *   v1.0.0 - 2026-12-14 - Initial.
  */
@@ -278,6 +279,26 @@ describe('aimeat-live', () => {
     off();
     expect(fetched).toEqual([NODE + '/v1/events/visitor-ticket']);
     expect(streams).toEqual([NODE + '/v1/events?ticket=tk3']);
+  });
+});
+
+// The wallet badge asked the balance on a 30 second timer until 1.1.0 (2026-12-19). Live data comes
+// as an event over the node's one stream, never from a timer that asks again.
+describe('aimeat-wallet', () => {
+  const bundle = readFileSync(join(root, 'src/static/sdk-libs/dist/aimeat-wallet.js'), 'utf8');
+  it('the badge sets no timer and follows the live stream', () => {
+    expect(bundle, 'a timer that asks the balance again').not.toMatch(/setInterval\s*\(/);
+    expect(bundle).toContain('aimeat-live-update');
+    expect(bundle, 'the badge subscribes to the wallet domain when aimeat-live is on the page').toMatch(/subscribe\(\[["']wallet["']\]/);
+  });
+  it('the badge draws in the page theme, with no emoji', () => {
+    expect(bundle).toContain('--color-base-200');
+    expect(bundle).toContain('--color-base-content');
+    expect(bundle, 'no emoji in an interface').not.toMatch(/\u\{1F36A\}|\uD83C\uDF6A|🍪/);
+  });
+  it('still answers the four data calls', () => {
+    const { AIMEAT } = load('aimeat-wallet.js');
+    for (const name of ['balance', 'transactions', 'history', 'request', 'mountBadge']) expect(typeof AIMEAT.wallet[name], name).toBe('function');
   });
 });
 

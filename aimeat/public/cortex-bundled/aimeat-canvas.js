@@ -18,6 +18,8 @@
  *   </script>
  *
  * @version-history
+ *   1.0.3 — 2026-12-19 — The controller has destroy(), which removes the document keydown listener
+ *     and the canvas elements. The toolbar, buttons and borders follow the Atelier theme tokens.
  *   1.0.2 — 2026-11-15 — Save creates the record with POST /v1/memory (expected_version 0) and
  *     updates it with the version the node returned. The update route needs a version and answers
  *     404 for a new key, so every save had failed with "Save failed".
@@ -79,9 +81,9 @@
       '  font-family: system-ui, -apple-system, sans-serif;' +
       '  font-size: 13px;' +
       '  line-height: 1.4;' +
-      '  color: #e2e8f0;' +
-      '  background: #1e1e2e;' +
-      '  border: 1px solid rgba(255,255,255,0.08);' +
+      '  color: var(--color-base-content, #e2e8f0);' +
+      '  background: var(--color-base-200, #1e1e2e);' +
+      '  border: 1px solid var(--color-base-300, rgba(255,255,255,0.08));' +
       '  border-radius: 10px;' +
       '  overflow: hidden;' +
       '  display: flex;' +
@@ -96,15 +98,15 @@
       '  align-items: center;' +
       '  gap: 6px;' +
       '  padding: 8px 10px;' +
-      '  background: rgba(255,255,255,0.04);' +
-      '  border-bottom: 1px solid rgba(255,255,255,0.06);' +
+      '  background: color-mix(in oklab, var(--color-base-content, #ffffff) 4%, transparent);' +
+      '  border-bottom: 1px solid var(--color-base-300, rgba(255,255,255,0.06));' +
       '}' +
 
       /* Toolbar section divider */
       '.aimeat-canvas-toolbar-sep {' +
       '  width: 1px;' +
       '  height: 24px;' +
-      '  background: rgba(255,255,255,0.1);' +
+      '  background: var(--color-base-300, rgba(255,255,255,0.1));' +
       '  margin: 0 2px;' +
       '}' +
 
@@ -115,10 +117,10 @@
       '  justify-content: center;' +
       '  gap: 4px;' +
       '  padding: 5px 10px;' +
-      '  border: 1px solid rgba(255,255,255,0.1);' +
+      '  border: 1px solid var(--color-base-300, rgba(255,255,255,0.1));' +
       '  border-radius: 6px;' +
-      '  background: rgba(255,255,255,0.05);' +
-      '  color: #cbd5e1;' +
+      '  background: color-mix(in oklab, var(--color-base-content, #ffffff) 5%, transparent);' +
+      '  color: var(--color-base-content, #cbd5e1);' +
       '  cursor: pointer;' +
       '  font-size: 12px;' +
       '  font-family: inherit;' +
@@ -126,13 +128,13 @@
       '  white-space: nowrap;' +
       '}' +
       '.aimeat-canvas-toolbar button:hover {' +
-      '  background: rgba(255,255,255,0.1);' +
-      '  color: #f1f5f9;' +
+      '  background: color-mix(in oklab, var(--color-base-content, #ffffff) 10%, transparent);' +
+      '  color: var(--color-base-content, #f1f5f9);' +
       '}' +
       '.aimeat-canvas-toolbar button.active {' +
-      '  background: #6366f1;' +
-      '  border-color: #818cf8;' +
-      '  color: #fff;' +
+      '  background: var(--color-primary, #6366f1);' +
+      '  border-color: var(--color-primary, #818cf8);' +
+      '  color: var(--color-primary-content, #fff);' +
       '}' +
 
       /* Color swatches */
@@ -155,13 +157,13 @@
       '  transform: scale(1.15);' +
       '}' +
       '.aimeat-canvas-swatch.active {' +
-      '  border-color: #6366f1;' +
-      '  box-shadow: 0 0 0 1px rgba(99,102,241,0.4);' +
+      '  border-color: var(--color-primary, #6366f1);' +
+      '  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-primary, #6366f1) 40%, transparent);' +
       '}' +
       '.aimeat-canvas-color-input {' +
       '  width: 26px;' +
       '  height: 22px;' +
-      '  border: 1px solid rgba(255,255,255,0.15);' +
+      '  border: 1px solid var(--color-base-300, rgba(255,255,255,0.15));' +
       '  border-radius: 4px;' +
       '  cursor: pointer;' +
       '  padding: 0;' +
@@ -176,16 +178,16 @@
       '}' +
       '.aimeat-canvas-slider-group label {' +
       '  font-size: 11px;' +
-      '  color: #94a3b8;' +
+      '  color: color-mix(in oklab, var(--color-base-content, #94a3b8) 70%, var(--color-base-200, #94a3b8));' +
       '  min-width: 30px;' +
       '}' +
       '.aimeat-canvas-slider-group input[type="range"] {' +
       '  width: 70px;' +
-      '  accent-color: #6366f1;' +
+      '  accent-color: var(--color-primary, #6366f1);' +
       '}' +
       '.aimeat-canvas-slider-group .aimeat-canvas-slider-val {' +
       '  font-size: 11px;' +
-      '  color: #94a3b8;' +
+      '  color: color-mix(in oklab, var(--color-base-content, #94a3b8) 70%, var(--color-base-200, #94a3b8));' +
       '  min-width: 24px;' +
       '  text-align: right;' +
       '}' +
@@ -210,18 +212,18 @@
       '  align-items: center;' +
       '  gap: 6px;' +
       '  padding: 8px 10px;' +
-      '  background: rgba(255,255,255,0.04);' +
-      '  border-top: 1px solid rgba(255,255,255,0.06);' +
+      '  background: color-mix(in oklab, var(--color-base-content, #ffffff) 4%, transparent);' +
+      '  border-top: 1px solid var(--color-base-300, rgba(255,255,255,0.06));' +
       '}' +
       '.aimeat-canvas-bottombar button {' +
       '  display: inline-flex;' +
       '  align-items: center;' +
       '  gap: 4px;' +
       '  padding: 5px 10px;' +
-      '  border: 1px solid rgba(255,255,255,0.1);' +
+      '  border: 1px solid var(--color-base-300, rgba(255,255,255,0.1));' +
       '  border-radius: 6px;' +
-      '  background: rgba(255,255,255,0.05);' +
-      '  color: #cbd5e1;' +
+      '  background: color-mix(in oklab, var(--color-base-content, #ffffff) 5%, transparent);' +
+      '  color: var(--color-base-content, #cbd5e1);' +
       '  cursor: pointer;' +
       '  font-size: 12px;' +
       '  font-family: inherit;' +
@@ -229,8 +231,8 @@
       '  white-space: nowrap;' +
       '}' +
       '.aimeat-canvas-bottombar button:hover {' +
-      '  background: rgba(255,255,255,0.1);' +
-      '  color: #f1f5f9;' +
+      '  background: color-mix(in oklab, var(--color-base-content, #ffffff) 10%, transparent);' +
+      '  color: var(--color-base-content, #f1f5f9);' +
       '}' +
       '.aimeat-canvas-bottombar button:disabled {' +
       '  opacity: 0.35;' +
@@ -241,18 +243,18 @@
       '}' +
       '.aimeat-canvas-status {' +
       '  font-size: 11px;' +
-      '  color: #64748b;' +
+      '  color: color-mix(in oklab, var(--color-base-content, #64748b) 55%, var(--color-base-200, #64748b));' +
       '  margin-left: auto;' +
       '}' +
 
       /* Error display */
       '.aimeat-canvas-error {' +
       '  padding: 20px;' +
-      '  color: #ef4444;' +
+      '  color: var(--color-error, #ef4444);' +
       '  text-align: center;' +
       '  font-family: system-ui, -apple-system, sans-serif;' +
       '  font-size: 14px;' +
-      '  border: 1px dashed #ef4444;' +
+      '  border: 1px dashed var(--color-error, #ef4444);' +
       '  border-radius: 8px;' +
       '  background: rgba(239, 68, 68, 0.05);' +
       '}';
@@ -891,6 +893,7 @@
     }
 
     document.addEventListener('keydown', handleKeyDown);
+    var destroyed = false; // Set by destroy(), which removes the listener above.
 
     // -----------------------------------------------------------------------
     // Drawing — mouse events
@@ -1434,7 +1437,18 @@
        * Save the drawing to AIMEAT storage.
        * @returns {Promise}
        */
-      saveToStorage: saveToStorage
+      saveToStorage: saveToStorage,
+
+      /**
+       * Remove the canvas: the document keydown listener goes, and the elements this
+       * controller built are taken out of the host element. Safe to call more than once.
+       */
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true;
+        document.removeEventListener('keydown', handleKeyDown);
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      }
     };
   }
 

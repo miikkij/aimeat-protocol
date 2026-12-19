@@ -9,6 +9,9 @@
  * @structure CORTEX_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-19 — Eleven bundled packs follow the Atelier theme tokens (flow, dag, i18n, the five ui-*
+ *     packs, ui-motion, canvas, charts); aimeat-canvas has destroy(); aimeat-surface's timeline shows
+ *     each event's text.
  *   2026-12-19 — aimeat-ui-forms, aimeat-ui-layout and aimeat-ui-nav are deprecated, superseded by
  *     aimeat-atelier: the kit does their job and no new app is built on the Classic track. They stay
  *     served. aimeat-input, aimeat-viewport and aimeat-i18n are marked for the Atelier
@@ -62,7 +65,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-viewers/libs/aimeat-ui-viewers.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-viewers/libs/aimeat-ui-viewers.js"></script>'],
     requires: [],
-    version: '1.1.0',
+    version: '1.1.1',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.viewers',
     aiDoc: [
@@ -74,7 +77,9 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'Grid, List and Carousel items: [{ title, subtitle?, image?, badge?: { text, type: \'success\'|\'warn\'|\'danger\'|\'info\' }, actions?: [{ label, onClick }], onClick? }].',
       "Example: AIMEAT.ui.viewers.DataTable({ target:'#tbl', columns:[{key:'name',label:'Name'},{key:'age',label:'Age',type:'number'}], rows: myRows });",
     ].join('\n'),
-    changelog: [],
+    changelog: [
+      { version: '1.1.1', date: '2026-12-19', summary: 'The viewers take the page theme colours. Each colour still reads the old variable first (--text, --bg-card, --accent and the rest), then the theme token (--color-base-content, --color-base-200, --color-primary and the rest), then the old fixed value. Borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the viewers now follow the look and dark mode; on a page with the old variables nothing changes. No API change.' },
+    ],
     demoTemplateId: 'comp-data-table',
     interviewTriggers: ['table', 'list', 'taulukko'],
     sizeEstimate: '~15KB',
@@ -91,7 +96,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-forms/libs/aimeat-ui-forms.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-forms/libs/aimeat-ui-forms.js"></script>'],
     requires: [],
-    version: '1.0.0',
+    version: '1.0.1',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.forms',
     aiDoc: [
@@ -107,7 +112,9 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'Checkbox({ target?, label, checked?, onChange?(checked), name? }) and Toggle(the same options); Radio({ target?, label, options: [{ value, label }], value?, onChange?(value), name? }); Textarea({ target?, label, rows?, autoGrow?, name? }).',
       'Example: AIMEAT.ui.forms.FormGroup({ target:\'#f\', fields:[{ type:\'email\', label:\'Email\', name:\'email\', required:true }], onSubmit: d => save(d) });',
     ].join('\n'),
-    changelog: [],
+    changelog: [
+      { version: '1.0.1', date: '2026-12-19', summary: 'The form controls take the page theme colours. Each colour still reads the old variable first (--text, --bg-card, --accent and the rest), then the theme token (--color-base-content, --color-base-200, --color-primary and the rest), then the old fixed value. Borders and the toggle track read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the forms now follow the look and dark mode; on a page with the old variables nothing changes. No API change.' },
+    ],
     interviewTriggers: ['form', 'lomake'],
     sizeEstimate: '~12KB',
     status: 'deprecated',
@@ -126,7 +133,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-layout/libs/aimeat-ui-layout.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-layout/libs/aimeat-ui-layout.js"></script>'],
     requires: [],
-    version: '1.0.0',
+    version: '1.0.1',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.layout',
     aiDoc: [
@@ -139,7 +146,9 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'A pane, section or widget given as a STRING is inserted as HTML (innerHTML): pass an element, or escape other people\'s text with AIMEAT.escapeHtml first. Header title and Footer content are set as text.',
       "Example: AIMEAT.ui.layout.MainDetail({ target:'#app', list: listEl, detail: detailEl });",
     ].join('\n'),
-    changelog: [],
+    changelog: [
+      { version: '1.0.1', date: '2026-12-19', summary: 'The layouts take the page theme colours. Each colour still reads the old variable first (--text, --bg-card, --bg-surface, --accent), then the theme token (--color-base-content, --color-base-200, --color-base-100, --color-primary), then the old fixed value. Dividers read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the layouts now follow the look and dark mode; on a page with the old variables nothing changes. No API change.' },
+    ],
     interviewTriggers: [],
     sizeEstimate: '~10KB',
     status: 'deprecated',
@@ -158,7 +167,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-nav/libs/aimeat-ui-nav.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-nav/libs/aimeat-ui-nav.js"></script>'],
     requires: [],
-    version: '1.0.1',
+    version: '1.0.2',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.nav',
     aiDoc: [
@@ -169,6 +178,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       "Example: AIMEAT.ui.nav.Tabs({ target:'#nav', tabs:[{ id:'a', label:'Tab A' }], onChange: id => show(id) });",
     ].join('\n'),
     changelog: [
+      { version: '1.0.2', date: '2026-12-19', summary: 'The navigation components take the page theme colours. Each colour still reads the old variable first (--text, --text-dim, --bg-card, --accent and the rest), then the theme token (--color-base-content, --color-base-200, --color-primary and the rest), then the old fixed value. Borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page tabs, sidebar and menus now follow the look and dark mode; on a page with the old variables nothing changes. No API change.' },
       { version: '1.0.1', date: '2026-12-14', summary: 'The pack\'s own reference (the JSDoc, the assistant prompt and api_surface) no longer lists an active option on BottomNav, which never had one: mark the current item with active: true on the item. No code changed.' },
     ],
     interviewTriggers: [],
@@ -189,7 +199,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-dialogs/libs/aimeat-ui-dialogs.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-dialogs/libs/aimeat-ui-dialogs.js"></script>'],
     requires: [],
-    version: '1.0.1',
+    version: '1.0.2',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.dialogs',
     aiDoc: [
@@ -199,7 +209,9 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'Alert({ message, type? (default \'info\'), dismissible? (default true), target? }) → { el, destroy() }; ContextMenu({ target, items:[{ label, icon?, onClick, danger?, type?: \'separator\' }] }) → { el, destroy() }; Dropdown({ trigger, items:[{ label, onClick, children? }], align? }) → { el, destroy() }. ContextMenu and Dropdown return null when their target or trigger is not on the page.',
       "Example: if (await AIMEAT.ui.dialogs.Confirm({ message:'Delete?', danger:true })) remove();",
     ].join('\n'),
-    changelog: [],
+    changelog: [
+      { version: '1.0.2', date: '2026-12-19', summary: 'Modals, toasts, alerts and menus take the page theme colours. Each colour still reads the old variable first (--text, --bg-card, --accent, --danger and the rest), then the theme token (--color-base-content, --color-base-200, --color-primary, --color-error and the rest), then the old fixed value. Borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page dialogs now follow the look and dark mode; on a page with the old variables nothing changes. No API change.' },
+    ],
     interviewTriggers: [],
     sizeEstimate: '~10KB',
     status: 'stable',
@@ -218,7 +230,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/v1/cortex/aimeat-charts/libs/aimeat-charts.js"></script>',
     ],
     requires: ['chartjs'],
-    version: '1.1.3',
+    version: '1.1.4',
     license: 'MIT',
     apiSurface: 'AIMEAT.charts',
     aiDoc: [
@@ -238,6 +250,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'For direct Chart.js access (custom plugins, mixed charts) use the chartjs pack instead — window.Chart is loaded by the same file.',
     ].join('\n'),
     changelog: [
+      { version: '1.1.4', date: '2026-12-19', summary: 'Legend, title and axis tick text take --color-base-content and grid lines take --color-base-300 from the chart element, and they change with a light or dark switch. Before, they kept the Chart.js grey, which is hard to read in dark mode. A page without those theme tokens keeps the Chart.js colours, and options.scales or options.color from the caller still win. No API change.' },
       { version: '1.1.3', date: '2026-09-13', summary: 'elementId may name a <canvas>. A canvas id used to nest a second canvas inside it and render a blank box with no error; the chart is now drawn on that canvas, and errors show beside it.' },
     ],
     interviewTriggers: ['chart', 'graph', 'dashboard', 'kaavio', 'diagrammi', 'visualisointi'],
@@ -255,7 +268,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-canvas/libs/aimeat-canvas.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-canvas/libs/aimeat-canvas.js"></script>'],
     requires: [],
-    version: '1.0.2',
+    version: '1.0.3',
     license: 'MIT',
     apiSurface: 'AIMEAT.canvas',
     aiDoc: [
@@ -264,10 +277,12 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'and auto-saves to the drawing:* memory schema under `storageKey`. USE THIS instead of hand-rolling a',
       "<canvas> paint loop. Example: AIMEAT.canvas.DrawingCanvas({ elementId:'pad', storageKey:'drawing:note1', nodeUrl: NODE });",
       'options: { width? (default 800), height? (600), tools? (default every tool: \'pen\',\'line\',\'rect\',\'circle\',\'eraser\',\'text\'), backgroundColor? (\'#ffffff\'), autoSave? (default true), autoSaveDelay? (default 2000 ms) }.',
-      'It returns { canvas, export(format: \'png\'|\'svg\') (a file download), clear(), undo(), redo(), setTool(name), setColor(hex), setLineWidth(px, 1 to 20), loadFromStorage() → Promise, saveToStorage() → Promise }, or null (with a console error) when elementId is missing or not on the page.',
+      'It returns { canvas, export(format: \'png\'|\'svg\') (a file download), clear(), undo(), redo(), setTool(name), setColor(hex), setLineWidth(px, 1 to 20), loadFromStorage() → Promise, saveToStorage() → Promise, destroy() }, or null (with a console error) when elementId is missing or not on the page.',
+      'Call destroy() when the canvas leaves the page (a view change, a closed dialog): it removes the document keydown listener and the canvas elements, and a second call does nothing.',
       'For sprite/WebGL rendering or games use the pixi/phaser packs instead.',
     ].join('\n'),
     changelog: [
+      { version: '1.0.3', date: '2026-12-19', summary: 'The controller has destroy(): it removes the document keydown listener the canvas added and the canvas elements. An app that mounts and unmounts canvases should call it, or every old canvas keeps listening for Ctrl+Z. The toolbar, buttons and borders now take the page theme colours (--color-base-200, --color-base-content, --color-base-300, --color-primary) and fall back to the old dark panel on a page without them. The drawing surface keeps its own colours.' },
       { version: '1.0.2', date: '2026-11-15', summary: 'Fix: saving works. The first save creates the drawing record (POST /v1/memory with expected_version 0) and later saves update it with the version the node returned; every save used to fail with "Save failed" because the update route needs a version. No API change.' },
     ],
     interviewTriggers: ['draw', 'drawing', 'sketch', 'piirto', 'piirustus'],
@@ -285,7 +300,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-surface/libs/aimeat-surface.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-surface/libs/aimeat-surface.js"></script>'],
     requires: ['aimeat-ui-viewers', 'aimeat-ui-motion', 'aimeat-charts'],
-    version: '1.2.0',
+    version: '1.2.1',
     license: 'MIT',
     apiSurface: 'AIMEAT.surface',
     aiDoc: [
@@ -323,6 +338,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     ].join('\n'),
     changelog: [
       { version: '1.0.0', date: '2026-07-25', summary: 'Initial release (TARGET-051). Engine lifted out of the TILA app v0.2.6 behaviour-for-behaviour, including every graceful fallback. New here: pluggable data sources (TILA had its PRH company source hardwired into the engine and into the composer prompt), injected locale/strings/appId instead of closed-over app state, and an onPick callback so a host no longer wires the options button by hand.' },
+      { version: '1.2.1', date: '2026-12-19', summary: 'A timeline view shows the text of each event. renderBody passed the text as description, which the Timeline of aimeat-ui-viewers does not read, so only the date and title appeared. It passes content now. No API change.' },
       { version: '1.2.0', date: '2026-09-13', summary: 'A "12,000.00" cell sums as 12000: num() replaced the first comma and summed it as 12. It reads through parseAmount now (also exposed), and an ambiguous "1,000" counts as 0 instead of as a guess.' },
     ],
     interviewTriggers: ['surface', 'dashboard', 'panel', 'living surface', 'ask my data', 'pinta', 'näkymä', 'koostenäkymä'],
@@ -467,7 +483,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/v1/cortex/aimeat-flow/libs/aimeat-flow.js"></script>',
     ],
     requires: [],
-    version: '1.0.1',
+    version: '1.0.2',
     license: 'MIT',
     apiSurface: 'AIMEAT.flow',
     aiDoc: [
@@ -486,6 +502,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'broadcast export() envelopes over the realtime pack and import() on receive (last-writer-wins).',
     ].join('\n'),
     changelog: [
+      { version: '1.0.2', date: '2026-12-19', summary: 'The editor takes the page theme colours. Each colour still reads the old variable first (--card, --text, --bg, --accent), then the theme token (--color-base-200, --color-base-content, --color-base-100, --color-primary), then the old fixed value. Borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the editor now follows the look and dark mode; on a page with the old variables nothing changes. No API change.' },
       { version: '1.0.0', date: '2026-07-16', summary: 'Initial release. Engine: vendored Drawflow 0.0.60 (an internal detail behind AIMEAT.flow — apps that stick to the wrapper API survive an engine swap). Graph envelopes carry a format tag for future migration.' },
       { version: '1.0.1', date: '2026-07-16', summary: 'Fix: the engine mount now fills the host element — previously the editor container was 0-high and node drag/rename pointer events never landed. No API change; existing apps pick the fix up automatically (the wrapper is served live).' },
       { version: '1.0.1', date: '2026-07-16', summary: 'Promoted to stable: AEB-3 A/B run aeb3-flow-001 (order-fulfillment designer task) — treatment matched control 5/5 on the functional checklist with 27.5% fewer tokens, 30% less wall time and 31% less app code, using the wrapper idiomatically (presets, save/load, never flow.engine).' },
@@ -506,7 +523,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-dag/libs/aimeat-dag.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-dag/libs/aimeat-dag.js"></script>'],
     requires: [],
-    version: '1.1.6',
+    version: '1.1.7',
     license: 'MIT',
     apiSurface: 'AIMEAT.dag',
     aiDoc: [
@@ -531,6 +548,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'AIMEAT.dag.layout(nodes, edges, { direction?, gapMain? (90), gapCross? (26), sizes?, nodeWidth? (170), nodeHeight? (62) }) → { positions: { id: { x, y } }, ranks: { id: rank } } is the same layered layout without a canvas. This file also defines AIMEAT.viewport.',
     ].join('\n'),
     changelog: [
+      { version: '1.1.7', date: '2026-12-19', summary: 'Node cards, edges and badges take the page theme colours. Each colour still reads the old variable first (--card, --text, --bg, --accent), then the theme token (--color-base-200, --color-base-content, --color-base-100, --color-primary), then the old fixed value. Edges and card borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the graph now follows the look and dark mode; on a page with the old variables nothing changes. No API change.' },
       { version: '1.1.6', date: '2026-11-25', summary: 'Picks up aimeat-viewport 1.2.0: a real mouse click on a button inside a node card (renderNode) reaches the button instead of the canvas. No change to the dag API.' },
       { version: '1.1.5', date: '2026-11-21', summary: 'Picks up aimeat-viewport 1.1.0: the camera\'s onTap(ev, target) names the element under the pointer. No change to the dag API.' },
       { version: '1.0.0', date: '2026-07-16', summary: 'Initial release: layered auto-layout (longest-path + barycenter), pointer-events pan/zoom/pinch, selection, node drag with position persistence hook, live state layer, prefers-reduced-motion support.' },
@@ -552,7 +570,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-motion/libs/aimeat-ui-motion.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-motion/libs/aimeat-ui-motion.js"></script>'],
     requires: [],
-    version: '1.0.2',
+    version: '1.0.3',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.motion',
     aiDoc: [
@@ -573,6 +591,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       '  the rest of that entrance and the content stays visible.',
     ].join('\n'),
     changelog: [
+      { version: '1.0.3', date: '2026-12-19', summary: 'Stat tiles, sparklines, skeletons and the highlight take the page theme colours. Each colour still reads the old variable first (--card, --text, --bg-dim, --accent), then the theme token (--color-base-200, --color-base-content, --color-base-100, --color-primary), then the old fixed value. The tile border reads --color-base-300 and never --border, which the Atelier theme defines as a width. On a page with the old variables nothing changes. No API change.' },
       { version: '1.0.0', date: '2026-07-16', summary: 'Initial release: countUp, statTiles (+sparkline, trend badge), skeleton/unskeleton, staggerIn, viewTransition (View Transitions API + fallback), pulse/glow/confettiTick/highlightRow.' },
       { version: '1.0.2', date: '2026-09-13', summary: 'staggerIn then highlightRow or pulse on the same element left it at opacity 0 for good. The entrance now hides only inside its keyframes, and staggerIn and highlightRow take their classes off when their animations end.' },
     ],
@@ -590,11 +609,13 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-i18n/libs/aimeat-i18n.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-i18n/libs/aimeat-i18n.js"></script>'],
     requires: [],
-    version: '1.4.2',
+    version: '1.4.3',
     license: 'MIT',
     apiSurface: 'AIMEAT.i18n',
     aiDoc: 'Two halves in one file. AIMEAT.i18n decides WHICH WORDS; AIMEAT.fmt decides HOW dates, times, numbers and money are WRITTEN, from the person\'s profile rather than the language. Keep them apart: language, regional format and time zone are three separate settings. THE CALLS, WITH THEIR ARGUMENTS AND ANSWERS: i18n.init({ locales? (default the keys of translations, or ["en"]), default?, fallback? (default the first locale), translations? ({ en: {...}, fi: {...} }), keyBase? }) → a Promise of the language in use (a language saved in this browser wins when it is in locales). With keyBase and aimeat-data on the page, a locale missing from translations is read from the memory key "<keyBase>.<locale>". i18n.t(key, vars?) → the text: the flat key first ("list.empty" as one key), then the same words as a path, then the fallback language, then the key itself; {name} is replaced from vars. i18n.setLocale(locale) → a Promise of the language in use: it loads the texts, saves the choice (localStorage and cookie "aimeat-lang", which the sign-in library reads too) and fires "aimeat-lang-change" and "aimeat-i18n-changed" on window; draw the screen again on one of them. A locale not in init()\'s locales changes nothing. i18n.getLocale() → "fi"; i18n.locales() → [locale]; i18n.available() → true once init() got a locale; i18n.apply(root?) sets the text of every [data-i18n] element under root (default the document), or the attribute named by data-i18n-attr; i18n.LanguageSwitcher({ target?, labels? ({ fi: "Suomi" }), className?, onChange?(locale) }) → { el, destroy() }, a select that calls setLocale(). An app that mounts the login button with its locales already has a language switch. fmt.use({ region?, timezone? }) → { region, timezone }: set it once from the profile; without it every formatter follows the browser. fmt.useProfile() → a Promise of { region, timezone }, read from the signed-in person\'s profile (/v1/ghii/me through the aimeat-auth session; a signed-out or federated reader follows the browser). fmt.region() and fmt.timezone() → the values set, or null. fmt.number(n, Intl.NumberFormat options?) (also fmt.num) → text, or the dash character U+2014 for a value that is not a finite number (date, time and dateTime answer the same for a value that is not a date). fmt.date(v, Intl.DateTimeFormat options?), fmt.time(v, opts?) and fmt.dateTime(v, opts?) → text in the person\'s format and time zone; v is a Date, a timestamp or a date string; a timeZone named in opts is kept. fmt.relative(v) → "3 days ago" in the page language. fmt.duration(ms, { max? (default 3 units), style? }) → "1d 23h 26min" in the page language. fmt.money(n, currency (default "USD"), Intl options?) → text; it THROWS a TypeError for the currency codes MORSEL, MORSELS and MRSL, because a morsel paces agent work and is not money. fmt.morsels(n, word?) → "<n> morsels", never with a currency symbol. fmt.resolvedTimeZone() → the IANA zone in force; fmt.zoneLabel(v?) → "EET", or null while the reader follows the browser\'s zone.',
-    changelog: [],
+    changelog: [
+      { version: '1.4.3', date: '2026-12-19', summary: 'The LanguageSwitcher takes the page theme colours. It still reads --bg-card and --text first, then the theme tokens --color-base-200 and --color-base-content, then the old fixed values. Its border reads --color-base-300 and never --border, which the Atelier theme defines as a width. On a page with the old variables nothing changes. No API change.' },
+    ],
     interviewTriggers: ['translation', 'language', 'käännös', 'kieli'],
     sizeEstimate: '~6KB',
     status: 'stable',

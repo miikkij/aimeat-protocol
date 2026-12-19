@@ -28,6 +28,8 @@
  *   const rows = await surface.resolve(spec, { session });
  *   surface.renderBody(boxEl, spec, rows);
  * @version-history
+ *   v1.2.1 — 2026-12-19 — A timeline view shows each event's text: renderBody passed it as
+ *     `description`, which the Timeline of aimeat-ui-viewers does not read; it is `content` now.
  *   v1.2.0 — 2026-09-13 — A '12,000.00' cell sums as twelve thousand. num() replaced the first comma
  *     with a dot, so '12,000.00' summed as 12 and '1,000,000' as 1 in every stats tile and chart
  *     (appdev pitfall amount-parser-reads-thousands-separator-as-decimal). It reads through
@@ -442,14 +444,15 @@
             return {
               date: String(r[tsKey]).slice(0, 10),
               title: String(r[txKey] || ''),
-              description: String(r.lastChangeWhat || r.description || r.line || ''),
+              // Timeline (aimeat-ui-viewers) reads the event text from `content` or `body`.
+              content: String(r.lastChangeWhat || r.description || r.line || ''),
             };
           });
         try { AIMEAT.ui.viewers.Timeline({ target: thost, events: events }); }
         catch (e) {
           thost.innerHTML = '<ul class="timeline timeline-vertical">' + events.map(function (ev) {
             return '<li><div class="timeline-start text-xs opacity-60">' + esc(ev.date) + '</div><div class="timeline-middle">•</div>' +
-              '<div class="timeline-end timeline-box"><b>' + esc(ev.title) + '</b><br><span class="text-sm opacity-70">' + esc(ev.description) + '</span></div></li>';
+              '<div class="timeline-end timeline-box"><b>' + esc(ev.title) + '</b><br><span class="text-sm opacity-70">' + esc(ev.content) + '</span></div></li>';
           }).join('') + '</ul>';
         }
         return;
@@ -669,7 +672,7 @@
     agg: agg,
     num: num,
     parseAmount: parseAmount,
-    VERSION: '1.2.0',
+    VERSION: '1.2.1',
   };
 
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this);

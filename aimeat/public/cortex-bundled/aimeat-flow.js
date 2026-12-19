@@ -16,6 +16,10 @@
  *     await flow.save('flow:orders');       // -> AIMEAT.data (visibility private by default)
  *     await flow.load('flow:orders');
  *   </script>
+ *
+ * @version-history
+ *   1.0.2 — 2026-12-19 — Colours fall back to the Atelier theme tokens (--color-base-*, --color-primary);
+ *     borders no longer read --border, which the theme defines as a width.
  */
 (function (global) {
   'use strict';
@@ -25,20 +29,20 @@
   /** Theme CSS — engine-agnostic class names (af-*) + Drawflow overrides, follows the
    *  AIMEAT light/dark CSS variables an app defines (--card/--text/--border/--accent). */
   var THEME_CSS = [
-    '.aimeat-flow-host { position: relative; width: 100%; height: 100%; min-height: 320px; border: 1px solid var(--border, #e5e7eb); border-radius: 12px; overflow: hidden; background: var(--bg, #fafaf8); }',
+    '.aimeat-flow-host { position: relative; width: 100%; height: 100%; min-height: 320px; border: 1px solid var(--color-base-300, #e5e7eb); border-radius: 12px; overflow: hidden; background: var(--bg, var(--color-base-100, #fafaf8)); }',
     // The engine mount must fill the host — without an explicit size the container is
     // 0-high and pointer events never reach the nodes (found in browser verification).
     '.aimeat-flow-host > .parent-drawflow { width: 100%; height: 100%; min-height: inherit; }',
     '.aimeat-flow-host .drawflow { width: 100%; height: 100%; }',
-    '.aimeat-flow-host .drawflow .drawflow-node { background: var(--card, #fff); color: var(--text, #1a1a2e); border: 1.5px solid var(--border, #e5e7eb); border-radius: 10px; padding: 10px 14px; min-width: 120px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }',
-    '.aimeat-flow-host .drawflow .drawflow-node.selected { border-color: var(--accent, #e8564a); }',
-    '.aimeat-flow-host .drawflow .connection .main-path { stroke: var(--accent, #e8564a); stroke-width: 2.5px; }',
-    '.aimeat-flow-host .drawflow .drawflow-node .input, .aimeat-flow-host .drawflow .drawflow-node .output { background: var(--card, #fff); border: 2px solid var(--accent, #e8564a); height: 12px; width: 12px; }',
+    '.aimeat-flow-host .drawflow .drawflow-node { background: var(--card, var(--color-base-200, #fff)); color: var(--text, var(--color-base-content, #1a1a2e)); border: 1.5px solid var(--color-base-300, #e5e7eb); border-radius: 10px; padding: 10px 14px; min-width: 120px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }',
+    '.aimeat-flow-host .drawflow .drawflow-node.selected { border-color: var(--accent, var(--color-primary, #e8564a)); }',
+    '.aimeat-flow-host .drawflow .connection .main-path { stroke: var(--accent, var(--color-primary, #e8564a)); stroke-width: 2.5px; }',
+    '.aimeat-flow-host .drawflow .drawflow-node .input, .aimeat-flow-host .drawflow .drawflow-node .output { background: var(--card, var(--color-base-200, #fff)); border: 2px solid var(--accent, var(--color-primary, #e8564a)); height: 12px; width: 12px; }',
     '.aimeat-flow-host .af-label { font: 600 14px/1.3 system-ui, sans-serif; text-align: center; pointer-events: none; }',
     '.aimeat-flow-host.af-mindmap .drawflow .drawflow-node { border-radius: 999px; padding: 8px 18px; }',
     '.aimeat-flow-toolbar { position: absolute; top: 8px; right: 8px; z-index: 5; display: flex; gap: 4px; }',
-    '.aimeat-flow-toolbar button { border: 1px solid var(--border, #e5e7eb); background: var(--card, #fff); color: var(--text, #1a1a2e); border-radius: 8px; width: 30px; height: 30px; cursor: pointer; font-size: 15px; line-height: 1; }',
-    '.aimeat-flow-toolbar button:hover { border-color: var(--accent, #e8564a); }',
+    '.aimeat-flow-toolbar button { border: 1px solid var(--color-base-300, #e5e7eb); background: var(--card, var(--color-base-200, #fff)); color: var(--text, var(--color-base-content, #1a1a2e)); border-radius: 8px; width: 30px; height: 30px; cursor: pointer; font-size: 15px; line-height: 1; }',
+    '.aimeat-flow-toolbar button:hover { border-color: var(--accent, var(--color-primary, #e8564a)); }',
   ].join('\n');
 
   var themeInjected = false;

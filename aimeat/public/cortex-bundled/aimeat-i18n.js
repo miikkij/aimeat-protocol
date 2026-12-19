@@ -26,6 +26,8 @@
  *   AIMEAT.fmt.{use,useProfile,region,timezone,number,date,time,dateTime,relative,money,morsels,
  *               resolvedTimeZone,zoneLabel}
  * @version-history
+ *   v1.4.3 — 2026-12-19 — LanguageSwitcher colours fall back to the Atelier theme tokens; its border
+ *     reads --color-base-300, never --border (a width in the theme).
  *   v1.4.2 — 2026-11-28 — Comments only: t, setLocale, getLocale, locales, available,
  *     LanguageSwitcher and fmt's number, date, time and dateTime have JSDoc. No change in behaviour;
  *     the version moves because the file did (test/unit/cortex-bundle-versions.test.ts).
@@ -51,8 +53,8 @@
     if (styled) return; styled = true;
     var css =
       '.aui-i18n-select{font-family:"DM Sans",system-ui,sans-serif;font-size:.875rem;' +
-      'padding:.35rem .6rem;border-radius:var(--radius-xs,6px);border:1px solid var(--border,#E5E7EB);' +
-      'background:var(--bg-card,#fff);color:var(--text,#1A1A2E);cursor:pointer;}';
+      'padding:.35rem .6rem;border-radius:var(--radius-xs,6px);border:1px solid var(--color-base-300,#E5E7EB);' +
+      'background:var(--bg-card,var(--color-base-200,#fff));color:var(--text,var(--color-base-content,#1A1A2E));cursor:pointer;}';
     var s = document.createElement('style'); s.setAttribute('data-aimeat', 'i18n'); s.textContent = css;
     document.head.appendChild(s);
   }

@@ -9,6 +9,10 @@
  *   <script>
  *     var ok = await AIMEAT.ui.dialogs.Confirm({ message: 'Delete?', danger: true });
  *   </script>
+ *
+ * @version-history
+ *   1.0.2 — 2026-12-19 — Colours fall back to the Atelier theme tokens; borders read --color-base-300,
+ *     never --border (a width in the theme).
  */
 (function (AIMEAT) {
   'use strict';
@@ -29,14 +33,14 @@
 
     /* Modal box */
     .aui-modal {
-      background: var(--bg-card, #fff);
+      background: var(--bg-card, var(--color-base-200, #fff));
       border-radius: var(--radius, 16px);
       box-shadow: var(--shadow-xl, 0 16px 48px rgba(0,0,0,0.12));
       max-width: 90vw; max-height: 85vh;
       display: flex; flex-direction: column;
       animation: auiSlideUp 0.2s ease;
       font-family: 'DM Sans', system-ui, sans-serif;
-      color: var(--text, #1A1A2E);
+      color: var(--text, var(--color-base-content, #1A1A2E));
     }
     .aui-modal--sm { width: 360px }
     .aui-modal--md { width: 480px }
@@ -45,21 +49,21 @@
     .aui-modal-header {
       display: flex; align-items: center; justify-content: space-between;
       padding: 1rem 1.25rem;
-      border-bottom: 1px solid var(--border, #E5E7EB);
+      border-bottom: 1px solid var(--color-base-300, #E5E7EB);
     }
     .aui-modal-header h3 {
       margin: 0; font-size: 1.1rem; font-weight: 600;
-      color: var(--text, #1A1A2E);
+      color: var(--text, var(--color-base-content, #1A1A2E));
     }
     .aui-modal-close {
       background: none; border: none; cursor: pointer;
-      font-size: 1.25rem; color: var(--text-muted, #9CA3AF);
+      font-size: 1.25rem; color: var(--text-muted, color-mix(in oklab, var(--color-base-content, #111827) 55%, transparent));
       padding: 4px 8px; border-radius: var(--radius-xs, 6px);
       transition: background 0.15s, color 0.15s;
     }
     .aui-modal-close:hover {
-      background: var(--bg-surface, #F3F4F6);
-      color: var(--text, #1A1A2E);
+      background: var(--bg-surface, var(--color-base-100, #F3F4F6));
+      color: var(--text, var(--color-base-content, #1A1A2E));
     }
     .aui-modal-body {
       padding: 1.25rem;
@@ -68,37 +72,37 @@
     .aui-modal-footer {
       display: flex; gap: 0.75rem; justify-content: flex-end;
       padding: 1rem 1.25rem;
-      border-top: 1px solid var(--border, #E5E7EB);
+      border-top: 1px solid var(--color-base-300, #E5E7EB);
     }
 
     /* Confirm message */
     .aui-confirm-message {
       margin: 0 0 0.5rem; line-height: 1.5;
-      color: var(--text, #1A1A2E); font-size: 0.94rem;
+      color: var(--text, var(--color-base-content, #1A1A2E)); font-size: 0.94rem;
     }
 
     /* Buttons */
     .aui-btn {
       padding: 0.5rem 1rem; border-radius: var(--radius-xs, 6px);
       font-size: 0.875rem; font-weight: 500; cursor: pointer;
-      border: 1px solid var(--border, #E5E7EB);
+      border: 1px solid var(--color-base-300, #E5E7EB);
       transition: all 0.15s;
       font-family: inherit;
     }
     .aui-btn-ghost {
-      background: transparent; color: var(--text-dim, #6B7280);
+      background: transparent; color: var(--text-dim, color-mix(in oklab, var(--color-base-content, #111827) 70%, transparent));
     }
     .aui-btn-ghost:hover {
-      background: var(--bg-surface, #F3F4F6);
+      background: var(--bg-surface, var(--color-base-100, #F3F4F6));
     }
     .aui-btn-primary {
-      background: var(--accent, #E8564A); color: white; border-color: transparent;
+      background: var(--accent, var(--color-primary, #E8564A)); color: white; border-color: transparent;
     }
     .aui-btn-primary:hover {
       filter: brightness(1.1); box-shadow: 0 4px 14px rgba(232,86,74,0.3);
     }
     .aui-btn-danger {
-      background: var(--danger, #EF4444); color: white; border-color: transparent;
+      background: var(--danger, var(--color-error, #EF4444)); color: white; border-color: transparent;
     }
     .aui-btn-danger:hover {
       filter: brightness(1.1); box-shadow: 0 4px 14px rgba(239,68,68,0.3);
@@ -122,10 +126,10 @@
       font-family: 'DM Sans', system-ui, sans-serif;
       max-width: min(92vw, 400px); overflow-wrap: anywhere; box-sizing: border-box;
     }
-    .aui-toast-success { background: var(--success, #10B981); color: white }
-    .aui-toast-error { background: var(--danger, #EF4444); color: white }
-    .aui-toast-info { background: var(--blue, #3B82F6); color: white }
-    .aui-toast-warn { background: var(--warn, #F59E0B); color: #1A1A2E }
+    .aui-toast-success { background: var(--success, var(--color-success, #10B981)); color: white }
+    .aui-toast-error { background: var(--danger, var(--color-error, #EF4444)); color: white }
+    .aui-toast-info { background: var(--blue, var(--color-info, #3B82F6)); color: white }
+    .aui-toast-warn { background: var(--warn, var(--color-warning, #F59E0B)); color: #1A1A2E }
 
     /* Alert banner */
     .aui-alert {
@@ -148,8 +152,8 @@
     /* Context menu + Dropdown */
     .aui-context-menu, .aui-dropdown {
       position: fixed;
-      background: var(--bg-card, #fff);
-      border: 1px solid var(--border, #E5E7EB);
+      background: var(--bg-card, var(--color-base-200, #fff));
+      border: 1px solid var(--color-base-300, #E5E7EB);
       border-radius: var(--radius-sm, 10px);
       box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.08));
       min-width: 160px; padding: 4px 0;
@@ -160,19 +164,19 @@
     .aui-context-menu-item, .aui-dropdown-item {
       display: flex; align-items: center; gap: 0.5rem;
       padding: 0.5rem 0.75rem; cursor: pointer;
-      font-size: 0.875rem; color: var(--text, #1A1A2E);
+      font-size: 0.875rem; color: var(--text, var(--color-base-content, #1A1A2E));
       transition: background 0.1s;
       border: none; background: none; width: 100%; text-align: left;
       font-family: inherit;
     }
     .aui-context-menu-item:hover, .aui-dropdown-item:hover {
-      background: var(--bg-surface, #F3F4F6);
+      background: var(--bg-surface, var(--color-base-100, #F3F4F6));
     }
     .aui-context-menu-item--danger, .aui-dropdown-item--danger {
-      color: var(--danger, #EF4444);
+      color: var(--danger, var(--color-error, #EF4444));
     }
     .aui-context-menu-separator, .aui-dropdown-separator {
-      height: 1px; background: var(--border, #E5E7EB);
+      height: 1px; background: var(--color-base-300, #E5E7EB);
       margin: 4px 0;
     }
     .aui-dropdown-submenu {
@@ -180,8 +184,8 @@
     }
     .aui-dropdown-submenu-items {
       position: absolute; left: 100%; top: 0;
-      background: var(--bg-card, #fff);
-      border: 1px solid var(--border, #E5E7EB);
+      background: var(--bg-card, var(--color-base-200, #fff));
+      border: 1px solid var(--color-base-300, #E5E7EB);
       border-radius: var(--radius-sm, 10px);
       box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.08));
       min-width: 140px; padding: 4px 0;

@@ -15,7 +15,7 @@ spec:
   # 1.0.1 — a rolling counter reads the person's own number format when aimeat-i18n is installed.
   # The version is what makes an ALREADY-INSTALLED cortex refresh: the seeder skips one whose
   # stored version matches, so new code behind an unchanged line reaches no existing node.
-  version: "1.0.2"
+  version: "1.0.3"
   license: MIT
   components:
     - type: prompt
