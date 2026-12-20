@@ -12,6 +12,11 @@
  * @structure one `it` per fixture case, plus the idempotency and never-on-the-way-in guarantees.
  * @usage pnpm exec vitest run test/unit/app-serve-marks.test.ts
  * @version-history
+ *   v1.12.0 — 2026-12-20 — The sixteen goldens that carry an app mark or the AI label were re-captured for
+ *     the twelfth intentional output change: a mark's <label> carries no aria-label (a label may not),
+ *     and the toggle it points at carries the name, also where it had none (the badge without a site,
+ *     the AI label). Each was rewritten by changing only those tags in its decoded bytes, and every
+ *     case passes on it.
  *   v1.11.0 — 2026-11-15 — The eleven goldens that carry the injected manifest link were re-captured for
  *     the eleventh intentional output change: the link carries crossorigin="use-credentials", so a
  *     restricted app's manifest is fetched with its access grant cookie. Each was rewritten by

@@ -692,7 +692,7 @@
         "aimeat/src/services/builder/app-prompt.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:f3260a6ef86e7be35841ac5b",
+      "digest": "sha256:1f6df3d653a67cfb237b0ecf",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -791,7 +791,7 @@
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:8d886953d2bb641862c693db",
+      "digest": "sha256:a3cd2560105990bfe9de3757",
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
     "agent:change-prover": {
@@ -1018,7 +1018,7 @@
       "aimeat/scripts/sandbox-machines.ts": "11ee6d5409f9fb26",
       "aimeat/scripts/ui-compare.ts": "9ed3d0f9992a610d",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13",
-      "aimeat/scripts/a11y-sweep.ts": "28dd9ac467fce9c6"
+      "aimeat/scripts/a11y-sweep.ts": "1e372ae15866c9f0"
     },
     "project:aimeat-imagery": {
       "scripts/gen_image.py": "e2435908849b31d3",
@@ -1223,7 +1223,7 @@
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "9c8e27949d061db2",
-      "aimeat/scripts/a11y-sweep.ts": "28dd9ac467fce9c6"
+      "aimeat/scripts/a11y-sweep.ts": "1e372ae15866c9f0"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
