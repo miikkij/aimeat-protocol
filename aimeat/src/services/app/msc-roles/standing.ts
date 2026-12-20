@@ -75,10 +75,10 @@ export async function lapseOf(deps: Deps, people: AppPeople, g: MscRoleGrant, no
   }
   let account = g.subject.id;
   if (g.subject.kind === 'agent') {
-    const parsed = parseGAII(g.subject.id);
-    if (!parsed || parsed.node !== nodeId) return 'not an agent of this node';
+    const owner = parseGAII(g.subject.id)?.node === nodeId ? localAccountOf(g.subject.id) : null;
+    if (!owner) return 'not an agent of this node';
     if (!(await deps.storage.getAgent(g.subject.id))) return 'the agent is gone';
-    account = parsed.owner;
+    account = owner;
   }
   const s = await personStanding(deps.storage, people, account);
   if (!s.stands) return s.reason === 'not_owner' ? 'not the owner of this personal app' : 'not a member of the organism';

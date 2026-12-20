@@ -30,7 +30,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { ExtensionCtx } from '../../extension/ctx-contract.js';
 import { localAccountOfPrincipal } from '../organism-binding/gate.js';
-import { parseGAII } from '../../../utils/gaii.js';
+import { parseGAII, localAccountOf } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { subjectOfCaller } from '../../extension/caller-attestation.js';
 import { readMscRoles, MSC_ROLE_RE, MSC_SERVICE_RE, type MscRoleGrant } from './records.js';
@@ -106,8 +106,8 @@ export async function mscClaimAccess(deps: Deps, input: MscClaimInput): Promise<
   let roles = personRoles;
   if (input.kind === 'agent') {
     // Only what both may use: the person's roles that were also given to this very agent.
-    const agent = parseGAII(input.caller.gaii);
-    if (!agent || agent.owner.toLowerCase() !== account) return out;
+    const agentOwner = parseGAII(input.caller.gaii) ? localAccountOf(input.caller.gaii) : null;
+    if (!agentOwner || agentOwner.toLowerCase() !== account) return out;
     const agentRoles = new Set(grants
       .filter(g => g.subject.kind === 'agent' && g.subject.id === input.caller.gaii && standsFor(standing, g.at))
       .map(roleName));

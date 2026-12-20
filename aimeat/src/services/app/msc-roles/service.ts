@@ -18,7 +18,8 @@
  *   a grant reads it again and is refused for a role the service does not declare.
  *
  *   EVERY CHANGE IS AUDITED in the app's audit log (services/app/audit.ts, actions `msc.*`), with the
- *   service, the role and the subject, never the key. Grants that no longer stand (standing.ts) are
+ *   service, the role and the subject, never the key, and emits the change domain `apps`, on which an
+ *   open app page reads the roles again. Grants that no longer stand (standing.ts) are
  *   dropped by the next change.
  * @structure MscRefusal · mscRolesStatus · linkMscService · unlinkMscService · grantMscRole · revokeMscRole
  * @usage const out = await grantMscRole({ storage, config }, { caller, appId, service, role, subject });
@@ -30,8 +31,9 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
-import { parseGAII } from '../../../utils/gaii.js';
+import { parseGAII, localAccountOf } from '../../../utils/gaii.js';
 import { recordAppAudit } from '../audit.js';
+import { emitChange } from '../../event-bus.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { mayActOnAppHolding, managesOrganism, localAccountOfPrincipal } from '../organism-binding/gate.js';
 import { storedGroupIds } from '../../organism/groups.js';
@@ -146,6 +148,7 @@ export async function linkMscService(deps: Deps, ask: Ask & { service: unknown; 
     ownerGhii: m.app.ownerGhii, filename: m.app.filename, by: ask.caller.principal, action: 'msc.service_linked',
     detail: { service, extension, address: address ?? null, central: cat.central },
   });
+  emitChange('apps');
   return { ok: true as const, service, extension, ...(address ? { address } : {}), central: cat.central, roles: cat.catalogue.roles };
 }
 
@@ -167,6 +170,7 @@ export async function unlinkMscService(deps: Deps, ask: Ask & { service: string 
     ownerGhii: m.app.ownerGhii, filename: m.app.filename, by: ask.caller.principal, action: 'msc.service_unlinked',
     detail: { service: ask.service, grants_removed: removed },
   });
+  emitChange('apps');
   return { ok: true as const, service: ask.service, grants_removed: removed };
 }
 
@@ -201,7 +205,7 @@ async function subjectRefusal(deps: Deps, people: AppPeople, s: { kind: MscSubje
   let account = s.id;
   if (s.kind === 'agent') {
     if (!(await deps.storage.getAgent(s.id))) return refuse(404, 'AGENT_NOT_FOUND', `No agent ${s.id} on this node.`);
-    account = parseGAII(s.id)!.owner;
+    account = localAccountOf(s.id) ?? '';
   }
   const standing = await personStanding(deps.storage, people, account);
   if (standing.stands) return null;
@@ -257,6 +261,7 @@ export async function grantMscRole(deps: Deps, ask: GrantAsk) {
       ownerGhii: g.app.ownerGhii, filename: g.app.filename, by: ask.caller.principal, action: 'msc.role_granted',
       detail: { service: g.service, role: g.role, subject_kind: g.subject.kind, subject: g.subject.id },
     });
+    emitChange('apps');
   }
   return { ok: true as const, service: g.service, role: g.role, [g.subject.kind]: g.subject.id, granted: !already };
 }
@@ -276,5 +281,6 @@ export async function revokeMscRole(deps: Deps, ask: GrantAsk) {
     ownerGhii: g.app.ownerGhii, filename: g.app.filename, by: ask.caller.principal, action: 'msc.role_revoked',
     detail: { service: g.service, role: g.role, subject_kind: g.subject.kind, subject: g.subject.id },
   });
+  emitChange('apps');
   return { ok: true as const, service: g.service, role: g.role, [g.subject.kind]: g.subject.id, revoked: true };
 }

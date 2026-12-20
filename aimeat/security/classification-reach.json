@@ -1203,6 +1203,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership and seen-visit records in system namespaces. 2026-12-17 (security review portion 24): three more reads of the same member rows and carry plan, each for the version a conditional write or delete needs; nothing read is shown to the caller."
     },
+    "src/services/app/msc-roles/records.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-20 (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j). An app's linked Central services and its role grants, held under the platform namespace app-msc-roles: records about an app's people, not content, read for the signed caller claim and answered by service.ts only to the app's owner and its organism's managers."
+    },
     "src/services/app/organism-binding/records.ts": {
       "reads": {
         "getMemory": 4,

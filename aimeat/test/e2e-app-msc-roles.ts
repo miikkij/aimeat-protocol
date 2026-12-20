@@ -203,6 +203,23 @@ const central = createServer((req, res) => {
     assert(lapsed.length === 2, `lapsed grants: ${JSON.stringify(s.grants)}`);
   });
 
+  await test('every route refuses a stranger and a plain member, and the record reads the same after', async () => {
+    const before = JSON.stringify(await status());
+    for (const who of [stranger, carol]) {
+      const read = await json(`/v1/apps/${appId}/msc-roles`, { headers: auth(who.token) });
+      assert(read.status === 403, `${who.name} GET: ${read.status}`);
+      const link = await json(`/v1/apps/${appId}/msc-roles/services/books`, { method: 'PUT', headers: auth(who.token), body: JSON.stringify({ extension: EXT }) });
+      assert(link.status === 403, `${who.name} PUT: ${link.status}`);
+      const unlink = await json(`/v1/apps/${appId}/msc-roles/services/books`, { method: 'DELETE', headers: auth(who.token) });
+      assert(unlink.status === 403, `${who.name} DELETE: ${unlink.status}`);
+      const grant = await json(`/v1/apps/${appId}/msc-roles/grants`, { method: 'POST', headers: auth(who.token), body: JSON.stringify({ service: 'books', role: 'bookkeeper', person: who.name }) });
+      assert(grant.status === 403, `${who.name} grant: ${grant.status}`);
+      const revoke = await json(`/v1/apps/${appId}/msc-roles/grants/revoke`, { method: 'POST', headers: auth(who.token), body: JSON.stringify({ service: 'books', role: 'auditor', group: 'auditors' }) });
+      assert(revoke.status === 403, `${who.name} revoke: ${revoke.status}`);
+    }
+    assert(JSON.stringify(await status()) === before, 'the refusals changed nothing');
+  });
+
   await test('every change is in the app\'s audit log; unlinking takes the grants with it', async () => {
     const un = await json(at('/services/books'), { method: 'DELETE', headers: auth(boss.token) });
     assert(un.status === 200 && un.body.data.grants_removed >= 2, `unlink: ${un.status} ${JSON.stringify(un.body)}`);

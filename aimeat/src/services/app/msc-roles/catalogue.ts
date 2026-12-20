@@ -16,6 +16,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { safeFetch } from '../../../utils/url-validator.js';
+import { readTextCapped } from '../../../utils/read-capped.js';
 import { centralOf } from './central.js';
 import type { MscServiceLink } from './records.js';
 
@@ -24,7 +25,7 @@ type Deps = { storage: Storage; config: AimeatConfig };
 /** How long the node waits for Central's answer. */
 const CATALOGUE_TIMEOUT_MS = 8000;
 /** The largest catalogue the node reads. */
-const CATALOGUE_MAX_CHARS = 256 * 1024;
+const CATALOGUE_MAX_BYTES = 256 * 1024;
 
 export interface MscCatalogue {
   service: string;
@@ -77,9 +78,9 @@ export async function readCatalogue(deps: Deps, link: Pick<MscServiceLink, 'serv
   if (res.status === 404) {
     return { ok: false, code: 'NOT_READABLE', message: `Central at ${central.origin} has no service ${link.service} that the app's key may read (404). Check the name and the key's grant on Central.` };
   }
-  const text = (await res.text()).slice(0, CATALOGUE_MAX_CHARS + 1);
   if (!res.ok) return { ok: false, code: 'UNREACHABLE', message: `Central at ${central.origin} answered ${res.status} for the catalogue of ${link.service}.` };
-  if (text.length > CATALOGUE_MAX_CHARS) return { ok: false, code: 'BAD_ANSWER', message: 'The catalogue is larger than the node reads.' };
+  const text = await readTextCapped(res, CATALOGUE_MAX_BYTES);
+  if (text === null) return { ok: false, code: 'BAD_ANSWER', message: 'The catalogue is larger than the node reads.' };
   let body: Record<string, unknown>;
   try { body = JSON.parse(text) as Record<string, unknown>; } catch {
     return { ok: false, code: 'BAD_ANSWER', message: `Central at ${central.origin} answered something other than JSON for the catalogue of ${link.service}.` };
