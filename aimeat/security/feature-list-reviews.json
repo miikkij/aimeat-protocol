@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:1bca0b98923e0da31cdeeeb8"
+      "digest": "sha256:d24eb9d7c7738d801a9cbd4c"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-16",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:ce940bb82416c63b0c07c1ad"
+      "digest": "sha256:35f844baafca9d8982e023bf"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-20",
@@ -1070,7 +1070,7 @@
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
       "aimeat/src/tool-catalog/definitions/packages.ts": "c1e95877ce054649",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",
-      "aimeat/src/routes/signals.ts": "558e99cb8c193392",
+      "aimeat/src/routes/signals.ts": "9fc40b4ea0c3fdf4",
       "aimeat/src/routes/commerce-ucp.ts": "61be124c31e96974",
       "aimeat/src/routes/commerce-acp.ts": "13367056cc82591d",
       "aimeat/src/services/packages/sale/package-grant-keys.ts": "ecabf60e36874d3b",
@@ -1105,7 +1105,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
       "aimeat/src/routes/apps/read.ts": "6f7f143bbd6bdb56",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "068b05866c3ef6bd",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "f94d8b266bce0490",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "72b0b6cd64abce44",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
