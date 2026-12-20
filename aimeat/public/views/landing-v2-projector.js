@@ -30,6 +30,8 @@
  * @structure SETTINGS_TABS · ADMIN_GROUPS · LINES · inLocale · pickApps · clickZig · Projector
  * @usage import { Projector } from './landing-v2-projector.js';
  * @version-history
+ *   v0.10.1 — 2026-12-20 — The big button's spoken name starts with the word it shows ("CLICK: Any
+ *     other slide"), so the word a person sees is in the name a screen reader says (WCAG 2.5.3).
  *   v0.10.0 — 2026-12-13 — Sound is off until the person turns it on (stored '0' means on). The
  *     menus follow profile.js TABS and admin.js NAV_GROUPS again: twelve Settings & Controls pages
  *     and eight admin pages added, no page removed ('identify', a link's page outside the menu, is
@@ -525,7 +527,7 @@ export function Projector() {
           </div>
           <div class="ld-v2-controls">
             <button type="button" class="ld-v2-arrow poster-frame" aria-label=${tr('landing2.projPrev', 'Previous slide')} onClick=${() => press(-1)}>${Chevron(-1)}</button>
-            <button type="button" class="ld-v2-bigbutton showroom-slab--sun" onClick=${shuffle} aria-label=${tr('landing2.projClick', 'Any other slide')}>
+            <button type="button" class="ld-v2-bigbutton showroom-slab--sun" onClick=${shuffle} aria-label=${`${tr('landing2.projButton', 'CLICK')}: ${tr('landing2.projClick', 'Any other slide')}`}>
               <span class="ld-v2-bigbutton-cap">${tr('landing2.projButton', 'CLICK')}</span>
             </button>
             <button type="button" class="ld-v2-arrow poster-frame" aria-label=${tr('landing2.projNext', 'Next slide')} onClick=${() => press(1)}>${Chevron(1)}</button>

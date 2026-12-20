@@ -13,6 +13,8 @@
  *   - NotificationBell({ t, onNavigate }) — t = i18n fn, onNavigate(path) = SPA navigate.
  * @usage import { NotificationBell } from '/components/NotificationBell.js';  html`<${NotificationBell} t=${t} onNavigate=${navigate} />`
  * @version-history
+ *   v1.14.1 — 2026-12-20 — The bell's spoken name holds the count it shows ("Notifications: 3"), so
+ *     the words a person sees are in the name a screen reader says (WCAG 2.5.3).
  *   v1.14.0 — 2026-12-12 — A link to one conversation (/v1/profile?tab=messages&conversation=<id>) pressed
  *     while Messages is open goes into the address, so the page opens that conversation (TARGET-098).
  *   v1.13.2 — 2026-12-02 — The inbox is read through /js/api.js apiGet, so the page load's first read
@@ -381,7 +383,8 @@ export function NotificationBell({ t, onNavigate }) {
   return html`
     <div class="notif-bell" ref=${ref}>
       <${Tooltip} text=${tr('notif.title', 'Notifications')} quiet=${open}>
-        <button class="notif-bell-btn" aria-label=${tr('notif.title', 'Notifications')} onClick=${toggle}>
+        <button class="notif-bell-btn" onClick=${toggle}
+          aria-label=${unread > 0 ? `${tr('notif.title', 'Notifications')}: ${unread > 99 ? '99+' : unread}` : tr('notif.title', 'Notifications')}>
           <${Glyph} name="bell" />${unread > 0 ? html`<span class="poster-count poster-count--waiting poster-count--small notif-badge">${unread > 99 ? '99+' : unread}</span>` : null}
         </button>
       <//>

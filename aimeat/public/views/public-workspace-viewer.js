@@ -14,6 +14,8 @@
  * @structure PublicWorkspaceViewer (default export)
  * @usage route /v1/publicworkspaceviewer?org=<id>&ws=<ws>[&type=<space>&id=<docId>[&view=page]]
  * @version-history
+ *   v1.7.1 — 2026-12-20 — The document column is a div: the shell's .page-content is the page's one
+ *     main region (WCAG 1.3.1).
  *   v1.7.0 — 2026-11-03 — A share for an organism's members refuses a signed-in outsider with 403
  *     SHARE_MEMBERS_ONLY, and the view showed "HTTP 403" in red. It now says who is signed in and that
  *     this account is not a member. A private node's 401 SIGN_IN_REQUIRED opens the sign-in state, not
@@ -369,7 +371,7 @@ export default function PublicWorkspaceViewer() {
         </nav>
       </aside>
 
-      <main class="pwv-main">
+      <div class="pwv-main">
         <div class="pwv-bar">
           <span class="pwv-badge">${t('pwv.publicBadge') || 'Public document'}</span>
           <div class="pwv-bar-actions">
@@ -393,7 +395,7 @@ export default function PublicWorkspaceViewer() {
             `)
           : html`<div class="pwv-state">${t('pwv.selectDocument') || 'Select a document.'}</div>`
         }
-      </main>
+      </div>
     </div>
   `;
 }

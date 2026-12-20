@@ -22,6 +22,8 @@
  *   OtherAi · BuildAppPrompt · BuildInvite
  * @usage import { BuildInvite } from './landing-builder.js';
  * @version-history
+ *   v2.3.1 — 2026-12-20 — The prompt preview, a box that scrolls, takes the keyboard focus and is a
+ *     named region, so a keyboard can scroll it (WCAG 2.1.1).
  *   v2.3.0 — 2026-11-28 — The connect button reads common.connectAiCta ("Connect the AI you already
  *     use"), the one name of that action; landing.genConnectBtn is gone. BuildInvite takes
  *     `numbered` (default true): false leaves out the line of steps and the numbers on the builder's
@@ -173,7 +175,7 @@ function OtherAi({ idea }) {
       <p class="ld-gen-hint">${tr('landing.genOtherHint', 'Microsoft 365 Copilot, for one, cannot connect. Then copy this longer prompt: it contains the build instructions, the AI gives you one HTML file, and you add that file here yourself.')}</p>
       ${selected.length ? html`<p class="ld-gen-contains">${tr('landing.genOtherPacks', 'Included for your idea')}: ${selected.map(pk => pk.title || pk.id).join(' · ')}.</p>` : ''}
       <div class="ld-gen-preview-label">${tr('landing.genPreview', 'Prompt preview')}</div>
-      <div class="ld-gen-preview">${prompt || tr('landing.buildLoading', 'Loading the build prompt from this server…')}</div>
+      <div class="ld-gen-preview" tabindex="0" role="region" aria-label=${tr('landing.genPreview', 'Prompt preview')}>${prompt || tr('landing.buildLoading', 'Loading the build prompt from this server…')}</div>
       <${CopyButton} text=${prompt} className="btn-outline ld-gen-action" disabled=${!prompt}
         label=${tr('landing.genOtherCopy', 'Copy the long prompt')} copiedLabel=${tr('common.copied', '✓ Copied')} />
       <p class="ld-gen-hint">${tr('landing.genStep3Hint', 'Got the code or HTML file back from the AI? Create an account, it takes a minute, then paste the code or upload the file. The app goes live at its own address and you get a link to share.')}</p>
@@ -223,7 +225,7 @@ function BuildAppPrompt({ numbered = true }) {
         <${StepHead} n=${first + 2} numbered=${numbered}>${tr('landing.genGiveStep', 'Give the prompt to your AI')}<//>
         <p class="ld-gen-hint">${tr('landing.genGiveHint', 'Copy the prompt and paste it into your connected AI. It asks what it needs to know, shows you what it will build and waits for your yes. It publishes the finished app itself and gives you its address.')}</p>
         <div class="ld-gen-preview-label">${tr('landing.genPreview', 'Prompt preview')}</div>
-        <div class="ld-gen-preview">${prompt}</div>
+        <div class="ld-gen-preview" tabindex="0" role="region" aria-label=${tr('landing.genPreview', 'Prompt preview')}>${prompt}</div>
         <${ManagedEnvNote} />
         <${CopyButton} text=${prompt} className="btn-primary ld-gen-action"
           label=${tr('common.copyPrompt', 'Copy prompt')} copiedLabel=${tr('common.copied', '✓ Copied')} />

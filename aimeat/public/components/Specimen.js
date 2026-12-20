@@ -25,6 +25,8 @@
  *   SpecimenImage({ label, src, missing }) · queue (LOAD_AT_ONCE, takeSlot)
  * @usage html`<${Specimens}><${Specimen} label="Light" src="/v1/design-lab/frame?id=turn&theme=light" /><//>`
  * @version-history
+ *   v1.3.1 — 2026-12-20 — A frame's title is its caption's words even when the caption is markup
+ *     (the design lab drew 269 frames with an empty title, WCAG 4.1.2).
  *   v1.3.0 — 2026-10-03 — A few frames load at a time and only near the screen; a frame far from it
  *     gives its page back. The overview of 254 frames had stopped the browser.
  *   v1.2.0 — 2026-09-23 — `eager`, for a frame whose values the page waits for.
@@ -35,6 +37,14 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+
+/** The words of a caption, whether it is a string or drawn markup: a frame's title (WCAG 4.1.2). */
+function textOf(node) {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(' ').replace(/\s+/g, ' ').trim();
+  return textOf(node.props?.children);
+}
 
 const html = htm.bind(h);
 
@@ -155,7 +165,7 @@ export function Specimen({ label, src, phone = false, note, eager = false, onVal
       <figcaption class="poster-label">${label}</figcaption>
       <div ref=${box} class="poster-frame poster-specimen-box">
         <iframe key=${shown ? 'page' : 'empty'} ref=${ref} class="poster-specimen-frame" src=${shown || undefined}
-          title=${typeof label === 'string' ? label : ''} height=${height}></iframe>
+          title=${textOf(label) || src} height=${height}></iframe>
       </div>
       ${note ? html`<p class="poster-specimen-note">${note}</p>` : ''}
     </figure>`;

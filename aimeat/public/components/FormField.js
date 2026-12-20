@@ -12,6 +12,8 @@
  *   - FormField({ label, hint, error, children, className }): renders the labeled group
  *
  * @version-history
+ *   v1.1.1 — 2026-12-20 — The label names its control (`for`) when the single child control has an
+ *     id: a field drawn this way had a label a screen reader did not tie to it (WCAG 1.3.1, 4.1.2).
  *   v1.1.0 — 2026-10-27 — `error`: the field's refusal under the control (Note kind message, error),
  *     with aria-invalid and aria-describedby on a single child control (wish
  *     wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
@@ -34,7 +36,7 @@ export function FormField({ label, hint, error, children, className = '' }) {
     : children;
   return html`
     <div class="form-group ${className}">
-      <label class="form-label">${label}</label>
+      <label class="form-label" for=${isValidElement(children) && children.props?.id ? children.props.id : undefined}>${label}</label>
       ${control}
       ${hint && html`<span class="form-hint">${hint}</span>`}
       ${error ? html`<${Note} kind="message" id=${msgId} error>${error}<//>` : null}

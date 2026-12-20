@@ -12,6 +12,8 @@
  * @usage html`<${SettingsFrame} open=${o} onToggle=${…} onClose=${…} menuLabel=${t('…')} menu=${html`<${SideMenu}>…<//>`}>
  *   <${SettingsFrameHead}><span class="poster-crumb">Apps</span><//><${SettingsFrameBody}>…<//><//>`
  * @version-history
+ *   v1.4.1 — 2026-12-20 — The page column is a div: the shell's .page-content is the page's one
+ *     main region (WCAG 1.3.1), and a second main inside it was a duplicate landmark.
  *   v1.4.0 — 2026-11-30 — Three widths in place of the fold: the words, a column of marks
  *     (SideMenuWidth tells the menu, components/SideMenu.js) and the bare strip, one control to
  *     each side; the choice is kept per browser, a menu folded before opens as marks.
@@ -103,9 +105,9 @@ export function SettingsFrame({ open, onToggle, onClose, menuLabel, menu, overvi
           <${SideMenuWidth.Provider} value=${{ marks, widen: () => choose('full') }}>${menu}<//>
         </div>
       </aside>
-      <main class=${`settings-frame-content ${overview ? 'settings-frame-content--overview' : ''}`}>
+      <div class=${`settings-frame-content ${overview ? 'settings-frame-content--overview' : ''}`}>
         ${children}
-      </main>
+      </div>
     </div>`;
 }
 

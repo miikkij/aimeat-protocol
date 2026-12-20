@@ -31,6 +31,8 @@
  *   - Facts({ stmt })            — operator + supervisory authority, straight off the statement
  * @usage routed at /v1/transparency by spa.html + src/routes/portal.ts
  * @version-history
+ *   v1.2.2 — 2026-12-20 — The code samples take the keyboard focus (tabindex 0), so a keyboard can
+ *     scroll a sample wider than the column (WCAG 2.1.1).
  *   v1.2.1 — 2026-12-13 — Headings are nouns and name the server, not a node: Marking of
  *     AI-generated content, Limitations, Operator and supervisory authority.
  *   v1.2.0 — 2026-11-28 — The lead is two sentences on what a reader sees; the sentence on HTTP headers
@@ -216,7 +218,7 @@ export default function Transparency({ navigate }) {
         <h2 class="tp-h2">${tr('transparency.checkTitle', 'Content check')}</h2>
         <p class="tp-p">${tr('transparency.checkLead',
           'Anyone can check content this node served, byte for byte, with no account and no key. Take the exact bytes you received, hash them with SHA-256, and ask:')}</p>
-        <pre class="tp-code"><code>GET ${byHash}</code></pre>
+        <pre class="tp-code" tabindex="0"><code>GET ${byHash}</code></pre>
         <p class="tp-p">${tr('transparency.checkLimit',
           'This works where the node served you the same bytes it hashed. Where the node re-assembles a document on the way out, the hashed bytes cannot be rebuilt from what you received and the lookup will find nothing. Use the record id from the response’s Link header instead. That is a real limit, not a lookup worth retrying.')}</p>
         <p class="tp-p">${tr('transparency.checkAnswer',
@@ -227,7 +229,7 @@ export default function Transparency({ navigate }) {
         <h2 class="tp-h2">${tr('transparency.reportTitle', 'Missing labels')}</h2>
         <p class="tp-p">${tr('transparency.reportLead',
           'Anyone can report it. A visible label links to its own record, and that record id is what to report.')}</p>
-        <pre class="tp-code"><code>${FLAG_SAMPLE}</code></pre>
+        <pre class="tp-code" tabindex="0"><code>${FLAG_SAMPLE}</code></pre>
         <p class="tp-p">${tr('transparency.reportReaches',
           'Reports go to the node operator’s moderation queue, which already has reviewers and an appeal process, and to an organism’s admins for content inside an organism. A decision can be appealed at POST /v1/flags/{flagId}/appeal.')}</p>
         <p class="tp-p">${tr('transparency.reportContact', 'If you would rather write to a person, the operator’s address is above.')}</p>
@@ -253,7 +255,7 @@ export default function Transparency({ navigate }) {
         <p class="tp-p">${tr('transparency.devMachines', 'Software gets the same facts from the response itself: the HTTP headers, the page metadata, and the markdown and MCP surfaces.')}</p>
         <p class="tp-p">${tr('transparency.devLead1',
           'An app built on this node inherits all of it. One call returns the text and the record; one more renders the label, in both themes and both languages.')}</p>
-        <pre class="tp-code"><code>${SDK_SAMPLE}</code></pre>
+        <pre class="tp-code" tabindex="0"><code>${SDK_SAMPLE}</code></pre>
         <p class="tp-p">${tr('transparency.devLead2',
           'The field is content. An app that ignores provenance keeps working exactly as it did. The obligations for what you publish stay yours.')}</p>
         <ul class="tp-links">

@@ -3,6 +3,32 @@
   "entries": [
     {
       "date": "2026-12-20",
+      "kind": "fix",
+      "id": "2026-12-20-every-page-has-a-heading-and-a-name-for-screen-readers",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Every page has a heading and a name for screen readers",
+        "fi": "Jokaisella sivulla on otsikko ja nimi ruudunlukijalle"
+      },
+      "summary": {
+        "en": "A screen reader finds each page by its heading, and each operator page's browser tab names the page.",
+        "fi": "Ruudunlukija löytää jokaisen sivun otsikosta, ja ylläpitäjän sivujen välilehti kertoo sivun nimen."
+      },
+      "body": {
+        "en": "Every page of the web app now has one main region and one top-level heading. Where the design shows no heading, as on Home and Chat, the heading is there for screen readers only. Each operator page's browser tab now says which page it is, not only AIMEAT. Smaller fixes: the Settings & Controls menu no longer puts one control inside another, the design lab's previews and the Themes page's look field have names, code samples that scroll take the keyboard, a contact's presence dot is read correctly, and buttons say the words they show. Nothing looks different.",
+        "fi": "Verkkosovelluksen jokaisella sivulla on nyt yksi pääalue ja yksi pääotsikko. Jos sivulla ei näy otsikkoa, kuten Kodissa ja Chatissa, otsikko on vain ruudunlukijalle. Ylläpitäjän sivujen välilehti kertoo nyt, mikä sivu on auki, eikä pelkästään AIMEAT. Pienempiä korjauksia: Settings & Controls -valikossa ei ole enää painiketta toisen painikkeen sisällä, Design labin esikatseluilla ja Themes-sivun ulkoasukentällä on nimi, vierivät koodiesimerkit saa näppäimistöllä esiin, yhteyshenkilön tilapiste luetaan oikein ja painikkeiden nimi sisältää niissä näkyvät sanat. Mikään ei näytä erilaiselta."
+      },
+      "impact": {
+        "en": "Nothing changes in how you use the pages, and you need to do nothing.",
+        "fi": "Sivujen käyttö ei muutu, eikä sinun tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-20",
       "kind": "feature",
       "id": "2026-12-20-app-names-say-what-the-app-does",
       "highlight": false,

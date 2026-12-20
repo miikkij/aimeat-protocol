@@ -20,6 +20,8 @@
  * @structure PROMPTS · CARDS · PromptCards · AppCard · Wall2
  * @usage import { PromptCards, Wall2 } from './landing-v2-cards.js';
  * @version-history
+ *   v0.5.1 — 2026-12-20 — A card's picture carries a click handler only when its app is on this
+ *     node, where it is also a keyboard button; a picture with nothing to open has no handler (WCAG 2.1.1).
  *   v0.5.0 — 2026-11-28 — "Took" and "Model" stand only on a card whose app this node has: they are
  *     that run's figures, and beside "Not built yet" they described nothing. The check that the
  *     cards' apps exist is appsPresent, exported for the slide projector too, and it looks nothing up
@@ -158,8 +160,11 @@ export function PromptCards() {
           const open = (e) => { e.preventDefault(); if (built) openAppSandboxed(href, c.name); };
           return html`
             <article class="ld-v2-card poster-frame" key=${c.id}>
-              <div class="ld-v2-card-shot" role=${built ? 'button' : undefined} tabindex=${built ? 0 : undefined} onClick=${open}
-                onKeyDown=${(e) => { if (built && (e.key === 'Enter' || e.key === ' ')) open(e); }}>
+              ${/* A picture opens its app only when the app is on this node; otherwise it is a picture
+                    with no handler, so nothing answers a mouse that a keyboard cannot reach. */''}
+              <div class="ld-v2-card-shot" role=${built ? 'button' : undefined} tabindex=${built ? 0 : undefined}
+                onClick=${built ? open : undefined}
+                onKeyDown=${built ? (e) => { if (e.key === 'Enter' || e.key === ' ') open(e); } : undefined}>
                 ${!shot || missing[shot]
                   ? html`<span class="ld-v2-card-shot-ph">${c.name}</span>`
                   : html`<img src=${shot} alt=${c.name} onError=${() => setMissing((m) => ({ ...m, [shot]: true }))} />`}

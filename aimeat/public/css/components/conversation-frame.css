@@ -9,6 +9,8 @@
  * @usage Linked from public/spa.html in the component block, whose order keeps the order these
  *   rules had when they were one sheet.
  * @version-history
+ *   v1.3.1 — 2026-12-20 — On a phone the desktop's hidden h1 (.poster-conversation-desk-title) is not
+ *     drawn: the head row's own h1 is the page's one.
  *   v1.3.0 — 2026-10-19 — The phone chat is pinned to the visible area (--vv-top, --vv-height), so its
  *     composer stays on the keyboard on iOS too.
  *   v1.2.0 — 2026-09-24 — The rules, the headings' letter case and the phone's icons read the theme's
@@ -164,6 +166,8 @@
   }
 
   .poster-conversation-main { height: 100%; }
+  /* The phone's head row shows the h1; the desktop's hidden copy (ConversationHead) stands down. */
+  .poster-conversation-desk-title { display: none; }
 
   /* The one row above: back, the name, copy, the drawer. 48px, and nothing else above the words. */
   .poster-conversation-head {

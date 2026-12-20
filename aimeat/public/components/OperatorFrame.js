@@ -24,6 +24,8 @@
  *          refreshing=${loading} refreshLabel=${t('dashboard.refresh')} busyLabel=${t('dashboard.loading')}
  *          time=${lastUpdate}>…the page…<//>`
  * @version-history
+ *   v1.1.0 — 2026-12-20 — The page's title is its one h1 (WCAG 1.3.1, 2.4.6): every operator page had
+ *     none. Same classes, so the look does not change, and the shell titles the browser tab from it.
  *   v1.0.0 — 2026-09-27 — Initial: moved out of views/admin.js and views/admin.css (.adm, .adm-main,
  *     .adm-topbar, .adm-page-title, .adm-refresh, .adm-time, .adm-login, .adm-card) under the
  *     component's own names. The refresh takes the action link of the library (it had its own copy of
@@ -57,7 +59,7 @@ export function OperatorFrame({ menu, title, onRefresh, refreshing, refreshLabel
       ${menu}
       <div class="operator-frame-main">
         <div class="operator-frame-bar" data-print-keep>
-          <div class="operator-frame-title poster-page-title">${title}</div>
+          <h1 class="operator-frame-title poster-page-title">${title}</h1>
           <div class="operator-frame-tools">
             ${onRefresh ? html`<${Action} small onClick=${() => onRefresh()} disabled=${!!refreshing}>${refreshing ? busyLabel : refreshLabel}<//>` : null}
             ${time ? html`<span class="operator-frame-time">${fmtTime(time)}</span>` : null}

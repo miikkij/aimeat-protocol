@@ -18,6 +18,8 @@
  *   html`<${PresenceDot} ghii=${peerGhii} />`            // list dot (self-fetch)
  *   html`<${PresenceDot} status="available" label />`    // controlled + label
  * @version-history
+ *   v1.1.3 — 2026-12-20 — The dot alone is role="img" with its name; beside its word it is hidden
+ *     from screen readers. A plain span may not carry aria-label (axe aria-prohibited-attr).
  *   v1.1.2 — 2026-11-27 — PresenceButton's caret (it says the press opens the presence settings, a
  *     choice, not a fold) is the small down Chevron instead of the ⌄ letter.
  *   v1.1.1 — 2026-09-27 — The button draws its own class names: .pf-presence-pill-btn →
@@ -56,7 +58,9 @@ export function PresenceDot({ ghii, status, size = 'sm', label = false, title })
 
   return html`
     <span class="presence presence--${size}" title=${ttl}>
-      <span class="presence-dot presence-dot--${st}" aria-label=${ttl}></span>
+      ${/* A span has no role that may carry a name, so the dot is an image (WCAG 4.1.2). With the
+            visible word beside it the dot is decoration, and the word is said once. */''}
+      <span class="presence-dot presence-dot--${st}" role=${label ? undefined : 'img'} aria-label=${label ? undefined : ttl} aria-hidden=${label ? 'true' : undefined}></span>
       ${label ? html`<span class="presence-label">${labelText}</span>` : null}
     </span>
   `;

@@ -16,6 +16,7 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-20: The home has one h1, visually hidden: the menu word "Home" (WCAG 1.3.1, 2.4.6).
  *   2026-12-13: A visitor from another server (session `federated`) gets the visitor's page
  *     (visitor.js) in place of the account's home, whose owner-only reads answered the visitor
  *     "Your home could not be loaded". The account's home is keyed by the account: signing in on this
@@ -265,13 +266,18 @@ function AccountHome({ navigate }) {
   }, [session]);
 
   // A first visit in this browser has nothing remembered, and waits for the state as before.
+  // The page's one h1 (WCAG 1.3.1, 2.4.6): the home's design shows no heading of its own, so a
+  // screen reader hears the menu word and the eye sees nothing new. Signed in only, so no search
+  // engine reads it.
+  const heading = html`<h1 class="visually-hidden">${tr('nav.home', 'Home')}</h1>`;
   if ((!stateReady && initialized === null) || !surface.ready) {
-    return html`<${PageFrame} loading=${true}><${Spinner} /><//>`;
+    return html`<${PageFrame} loading=${true}>${heading}<${Spinner} /><//>`;
   }
 
   if (stateReady && !state) {
     return html`
       <${PageFrame}>
+        ${heading}
         <${ErrorNote} text=${tr('home.loadFailed', 'Your home could not be loaded just now. Try again in a moment.')} />
       <//>`;
   }
@@ -360,6 +366,7 @@ function AccountHome({ navigate }) {
 
   return html`
     <${PageFrame} width=${withRail ? 'rail' : 'wide'}>
+      ${heading}
       ${withRail ? html`
         ${rail && railFold([rail])}
         <div class="og-grid">

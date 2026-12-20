@@ -60,18 +60,15 @@ keyboard focus was visible. These are the barriers we found, and the gaps in how
    behind it, and screen readers are not told that a dialog is open. With the Tab key you reach the
    fields only after the links at the bottom of the page.
 2. **No "skip to content" link.** On every page the keyboard passes the top menu first.
-3. **Some pages have no main region or no top-level heading.** This applies to the front page,
-   Home, Chat, the App Catalog, Help, Ask for help and the operator's pages. Each operator page has
-   the same browser title, "AIMEAT".
-4. **The API reference at `/v1/docs`** comes from a third-party library, and its schema buttons do
+3. **The API reference at `/v1/docs`** comes from a third-party library, and its schema buttons do
    not show keyboard focus.
-5. **At 320 px width** (the width that 400 % zoom gives on a laptop), three parts of the Messages
+4. **At 320 px width** (the width that 400 % zoom gives on a laptop), three parts of the Messages
    page go past the right edge.
-6. **No automated accessibility test.** A machine checks contrast only. The rest is the manual
+5. **No automated accessibility test.** A machine checks contrast only. The rest is the manual
    browser check above, and no test with a screen reader has been made.
-7. **The desktop app and the documentation have no accessibility check.** The desktop app is in
+6. **The desktop app and the documentation have no accessibility check.** The desktop app is in
    English and Finnish only.
-8. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, but
+7. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, but
    nothing checks a finished app except the contrast of its look.
 
 ## Report a barrier

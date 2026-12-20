@@ -28,6 +28,8 @@
  *          <${SideMenuTitle} mark="📚">My Apps<//>
  *          <${SideMenuGroup} role="tablist"><${SideMenuItem} tab tally active count=${12} onClick=${…}>Your apps<//><//><//>`
  * @version-history
+ *   v1.5.1 — 2026-12-20 — An item's pin has no role of its own (aria-hidden): a control inside the
+ *     row's button was a nested control on every Settings page (WCAG 4.1.2). Look and mouse use unchanged.
  *   v1.5.0 — 2026-11-30 — The column of marks: SideMenuWidth, an item's and the way home's `mark`;
  *     in that column every part draws as a mark with its words as the tooltip (SettingsFrame's
  *     middle width). Outside it nothing changes.
@@ -153,8 +155,11 @@ export function SideMenuItem({ active, onClick, count, tally, small, tab, pin, m
       ${tally
         ? (count !== null && count !== undefined ? html`<span class="side-menu-tally">${count}</span>` : null)
         : (typeof count === 'number' && count > 0 ? html`<span class="poster-count poster-count--waiting">${count}</span>` : null)}
+      ${/* The pin is a mouse shortcut inside the row's button, out of the tab order as before. It
+            has no role of its own: a control inside a control is announced as neither (axe
+            nested-interactive, WCAG 4.1.2). */''}
       ${pin ? html`<span class=${`side-menu-pin${pin.on ? ' side-menu-pin--on' : ''}`}
-        role="button" tabindex="-1" title=${pin.title} aria-label=${pin.title}
+        aria-hidden="true" title=${pin.title}
         onClick=${(e) => { e.stopPropagation(); pin.onToggle(); }}>${PIN}</span>` : null}
     </button>`;
 }

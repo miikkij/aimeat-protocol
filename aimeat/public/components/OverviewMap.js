@@ -18,6 +18,9 @@
  * @structure OverviewMap({ map, sel, related, hotEdge, onPick, laneTitle, laneHelp, cardText })
  * @usage html`<${OverviewMap} map=${map} sel=${sel} related=${rel} onPick=${pick} laneTitle=${…} laneHelp=${…} cardText=${…} />`
  * @version-history
+ *   v1.0.1 — 2026-12-20 — A card's button has no aria-label: its name was the card's first word
+ *     alone, and the words it shows beside it were not in what a screen reader said (WCAG 2.5.3).
+ *     cardText's `label` is no longer read.
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
  */
 import { h } from 'preact';
@@ -77,8 +80,9 @@ export function OverviewMap({ map, sel, related, hotEdge, onPick, laneTitle, lan
           const cls = ['ovm-node', `ovm-node--${n.role}`, c.quiet ? 'is-quiet' : '', r === 'sel' ? 'is-sel' : '', r === 'dim' ? 'is-dim' : ''].filter(Boolean).join(' ');
           return html`
             <button type="button" key=${n.id} class=${cls} style=${place(n)} onClick=${() => onPick(n)}
-              aria-pressed=${r === 'sel' ? 'true' : 'false'} aria-expanded=${c.sign ? (c.sign === '−' ? 'true' : 'false') : undefined}
-              aria-label=${c.label}>
+              aria-pressed=${r === 'sel' ? 'true' : 'false'} aria-expanded=${c.sign ? (c.sign === '−' ? 'true' : 'false') : undefined}>
+              ${/* No aria-label: the card's spoken name is the words it shows (name, line under it,
+                    number), so a person who sees and a person who hears get the same (WCAG 2.5.3). */''}
               <span class="ovm-line">
                 ${c.live ? html`<span class="ovm-dot" aria-hidden="true"></span>` : null}
                 <span class="ovm-name">${c.name}</span>

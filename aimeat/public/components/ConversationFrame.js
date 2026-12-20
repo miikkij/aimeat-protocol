@@ -20,6 +20,8 @@
  *   - ConversationCopy({ text, head, label, copiedLabel, title, ariaLabel }) — copy it all as text
  * @usage html`<${ConversationFrame} list=${open}><${ThreadList} …/><${ConversationMain}>…<//><//>`
  * @version-history
+ *   v1.3.1 — 2026-12-20 — ConversationHead keeps the conversation's name as a visually hidden h1 on
+ *     a desktop, where its head row is not drawn: the chat page had no h1 a screen reader could find.
  *   v1.3.0 — 2026-10-06 — A ConversationCap way may be `soon`: its label without a link, for a store
  *     that does not take orders yet.
  *   v1.2.0 — 2026-09-27 — ConversationCopy (the rail's copy link and the head's copy icon) and
@@ -71,7 +73,11 @@ export function ConversationMain({ children }) {
  * the rail carries the name and the actions.
  */
 export function ConversationHead({ backHref, backLabel, title, children }) {
+    // On a desktop the head row is not drawn, and with it went the page's one h1: the same name is
+    // kept for screen readers there, visually hidden, and the phone hides this copy (its own head
+    // row's h1 is in sight). WCAG 1.3.1, 2.4.6.
     return html`
+                <h1 class="visually-hidden poster-conversation-desk-title">${title}</h1>
                 <header class="poster-conversation-head">
                     <a class="poster-conversation-back" href=${backHref}
                         aria-label=${backLabel}>← ${backLabel}</a>
