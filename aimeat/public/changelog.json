@@ -4,6 +4,27 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-faster-steadier-test-runs-before-a-change-reaches-main",
+      "highlight": false,
+      "audience": [
+        "developer"
+      ],
+      "title": {
+        "en": "Faster, steadier test runs before a change reaches main",
+        "fi": "Nopeammat ja vakaammat testiajot ennen kuin muutos menee mainiin"
+      },
+      "summary": {
+        "en": "Unit runs no longer flood the machine, and pnpm ready refuses less work that is already right.",
+        "fi": "Yksikkötestit eivät enää tukahduta konetta, ja pnpm ready hylkää harvemmin valmista työtä."
+      },
+      "body": {
+        "en": "A unit test run now uses at most 12 worker processes instead of one per core, and only one large run goes at a time on a machine, so several sessions no longer freeze it. pnpm ready runs the five compiler checks and the PostgreSQL half of the unit tests a change reaches before the push, which CI found only after it. A conflict in the review records or the change log no longer refuses the work: they are merged. A red CI that only another session's commits made no longer stops a push whose own run was green. And the rule for a session is one pnpm ready at the end of all the work, not one per commit.",
+        "fi": "Yksikkötestiajo käyttää nyt enintään 12 prosessia, ei yhtä jokaista ydintä kohden, ja koneella kulkee vain yksi iso ajo kerrallaan, joten useampi sessio ei enää jumita konetta. pnpm ready ajaa ennen pushia viisi kääntäjätarkistusta ja ne yksikkötestien PostgreSQL-puolet, joihin muutos ulottuu. Ennen nämä löytyivät vasta CI:ssä pushin jälkeen. Ristiriita tarkistusten kuittaustiedostoissa tai muutoslokissa ei enää hylkää työtä, vaan ne yhdistetään. Punainen CI, jonka toisen session commitit aiheuttivat, ei enää pysäytä pushia, jonka oma ajo meni läpi. Session sääntö on yksi pnpm ready koko työn lopussa, ei yksi jokaista committia kohden."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-see-your-app-s-errors-on-its-page-and-switch-them-off",
       "highlight": false,
       "audience": [
