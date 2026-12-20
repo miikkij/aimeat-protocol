@@ -253,6 +253,7 @@
     "check:sse-parity": "tsx scripts/check-sse-parity.ts --strict",
     "check:copied-logic": "tsx scripts/check-copied-logic.ts --strict",
     "check:docs": "node scripts/check-docs.mjs",
+    "check:docs-a11y": "tsx scripts/check-docs-a11y.ts",
     "check:doc-counts": "tsx scripts/check-doc-counts.ts",
     "check:instructions": "tsx scripts/check-instructions.ts",
     "check:prompt-refs": "tsx scripts/check-prompt-refs.ts",

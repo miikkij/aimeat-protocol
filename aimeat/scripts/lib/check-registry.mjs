@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-20: check:docs-a11y, the repository's Markdown has alt text on every image and no heading that skips a level (ACCESSIBILITY.md).
  *  - 2026-12-20: check:invariants in AUDIT_CHECKS is marked slow, and pnpm ready's check:fast modes (--before-push, --slow-only, --only=) run AUDIT_CHECKS, so the five compiler gates CI runs are run before a push too.
  *  - 2026-12-17: check:page-scan-patterns, no regular expression on the app publish and serve code paths reads past a tag from every unclosed `<meta`/`<script` or runs lazily to a closing literal; bounded ones in security/page-scan-patterns-baseline.json.
  *  - 2026-12-16: check:locale-keys-used, every literal t() key under public/ is in locales/en.json; check:jwt-session-row, a token minted with a session id writes its session row in the same function; check:test-types (slow, githubOnly), so CI runs the test typecheck that only `pnpm gate` ran before.
@@ -76,6 +77,7 @@
 export const FAST_CHECKS = [
     { script: 'typecheck:audit-tests', label: 'Architecture regression tests use the current typed contracts', slow: true },
     { script: 'check:docs', label: 'Documentation catalog, links, data syntax and help copies agree' },
+    { script: 'check:docs-a11y', label: 'The Markdown people read on GitHub: every image has alt text, no heading skips a level' },
     { script: 'check:importmap', label: 'Importmap ↔ imports in sync' },
     { script: 'check:find-fields', label: 'Every find field is one the autofill guard sees' },
     { script: 'check:blocked-names', label: 'No served file name is one a content blocker blocks' },
