@@ -713,7 +713,7 @@
         ".github/workflows/publish-aimeat-crewai.yml",
         ".github/workflows/release-desktop.yml"
       ],
-      "digest": "sha256:de1b5949eb434fb0ae6d5af3",
+      "digest": "sha256:f4f62c1831894a0cb9c77e3e",
       "note": "The bump, the release gate and the nightly start it walks through, and the three tag workflows whose triggers, gates and outputs it describes."
     },
     "project:aimeat-library-authoring": {
@@ -1333,7 +1333,7 @@
       "aimeat/scripts/nightly-preflight.ts": "e69cbeb8aa87518d",
       ".github/workflows/publish-mcp.yml": "5b5f15ac1c7f837d",
       ".github/workflows/publish-aimeat-crewai.yml": "50a1cea05d1de5d1",
-      ".github/workflows/release-desktop.yml": "927ff773b1b89110"
+      ".github/workflows/release-desktop.yml": "418e0cb37ecaca39"
     }
   }
 }
