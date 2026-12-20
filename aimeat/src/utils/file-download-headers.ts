@@ -38,11 +38,15 @@
  *   - setStoredImageHeaders() -- the same for a door that serves only a picture, typed by its bytes
  *   - attachmentDisposition() -- the Content-Disposition of a download a route renders itself
  *   - inlineDisposition() -- the same for a document a browser may show in place
+ *   - nameWithTypeExtension() -- a name from a key gets the extension its type implies
  * @usage
  *   import { setStoredFileHeaders } from '../utils/file-download-headers.js';
  *   setStoredFileHeaders(res, file);       // then Content-Length / Content-Range / Cache-Control
  *   res.end(file.data);
  * @version-history
+ *   v1.6.0 -- 2026-12-21 -- A file named from its key is saved with the extension its stored type
+ *     implies when the key's last segment has none (wish-get-v1-pub-a-file-whose-key-has-no-extension-
+ *     saves-with-the-). A name the caller gives, and a key that ends in an extension, are kept as they are.
  *   v1.5.0 -- 2026-12-14 -- setStoredFileHeaders() takes `contentSecurityPolicy` from a route whose
  *     policy is stricter than the default (the app space's sandbox).
  *   v1.4.0 -- 2026-12-06 -- inlineDisposition(). Every route that names a download goes through these
@@ -222,8 +226,41 @@ export function setStoredFileHeaders(
     // the fallback for everything that does not. A key with no segments still gets a bare
     // disposition rather than a broken header.
     const filename = safeDownloadName(file.downloadName)
-        || (String(file.key ?? '').split('/').filter(Boolean).pop() ?? '');
+        || nameWithTypeExtension(String(file.key ?? '').split('/').filter(Boolean).pop() ?? '', stored);
     res.setHeader('Content-Disposition', dispositionValue(inline ? 'inline' : 'attachment', filename));
+}
+
+/**
+ * The extension a stored type implies, for the types people download and open in another program.
+ * A type that is not here (application/octet-stream above all) implies none.
+ */
+const EXTENSION_BY_TYPE: Record<string, string> = {
+    'application/pdf': 'pdf', 'application/json': 'json', 'application/zip': 'zip', 'application/xml': 'xml',
+    'application/gzip': 'gz', 'application/rtf': 'rtf', 'application/epub+zip': 'epub',
+    'application/msword': 'doc', 'application/vnd.ms-excel': 'xls', 'application/vnd.ms-powerpoint': 'ppt',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+    'application/vnd.oasis.opendocument.text': 'odt', 'application/vnd.oasis.opendocument.spreadsheet': 'ods',
+    'text/plain': 'txt', 'text/csv': 'csv', 'text/markdown': 'md', 'text/html': 'html', 'text/calendar': 'ics',
+    'text/vcard': 'vcf', 'text/xml': 'xml',
+    'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif',
+    'image/svg+xml': 'svg', 'image/heic': 'heic',
+    'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'weba', 'audio/mp4': 'm4a',
+    'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov',
+};
+
+/**
+ * A name taken from a key, with the extension its stored type implies when the name has none. A key
+ * is an address, not a file name: an app stored a CV under `cv.file.resume-pdf`, and a browser on the
+ * app's own origin cannot rename a download from another origin, so the file was saved with no
+ * extension and opened in no program. A name that already ends in an extension (one to five letters
+ * or digits after its last dot) is kept as it is, whatever the type says.
+ */
+export function nameWithTypeExtension(name: string, mimeType: string | undefined | null): string {
+    if (!name || /\.[a-z0-9]{1,5}$/i.test(name)) return name;
+    const ext = EXTENSION_BY_TYPE[(mimeType ?? '').split(';')[0].trim().toLowerCase()];
+    return ext ? `${name}.${ext}` : name;
 }
 
 /** The extension a picture is saved with, by the type its bytes are. */

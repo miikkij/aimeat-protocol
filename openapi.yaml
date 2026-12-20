@@ -74784,7 +74784,9 @@ paths:
             (a browser ignores `<a download>` on another origin, so this is how an app names a
             download); with `mode=handle` the download_url saves under it. Path separators and control
             characters are removed and it is cut to 200 characters. Without it the key's last
-            segment is used, as before.
+            segment is used, and when that segment has no extension (one to five letters or digits
+            after its last dot) the one the stored type implies is added: a PDF stored under
+            `cv.file.resume-pdf` is saved as `cv.file.resume-pdf.pdf`.
           schema:
             type: string
             maxLength: 1000

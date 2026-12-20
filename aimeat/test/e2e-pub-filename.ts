@@ -6,9 +6,13 @@
  *   browser ignores `<a download>` on another origin (MDN), so an app on its own subdomain could not
  *   name a download of a node file: it was saved under the key's last segment, and two apps saved
  *   files with no extension (appdev pitfalls, a CV saved as `cv.file.resume-json`). The name is
- *   cleaned as the handle mode cleans it; without the parameter the answer is what it was.
+ *   cleaned as the handle mode cleans it. Without the parameter the key names the file, and a key
+ *   with no extension gets the one its stored type implies.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pub-filename
  * @version-history
+ *   v1.2.0 -- 2026-12-21 -- Without ?filename= a key with no extension is saved with its type's
+ *     extension (this suite's last case asserted the old behaviour, which the wish changes); a key that
+ *     ends in one, and a type that implies none, keep their name.
  *   v1.1.0 -- 2026-12-16 -- ?filename= does not open a private file to another owner (404, no bytes).
  *   v1.0.0 -- 2026-12-16 -- Initial (pitfall review 2026-12-16, group A item 7; routes/storage-files.ts).
  */
@@ -67,10 +71,22 @@ await test('FAILURE: a name asked for does not open a private file to another ow
     assert(own.status === 200, `the owner still reads the private file: ${own.status}`);
 });
 
-await test('without the parameter the key still names the file, as before', async () => {
+await test('without the parameter the key names the file, with the extension its type implies', async () => {
     const r = await fetch(url);
     assert(r.status === 200, `plain: ${r.status}`);
-    assert((r.headers.get('content-disposition') ?? '').includes(`filename="${KEY}"`), `the key names the file: ${r.headers.get('content-disposition')}`);
+    assert((r.headers.get('content-disposition') ?? '').includes(`filename="${KEY}.json"`), `the key plus .json names the file: ${r.headers.get('content-disposition')}`);
+    const head = await fetch(url, { method: 'HEAD' });
+    assert((head.headers.get('content-disposition') ?? '').includes(`filename="${KEY}.json"`), `a HEAD names it the same: ${head.headers.get('content-disposition')}`);
+});
+
+await test('a key that ends in an extension, or a type that implies none, keeps its name', async () => {
+    const own = { Authorization: `Bearer ${owner.token}` };
+    for (const [key, type] of [[`report-${TAG}.txt`, 'application/pdf'], [`blob-${TAG}`, 'application/octet-stream']] as const) {
+        const put = await json('/v1/storage', { method: 'POST', headers: own, body: JSON.stringify({ key, data: Buffer.from('x').toString('base64'), mime_type: type, visibility: 'public' }) });
+        assert(put.status === 201, `upload ${key}: ${put.status} ${JSON.stringify(put.body?.error)}`);
+        const r = await fetch(`${BASE}/v1/pub/${encodeURIComponent(owner.ghii)}/${encodeURIComponent(key)}`);
+        assert(r.status === 200 && (r.headers.get('content-disposition') ?? '').includes(`filename="${key}"`), `${key} keeps its name: ${r.headers.get('content-disposition')}`);
+    }
 });
 
 finish();

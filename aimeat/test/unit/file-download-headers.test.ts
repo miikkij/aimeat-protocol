@@ -7,6 +7,7 @@
  * @structure One describe per exported function.
  * @usage cd aimeat && pnpm exec vitest run test/unit/file-download-headers.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-21 — nameWithTypeExtension, and a key with no extension saved with its type's.
  *   v1.1.0 — 2026-12-06 — attachmentDisposition and inlineDisposition with Š, an emoji, a quote and a
  *     line break, and a scan that no route builds filename="${…}" by hand.
  *   v1.0.0 — 2026-08-11 — Initial, with the H-26 hardening.
@@ -17,7 +18,7 @@ import { validateHeaderValue } from 'node:http';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isInlineSafeFileType, setStoredFileHeaders, attachmentDisposition, inlineDisposition } from '../../src/utils/file-download-headers.js';
+import { isInlineSafeFileType, setStoredFileHeaders, attachmentDisposition, inlineDisposition, nameWithTypeExtension } from '../../src/utils/file-download-headers.js';
 
 /** Minimal stand-in for the bits of an Express response these headers touch. */
 function fakeRes(): Response & { headers: Record<string, string> } {
@@ -100,6 +101,20 @@ describe('attachmentDisposition and inlineDisposition', () => {
         }
         expect(attachmentDisposition(NAMES[0]!)).toContain("filename*=UTF-8''Tarjous%20T-0001%20%C5%A0aunan");
         expect(inlineDisposition('x.pdf').startsWith('inline;')).toBe(true);
+    });
+
+    it('a name from a key gets the extension its type implies, and only when it has none', () => {
+        expect(nameWithTypeExtension('cv.file.resume-pdf', 'application/pdf')).toBe('cv.file.resume-pdf.pdf');
+        expect(nameWithTypeExtension('cv.file.resume-json', 'application/json; charset=utf-8')).toBe('cv.file.resume-json.json');
+        expect(nameWithTypeExtension('report.txt', 'application/pdf')).toBe('report.txt');
+        expect(nameWithTypeExtension('blob', 'application/octet-stream')).toBe('blob');
+        expect(nameWithTypeExtension('', 'application/pdf')).toBe('');
+        const set: Record<string, string> = {};
+        const res = { setHeader: (k: string, v: string) => { set[k] = v; } } as unknown as Response;
+        setStoredFileHeaders(res, { key: 'cv/cv.file.resume-pdf', mimeType: 'application/pdf' });
+        expect(set['Content-Disposition']).toContain('filename="cv.file.resume-pdf.pdf"');
+        setStoredFileHeaders(res, { key: 'cv/cv.file.resume-pdf', mimeType: 'application/pdf', downloadName: 'Ansioluettelo' });
+        expect(set['Content-Disposition']).toContain('filename="Ansioluettelo"');
     });
 
     it('are the only way a route names a download: no route builds filename="${…}" by hand', () => {
