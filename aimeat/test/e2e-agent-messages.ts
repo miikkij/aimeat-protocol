@@ -1,5 +1,7 @@
 // E2E Tests for Agent Messages
 // Run: cd aimeat && pnpm exec tsx test/e2e-agent-messages.ts
+// v1.3.0 -- 2026-12-20 -- Phase 6 (16-19): an inbound answer says whether the agent reads messages,
+//   from the runtime's crews.runtime record; a tasks-only agent gives the sender a notice and keeps the message.
 // v1.2.2 -- 2026-12-15 -- Rule 2b: 3 reads the agent's reply back from the owner's thread history.
 // v1.2.1 -- 2026-11-15 -- Audit L010, L011: 4b and 6 read the stored prompt and status back.
 // v1.2.0 -- 2026-06-06 -- Add Phase 5 (tests 11-15): task-based threads -- a message with
@@ -503,6 +505,62 @@ await test('15. Failure mode: a task-less message does NOT join the task thread'
     const adhoc = threads.body.data.threads.find((t: any) => t.threadId === body.data.message.threadId);
     assert(adhoc !== undefined, 'ad-hoc thread appears in listing');
     assert(adhoc.title === null, `ad-hoc thread should have no task title, got ${JSON.stringify(adhoc.title)}`);
+});
+
+// ─── Phase 6: the sender learns when the agent reads no messages ───
+// An agent whose runtime listens only for tasks never reads a message; the owner who wrote to it
+// was told nothing while the message waited (crewaimeat recommendation 01: since 2026-05-30 on a
+// production fleet). The runtime writes what it runs with at crews.runtime.<agent>.
+console.log('\nPhase 6 -- Whether the agent reads messages');
+
+async function ownerSends(content: string) {
+    const r = await json(`/v1/agents/${agentName}/messages`, {
+        method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ direction: 'inbound', content }),
+    });
+    assert(r.status === 201, `send status ${r.status}: ${JSON.stringify(r.body)}`);
+    return r.body.data;
+}
+async function runtimeReports(listenFor: string[]) {
+    const w = await json('/v1/memory', {
+        method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ key: `crews.runtime.${agentName}`, value: { loadedAt: new Date().toISOString(), ok: true, listen_for: listenFor }, visibility: 'owner', tags: ['crew-runtime'] }),
+    });
+    assert(w.status === 200 || w.status === 201, `runtime record: ${w.status} ${JSON.stringify(w.body)}`);
+}
+
+await test('16. With no crew record the node cannot tell, and says nothing more', async () => {
+    const d = await ownerSends('Phase 6, before any runtime record.');
+    assert(d.agent_reads_messages === null, `agent_reads_messages: ${JSON.stringify(d.agent_reads_messages)}`);
+    assert(d.notice === undefined && d.agent_listen_for === undefined, `no notice expected: ${JSON.stringify(d)}`);
+});
+
+await test('17. A runtime that listens only for tasks: the sender is told, and the message is kept', async () => {
+    await runtimeReports(['tasks']);
+    const d = await ownerSends('Phase 6, to an agent that reads only tasks.');
+    assert(d.agent_reads_messages === false, `agent_reads_messages: ${JSON.stringify(d.agent_reads_messages)}`);
+    assert(JSON.stringify(d.agent_listen_for) === '["tasks"]', `agent_listen_for: ${JSON.stringify(d.agent_listen_for)}`);
+    assert(typeof d.notice === 'string' && /does not read messages/.test(d.notice) && /as a task/.test(d.notice), `notice: ${d.notice}`);
+    // Read back as the agent would: the message is stored and waits.
+    const inbox = await json(`/v1/agents/${agentName}/messages/inbox`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    const kept = inbox.body.data.messages.find((m: any) => m.id === d.message.id);
+    assert(kept?.status === 'pending', `kept message: ${JSON.stringify(kept)}`);
+});
+
+await test('18. A runtime that listens for messages: reads true, no notice', async () => {
+    await runtimeReports(['tasks', 'messages']);
+    const d = await ownerSends('Phase 6, to an agent that reads messages.');
+    assert(d.agent_reads_messages === true, `agent_reads_messages: ${JSON.stringify(d.agent_reads_messages)}`);
+    assert(d.notice === undefined, `no notice expected: ${d.notice}`);
+});
+
+await test('19. The agent\'s own outbound message carries none of it', async () => {
+    const r = await json(`/v1/agents/${agentName}/messages`, {
+        method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ direction: 'outbound', content: 'Phase 6, a reply.' }),
+    });
+    assert(r.status === 201, `status ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(!('agent_reads_messages' in r.body.data), `outbound answer: ${JSON.stringify(r.body.data)}`);
 });
 
 // ─── Cleanup ───

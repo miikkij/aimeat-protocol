@@ -86748,7 +86748,13 @@ paths:
     post:
       operationId: sendAgentMessage
       summary: Send message to agent
-      description: Send an inbound message (owner to agent) or outbound message (agent to user)
+      description: >-
+        Send an inbound message (owner to agent) or outbound message (agent to user). For an inbound
+        message the answer says whether the agent reads messages, read from the agent's crew records
+        on this node: what its runtime last reported running (crews.runtime.<agent> listen_for), or
+        else its published definition (crews.registry.<agent>, listen_for, default ["tasks"]). When the
+        agent reads none, `notice` tells the sender that the message waits unread. The message is
+        stored either way.
       tags: [Agent Messages]
       security:
         - BearerAuth: []
@@ -86766,7 +86772,7 @@ paths:
             schema:
               $ref: '#/components/schemas/AgentMessageCreate'
       responses:
-        '200':
+        '201':
           description: Message created
           content:
             application/json:
@@ -86776,7 +86782,21 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/AgentMessageRecord'
+                        type: object
+                        properties:
+                          message:
+                            $ref: '#/components/schemas/AgentMessageRecord'
+                          agent_reads_messages:
+                            type: boolean
+                            nullable: true
+                            description: Inbound only. true or false from the agent's crew records; null when this node cannot tell (a crew defined only on the owner's machine).
+                          agent_listen_for:
+                            type: array
+                            items: { type: string }
+                            description: Inbound only, when known. What wakes the agent (tasks, messages, records, dms).
+                          notice:
+                            type: string
+                            description: Inbound only, when agent_reads_messages is false. A sentence for the sender saying the message waits unread and to give it as a task.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

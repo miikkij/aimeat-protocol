@@ -10,6 +10,10 @@
  *   - GET    /v1/agents/:name/messages         -- List message history
  *   - PATCH  /v1/agents/:name/messages/:id     -- Update message status
  * @version-history
+ *   2026-12-20 — POST /v1/agents/:name/messages answers, for an inbound message, `agent_reads_messages`
+ *     (true, false, or null when this node cannot tell), `agent_listen_for` when known, and `notice`
+ *     when the agent reads no messages, so the sender learns the message waits unread
+ *     (services/agent/message-listening.ts).
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
  *     (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
  *     portion 20, coherence remark 1).
@@ -81,6 +85,7 @@ import { ownPendingMessages, ownReadHeld } from '../services/agent/own-work-read
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
 import { callerOf } from '../middleware/caller.js';
+import { notReadNotice } from '../services/agent/message-listening.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -155,8 +160,15 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
       return;
     }
     const created = result.message;
+    // Inbound only: whether the agent will read it, and a sentence for the sender when it will not.
+    const l = result.listening;
+    const listening = l ? {
+      agent_reads_messages: l.reads,
+      ...(l.listenFor ? { agent_listen_for: l.listenFor } : {}),
+      ...(l.reads === false ? { notice: notReadNotice(l.listenFor ?? []) } : {}),
+    } : {};
 
-    res.status(201).json(success(config.nodeId, { message: (await withProvenance([created]))[0] }, [
+    res.status(201).json(success(config.nodeId, { message: (await withProvenance([created]))[0], ...listening }, [
       { description: 'View messages', method: 'GET', url: `/v1/agents/${agentName}/messages` },
       { description: 'View thread', method: 'GET', url: `/v1/agents/${agentName}/messages?thread_id=${created.threadId}` },
       { description: 'View inbox', method: 'GET', url: `/v1/agents/${agentName}/messages/inbox` },

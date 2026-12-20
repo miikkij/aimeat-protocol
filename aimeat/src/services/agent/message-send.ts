@@ -35,6 +35,8 @@
  *     { agentGaii, senderGaii, body: req.body, pipeline: 'rest.agent_message_send' });
  *   if (!result.ok) { res.status(result.status).json(error(config.nodeId, result.code, result.message)); return; }
  * @version-history
+ *   v1.3.0 — 2026-12-20 — An inbound message's result says whether the agent reads messages
+ *     (./message-listening.ts), so the route can tell the sender when it does not.
  *   v1.2.0 — 2026-11-21 — An inbound message goes to the content risk marks' shared-write point.
  *   v1.1.0 — 2026-10-08 — Takes the session's scopes and answers a declaration the caller may not
  *     make as a 403 SCOPE_DENIED result, before anything is minted or stored, so POST
@@ -53,6 +55,7 @@ import { parseGaiiLoose } from '../../utils/gaii.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { logger } from '../../utils/logger.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
+import { messageListening, type MessageListening } from './message-listening.js';
 
 export interface AgentMessageSendDeps {
   storage: Storage;
@@ -89,7 +92,8 @@ export interface AgentMessageSendInput {
 }
 
 export type AgentMessageSendResult =
-  | { ok: true; message: AgentMessageRecord }
+  /** `listening`: for an inbound message, whether the agent reads messages (./message-listening.ts). */
+  | { ok: true; message: AgentMessageRecord; listening?: MessageListening }
   | { ok: false; status: 400; code: 'INVALID_INPUT'; message: string }
   | { ok: false; status: 403; code: 'SCOPE_DENIED'; message: string };
 
@@ -210,5 +214,10 @@ export async function sendAgentMessage(
   // and no one else's. An unscoped emit here used to wake every connected owner on the node.
   emitChange('agent-messages', created.agentGaii);
 
+  // The sender of an inbound message is told when this node knows the agent reads no messages; the
+  // message is stored either way, because the agent's definition can change (./message-listening.ts).
+  if (created.direction === 'inbound') {
+    return { ok: true, message: created, listening: await messageListening(storage, created.agentGaii) };
+  }
   return { ok: true, message: created };
 }
