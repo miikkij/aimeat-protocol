@@ -2,6 +2,50 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-20",
+      "kind": "feature",
+      "id": "2026-12-20-export-your-data-to-excel-and-back",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Export your data to Excel and back",
+        "fi": "Vie datasi Exceliin ja takaisin"
+      },
+      "body": {
+        "en": "An app can now give you your data as a CSV file that Excel opens right, or as a JSON backup, and read such a file back. In the CSV, ä and ö show as written, and the separator and decimal mark follow your region. When a file is read back, you see the rows and every problem with its row number before anything is saved, and you can save only the rows without problems. The file moves between the app and your device; nothing goes to the server.",
+        "fi": "Sovellus voi nyt antaa datasi CSV-tiedostona, jonka Excel avaa oikein, tai JSON-varmuuskopiona, ja lukea tiedoston takaisin. CSV:ssä ä ja ö näkyvät oikein, ja erotin ja desimaalimerkki tulevat alueasetuksestasi. Kun tiedosto luetaan takaisin, näet rivit ja jokaisen virheen rivinumeroineen ennen kuin mitään tallennetaan, ja voit tallentaa pelkät kunnossa olevat rivit. Tiedosto kulkee sovelluksen ja laitteesi välillä, eikä mitään lähetetä palvelimelle."
+      },
+      "summary": {
+        "en": "Apps export your data as a CSV Excel opens right, and check a file you bring back before saving.",
+        "fi": "Sovellus vie datasi CSV:ksi, jonka Excel avaa oikein, ja tarkistaa tuodun tiedoston ennen tallennusta."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
+      "id": "2026-12-20-a-publish-names-more-of-what-an-app-does-by-hand",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "A publish names more of what an app does by hand",
+        "fi": "Julkaisu kertoo enemmän käsin tehdystä"
+      },
+      "body": {
+        "en": "When an app is published, the server now also names a data file built or read by hand, dates written by hand, a word list or a toast of its own beside the kit, code or fonts loaded from an outside address the server serves itself, and a feedback field that does not reach the owner. It also warns when an app reads a record and saves it back without a version check, which lets a second device overwrite the first. Each warning says which library or setting does the job. The Libraries page counts these apps.",
+        "fi": "Kun sovellus julkaistaan, palvelin kertoo nyt myös käsin tehdyn tiedoston viennin tai tuonnin, käsin muotoillut päivämäärät, kitin rinnalla tehdyn oman sanaston tai ilmoituksen, ulkoisesta osoitteesta ladatun koodin tai fontin, jonka palvelin tarjoaa itse, sekä palautekentän, joka ei tavoita omistajaa. Se varoittaa myös, kun sovellus lukee tietueen ja tallentaa sen takaisin ilman versiotarkistusta, jolloin toinen laite voi kirjoittaa ensimmäisen päälle. Jokainen varoitus kertoo, mikä kirjasto tai asetus hoitaa asian. Kirjastot-sivu laskee nämä sovellukset."
+      },
+      "summary": {
+        "en": "A publish warns about seven more things an app does by hand, and names what does each.",
+        "fi": "Julkaisu varoittaa seitsemästä uudesta käsin tehdystä asiasta ja kertoo, mikä hoitaa kunkin."
+      }
+    },
+    {
       "date": "2026-12-19",
       "kind": "security",
       "id": "2026-12-19-libraries-load-no-code-from-outside-servers",
