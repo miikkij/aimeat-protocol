@@ -6,6 +6,7 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-20 -- aimeat_cortex_delete sends `force` as ?force=true.
  *   2026-12-19 -- aimeat_appdev_overview sends `needs`.
  *   2026-12-16 -- aimeat_app_delete takes `owner`: the operator deletes another account's app through
  *     DELETE /v1/admin/apps/:owner/:filename, as the node MCP tool does.
@@ -366,9 +367,12 @@ export const appTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_cortex_delete',
-        description: 'Delete a cortex model.',
-        input: { name: { type: 'string', required: true, description: 'Cortex name.' } },
-        handler: ({ client }, input) => client.delete(`/v1/cortex/${encodeURIComponent(requiredString(input, 'name'))}`),
+        description: 'Delete a cortex model. Refused CORTEX_IN_USE while published apps load it, unless force.',
+        input: {
+            name: { type: 'string', required: true, description: 'Cortex name.' },
+            force: { type: 'boolean', description: 'Delete even while published apps load the cortex.' },
+        },
+        handler: ({ client }, input) => client.delete(`/v1/cortex/${encodeURIComponent(requiredString(input, 'name'))}${query({ force: optionalBoolean(input, 'force') ? 'true' : undefined })}`),
     },
     // ── The Design Book (TARGET-074 phase 5). Same third-door rule as the mosaic pair above. ──
     {

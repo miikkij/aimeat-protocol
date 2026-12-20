@@ -5,7 +5,9 @@
  * @description Auto-installs bundled cortex extensions from public/cortex-bundled/ on server startup.
  *   Activates newly installed cortexes. When a cortex is already installed, refreshes it IN PLACE
  *   only if the bundled manifest version changed (lib code + components), preserving the owner's
- *   active/visibility state — so edits to a shipped cortex propagate on upgrade.
+ *   active/visibility state — so edits to a shipped cortex propagate on upgrade. The version a
+ *   refresh replaces is kept first, and the new one after it, so an app pinned to either
+ *   (`/v1/cortex/<name>@<version>/libs/<file>`) keeps loading the code it was built against.
  *
  *   A SHIPPED NAME IS THE NODE'S OWN. Apps load a bundled pack from its bare address, so a record
  *   under that name held by another account serves that account's JavaScript to every app that
@@ -18,6 +20,9 @@
  *   v1.2.0 — 2026-10-25 — bundledCortexNames(); a shipped name held by an account other than
  *     system@<nodeId> is not refreshed and opens one security incident (secaudit2026oct22).
  *   v1.2.1 — 2026-11-21 — The held-name test reads isNodeSeedLock (utils/node-seed-lock.ts); same answer.
+ *   2026-12-20 — A refresh keeps the replaced version before it overwrites the lib, and keeps the new
+ *     version after; a fresh install keeps the version it brings. The refresh overwrote the only copy,
+ *     so an app pinned to the old version answered 404 (plan of 2026-12-04, item 3).
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -28,6 +33,8 @@ import { parseCortexManifest } from './manifest.js';
 import { recordSecurityIncident, SECURITY_INCIDENT_PREFIX, securityOwner } from '../security-incident.js';
 import { logger } from '../../utils/logger.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
+// Not ../component/versions.js: that module imports ../component/address.js, which imports this one.
+import { snapshotCortexVersion, servedCortexLibs } from '../component/cortex-snapshot.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BUNDLED_DIR = join(__dirname, '..', '..', '..', 'public', 'cortex-bundled');
@@ -122,6 +129,10 @@ export async function seedBundledCortexes(storage: Storage, systemGaii: string, 
           continue;
         }
         if (existing.version === ext.version) continue; // up to date
+        // The version being replaced stays addressable: an app pinned to `<name>@<old>` loads the
+        // kept snapshot (services/component/versions.ts resolveCortexLib). Kept before the lib is
+        // overwritten; a version already kept is never replaced, so a second boot changes nothing.
+        await snapshotCortexVersion(storage, existing, await servedCortexLibs(storage, existing), systemGaii);
         await storage.setCortexLibFile(ext.name, jsFile, jsContent);
         await storage.updateCortexExtension(ext.name, {
           version: ext.version,
@@ -129,6 +140,9 @@ export async function seedBundledCortexes(storage: Storage, systemGaii: string, 
           manifest: ext.manifest,
           components: ext.components,
         });
+        // And the new version, so the next refresh finds it kept: the boot backfill keeps only a
+        // cortex with no kept version at all.
+        await snapshotCortexVersion(storage, { ...existing, ...ext, name: existing.name }, { [jsFile]: jsContent }, systemGaii);
         updated++;
         logger.info(`Updated bundled cortex: ${ext.name} v${existing.version} → v${ext.version}`);
         continue;
@@ -155,6 +169,9 @@ export async function seedBundledCortexes(storage: Storage, systemGaii: string, 
           libFiles: [jsFile],
         },
       });
+
+      // Keep the version it brings, so `<name>@<version>` stays addressable after a later refresh.
+      await snapshotCortexVersion(storage, ext, libs, systemGaii);
 
       installed++;
       logger.info(`Auto-installed bundled cortex: ${ext.name} v${ext.version}`);

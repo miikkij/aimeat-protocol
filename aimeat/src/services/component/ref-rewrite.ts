@@ -12,10 +12,18 @@
  *   `/v1/ext/<owner>/<name>/<action>`, and reads `ext:<owner>/<name>`. The package carries the short
  *   name from the manifest, so each pattern takes an optional owner part before it, and the whole
  *   reference becomes the registered name.
+ *
+ *   A pinned address (`/v1/cortex/<name>@1.2.3/libs/x.js`, `/v1/ext/<name>@1.2.3/<action>`, the `@`
+ *   also as `%40`) is rewritten the same way and keeps its version: the app was built against that
+ *   version, so it is the copy at that version on this node that it loads (services/component/versions.ts).
+ *   A version this node does not keep answers 404 at the pinned address, which names the version;
+ *   it is never replaced with another version here, because a different version is different code.
  * @structure rewriteComponentRefs(content, cortexMap, extMap)
  * @usage
  *   const html = rewriteComponentRefs(source, input.urlRewrites?.cortexNames, input.urlRewrites?.extensionNames);
  * @version-history
+ *   2026-12-20 — A pinned address (`<name>@<version>`, `@` also as `%40`) is rewritten and keeps its
+ *     version; it was left with the author's name, so an installed app loaded a cortex that did not exist.
  *   v1.1.0 — 2026-10-25 — An optional `<owner>/` or `<owner>%2F` before the short name is rewritten
  *     with it, for names in the owner's namespace (secaudit2026oct22). Moved here from
  *     component-registrar.ts, which was at the 800-line limit.
@@ -26,12 +34,20 @@
 const OWNER_PART = '(?:[a-z0-9][a-z0-9-]{0,62}[a-z0-9](?:\\/|%2[Ff]))?';
 
 /**
+ * What may follow the short name in a `/v1/cortex/` or `/v1/ext/` address: a path or query
+ * separator, a string end, or the `@` of a pinned version (also encoded as `%40`). The version
+ * after the `@` is not part of the match, so it stays as written.
+ */
+const ADDRESS_END = '(?=[@\\/?#"\\\'\\s]|%40|$)';
+
+/**
  * Rewrite hardcoded short-name references in a content string so they point at the per-instance
  * registered component names.
  *
  * Patterns covered, each with an optional owner part before the short name:
  *   /v1/cortex/<shortName>/...   → /v1/cortex/<registeredAs>/...
- *   /v1/ext/<shortName>/...      → /v1/ext/<registeredAs>/...
+ *   /v1/cortex/<shortName>@1.2.3/... → /v1/cortex/<registeredAs>@1.2.3/...
+ *   /v1/ext/<shortName>/...      → /v1/ext/<registeredAs>/...   (and the pinned form likewise)
  *   "ext:<shortName>" (literal)  → "ext:<registeredAs>"  (memory namespace strings)
  *   ext%3A<shortName>            → ext%3A<registeredAs>  (URL-encoded variant)
  */
@@ -48,7 +64,7 @@ export function rewriteComponentRefs(
       if (!shortName || shortName === regAs) continue;
       const esc = escapeRe(shortName);
       out = out.replace(
-        new RegExp('(\\/v1\\/cortex\\/)' + OWNER_PART + esc + '(?=[\\/?#"\\\'\\s]|$)', 'g'),
+        new RegExp('(\\/v1\\/cortex\\/)' + OWNER_PART + esc + ADDRESS_END, 'g'),
         '$1' + regAs,
       );
     }
@@ -57,9 +73,9 @@ export function rewriteComponentRefs(
     for (const [shortName, regAs] of extMap) {
       if (!shortName || shortName === regAs) continue;
       const esc = escapeRe(shortName);
-      // /v1/ext/<name>(/ or terminator)
+      // /v1/ext/<name>(/, @version or terminator)
       out = out.replace(
-        new RegExp('(\\/v1\\/ext\\/)' + OWNER_PART + esc + '(?=[\\/?#"\\\'\\s]|$)', 'g'),
+        new RegExp('(\\/v1\\/ext\\/)' + OWNER_PART + esc + ADDRESS_END, 'g'),
         '$1' + regAs,
       );
       // ext:<name> in memory-namespace strings, common in cortex libs:

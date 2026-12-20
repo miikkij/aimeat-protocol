@@ -12,6 +12,8 @@
  * @structure extensionsCortexTools[] — concatenated into organismsWorkspacesAppsTools
  * @usage import { extensionsCortexTools } from './extensions-cortex.js';
  * @version-history
+ *   2026-12-20 — aimeat_cortex_delete takes `force`; without it a cortex published apps load is refused
+ *     CORTEX_IN_USE.
  *   2026-12-19 — aimeat_cortex_install says how an operator adds a third-party library to the node's
  *     shelf (services/cortex/library.ts). No parameter changed.
  *   2026-12-10 — aimeat_extension_config_set takes shared_vault_secrets: the owner's own vault secrets the extension uses for every caller.
@@ -247,12 +249,15 @@ export const extensionsCortexTools = [
     },
     {
         name: 'aimeat_cortex_delete',
-        description: 'Uninstall a cortex extension by name. An active one is deactivated first, so its actions, boards, schema locks, prompts and ontologies go; then its seed data, stored lib files and kept versions go with it. Irreversible. To merely pause it, use aimeat_cortex_deactivate instead.',
+        description: 'Uninstall a cortex extension by name. An active one is deactivated first, so its actions, boards, schema locks, prompts and ontologies go; then its seed data, stored lib files and kept versions go with it. Irreversible. While published apps load the cortex (by name or pinned to a version) the call is refused with CORTEX_IN_USE, naming the apps you may see and counting the rest; pass force: true to delete anyway. To merely pause it, use aimeat_cortex_deactivate instead.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Cortex', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'cortex:write',
         surfaces: ['appdev'],
-        input: { name: { type: 'string', required: true, description: 'Cortex name.' } },
+        input: {
+            name: { type: 'string', required: true, description: 'Cortex name.' },
+            force: { type: 'boolean', description: 'Delete even while published apps load the cortex. Those apps stop loading it.' },
+        },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

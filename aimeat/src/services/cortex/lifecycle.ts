@@ -36,13 +36,18 @@
  *   - installCortex() — validate, parse, gate the namespace and the prior owner, create, write libs
  *   - activateCortex() — materialise the components, record the artifacts
  *   - deactivateCortex() — tear them down, preserving seed-data and lib files
- *   - deleteCortex() — the ownership question, then removeCortex()
+ *   - deleteCortex() — the ownership question, the in-use question (appsLoadingCortex,
+ *     inUseRefusal), then removeCortex()
  *   - removeCortex() — deactivate, drop seed-data, drop lib files, drop the record, its edges and
  *     versions; shared with the package registrar
  * @usage
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-20 — deleteCortex refuses 409 CORTEX_IN_USE while the dependency map records a published
+ *     app that loads the cortex (stored name, owner alias or a pinned version), naming the apps the
+ *     caller may see and counting the rest; `force: true` deletes anyway. The HTTP route and the MCP
+ *     tool both pass it here (plan of 2026-12-04, item 2).
  *   2026-12-19 — installCortex refuses `spec.shelf: node` from anyone but an operator before its
  *     first write, and a library on the node's shelf takes a file up to the node's file size; a
  *     binary file is measured by the bytes it serves (services/cortex/library.ts).
@@ -113,7 +118,7 @@ import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
 import { cortexInstallRefusal } from '../install/quotas.js';
 import { emitChange } from '../event-bus.js';
 import { activateExtension, activationRefusal, deactivateExtension, type CortexActor } from './activation.js';
-import { refreshCortexDependencies, forgetDependencies } from '../dependency-map.js';
+import { refreshCortexDependencies, forgetDependencies, dependentsOf, visibleAppRefs, appRef } from '../dependency-map.js';
 import { snapshotCortexVersion, forgetVersions } from '../component/versions.js';
 import { accountPrincipals } from '../db/owner-identity.js';
 import { logger } from '../../utils/logger.js';
@@ -122,7 +127,7 @@ import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
 import { bundledCortexNames } from './seeder.js';
-import { placeCortexInstall, releaseBareName, settleReclaimed, findCortex } from '../component/address.js';
+import { placeCortexInstall, releaseBareName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE, AmbiguousComponentName } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
@@ -525,13 +530,65 @@ export async function deactivateCortex(
 }
 
 /**
- * Uninstall a cortex: the ownership question, then removeCortex, which removes the seed data under
- * whichever principal of the installing account activated the cortex.
+ * The app refs the dependency map records as loading this cortex, under every address that reaches
+ * the record: its stored name, the `<holder>/<name>` alias of a bare record (`system/<name>` for a
+ * shipped one), and the bare short name of a namespaced record when a bare address reaches it
+ * (services/component/address.ts). A pinned edge (`<name>@1.2.0`) is recorded under the name, so it
+ * is counted too: removeCortex drops the kept versions with the record.
+ */
+async function appsLoadingCortex(storage: Storage, ext: CortexExtensionRecord): Promise<string[]> {
+    const short = shortNameOf(ext.name);
+    const holder = isNodeSeedLock(ext.installedBy) || ext.installedBy === SYSTEM_NAMESPACE ? SYSTEM_NAMESPACE : ext.installedBy;
+    const aliases = short === ext.name ? [`${holder}/${short}`] : [short];
+    const names = [ext.name];
+    for (const alias of aliases) {
+        // Only an address that the lib route would serve from this record counts as this record's.
+        // A bare name two accounts keep under their own reaches neither (AmbiguousComponentName);
+        // any other failure is storage failing and propagates.
+        let reached: CortexExtensionRecord | null = null;
+        try {
+            reached = await findCortex(storage, alias);
+        } catch (err) {
+            if (!(err instanceof AmbiguousComponentName)) throw err;
+        }
+        if (reached?.name === ext.name) names.push(alias);
+    }
+    const refs = new Set<string>();
+    for (const n of names) {
+        for (const app of (await dependentsOf(storage, 'cortex', n)).apps) refs.add(appRef(app.owner, app.filename));
+    }
+    return [...refs];
+}
+
+/**
+ * The refusal of an uninstall while apps load the cortex: the count over everyone, the names only of
+ * the apps the caller's own app listing shows (visibleAppRefs, as the cortex list's `used_by`).
+ */
+async function inUseRefusal(deps: CortexDeps, caller: CortexCaller, ext: CortexExtensionRecord, refs: string[]): Promise<{ ok: false; refusal: CortexRefusal }> {
+    const { visible } = await visibleAppRefs(deps.storage, `${caller.ownerName}@${deps.config.nodeId}`);
+    const named = refs.filter(r => visible.has(r)).sort();
+    const hidden = refs.length - named.length;
+    const shown = named.slice(0, 8);
+    const list = [
+        ...shown,
+        ...(named.length > shown.length ? [`${named.length - shown.length} more`] : []),
+        ...(hidden ? [`${hidden} you cannot see`] : []),
+    ].join(', ');
+    return refuse(409, 'CORTEX_IN_USE',
+        `The cortex "${ext.name}" is loaded by ${refs.length} published app${refs.length === 1 ? '' : 's'} (${list}), and deleting it stops ${refs.length === 1 ? 'that app' : 'those apps'} from loading it. Move them to another library first, or delete with force: true.`,
+        { apps: refs.length, app_names: shown });
+}
+
+/**
+ * Uninstall a cortex: the ownership question, then whether published apps still load it (refused
+ * 409 CORTEX_IN_USE unless `force`), then removeCortex, which removes the seed data under whichever
+ * principal of the installing account activated the cortex.
  */
 export async function deleteCortex(
     deps: CortexDeps,
     caller: CortexCaller,
     name: string,
+    opts: { force?: boolean } = {},
 ): Promise<CortexOutcome<{ name: string }>> {
     const { storage } = deps;
 
@@ -540,6 +597,12 @@ export async function deleteCortex(
     if (!ext) return refuse(404, 'NOT_FOUND', `Cortex extension not found: ${name}`);
     if (ext.installedBy !== caller.ownerName && !caller.isOperator) {
         return refuse(403, 'FORBIDDEN', 'Not your extension');
+    }
+    // Asked before anything is removed: an app that loads the library answers 404 on its lib address
+    // once the record is gone, and the kept versions a pinned app loads go with it.
+    if (!opts.force) {
+        const refs = await appsLoadingCortex(storage, ext);
+        if (refs.length) return inUseRefusal(deps, caller, ext, refs);
     }
 
     await removeCortex(storage, ext, caller);

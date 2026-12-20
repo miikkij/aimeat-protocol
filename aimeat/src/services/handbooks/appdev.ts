@@ -5,6 +5,9 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-20 — The Cortex line says new code ships with aimeat_cortex_install update: true (PUT
+ *     /v1/cortex/:name) and that activate on an active cortex is a no-op, as the pitfall
+ *     cortex-register-reactivate says; it offered deactivate then activate, which brings no new code.
  *   2026-12-17 — Somebody else builds it too: `full` names what it changes, and the data map, the
  *     app's skill and its description for AIs stay the owner's (decision a of security review portion 23).
  *   2026-12-15 — An app's controls come from the Atelier kit (AIMEAT.atelier, its words through
@@ -358,7 +361,10 @@ in place, e.g. a host field from \`network.host_fields\` when the owner's server
 
 **Cortex (browser-side IIFE: rich UI over ext data + user data).** \`aimeat_cortex_install\` (ZIP with
 manifest.yaml + libs/) · \`aimeat_cortex_activate\` · \`aimeat_cortex_deactivate\` ·
-\`aimeat_cortex_list\` · \`aimeat_cortex_delete\`. Re-activate = deactivate then activate.
+\`aimeat_cortex_list\` · \`aimeat_cortex_delete\`. Ship new code with \`aimeat_cortex_install\` \`update: true\`
+(inline manifest and libs; PUT /v1/cortex/:name over REST): it replaces the cortex in place and re-runs its
+init when it is active. \`aimeat_cortex_activate\` on an active cortex is a no-op, and deactivate then activate
+re-runs init on the code already installed, so neither ships new code.
 
 **Storage.** \`aimeat_storage_upload\` / \`aimeat_storage_download\` for build artifacts/assets.
 

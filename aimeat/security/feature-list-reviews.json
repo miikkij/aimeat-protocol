@@ -151,7 +151,7 @@
       "digest": "sha256:7624b558e2fcd7fd8ebe5f87"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-19",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:8e7562744c7915f5b1cec7a2"
+      "digest": "sha256:1bca0b98923e0da31cdeeeb8"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-16",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:f98e91fb12b660326cdb6653"
+      "digest": "sha256:ce940bb82416c63b0c07c1ad"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-20",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:f293a0d1f73130c4443b35ef"
+      "digest": "sha256:e2fb28fb6d618051f06420e0"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-17",
@@ -1063,14 +1063,14 @@
       "aimeat/src/services/schedule/self-report.ts": "bf0304bdb9fe7f25",
       "aimeat/src/services/schedule/types.ts": "f90eef7c590ee88f",
       "aimeat/src/services/schedule/write.ts": "bb94a2a90bab0085",
-      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "45a49b94c97e8f0c",
+      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "c8181ca4197fb2a6",
       "aimeat/src/routes/schedules.ts": "2219548f97b90d42",
       "aimeat/src/routes/workflows.ts": "5d560995d34d2817",
-      "aimeat/src/routes/cortex.ts": "7683791099792367",
+      "aimeat/src/routes/cortex.ts": "d2b93cb2d38b93ab",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
       "aimeat/src/tool-catalog/definitions/packages.ts": "c1e95877ce054649",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",
-      "aimeat/src/routes/signals.ts": "8d30230fbe030bb6",
+      "aimeat/src/routes/signals.ts": "558e99cb8c193392",
       "aimeat/src/routes/commerce-ucp.ts": "61be124c31e96974",
       "aimeat/src/routes/commerce-acp.ts": "13367056cc82591d",
       "aimeat/src/services/packages/sale/package-grant-keys.ts": "ecabf60e36874d3b",
@@ -1105,7 +1105,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
       "aimeat/src/routes/apps/read.ts": "6f7f143bbd6bdb56",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "90afbf85d548f37e",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "068b05866c3ef6bd",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "72b0b6cd64abce44",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
@@ -1124,7 +1124,7 @@
     },
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "4e6359e7d45ce113",
-      "aimeat/src/data/library-packs/guide-openings.ts": "501226a2fe3c023d",
+      "aimeat/src/data/library-packs/guide-openings.ts": "2494796313d23968",
       "aimeat/src/data/library-packs/guide-sections.ts": "bb25231fc1a125ef",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
@@ -1140,15 +1140,16 @@
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
       "aimeat/src/data/library-packs/sdk-offline.ts": "02db2e9a4b8b2bb0",
       "aimeat/src/data/library-packs/sdk-parties.ts": "44523bd4cfd1cf45",
+      "aimeat/src/data/library-packs/sdk-picture.ts": "7dfdec34747b40e5",
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "52e1837940947f21",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "b9177d8d2f8c5459",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "22105f5ad5c355df",
-      "aimeat/src/data/library-packs/translations.ts": "0e7a684bd7d22d92",
+      "aimeat/src/data/library-packs/sdk.ts": "754e1b3530afe112",
+      "aimeat/src/data/library-packs/translations.ts": "80082f90fca63207",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",
       "aimeat/src/data/library-packs/vendored-maps.ts": "2f095deb037c6de9",

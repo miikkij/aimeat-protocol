@@ -12,6 +12,8 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-20 — cortex-register-reactivate names the MCP redeploy (aimeat_cortex_install update: true)
+ *     beside PUT, and says deactivate then activate brings no new code, as the appdev handbook now does.
  *   2026-12-20 — hand-rolled: a date points to AIMEAT.fmt on every page, and a Math.random id to AIMEAT.id().
  *   2026-12-20 — hand-rolled names the seven cases its check gained (a data file out or in, a save with
  *     no version check, dates, a word list, a toast beside the kit, outside packages and fonts, a
@@ -515,11 +517,11 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     id: 'cortex-register-reactivate',
     title: 'Cortex register shape, and PUT to ship new code',
     symptom: 'A cortex install refused for a lib with no bytes (`{ lib: ... }` instead of `{ libs: ... }`), or new code that never reaches the page because activate on an active cortex does nothing.',
-    fix: 'Install with `{ manifest, libs: { "file.js": code } }`; every lib component needs its bytes under libs, or the install is refused naming the file. Ship new code with PUT /v1/cortex/:name, which replaces the cortex in place and re-runs its init; activating one that is already active is a no-op.',
+    fix: 'Install with `{ manifest, libs: { "file.js": code } }`; every lib component needs its bytes under libs, or the install is refused naming the file. Ship new code with PUT /v1/cortex/:name (over MCP, `aimeat_cortex_install` with `update: true`), which replaces the cortex in place and re-runs its init; activating one that is already active is a no-op, and deactivate then activate brings no new code.',
     appliesTo: ['cortex'],
     severity: 'info',
     source: 'curated',
-    updatedAt: '2026-09-13',
+    updatedAt: '2026-12-20',
     ...RECHECKED,
   }),
 

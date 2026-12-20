@@ -23,6 +23,8 @@
  *   const r = await resolveExtensionForCall(storage, 'btc-price-data@1.2.0');
  *   const refusal = await keptVersionRefusal(storage, 'extension', name, record.version, extensionCodeOf(record));
  * @version-history
+ *   2026-12-20 — snapshotCortexVersion and servedCortexLibs moved unchanged to ./cortex-snapshot.ts and
+ *     are re-exported here, so the bundled cortex seeder keeps versions without an import cycle.
  *   v1.3.0 — 2026-10-27 — A pinned call to kept code whose action scripts differ from the live ones
  *     runs without the operator's emailPolicy 'unrestricted' grant, which belongs to the live code; a
  *     kept version records its writer (installedByPrincipal) and a pinned call names it, falling back
@@ -43,6 +45,7 @@ import type { Storage, ExtensionRecord, CortexExtensionRecord } from '../../stor
 import type { ComponentKind, ComponentVersionSummary } from '../../storage/types/component-versions.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { findExtension, findCortex } from './address.js';
+import { snapshotCortexVersion, servedCortexLibs } from './cortex-snapshot.js';
 
 /** A version an address can pin: a digit first, then letters, digits, dots, plus and minus. */
 const PINNABLE_VERSION = /^[0-9][A-Za-z0-9.+-]*$/;
@@ -79,25 +82,9 @@ export async function snapshotExtensionVersion(storage: Storage, record: Extensi
   });
 }
 
-/** Keep this cortex version: manifest, components and the library files as served. Never replaces. */
-export async function snapshotCortexVersion(storage: Storage, record: CortexExtensionRecord, libs: Record<string, string>, createdBy: string): Promise<boolean> {
-  return storage.saveComponentVersion({
-    kind: 'cortex', name: record.name, version: record.version,
-    snapshot: { version: record.version, manifest: record.manifest, components: record.components, libs },
-    bytes: 0, createdAt: new Date().toISOString(), createdBy,
-  });
-}
-
-/** The library files a cortex serves right now, read back from storage. */
-export async function servedCortexLibs(storage: Storage, record: CortexExtensionRecord): Promise<Record<string, string>> {
-  const libs: Record<string, string> = {};
-  for (const comp of record.components) {
-    if (comp.type !== 'lib') continue;
-    const content = await storage.getCortexLibFile(record.name, comp.filename);
-    if (content !== null) libs[comp.filename] = content;
-  }
-  return libs;
-}
+// snapshotCortexVersion and servedCortexLibs live in ./cortex-snapshot.ts, which the bundled cortex
+// seeder imports without this module (this one imports ./address.ts, which imports the seeder).
+export { snapshotCortexVersion, servedCortexLibs };
 
 /**
  * What a pinned extension address runs: the parts of a record a pinned call takes from the kept

@@ -7,6 +7,8 @@
  *   an in-memory storage double: the function needs no server.
  * @usage pnpm exec vitest run test/unit/cortex-lifecycle.test.ts
  * @version-history
+ *   2026-12-20 — The uninstall doubles answer an empty dependency listing: deleteCortex now asks the
+ *     dependency map whether an app loads the cortex (test/unit/cortex-delete-in-use.test.ts).
  *   v1.5.0 — 2026-09-26 — The uninstall deletes a seed record under the principal that activated the
  *     cortex, and keeps a record of the person's own under the same key.
  *   v1.4.0 — 2026-09-26 — A package's active cortex is taken down before its record goes
@@ -140,6 +142,7 @@ describe('activateCortex and deactivateCortex: a cortex action is keyed on the r
             deleteCortexExtension: async () => true,
             deleteCortexLibFile: async () => true,
             deleteDependencyEdges: async () => {},
+            listDependencyEdges: async () => [],
             deleteComponentVersions: async () => {},
             createAction: async (a: { id: string; providerGaii: string }) => { created.push({ id: a.id, providerGaii: a.providerGaii }); return a; },
             deleteAction: async (id: string, providerGaii: string) => { deleted.push({ id, providerGaii }); return true; },
@@ -237,6 +240,7 @@ describe('deleteCortex: the seed data an activation wrote goes with the uninstal
             deleteCortexExtension: async () => true,
             deleteCortexLibFile: async () => true,
             deleteDependencyEdges: async () => 0,
+            listDependencyEdges: async () => [],
             deleteComponentVersions: async () => 0,
             getMemory: async (owner: string, key: string) => stored[`${owner}|${key}`] ?? null,
             deleteMemory: async (owner: string, key: string) => { memoryDeleted.push({ owner, key }); return true; },

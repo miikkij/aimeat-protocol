@@ -2409,10 +2409,10 @@
      "slug": "g-8-cortex",
      "cells": [
       "<strong>Cortex</strong>",
-      "Installable bundles of schemas, prompts, actions, boards, ontologies, seed data and browser libraries that apps compose from. When the account that held a library's name is deleted, the name is free for someone else to install a new library under it; your apps that loaded the earlier one do not load the new one until you allow it with one press, and the one who installed it hears your answer. Names that start with <code>aimeat-</code> are kept for what the node ships. A library file is served as its kind: a script, a stylesheet, JSON or a WebAssembly module. A third-party library the operator adds stands among the node's own libraries (section 11).",
+      "Installable bundles of schemas, prompts, actions, boards, ontologies, seed data and browser libraries that apps compose from. When the account that held a library's name is deleted, the name is free for someone else to install a new library under it; your apps that loaded the earlier one do not load the new one until you allow it with one press, and the one who installed it hears your answer. Names that start with <code>aimeat-</code> are kept for what the node ships. A library file is served as its kind: a script, a stylesheet, JSON or a WebAssembly module. A third-party library the operator adds stands among the node's own libraries (section 11). An app loads a library by its pinned version (<code>/v1/cortex/&lt;name&gt;@&lt;x.y.z&gt;/libs/&lt;file&gt;</code>): a new version never changes what a pinned app gets, the versions the node ships stay addressable when it ships a newer one, and a package installed on another node keeps its apps' pinned addresses. A library that published apps still load is not deleted: the delete answers which apps load it (the ones you may see by name, the rest counted), and goes ahead only when you say so with <code>force</code>.",
       "<code>/v1/cortex</code>, <code>aimeat_cortex_*</code>"
      ],
-     "plain": "Cortex Installable bundles of schemas, prompts, actions, boards, ontologies, seed data and browser libraries that apps compose from. When the account that held a library's name is deleted, the name is free for someone else to install a new library under it; your apps that loaded the earlier one do not load the new one until you allow it with one press, and the one who installed it hears your answer. Names that start with aimeat- are kept for what the node ships. A library file is served as its kind: a script, a stylesheet, JSON or a WebAssembly module. A third-party library the operator adds stands among the node's own libraries (section 11). /v1/cortex, aimeat_cortex_*"
+     "plain": "Cortex Installable bundles of schemas, prompts, actions, boards, ontologies, seed data and browser libraries that apps compose from. When the account that held a library's name is deleted, the name is free for someone else to install a new library under it; your apps that loaded the earlier one do not load the new one until you allow it with one press, and the one who installed it hears your answer. Names that start with aimeat- are kept for what the node ships. A library file is served as its kind: a script, a stylesheet, JSON or a WebAssembly module. A third-party library the operator adds stands among the node's own libraries (section 11). An app loads a library by its pinned version (/v1/cortex/<name>@<x.y.z>/libs/<file>): a new version never changes what a pinned app gets, the versions the node ships stay addressable when it ships a newer one, and a package installed on another node keeps its apps' pinned addresses. A library that published apps still load is not deleted: the delete answers which apps load it (the ones you may see by name, the rest counted), and goes ahead only when you say so with force. /v1/cortex, aimeat_cortex_*"
     },
     {
      "slug": "g-8-extension-and-cortex-addresses-include-the-owner",
@@ -3426,6 +3426,15 @@
       "<code>/v1/apps/cost?app_id=</code>, <code>aimeat_app_manage</code> action <code>cost</code>, App Catalog &gt; Cost"
      ],
      "plain": "Cost view For one of your apps per call: its EXCHANGE contracts, what each has spent and how many calls against its budget, the estimated cost per call and for what is left, and the operator's cut. Limits: AI calls on your own key are not in it. /v1/apps/cost?app_id=, aimeat_app_manage action cost, App Catalog > Cost"
+    },
+    {
+     "slug": "g-10-errors-in-your-app-reach-you",
+     "cells": [
+      "<strong>Errors in your app reach you</strong>",
+      "When an app breaks in a person's browser, its owner hears of it without waiting for someone to tell them. Every app the node serves reports its uncaught errors, and the owner sees each distinct error once with how many times it happened, when it was first and last seen, in which app versions, and the first lines of where it came from; their AI reads the same list and fixes the code. A new error brings one notice a day at most, never one per error. Nothing of the person is kept: no address, and what a message may carry of them (an email address, a token, a long number, the part of an address after <code>?</code>) is taken out on the node. The owner empties the list once the errors are fixed. Limits: at most 50 distinct errors per app, the least recently seen dropped; an error a page catches itself is not reported; ten errors per page load at most.",
+      "<code>GET</code>/<code>DELETE /v1/apps/errors</code>, <code>aimeat_app_manage</code> actions <code>errors</code> and <code>errors_clear</code>"
+     ],
+     "plain": "Errors in your app reach you When an app breaks in a person's browser, its owner hears of it without waiting for someone to tell them. Every app the node serves reports its uncaught errors, and the owner sees each distinct error once with how many times it happened, when it was first and last seen, in which app versions, and the first lines of where it came from; their AI reads the same list and fixes the code. A new error brings one notice a day at most, never one per error. Nothing of the person is kept: no address, and what a message may carry of them (an email address, a token, a long number, the part of an address after ?) is taken out on the node. The owner empties the list once the errors are fixed. Limits: at most 50 distinct errors per app, the least recently seen dropped; an error a page catches itself is not reported; ten errors per page load at most. GET/DELETE /v1/apps/errors, aimeat_app_manage actions errors and errors_clear"
     },
     {
      "slug": "g-10-app-building-knowledge",
@@ -6198,6 +6207,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 645
+  "rows": 646
  }
 }

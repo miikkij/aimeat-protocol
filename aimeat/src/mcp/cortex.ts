@@ -10,6 +10,8 @@
  *   import { registerCortexTools } from './cortex.js';
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-20 — aimeat_cortex_delete takes `force` and passes it to deleteCortex, which refuses
+ *     CORTEX_IN_USE while published apps load the cortex.
  *   2026-12-19 — The upload address of an operator's agent takes a library for the node's shelf
  *     (services/cortex/library.ts).
  *   2026-12-16 — aimeat_cortex_activate, _deactivate and _delete pass the operator answer of this agent
@@ -405,9 +407,10 @@ export function registerCortexTools(
             inputSchema: zodShapeFor('aimeat_cortex_delete'),
             annotations: annotationsFor('aimeat_cortex_delete'),
         },
-        async ({ name }) => {
+        async ({ name, force }) => {
             const agentGaii = getAgentGaii();
-            const out = await deleteCortex({ storage, config }, agentCaller(await operatorAnswer()), name);
+            // CORTEX_IN_USE while published apps load it, unless force (services/cortex/lifecycle.ts).
+            const out = await deleteCortex({ storage, config }, agentCaller(await operatorAnswer()), name, { force: force === true });
             if (!out.ok) {
                 return { content: [{ type: 'text' as const, text: refusalText(out.refusal, name) }], isError: true };
             }

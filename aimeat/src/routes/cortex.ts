@@ -11,6 +11,9 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-20 — DELETE /v1/cortex/:name takes `force` (body `force: true` or `?force=true`) and answers
+ *     409 CORTEX_IN_USE with `details` (apps, app_names) while published apps load the cortex
+ *     (services/cortex/lifecycle.ts deleteCortex).
  *   2026-12-19 — GET /:name/libs/:libFile serves a file as its extension says (a script, a stylesheet,
  *     JSON, a WebAssembly module from its base64 text), and an operator's presigned address takes a
  *     library for the node's shelf (services/cortex/library.ts).
@@ -291,11 +294,13 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // ── DELETE /v1/cortex/:name — uninstall extension ──
+  // 409 CORTEX_IN_USE while published apps load it; `force: true` in the body or `?force=true` deletes anyway.
   router.delete('/v1/cortex/:name', requireAuth(), requireScope('cortex:write'), async (req, res) => {
     const name = decodeURIComponent(req.params.name as string);
-    const out = await deleteCortex({ storage, config }, await callerOf(req), name);
+    const force = (req.body as { force?: unknown } | undefined)?.force === true || req.query.force === 'true';
+    const out = await deleteCortex({ storage, config }, await callerOf(req), name, { force });
     if (!out.ok) {
-      res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message));
+      res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message, out.refusal.status, out.refusal.details));
       return;
     }
 

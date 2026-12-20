@@ -39,7 +39,7 @@ sharing code through `_core/`, **under 800 lines per file**, esbuild-bundled to 
 - **The bundle ships without spacing and with shortened syntax, and keeps its names** (`minifyWhitespace` and `minifySyntax` in `scripts/build-sdk-libs.ts`, since 2026-12-19). Read and debug the source under `src/static/sdk-libs/<name>/`, never `dist/`. A test that reads a bundle asserts on names and string literals, never on spacing or on how a constant is spelled (`1000000` ships as `1e6`).
 - **A browser keeps a served lib and asks whether it changed** (`Cache-Control: no-cache` with an ETag, a 304 when it did not). A rebuilt lib therefore reaches the next page load with a plain reload. Never give a lib route `no-store` again, and never a `max-age`: the first downloads every lib whole on every page load, the second serves a stale lib after a deploy.
 - **A new or changed lib has its guide opening** in `src/data/library-packs/guide-openings.ts`: `need` (what a person asks for, at most 60 characters, a line of the build specification's need table), `useWhen`, `notWhen` (with what does the job then) and `example` (one line, every call written with its whole path from `AIMEAT`). The registry lays it over the pack, `GET /v1/library-packs/<id>` serves it as the first lines of the guide, and `test/unit/library-guide.test.ts` with `library-pack-guides.test.ts` hold it: the example may call only what the built bundle exports. A guide of 7 000 characters or more also names its parts in `guide-sections.ts` (the exact characters each part starts at; the guide's text is not changed).
-- **Every lib puts `AIMEAT.escapeHtml` and `AIMEAT.copyText` on the page** (`_core/namespace.js`). A helper every app needs goes there, never into one library whose name says something else.
+- **Every lib puts `AIMEAT.escapeHtml`, `AIMEAT.copyText`, `AIMEAT.fmt` and `AIMEAT.id` on the page** (`_core/namespace.js`). A helper every app needs goes there, never into one library whose name says something else. `AIMEAT.fmt` is `_core/format.js` `coreFmt`, marked `core: true` so the formatter never calls itself back; the aimeat-i18n cortex replaces it with the same calls.
 - A lib is the right home for behaviour every app would otherwise re-implement. When an app needs
   something the platform should own, fix the lib rather than the app; the fix then reaches every app.
 
@@ -184,7 +184,13 @@ rather than to any of those lists.
 
 **Version policy (`public/lib/VENDORED.md`): the major-pinned filename IS the contract.** Minor and
 patch replace the file in place with a changelog entry written *for an AI*; a major is a NEW file and the old one
-is never removed. Cortex wrappers are append-only within a name; a breaking change takes a `-v2` name.
+is never removed. A cortex library is versioned the same way inside its name: an app loads it by its
+pinned address (`/v1/cortex/<name>@<x.y.z>/libs/<file>.js`), a change that breaks a call is a new
+major version, and the old version stays on the node; no `-v2` name. The build specification's
+platform section `reuse` is the rule for when a library is made at all (a second app needs it now,
+a small interface, settled code; never for a look alone or one app) and the look contract of a
+library that draws (`--ak-*` colours only, its own `--<prefix>-*` tokens defaulting to them,
+`data-<prefix>-part` parts, variants, `describe()` in the kit's shape).
 
 Each pack has a `modelTier`: `any` (pin matches what models know), `frontier` (the pin breaks
 against the version dominant in training data, so a weak model writes the old API and crashes) or
