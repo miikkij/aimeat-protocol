@@ -92,6 +92,10 @@ jobs:
           - platform: linux
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
+    # The node server's `tsc` in stage-server needs more than Node's default heap, which is about
+    # 2 GB on the 7 GB macOS runner: desktop-v0.9.0 ran out of memory there on 2026-12-20.
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
     permissions:
       contents: read
     steps:
