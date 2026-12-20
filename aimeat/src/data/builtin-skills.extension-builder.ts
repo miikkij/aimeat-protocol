@@ -611,21 +611,9 @@ person's data apart by that, never by a name the script wrote, and has a route t
 person's data and one that deletes it. A header such as \`x-person\` that the script writes is the
 app's own claim: nothing proves it, so a leaked key could speak for anyone.
 
-**What each person may do in the service.** A service that declares \`permissions\`, \`roles\` and
-\`routes\` in its service.yaml has Central check the caller's role before a call reaches it. The roles
-of a person come in the same signed claim (\`roles\`, each \`<service>:<role>\`, and \`org\`, the
-organism the app belongs to), and the node decides who holds which role, per app:
-1. Set the extension's setting \`app\` to \`<owner>/<file>.html\`, so its calls belong to the app.
-2. Link the service once: \`aimeat_app_msc_roles { action: "link", app_id, service, extension }\`. The
-   node reads the service's roles from Central with the extension's \`MSC_KEY\` (the key needs a
-   grant to the service). A service that is also served under a public name gets \`address\` too.
-3. Give roles: \`{ action: "grant", app_id, service, role, person | group | agent }\`. The app's owner
-   and the organism's owners and admins give them, to the organism's members, its groups and their
-   agents; \`status\` lists the roles there are and who holds which. An agent acting for its person
-   carries only the roles both hold, so give the agent its own grant of what it may do.
-A person who leaves the organism or a group loses its roles at once, and the service reads them from
-\`x-msc-roles\` and \`x-msc-permissions\` behind Central (\`callerAccess(req)\` in the Node template).
-Without a grant, a person's call carries no role and reaches only the routes no rule names.
+**What each person may do in the service.** The claim also carries the person's roles there (\`roles\`,
+\`<service>:<role>\`) and \`org\`. Set the extension's setting \`app\` to \`<owner>/<file>.html\`, then
+\`aimeat_app_msc_roles\` links the service and gives roles to the organism's members, groups and agents.
 
 **The person's data stays theirs.** Add the service to the app's data map (\`aimeat_datamap_set\`): a
 row with \`where: "external-service"\` and \`whereExactly: "<url>/s/<service>"\` for each family of data

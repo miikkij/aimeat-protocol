@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   2026-12-20 — The msc-roles path and tool name an app by its stable id.
  *   2026-12-20 — GET and DELETE /v1/apps/errors ?filename resolve the bare name.
  *   2026-12-19 — GET /v1/prompts/build-app-atelier ?part is listed as a part of the build specification.
  *   2026-12-19 — GET /v1/library-packs/{id} ?part is listed as a part of a library guide, not an app.
@@ -80,6 +81,7 @@ const PATH_NOT_A_HOSTED_APP: Record<string, string> = {
   '/v1/ecosystem-apps/:app': 'An ecosystem app (GEAI, `eco:` namespace) by its registered name: a connected program, never a file of the owner\'s.',
   '/v1/apps/:appId/transfer': 'An app by its stable id (`app_<uuidv7>`, routes/apps/transfer.ts), which never changes and is no name; the route lets anything else go on to the apps routers.',
   '/v1/apps/:appId/organism': 'An app by its stable id (`app_<uuidv7>`, routes/apps/organism.ts), which never changes and is no name; the route lets anything else go on to the apps routers.',
+  '/v1/apps/:appId/msc-roles': 'An app by its stable id (`app_<uuidv7>`, routes/apps/msc-roles.ts), which never changes and is no name; the route lets anything else go on to the apps routers.',
   '/v1/apps/:appId/space': 'An app by its stable id (`app_<uuidv7>`, routes/apps/app-space.ts), which never changes and is no name: there is no `.html` to resolve, and the route lets anything else go on to the apps routers.',
 };
 
@@ -207,6 +209,7 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
   'aimeat_app_transfer.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_organism.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_msc_roles.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_owner_erasure_plan.apps': 'A map keyed by the file names of the apps of the caller, matched against the file names their stable ids carry (services/app/transfer/erasure-plan.ts); a name of no app of theirs is simply no choice.',
   'aimeat_app_space_list.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_read.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
