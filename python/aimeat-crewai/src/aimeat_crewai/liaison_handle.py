@@ -32,7 +32,8 @@ import time
 from contextlib import AbstractContextManager, ExitStack
 from typing import Any, Callable, TypeVar
 
-_LAZY_MARK = "aimeat_lazy_liaison"
+# Not prefixed `aimeat_`: check:liaison-surface reads every such string in the package as an MCP tool name.
+_LAZY_MARK = "_takes_liaison_handle"
 
 F = TypeVar("F", bound=Callable[..., Any])
 
