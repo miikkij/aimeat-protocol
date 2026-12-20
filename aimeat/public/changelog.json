@@ -4,6 +4,92 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-your-app-s-errors-reach-you",
+      "highlight": true,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Your app's errors reach you",
+        "fi": "Sovelluksesi virheet tulevat sinulle"
+      },
+      "summary": {
+        "en": "When your app breaks in someone's browser, the error is kept for you and you hear of a new one.",
+        "fi": "Kun sovelluksesi kaatuu jonkun selaimessa, virhe tallentuu sinulle ja kuulet uudesta virheestä."
+      },
+      "body": {
+        "en": "Every app you publish now reports its uncaught errors to the node. You see each different error once, with how many times it happened, when, on which line and in which version of the app. E-mail addresses, long numbers and keys are taken out of the error before it is kept. You get a notification when a new error appears, at most once a day per app. Ask your AI: Read the errors of my app. When you have fixed them, ask it to empty the list.",
+        "fi": "Jokainen julkaisemasi sovellus ilmoittaa nyt käsittelemättömät virheensä nodelle. Näet jokaisen erilaisen virheen kerran: montako kertaa se tapahtui, milloin, millä rivillä ja missä sovelluksen versiossa. Sähköpostiosoitteet, pitkät numerot ja avaimet poistetaan virheestä ennen kuin se tallennetaan. Saat ilmoituksen, kun uusi virhe ilmestyy, enintään kerran päivässä sovellusta kohti. Pyydä tekoälyäsi: Lue sovellukseni virheet. Kun olet korjannut ne, pyydä sitä tyhjentämään lista."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
+      "id": "2026-12-20-dates-numbers-and-ids-on-every-app-page",
+      "highlight": false,
+      "audience": [
+        "developer"
+      ],
+      "title": {
+        "en": "Dates, numbers and ids on every app page",
+        "fi": "Päivämäärät, luvut ja tunnisteet joka sovellussivulla"
+      },
+      "summary": {
+        "en": "Every AIMEAT library brings AIMEAT.fmt for dates and numbers in the reader's region, and AIMEAT.id().",
+        "fi": "Jokainen AIMEAT-kirjasto tuo AIMEAT.fmt:n päivämääriin ja lukuihin lukijan alueen tapaan sekä AIMEAT.id():n."
+      },
+      "body": {
+        "en": "Whatever AIMEAT library an app loads, it now has AIMEAT.fmt, which writes dates, times, numbers and money the way the reader's own region setting asks, and AIMEAT.id(), which makes a unique id that sorts by time. An app no longer loads a separate library for them. The words of an app have one place: the kit's i18n when the kit is on the page.",
+        "fi": "Lataa sovellus minkä tahansa AIMEAT-kirjaston, sillä on nyt AIMEAT.fmt, joka kirjoittaa päivämäärät, ajat, luvut ja rahasummat lukijan oman alueasetuksen mukaan, ja AIMEAT.id(), joka tekee yksilöllisen, ajan mukaan järjestyvän tunnisteen. Sovellus ei enää lataa niitä varten erillistä kirjastoa. Sovelluksen tekstit ovat yhdessä paikassa: kitin i18n:ssä, kun kitti on sivulla."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
+      "id": "2026-12-20-pictures-view-addresses-and-page-links-in-apps",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Pictures, view addresses and page links in apps",
+        "fi": "Kuvat, näkymien osoitteet ja sivulinkit sovelluksiin"
+      },
+      "summary": {
+        "en": "Apps can take and shrink a picture without its location, give each view an address, and link pages.",
+        "fi": "Sovellus voi ottaa ja pienentää kuvan ilman sijaintia, antaa näkymille osoitteet ja linkittää sivuja."
+      },
+      "body": {
+        "en": "The new aimeat-picture library takes a picture with the camera or picks one from the device, makes it smaller, removes the location the camera wrote into it and stores it. The kit's router gives every view of an app its own address, so a link opens the right view and the back button works. aimeat-markdown can turn [[Page]] into a link to another page of the app, and the aimeat-editor toolbar speaks Finnish, English and Spanish and helps you pick a page link or a live data key.",
+        "fi": "Uusi aimeat-picture-kirjasto ottaa kuvan kameralla tai valitsee sen laitteelta, pienentää sen, poistaa sijainnin, jonka kamera kirjoitti siihen, ja tallentaa sen. Kitin reititin antaa sovelluksen jokaiselle näkymälle oman osoitteen, joten linkki avaa oikean näkymän ja takaisin-painike toimii. aimeat-markdown voi tehdä [[Sivu]]-merkinnästä linkin sovelluksen toiselle sivulle, ja aimeat-editorin työkalurivi puhuu suomea, englantia ja espanjaa ja auttaa valitsemaan linkin sivulle tai ajantasaisen tiedon avaimen."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
+      "id": "2026-12-20-shared-libraries-keep-the-versions-apps-use",
+      "highlight": false,
+      "audience": [
+        "developer"
+      ],
+      "title": {
+        "en": "Shared libraries keep the versions apps use",
+        "fi": "Jaetut kirjastot säilyttävät sovellusten käyttämät versiot"
+      },
+      "summary": {
+        "en": "A cortex library keeps the version an app pinned, and one a visible app loads is not deleted by mistake.",
+        "fi": "Cortex-kirjasto säilyttää sovelluksen kiinnittämän version, eikä näkyvän sovelluksen kirjastoa poisteta vahingossa."
+      },
+      "body": {
+        "en": "When a part of an app becomes a shared cortex library, an app that pinned a version keeps loading that version after a new one comes out. Deleting a cortex library that an app other people can see still loads is refused and names those apps; the owner confirms with force when the delete is meant. The app-building guide now says when a part of an app should become a library and when it stays in the app.",
+        "fi": "Kun sovelluksen osasta tulee jaettu cortex-kirjasto, sovellus, joka kiinnitti version, lataa sitä versiota myös uuden version jälkeen. Cortex-kirjaston poisto estetään, jos sovellus, jonka muut näkevät, lataa sitä yhä, ja esto nimeää nämä sovellukset. Omistaja vahvistaa poiston force-valinnalla, kun poisto on tarkoituksellinen. Sovellusten rakennusohje kertoo nyt, milloin sovelluksen osasta tehdään kirjasto ja milloin se pysyy sovelluksessa."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-export-your-data-to-excel-and-back",
       "highlight": false,
       "audience": [
