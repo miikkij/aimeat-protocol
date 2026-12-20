@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:006a8b5df4b38899752ba638"
+      "digest": "sha256:1337308dd84953fe1e911121"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -289,7 +289,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:7c6596bd3d714e81f982ee4f"
+      "digest": "sha256:067803a7da3f803b6cfa23b0"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-17",
@@ -438,7 +438,7 @@
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "c33973314829e3db",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
-      "aimeat/src/services/packages/catalogue/default-repository.ts": "14c4881b38687511",
+      "aimeat/src/services/packages/catalogue/default-repository.ts": "d43cb66962edf377",
       "aimeat/src/services/job-seeding.ts": "206c60a9a2a3c038",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "da5fbb7d0af90207",
       "aimeat/src/services/agent/identities.ts": "702614730fc0548a",
@@ -646,7 +646,7 @@
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "c33973314829e3db",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
-      "aimeat/src/services/packages/catalogue/default-repository.ts": "14c4881b38687511",
+      "aimeat/src/services/packages/catalogue/default-repository.ts": "d43cb66962edf377",
       "aimeat/src/services/job-seeding.ts": "206c60a9a2a3c038"
     },
     "17-exit-plan.md": {

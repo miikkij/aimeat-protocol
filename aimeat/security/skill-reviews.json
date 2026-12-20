@@ -21,7 +21,7 @@
         "aimeat/src/tool-catalog/definitions/packages.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts"
       ],
-      "digest": "sha256:89ef0eda662e404607d91230"
+      "digest": "sha256:acd76176264a18c3060e6065"
     },
     "node:aimeat-ai-onboarding": {
       "reviewedOn": "2026-12-11",
@@ -1282,7 +1282,7 @@
       "aimeat/src/services/install/set-view.ts": "970ae36ecd21b2e3",
       "aimeat/src/services/install/set-examples.ts": "172b48d4d8a69b5b",
       "aimeat/src/services/install/set-remove.ts": "b2167436c65894f8",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "c1e95877ce054649",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "2f043f9b635e37c7",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d"
     },
     "node:aimeat-ai-onboarding": {
