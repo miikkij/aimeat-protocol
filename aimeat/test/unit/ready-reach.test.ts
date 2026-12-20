@@ -6,6 +6,8 @@
  *   against this repository's own source and suites: a change picks the suites that call what it
  *   reaches and leaves the rest, and a change on every request's path runs a few suites.
  * @version-history
+ *   v1.7.0 — 2026-12-20 — The coverage map is switched off (AIMEAT_COVERAGE_MAP=off): the file was red
+ *     on workstations that had one and green in CI, which has none.
  *   v1.6.0 — 2026-12-15 — A CLI dispatch change runs the suites that start the connector process.
  *   v1.5.0 — 2026-11-29 — A change on every request's path runs a sample; a package description none.
  *   v1.4.0 — 2026-11-25 — A file most suites reach runs a sample.
@@ -22,6 +24,9 @@ import { describe, it, expect } from 'vitest';
 import { changedToolNames, codeReach, COMMON_SHARE, CONNECTOR_PROCESS_SUITES, FULL_SWEEP, openapiChangedRoutes, packageRuntimeChanged, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
 
 const repo = path.resolve(process.cwd(), '..');
+// The import way, as CI computes it: a machine's coverage map (its last nightly fetch) changed the
+// answer locally and made this file red on every workstation and green in CI.
+process.env.AIMEAT_COVERAGE_MAP = 'off';
 
 describe('codeReach', () => {
   it('runs a few suites for a change on every request\'s path, and none for a package description', () => {

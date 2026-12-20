@@ -13,6 +13,7 @@
  *   against the map's commit, to translate them into the numbering the map was built in.
  * @structure GateCoverage · coverageSelection()
  * @version-history
+ *   v1.1.0 -- 2026-12-20 -- AIMEAT_COVERAGE_MAP=off reads no map, for a test of the import way.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 4.2.6).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -50,6 +51,9 @@ function changedNewLines(diffText: string): number[] {
 }
 
 function loadMap(aimeat: string, refresh: boolean): { map: CoverageMap | null; note: string } {
+    // A test of the import way sets AIMEAT_COVERAGE_MAP=off: the map on a machine depends on its last
+    // nightly fetch, so a test that read it answered one way in CI (no map) and another locally.
+    if (process.env.AIMEAT_COVERAGE_MAP === 'off') return { map: null, note: 'the coverage map is switched off (AIMEAT_COVERAGE_MAP=off)' };
     const file = join(aimeat, 'coverage-e2e', 'coverage-map.json');
     const stale = !existsSync(file) || Date.now() - statSync(file).mtimeMs > MAX_AGE_MS;
     if (stale && refresh) {
