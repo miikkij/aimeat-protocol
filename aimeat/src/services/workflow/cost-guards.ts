@@ -28,10 +28,13 @@
  *     told as `workflow_cost_cap_ask`. A workflow with no paid repetition still ends `stopped` there, as
  *     before. A run of a paid repetition keeps strictly within the cap (run-cost.ts strictCap).
  *   - answerCostCap: checks the answer before it writes anything (BAD_ANSWER).
- * @structure UncappedStart · refuseUncappedStart · hasPaidRepetition · watchCost · atCostCap · answerCostCap
+ * @structure UncappedStart · refuseUncappedStart · refusedRunId · hasPaidRepetition · watchCost · atCostCap · answerCostCap
  * @usage
  *   const capped = await atCostCap(deps, ownerGhii, run, waiting, now);   // 'stopped' | 'paused' | null
  * @version-history
+ *   v1.3.2 -- 2026-12-20 -- refuseUncappedStart writes the refused run once per definition version: its id is
+ *     refusedRunId and createRunOnce writes it only when absent, and the log and the notice follow only that write.
+ *     Two triggers at once on PostgreSQL both passed the run-list read and wrote two refused runs.
  *   v1.3.1 -- 2026-12-10 -- answerCostCap reads only an own step of the run: a step id of `__proto__` or another
  *     inherited name answers NOT_WAITING and writes nothing (CodeQL js/prototype-polluting-assignment).
  *   v1.3.0 -- 2026-12-09 -- watchCost leaves out what the other runs of a tree hold (treeCost.heldElsewhereUsd): a
@@ -46,11 +49,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { Signal, StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
 import { COST_RAISE_MAX_USD, COST_WARN_SHARE } from '../../models/workflow-cost.js';
 import { capUsd, runCapUsd, spentUsd, reservedUsd, usd, noRoomComes, stopWhenNoRoomComes, stopAtCostCap } from './run-cost.js';
-import { listStoredRuns, saveRun } from './run-store.js';
+import { listStoredRuns, createRunOnce } from './run-store.js';
 import { emitChange } from '../event-bus.js';
 import { paidSteps, paidRepetitions } from './cost-paid.js';
 import { ownerChatModel, priceOfCall, outputLimitOf } from './cost-estimate.js';
@@ -95,12 +98,14 @@ export async function refuseUncappedStart(
   const steps: Record<string, WorkflowRunStep> = {};
   for (const s of def.steps) steps[s.id] = { state: 'skipped', attempt: 0, reads: [], writes: [], endedAt: at };
   const run: WorkflowRun = {
-    runId: randomUUID(), workflowId: def.id, defSnapshot: def, ...(typeof defVersion === 'number' ? { defVersion } : {}), resolved: [], vars: {},
+    runId: refusedRunId(ownerGhii, def.id, defVersion), workflowId: def.id, defSnapshot: def, ...(typeof defVersion === 'number' ? { defVersion } : {}), resolved: [], vars: {},
     mode: 'full-live', keyPrefix: '', status: 'refused', steps, startedAt: at, endedAt: at, reason,
   };
+  // Two triggers at once both pass the read above (on PostgreSQL they run side by side): the id names the
+  // definition version, so only the first writes the run, its log and the notice.
+  if (!await createRunOnce(deps.storage, ownerGhii, run)) return { runId: run.runId, skipped: true, refused: reason };
   // The refused start has a run log like any run, as a refused trigger start has (trigger-authority.ts).
   await logRun(ownerGhii, run);
-  await saveRun(deps.storage, ownerGhii, run);
   emitChange('workflows');
   logger.warn(`workflow "${def.id}": the trigger's start was refused: no maxCostUsd on a paid loop or fan-out`);
   const name = loc(def.title) || def.id;
@@ -112,6 +117,12 @@ export async function refuseUncappedStart(
     });
   } catch (err) { logger.warn('workflow cost: the owner was not told of the refused start', { error: String(err) }); }
   return { runId: run.runId, skipped: true, refused: reason };
+}
+
+/** The id of the refused start of one definition version of one holder's workflow, shaped as a UUID. */
+export function refusedRunId(ownerGhii: string, workflowId: string, defVersion: number | undefined): string {
+  const h = createHash('sha256').update(`workflow-refused\n${ownerGhii}\n${workflowId}\n${defVersion ?? 'none'}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 /** Has the run's workflow a loop or fan-out that spends AI? Only such a run is paused at its cap and warned at 80 %. */

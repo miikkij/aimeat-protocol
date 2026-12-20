@@ -24,7 +24,7 @@
  *   writer wins, as the memory write always did), and a key the other process's start step moved and
  *   binned is not brought back: the next try finds its row and writes there.
  * @structure RUN_KEY_PREFIX · runKeyPrefix · runKey · StoredRun · hasRunTable · runRow · isLogOnly · readStoredRun ·
- *   readRun · saveRun · listStoredRuns · ownerRunRecords · deleteRun · RunHead · readRunHead · keepLogOnly ·
+ *   readRun · createRunOnce · saveRun · listStoredRuns · ownerRunRecords · deleteRun · RunHead · readRunHead · keepLogOnly ·
  *   LOG_ONLY · dropExpiredLogsEverywhere · dropExpiredLogs · runIdHeldByAnother · deleteRunsOf
  *
  *   A RUN KEY IN MEMORY. The `workflows.` prefix is reserved, and yet the account holder in person (and an
@@ -43,6 +43,8 @@
  *   const run = await readRun(storage, ownerGhii, workflowId, runId);
  *   await saveRun(storage, ownerGhii, run);
  * @version-history
+ *   v1.5.0 — 2026-12-20 — createRunOnce: a run written only when no run has its id, for the refused start whose
+ *     id names the definition version (two triggers at once on PostgreSQL wrote two refused runs).
  *   v1.4.1 — 2026-12-09 — saveRun keeps the tree's spend record the row holds (WorkflowRun.treeLedger), which only
  *     tree-ledger.ts writes, with compare-and-set (security review of L5, finding 2).
  *   v1.4.0 — 2026-12-09 — A child run's row fills parent_run_id and parent_step from WorkflowRun.parent (landing L5).
@@ -165,6 +167,18 @@ function memoryRecordOf(ownerGhii: string, run: WorkflowRun, prior: MemoryRecord
     visibility: 'private', tags: ['workflow-run'], ttlHours: null,
     version: prior ? prior.version + 1 : 1, createdAt: prior?.createdAt ?? now, updatedAt: now,
   };
+}
+
+/**
+ * Write a run whose id names one fact (the refused start of one definition version, cost-guards.ts) only
+ * when no run has that id yet, in the table or as a memory key. True when this call wrote it, false when
+ * another writer was first: two processes asking at once write it once.
+ */
+export async function createRunOnce(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<boolean> {
+  const now = new Date().toISOString();
+  if (await storage.getMemory(ownerGhii, runKey(run.workflowId, run.runId))) return false;
+  if (!hasRunTable(storage)) return (await storage.createMemoryIfAbsent(memoryRecordOf(ownerGhii, run, null, now))) !== null;
+  return storage.putWorkflowRun(runRow(ownerGhii, run, 1, now, now), 0);
 }
 
 /**

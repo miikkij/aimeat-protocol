@@ -16,6 +16,7 @@
  *     - a reported cost of an agent task kept on the step and the run, never counted toward the cap.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-cost-guards.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-20 — Two triggers at once on a real SQLite storage record one refused run (the nightly saw two on PostgreSQL).
  *   v1.1.0 — 2026-12-09 — In a tree of sub-workflows the 80 % notice counts what the other runs spent, not what they hold.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L4b).
  */
@@ -27,6 +28,8 @@ import type { WorkflowLoop } from '../../src/models/workflow-loop.js';
 
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';
+import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { listStoredRuns } from '../../src/services/workflow/run-store.js';
 import { paidSteps, paidRepetitions, maxPaidCalls, needsConfirmation, maxAgentTasks, llmLeafCount } from '../../src/services/workflow/cost-paid.js';
 import { costViewOf, tasksViewOf, priceOfCall } from '../../src/services/workflow/cost-estimate.js';
 import { costGuardAtSave } from '../../src/services/workflow/cost-save.js';
@@ -345,6 +348,24 @@ describe('at a run\'s start', () => {
     expect(await refuseUncappedStart(deps, 'alice@n1', { ...def, maxCostUsd: 1 }, 1, [], true, logRun)).toBeNull();
     expect(await refuseUncappedStart(deps, 'alice@n1', { ...def, loops: undefined }, 1, [], true, logRun)).toBeNull();
     expect(logRun).not.toHaveBeenCalled();
+  });
+  it('two triggers at once record one refused run, one log and one notice; a new definition version is refused anew', async () => {
+    const real = new SqliteStorage(':memory:');
+    const d = { storage: real as unknown as Storage, config };
+    const def = { id: 'wf', ...input([ai('draft')], { loops: [loop(5, 'draft', 'draft')] }) } as unknown as WorkflowDef;
+    const log = vi.fn(async () => undefined);
+    const [a, b] = await Promise.all([1, 2].map(() => refuseUncappedStart(d, 'alice@n1', def, 3, [], false, log)));
+    expect(a).toMatchObject({ skipped: true });
+    expect(b).toMatchObject({ skipped: true, runId: (a as { runId: string }).runId });
+    const refused = async (): Promise<WorkflowRun[]> => (await listStoredRuns(real, 'alice@n1', 'wf')).filter(r => r.status === 'refused');
+    expect(await refused()).toHaveLength(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(notify)).toHaveBeenCalledTimes(1);
+    await refuseUncappedStart(d, 'alice@n1', def, 3, [], false, log);
+    expect(await refused()).toHaveLength(1);
+    await refuseUncappedStart(d, 'alice@n1', def, 4, [], false, log);
+    expect(await refused()).toHaveLength(2);
+    expect(vi.mocked(notify)).toHaveBeenCalledTimes(2);
   });
 });
 
