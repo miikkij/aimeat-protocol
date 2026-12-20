@@ -32,6 +32,9 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-20 — A proposal with a crew definition warns COMPUTER_RUNS_NO_CREWS when the computer it
+ *     names never said it runs crew definitions, and NO_CREW_COMPUTER when none of the owner's
+ *     computers did (wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
  *   2026-12-16 — proposeAgent refuses the shared anonymous principal and a visitor from another node
  *     (403 ACCESS_DENIED: nobody could approve what they propose), refuses a proposal past
  *     MAX_WAITING_PROPOSALS waiting on the account (429 TOO_MANY_WAITING_PROPOSALS), and asks the memory
@@ -489,6 +492,7 @@ export async function proposeAgent(
   // before anything is written, and the refusal lists what there is to choose from.
   let installId: string | null = null;
   let connectorName: string | null = null;
+  let chosenRunsCrews = false;
   const askedConnector = typeof input.connector === 'string' ? input.connector.trim() : '';
   if (askedConnector) {
     const hit = await findConnector(ctx, owner, askedConnector);
@@ -504,6 +508,23 @@ export async function proposeAgent(
     }
     installId = hit.id;
     connectorName = hit.name;
+    chosenRunsCrews = hit.runs_crews;
+  }
+  // A definition runs only where crewaimeat runs it: said now, so the owner does not approve an agent
+  // nothing will ever start (seen on a Linux computer with the connector alone, 2026-12-20).
+  const computerWarnings: CrewDefWarning[] = [];
+  if (input.crew_def) {
+    if (installId && !chosenRunsCrews) {
+      computerWarnings.push({
+        code: 'COMPUTER_RUNS_NO_CREWS',
+        message: `The computer ${connectorName ?? installId} has not said that it runs crew definitions, so nothing on it will start this agent. Choose a computer that runs crewaimeat, or install crewaimeat on this one by its README (github.com/miikkij/crewaimeat).`,
+      });
+    } else if (!installId && !(await listConnectors(ctx, owner)).some(c => c.runs_crews)) {
+      computerWarnings.push({
+        code: 'NO_CREW_COMPUTER',
+        message: 'None of your computers has said that it runs crew definitions, so this agent waits until one does. Install crewaimeat on a computer by its README (github.com/miikkij/crewaimeat); it connects the computer itself.',
+      });
+    }
   }
 
   // A run mode nobody connected here can run is corrected now, so the owner approves what will run.
@@ -523,7 +544,7 @@ export async function proposeAgent(
     connector_name: connectorName,
     crew_def: input.crew_def ?? null,
     ...(schedule ? { schedule } : {}),
-    warnings: [...crewDefWarnings(input.crew_def), ...heldTaskWarnings(scopes)],
+    warnings: [...crewDefWarnings(input.crew_def), ...heldTaskWarnings(scopes), ...computerWarnings],
     ...(stated?.sourceApp ? { source_app: stated.sourceApp } : {}),
     proposed_by: principal.sub,
     proposed_at: now,

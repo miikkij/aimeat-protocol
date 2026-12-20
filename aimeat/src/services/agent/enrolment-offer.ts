@@ -36,6 +36,10 @@
  *   const out = await offerEnrolment({ config, storage }, owner, [enrolCandidateOf(record)], { installId });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-20 — A computer whose agent may not add agents (the node answered its submission
+ *     SCOPE_DENIED) is answered 409 COMPUTER_SCOPE_MISSING naming the agent and agent:write; it read
+ *     ENROL_FAILED, and the approval told the person to update a connector that was current
+ *     (wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
  *   2026-12-16 — enrolCandidateOf, openEnrolmentGrant, enrolmentOfferFor and sendEnrolmentOffer, moved
  *     unchanged out of offerOnDaemon, so the migration press builds the grant and the offer here, and
  *     attach and move build the candidate here, instead of each by hand (security review portion 18,
@@ -68,6 +72,7 @@ import { nodeContext } from '../node/context.js';
 import { recordPlacement } from '../connector/registry.js';
 import { cardUri, jwksUri } from './card.js';
 import { logger } from '../../utils/logger.js';
+import { parseGAII } from '../../utils/gaii.js';
 
 /** The capability name the enrolment offer travels under, on the tunnel's existing `invoke` frame. */
 export const ENROL_CAPABILITY = 'aimeat.agents.enrol';
@@ -322,6 +327,20 @@ async function offerOnDaemon(
 
   if (enrolled.length === 0) {
     const detail = (enrolResult.result as { code?: string; message?: string } | null) ?? null;
+    // The computer submitted the cards as the agent it holds, and the node refused that agent for a
+    // permission: the refusal is the reason, so it is passed through with what the person does about it.
+    if (detail?.code === 'SCOPE_DENIED') {
+      const holder = parseGAII(chosen.target)?.agent ?? chosen.target;
+      return {
+        ok: false,
+        // Its own code: SCOPE_DENIED would read as the CALLER's missing permission, and the MCP
+        // permission ask would offer the caller an allow address for a word the caller does not need.
+        status: 409,
+        code: 'COMPUTER_SCOPE_MISSING',
+        message: `Your computer could not take on the agents: its agent ${holder} may not add agents, because it does not hold the permission agent:write. Give ${holder} that permission on its card in Settings & Controls > Agents, then press Attach. The agents are here and unconnected.`,
+        details: { grant_id: grantId, connector_said: detail, holder: chosen.target, missing: 'agent:write' },
+      };
+    }
     return {
       ok: false,
       status: 502,

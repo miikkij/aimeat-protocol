@@ -23,6 +23,9 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.15.1 — 2026-12-20 — A computer whose program runs no crew definitions (`runs_crews: false`)
+ *     says so under its name in the computer choice, since nothing there would start the agent
+ *     (machineHint; wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
  *   v1.15.0 — 2026-12-12 — "Which days" has "Once a week" with its day, and a weekly cron from the
  *     draft or a proposal keeps its day (it read as every day before).
  *   v1.14.0 — 2026-12-12 — `embedded`: drawn inside the Agents page's working area with no frame and
@@ -144,6 +147,15 @@ import { IdeasDialog } from './ideas-dialog.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const n = (key, fallback) => tr('home.agentNew.' + key, fallback);
+
+/**
+ * One computer's line under its name: whether it is connected, and, for a computer whose program
+ * runs no crew definitions (`runs_crews` of GET /v1/home/agents), that nothing on it starts this agent.
+ */
+function machineHint(c) {
+  if (c.runs_crews === false) return n('machineNoCrews', 'This computer has not said that it runs crew definitions, so nothing on it starts this agent. Choose a computer that runs crewaimeat.');
+  return c.online ? n('machineOn', 'Connected.') : n('machineOff', 'Not connected. The agent is made now and starts when this computer connects again.');
+}
 
 /**
  * What a waiting proposal's agent will be able to do, said before the press. On a store place the
@@ -658,13 +670,11 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         ${machines.length > 1 && html`
           <${Choice} boxed cols=${2} label=${n('machine', 'On which computer')} value=${machine} onChange=${setMachine}
             options=${machines.map((c) => ({
-              value: c.id, label: machineName(c),
-              hint: c.online ? n('machineOn', 'Connected.') : n('machineOff', 'Not connected. The agent is made now and starts when this computer connects again.'),
+              value: c.id, label: machineName(c), hint: machineHint(c),
             }))} />`}
         ${machines.length === 1 && html`
           <${Facts} wide rows=${[{
-            k: n('machine', 'On which computer'), v: machineName(machines[0]),
-            sub: machines[0].online ? n('machineOn', 'Connected.') : n('machineOff', 'Not connected. The agent is made now and starts when this computer connects again.'),
+            k: n('machine', 'On which computer'), v: machineName(machines[0]), sub: machineHint(machines[0]),
           }]} />`}
         ${machines.length === 0 && html`
           <${Note} kind="aside" size="small">

@@ -24,6 +24,9 @@
  *   NoComputersHere({ session }) · nodeTakesComputers() · NoAgentsYet({ onPick })
  * @usage <${AgentGuide} session=${session} onConnect=${openConnect} onNew=${openNew} first />
  * @version-history
+ *   v1.4.0 — 2026-12-20 — connectorInstallCommand(), the one first command both pages show.
+ *     CrewaimeatNote under the commands: they connect a computer for an AI client or a program of
+ *     the person's own, and the agents made here run in crewaimeat, which connects the computer itself.
  *   v1.3.2 — 2026-12-20 — ConnectorSteps' second command is `npx aimeat connect serve --http`: without
  *     --http it is a stdio MCP server for one AI client, and the computer never connected.
  *   v1.3.1 — 2026-12-04 — "Get apps →" opens Get apps on the Apps page (/v1/appcat?view=get), where
@@ -52,6 +55,33 @@ import { Code } from '/components/Mark.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { Stack } from '/components/Layout.js';
+
+/** crewaimeat, the program that runs the agents made here on a computer (its README has the steps). */
+export const CREWAIMEAT_REPO = 'https://github.com/miikkij/crewaimeat';
+
+/**
+ * What the two commands are for, and what runs the agents made here instead. The commands connect a
+ * computer for an AI client or a program of the person's own; an agent made in AIMEAT runs in
+ * crewaimeat, which connects the computer itself, with its own connector home (seen on a Linux
+ * computer on 2026-12-20: the commands alone run no crew agent).
+ */
+export function CrewaimeatNote() {
+  return html`
+    <${Note} kind="quiet">${g('crewaimeat')}<//>
+    <${Actions}><${Action} small href=${CREWAIMEAT_REPO} newTab>${g('crewaimeatLink')}<//><//>
+  `;
+}
+
+/**
+ * The first command of the two that join a computer to this AIMEAT. It asks no agent:write: that
+ * word also lets the agent approve new agents by itself, and a computer joined for an AI client or a
+ * program of the person's own takes on no agents made here (those run in crewaimeat, which connects
+ * the computer itself). A computer asked to take one on anyway is answered COMPUTER_SCOPE_MISSING,
+ * naming the agent and the word.
+ */
+export function connectorInstallCommand(session) {
+  return `npx aimeat connect --url ${getNodeUrl()} --owner ${session?.owner ?? ''}`;
+}
 
 const g = (key, vars) => t('profile.agents.guide.' + key, vars);
 
@@ -106,11 +136,12 @@ export function NoComputersHere({ session }) {
 export function ConnectorSteps({ session, accepting }) {
   const asked = useTakesComputers();
   if ((accepting ?? asked) === false) return html`<${NoComputersHere} session=${session} />`;
-  const install = `npx aimeat connect --url ${getNodeUrl()} --owner ${session?.owner ?? ''}`;
+  const install = connectorInstallCommand(session);
   return html`
     <${Code} block>${install}<//>
     <${Code} block>npx aimeat connect serve --http<//>
     <${Actions}><${Loud} copy=${`${install}\nnpx aimeat connect serve --http`}>${t('profile.agents.copyCommand')}<//><//>
+    <${CrewaimeatNote} />
   `;
 }
 

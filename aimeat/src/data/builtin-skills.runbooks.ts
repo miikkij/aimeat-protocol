@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-20 -- manage-my-agents: a computer for agents with a crew definition gets crewaimeat by
+ *     its README instead of the two commands.
  *   2026-12-20 -- manage-my-agents names `npx aimeat connect serve --http` for a worker's computer;
  *     without --http the computer never connects. A proposed agent is ordered to a computer that runs
  *     crewaimeat (`crew_def` in its features, `crew_runtime.present` on the agent).
@@ -323,7 +325,10 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
   - On their computer: it needs the connector, a small program that keeps one connection open to
     this AIMEAT (\`npx aimeat connect --url <this node> --owner <them>\`, then
     \`npx aimeat connect serve --http\`; without \`--http\` it is a stdio MCP server for one AI client and
-    the computer never connects), and the computer stays on while it works. Read the organisms and
+    the computer never connects), and the computer stays on while it works. An
+    agent with a crew definition runs in crewaimeat (github.com/miikkij/crewaimeat), which connects the
+    computer itself: on a computer meant for such agents the person installs crewaimeat by its README
+    instead of the two commands. Read the organisms and
     workspaces it will work on first (\`aimeat_workspace_list\`), then propose the agent with
     \`aimeat_agent_propose\` (a name, its purpose naming that data, a crew definition, and
     \`schedule\` when it works on a schedule); the owner approves it at the \`approval_url\` the answer

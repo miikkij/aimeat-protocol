@@ -1447,7 +1447,14 @@ components:
             member may have the tool `browser`, and the definition names the hostnames it may open in
             a top-level `browser_domains` list. Kept while
             the connector is away. Null from a connector that never said, which is not "none": ask
-            one of its agents with GET /v1/agents/{name}/crew/menu.
+            one of its agents with GET /v1/agents/{name}/crew/menu. `crew_def`: its program runs JSON
+            crew definitions (crewaimeat).
+        runs_crews:
+          type: boolean
+          description: >-
+            Whether its program runs JSON crew definitions, read from `features` (`crew_def`, or one
+            of crewaimeat's earlier feature names). False for a computer that never said: an agent
+            with a crew definition ordered there would never start.
         agents:
           type: array
           items: { type: string }
@@ -14417,6 +14424,10 @@ paths:
             details include `grant_id` so the press can be retried. `CONNECTOR_TOO_OLD` means the
             connector is connected but does not know how to take on new agents yet.
 
+            `COMPUTER_SCOPE_MISSING` (409) — the computer was reached, but the agent it holds may not
+            add agents: it does not hold `agent:write`. `details.holder` names that agent; give it the
+            permission and press again. The agents exist and are unconnected.
+
   /v1/agents/v2/basic-agents/request:
     post:
       operationId: requestBasicAgents
@@ -21590,6 +21601,7 @@ paths:
                                   nullable: true
                                   items: { type: string }
                                   description: What the connector said its crew runtime honours beyond its tools (see AgentConnector). Null when it never said.
+                                runs_crews: { type: boolean, description: Whether its program runs JSON crew definitions (see AgentConnector) }
                                 agents: { type: integer, description: How many agents run on it }
                                 waiting: { type: integer, description: How many agents wait for it }
         '403': { description: Not the account holder in person }

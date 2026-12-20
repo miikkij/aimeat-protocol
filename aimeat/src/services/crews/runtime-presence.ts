@@ -38,6 +38,8 @@
  *   const of = await crewRuntimesFor({ config, storage }, owner);
  *   const view = of(agent);   // { present, reason, computer }
  * @version-history
+ *   v1.3.0 -- 2026-12-20 -- runsCrews and CREW_DEF_FEATURE moved unchanged to crew-features.ts, which
+ *     the connector registry reads too; re-exported here.
  *   v1.2.0 -- 2026-12-20 -- A live connection that names no computer is read by the features it
  *     declared, as a named one is; it read "did not say" whatever it said.
  *   v1.1.0 -- 2026-12-20 -- The computer is left out for an app grant and an ecosystem app, which the
@@ -49,25 +51,10 @@ import type { AgentRecord } from '../../storage/interface.js';
 import { listConnectors, type ConnectorView, type RegistryContext } from '../connector/registry.js';
 import { connectedDaemons } from '../basic-agents.js';
 import { nodeContext } from '../node/context.js';
+import { runsCrews } from './crew-features.js';
 
-/** The feature name a computer sends when its program runs JSON crew definitions. */
-export const CREW_DEF_FEATURE = 'crew_def';
-
-/**
- * The feature names crewaimeat sent before it sent `crew_def` (crewaimeat runtime_features.py).
- * Only crewaimeat sends them, so one of them is evidence of the same program. A new name is not
- * added here: a program that wants to be read as a crew runtime sends `crew_def`.
- */
-const CREWAIMEAT_FEATURES: ReadonlySet<string> = new Set([
-  'record_spaces', 'record_backfill', 'task_scope', 'required_outcome', 'required_outcome_write',
-  'ai_functions', 'browser_domains',
-]);
-
-/** Whether a computer's declared features say that its program runs crew definitions. */
-export function runsCrews(features: readonly string[] | null | undefined): boolean {
-  if (!Array.isArray(features)) return false;
-  return features.includes(CREW_DEF_FEATURE) || features.some(f => CREWAIMEAT_FEATURES.has(f));
-}
+// The decision on a computer's features lives in crew-features.ts; re-exported for the callers here.
+export { CREW_DEF_FEATURE, runsCrews } from './crew-features.js';
 
 /**
  * Why the answer is what it is:

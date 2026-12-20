@@ -26,6 +26,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=crew-runtime
  * @version-history
+ *   v1.4.0 -- 2026-12-20 -- The computer list says runs_crews; a crew agent proposed for a computer
+ *     that runs no crews (or with none that does) is warned; a computer whose agent lacks agent:write
+ *     is named as the reason on approval (COMPUTER_SCOPE_MISSING), not "update your connector".
  *   v1.3.0 -- 2026-12-20 -- An ecosystem app of the owner reads whether a crew runtime runs an agent,
  *     never which computer: the connector list refuses it, and crew_runtime.computer is null for it
  *     (change-prover run, proven on the sandbox).
@@ -47,18 +50,18 @@ type Answer = { ok: boolean; result: unknown };
 
 /** A connector's socket for one agent. `answer` replies to the node's invoke frames; null answers NO_HANDLER. */
 function openDaemon(token: string, installId: string, installName: string, features: string | null,
-    answer: ((capability: string) => Answer) | null): Promise<WebSocket> {
+    answer: ((capability: string, input: any) => Answer | Promise<Answer>) | null): Promise<WebSocket> {
     return new Promise((resolve, reject) => {
         const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'X-AIMEAT-Install': installId, 'X-AIMEAT-Install-Name': encodeURIComponent(installName) };
         if (features) headers['X-AIMEAT-Features'] = features;
         const ws = new WebSocket(BASE.replace(/^http/, 'ws') + '/v1/connect/tunnel', { headers });
         const timer = setTimeout(() => reject(new Error('tunnel did not welcome in time')), 10_000);
-        ws.on('message', (data) => {
+        ws.on('message', async (data) => {
             let frame: any;
             try { frame = JSON.parse(data.toString()); } catch { return; }
             if (frame.type === 'welcome') { clearTimeout(timer); resolve(ws); return; }
             if (frame.type !== 'invoke') return;
-            const r = answer ? answer(frame.capability) : { ok: false, result: { code: 'NO_HANDLER', message: 'nothing listening' } };
+            const r = answer ? await answer(frame.capability, frame.input) : { ok: false, result: { code: 'NO_HANDLER', message: 'nothing listening' } };
             ws.send(JSON.stringify({ type: 'invoke_result', id: frame.id, ok: r.ok, result: r.result }));
         });
         ws.on('error', (e) => { clearTimeout(timer); reject(e); });
@@ -89,6 +92,16 @@ const crew = await makeAgent(BASE, a, ['*'], 'crew-seat');
 const plain = await makeAgent(BASE, a, ['*'], 'plain-seat');
 const chat = await makeAgent(BASE, a, ['*'], 'chat-only');
 const fresh = await makeAgent(BASE, a, ['*'], 'fresh-crew');
+// A crewaimeat computer whose agent was approved at the Standard level: no agent:write.
+const STANDARD = ['memory:read', 'memory:write', 'storage:read', 'storage:write', 'catalogue:read', 'social:read', 'messages:send', 'work:request', 'work:read', 'organism:read', 'organism:write', 'agent:read'];
+const narrow = await makeAgent(BASE, a, STANDARD, 'narrow-seat');
+
+/** The connector's side of an enrolment offer: submit as the agent it holds, and pass a refusal on as it does. */
+const enrolAs = (token: string) => async (capability: string, input: any): Promise<Answer> => {
+    if (capability !== 'aimeat.agents.enrol') return crewaimeat(capability);
+    const r = await json('/v1/agents/v2/enrol', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ grant_id: input?.grant_id, cards: [] }) });
+    return r.status >= 400 ? { ok: false, result: { code: r.body?.error?.code ?? 'ENROL_REFUSED', message: r.body?.error?.message ?? `HTTP ${r.status}` } } : { ok: true, result: r.body?.data };
+};
 
 const daemons = [
     await openDaemon(crew.token, 'inst-crew-server', 'Crew server', 'crew_def,record_spaces', crewaimeat),
@@ -96,6 +109,7 @@ const daemons = [
     // crewaimeat's computer holding a new agent that has no definition: crewaimeat does not start it,
     // so the socket is held and nothing answers.
     await openDaemon(fresh.token, 'inst-fresh-crew', 'Fresh crew computer', 'crew_def', null),
+    await openDaemon(narrow.token, 'inst-narrow', 'Narrow computer', 'crew_def', enrolAs(narrow.token)),
 ];
 
 const rowOf = async (name: string) => ((await json(`/v1/agents?owner=${a.name}`, { headers: authA })).body?.data?.agents as any[] ?? [])
@@ -223,7 +237,51 @@ await test('an ecosystem app reads whether a crew runtime runs an agent, never w
     assert((await rowOf('crew-seat'))?.crew_runtime?.computer?.name === 'Crew server', 'the owner reads the computer');
 });
 
-// ── 6. Another owner ──────────────────────────────────────────────────────────
+// ── 6. Making an agent for a computer ─────────────────────────────────────────
+const propose = (name: string, connector: string | undefined, auth = authA) => json('/v1/agents/v2/agent-proposals', {
+    method: 'POST', headers: auth,
+    body: JSON.stringify({ name, purpose: 'Watches the sources and reports what changed.', scopes: ['memory:read'], crew_def: defFor(name), ...(connector ? { connector } : {}) }),
+});
+const codesOf = (r: any) => ((r.body?.data?.proposal?.warnings ?? []) as any[]).map(w => w.code);
+
+await test('the computer list says which computer runs crew definitions', async () => {
+    const r = await json('/v1/agents/v2/connectors', { headers: authA });
+    const by = Object.fromEntries(((r.body?.data?.connectors ?? []) as any[]).map(c => [c.id, c.runs_crews]));
+    assert(by['inst-crew-server'] === true && by['inst-narrow'] === true && by['inst-plain-laptop'] === false, `runs_crews: ${JSON.stringify(by)}`);
+});
+
+await test('a crew agent proposed for a computer that runs no crews is warned, and one for crewaimeat is not', async () => {
+    const onPlain = await propose(`wp${stamp}`, 'Plain laptop');
+    assert(onPlain.status === 201 || onPlain.status === 200, `propose on plain: ${onPlain.status} ${JSON.stringify(onPlain.body?.error)}`);
+    assert(codesOf(onPlain).includes('COMPUTER_RUNS_NO_CREWS'), `warnings: ${JSON.stringify(codesOf(onPlain))}`);
+    const onCrew = await propose(`wc${stamp}`, 'Crew server');
+    assert(!codesOf(onCrew).includes('COMPUTER_RUNS_NO_CREWS') && !codesOf(onCrew).includes('NO_CREW_COMPUTER'), `warnings on crew: ${JSON.stringify(codesOf(onCrew))}`);
+    // An owner none of whose computers runs crews is told so even without a computer named.
+    const none = await propose(`wn${stamp}`, undefined, authB);
+    assert(codesOf(none).includes('NO_CREW_COMPUTER'), `warnings with no crew computer: ${JSON.stringify(codesOf(none))}`);
+    // Read back: the proposal is stored with its warning.
+    const list = await json('/v1/agents/v2/agent-proposals', { headers: authA });
+    const stored = ((list.body?.data?.proposals ?? []) as any[]).find(p => p.name === `wp${stamp}`);
+    assert(((stored?.warnings ?? []) as any[]).some(w => w.code === 'COMPUTER_RUNS_NO_CREWS'), `stored: ${JSON.stringify(stored?.warnings)}`);
+});
+
+await test('a computer whose agent lacks agent:write is named as the reason, not "update your connector"', async () => {
+    const p = await propose(`nw${stamp}`, 'Narrow computer');
+    assert(p.status === 201 || p.status === 200, `propose: ${p.status} ${JSON.stringify(p.body?.error)}`);
+    const id = p.body.data.proposal.id;
+    const ok = await json(`/v1/agents/v2/agent-proposals/${id}/approve`, { method: 'POST', headers: authA, body: JSON.stringify({}) });
+    assert(ok.status === 200 && ok.body.data.attached === false, `approve: ${ok.status} ${JSON.stringify(ok.body?.data ?? ok.body?.error)}`);
+    assert(ok.body.data.attach_problem?.code === 'COMPUTER_SCOPE_MISSING', `attach_problem: ${JSON.stringify(ok.body.data.attach_problem)}`);
+    const step = String(ok.body.data.next_step);
+    assert(step.includes('agent:write') && step.includes('narrow-seat') && !/Update your connector/.test(step), `next_step: ${step}`);
+    // Read back: the agent exists and the narrow computer does not hold it.
+    const computers = await json('/v1/agents/v2/connectors', { headers: authA });
+    const narrowRow = ((computers.body?.data?.connectors ?? []) as any[]).find(c => c.id === 'inst-narrow');
+    assert(!((narrowRow?.agents ?? []) as string[]).includes(`nw${stamp}`), `not attached: ${JSON.stringify(narrowRow?.agents)}`);
+    assert(!!(await rowOf(`nw${stamp}`)), 'the agent exists');
+});
+
+// ── 7. Another owner ──────────────────────────────────────────────────────────
 await test('another owner reads none of it', async () => {
     // The name is read in the caller's own account, where there is no such agent.
     const r = await crewRead('crew-seat', authB);

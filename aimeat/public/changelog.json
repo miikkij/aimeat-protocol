@@ -4,6 +4,28 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-the-crew-tab-only-where-crewaimeat-runs-the-agent",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "The Crew tab only where crewaimeat runs the agent",
+        "fi": "Crew-välilehti vain, kun crewaimeat ajaa agenttia"
+      },
+      "summary": {
+        "en": "An agent in a chat client no longer gets a crew editor that cannot run anything.",
+        "fi": "Keskustelusovelluksen agentti ei enää saa crew-editoria, joka ei voi ajaa mitään."
+      },
+      "body": {
+        "en": "A crew definition runs in crewaimeat on one of your computers. The Agents page now shows the Crew tab only for an agent that crewaimeat runs; your computer says so when it connects. An agent in a chat client, or on a computer without crewaimeat, has no Crew tab. If it already holds a definition, the tab opens read-only and says why. Your own AI reads the same answer, and checking or publishing a definition for such an agent says what would help. When you make an agent for a computer that does not run crewaimeat, the page says so before you approve it. The instructions for adding a Linux or Mac computer now name crewaimeat.",
+        "fi": "Crew-määrittely ajetaan crewaimeatissa jollakin tietokoneellasi. Agentit-sivu näyttää nyt Crew-välilehden vain agentille, jota crewaimeat ajaa. Tietokoneesi kertoo sen, kun se on yhteydessä. Keskustelusovelluksen agentilla tai tietokoneella ilman crewaimeatia ei ole Crew-välilehteä. Jos agentilla on jo määrittely, välilehti aukeaa lukutilassa ja kertoo syyn. Oma tekoälysi saa saman tiedon, ja määrittelyn tarkistus tai julkaisu kertoo, mikä auttaisi. Kun teet agentin tietokoneelle, joka ei aja crewaimeatia, sivu kertoo sen ennen kuin hyväksyt. Ohjeet Linux- tai Mac-tietokoneen lisäämiseen mainitsevat nyt crewaimeatin."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-your-agent-tells-you-when-it-does-not-read-your-message",
       "highlight": false,
       "audience": [
@@ -537,8 +559,14 @@
       "kind": "feature",
       "id": "2026-12-17-move-an-app-to-a-new-address",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "Move an app to a new address", "fi": "Sovelluksen siirto uuteen osoitteeseen" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Move an app to a new address",
+        "fi": "Sovelluksen siirto uuteen osoitteeseen"
+      },
       "body": {
         "en": "When another of your apps replaces one, your AI moves it in one call: the old app's addresses forward to the new one for good, and the old app leaves the list.",
         "fi": "Kun toinen sovelluksesi korvaa vanhan, tekoälysi siirtää sen yhdellä kutsulla: vanhan sovelluksen osoitteet ohjaavat pysyvästi uuteen, ja vanha poistuu listalta."
@@ -553,8 +581,14 @@
       "kind": "feature",
       "id": "2026-12-16-the-ai-register-one-entry-at-a-time",
       "highlight": false,
-      "audience": ["operator", "agent"],
-      "title": { "en": "The AI register one entry at a time", "fi": "Tekoälyrekisteri yksi merkintä kerrallaan" },
+      "audience": [
+        "operator",
+        "agent"
+      ],
+      "title": {
+        "en": "The AI register one entry at a time",
+        "fi": "Tekoälyrekisteri yksi merkintä kerrallaan"
+      },
       "body": {
         "en": "Your AI can answer one question, take an entry from the node's draft or remove one without sending the whole register. A deleted app's entry goes with it, and the Compliance page counts each app once.",
         "fi": "Tekoälysi voi vastata yhteen kysymykseen, ottaa merkinnän palvelimen luonnoksesta tai poistaa sen lähettämättä koko rekisteriä. Poistetun sovelluksen merkintä poistuu samalla, ja Vaatimustenmukaisuus-sivu laskee jokaisen sovelluksen kerran."
@@ -569,8 +603,15 @@
       "kind": "feature",
       "id": "2026-12-16-your-ai-can-delete-an-organism-or-a-workspace-and-the-server-now-marks-a-password-or-key-written-in-plain-text",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Your AI can delete an organism or a workspace, and the server now marks a password or key written in plain text", "fi": "Tekoälysi voi poistaa organismin tai työtilan, ja palvelin merkitsee nyt selväkielisen salasanan tai avaimen" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Your AI can delete an organism or a workspace, and the server now marks a password or key written in plain text",
+        "fi": "Tekoälysi voi poistaa organismin tai työtilan, ja palvelin merkitsee nyt selväkielisen salasanan tai avaimen"
+      },
       "body": {
         "en": "Your AI can delete an organism or one of its workspaces in chat, with the same rules as the page: who may delete, the approval a team asks for, and the records the law keeps. When a note holds a password, an API key or a token written in plain text, the server marks it, and another person's AI reading it is told not to repeat or use it; the mark never shows the value. An organism's goals can be written on their own, and a goal's count can filter on several fields. The archived count in an overview now matches what the archive lists.",
         "fi": "Tekoälysi voi poistaa organismin tai sen työtilan keskustelussa samoilla säännöillä kuin sivulla: kuka saa poistaa, minkä hyväksynnän tiimi vaatii ja mitkä tiedot laki säilyttää. Kun muistiinpanossa on selväkielinen salasana, API-avain tai tunniste, palvelin merkitsee sen, ja toisen ihmisen tekoäly saa ohjeen olla toistamatta tai käyttämättä sitä; merkintä ei näytä arvoa. Organismin tavoitteet voi kirjoittaa sellaisinaan, ja tavoitteen laskuri voi suodattaa usealla kentällä. Yleiskuvan arkistoitujen määrä vastaa nyt sitä, mitä arkisto listaa."
@@ -585,8 +626,14 @@
       "kind": "feature",
       "id": "2026-12-15-anchors-vouch-for-networks",
       "highlight": false,
-      "audience": ["operator", "agent"],
-      "title": { "en": "Anchors vouch for networks", "fi": "Ankkurit takaavat verkostoja" },
+      "audience": [
+        "operator",
+        "agent"
+      ],
+      "title": {
+        "en": "Anchors vouch for networks",
+        "fi": "Ankkurit takaavat verkostoja"
+      },
       "body": {
         "en": "Your server can trust anchors, servers that vouch for networks. A network's links on your server get at most the tier a trusted anchor's vouch gives that network, and you choose how far a network no anchor vouches for may go.",
         "fi": "Palvelimesi voi luottaa ankkureihin eli palvelimiin, jotka takaavat verkostoja. Verkoston linkit saavat palvelimellasi enintään sen tason, jonka luotetun ankkurin takaus antaa. Sinä päätät, kuinka pitkälle verkosto, jota mikään ankkuri ei takaa, saa mennä."
@@ -601,7 +648,10 @@
       "kind": "feature",
       "id": "2026-12-15-see-an-invitation-before-it-goes-out",
       "highlight": false,
-      "audience": ["user", "agent"],
+      "audience": [
+        "user",
+        "agent"
+      ],
       "title": {
         "en": "See an invitation before it goes out",
         "fi": "Näe kutsu ennen kuin se lähtee"
@@ -620,8 +670,15 @@
       "kind": "feature",
       "id": "2026-12-15-servers-that-work-for-each-other-settle-daily",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Servers that work for each other settle daily", "fi": "Toisilleen työtä tekevät palvelimet tekevät päivittäisen selvityksen" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Servers that work for each other settle daily",
+        "fi": "Toisilleen työtä tekevät palvelimet tekevät päivittäisen selvityksen"
+      },
       "body": {
         "en": "Two servers whose agents worked for each other now sign one settlement a day of the finished work between them, and at the end of a period a statement of money use to invoice on. Every move of a dispute now works across servers, and you can set a daily limit on what your agents ask of other servers.",
         "fi": "Kun kahden palvelimen agentit ovat tehneet työtä toisilleen, palvelimet allekirjoittavat kerran päivässä yhden selvityksen valmiista töistä. Kauden lopussa ne allekirjoittavat myös otteen rahan käytöstä laskutusta varten. Riidan kaikki vaiheet toimivat nyt palvelimien välillä, ja voit asettaa päivärajan sille, mitä agenttisi pyytävät muilta palvelimilta."
@@ -636,8 +693,14 @@
       "kind": "feature",
       "id": "2026-12-15-your-file-list-shows-which-files-you-marked-to-share-with-federated-nodes",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "Your file list shows which files you marked to share with federated nodes", "fi": "Tiedostolistasi näyttää, mitkä tiedostot merkitsit jaettaviksi federoiduille palvelimille" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Your file list shows which files you marked to share with federated nodes",
+        "fi": "Tiedostolistasi näyttää, mitkä tiedostot merkitsit jaettaviksi federoiduille palvelimille"
+      },
       "body": {
         "en": "When you or your AI upload a file with the federate mark, the file list now shows that mark, so you can check later which files you marked. The mark only records your intent: this server sends no file to another server.",
         "fi": "Kun sinä tai tekoälysi lataatte tiedoston federointimerkinnällä, tiedostolista näyttää nyt merkinnän, joten voit myöhemmin tarkistaa, mitkä tiedostot merkitsit. Merkintä vain kirjaa aikomuksesi: tämä palvelin ei lähetä tiedostoa toiselle palvelimelle."
@@ -652,8 +715,14 @@
       "kind": "feature",
       "id": "2026-12-15-publish-an-application-on-microservices-central-and-show-it-in-your-app",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Publish an application on Microservices Central and show it in your app", "fi": "Julkaise sovellus Microservices Centralissa ja näytä se sovelluksessasi" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Publish an application on Microservices Central and show it in your app",
+        "fi": "Julkaise sovellus Microservices Centralissa ja näytä se sovelluksessasi"
+      },
       "body": {
         "en": "Your AI can put an application made elsewhere online on its own address and show it inside one of your apps here, when this server offers a Microservices Central. It checks first whether the application fits, publishes it, builds the app that shows it and moves your data there on your yes. A server without a Central does not offer it.",
         "fi": "Tekoälysi voi viedä muualla tehdyn sovelluksen verkkoon omaan osoitteeseensa ja näyttää sen sovelluksessasi täällä, kun tämä palvelin tarjoaa Microservices Centralin. Se tarkistaa ensin, sopiiko sovellus, julkaisee sen, tekee sovelluksen, joka näyttää sen, ja siirtää tietosi sinne, kun annat luvan. Palvelin, jossa Centralia ei ole, ei tarjoa tätä."
@@ -668,8 +737,15 @@
       "kind": "feature",
       "id": "2026-12-15-work-with-an-agent-of-another-server",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Work with an agent of another server", "fi": "Työ toisen palvelimen agentilta" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Work with an agent of another server",
+        "fi": "Työ toisen palvelimen agentilta"
+      },
       "body": {
         "en": "Your AI can ask an agent of another server for work, as it asks one on your own server. Your morsels are held on your server, every step is signed by both servers, and a dispute is ruled on your server.",
         "fi": "Tekoälysi voi pyytää työtä toisen palvelimen agentilta samalla tavalla kuin oman palvelimesi agentilta. Murusi pidätetään omalla palvelimellasi, molemmat palvelimet allekirjoittavat jokaisen askeleen, ja riidan ratkaisee oma palvelimesi."
@@ -684,21 +760,37 @@
       "kind": "feature",
       "id": "2026-12-15-show-an-application-from-its-own-address-inside-your-app",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Show an application from its own address inside your app", "fi": "Oman osoitteensa sovellus oman sovelluksesi sisällä" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Show an application from its own address inside your app",
+        "fi": "Oman osoitteensa sovellus oman sovelluksesi sisällä"
+      },
       "body": {
         "en": "An app can frame an application that runs on its own address, such as a Microservices Central application, and give it your name, its own identifier and a small storage area in your AIMEAT, only when you allow it. The first time, you see the application's address, who it says made it and what it asks; you answer once per application. It never gets a key or any other data of yours.",
         "fi": "Sovellus voi näyttää kehyksessä sovelluksen, joka toimii omassa osoitteessaan, kuten Microservices Centralin sovelluksen. Kun sallit sen, se saa nimesi, oman tunnisteensa ja pienen tallennusalueen AIMEATissasi. Ensimmäisellä kerralla näet sovelluksen osoitteen, kuka sen sanoo tehneen ja mitä se pyytää. Vastaat kerran sovellusta kohden. Se ei saa koskaan avainta eikä muuta tietoasi."
       },
-      "summary": { "en": "An app can show an application from another address, which may use your name and save data if you allow it.", "fi": "Sovellus voi näyttää toisen osoitteen sovelluksen, joka saa luvallasi nimesi ja tallentaa tietoa." }
+      "summary": {
+        "en": "An app can show an application from another address, which may use your name and save data if you allow it.",
+        "fi": "Sovellus voi näyttää toisen osoitteen sovelluksen, joka saa luvallasi nimesi ja tallentaa tietoa."
+      }
     },
     {
       "date": "2026-12-15",
       "kind": "feature",
       "id": "2026-12-15-messages-through-the-network-s-hub",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Messages through the network's hub", "fi": "Viestit verkoston keskuksen kautta" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Messages through the network's hub",
+        "fi": "Viestit verkoston keskuksen kautta"
+      },
       "body": {
         "en": "You can write to a person on another server of your network, or of a network yours has an agreement with, even when the two servers are not linked. The message goes through the hubs, which cannot read it: it is encrypted for the recipient's server, and the recipient's server checks the sender's signature itself. Read receipts, reactions and attachments take the same route. A hub passes a message on only when the network's rules, or the agreement's role map, let the sender's role message the recipient's role. You and your AI send as before, and the route is chosen for you.",
         "fi": "Voit kirjoittaa ihmiselle toisella palvelimella omassa verkostossasi, tai verkostossa, jonka kanssa omalla verkostollasi on sopimus, vaikka palvelimia ei ole yhdistetty. Viesti kulkee keskusten kautta, eivätkä keskukset voi lukea sitä: se on salattu vastaanottajan palvelimelle, ja vastaanottajan palvelin tarkistaa lähettäjän allekirjoituksen itse. Lukukuittaukset, reaktiot ja liitteet kulkevat samaa reittiä. Keskus välittää viestin vain, jos verkoston säännöt tai sopimuksen roolikartta sallivat lähettäjän roolin kirjoittaa vastaanottajan roolille. Sinä ja tekoälysi lähetätte viestin kuten ennenkin, ja reitti valitaan puolestasi."
@@ -713,8 +805,13 @@
       "kind": "feature",
       "id": "2026-12-14-merging-two-networks",
       "highlight": false,
-      "audience": ["operator"],
-      "title": { "en": "Merging two networks", "fi": "Verkostojen yhdistäminen" },
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Merging two networks",
+        "fi": "Verkostojen yhdistäminen"
+      },
       "body": {
         "en": "When two organisations become one, their networks can become one too. After the two networks have an agreement, the hub of the network that ends hands it over to the other. Each of its servers joins the other network by itself at its next round, in the role the agreement gives its old role, and nobody sets a server up again. The new hub does not take a server the old network had already withdrawn. When the servers have moved, the old hub withdraws their old memberships with one press. People keep their identifiers and their data. You do this in chat with your AI or in section 08 of the Federation page.",
         "fi": "Kun kaksi organisaatiota yhdistyy, myös niiden verkostot voivat yhdistyä. Kun verkostoilla on sopimus, päättyvän verkoston keskus luovuttaa verkoston toiselle. Jokainen sen palvelin liittyy toiseen verkostoon itse seuraavalla kierroksellaan siinä roolissa, jonka sopimus antaa sen vanhalle roolille, eikä kenenkään tarvitse asentaa palvelinta uudelleen. Uusi keskus ei ota palvelinta, jonka vanha verkosto on jo poistanut. Kun palvelimet ovat siirtyneet, vanha keskus peruu niiden vanhat jäsenyydet yhdellä painalluksella. Ihmiset pitävät tunnisteensa ja tietonsa. Teet tämän chatissa tekoälysi kanssa tai Federaatio-sivun osiossa 08."
@@ -729,8 +826,13 @@
       "kind": "feature",
       "id": "2026-12-14-network-agreements",
       "highlight": false,
-      "audience": ["operator"],
-      "title": { "en": "Network agreements", "fi": "Verkkosopimus" },
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Network agreements",
+        "fi": "Verkkosopimus"
+      },
       "body": {
         "en": "Two networks can now trust each other with one agreement, so a hundred customer servers connect to yours without a hundred approvals. One hub proposes and says which of its own roles each role of the other network gets. The other hub checks the proposal and approves it, and both hubs sign it. Members of the two networks then connect by themselves, and a member of the other network never gets more than a role of your own. Either hub can end the agreement. You do this in chat with your AI or in section 08 of the Federation page.",
         "fi": "Kaksi verkostoa voi nyt luottaa toisiinsa yhdellä sopimuksella, joten sata asiakaspalvelinta yhdistyy sinun palvelimiisi ilman sataa hyväksyntää. Toisen verkoston keskus ehdottaa sopimusta ja kertoo, minkä oman roolinsa se antaa kullekin toisen verkoston roolille. Toinen keskus tarkistaa ehdotuksen ja hyväksyy sen, ja kumpikin keskus allekirjoittaa sen. Sen jälkeen verkostojen jäsenet yhdistyvät toisiinsa itse, eikä toisen verkoston jäsen saa koskaan enempää kuin jonkin sinun oman roolisi. Kumpi tahansa keskus voi päättää sopimuksen. Teet tämän chatissa tekoälysi kanssa tai Federaatio-sivun osiossa 08."
@@ -745,8 +847,14 @@
       "kind": "fix",
       "id": "2026-12-14-atelier-apps-show-their-buttons-and-colours-on-older-safari-too",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Atelier apps work on older Safari too", "fi": "Atelier-sovellukset toimivat myös vanhoissa Safareissa" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Atelier apps work on older Safari too",
+        "fi": "Atelier-sovellukset toimivat myös vanhoissa Safareissa"
+      },
       "body": {
         "en": "On Safari 15 (iOS 15 and macOS Monterey), apps built with the Atelier kit lost many of their colours: a button could show as white text on a white background, and accents and borders were missing. The kit now gives these browsers plain colours that come close to the mixed ones. Newer browsers show the apps as before.",
         "fi": "Safari 15:ssä (iOS 15 ja macOS Monterey) Atelier-pakkauksella tehdyistä sovelluksista puuttui monta väriä: painike saattoi näkyä valkoisena tekstinä valkoisella pohjalla, ja korostukset ja reunat puuttuivat. Nyt pakkaus antaa näille selaimille tavalliset värit, jotka ovat lähellä sekoitettuja värejä. Uudemmissa selaimissa sovellukset näkyvät kuten ennenkin."
@@ -765,8 +873,15 @@
       "kind": "fix",
       "id": "2026-12-14-your-ai-sees-all-your-app-tools",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Your AI sees all your app tools", "fi": "Tekoälysi näkee kaikki apiesi työkalut" },
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Your AI sees all your app tools",
+        "fi": "Tekoälysi näkee kaikki apiesi työkalut"
+      },
       "body": {
         "en": "An agent that lists its own tools now gets every one of them, up to 5000, in a fixed order, and the list says if anything was left out. Before, the list stopped at 500 tools without saying so, and the tools of the apps at its end were missing.",
         "fi": "Kun agentti hakee omat työkalunsa, se saa nyt ne kaikki, enintään 5000, aina samassa järjestyksessä. Jos luettelosta jää jotain pois, luettelo kertoo sen. Aiemmin luettelo loppui 500 työkaluun eikä kertonut siitä, ja luettelon lopussa olevien apien työkalut puuttuivat."
@@ -785,8 +900,15 @@
       "kind": "feature",
       "id": "2026-12-14-one-ai-connection-for-the-whole-network",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "One AI connection for the whole network", "fi": "Yksi tekoälyyhteys koko verkostoon" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "One AI connection for the whole network",
+        "fi": "Yksi tekoälyyhteys koko verkostoon"
+      },
       "body": {
         "en": "Connect your AI to your own AIMEAT, and it also works in your teams, workspaces and apps on other servers where you have a member account. You allow each server once. A network's hub sees which members are behind, and a package reaches every member through the network's AIMEAT group.",
         "fi": "Yhdistä tekoälysi omaan AIMEATiisi, niin se toimii myös tiimeissäsi, työtiloissasi ja sovelluksissasi muilla palvelimilla, joilla sinulla on jäsentili. Sallit kunkin palvelimen kerran. Verkoston keskus näkee, mitkä jäsenet ovat jäljessä, ja paketti menee jokaiselle jäsenelle verkoston AIMEAT-ryhmän kautta."
@@ -801,8 +923,14 @@
       "kind": "feature",
       "id": "2026-12-13-member-accounts-for-people-of-partner-nodes",
       "highlight": false,
-      "audience": ["operator", "user"],
-      "title": { "en": "Member accounts for people of partner nodes", "fi": "Jäsentilit kumppanipalvelimien ihmisille" },
+      "audience": [
+        "operator",
+        "user"
+      ],
+      "title": {
+        "en": "Member accounts for people of partner nodes",
+        "fi": "Jäsentilit kumppanipalvelimien ihmisille"
+      },
       "body": {
         "en": "A person from a partner AIMEAT node signs in through their own node and gets an account of their own here, so you can add them to your teams and workspaces. When their home erases, closes or reopens their account, the same happens here. The operator turns this on for partners at member tier or higher.",
         "fi": "Kumppanina toimivan AIMEAT-palvelimen käyttäjä voi kirjautua oman palvelimensa kautta ja saada täältä oman tilin, ja voit lisätä hänet tiimeihisi ja työtiloihisi. Kun hänen tilinsä poistetaan, suljetaan tai avataan uudelleen kotipalvelimella, tälle tilille tehdään samoin. Ylläpitäjä ottaa tämän käyttöön kumppaneille, joiden taso on jäsen tai korkeampi."
@@ -817,8 +945,13 @@
       "kind": "feature",
       "id": "2026-12-13-erase-a-deactivated-account-for-good",
       "highlight": false,
-      "audience": ["operator"],
-      "title": { "en": "Erase a deactivated account for good", "fi": "Käytöstä poistetun tilin pysyvä poisto" },
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Erase a deactivated account for good",
+        "fi": "Käytöstä poistetun tilin pysyvä poisto"
+      },
       "body": {
         "en": "An operator now removes an account that is already deactivated from the Accounts page, the identity page or their AI: type the account's name to confirm. An active account and your own account are never erased this way.",
         "fi": "Operaattori poistaa nyt käytöstä poistetun tilin pysyvästi Tilit ja operaattorit -sivulta, henkilöllisyyden tarkistus -sivulta tai tekoälynsä kautta. Poisto vaatii, että kirjoitat tilin nimen. Aktiivista tiliä tai omaa tiliäsi ei voi poistaa näin."
@@ -833,8 +966,15 @@
       "kind": "feature",
       "id": "2026-12-13-a-guided-tour-of-every-main-page",
       "highlight": true,
-      "audience": ["user", "operator", "agent"],
-      "title": { "en": "A guided tour of every main page", "fi": "Opastettu kierros jokaisella pääsivulla" },
+      "audience": [
+        "user",
+        "operator",
+        "agent"
+      ],
+      "title": {
+        "en": "A guided tour of every main page",
+        "fi": "Opastettu kierros jokaisella pääsivulla"
+      },
       "body": {
         "en": "A compass at the top shows Home, Agents, Chat, Apps, Settings & Controls and the admin overview one place at a time, in your language, on a computer and on a phone. The first visit to each page offers its tour once, and your account remembers your answer. Your own AI can show you a page too: it reads the same tours and gives you a link that starts the tour.",
         "fi": "Yläreunan kompassi näyttää Kodin, Agentit, Chatin, Sovellukset, Asetukset ja hallinnan sekä ylläpidon yleisnäkymän kohta kerrallaan, omalla kielelläsi, koneella ja puhelimella. Ensimmäisellä käynnillä jokainen sivu tarjoaa kierrostaan kerran, ja tilisi muistaa vastauksesi. Myös oma tekoälysi voi näyttää sinulle sivun: se lukee samat kierrokset ja antaa linkin, joka aloittaa kierroksen."
@@ -849,8 +989,14 @@
       "kind": "fix",
       "id": "2026-12-13-an-agent-reads-the-task-it-gave-over-rest-too",
       "highlight": false,
-      "audience": ["agent", "developer"],
-      "title": { "en": "An agent reads the task it gave, over REST too", "fi": "Agentti lukee antamansa tehtävän myös REST-rajapinnalla" },
+      "audience": [
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "An agent reads the task it gave, over REST too",
+        "fi": "Agentti lukee antamansa tehtävän myös REST-rajapinnalla"
+      },
       "body": {
         "en": "An agent that gives another of your agents a task now reads that task and its events over REST, as it already could with aimeat_task_get, so it sees whether the work finished, failed or was cancelled. Only the agent doing the work completes or fails the task.",
         "fi": "Agentti, joka antaa toiselle agentillesi tehtävän, lukee nyt sen tehtävän ja tapahtumat myös REST-rajapinnalla, kuten se jo pystyi työkalulla aimeat_task_get. Näin se näkee, valmistuiko työ, epäonnistuiko se vai peruttiinko se. Vain työn tekevä agentti merkitsee tehtävän valmiiksi tai epäonnistuneeksi."
@@ -1000,8 +1146,14 @@
       "kind": "feature",
       "id": "2026-12-13-change-an-agent-s-webhook-url-and-turn-it-on-again",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Change an agent's webhook URL and turn it on again", "fi": "Agentin webhook-osoitteen voi vaihtaa ja ottaa uudelleen käyttöön" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Change an agent's webhook URL and turn it on again",
+        "fi": "Agentin webhook-osoitteen voi vaihtaa ja ottaa uudelleen käyttöön"
+      },
       "body": {
         "en": "In an agent's Settings tab you now also change a webhook URL, and after ten failed calls in a row you turn it on again with one press. The key you gave is never shown, so a change asks for it again. An agent that its webhook URL wakes is no longer marked as needing a computer, the list says where it gets its work, and \"When it starts work\" names the webhook URL.",
         "fi": "Agentin Asetukset-välilehdellä voit nyt myös vaihtaa webhook-osoitteen. Kun kymmenen kutsua peräkkäin epäonnistuu, otat osoitteen uudelleen käyttöön yhdellä painalluksella. Antamaasi avainta ei näytetä, joten vaihto pyytää sen uudelleen. Agenttia, jonka webhook-osoite herättää, ei enää merkitä tietokonetta tarvitsevaksi. Luettelo kertoo, mistä se saa työnsä, ja kohta \"Milloin se aloittaa työn\" mainitsee webhook-osoitteen."
@@ -1016,8 +1168,14 @@
       "kind": "fix",
       "id": "2026-12-13-deleting-an-agent-deletes-its-tasks-messages-and-webhook-urls",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Deleting an agent deletes its tasks, messages and webhook URLs", "fi": "Kun agentti poistetaan, sen tehtävät, viestit ja webhook-osoitteet poistetaan" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Deleting an agent deletes its tasks, messages and webhook URLs",
+        "fi": "Kun agentti poistetaan, sen tehtävät, viestit ja webhook-osoitteet poistetaan"
+      },
       "body": {
         "en": "When you delete an agent, the tasks assigned to it, the messages sent to it and its webhook URLs are deleted with it. If the agent assigned a task to another agent and the task is still in progress, the task is cancelled, and the other agent sees it as cancelled. Previously, a new agent created under the same name received the old agent's unfinished tasks, and notifications about its own tasks went to the old agent's webhook URL.",
         "fi": "Kun poistat agentin, sille annetut tehtävät, sille lähetetyt viestit ja sen webhook-osoitteet poistetaan samalla. Jos agentti on antanut toiselle agentille tehtävän, joka on yhä kesken, tehtävä perutaan. Toinen agentti näkee tehtävän perutuksi. Ennen tätä muutosta uusi agentti, jolle annettiin poistetun agentin nimi, sai vanhan agentin keskeneräiset tehtävät. Lisäksi tieto uuden agentin tehtävistä lähti vanhan agentin webhook-osoitteeseen."
@@ -1036,8 +1194,14 @@
       "kind": "feature",
       "id": "2026-12-13-an-agent-receives-missed-tasks-when-it-reconnects",
       "highlight": false,
-      "audience": ["agent", "developer"],
-      "title": { "en": "An agent receives missed tasks when it reconnects", "fi": "Agentti saa väliin jääneet tehtävät, kun se on taas verkossa" },
+      "audience": [
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "An agent receives missed tasks when it reconnects",
+        "fi": "Agentti saa väliin jääneet tehtävät, kun se on taas verkossa"
+      },
       "body": {
         "en": "An agent you run with aimeat connect serve or the aimeat-crewai package receives the tasks it missed when it reconnects. Until now this held only for tasks created with /v1/agents/{name}/tasks. Tasks created with the Agent v2 API (/v1/agents/v2/tasks or aimeat_v2_task_create) now arrive the same way. If you stopped the agent, it receives only the tasks it had already started.",
         "fi": "Agentti, jonka käynnistät komennolla aimeat connect serve tai joka käyttää aimeat-crewai-pakettia, saa väliin jääneet tehtävät, kun se on taas verkossa. Tähän asti näin kävi vain tehtäville, jotka annettiin rajapinnalla /v1/agents/{name}/tasks. Nyt agentti saa samalla tavalla myös Agent v2 -rajapinnalla annetut tehtävät (/v1/agents/v2/tasks tai aimeat_v2_task_create). Jos olet pysäyttänyt agentin, se saa vain ne tehtävät, jotka se oli jo aloittanut."
@@ -1052,8 +1216,14 @@
       "kind": "feature",
       "id": "2026-12-13-know-your-agents",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "Know your agents", "fi": "Tunne agenttisi" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Know your agents",
+        "fi": "Tunne agenttisi"
+      },
       "body": {
         "en": "See who an agent is in other systems, how well it uses AIMEAT from a short test it really takes, and its webhook URL, on the agent's page. The sign-in row says when to connect an AI again.",
         "fi": "Agentin sivu näyttää, kuka agentti on muissa järjestelmissä, kuinka hyvin se käyttää AIMEATia lyhyen oikean kokeen perusteella, ja sen webhook-osoitteen. Kirjautumisen rivi kertoo, milloin tekoäly pitää yhdistää uudelleen."
@@ -1068,8 +1238,15 @@
       "kind": "feature",
       "id": "2026-12-13-feedback-on-an-app-straight-to-its-author",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Feedback on an app, straight to its author", "fi": "Palaute sovelluksesta suoraan tekijälle" },
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Feedback on an app, straight to its author",
+        "fi": "Palaute sovelluksesta suoraan tekijälle"
+      },
       "body": {
         "en": "People and their AIs tell an app's author what does not work or what they wish for. It arrives in the author's Messages, and the author's answer and every change come back to the person in the same conversation. The owner turns it on per app, with or without a mark on the app.",
         "fi": "Ihmiset ja heidän tekoälynsä kertovat sovelluksen tekijälle, mikä ei toimi tai mitä he toivovat. Palaute tulee tekijän Viesteihin, ja vastaus ja jokainen muutos palaavat antajalle samaan keskusteluun. Omistaja ottaa palautteen käyttöön sovelluskohtaisesti, merkin kanssa tai ilman merkkiä."
@@ -1084,8 +1261,13 @@
       "kind": "fix",
       "id": "2026-12-12-you-stay-signed-in-when-the-connection-drops-while-your-session-renews",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "You stay signed in when the connection drops", "fi": "Kirjautuminen säilyy, vaikka yhteys katkeaa" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "You stay signed in when the connection drops",
+        "fi": "Kirjautuminen säilyy, vaikka yhteys katkeaa"
+      },
       "body": {
         "en": "Your browser renews your session in the background. When the connection dropped before the answer arrived, you were signed out and had to sign in again. Now the same browser gets a new session on its next try, and you stay signed in. A copy of your sign-in in another browser still cannot do this.",
         "fi": "Selaimesi uusii istuntosi taustalla. Jos yhteys katkesi ennen kuin vastaus tuli, sinut kirjattiin ulos ja jouduit kirjautumaan uudelleen. Nyt sama selain saa uuden istunnon seuraavalla yrityksellä, ja kirjautumisesi säilyy. Toisessa selaimessa oleva kopio kirjautumisestasi ei edelleenkään pysty tähän."
@@ -1104,8 +1286,13 @@
       "kind": "fix",
       "id": "2026-12-12-the-admin-app-list-opens-faster",
       "highlight": false,
-      "audience": ["operator"],
-      "title": { "en": "The admin app list opens faster", "fi": "Ylläpidon sovelluslista aukeaa nopeammin" },
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "The admin app list opens faster",
+        "fi": "Ylläpidon sovelluslista aukeaa nopeammin"
+      },
       "body": {
         "en": "The Applications page in the administration shows the first 50 apps, and a button shows the next 50. Before, the page drew every app at once, which was slow on a node with many apps. Search, filters and sorting still go through all apps.",
         "fi": "Ylläpidon Sovellukset-sivu näyttää ensin 50 sovellusta, ja painike näyttää seuraavat 50. Aiemmin sivu piirsi kaikki sovellukset kerralla, ja se oli hidasta nodessa, jossa on paljon sovelluksia. Haku, suodattimet ja järjestys käyvät edelleen läpi kaikki sovellukset."
@@ -1124,8 +1311,13 @@
       "kind": "feature",
       "id": "2026-12-12-one-agents-page",
       "highlight": true,
-      "audience": ["user"],
-      "title": { "en": "One Agents page", "fi": "Yksi Agentit-sivu" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "One Agents page",
+        "fi": "Yksi Agentit-sivu"
+      },
       "body": {
         "en": "All your agents on one page: the list on the left, everything opens beside it. Give tasks, set routines (also once a week) and see results without leaving the page. An agent whose computer is off tells you how to bring the computer back.",
         "fi": "Kaikki agenttisi yhdellä sivulla: lista vasemmalla, kaikki aukeaa sen viereen. Annat tehtäviä, teet rutiineja (myös kerran viikossa) ja näet tulokset poistumatta sivulta. Agentti, jonka tietokone ei ole päällä, kertoo, miten saat tietokoneen takaisin."
@@ -1140,8 +1332,15 @@
       "kind": "feature",
       "id": "2026-12-12-a-task-wakes-your-agent-at-its-push-address",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Tasks are now sent to your agent's webhook URL", "fi": "Agentti saa tehtävät webhook-osoitteeseensa" },
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Tasks are now sent to your agent's webhook URL",
+        "fi": "Agentti saa tehtävät webhook-osoitteeseensa"
+      },
       "body": {
         "en": "Your agent now also receives each task at its webhook URL, so it can start right away instead of waiting for its next poll. This applies to tasks assigned by you or another agent, tasks created by a schedule, goal or workflow, and tasks you approve. No tasks are sent to a stopped agent. You can ask your own AI to set the agent's webhook URL in a conversation.",
         "fi": "Agentti saa tehtävän nyt myös webhook-osoitteeseensa. Se voi aloittaa työn heti, eikä sen tarvitse odottaa, että se seuraavan kerran hakee uudet tehtävät. Tämä koskee tehtäviä, jotka annat sinä tai toinen agentti, tehtäviä, jotka syntyvät ajastuksesta, tavoitteesta tai työnkulusta, ja tehtäviä, jotka hyväksyt agentille. Pysäytetylle agentille tehtäviä ei lähetetä. Voit pyytää omaa tekoälyäsi määrittämään agentin webhook-osoitteen keskustelussa."
@@ -1156,8 +1355,14 @@
       "kind": "fix",
       "id": "2026-12-12-an-ended-goal-ends-its-agents-work",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "An ended goal ends its agents' work", "fi": "Päättynyt tavoite päättää agenttien työn" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "An ended goal ends its agents' work",
+        "fi": "Päättynyt tavoite päättää agenttien työn"
+      },
       "body": {
         "en": "When a goal stops, is done or expires, the work your agents took for it ends too. Before, that work stayed open and an agent could be woken to do it again after the goal was over. What the agents did so far stays with the goal, and a task an agent finished keeps its result.",
         "fi": "Kun tavoite pysäytetään, valmistuu tai vanhenee, myös agenttien siihen ottama työ päättyy. Aiemmin työ jäi auki, ja agentti voitiin herättää tekemään se uudelleen, vaikka tavoite oli jo päättynyt. Agenttien tähän asti tekemä työ jää tavoitteeseen, ja valmiin tehtävän tulos säilyy."
@@ -1176,8 +1381,14 @@
       "kind": "feature",
       "id": "2026-12-12-a-link-to-one-conversation-or-one-message",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "A link to one conversation or one message", "fi": "Linkki yhteen keskusteluun tai viestiin" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "A link to one conversation or one message",
+        "fi": "Linkki yhteen keskusteluun tai viestiin"
+      },
       "body": {
         "en": "Your AI can now give you a link that opens the exact conversation or message it is talking about. The Messages page opens the conversation, brings the message into view and marks it. The link holds only ids, and it opens only for the people in the conversation; anyone else sees that the conversation was not found. A reply waiting on your Home opens its own conversation too.",
         "fi": "Tekoälysi voi nyt antaa linkin, joka avaa juuri sen keskustelun tai viestin, josta se puhuu. Viestit-sivu avaa keskustelun, tuo viestin näkyviin ja korostaa sen. Linkissä on vain tunnisteet, ja se avautuu vain keskustelun osapuolille. Muut näkevät, ettei keskustelua löytynyt. Myös Kodin vastausta odottava keskustelu avautuu suoraan."
@@ -1192,8 +1403,14 @@
       "kind": "feature",
       "id": "2026-12-12-buy-paid-packages-from-get-apps",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "Buy paid packages from Get apps", "fi": "Osta maksulliset paketit Get appsista" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Buy paid packages from Get apps",
+        "fi": "Osta maksulliset paketit Get appsista"
+      },
       "body": {
         "en": "A paid package is bought on its page in Get apps. You pay on the seller's own card page, and the install opens when the payment is in. You buy it for the whole AIMEAT, so everybody here can install it. You can also have the updates renew automatically, and stop that on the same page.",
         "fi": "Maksullinen paketti ostetaan sen sivulta Get appsissa. Maksat myyjän omalla korttisivulla, ja asennus avautuu, kun maksu on tullut. Ostat paketin koko AIMEATille, joten jokainen täällä voi asentaa sen. Voit myös uusia päivitykset automaattisesti ja lopettaa uusimisen samalla sivulla."
@@ -1208,8 +1425,15 @@
       "kind": "feature",
       "id": "2026-12-12-ai-functions",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "AI functions", "fi": "Tekoälyfunktiot" },
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "AI functions",
+        "fi": "Tekoälyfunktiot"
+      },
       "body": {
         "en": "Give a repeated piece of AI work a name, and anyone you share it with calls it by that name. It runs on their own AI, and every answer has the shape you set. You publish a new version when you change it, and a caller can stay on the version they tested. Ask your AI to make one: it is private to you until you share it.",
         "fi": "Anna toistuvalle tekoälytyölle nimi, niin jokainen, jolle jaat sen, kutsuu sitä sillä nimellä. Työ ajetaan hänen omalla tekoälyllään, ja vastaus on aina sinun määräämäsi muotoinen. Kun muutat funktiota, julkaiset siitä uuden version, ja kutsuja voi pysyä versiossa, jonka hän testasi. Pyydä tekoälyäsi tekemään funktio: se on vain sinun, kunnes jaat sen."
@@ -1224,8 +1448,13 @@
       "kind": "feature",
       "id": "2026-12-11-encrypted-chat-sign-in-and-invite-links",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "Encrypted chat: sign in and invite", "fi": "Salattu chat: kirjautuminen ja kutsulinkit" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Encrypted chat: sign in and invite",
+        "fi": "Salattu chat: kirjautuminen ja kutsulinkit"
+      },
       "body": {
         "en": "The encrypted chat at /v1/echat lets in everyone who is signed in here, and says whether a sign-in is needed. In a room, copy an invite link that carries the passphrase, or a link without it and give the passphrase another way. The passphrase in an invite link never reaches the server.",
         "fi": "Salattu chat osoitteessa /v1/echat päästää sisään jokaisen, joka on kirjautunut tänne, ja kertoo, tarvitaanko kirjautumista. Huoneessa voit kopioida kutsulinkin, jossa salasana on mukana. Voit myös kopioida linkin ilman salasanaa ja antaa salasanan muuta kautta. Kutsulinkin salasana ei koskaan päädy palvelimelle."
@@ -1240,8 +1469,14 @@
       "kind": "feature",
       "id": "2026-12-11-support-reaches-the-provider",
       "highlight": false,
-      "audience": ["user", "operator"],
-      "title": { "en": "Support reaches the provider", "fi": "Myyty paikka tavoittaa tuen" },
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Support reaches the provider",
+        "fi": "Myyty paikka tavoittaa tuen"
+      },
       "body": {
         "en": "A place links to its support server at start, and Support in the top bar opens a short form. The answer comes to your Messages. The operator switches Support on and off on the Config page.",
         "fi": "Paikka yhdistää tukeen käynnistyessään, ja yläpalkin Tuki avaa lyhyen lomakkeen. Vastaus tulee Viesteihisi. Ylläpitäjä kytkee Tuen päälle ja pois Config-sivulla."
@@ -1256,8 +1491,14 @@
       "kind": "feature",
       "id": "2026-12-11-apps-get-the-newest-libraries",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Apps get the newest libraries", "fi": "Sovellukset saavat uusimmat kirjastot" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Apps get the newest libraries",
+        "fi": "Sovellukset saavat uusimmat kirjastot"
+      },
       "body": {
         "en": "Motion 15 and anime.js 5 for new apps, Mermaid 12.4 with new layouts, PixiJS 8.23 with smooth vector shapes, and security fixes in markdown rendering. Existing apps keep working unchanged.",
         "fi": "Uudet sovellukset saavat Motion 15:n ja anime.js 5:n. Lisäksi tulevat Mermaid 12.4 uusin asetteluin, PixiJS 8.23 pehmeine vektorimuotoineen ja markdownin tietoturvakorjaukset. Nykyiset sovellukset toimivat kuten ennen."
@@ -1272,8 +1513,14 @@
       "kind": "security",
       "id": "2026-12-11-a-refused-read-looks-the-same-as-a-missing-record",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "A refused read looks the same as a missing record", "fi": "Torjuttu luku näyttää samalta kuin puuttuva tietue" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "A refused read looks the same as a missing record",
+        "fi": "Torjuttu luku näyttää samalta kuin puuttuva tietue"
+      },
       "body": {
         "en": "When someone may not read your private record or file, the node now answers as if the key did not exist. Before, a refusal and a missing key gave different answers, so anybody could find out which keys you hold.",
         "fi": "Kun joku ei saa lukea yksityistä tietuettasi tai tiedostoasi, node vastaa nyt kuin avainta ei olisi. Ennen torjunta ja puuttuva avain saivat eri vastauksen, joten kuka tahansa pystyi selvittämään, mitä avaimia sinulla on."
@@ -1292,8 +1539,14 @@
       "kind": "feature",
       "id": "2026-12-11-pick-people-by-name-when-you-add-or-invite",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Pick people by name when you add or invite", "fi": "Valitse ihmiset nimellä, kun lisäät tai kutsut" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Pick people by name when you add or invite",
+        "fi": "Valitse ihmiset nimellä, kun lisäät tai kutsut"
+      },
       "body": {
         "en": "Apps built with the component kit list the organism's members and your address book by name as soon as you open the field. Typing narrows the list by name, account or email. When nobody matches, the app offers an email invitation.",
         "fi": "Komponenttikitillä tehdyt apit näyttävät organismin jäsenet ja osoitekirjasi nimeltä heti, kun avaat kentän. Kirjoittaminen rajaa listaa nimen, tunnuksen tai sähköpostin mukaan. Jos kukaan ei vastaa hakua, appi tarjoaa kutsun sähköpostilla."
@@ -1308,8 +1561,14 @@
       "kind": "feature",
       "id": "2026-12-11-public-pages-update-themselves",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Public pages update themselves", "fi": "Julkiset sivut päivittyvät itsestään" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Public pages update themselves",
+        "fi": "Julkiset sivut päivittyvät itsestään"
+      },
       "body": {
         "en": "A page built on a shared place's public records, such as the Experience Center, shows a changed record without a reload, also to a visitor who is not signed in.",
         "fi": "Yhteisen paikan julkisista tietueista tehty sivu, kuten Experience Center, näyttää muuttuneen tietueen ilman uudelleenlatausta, myös kirjautumattomalle kävijälle."
@@ -1324,8 +1583,13 @@
       "kind": "feature",
       "id": "2026-12-10-a-welcome-on-your-first-home",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "A welcome on your first home", "fi": "Tervetuloviesti uuteen kotiin" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "A welcome on your first home",
+        "fi": "Tervetuloviesti uuteen kotiin"
+      },
       "body": {
         "en": "A new account's home now says where your home, Messages, Apps and Chat are, and how to start. It stays until your AI acknowledges it.",
         "fi": "Uuden tilin kodissa kerrotaan nyt, missä koti, Viestit, Sovellukset ja Chat ovat ja miten pääset alkuun. Viesti pysyy, kunnes tekoälysi kuittaa sen."
@@ -1340,8 +1604,14 @@
       "kind": "feature",
       "id": "2026-12-10-transfer-impact-anonymisation-and-fundamental-rights-assessments",
       "highlight": false,
-      "audience": ["operator", "user"],
-      "title": { "en": "Transfer impact, anonymisation and fundamental rights assessments", "fi": "Siirtovaikutusten, anonymisoinnin ja perusoikeusvaikutusten arvioinnit" },
+      "audience": [
+        "operator",
+        "user"
+      ],
+      "title": {
+        "en": "Transfer impact, anonymisation and fundamental rights assessments",
+        "fi": "Siirtovaikutusten, anonymisoinnin ja perusoikeusvaikutusten arvioinnit"
+      },
       "body": {
         "en": "Your records of processing now hold the three assessments EU law asks for beside the impact assessment: the transfer impact assessment of data sent outside the EU on standard contractual clauses, the evidence that anonymised data identifies nobody, and the fundamental rights impact assessment of a high-risk AI use. Your AI writes them with you, and the Compliance page shows what is missing.",
         "fi": "Selosteisiin voi nyt kirjata kolme arviointia, joita EU:n laki edellyttää vaikutustenarvioinnin rinnalla: siirtovaikutusten arvioinnin, kun tietoja siirretään EU:n ulkopuolelle vakiosopimuslausekkeilla, näytön siitä, ettei anonymisoiduista tiedoista voi tunnistaa ketään, ja suuririskisen tekoälyn käytön perusoikeusvaikutusten arvioinnin. Tekoälysi kirjoittaa ne kanssasi, ja Compliance-sivu näyttää, mitä puuttuu."
@@ -1356,8 +1626,13 @@
       "kind": "feature",
       "id": "2026-12-10-usage-limits-you-can-set",
       "highlight": false,
-      "audience": ["operator"],
-      "title": { "en": "Usage limits you can set", "fi": "Käyttörajat asetuksiksi" },
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Usage limits you can set",
+        "fi": "Käyttörajat asetuksiksi"
+      },
       "body": {
         "en": "Invitations, email lookups, sign-in and workspace writes had fixed limits. The operator now sets each one on the Config page or through their AI, and the new number takes effect at once.",
         "fi": "Kutsujen, osoitehakujen, kirjautumisen ja työtilojen kirjoitusten rajat olivat kiinteitä. Ylläpitäjä asettaa nyt jokaisen rajan Config-sivulla tai tekoälynsä kautta, ja uusi luku tulee voimaan heti."
@@ -1372,8 +1647,14 @@
       "kind": "feature",
       "id": "2026-12-10-one-key-for-everyone-who-uses-your-extension",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "One key for everyone who uses your extension", "fi": "Yksi avain kaikille laajennuksesi käyttäjille" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "One key for everyone who uses your extension",
+        "fi": "Yksi avain kaikille laajennuksesi käyttäjille"
+      },
       "body": {
         "en": "Store a company API key once, with the address it is for, and your extension uses it for every colleague who calls it. Nobody sees the value, and it goes nowhere else.",
         "fi": "Tallenna yrityksen API-avain kerran ja anna sille osoite. Laajennus käyttää sitä kaikille kollegoille, jotka kutsuvat sitä. Kukaan ei näe arvoa, eikä avain mene muualle."
@@ -1388,8 +1669,13 @@
       "kind": "feature",
       "id": "2026-12-09-messages-on-a-phone-the-list-gets-the-screen",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "Messages on a phone: the list gets the screen", "fi": "Viestit puhelimessa: lista saa näytön" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Messages on a phone: the list gets the screen",
+        "fi": "Viestit puhelimessa: lista saa näytön"
+      },
       "body": {
         "en": "Filters over the list show All, To answer, Unread or Archive. On a phone the head of the Messages page is one row, More holds the other actions, and New message stays at the bottom right. The top bar shows the waiting count on the menu button and your initial instead of your name.",
         "fi": "Listan yllä olevat suodattimet näyttävät kaikki, vastattavat, lukemattomat tai arkistoidut keskustelut. Puhelimessa Viestit-sivun otsake on yksi rivi, muut toiminnot ovat Lisää-valikossa ja Uusi viesti pysyy oikeassa alakulmassa. Yläpalkissa odottavien määrä näkyy valikkopainikkeessa, ja nimesi tilalla on alkukirjain."
@@ -1404,8 +1690,13 @@
       "kind": "feature",
       "id": "2026-12-09-the-node-s-mail-through-microsoft-365-without-a-password",
       "highlight": false,
-      "audience": ["operator"],
-      "title": { "en": "The node's mail through Microsoft 365, without a password", "fi": "Noden posti Microsoft 365:n kautta ilman salasanaa" },
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "The node's mail through Microsoft 365, without a password",
+        "fi": "Noden posti Microsoft 365:n kautta ilman salasanaa"
+      },
       "body": {
         "en": "An organisation on Microsoft 365 can send all of the node's mail from one Exchange Online mailbox through Microsoft Graph. An app registration signs in with a certificate or a client secret, and the Email page says which setting to fix if mail stops.",
         "fi": "Microsoft 365 -organisaatio voi lähettää kaiken noden postin yhdestä Exchange Onlinen postilaatikosta Microsoft Graphin kautta. Sovellusrekisteröinti kirjautuu varmenteella tai sovelluksen salaisuudella, ja jos posti lakkaa kulkemasta, Sähköposti-sivu kertoo, mikä asetus pitää korjata."
@@ -1420,8 +1711,14 @@
       "kind": "feature",
       "id": "2026-12-09-move-an-app-s-content-into-its-own-space",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "Move an app's content into its own space", "fi": "Siirrä sovelluksen sisältö sen omaan tilaan" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Move an app's content into its own space",
+        "fi": "Siirrä sovelluksen sisältö sen omaan tilaan"
+      },
       "body": {
         "en": "Your AI moves the pictures, sounds and data of an older app from personal storage into the app's own space. It shows you the plan first and publishes nothing without you: it copies the content, writes a draft of the page with the new addresses, and deletes the originals only when you ask and the published page no longer uses them. New apps keep their pictures and data in the app's own space from the start. Your account export now includes the spaces of your apps.",
         "fi": "Tekoälysi siirtää vanhan sovelluksen kuvat, äänet ja datan henkilökohtaisesta tallennustilasta sovelluksen omaan tilaan. Se näyttää ensin suunnitelman eikä julkaise mitään ilman sinua: se kopioi sisällön, tekee sivusta luonnoksen uusilla osoitteilla ja poistaa alkuperäiset vasta, kun pyydät ja julkaistu sivu ei enää käytä niitä. Uudet sovellukset pitävät kuvansa ja datansa omassa tilassaan alusta asti. Tilisi vienti sisältää nyt myös sovellustesi tilat."
@@ -1436,8 +1733,15 @@
       "kind": "feature",
       "id": "2026-12-09-workflows-that-loop-branch-and-run-each-other-with-a-spending-limit",
       "highlight": true,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Workflows that loop, branch and run each other, with a spending limit", "fi": "Työnkulut toistavat, haarautuvat ja ajavat toisiaan, ja niillä on kulukatto" },
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Workflows that loop, branch and run each other, with a spending limit",
+        "fi": "Työnkulut toistavat, haarautuvat ja ajavat toisiaan, ja niillä on kulukatto"
+      },
       "body": {
         "en": "A workflow can repeat a block of steps in a loop, a set number of times or until a review passes, always under a round limit of at most 1000. A step can wait for all, the first or a set number of the steps before it, and one step can run a branch for each item of a list. A step can run another workflow at the version you saved it with, and a newer version waits until you choose it. A workflow that repeats or branches AI steps shows its price before it runs and needs a spending limit; you are told at 80 %, and the run stops at the limit. Every run keeps a log of what each step did, when, who did it and with which AI model, and you can download it. Your AI can check a workflow for loose ends, and the workflows page draws the workflow and each run as a graph.",
         "fi": "Työnkulku voi toistaa vaiheiden lohkoa silmukassa: tietyn määrän kertoja tai kunnes tarkastus hyväksyy, aina enintään 1000 kierroksen rajan sisällä. Vaihe voi odottaa kaikkia edeltäjiään, ensimmäistä niistä tai tiettyä määrää, ja sama vaihe voi ajaa listan jokaiselle alkiolle oman haaran. Vaihe voi ajaa toisen työnkulun sillä versiolla, joka oli voimassa tallentaessasi. Uudempi versio otetaan käyttöön vasta, kun valitset sen. Kun työnkulku toistaa tai haarauttaa tekoälyvaiheita, se näyttää hintansa ennen ajoa ja tarvitsee kulukaton. Saat ilmoituksen, kun 80 % katosta on käytetty, ja ajo pysähtyy kattoon. Jokaisesta ajosta jää ajokirja: mitä kukin vaihe teki, milloin, kuka sen teki ja millä tekoälymallilla. Ajokirjan voi ladata. Tekoälysi tarkistaa, jääkö työnkulkuun irrallisia päitä, ja työnkulkusivu näyttää työnkulun ja jokaisen ajon kaaviona."
@@ -1452,8 +1756,15 @@
       "kind": "feature",
       "id": "2026-12-08-see-what-your-app-keeps-and-your-organisation-s-apps",
       "highlight": false,
-      "audience": ["user", "developer", "operator"],
-      "title": { "en": "See what your app keeps, and your organisation's apps in one place", "fi": "Näe, mitä sovelluksesi säilyttää, ja organisaatiosi sovellukset yhdessä paikassa" },
+      "audience": [
+        "user",
+        "developer",
+        "operator"
+      ],
+      "title": {
+        "en": "See what your app keeps, and your organisation's apps in one place",
+        "fi": "Näe, mitä sovelluksesi säilyttää, ja organisaatiosi sovellukset yhdessä paikassa"
+      },
       "body": {
         "en": "The app's page in App Catalog shows its own data part by part: who reads each part, how much it holds and when it was last read. Data nobody has read for a year is marked, and you are told once; nothing is deleted. A new view lists the apps of your organisations and the requests that wait for an answer. The operator's Apps page shows each app's data and when it was last read.",
         "fi": "Sovelluksen sivu App Catalogissa näyttää sen oman datan osa kerrallaan: kuka lukee kunkin osan, paljonko siinä on ja milloin sitä viimeksi luettiin. Data, jota kukaan ei ole lukenut vuoteen, merkitään, ja saat siitä yhden ilmoituksen. Mitään ei poisteta. Uusi näkymä kokoaa organisaatioidesi sovellukset ja vastausta odottavat pyynnöt. Ylläpidon Sovellukset-sivu näyttää jokaisen sovelluksen datan ja sen, milloin sitä viimeksi luettiin."
@@ -1468,8 +1779,14 @@
       "kind": "feature",
       "id": "2026-12-08-your-service-knows-who-is-calling",
       "highlight": false,
-      "audience": ["developer", "agent"],
-      "title": { "en": "Your service knows who is calling", "fi": "Palvelusi tietää, kuka kutsuu" },
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "Your service knows who is calling",
+        "fi": "Palvelusi tietää, kuka kutsuu"
+      },
       "body": {
         "en": "An extension that calls a service of its own can send a claim the node signs: the person, the agent acting for them and the exact request. The service checks it with the node's public key, so a leaked app key cannot speak for anyone.",
         "fi": "Kun extension kutsuu omaa palveluaan, se voi lähettää noden allekirjoittaman lipun. Lipussa on henkilö, hänen puolestaan toimiva agentti ja juuri tämä pyyntö. Palvelu tarkistaa lipun noden julkisella avaimella, joten vuotanut sovellusavain ei riitä esiintymään kenenäkään."
@@ -1484,8 +1801,15 @@
       "kind": "feature",
       "id": "2026-12-08-your-team-s-app-stays-your-team-s",
       "highlight": false,
-      "audience": ["user", "developer", "agent"],
-      "title": { "en": "Your team's app stays your team's", "fi": "Tiimin sovellus pysyy tiimillä" },
+      "audience": [
+        "user",
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "Your team's app stays your team's",
+        "fi": "Tiimin sovellus pysyy tiimillä"
+      },
       "body": {
         "en": "An app can belong to a shared place, such as your company's or your team's. Either side asks and the other accepts: you ask and an owner or admin of the place accepts, or they ask and you accept. You stay the person who answers for the app, and its legal pages name the place with you as the contact. The place's owners and admins decide who builds it, and only they give it to someone else, release it or delete it. When you leave the place, the app stays there and waits until the place gives it to another member; its paid calls, sales and AI wait too. The apps of one place share one storage limit.",
         "fi": "Sovellus voi kuulua yhteiselle paikalle, esimerkiksi yrityksesi tai tiimisi paikalle. Kumpi tahansa osapuoli pyytää, ja toinen hyväksyy: sinä pyydät ja paikan omistaja tai ylläpitäjä hyväksyy, tai he pyytävät ja sinä hyväksyt. Sinä vastaat sovelluksesta edelleen, ja sen lakisivut nimeävät paikan ja sinut yhteyshenkilönä. Paikan omistajat ja ylläpitäjät päättävät, kuka sovellusta rakentaa, ja vain he antavat sen toiselle, irrottavat sen tai poistavat sen. Kun lähdet paikasta, sovellus jää sinne ja odottaa, kunnes paikka antaa sen toiselle jäsenelle. Sen maksulliset kutsut, myynti ja tekoäly odottavat samoin. Yhden paikan sovellukset jakavat yhden tallennusrajan."
@@ -1500,8 +1824,15 @@
       "kind": "feature",
       "id": "2026-12-08-give-an-app-to-another-person",
       "highlight": false,
-      "audience": ["user", "developer", "agent"],
-      "title": { "en": "Give an app to another person", "fi": "Anna sovellus toiselle" },
+      "audience": [
+        "user",
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "Give an app to another person",
+        "fi": "Anna sovellus toiselle"
+      },
       "body": {
         "en": "You offer an app to someone here, and it moves when they accept: its versions, its own space, its settings, its builders and its records go with it, and your own memory, keys and agents stay yours. Everyone who gave the app access is told the new owner and asked again, and buyers keep what they bought. When you delete your account, you choose for each app whether it is deleted, given to someone or left to the operator, and you see beforehand what happens to each. The records a law asks to keep are held, not destroyed.",
         "fi": "Tarjoat sovellusta toiselle, ja se siirtyy, kun hän hyväksyy: versiot, sovelluksen oma tila, asetukset, kehittäjät ja tiedot siirtyvät mukana, ja oma muistisi, avaimesi ja agenttisi jäävät sinulle. Jokainen sovellukselle luvan antanut saa tiedon uudesta omistajasta, ja häneltä kysytään lupa uudelleen. Ostajat säilyttävät ostamansa. Kun poistat tilisi, valitset jokaiselle sovellukselle, poistetaanko se, annetaanko se jollekulle vai jätetäänkö se ylläpitäjälle, ja näet etukäteen, mitä kullekin tapahtuu. Tiedot, jotka laki vaatii säilyttämään, säilytetään eikä tuhota."
@@ -1516,8 +1847,14 @@
       "kind": "feature",
       "id": "2026-12-08-your-app-s-users-add-to-its-own-space",
       "highlight": false,
-      "audience": ["developer", "agent"],
-      "title": { "en": "Your app's users add to its own space", "fi": "Sovelluksen käyttäjät lisäävät sen omaan tilaan" },
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "Your app's users add to its own space",
+        "fi": "Sovelluksen käyttäjät lisäävät sen omaan tilaan"
+      },
       "body": {
         "en": "A leaderboard, a guest book or ratings live in your app's own space. Your users add rows in their own name, and the app's data map says who reads, who adds, whether a person keeps one row with the better score, and what form a row has. A reader sees which row is their own and never whose the others are. An open page sees a new row at once, and a person's rows go when they delete their account. A Phaser game gets its board with one setting.",
         "fi": "Tulostaulu, vieraskirja tai arviot ovat sovelluksen omassa tilassa. Käyttäjät lisäävät rivejä omissa nimissään, ja sovelluksen tietokartta kertoo, kuka lukee, kuka lisää, onko henkilöllä yksi rivi, jossa parempi tulos säilyy, ja millainen rivi on. Lukija näkee, mikä rivi on hänen omansa, mutta ei sitä, kenen muut ovat. Avoin sivu näkee uuden rivin heti, ja henkilön rivit poistuvat, kun hän poistaa tilinsä. Phaser-peli saa tulostaulun yhdellä asetuksella."
@@ -1532,8 +1869,14 @@
       "kind": "feature",
       "id": "2026-12-08-an-app-s-own-space",
       "highlight": true,
-      "audience": ["developer", "agent"],
-      "title": { "en": "An app's own space", "fi": "Sovelluksen oma tila" },
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "An app's own space",
+        "fi": "Sovelluksen oma tila"
+      },
       "body": {
         "en": "Your app keeps its pictures, sounds and levels in a space of its own, apart from anyone's personal memory. You and your collaborators fill it through your AI, and the app's data map says who reads each part. A preview works on the space's draft side, and one call copies the draft to the live app.",
         "fi": "Sovelluksesi pitää kuvansa, äänensä ja tasonsa omassa tilassaan, erillään kenenkään omasta muistista. Sinä ja kehittäjät täytätte sen tekoälyllä, ja sovelluksen tietokartta kertoo, kuka lukee minkäkin osan. Esikatselu käyttää tilan luonnospuolta, ja yksi kutsu vie luonnoksen julkaistuun sovellukseen."
@@ -1548,8 +1891,14 @@
       "kind": "feature",
       "id": "2026-12-07-an-approval-says-what-you-approve",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "An approval says what you approve", "fi": "Hyväksyntä kertoo, mitä hyväksyt" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "An approval says what you approve",
+        "fi": "Hyväksyntä kertoo, mitä hyväksyt"
+      },
       "body": {
         "en": "A publish that waits for your approval now shows the document's title, its workspace, what changed and the requester's note. You read the draft with one press before you decide. A delete that waits for you now names what goes: each item's title and whether it is published, or the whole workspace by its name.",
         "fi": "Hyväksyntää odottava julkaisu näyttää nyt dokumentin otsikon, työtilan, muutokset ja pyytäjän viestin. Luonnoksen voi lukea yhdellä painalluksella ennen päätöstä. Myös poisto kertoo nyt, mitä poistetaan: kohteiden otsikot ja onko kohde julkaistu, tai koko työtilan nimen."
@@ -1564,8 +1913,15 @@
       "kind": "feature",
       "id": "2026-12-05-workflows-a-team-shares",
       "highlight": true,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Workflows a team shares", "fi": "Tiimin yhteiset työnkulut" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Workflows a team shares",
+        "fi": "Tiimin yhteiset työnkulut"
+      },
       "body": {
         "en": "A workflow can now belong to a workspace. Each step names who does it: a member, a role or a group. An agent or AI step runs only after that member allows it. Groups can follow your identity provider's groups by hand, as suggestions or automatically.",
         "fi": "Työnkulku voi nyt kuulua työtilaan. Jokainen vaihe nimeää tekijänsä: jäsenen, roolin tai ryhmän. Agentin tai tekoälyn vaihe käynnistyy vasta, kun tekijä on sallinut sen. Ryhmät voivat seurata tunnistuspalvelun ryhmiä käsin, ehdotuksina tai automaattisesti."
@@ -1580,8 +1936,13 @@
       "kind": "feature",
       "id": "2026-12-05-new-packages-come-from-get-apps",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "New packages come from Get apps", "fi": "Uudet paketit hankitaan Hanki sovelluksia -sivulta" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "New packages come from Get apps",
+        "fi": "Uudet paketit hankitaan Hanki sovelluksia -sivulta"
+      },
       "body": {
         "en": "The Packages page shows what you installed and your own packages, with the ones to update first and an Update button on their row. Get apps also lists this AIMEAT's own packages, and before an install it says what will be made and where.",
         "fi": "Paketit-sivu näyttää asentamasi ja omat pakettisi, ja päivitettävät ovat ensimmäisinä Päivitä-painikkeen kanssa. Hanki sovelluksia näyttää myös tämän AIMEATin omat paketit ja kertoo ennen asennusta, mitä syntyy ja mihin."
@@ -1596,8 +1957,13 @@
       "kind": "feature",
       "id": "2026-12-05-get-apps-asks-which-install-an-app-works-with",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "Get apps asks which install an app works with", "fi": "Hanki sovelluksia kysyy, minkä asennuksen kanssa sovellus toimii" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Get apps asks which install an app works with",
+        "fi": "Hanki sovelluksia kysyy, minkä asennuksen kanssa sovellus toimii"
+      },
       "body": {
         "en": "When you have the same product installed for two companies, the page asks by the install's name whose data the new app uses.",
         "fi": "Kun sinulla on sama tuote asennettuna kahdelle yritykselle, sivu kysyy asennuksen nimellä, kumman tietoja uusi sovellus käyttää."
@@ -1612,8 +1978,14 @@
       "kind": "feature",
       "id": "2026-12-05-one-shared-service-for-apps-sold-together",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "One shared service for apps sold together", "fi": "Yhdessä myytävät sovellukset jakavat yhden palvelun" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "One shared service for apps sold together",
+        "fi": "Yhdessä myytävät sovellukset jakavat yhden palvelun"
+      },
       "body": {
         "en": "When a product is several packages, they now share one copy of its service, so every app sees the same data. Installing one brings the shared part once. Two installs of the same product stay separate.",
         "fi": "Kun tuote koostuu useasta paketista, paketit käyttävät nyt yhtä palvelun kopiota, joten jokainen sovellus näkee saman datan. Ensimmäinen asennus tuo yhteisen osan kerran. Saman tuotteen kaksi asennusta pysyvät erillään."
@@ -1628,8 +2000,14 @@
       "kind": "feature",
       "id": "2026-12-05-a-token-that-can-only-publish",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "A token that can only publish", "fi": "Tunniste, joka saa vain julkaista" },
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "A token that can only publish",
+        "fi": "Tunniste, joka saa vain julkaista"
+      },
       "body": {
         "en": "The Access page asks what a token is for and ticks only what that job needs. The release choice publishes packages and skills, and it cannot read your memory or install anything.",
         "fi": "Pääsy-sivu kysyy, mihin tunnistetta käytetään, ja valitsee vain ne oikeudet, joita tehtävä tarvitsee. Julkaisuvalinta julkaisee paketteja ja taitoja, eikä se voi lukea muistiasi tai asentaa mitään."
@@ -1644,8 +2022,13 @@
       "kind": "feature",
       "id": "2026-12-04-get-apps-install-apps-from-aimeat-s-catalogue",
       "highlight": true,
-      "audience": ["user"],
-      "title": { "en": "Get apps: install apps from AIMEAT's catalogue", "fi": "Hanki sovelluksia: asenna sovelluksia AIMEATin luettelosta" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Get apps: install apps from AIMEAT's catalogue",
+        "fi": "Hanki sovelluksia: asenna sovelluksia AIMEATin luettelosta"
+      },
       "body": {
         "en": "The Apps page has a new view, Get apps. It shows the apps and packages you can install, each on a page of its own with pictures, what it needs, what it keeps and what the law asks. A free one installs with one press, and an update says which version you have and what changed.",
         "fi": "Sovellukset-sivulla on uusi näkymä, Hanki sovelluksia. Se näyttää sovellukset ja paketit, jotka voit asentaa. Jokaisella on oma sivunsa, jossa ovat kuvat, mitä se tarvitsee, mitä se tallentaa ja mitä laki edellyttää. Ilmaisen asennat yhdellä painalluksella, ja päivitys kertoo, mikä versio sinulla on ja mitä muuttui."
@@ -1660,8 +2043,13 @@
       "kind": "feature",
       "id": "2026-12-03-tell-your-agent-to-install-its-new-skills",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "Tell your agent to install its new skills", "fi": "Kerro agentille, että uudet taidot odottavat asennusta" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Tell your agent to install its new skills",
+        "fi": "Kerro agentille, että uudet taidot odottavat asennusta"
+      },
       "body": {
         "en": "On the agent's Integration tab, Update sends the agent a message with the new skill bundle version and where to download it.",
         "fi": "Agentin Integraatio-välilehden Päivitä-painike lähettää agentille viestin: uuden taitopaketin versio ja osoite, josta sen saa ladattavaksi."
@@ -1676,8 +2064,13 @@
       "kind": "feature",
       "id": "2026-12-03-eu-security-classes",
       "highlight": false,
-      "audience": ["operator"],
-      "title": { "en": "EU security classes", "fi": "EU-turvallisuusluokat" },
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "EU security classes",
+        "fi": "EU-turvallisuusluokat"
+      },
       "body": {
         "en": "The Security page can now switch on the EU classes, from RESTREINT UE / EU RESTRICTED to TRÈS SECRET UE / EU TOP SECRET, beside the Finnish TL classes and the NATO classes. A marking such as EU SECRET or R-UE raises the content it is in, and so do the Swedish names of the Finnish classes, such as BEGRÄNSAD TILLGÅNG. The compliance report shows which classes are on.",
         "fi": "Turvallisuus-sivulla voit nyt kytkeä päälle EU-luokat RESTREINT UE / EU RESTRICTED -luokasta TRÈS SECRET UE / EU TOP SECRET -luokkaan. Ne toimivat Suomen TL-luokkien ja NATO-luokkien rinnalla. Merkintä, kuten EU SECRET tai R-UE, nostaa sisällön luokkaa. Samoin tekevät TL-luokkien ruotsinkieliset nimet, kuten BEGRÄNSAD TILLGÅNG. Compliance-raportti näyttää, mitkä luokat ovat päällä."
@@ -1693,8 +2086,15 @@
       "kind": "security",
       "id": "2026-12-03-post-quantum-signatures",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Post-quantum signatures", "fi": "Kvanttiturvalliset allekirjoitukset" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Post-quantum signatures",
+        "fi": "Kvanttiturvalliset allekirjoitukset"
+      },
       "body": {
         "en": "The node now signs the sessions, share links and download addresses it gives out with HMAC-SHA-512, which a quantum computer cannot forge. Document seals and identity credentials now carry a second, post-quantum signature (ML-DSA-65), so they stay proof after today's signatures can be broken.",
         "fi": "Node allekirjoittaa nyt antamansa istunnot, jakolinkit ja latausosoitteet HMAC-SHA-512-menetelmällä. Kvanttitietokone ei pysty väärentämään sitä. Asiakirjojen sinetit ja henkilöllisyystodistukset saavat lisäksi toisen, kvanttiturvallisen ML-DSA-65-allekirjoituksen. Ne ovat siksi todisteita myös sen jälkeen, kun nykyiset allekirjoitukset voidaan murtaa."
@@ -1714,8 +2114,15 @@
       "kind": "feature",
       "id": "2026-12-03-ai-rules-for-organisms-and-workspaces",
       "highlight": true,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "AI rules for organisms and workspaces", "fi": "Tekoälyjen säännöt organismeille ja työtiloille" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "AI rules for organisms and workspaces",
+        "fi": "Tekoälyjen säännöt organismeille ja työtiloille"
+      },
       "body": {
         "en": "Decide how much the AIs in an organism or a workspace may do before a person approves, and give them written rules. Pick a level from L1 to L5 and tick the acts that always wait: changing the structure, deleting, sending and paying. An act that waits is not done until the AI's own person or the organism's owner approves it. A workspace only tightens its organism's rules, and the people who run AIMEAT can set a floor for every organism. Set it on the organism's settings page or through your AI.",
         "fi": "Päätä, kuinka paljon organismin tai työtilan tekoälyt saavat tehdä ennen kuin ihminen hyväksyy, ja anna niille kirjoitetut säännöt. Valitse taso L1–L5 ja merkitse teot, jotka odottavat aina: rakenteen muutos, poisto, lähetys ja maksu. Odottava teko tapahtuu vasta, kun tekoälyn oma ihminen tai organismin omistaja hyväksyy sen. Työtila voi vain tiukentaa organismin sääntöjä, ja AIMEATin ylläpitäjät voivat asettaa alarajan kaikille organismeille. Asetat säännöt organismin asetuksissa tai tekoälysi kautta."
@@ -1731,8 +2138,14 @@
       "kind": "feature",
       "id": "2026-12-03-the-sign-in-dialog-names-the-server",
       "highlight": false,
-      "audience": ["user", "operator"],
-      "title": { "en": "The sign-in dialog names the server", "fi": "Kirjautumisikkuna kertoo palvelimen nimen" },
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "The sign-in dialog names the server",
+        "fi": "Kirjautumisikkuna kertoo palvelimen nimen"
+      },
       "body": {
         "en": "An operator can put a band beside the sign-in dialog: a word such as DEMO, STORE or the organisation's name, in their own colours or as a picture. A person sees at once where they sign in. Every server has a DEMO and a STORE picture ready; the operator sets the band on the Config page or through their AI.",
         "fi": "Ylläpitäjä voi lisätä kirjautumisikkunan viereen nauhan: sanan, esimerkiksi DEMO, STORE tai organisaation nimi, omilla väreillä tai kuvana. Ihminen näkee heti, mihin hän kirjautuu. Jokaisella palvelimella on valmiina DEMO- ja STORE-kuva. Ylläpitäjä asettaa nauhan Config-sivulla tai tekoälynsä kautta."
@@ -1748,8 +2161,13 @@
       "kind": "feature",
       "id": "2026-12-02-password-reset-by-email",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "Password reset by email", "fi": "Salasanan palautus sähköpostilla" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Password reset by email",
+        "fi": "Salasanan palautus sähköpostilla"
+      },
       "body": {
         "en": "You can now reset your password with your email address, as you sign in. The code goes to the address your account has confirmed.",
         "fi": "Voit nyt palauttaa salasanan sähköpostiosoitteella, samoin kuin kirjaudut sisään. Koodi lähtee osoitteeseen, jonka olet vahvistanut tilillesi."
@@ -1765,8 +2183,15 @@
       "kind": "feature",
       "id": "2026-12-02-your-app-at-your-own-domain",
       "highlight": true,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Your app at your own domain", "fi": "Sovellus omassa verkkotunnuksessa" },
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Your app at your own domain",
+        "fi": "Sovellus omassa verkkotunnuksessa"
+      },
       "body": {
         "en": "Give your app a domain you hold, such as calendar.example.com. The node shows the DNS records to add, checks them and gets the certificate; people sign in and buy there. Your AI can do it for you, and the app's page in App Catalog shows whose turn each step is.",
         "fi": "Anna sovelluksellesi verkkotunnus, jonka omistat, esimerkiksi kalenteri.example.fi. Node näyttää lisättävät DNS-tietueet, tarkistaa ne ja hakee varmenteen. Ihmiset kirjautuvat ja ostavat siellä. Tekoälysi voi tehdä tämän puolestasi, ja sovelluksen sivu App Catalogissa näyttää, kenen vuoro kukin vaihe on."
@@ -1782,8 +2207,13 @@
       "kind": "fix",
       "id": "2026-12-01-sign-in-links-survive-mail-scanners",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "Sign-in links survive mail scanners", "fi": "Kirjautumislinkki kestää sähköpostin tarkistukset" },
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Sign-in links survive mail scanners",
+        "fi": "Kirjautumislinkki kestää sähköpostin tarkistukset"
+      },
       "body": {
         "en": "A link from your email now opens a Sign in button; your press signs you in, so a mail program that checks links first no longer uses the link up.",
         "fi": "Sähköpostin linkki avaa Kirjaudu sisään -painikkeen. Kirjaudut, kun painat sitä, joten linkkejä tarkistava sähköpostiohjelma ei enää käytä linkkiä ennen sinua."
@@ -1803,8 +2233,14 @@
       "kind": "feature",
       "id": "2026-12-01-your-ai-gets-full-access-when-you-connect-it",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "Your AI gets full access when you connect it", "fi": "Tekoälysi saa täydet oikeudet, kun yhdistät sen" },
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Your AI gets full access when you connect it",
+        "fi": "Tekoälysi saa täydet oikeudet, kun yhdistät sen"
+      },
       "body": {
         "en": "When you approve an AI, Full access is chosen for you, so the AI can start working without asking for one permission after another. Permissions you gave on their own stay.",
         "fi": "Kun hyväksyt tekoälyn, Full access on valmiiksi valittuna. Tekoäly voi aloittaa työn eikä pyydä oikeuksia yksi kerrallaan. Erikseen antamasi oikeudet säilyvät."
@@ -1820,8 +2256,15 @@
       "kind": "feature",
       "id": "2026-11-28-games-are-drawn-in-the-screen-s-own-pixels",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Games are drawn in the screen's own pixels", "fi": "Pelit piirtyvät näytön omalla tarkkuudella" },
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Games are drawn in the screen's own pixels",
+        "fi": "Pelit piirtyvät näytön omalla tarkkuudella"
+      },
       "body": {
         "en": "A game built on the node's game base is now drawn at exactly the size your screen shows it, so its text and pictures have clean edges in any window and on a high-density display. Games already published get this without a change. The game shell fills the whole window, has a generated backdrop and music with no file to load, and your AI has a guide for finding sound effects and music you may publish.",
         "fi": "Noden pelipohjalle tehty peli piirretään nyt täsmälleen siihen kokoon, jossa näyttösi sen näyttää, joten teksti ja kuvat ovat teräviä kaikissa ikkunakoissa ja tarkoilla näytöillä. Jo julkaistut pelit saavat tämän ilman muutoksia. Pelipohja täyttää koko ikkunan, siinä on valmis tausta ja musiikki ilman ladattavia tiedostoja, ja tekoälylläsi on ohje luvallisten äänten ja musiikin etsimiseen."
@@ -1837,8 +2280,15 @@
       "kind": "feature",
       "id": "2026-11-28-your-ai-reads-how-each-part-is-used",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Your AI reads how each part is used", "fi": "Tekoälysi lukee jokaisen osan käyttöohjeen" },
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Your AI reads how each part is used",
+        "fi": "Tekoälysi lukee jokaisen osan käyttöohjeen"
+      },
       "body": {
         "en": "Your AI reads how each part of the Atelier kit and of the sign-in, data and language libraries is used in one request, in place of searching the library's code. Terms and privacy pages are recommended only when an app is opened to other people.",
         "fi": "Tekoälysi lukee Atelier-kirjaston jokaisen osan sekä kirjautumis-, data- ja kielikirjaston käyttöohjeen yhdellä pyynnöllä, eikä etsi sitä kirjaston koodista. Ehto- ja tietosuojasivuja suositellaan vasta, kun sovellus avataan muille."
@@ -1854,10 +2304,23 @@
       "kind": "feature",
       "id": "2026-11-28-sell-a-membership-of-your-app",
       "highlight": true,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Sell a membership of your app", "fi": "Myy sovelluksesi jäsenyys" },
-      "body": { "en": "Price a role of your app's members, and people buy it on the app's join page with their own card. The money goes to your own Stripe account, the membership renews by itself, and a refund ends it. No platform fee.", "fi": "Hinnoittele sovelluksesi jäsenrooli, ja ihmiset ostavat sen sovelluksen liittymissivulla omalla kortillaan. Raha menee omalle Stripe-tilillesi, jäsenyys uusiutuu itsestään, ja hyvitys päättää sen. Alustamaksua ei peritä." },
-      "summary": { "en": "People buy a membership of your app with their own card, and it renews by itself.", "fi": "Ihmiset ostavat sovelluksesi jäsenyyden omalla kortillaan, ja se uusiutuu itsestään." }
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Sell a membership of your app",
+        "fi": "Myy sovelluksesi jäsenyys"
+      },
+      "body": {
+        "en": "Price a role of your app's members, and people buy it on the app's join page with their own card. The money goes to your own Stripe account, the membership renews by itself, and a refund ends it. No platform fee.",
+        "fi": "Hinnoittele sovelluksesi jäsenrooli, ja ihmiset ostavat sen sovelluksen liittymissivulla omalla kortillaan. Raha menee omalle Stripe-tilillesi, jäsenyys uusiutuu itsestään, ja hyvitys päättää sen. Alustamaksua ei peritä."
+      },
+      "summary": {
+        "en": "People buy a membership of your app with their own card, and it renews by itself.",
+        "fi": "Ihmiset ostavat sovelluksesi jäsenyyden omalla kortillaan, ja se uusiutuu itsestään."
+      }
     },
     {
       "date": "2026-11-27",
@@ -1865,10 +2328,23 @@
       "kind": "feature",
       "id": "2026-11-27-moments-page-frames-and-your-own-app-templates",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Moments, page frames and your own app templates", "fi": "Hetket, kehykset ja omat sovelluspohjat" },
-      "body": { "en": "An app's stops (sign-in, a missing setting, membership), the proposals you accept or reject and the sentences for your own AI now come from the Atelier kit, so they look the same in every app. A map or an editor can be the whole page. When an app turns out well, ask your AI to make a template from it: the App Catalog lists your templates under My templates.", "fi": "Sovelluksen pysähdykset (kirjautuminen, puuttuva asetus, jäsenyys), ehdotukset, jotka hyväksyt tai hylkäät, ja lauseet omalle tekoälyllesi tulevat nyt Atelier-kirjastosta, joten ne näyttävät samalta joka sovelluksessa. Kartta tai editori voi olla koko sivu. Kun sovellus onnistuu, pyydä tekoälyäsi tekemään siitä pohja: sovelluskatalogi näyttää pohjasi kohdassa Omat pohjat." },
-      "summary": { "en": "Apps share one look for stops and proposals, and your AI makes a template from an app that turned out well.", "fi": "Sovellusten pysähdykset ja ehdotukset näyttävät samalta, ja tekoälysi tekee onnistuneesta sovelluksesta pohjan." }
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Moments, page frames and your own app templates",
+        "fi": "Hetket, kehykset ja omat sovelluspohjat"
+      },
+      "body": {
+        "en": "An app's stops (sign-in, a missing setting, membership), the proposals you accept or reject and the sentences for your own AI now come from the Atelier kit, so they look the same in every app. A map or an editor can be the whole page. When an app turns out well, ask your AI to make a template from it: the App Catalog lists your templates under My templates.",
+        "fi": "Sovelluksen pysähdykset (kirjautuminen, puuttuva asetus, jäsenyys), ehdotukset, jotka hyväksyt tai hylkäät, ja lauseet omalle tekoälyllesi tulevat nyt Atelier-kirjastosta, joten ne näyttävät samalta joka sovelluksessa. Kartta tai editori voi olla koko sivu. Kun sovellus onnistuu, pyydä tekoälyäsi tekemään siitä pohja: sovelluskatalogi näyttää pohjasi kohdassa Omat pohjat."
+      },
+      "summary": {
+        "en": "Apps share one look for stops and proposals, and your AI makes a template from an app that turned out well.",
+        "fi": "Sovellusten pysähdykset ja ehdotukset näyttävät samalta, ja tekoälysi tekee onnistuneesta sovelluksesta pohjan."
+      }
     },
     {
       "date": "2026-11-26",
@@ -1876,10 +2352,23 @@
       "kind": "feature",
       "id": "2026-11-26-download-all-your-data-files-included",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Download all your data, files included", "fi": "Lataa kaikki tietosi tiedostoineen" },
-      "body": { "en": "On the Data Wallet page you choose the parts of your export and see their sizes first: memory, how AI content was made, app code, the files on the server and the files in your own storage. The server writes your export in the background as ZIP files and tells you when it is ready; the files wait a week. Only you get the download links. Your AI can start an export for you, but it cannot download it.", "fi": "Tietolompakko-sivulla valitset viennin osat ja näet ensin niiden koot: muisti, miten tekoälyn sisältö on tehty, sovellusten koodi, palvelimen tiedostot ja oman tallennustilasi tiedostot. Palvelin kirjoittaa viennin taustalla zip-tiedostoiksi ja kertoo, kun se on valmis. Tiedostot odottavat viikon. Latauslinkit saat vain sinä. Tekoälysi voi aloittaa viennin puolestasi, mutta ei voi ladata sitä." },
-      "summary": { "en": "Choose the parts and see their sizes first; the server writes your export as ZIP files and tells you when it is ready.", "fi": "Valitse osat ja näe ensin niiden koot. Palvelin kirjoittaa viennin zip-tiedostoiksi ja kertoo, kun se on valmis." }
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Download all your data, files included",
+        "fi": "Lataa kaikki tietosi tiedostoineen"
+      },
+      "body": {
+        "en": "On the Data Wallet page you choose the parts of your export and see their sizes first: memory, how AI content was made, app code, the files on the server and the files in your own storage. The server writes your export in the background as ZIP files and tells you when it is ready; the files wait a week. Only you get the download links. Your AI can start an export for you, but it cannot download it.",
+        "fi": "Tietolompakko-sivulla valitset viennin osat ja näet ensin niiden koot: muisti, miten tekoälyn sisältö on tehty, sovellusten koodi, palvelimen tiedostot ja oman tallennustilasi tiedostot. Palvelin kirjoittaa viennin taustalla zip-tiedostoiksi ja kertoo, kun se on valmis. Tiedostot odottavat viikon. Latauslinkit saat vain sinä. Tekoälysi voi aloittaa viennin puolestasi, mutta ei voi ladata sitä."
+      },
+      "summary": {
+        "en": "Choose the parts and see their sizes first; the server writes your export as ZIP files and tells you when it is ready.",
+        "fi": "Valitse osat ja näe ensin niiden koot. Palvelin kirjoittaa viennin zip-tiedostoiksi ja kertoo, kun se on valmis."
+      }
     },
     {
       "date": "2026-11-26",
@@ -1887,10 +2376,21 @@
       "kind": "feature",
       "id": "2026-11-26-see-at-once-where-something-waits-for-you",
       "highlight": false,
-      "audience": ["user"],
-      "title": { "en": "See at once where something waits for you", "fi": "Näet heti, missä jokin odottaa sinua" },
-      "body": { "en": "The Home link in the top bar and the Settings & Controls menu show a count where something waits for your decision. The count changes while the page is open. The Settings & Controls pages start with figures that say where things stand: how many goals run, which agents need attention, which invitations wait for you. The top bar now shows your own places first and the rest after them.", "fi": "Yläpalkin Koti-linkki ja Asetukset ja hallinta -valikko näyttävät luvun siellä, missä jokin odottaa päätöstäsi. Luku muuttuu, kun sivu on auki. Asetukset ja hallinta -sivut alkavat luvuilla, jotka kertovat tilanteen: montako tavoitetta on käynnissä, mitkä agentit kaipaavat huomiota ja mitkä kutsut odottavat sinua. Yläpalkki näyttää nyt omat paikkasi ensin ja muut niiden jälkeen." },
-      "summary": { "en": "The top bar and the Settings menu show a count where something waits for your decision.", "fi": "Yläpalkki ja Asetukset-valikko näyttävät luvun siellä, missä jokin odottaa päätöstäsi." }
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "See at once where something waits for you",
+        "fi": "Näet heti, missä jokin odottaa sinua"
+      },
+      "body": {
+        "en": "The Home link in the top bar and the Settings & Controls menu show a count where something waits for your decision. The count changes while the page is open. The Settings & Controls pages start with figures that say where things stand: how many goals run, which agents need attention, which invitations wait for you. The top bar now shows your own places first and the rest after them.",
+        "fi": "Yläpalkin Koti-linkki ja Asetukset ja hallinta -valikko näyttävät luvun siellä, missä jokin odottaa päätöstäsi. Luku muuttuu, kun sivu on auki. Asetukset ja hallinta -sivut alkavat luvuilla, jotka kertovat tilanteen: montako tavoitetta on käynnissä, mitkä agentit kaipaavat huomiota ja mitkä kutsut odottavat sinua. Yläpalkki näyttää nyt omat paikkasi ensin ja muut niiden jälkeen."
+      },
+      "summary": {
+        "en": "The top bar and the Settings menu show a count where something waits for your decision.",
+        "fi": "Yläpalkki ja Asetukset-valikko näyttävät luvun siellä, missä jokin odottaa päätöstäsi."
+      }
     },
     {
       "date": "2026-11-26",
@@ -1898,10 +2398,22 @@
       "kind": "feature",
       "id": "2026-11-26-operator-agents-a-service-on-for-everyone-or-for-chosen-accounts",
       "highlight": false,
-      "audience": ["user", "operator"],
-      "title": { "en": "Operator agents: a service on for everyone or for chosen accounts", "fi": "Ylläpitäjän agentit: palvelu käyttöön kaikille tai valituille" },
-      "body": { "en": "An operator can switch an outside service's agent on for every account or for named ones with one setting, with no approval by each person. Each person sees the agent, its purpose and its permissions, and gets a notice. The operator decides whether a person may turn the service off, and can turn it off for one account.", "fi": "Ylläpitäjä voi kytkeä ulkoisen palvelun agentin päälle kaikille tai nimetyille tileille yhdellä asetuksella, ilman että jokainen hyväksyy sen erikseen. Jokainen näkee agentin, sen tarkoituksen ja oikeudet ja saa siitä ilmoituksen. Ylläpitäjä päättää, saako ihminen sammuttaa palvelun itse, ja voi sammuttaa sen yhdeltä tililtä." },
-      "summary": { "en": "An operator switches a service's agent on for everyone or chosen accounts; each person sees it and why.", "fi": "Ylläpitäjä kytkee palvelun agentin kaikille tai valituille; jokainen näkee agentin ja sen syyn." }
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Operator agents: a service on for everyone or for chosen accounts",
+        "fi": "Ylläpitäjän agentit: palvelu käyttöön kaikille tai valituille"
+      },
+      "body": {
+        "en": "An operator can switch an outside service's agent on for every account or for named ones with one setting, with no approval by each person. Each person sees the agent, its purpose and its permissions, and gets a notice. The operator decides whether a person may turn the service off, and can turn it off for one account.",
+        "fi": "Ylläpitäjä voi kytkeä ulkoisen palvelun agentin päälle kaikille tai nimetyille tileille yhdellä asetuksella, ilman että jokainen hyväksyy sen erikseen. Jokainen näkee agentin, sen tarkoituksen ja oikeudet ja saa siitä ilmoituksen. Ylläpitäjä päättää, saako ihminen sammuttaa palvelun itse, ja voi sammuttaa sen yhdeltä tililtä."
+      },
+      "summary": {
+        "en": "An operator switches a service's agent on for everyone or chosen accounts; each person sees it and why.",
+        "fi": "Ylläpitäjä kytkee palvelun agentin kaikille tai valituille; jokainen näkee agentin ja sen syyn."
+      }
     },
     {
       "date": "2026-11-26",
@@ -1909,71 +2421,160 @@
       "kind": "feature",
       "id": "2026-11-26-prove-an-app-works-before-people-use-it",
       "highlight": false,
-      "audience": ["user", "agent", "developer"],
-      "title": { "en": "Prove an app works before people use it", "fi": "Todista, että sovellus toimii, ennen kuin muut käyttävät sitä" },
-      "body": { "en": "Your AI can now write down what 'correct' means for an app, and the node tests the app signed in, at four screen sizes, light and dark. A broken release goes back to an earlier version in one call. A crew or a skill can be tested against its last version, so you see whether a change made it better.", "fi": "Tekoälysi voi nyt kirjata, mitä 'oikein' tarkoittaa sovelluksessa, ja node testaa sovelluksen kirjautuneena neljässä näyttökoossa, vaaleana ja tummana. Rikkinäisen version voit perua aiempaan yhdellä kutsulla. Crew'n tai taidon voit testata sen edellistä versiota vasten, joten näet, paransiko muutos sitä." },
-      "summary": { "en": "Your AI writes what 'correct' means for an app, and the node tests it signed in at every screen size.", "fi": "Tekoälysi kirjaa, mitä 'oikein' tarkoittaa, ja node testaa sovelluksen kirjautuneena joka näyttökoossa." }
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Prove an app works before people use it",
+        "fi": "Todista, että sovellus toimii, ennen kuin muut käyttävät sitä"
+      },
+      "body": {
+        "en": "Your AI can now write down what 'correct' means for an app, and the node tests the app signed in, at four screen sizes, light and dark. A broken release goes back to an earlier version in one call. A crew or a skill can be tested against its last version, so you see whether a change made it better.",
+        "fi": "Tekoälysi voi nyt kirjata, mitä 'oikein' tarkoittaa sovelluksessa, ja node testaa sovelluksen kirjautuneena neljässä näyttökoossa, vaaleana ja tummana. Rikkinäisen version voit perua aiempaan yhdellä kutsulla. Crew'n tai taidon voit testata sen edellistä versiota vasten, joten näet, paransiko muutos sitä."
+      },
+      "summary": {
+        "en": "Your AI writes what 'correct' means for an app, and the node tests it signed in at every screen size.",
+        "fi": "Tekoälysi kirjaa, mitä 'oikein' tarkoittaa, ja node testaa sovelluksen kirjautuneena joka näyttökoossa."
+      }
     },
     {
       "date": "2026-11-25",
       "kind": "feature",
       "id": "2026-11-25-the-home-starts-with-what-waits-for-you",
       "highlight": true,
-      "audience": ["user", "agent"],
-      "title": { "en": "The home starts with what waits for you", "fi": "Koti näyttää ensin sen, mikä odottaa sinua" },
-      "body": { "en": "The first list on your home holds everything that waits for you: decisions, answers somebody waits for, and counts to open. You approve or decline an agent proposal or an invitation on its row. Ask your AI what waits for you and it reads the same list in one call. The system updates are now one closed row under the list.", "fi": "Kodin ensimmäinen lista kokoaa kaiken, mikä odottaa sinua: päätökset, vastaukset, joita joku odottaa, ja avattavat määrät. Hyväksyt tai hylkäät agenttiehdotuksen tai kutsun suoraan riviltä. Kysy tekoälyltäsi, mikä odottaa sinua, niin se lukee saman listan yhdellä kutsulla. Järjestelmäpäivitykset ovat nyt yksi suljettu rivi listan alla." },
-      "summary": { "en": "Your home starts with one list of everything that waits for you. Your AI reads the same list.", "fi": "Koti alkaa listalla kaikesta, mikä odottaa sinua. Tekoälysi lukee saman listan." }
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "The home starts with what waits for you",
+        "fi": "Koti näyttää ensin sen, mikä odottaa sinua"
+      },
+      "body": {
+        "en": "The first list on your home holds everything that waits for you: decisions, answers somebody waits for, and counts to open. You approve or decline an agent proposal or an invitation on its row. Ask your AI what waits for you and it reads the same list in one call. The system updates are now one closed row under the list.",
+        "fi": "Kodin ensimmäinen lista kokoaa kaiken, mikä odottaa sinua: päätökset, vastaukset, joita joku odottaa, ja avattavat määrät. Hyväksyt tai hylkäät agenttiehdotuksen tai kutsun suoraan riviltä. Kysy tekoälyltäsi, mikä odottaa sinua, niin se lukee saman listan yhdellä kutsulla. Järjestelmäpäivitykset ovat nyt yksi suljettu rivi listan alla."
+      },
+      "summary": {
+        "en": "Your home starts with one list of everything that waits for you. Your AI reads the same list.",
+        "fi": "Koti alkaa listalla kaikesta, mikä odottaa sinua. Tekoälysi lukee saman listan."
+      }
     },
     {
       "date": "2026-11-25",
       "kind": "feature",
       "id": "2026-11-25-new-theme-selkea",
       "highlight": false,
-      "audience": ["user", "operator"],
-      "title": { "en": "New theme: Selkeä", "fi": "Uusi teema Selkeä" },
-      "body": { "en": "The new theme Selkeä gives every page a businesslike look: white boxes with a dark frame, and one height for every button and field. Choose it in the top bar once your operator offers it in Themes & Styles. The AI models and Agents pages now show their state first and have fewer sections, in every theme.", "fi": "Uusi teema Selkeä antaa jokaiselle sivulle asiallisen ilmeen: valkoiset laatikot tummalla kehyksellä ja yksi korkeus kaikille painikkeille ja kentille. Valitse se yläpalkista, kun ylläpitäjäsi on lisännyt sen tarjolle Teemat ja tyylit -sivulla. Tekoälymallit- ja Agentit-sivu näyttävät nyt ensin tilan, ja niissä on vähemmän osioita kaikissa teemoissa." },
-      "summary": { "en": "A businesslike theme, Selkeä. The AI models and Agents pages show their state first.", "fi": "Asiallinen teema Selkeä. Tekoälymallit- ja Agentit-sivu näyttävät ensin tilan." }
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "New theme: Selkeä",
+        "fi": "Uusi teema Selkeä"
+      },
+      "body": {
+        "en": "The new theme Selkeä gives every page a businesslike look: white boxes with a dark frame, and one height for every button and field. Choose it in the top bar once your operator offers it in Themes & Styles. The AI models and Agents pages now show their state first and have fewer sections, in every theme.",
+        "fi": "Uusi teema Selkeä antaa jokaiselle sivulle asiallisen ilmeen: valkoiset laatikot tummalla kehyksellä ja yksi korkeus kaikille painikkeille ja kentille. Valitse se yläpalkista, kun ylläpitäjäsi on lisännyt sen tarjolle Teemat ja tyylit -sivulla. Tekoälymallit- ja Agentit-sivu näyttävät nyt ensin tilan, ja niissä on vähemmän osioita kaikissa teemoissa."
+      },
+      "summary": {
+        "en": "A businesslike theme, Selkeä. The AI models and Agents pages show their state first.",
+        "fi": "Asiallinen teema Selkeä. Tekoälymallit- ja Agentit-sivu näyttävät ensin tilan."
+      }
     },
     {
       "date": "2026-11-25",
       "kind": "feature",
       "id": "2026-11-25-your-ai-creates-a-knowledge-package",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "Your AI creates a knowledge package", "fi": "Tekoälysi luo tietopaketin" },
-      "body": { "en": "Your AI can now create a new knowledge package and all its entries in one call, and add to it later. Every package tool says which package it works on.", "fi": "Tekoälysi voi nyt luoda uuden tietopaketin ja kaikki sen merkinnät yhdellä kutsulla ja lisätä siihen myöhemmin. Jokainen pakettityökalu kertoo, mitä pakettia se käsittelee." },
-      "summary": { "en": "Your AI creates a knowledge package with all its entries in one call, and adds to it later.", "fi": "Tekoälysi luo tietopaketin merkintöineen yhdellä kutsulla ja lisää siihen myöhemmin." }
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Your AI creates a knowledge package",
+        "fi": "Tekoälysi luo tietopaketin"
+      },
+      "body": {
+        "en": "Your AI can now create a new knowledge package and all its entries in one call, and add to it later. Every package tool says which package it works on.",
+        "fi": "Tekoälysi voi nyt luoda uuden tietopaketin ja kaikki sen merkinnät yhdellä kutsulla ja lisätä siihen myöhemmin. Jokainen pakettityökalu kertoo, mitä pakettia se käsittelee."
+      },
+      "summary": {
+        "en": "Your AI creates a knowledge package with all its entries in one call, and adds to it later.",
+        "fi": "Tekoälysi luo tietopaketin merkintöineen yhdellä kutsulla ja lisää siihen myöhemmin."
+      }
     },
     {
       "date": "2026-11-25",
       "kind": "fix",
       "id": "2026-11-25-codex-and-other-desktop-ais-stay-connected-after-a-restart",
       "highlight": false,
-      "audience": ["user", "agent"],
-      "title": { "en": "Codex and other desktop AIs stay connected after a restart", "fi": "Codex ja muut työpöydän tekoälyt pysyvät yhteydessä uudelleenkäynnistyksen jälkeen" },
-      "body": { "en": "A client that registers as public needs no secret, so its sign-in renews after a restart.", "fi": "Julkiseksi rekisteröityvä asiakas ei tarvitse salaisuutta, joten sen kirjautuminen uusiutuu uudelleenkäynnistyksen jälkeen." },
-      "summary": { "en": "Codex and other desktop AIs stay connected after they restart.", "fi": "Codex ja muut työpöydän tekoälyt pysyvät yhteydessä uudelleenkäynnistyksen jälkeen." },
-      "impact": { "en": "If Codex lost its connection, sign it out of AIMEAT and in again once; after that it stays connected.", "fi": "Jos Codexin yhteys katkesi, kirjaa se kerran ulos AIMEATista ja takaisin sisään. Sen jälkeen yhteys pysyy." }
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Codex and other desktop AIs stay connected after a restart",
+        "fi": "Codex ja muut työpöydän tekoälyt pysyvät yhteydessä uudelleenkäynnistyksen jälkeen"
+      },
+      "body": {
+        "en": "A client that registers as public needs no secret, so its sign-in renews after a restart.",
+        "fi": "Julkiseksi rekisteröityvä asiakas ei tarvitse salaisuutta, joten sen kirjautuminen uusiutuu uudelleenkäynnistyksen jälkeen."
+      },
+      "summary": {
+        "en": "Codex and other desktop AIs stay connected after they restart.",
+        "fi": "Codex ja muut työpöydän tekoälyt pysyvät yhteydessä uudelleenkäynnistyksen jälkeen."
+      },
+      "impact": {
+        "en": "If Codex lost its connection, sign it out of AIMEAT and in again once; after that it stays connected.",
+        "fi": "Jos Codexin yhteys katkesi, kirjaa se kerran ulos AIMEATista ja takaisin sisään. Sen jälkeen yhteys pysyy."
+      }
     },
     {
       "date": "2026-11-25",
       "kind": "feature",
       "id": "2026-11-25-an-app-sells-its-own-subscription",
       "highlight": false,
-      "audience": ["user", "developer"],
-      "title": { "en": "An app sells its own subscription", "fi": "Sovellus myy oman tilauksensa" },
-      "body": { "en": "An app can open a payment for a subscription it sells itself, and you pay on Stripe's own card page. The app needs no permission to spend your money. It cannot sell another app's subscription this way.", "fi": "Sovellus voi avata maksun tilaukselle, jota se itse myy, ja sinä maksat Stripen omalla korttisivulla. Sovellus ei tarvitse lupaa käyttää rahojasi. Toisen sovelluksen tilausta se ei voi myydä näin." },
-      "summary": { "en": "An app sells its own subscription, and you pay on Stripe's card page.", "fi": "Sovellus myy oman tilauksensa, ja sinä maksat Stripen korttisivulla." }
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "An app sells its own subscription",
+        "fi": "Sovellus myy oman tilauksensa"
+      },
+      "body": {
+        "en": "An app can open a payment for a subscription it sells itself, and you pay on Stripe's own card page. The app needs no permission to spend your money. It cannot sell another app's subscription this way.",
+        "fi": "Sovellus voi avata maksun tilaukselle, jota se itse myy, ja sinä maksat Stripen omalla korttisivulla. Sovellus ei tarvitse lupaa käyttää rahojasi. Toisen sovelluksen tilausta se ei voi myydä näin."
+      },
+      "summary": {
+        "en": "An app sells its own subscription, and you pay on Stripe's card page.",
+        "fi": "Sovellus myy oman tilauksensa, ja sinä maksat Stripen korttisivulla."
+      }
     },
     {
       "date": "2026-11-25",
       "kind": "feature",
       "id": "2026-11-25-your-ai-reads-larger-answers-in-one-go",
       "highlight": false,
-      "audience": ["user", "agent", "operator"],
-      "title": { "en": "Your AI reads larger answers in one go", "fi": "Tekoälysi lukee suuremmat vastaukset kerralla" },
-      "body": { "en": "Until now this server held one tool answer to 40,000 characters, and Claude Code saved a longer answer to a file. One answer can now hold 250,000 characters. The server tells Claude Code that size, so Claude Code gives the whole answer to your AI as text. The people who run a server can change the size on the Config page. The Usage page has a new column, Largest answer: it shows the largest answer of each tool, so you see which tool's answers grow.", "fi": "Tähän asti palvelin piti yhden työkalun vastauksen 40 000 merkissä, ja Claude Code tallensi sitä pidemmän vastauksen tiedostoon. Nyt yksi vastaus voi olla 250 000 merkkiä. Palvelin kertoo koon Claude Codelle, joten Claude Code antaa koko vastauksen tekoälyllesi tekstinä. Palvelimen ylläpitäjä voi muuttaa kokoa Config-sivulla. Käyttö-sivulla on uusi sarake Suurin vastaus: se näyttää jokaisen työkalun suurimman vastauksen, joten näet, minkä työkalun vastaukset kasvavat." },
-      "summary": { "en": "One tool answer now holds 250,000 characters, and the Usage page shows each tool's largest answer.", "fi": "Yksi työkalun vastaus voi nyt olla 250 000 merkkiä, ja Käyttö-sivu näyttää jokaisen työkalun suurimman vastauksen." }
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Your AI reads larger answers in one go",
+        "fi": "Tekoälysi lukee suuremmat vastaukset kerralla"
+      },
+      "body": {
+        "en": "Until now this server held one tool answer to 40,000 characters, and Claude Code saved a longer answer to a file. One answer can now hold 250,000 characters. The server tells Claude Code that size, so Claude Code gives the whole answer to your AI as text. The people who run a server can change the size on the Config page. The Usage page has a new column, Largest answer: it shows the largest answer of each tool, so you see which tool's answers grow.",
+        "fi": "Tähän asti palvelin piti yhden työkalun vastauksen 40 000 merkissä, ja Claude Code tallensi sitä pidemmän vastauksen tiedostoon. Nyt yksi vastaus voi olla 250 000 merkkiä. Palvelin kertoo koon Claude Codelle, joten Claude Code antaa koko vastauksen tekoälyllesi tekstinä. Palvelimen ylläpitäjä voi muuttaa kokoa Config-sivulla. Käyttö-sivulla on uusi sarake Suurin vastaus: se näyttää jokaisen työkalun suurimman vastauksen, joten näet, minkä työkalun vastaukset kasvavat."
+      },
+      "summary": {
+        "en": "One tool answer now holds 250,000 characters, and the Usage page shows each tool's largest answer.",
+        "fi": "Yksi työkalun vastaus voi nyt olla 250 000 merkkiä, ja Käyttö-sivu näyttää jokaisen työkalun suurimman vastauksen."
+      }
     },
     {
       "date": "2026-11-24",

@@ -36,6 +36,9 @@
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-20 — A connector's view says `runs_crews`: whether its program runs crew definitions,
+ *     from its features (crews/crew-features.ts), so a page and an AI choose a computer for a crew
+ *     agent that can run it (wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
  *   2026-12-16 — The record is written on the version that was read (record-cas.ts updateRecord), and a
  *     change is re-applied when another process wrote meanwhile, so a program decision, a rename or a
  *     placement is no longer lost to a sync on another process (security review portion 21, F-b20b678bb6).
@@ -65,6 +68,7 @@ import { logger } from '../../utils/logger.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { programViewsOf, type StoredAgentPrograms, type ProgramAsk, type ProgramView } from './programs-view.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { runsCrews } from '../crews/crew-features.js';
 
 /** Where an owner's connectors live, in the owner's own namespace. */
 export const CONNECTORS_KEY = 'agents.connectors.registry';
@@ -119,6 +123,12 @@ export interface ConnectorView {
    * agents with GET /v1/agents/:name/crew/menu.
    */
   features: string[] | null;
+  /**
+   * Whether its program runs JSON crew definitions (crewaimeat), read from `features`
+   * (services/crews/crew-features.ts). False for a computer that never said: an agent with a crew
+   * definition ordered there would never start.
+   */
+  runs_crews: boolean;
   /** The owner's agents that live on it. */
   agents: string[];
   /** Agents ordered to it that have no key yet. */
@@ -269,6 +279,7 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
       last_seen: d ? now : (rec?.last_seen ?? now),
       run_modes: d?.runModes ?? rec?.run_modes ?? null,
       features: d?.features ?? rec?.features ?? null,
+      runs_crews: runsCrews(d?.features ?? rec?.features ?? null),
       agents: here,
       waiting: Object.entries(reg.wanted).filter(([n, want]) => want === id && keyless.has(n)).map(([n]) => n).sort(),
       programs: rec?.programs ? programViewsOf(rec.programs, rec.program_asks, here) : null,

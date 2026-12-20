@@ -37,6 +37,8 @@
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.9.1 — 2026-12-20 — Each computer carries `runs_crews` (connector/registry.ts), so the new-agent
+ *     page marks a computer that would never start an agent with a crew definition.
  *   v1.9.0 — 2026-12-13 — `webhook` on every worker and connected agent: the host of its webhook URL
  *     (v2 push target), how many it has and whether the node reaches them, from one read of the
  *     account's targets (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
@@ -184,7 +186,7 @@ export interface HomeAgentsView {
   failing: string[];
   connectors: Array<{
     id: string; name: string | null; online: boolean; last_seen: string;
-    run_modes: string[] | null; features: string[] | null; agents: number; waiting: number;
+    run_modes: string[] | null; features: string[] | null; runs_crews: boolean; agents: number; waiting: number;
   }>;
 }
 
@@ -380,7 +382,7 @@ async function readHomeAgentsNow(
     failing: failingAgents(recent),
     connectors: connectors.map(c => ({
       id: c.id, name: c.name, online: c.online, last_seen: c.last_seen,
-      run_modes: c.run_modes, features: c.features, agents: c.agents.length, waiting: c.waiting.length,
+      run_modes: c.run_modes, features: c.features, runs_crews: c.runs_crews, agents: c.agents.length, waiting: c.waiting.length,
     })),
   };
 }

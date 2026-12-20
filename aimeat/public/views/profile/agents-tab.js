@@ -7,6 +7,8 @@
  *   the agents as a table that opens into a card), the ink rail, the device-auth approvals, the
  *   scope modal.
  * @version-history
+ *   v4.31.3 -- 2026-12-20 -- The first command is agent-guide.js connectorInstallCommand(), and
+ *     CrewaimeatNote under the commands says that the agents made here run in crewaimeat.
  *   v4.31.2 -- 2026-12-20 -- The connector's second command is `npx aimeat connect serve --http`: without
  *     --http it is a stdio MCP server, and the computer never connected (seen on a Linux computer).
  *   v4.31.1 -- 2026-12-07 -- An agent opened from an address (?agent=, with section=mandates) is
@@ -187,7 +189,6 @@ import { apiGet, apiPost, apiPatch } from '/js/api.js';
 import { listAgents, updateAgentScopes, deleteAgent, agentNeedsAttention } from '/js/services/agents.js';
 import { useLoadState, LoadFailed } from '/js/load-state.js';
 import { useAgentGroups } from './agents/agent-groups-state.js';
-import { getNodeUrl } from '/js/services/auth.js';
 import { timeAgo } from '/js/utils.js';
 import { useConfirm } from '/components/Modal.js';
 import { AgentConsent } from '/components/AgentConsent.js';
@@ -214,7 +215,7 @@ import { agentState } from './agents/state-detector.js';
 import ScopesModal, { scopeRefusalWords } from './agents/scopes-modal.js';
 import BasicAgentsPanel from './agents/basic-agents-panel.js';
 import NewAgentPanel from './agents/new-agent-panel.js';
-import { AgentGuide, NoAgentsYet, NoComputersHere, useTakesComputers } from './agents/agent-guide.js';
+import { AgentGuide, NoAgentsYet, NoComputersHere, useTakesComputers, connectorInstallCommand, CrewaimeatNote } from './agents/agent-guide.js';
 import { swallowed } from '/js/swallowed.js';
 import { useOpenItem, scrollToElementSoon } from '/js/open-item.js';
 
@@ -809,13 +810,14 @@ export default function AgentsTab({ session, showToast, onStats }) {
 
                     ${takesComputers === false ? html`<${NoComputersHere} session=${session} />` : html`
                     <${SubHeading}>${t('profile.agents.cliInstall')}<//>
-                    <${Code} block>npx aimeat connect --url ${getNodeUrl()} --owner ${session.owner}<//>
-                    <${Actions}><${Loud} copy=${`npx aimeat connect --url ${getNodeUrl()} --owner ${session.owner}`}>${t('profile.agents.copyCommand')}<//><//>
+                    <${Code} block>${connectorInstallCommand(session)}<//>
+                    <${Actions}><${Loud} copy=${connectorInstallCommand(session)}>${t('profile.agents.copyCommand')}<//><//>
 
                     <${SubHeading}>${t('profile.agents.cliServe')}<//>
                     <${Code} block>npx aimeat connect serve --http<//>
 
-                    <${Note}>${t('profile.agents.cliDesc')}<//>`}
+                    <${Note}>${t('profile.agents.cliDesc')}<//>
+                    <${CrewaimeatNote} />`}
 
                     <${SubHeading}>${t('profile.agents.agentInstructionTitle')}<//>
                     <${Note}>${t('profile.agents.agentInstructionDesc')}<//>
