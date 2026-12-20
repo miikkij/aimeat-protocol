@@ -44,6 +44,8 @@ ExecStart=/usr/bin/node --env-file=.env dist/src/index.js start
 Restart=always
 RestartSec=5
 KillSignal=SIGTERM
+# Longer than the node's own stop: its drain (AIMEAT_SHUTDOWN_DRAIN_SECONDS, 5 by default) plus 20 s.
+# A longer drain needs this raised to at least the drain plus 25 s.
 TimeoutStopSec=30
 
 # A second net UNDER the machine's memory, above the V8 ceiling: if something outside the JS heap

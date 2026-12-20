@@ -237,6 +237,7 @@
     "check:verb-parity": "tsx scripts/check-verb-parity.ts",
     "check:classification-reach": "tsx scripts/check-classification-reach.ts",
     "check:migration-hashes": "tsx scripts/check-migration-hashes.ts",
+    "check:migration-expand": "tsx scripts/check-migration-expand.ts",
     "check:federation-signatures": "tsx scripts/check-federation-signatures.ts --strict",
     "check:owner-principal": "tsx scripts/check-owner-principal.ts --strict",
     "check:owner-principal:report": "tsx scripts/check-owner-principal.ts",

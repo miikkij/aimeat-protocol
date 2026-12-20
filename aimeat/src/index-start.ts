@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-20 — The stop's drain is the operator's setting node.shutdown_drain_seconds (5 s by default),
+ *     read when the stop begins, and the last resort is the drain plus 20 s (config/runtime.ts
+ *     shutdownTimes); both were fixed at 5 s and 25 s.
  *   2026-12-17 — The start log lists the active extensions from the lean listing, without their action
  *     scripts (security review portion 27, C5).
  *   2026-12-16 — The connector tunnel upgrade asks tunnelHolderRefusal (services/connect-tunnel/connection.ts),
@@ -128,13 +131,10 @@ import { noteListeningServer } from './services/request/injector.js';
 import { runAfterListen } from './server-bootstrap/after-listen.js';
 import { relaunchProcess, watchRelaunchParent, takeCarriedSetupCode, SETUP_CODE_CARRY_ENV } from './server-bootstrap/relaunch.js';
 import { setRestarter } from './services/node/lifecycle.js';
+import { shutdownTimes } from './config/runtime.js';
 
 /** How long shutdown waits for scheduled runs in progress; it runs beside the request drain. */
 const SCHEDULER_SHUTDOWN_GRACE_MS = 4000;
-/** How long the stop waits for the requests in flight before it cuts them; the old hard exit's 5 s. */
-const SHUTDOWN_DRAIN_MS = 5000;
-/** The stop's own last resort, under systemd's TimeoutStopSec=30 (deploy/aimeat.service). */
-const SHUTDOWN_HARD_EXIT_MS = 25_000;
 
 /**
  * Start an AIMEAT node. Runs the post-upgrade asset self-heal, launches the HTTP
@@ -664,10 +664,13 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     // A second signal during the stop is a person who does not want to wait: leave at once.
     if (stopping) { logger.warn(`Received ${signal} again during the stop; exiting now`); process.exit(1); }
     stopping = true;
+    // The operator's drain (node.shutdown_drain_seconds), read now so a saved value counts at this stop;
+    // the last resort follows it (config/runtime.ts shutdownTimes).
+    const { drainMs, hardExitMs } = shutdownTimes(config.shutdownDrainSeconds);
     setTimeout(() => {
-      logger.error(`The stop did not finish within ${SHUTDOWN_HARD_EXIT_MS / 1000} s; exiting`);
+      logger.error(`The stop did not finish within ${hardExitMs / 1000} s; exiting`);
       process.exit(1);
-    }, SHUTDOWN_HARD_EXIT_MS).unref();
+    }, hardExitMs).unref();
     logger.info(`Received ${signal}: taking no new requests, finishing the ones in flight...`);
     // No new scheduled fire and no workflow sweep from here on; the runs in progress get a bounded
     // wait beside the request drain, and one still going after it is written to its run log as cut
@@ -678,9 +681,9 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       .catch(err => logger.warn('index-start: scheduler shutdown failed', { error: String(err) }));
     // Readiness 503, no new connection, live streams ended, requests in flight finished
     // (server-bootstrap/drain.ts).
-    const drained = await drainServer(server, requestTracker, { timeoutMs: SHUTDOWN_DRAIN_MS });
+    const drained = await drainServer(server, requestTracker, { timeoutMs: drainMs });
     logger.info(`Stop: ${drained.endedStreams} live stream(s) ended, requests drained in ${drained.waitedMs} ms`
-      + (drained.cut > 0 ? `, ${drained.cut} cut at the ${SHUTDOWN_DRAIN_MS / 1000} s limit` : ''));
+      + (drained.cut > 0 ? `, ${drained.cut} cut at the ${drainMs / 1000} s limit` : ''));
     await schedulerStopped;
     // The chat agent is a child of this process; it goes when we go, or it is orphaned. After the
     // drain, so a chat turn in flight could finish.

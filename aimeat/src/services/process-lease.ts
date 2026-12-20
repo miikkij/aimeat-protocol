@@ -50,6 +50,8 @@
  *   if (await takeHeldLease(storage, config, 'scheduler.activate')) runActivateJobs();
  *   setInterval(claimedSweep(storage, config, 'memory-bin', HOUR, () => { void sweep(); }), HOUR);
  * @version-history
+ *   v1.2.0 -- 2026-12-20 -- takeHeldLease takes `onError: 'refuse'`: a caller that asks again while
+ *     another process may hold the lease counts a failed read as a live holder instead of going ahead.
  *   v1.1.0 -- 2026-11-05 -- One process per node by default (singleProcess): holderAlive answers alive
  *     only for this process in this start, otherProcessAlive answers no, and a sweep's round is never
  *     left to another name; the active-plus-standby rules hold with node.processes = multiple
@@ -222,9 +224,12 @@ function leaseRecord(owner: string, key: string, value: unknown, prior: MemoryRe
  * Take the lease `lease.<name>` for this process. True when this process holds it now: it was free,
  * its holder is not alive, or this process already held it. False when a live process holds it, or
  * another process took it in the same moment. A storage without the conditional writes, or one that
- * fails, answers true (the work runs, as it did before leases).
+ * fails, answers true (the work runs, as it did before leases). A caller that asks again and again
+ * while another process may hold the lease passes `onError: 'refuse'`: a failed read then answers
+ * false, counting the holder as alive as holderAlive does, so one failed read does not run the work
+ * beside a live holder (scheduler.ts claimActivate).
  */
-export async function takeHeldLease(storage: Storage, config: LeaseConfig, name: string): Promise<boolean> {
+export async function takeHeldLease(storage: Storage, config: LeaseConfig, name: string, opts: { onError?: 'take' | 'refuse' } = {}): Promise<boolean> {
     if (!storage.createMemoryIfAbsent || !storage.setMemoryIfVersion) return true;
     const owner = systemOwner(config.nodeId);
     const key = `${LEASE_PREFIX}${name}`;
@@ -239,6 +244,10 @@ export async function takeHeldLease(storage: Storage, config: LeaseConfig, name:
         const rec = leaseRecord(owner, key, value, prior);
         return prior ? !!await storage.setMemoryIfVersion(rec, prior.version) : !!await storage.createMemoryIfAbsent(rec);
     } catch (err) {
+        if (opts.onError === 'refuse') {
+            logger.warn(`process lease: could not read ${key}; counting its holder as alive and asking again later`, { error: String(err) });
+            return false;
+        }
         logger.warn(`process lease: could not take ${key}; going ahead`, { error: String(err) });
         return true;
     }

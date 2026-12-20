@@ -3,6 +3,27 @@
   "entries": [
     {
       "date": "2026-12-21",
+      "kind": "feature",
+      "id": "2026-12-21-deploys-can-run-two-versions-side-by-side",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Deploys can run two versions side by side",
+        "fi": "Deployssa voi ajaa kahta versiota rinnakkain"
+      },
+      "body": {
+        "en": "An operator can start the new version beside the old one and stop the old one after. The new process runs the start-up tasks when the old one stops, a sign-in begun on the old process finishes on the new one, the old process lets requests in flight finish for as long as the operator sets (node.shutdown_drain_seconds), and a release's database changes keep the previous release working.",
+        "fi": "Ylläpitäjä voi käynnistää uuden version vanhan rinnalle ja pysäyttää vanhan vasta sen jälkeen. Uusi prosessi ajaa käynnistyksen työt, kun vanha pysähtyy. Vanhalla prosessilla aloitettu kirjautuminen päättyy uudella. Vanha prosessi antaa kesken olevien pyyntöjen valmistua niin kauan kuin ylläpitäjä asettaa (node.shutdown_drain_seconds). Julkaisun tietokantamuutokset eivät riko edellistä versiota."
+      },
+      "summary": {
+        "en": "A deploy can start the new version beside the old one, so the node stays up during an update.",
+        "fi": "Deploy voi käynnistää uuden version vanhan rinnalle, joten palvelin pysyy käytössä päivityksen ajan."
+      }
+    },
+    {
+      "date": "2026-12-21",
       "kind": "fix",
       "id": "2026-12-21-an-agent-that-runs-a-crew-file-is-proposed-without-a-definition",
       "highlight": false,

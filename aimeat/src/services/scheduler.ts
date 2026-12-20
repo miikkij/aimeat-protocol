@@ -9,6 +9,9 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-20 — A process that starts while another live process holds the start-up lease waits, and
+ *     runs the @activate jobs when that process stops or dies (claimActivate): a deploy that starts the
+ *     new version beside the old one ran no @activate job in the new version.
  *   2026-11-04 — set/getActiveScheduler removed: the running scheduler is nodeContext().scheduler
  *     (services/node-context.ts; codebase analysis 2026-11-03, item D-i).
  *   2026-11-04 — The start-up @activate run is claimed: a process starting while another live process
@@ -161,6 +164,10 @@ export class Scheduler {
   /** Catch-up runs wait this long after start(), so they do not add to the boot's own load. */
   private catchUpDelayMs = 60_000;
   private catchUpTimer?: NodeJS.Timeout;
+  /** How often a process that waits for the start-up run asks again (claimActivate; tests shorten it). */
+  private activateRetryMs = 2_000;
+  private activateWait?: NodeJS.Timeout;
+  private activateWaitLogged = false;
   /** Core jobs whose handler is not registered, already logged once in this process. */
   private missingHandlerLogged = new Set<string>();
   /** Failures in a row per job since its last success, as this process saw them (scheduler-failures.ts). */
@@ -201,7 +208,8 @@ export class Scheduler {
   }
 
   /** Replace the per-kind run limits or the catch-up delay (tests; defaults otherwise). */
-  setRunOptions(opts: { runLimits?: Partial<Record<keyof typeof RUN_LIMIT_MS, number>>; catchUpDelayMs?: number }): void {
+  setRunOptions(opts: { runLimits?: Partial<Record<keyof typeof RUN_LIMIT_MS, number>>; catchUpDelayMs?: number; activateRetryMs?: number }): void {
+    if (opts.activateRetryMs !== undefined) this.activateRetryMs = opts.activateRetryMs;
     if (opts.runLimits) this.runLimits = { ...opts.runLimits };
     if (opts.catchUpDelayMs !== undefined) this.catchUpDelayMs = opts.catchUpDelayMs;
   }
@@ -246,19 +254,9 @@ export class Scheduler {
 
     logger.info(`Scheduler started with ${jobs.length} enabled jobs (${activateJobs.length} @activate, ${missed.length} with a missed fire)`);
 
-    // Run @activate jobs sequentially after scheduler is running. Once per start of the node: when
-    // another live process holds the start-up lease, it ran them at its own start and this process
-    // does not run them again. One process always holds it at its start (process-lease.ts). Taken
-    // whether or not there are any, so a process that starts later beside it knows the node is up.
-    takeHeldLease(this.storage, this.config, 'scheduler.activate').then(mine => {
-      if (activateJobs.length === 0) return;
-      if (!mine) {
-        logger.info(`Scheduler: another node process ran the ${activateJobs.length} @activate job(s) at its start; not running them again`);
-        return;
-      }
-      return this.runActivateJobsList(activateJobs);
-    }).catch(err =>
-      logger.error('Scheduler @activate jobs failed', { error: String(err) }));
+    // Run @activate jobs sequentially after scheduler is running, in the process that holds the
+    // start-up lease (claimActivate).
+    void this.claimActivate(activateJobs.length);
 
     if (missed.length > 0) {
       this.catchUpTimer = setTimeout(() => {
@@ -274,6 +272,7 @@ export class Scheduler {
    */
   stop(): void {
     if (this.catchUpTimer) { clearTimeout(this.catchUpTimer); this.catchUpTimer = undefined; }
+    if (this.activateWait) { clearTimeout(this.activateWait); this.activateWait = undefined; }
     for (const [id, cron] of this.cronJobs) {
       cron.stop();
       logger.info(`Scheduler stopped job: ${id}`);
@@ -387,6 +386,41 @@ export class Scheduler {
   }
 
   // ── Private ────────────────────────────────────────────────────
+
+  /**
+   * The start-up @activate run, in the process that holds the lease `scheduler.activate`. Once per
+   * start of the node: one process always holds it at its start (process-lease.ts), and the lease is
+   * taken whether or not there are any jobs, so a process that starts later beside it knows the node
+   * is up. A process that starts while another live process holds it does not run them then; it
+   * waits, and takes the lease and runs them when that process stops (its stop runs its process lease
+   * out) or dies (its lease runs out). That is a deploy with an overlap: the new version starts
+   * beside the old one, and the old one stops a little later. Without the wait the new version never
+   * ran its @activate jobs. The jobs are read again when the lease is taken, so the run is of the
+   * jobs enabled then.
+   */
+  private async claimActivate(waitingJobs: number, waited = false): Promise<void> {
+    try {
+      if (!this.running) return;
+      // The first claim at start goes ahead on a failed read, as it always has (process-lease.ts). A
+      // claim made while waiting does not: another process held the lease a moment ago, so a failed
+      // read counts it as still alive, and the next round asks again.
+      if (!await takeHeldLease(this.storage, this.config, 'scheduler.activate', waited ? { onError: 'refuse' } : {})) {
+        if (!this.activateWaitLogged && waitingJobs > 0) {
+          this.activateWaitLogged = true;
+          logger.info(`Scheduler: another node process holds the start-up run; this process runs the ${waitingJobs} @activate job(s) when that process stops`);
+        }
+        this.activateWait = setTimeout(() => { this.activateWait = undefined; void this.claimActivate(waitingJobs, true); }, this.activateRetryMs);
+        this.activateWait.unref?.();
+        return;
+      }
+      const jobs = (await this.storage.listScheduledJobs({ enabled: true })).filter(j => j.cron === '@activate');
+      if (jobs.length === 0 || !this.running) return;
+      if (this.activateWaitLogged) logger.info(`Scheduler: the start-up run is this process's now; running ${jobs.length} @activate job(s)`);
+      await this.runActivateJobsList(jobs);
+    } catch (err) {
+      logger.error('Scheduler @activate jobs failed', { error: String(err) });
+    }
+  }
 
   private async runActivateJobsList(jobs: ScheduledJobRecord[]): Promise<void> {
     for (const job of jobs) {

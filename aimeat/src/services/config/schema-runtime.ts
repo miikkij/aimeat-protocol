@@ -14,6 +14,8 @@
  *   Config tab shows it. The secrets show only whether they are set.
  * @structure RUNTIME_CONFIG_FIELDS
  * @version-history
+ *   v1.4.0 -- 2026-12-20 -- node.shutdown_drain_seconds (AIMEAT_SHUTDOWN_DRAIN_SECONDS): how long a stop
+ *     waits for the requests in flight, 5 s by default, read when the stop begins.
  *   v1.3.0 -- 2026-11-05 -- node.processes (AIMEAT_NODE_PROCESSES), stored and read at start: one
  *     process per node by default, or several (codebase analysis 2026-11-03, decision 6a of 2026-11-05).
  *   v1.2.0 -- 2026-11-05 -- encryptionKey1 (AIMEAT_ENCRYPTION_KEY_1) and encryptionKeyCurrent
@@ -40,7 +42,7 @@ type RuntimeKey = 'usageHotDays' | 'usageHourRollupDays' | 'usageArchiveBatch' |
   | 'encryptionKey1' | 'encryptionKeyCurrent'
   | 'federationPublicKey' | 'federationPrivateKey' | 'securityProfile' | 'allowPrivateEgress' | 'trustProxy' | 'appHost'
   | 'appOriginEnabled' | 'portfolioHost' | 'portfolioOriginEnabled' | 'coHost' | 'coOriginEnabled' | 'connectFakeBaseUrl'
-  | 'x402TestFacilitator' | 'bindHost' | 'nodeProcesses';
+  | 'x402TestFacilitator' | 'bindHost' | 'nodeProcesses' | 'shutdownDrainSeconds';
 
 export const RUNTIME_CONFIG_FIELDS: ConfigFieldShape<RuntimeKey>[] = [
   // ── Usage meter (mutable). The windows and batches are read on each run; the flush intervals at start. ──
@@ -59,6 +61,8 @@ export const RUNTIME_CONFIG_FIELDS: ConfigFieldShape<RuntimeKey>[] = [
 
   // ── Processes (stored, read at start: services/process-lease.ts decides with it from the first claim) ──
   { key: 'nodeProcesses', dotPath: 'node.processes', envVar: 'AIMEAT_NODE_PROCESSES', type: 'string', ...oneOf('single', 'multiple'), immutable: false, applies: 'restart', description: 'How many processes serve this node on its database. single (the default): one process, which takes all the work at its start at once, also after a restart under a new host name. multiple: an active process and a standby, or several active ones; a process then waits until the lease of another live process runs out (30 s) before it takes that process\'s work. Set the same value on every process. Takes effect at the next start' },
+  // Read when a stop begins (index-start.ts), so a saved value counts at the next stop without a restart.
+  { key: 'shutdownDrainSeconds', dotPath: 'node.shutdown_drain_seconds', envVar: 'AIMEAT_SHUTDOWN_DRAIN_SECONDS', type: 'number', validate: v => whole(1)(v) && (v as number) <= 600, immutable: false, range: '1-600', description: 'How long a stop waits for the requests in flight (a chat turn, a tool call, an upload) before it cuts them, in seconds. The stop exits at the latest 20 s after this, so the process manager\'s stop timeout must be longer than this plus 25 s (TimeoutStopSec=30 in the shipped systemd unit fits the default 5). Counts at the next stop' },
 
   // ── Key material (immutable: the node needs it before its database is open) ──
   { key: 'nodeKeyPath', dotPath: 'node.key_path', envVar: 'AIMEAT_NODE_KEY_PATH', type: 'string', validate: text, immutable: true, description: 'Where the node key file is. Empty uses a file named after the node id under ~/.aimeat' },

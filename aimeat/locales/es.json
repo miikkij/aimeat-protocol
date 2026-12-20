@@ -20785,6 +20785,7 @@
     "cfg_node_port": "Puerto",
     "cfg_node_bind_host": "Dirección de escucha",
     "cfg_node_processes": "Procesos del servidor",
+    "cfg_node_shutdown_drain_seconds": "Espera a las solicitudes en curso al detenerse (segundos)",
     "cfg_node_type": "Tipo de servidor",
     "cfg_storage_type": "Tipo de almacenamiento",
     "cfg_morsel_policy_welcome_bonus": "Bono de bienvenida",

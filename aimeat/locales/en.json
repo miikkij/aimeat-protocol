@@ -20021,6 +20021,7 @@
     "cfg_node_port": "Port",
     "cfg_node_bind_host": "Listen address",
     "cfg_node_processes": "Server processes",
+    "cfg_node_shutdown_drain_seconds": "Wait for requests at a stop (seconds)",
     "cfg_node_type": "Node Type",
     "cfg_storage_type": "Storage Type",
     "cfg_morsel_policy_welcome_bonus": "Welcome Bonus",

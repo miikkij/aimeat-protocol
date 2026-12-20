@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-20: check:migration-expand, a Postgres migration from 0171 on only expands the schema, so the previous release's code keeps working while both versions serve; a contraction comes one release later in a file with a `-- contract:` line.
  *  - 2026-12-20: check:docs-a11y, the repository's Markdown has alt text on every image and no heading that skips a level (ACCESSIBILITY.md).
  *  - 2026-12-20: check:invariants in AUDIT_CHECKS is marked slow, and pnpm ready's check:fast modes (--before-push, --slow-only, --only=) run AUDIT_CHECKS, so the five compiler gates CI runs are run before a push too.
  *  - 2026-12-17: check:page-scan-patterns, no regular expression on the app publish and serve code paths reads past a tag from every unclosed `<meta`/`<script` or runs lazily to a closing literal; bounded ones in security/page-scan-patterns-baseline.json.
@@ -213,6 +214,9 @@ export const FAST_CHECKS = [
     // From round 6 of the September 2026 security work: the runner records only a migration file's
     // name, so a file changed after main had it left databases with two results under one name.
     { script: 'check:migration-hashes', label: 'A migration file on main never changes, and a new one is listed in the same commit' },
+    // A deploy without a gap runs the new version's migrations while the old version still serves on
+    // the same database (wish-node-prerequisites-for-a-deploy-of-aimeat-io-without-a-gap).
+    { script: 'check:migration-expand', label: 'A new migration only expands the schema; a contraction comes one release later, in a file that says so' },
     { script: 'check:ext-entrypoints', label: 'Extension sandbox entry points use the shared context builder' },
     { script: 'check:shared-impl', label: 'MCP tools call what REST calls' },
     { script: 'check:surface-focus', label: 'The v2 surfaces are still projections' },

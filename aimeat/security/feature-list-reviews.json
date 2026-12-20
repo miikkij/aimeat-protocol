@@ -18,7 +18,7 @@
       "digest": "sha256:92b8ca96ba2e43ae0eb32f2f"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-19",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:f93039de37898a4cdb99a8c1"
+      "digest": "sha256:a877335b7f85c3a163f0d6c2"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-16",
@@ -860,7 +860,7 @@
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/services/login-link.ts": "43257f552e081713",
       "aimeat/src/services/totp.ts": "9a92ca37a4cb195c",
-      "aimeat/src/services/saml-sp.ts": "9580ff2429ac2ab0",
+      "aimeat/src/services/saml-sp.ts": "2caf45ed1e77f382",
       "aimeat/src/services/scim-users.ts": "2940c81e88eef7b9",
       "aimeat/src/services/sso/adoption-notice.ts": "1629546205fdf48e",
       "aimeat/src/services/sso/agents-visible.ts": "955d145c852711b9",

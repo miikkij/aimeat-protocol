@@ -14,6 +14,9 @@
  * @structure RuntimeConfig · runtimeConfigFromEnv(env) · siteKvFromEnv(env)
  * @usage const runtime = runtimeConfigFromEnv(process.env);   // spread into the config in config.ts
  * @version-history
+ *   v1.3.0 -- 2026-12-20 -- shutdownDrainSeconds (AIMEAT_SHUTDOWN_DRAIN_SECONDS) and shutdownTimes(): the
+ *     operator sets how long a stop waits for the requests in flight; it was fixed at 5 s, which cut long
+ *     chat turns and uploads at a deploy (wish-node-prerequisites-for-a-deploy-of-aimeat-io-without-a-gap).
  *   v1.2.0 -- 2026-11-05 -- nodeProcesses (AIMEAT_NODE_PROCESSES): one process per node by default, or
  *     several (codebase analysis 2026-11-03, decision 6a of 2026-11-05).
  *   v1.1.0 -- 2026-10-27 -- bindHost (AIMEAT_BIND_HOST): the address the node listens on; empty keeps
@@ -67,6 +70,28 @@ export interface RuntimeConfig {
    * or several active ones, run each piece of work once. Read at start.
    */
   nodeProcesses: 'single' | 'multiple';
+  /**
+   * How long a stop waits for the requests in flight before it cuts them, in seconds
+   * (AIMEAT_SHUTDOWN_DRAIN_SECONDS, node.shutdown_drain_seconds). Default 5. Read when the stop begins,
+   * so a saved value counts at the next stop. shutdownTimes() gives the stop's last resort from it.
+   */
+  shutdownDrainSeconds: number;
+}
+
+/** The longest drain a stop accepts: ten minutes. */
+export const SHUTDOWN_DRAIN_MAX_SECONDS = 600;
+/** What the stop does after the drain (the scheduler, the buffers, the lease, the bus) gets this long. */
+export const SHUTDOWN_AFTER_DRAIN_MS = 20_000;
+
+/**
+ * The stop's two limits from the drain setting: the drain itself, and the last resort that exits 1 when
+ * the stop has not finished. The last resort is the drain plus SHUTDOWN_AFTER_DRAIN_MS, so with the
+ * default drain of 5 s it is the 25 s it always was, under systemd's TimeoutStopSec=30
+ * (deploy/aimeat.service). A longer drain needs a TimeoutStopSec above `hardExitMs`.
+ */
+export function shutdownTimes(drainSeconds: number): { drainMs: number; hardExitMs: number } {
+  const seconds = Number.isFinite(drainSeconds) ? Math.min(SHUTDOWN_DRAIN_MAX_SECONDS, Math.max(1, Math.floor(drainSeconds))) : 5;
+  return { drainMs: seconds * 1000, hardExitMs: seconds * 1000 + SHUTDOWN_AFTER_DRAIN_MS };
 }
 
 const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'];
@@ -102,6 +127,7 @@ export function runtimeConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Runt
     bindHost: (env.AIMEAT_BIND_HOST ?? '').trim(),
     // Only the word `multiple` switches several processes on; anything else keeps one process.
     nodeProcesses: (env.AIMEAT_NODE_PROCESSES ?? '').trim().toLowerCase() === 'multiple' ? 'multiple' : 'single',
+    shutdownDrainSeconds: Math.min(SHUTDOWN_DRAIN_MAX_SECONDS, Math.max(1, count(env.AIMEAT_SHUTDOWN_DRAIN_SECONDS, 5))),
   };
 }
 

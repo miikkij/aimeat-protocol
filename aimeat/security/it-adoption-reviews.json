@@ -25,7 +25,7 @@
       "digest": "sha256:f07cc4599bafa8602b39d9b0"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/storage/storage-factory.ts",
@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:1337308dd84953fe1e911121"
+      "digest": "sha256:02eed4aecaa43cb3f19924fe"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -187,14 +187,14 @@
       "digest": "sha256:293bb53e1f0e6b87dd669686"
     },
     "09-hardening-guide.md": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/utils/env-validator.ts",
         "aimeat/src/config/runtime.ts",
         "aimeat/src/services/sign-in-policy.ts"
       ],
-      "digest": "sha256:bc115b139be3182fb96e4539"
+      "digest": "sha256:b844668843713d98fcff72c8"
     },
     "10-logging-monitoring.md": {
       "reviewedOn": "2026-12-21",
@@ -266,12 +266,12 @@
       "digest": "sha256:7fe1738eebd7d5415907663f"
     },
     "15-operations-runbook.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:77c6ae46bc5ec76540d42074"
+      "digest": "sha256:eb62be962a4d9f74c83f1d80"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2026-12-20",
@@ -303,7 +303,7 @@
       "digest": "sha256:eeb5b792841669e58cff5005"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -333,7 +333,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:7123581e6b7fe173456427fe"
+      "digest": "sha256:01ae9e42cc4ab1af7fcee4c9"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -420,10 +420,10 @@
     "02-architecture.md": {
       "aimeat/src/services/federation/network/member.ts": "ff9d4d75a804ee7d",
       "aimeat/src/storage/storage-factory.ts": "fd01b973fcdeec83",
-      "aimeat/deploy/aimeat.service": "e43be11816ba9577",
+      "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403",
       "aimeat/Dockerfile": "fccac1355ab5d76d",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "docs/operations/production-deployment.md": "226b995858a1f747",
+      "docs/operations/production-deployment.md": "ddffaae614bde6ea",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "e792e25e21899bfb",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
@@ -564,7 +564,7 @@
     "09-hardening-guide.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/utils/env-validator.ts": "1f45e641484d9245",
-      "aimeat/src/config/runtime.ts": "1b015d167bbfb8fd",
+      "aimeat/src/config/runtime.ts": "eb0dbe7f569d6472",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac"
     },
     "10-logging-monitoring.md": {
@@ -632,8 +632,8 @@
       "aimeat/src/services/config/strictness.ts": "6e3518f9a2629778"
     },
     "15-operations-runbook.md": {
-      "docs/operations/production-deployment.md": "226b995858a1f747",
-      "aimeat/deploy/aimeat.service": "e43be11816ba9577"
+      "docs/operations/production-deployment.md": "ddffaae614bde6ea",
+      "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403"
     },
     "16-known-limitations.md": {
       "docs/known_gaps.md": "c9b4df2a382a336e",
@@ -702,7 +702,7 @@
       "aimeat/src/services/notifications/sweeps.ts": "8e95bc8733b94507",
       "aimeat/src/services/bus-relay.ts": "828b4470bb8c9951",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "0864dd367b8ac306",
-      "aimeat/src/services/process-lease.ts": "56b5c28544c3d11b",
+      "aimeat/src/services/process-lease.ts": "e9528f44db13a61c",
       "aimeat/src/services/ai-jobs/reclaim.ts": "46edaddf7925f44c",
       "aimeat/src/services/workflow/engine-lock.ts": "51637ef3a2de157d",
       "aimeat/src/services/ephemeral-claims.ts": "74d9857f74a11e6c",

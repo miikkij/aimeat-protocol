@@ -20788,6 +20788,7 @@
     "cfg_node_port": "Portti",
     "cfg_node_bind_host": "Kuunteluosoite",
     "cfg_node_processes": "Palvelimen prosessit",
+    "cfg_node_shutdown_drain_seconds": "Pysäytyksen odotus kesken oleville pyynnöille (sekuntia)",
     "cfg_node_type": "Palvelimen tyyppi",
     "cfg_storage_type": "Tallennustyyppi",
     "cfg_morsel_policy_welcome_bonus": "Tervetulobonus",

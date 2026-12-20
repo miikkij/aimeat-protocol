@@ -633,7 +633,7 @@
       "digest": "sha256:8156c64f2abb9ca9e3d39307"
     },
     "node:diagnose-a-workflow": {
-      "reviewedOn": "2026-12-19",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -643,7 +643,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:5f0e185a0daba35349ae2c2c"
+      "digest": "sha256:d961f9e4ae3bdfd9c2f49ff4"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-19",
@@ -983,7 +983,7 @@
     "node:diagnose-a-workflow": {
       "aimeat/src/models/workflow-schemas.ts": "398f7f019ec9397c",
       "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
-      "aimeat/src/services/scheduler.ts": "21cc22025a2336b1",
+      "aimeat/src/services/scheduler.ts": "0b7f7d7ab6b6e18a",
       "aimeat/src/services/ai/route-plan.ts": "076c117e7ab342ab",
       "aimeat/src/services/workflow/team-doer.ts": "17badef6bd8ee6cd",
       "aimeat/src/services/workflow/team-run.ts": "a98e568ba5ff1277",
