@@ -93,12 +93,13 @@ const storage = {
     getSecret: async () => null,
 } as unknown as Storage;
 
-const person = (who: string) => ({ gaii: `${who}@node-1`, owner: who, roles: ['owner'], scopes: [] });
-const agentOf = (who: string) => ({ gaii: `helper#${who}@node-1`, owner: who, roles: ['agent'], scopes: ['app:read'] });
+type Caller = { gaii: string; owner: string; roles: string[]; scopes: string[]; app?: string | null; anonymous?: boolean };
+const person = (who: string): Caller => ({ gaii: `${who}@node-1`, owner: who, roles: ['owner'], scopes: [] });
+const agentOf = (who: string): Caller => ({ gaii: `helper#${who}@node-1`, owner: who, roles: ['agent'], scopes: ['app:read'] });
 const ext = { name: 'ledger', owner: 'alice' };
 const g = (role: string, kind: string, id: string, service = 'books', at = GRANTED_AT) => ({ service, role, subject: { kind, id }, by: 'alice@node-1', at });
 
-const ask = (caller: ReturnType<typeof person>, kind: 'person' | 'agent' | 'app', sub: string, url = `${central}/s/books/ledger`) =>
+const ask = (caller: Caller, kind: 'person' | 'agent' | 'app', sub: string, url = `${central}/s/books/ledger`) =>
     mscClaimAccess({ storage, config }, { caller, kind, sub, app: 'alice/ledger.html', extension: ext, url });
 
 beforeEach(() => {
@@ -233,7 +234,7 @@ describe('through ctx.fetch: the claim that arrives', () => {
     });
     afterAll(async () => { await new Promise<void>((resolve) => server.close(() => resolve())); });
 
-    const ctxFor = (caller: ReturnType<typeof person>) => buildExtensionCtx({
+    const ctxFor = (caller: Caller) => buildExtensionCtx({
         capabilities: { network: true, ai: false, email: false, payments: false, declared: true },
         config, storage, extMemoryOwner: 'ext:ledger', caller, extConfig: { app: 'alice/ledger.html' },
         logPrefix: '[ext:ledger]', extension: ext,

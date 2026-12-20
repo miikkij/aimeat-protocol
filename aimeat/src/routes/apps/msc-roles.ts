@@ -11,6 +11,7 @@
  * @structure appMscRolesRouter(config, storage)
  * @usage app.use(appMscRolesRouter(config, storage)); // before the apps routers
  * @version-history
+ *   2026-12-20 — The grant and revoke routes pass each body field by name, not the body as one object.
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import { Router, type Request, type Response } from 'express';
@@ -73,14 +74,14 @@ export function appMscRolesRouter(config: AimeatConfig, storage: Storage): Route
 
   router.post('/v1/apps/:appId/msc-roles/grants', requireAuth(), requireScope('app:write'), limit, validateBody(GrantSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof GrantSchema> }).validated;
-    const out = await grantMscRole(deps, { ...ask(req), ...body });
+    const out = await grantMscRole(deps, { ...ask(req), service: body.service, role: body.role, person: body.person, group: body.group, agent: body.agent });
     if (!out.ok) return refuse(res, out);
     res.status(out.granted ? 201 : 200).json(success(config.nodeId, without(out)));
   });
 
   router.post('/v1/apps/:appId/msc-roles/grants/revoke', requireAuth(), requireScope('app:write'), limit, validateBody(GrantSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof GrantSchema> }).validated;
-    const out = await revokeMscRole(deps, { ...ask(req), ...body });
+    const out = await revokeMscRole(deps, { ...ask(req), service: body.service, role: body.role, person: body.person, group: body.group, agent: body.agent });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
   });

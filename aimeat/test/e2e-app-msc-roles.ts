@@ -158,7 +158,8 @@ const central = createServer((req, res) => {
     const agent = await makeAgent(BASE, mate, ['ext:invoke']);
     agentToken = agent.token;
     agentGaii = agent.gaii;
-    for (const body of [{ role: 'bookkeeper', person: mate.name }, { role: 'auditor', person: mate.name }, { role: 'auditor', group: 'auditors' }, { role: 'bookkeeper', agent: agentGaii }]) {
+    const bodies: Array<Record<string, string>> = [{ role: 'bookkeeper', person: mate.name }, { role: 'auditor', person: mate.name }, { role: 'auditor', group: 'auditors' }, { role: 'bookkeeper', agent: agentGaii }];
+    for (const body of bodies) {
       const r = await give(body);
       assert(r.status === 201 && r.body.data.granted === true, `grant ${JSON.stringify(body)}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     }
