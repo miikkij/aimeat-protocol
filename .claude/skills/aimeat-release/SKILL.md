@@ -108,7 +108,7 @@ command and the answer it must give. Report the rows that fail, with the URL whe
 | npm | `npm view aimeat dist-tags.latest` | the newest `v` tag; it may lag `aimeat/package.json` only between the bump and Jouni's publish |
 | GitHub Latest | `gh api repos/miikkij/aimeat-protocol/releases/latest -q .tag_name` | the newest `v` tag (`git tag -l 'v*' --sort=-v:refname`) |
 | No drafts | `gh release list --limit 100 --json name,isDraft -q '.[]\|select(.isDraft)'` | nothing; a draft shows at the top of the Releases page to the owner only |
-| `v` tags with a release | `comm -23 <(git tag -l 'v*' \| sort) <(gh release list --limit 200 --json tagName -q '.[].tagName' \| sort)` | only the known old ones below |
+| `v` tags with a release | `comm -23 <(git tag -l 'v*' \| sort) <(gh release list --limit 200 --json tagName -q '.[].tagName' \| sort)` | nothing |
 | MCP registry | `curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=io.aimeat/aimeat"`, the entry with `isLatest: true` | the version in `server.json` at the newest `v` tag |
 | PyPI | `curl -s https://pypi.org/pypi/aimeat-crewai/json`, field `info.version` | the newest `aimeat-crewai-v` tag and `pyproject.toml` |
 | Desktop | `git tag -l 'desktop-v*' --sort=-v:refname \| head -1`, `tauri.conf.json` `version`, and the `version` in the `latest.json` asset of `desktop-latest` | one version; a manifest ahead of the tag means a desktop release is due, and that is Jouni's decision |
@@ -118,9 +118,9 @@ command and the answer it must give. Report the rows that fail, with the URL whe
 **Do not read PyPI with `pip index versions`.** It answers from a cache: on 2026-12-20 it gave 0.36.0
 while PyPI served 0.44.0.
 
-**Known old tags without a release:** `v1.9.1-pre-safe-connect` and `v3.12.0`, and the marker tags
-`pre-purge-5d49da49` and `pre-sdk-libs-migration-merge`. They are history. Leave them, and do not
-delete any tag without Jouni's decision.
+**Every `v` tag has a release.** The old tags without one (`v1.9.1-pre-safe-connect`, `v3.12.0`) and
+the two marker tags were deleted on 2026-12-20 (Jouni, 2026-12-20). A tag is deleted only on Jouni's
+decision.
 
 The README badges for npm and PyPI read the registries, so they need no edit. The "Supported
 Versions" section of `.github/SECURITY.md` names "the newest release" and needs no edit either.
