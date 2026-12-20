@@ -4,6 +4,7 @@
  *   owner's screen and what its buttons send, a non-owner, the join form's states, and a
  *   members-only area for a member and a stranger.
  * @version-history
+ *   v1.1.0 - 2026-12-20 - joinRequest names a role with the app's roleLabels in the page language.
  *   v1.0.1 - 2026-12-11 - The address-book case focuses the add field first: it is the person picker now.
  *   v1.0.0 - 2026-10-01 - Initial (wish-library-blocks-in-the-kit-and-the-design-book-iam-members-fi).
  */
@@ -222,6 +223,55 @@ describe('members, the review round', () => {
   });
 });
 
+describe('members, roles named with the app\'s roleLabels', () => {
+  const tab = (host: any, name: string) => all(host).find((n) => n.attrs && n.attrs.role === 'tab' && String(n.textContent).startsWith(name));
+
+  it('shows each role by its label in the page language and still sends the stored name', async () => {
+    const { i18n } = await import('../../src/static/sdk-libs/atelier/i18n.js');
+    const asked: any[] = [];
+    (window as any).AIMEAT.atelier = { confirm: async (s: any) => { asked.push(s); return true; } };
+    (window as any).AIMEAT.iam.audit = async () => [{ at: '2026-10-01T10:00:00Z', by: 'alice', action: 'member.role_changed', account: 'robin', from: 'member', to: 'admin' }];
+    state.invites = [{ id: 'i1', emailShown: 'pia@example.com', role: 'member', at: '2026-09-30T09:00:00Z', expiresAt: '2026-10-30T09:00:00Z' }];
+    const roleLabels = { member: { en: 'Member', fi: 'Jäsen' }, admin: 'Ylläpitäjä' };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    try {
+      i18n.setLang('fi');
+      kit.members({ target: host, app: 'me/club.html', roleLabels });
+      await settle();
+      // Requests: the role select reads as the labels, its values stay the stored names.
+      const options = all(part(host, 'asked')[0]).filter((n) => n.tagName === 'OPTION');
+      expect(options.map((o) => String(o.textContent))).toEqual(['Jäsen', 'Ylläpitäjä']);
+      expect(options.map((o) => o.value ?? o.attrs.value)).toEqual(['member', 'admin']);
+
+      // Members: the row's select, and the raise question names the label.
+      tab(host, 'Jäsenet').dispatchEvent({ type: 'click', bubbles: true });
+      await settle();
+      const sel = all(part(host, 'roster')[0]).find((n) => n.tagName === 'SELECT');
+      expect(all(sel).filter((n) => n.tagName === 'OPTION').map((o) => String(o.textContent))).toEqual(['Jäsen', 'Ylläpitäjä']);
+      sel.value = 'admin';
+      sel.dispatchEvent({ type: 'change', bubbles: true });
+      await settle();
+      expect(asked[0].title).toContain('Ylläpitäjä');
+      expect(asked[0].title).not.toContain('admin');
+      expect(calls.find((c) => c.op === 'assign')?.args).toMatchObject({ owner: 'robin', role: 'admin' });
+
+      // Invitations and history.
+      tab(host, 'Kutsut').dispatchEvent({ type: 'click', bubbles: true });
+      await settle();
+      expect(part(host, 'invites')[0].textContent).toContain('Jäsen, kutsuttu');
+      tab(host, 'Historia').dispatchEvent({ type: 'click', bubbles: true });
+      await settle();
+      expect(part(host, 'history')[0].textContent).toContain('Jäsen → Ylläpitäjä');
+    } finally {
+      i18n.setLang('en');
+      document.body.removeChild(host);
+      delete (window as any).AIMEAT.atelier;
+      delete (window as any).AIMEAT.iam.audit;
+    }
+  });
+});
+
 describe('members, the browser round', () => {
   const tab = (host: any, name: string) => all(host).find((n) => n.attrs && n.attrs.role === 'tab' && String(n.textContent).startsWith(name));
 
@@ -318,6 +368,44 @@ describe('joinRequest', () => {
     const h = kit.joinRequest({ target: host, app: 'me/club.html' });
     await settle();
     expect(h.el.hidden).toBe(true);
+  });
+
+  it('names a role for sale and a member\'s role with the app\'s label in the page language', async () => {
+    const { i18n } = await import('../../src/static/sdk-libs/atelier/i18n.js');
+    (window as any).AIMEAT.iam.membership = {
+      finish: async () => null,
+      status: async () => ({ for_sale: [{ role: 'customer', amount: 4_900_000, currency: 'EUR', days: 30, renews: true, buy_here: true }, { role: 'guest', amount: 1_000_000, currency: 'EUR', days: 1, renews: false, buy_here: true }], seller: { display_name: 'Alice' }, guest: { open: true } }),
+      joinUrl: () => '/join',
+    };
+    const labels = { customer: { en: 'Customer', fi: 'Asiakas' }, friend: 'Ystävä' };
+    try {
+      i18n.setLang('fi');
+      me = { isOwner: false, member: false, role: null, caps: [], requested: null };
+      const host = document.createElement('div');
+      kit.joinRequest({ target: host, app: 'me/club.html', roleLabels: labels });
+      await settle();
+      const buy = part(host, 'buy')[0].textContent;
+      expect(buy).toContain('Asiakas:');
+      expect(buy).not.toContain('customer:');
+      // A role the app gave no label keeps its stored name.
+      expect(buy).toContain('guest:');
+
+      me = { isOwner: false, member: true, role: 'friend', caps: ['use'] };
+      const inHost = document.createElement('div');
+      kit.joinRequest({ target: inHost, app: 'me/club.html', roleLabels: labels });
+      await settle();
+      expect(part(inHost, 'status')[0].textContent).toBe('Olet jäsen, roolina Ystävä.');
+
+      // accessState hands the labels to the ask inside it.
+      me = { isOwner: false, member: false, role: null, caps: [], requested: null };
+      const area = document.createElement('div');
+      kit.accessState({ target: area, app: 'me/club.html', cap: 'use', roleLabels: labels });
+      await settle();
+      expect(part(area, 'buy')[0].textContent).toContain('Asiakas:');
+    } finally {
+      i18n.setLang('en');
+      delete (window as any).AIMEAT.iam.membership;
+    }
   });
 });
 

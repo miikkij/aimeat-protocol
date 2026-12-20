@@ -23,7 +23,8 @@
  *   step, says "Step 2 of 5" to a screen reader, and the focus returns where it was at the end.
  *
  *   PHONE AND DESKTOP. From 640 px of window the card stands beside its place (below it, above it
- *   when there is no room) and follows it while the page scrolls. Narrower, the card is a sheet at
+ *   when there is no room, else at its left or right side, narrowed down to 220 px when a side has
+ *   less room than the card's width; cardSpot) and follows it while the page scrolls. Narrower, the card is a sheet at
  *   the bottom of the screen and the place is scrolled into the part above it, so the card never
  *   covers what it talks about. Reduced motion takes the travel away; nothing else changes.
  *
@@ -46,7 +47,12 @@
  *   AIMEAT.atelier.app({ title: 'Errands', tour: tr });   // its own button in the header, and the invitation
  *   AIMEAT.atelier.tour({ steps: [{ target: '#a', text: 'Here' }] }).start();   // the form the kit has always taken
  * @version-history
- *   v0.74.3 — 2026-12-14 — The Finnish word for the tour is opastus, not kierros, which alone did not
+ *   v0.76.1 — 2026-12-20 — A place as tall as the window with less room than the card's width on
+ *     both sides (a whole view in the middle of the page) got the card at the top edge over it. The
+ *     card is now narrowed to the wider side's room, down to 220 px (MIN_SIDE_PX), and stands there;
+ *     only a place with less than that on both sides keeps the old top edge. The placement is the
+ *     pure function cardSpot, so a test reads the decision without a browser.
+ *   v0.74.3 —2026-12-14 — The Finnish word for the tour is opastus, not kierros, which alone did not
  *     say what it was and already names a loop's round (wish-opastetun-kierroksen-sana-suomeksi-kierros-opastus).
  *   v0.74.2 — 2026-12-13 — A place too tall for the card above or below it (a side menu, a
  *     long list) gets the card beside it, on the side with room; the card covered the place before.
@@ -75,6 +81,8 @@ const EDGE = 8;
 const SPOT_PAD = 6;
 /** The least height a phone's sheet is held to: below it a step cannot be read, so it is not held. */
 const MIN_SHEET_PX = 140;
+/** The least width the card is narrowed to so that it stands beside a tall place rather than over it. */
+const MIN_SIDE_PX = 220;
 const SEEN_KEY = 'ak-tour-seen:';
 const DO_EVENTS = ['click', 'input', 'change'];
 
@@ -212,6 +220,44 @@ function resolveStep(raw) {
   return { step: st, place: place, named: named, title: wordsOf(title), text: wordsOf(text) };
 }
 
+/**
+ * Where the card of a wide screen stands next to its place, in window coordinates: below the place,
+ * else above it, else beside it on the side with room. When neither side holds the card at its own
+ * width, the card is narrowed to the wider side's room, down to MIN_SIDE_PX (`width` in the answer).
+ * Only when no side holds even that does the card go to the top edge over the place.
+ * @param {{ top: number, bottom: number, left: number, right: number }} r the place's box
+ * @param {number} w the card's width
+ * @param {number} h the card's height
+ * @param {number} vw the page's width
+ * @param {number} vh the page's height
+ * @returns {{ top: number, left: number, width?: number, side: 'below'|'above'|'right'|'left'|'over' }}
+ */
+export function cardSpot(r, w, h, vw, vh) {
+  const below = r.bottom + GAP;
+  const above = r.top - h - GAP;
+  const left = Math.max(EDGE, Math.min(r.left, vw - w - EDGE));
+  if (below + h <= vh - EDGE) return { top: below, left: left, side: 'below' };
+  if (above >= EDGE) return { top: above, left: left, side: 'above' };
+  // A place too tall for a card above or below it (a side menu, a long list, a whole view): the card
+  // stands beside it, level with the part of the place on the screen.
+  const top = Math.max(EDGE, Math.min(Math.max(r.top, EDGE), vh - h - EDGE));
+  const roomRight = vw - EDGE - (r.right + GAP);
+  const roomLeft = r.left - GAP - EDGE;
+  if (roomRight >= w) return { top: top, left: r.right + GAP, side: 'right' };
+  if (roomLeft >= w) return { top: top, left: r.left - GAP - w, side: 'left' };
+  // Neither side holds the card at its own width: narrow it to the wider side's room. Its words wrap
+  // to more lines, so the height is estimated by area and the caller places it again once measured.
+  const room = Math.floor(Math.max(roomRight, roomLeft));
+  if (room >= MIN_SIDE_PX) {
+    const tall = Math.ceil(h * w / room);
+    const topN = Math.max(EDGE, Math.min(Math.max(r.top, EDGE), vh - tall - EDGE));
+    return roomRight >= roomLeft
+      ? { top: topN, left: r.right + GAP, width: room, side: 'right' }
+      : { top: topN, left: r.left - GAP - room, width: room, side: 'left' };
+  }
+  return { top: Math.max(EDGE, above), left: left, side: 'over' };
+}
+
 /** Shown on the screen now: connected and laid out. */
 function visible(node) {
   if (!node || !node.isConnected) return false;
@@ -276,7 +322,7 @@ export function tour(spec) {
       card.classList.toggle('ak-tour__note--sheet', narrow());
       card.classList.toggle('ak-tour__note--center', !narrow() && !marked);
       card.classList.remove('ak-tour__note--sheet-top');
-      card.style.maxHeight = '';
+      card.style.maxHeight = ''; card.style.width = '';
       // A place near the end of a short screen cannot scroll above the sheet: the sheet moves to
       // the top instead, unless the place covers that end more. When neither end leaves the place
       // clear, the sheet shrinks to the room on its side and scrolls inside.
@@ -306,24 +352,17 @@ export function tour(spec) {
       }
     } else {
       card.classList.remove('ak-tour__note--sheet', 'ak-tour__note--sheet-top', 'ak-tour__note--center');
+      // Measured at the stylesheet's own width, so a card narrowed for the last place is not kept narrow.
+      card.style.width = '';
       const r = marked.getBoundingClientRect();
       const w = card.offsetWidth || 300;
-      const h = card.offsetHeight || 0;
-      const below = r.bottom + GAP;
-      const above = r.top - h - GAP;
-      const left = Math.max(EDGE, Math.min(r.left, vw - w - EDGE));
-      if (below + h <= vh - EDGE) {
-        card.style.top = below + 'px'; card.style.left = left + 'px';
-      } else if (above >= EDGE) {
-        card.style.top = above + 'px'; card.style.left = left + 'px';
-      } else {
-        // A place too tall for a card above or below it (a side menu, a long list): the card stands
-        // beside it, on the side with room, level with the part of the place on the screen.
-        const top = Math.max(EDGE, Math.min(Math.max(r.top, EDGE), vh - h - EDGE));
-        if (r.right + GAP + w <= vw - EDGE) { card.style.top = top + 'px'; card.style.left = (r.right + GAP) + 'px'; }
-        else if (r.left - GAP - w >= EDGE) { card.style.top = top + 'px'; card.style.left = (r.left - GAP - w) + 'px'; }
-        else { card.style.top = Math.max(EDGE, above) + 'px'; card.style.left = left + 'px'; }
+      let at = cardSpot(r, w, card.offsetHeight || 0, vw, vh);
+      if (at.width) {
+        // Narrowed to stand beside the place: measured again at that width, then placed for real.
+        card.style.width = at.width + 'px';
+        at = cardSpot(r, at.width, card.offsetHeight || 0, vw, vh);
       }
+      card.style.top = at.top + 'px'; card.style.left = at.left + 'px';
     }
     if (spot) {
       if (!marked) { spot.hidden = true; return; }

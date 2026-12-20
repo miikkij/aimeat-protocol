@@ -8,6 +8,8 @@
  *   the card drawn over it, and a section taller than a phone held the sheet to 52 px.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-tour-placement.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-20 - A whole view in the middle of the window: the card narrowed beside it, and
+ *     cardSpot's decision read without a browser.
  *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 - 2026-12-13 - Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
@@ -90,6 +92,19 @@ describe('the card of a place too tall for it', () => {
     tr.end();
   });
 
+  it('narrows the card beside a whole view in the middle, rather than over it', () => {
+    // 1280 x 800, the place 55% wide and centred: 268 px on each side, less than the card's 352.
+    (window as any).innerWidth = 1280;
+    (window as any).innerHeight = 800;
+    placeAt({ left: 288, top: 0, width: 704, height: 800 });
+    const tr = kit.tour({ steps: [{ target: '#place', title: 'The view', text: 'All of it.' }] });
+    tr.start();
+    const c = sizeCard(352, 180);
+    expect(c.style.left).toBe(String(288 + 704 + 12) + 'px');
+    expect(c.style.width).toBe(String(1280 - 8 - (288 + 704 + 12)) + 'px');
+    tr.end();
+  });
+
   it('on a phone, leaves the sheet whole at the bottom instead of holding it below 140 px', () => {
     (window as any).innerWidth = 390;
     (window as any).innerHeight = 844;
@@ -103,5 +118,32 @@ describe('the card of a place too tall for it', () => {
     expect(c.className).not.toContain('ak-tour__note--sheet-top');
     expect(c.style.maxHeight).toBe('');
     tr.end();
+  });
+});
+
+describe('cardSpot, the placement decision on a wide screen', () => {
+  const box = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });
+
+  it('keeps below, then above, for a place that leaves room there', () => {
+    expect(kit.cardSpot(box(300, 100, 400, 60), 352, 180, 1440, 900)).toEqual({ top: 172, left: 300, side: 'below' });
+    expect(kit.cardSpot(box(300, 600, 400, 280), 352, 180, 1440, 900)).toEqual({ top: 408, left: 300, side: 'above' });
+  });
+
+  it('stands at the right, then the left, at the card\'s own width when a side holds it', () => {
+    expect(kit.cardSpot(box(0, 50, 256, 850), 352, 180, 1440, 900)).toEqual({ top: 50, left: 268, side: 'right' });
+    expect(kit.cardSpot(box(1180, 60, 260, 840), 352, 180, 1440, 900)).toEqual({ top: 60, left: 816, side: 'left' });
+  });
+
+  it('narrows the card to the wider side when neither side holds its own width', () => {
+    const at = kit.cardSpot(box(288, 0, 704, 800), 352, 180, 1280, 800);
+    expect(at).toMatchObject({ side: 'right', left: 1004, width: 268 });
+    // A place a little to the right leaves the left side wider: 280 px there, 256 at the right.
+    const l = kit.cardSpot(box(300, 0, 704, 800), 352, 180, 1280, 800);
+    expect(l).toMatchObject({ side: 'left', width: 280, left: 8 });
+  });
+
+  it('goes over the place at the top edge only when no side has 220 px', () => {
+    const at = kit.cardSpot(box(150, 0, 980, 800), 352, 180, 1280, 800);
+    expect(at).toEqual({ top: 8, left: 150, side: 'over' });
   });
 });

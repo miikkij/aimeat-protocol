@@ -24,8 +24,12 @@
  * @structure members(spec)
  * @usage
  *   AIMEAT.atelier.members({ target: '#members', app: 'me/club.html', roles: { member: ['use'], admin: ['use', 'manage'] } });
+ *   AIMEAT.atelier.members({ target, app, roles, roleLabels: { member: { en: 'Member', fi: 'Jäsen' } } });
  *   AIMEAT.atelier.members({ target, app, roles, variant: 'table', columns: (m) => m.role === 'admin' ? 'keys' : '', actions: [{ label: 'Message', run: (m) => open(m) }] });
  * @version-history
+ *   v0.76.1 — 2026-12-20 — members() takes `roleLabels`, the option joinRequest takes: the role
+ *     selects, the raise question, invitation rows, history lines and the plan's rows name each role
+ *     in the page's language, and the stored name stays what the node is sent.
  *   v0.74.0 — 2026-12-11 — The add field is personPicker: the address book by name before anything
  *     is typed, without the people who hold a role; it replaces the typeahead that waited for two
  *     typed letters.
@@ -36,7 +40,7 @@
 import { el, clear, resolve, enter } from './dom.js';
 import { tm } from './members-i18n.js';
 import {
-  wantsSample, sampleBadge, watch, ask, ready, refusal, day, power, roleSelect, person,
+  wantsSample, sampleBadge, watch, ask, ready, refusal, day, power, roleName, roleSelect, person,
 } from './members-shared.js';
 import { personPicker } from './person-picker.js';
 
@@ -62,7 +66,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * The owner's (or a manager's) member screen.
+ * `roleLabels` names each role as a person reads it, the same option and shape joinRequest takes
+ * ({ customer: { en: 'Customer', fi: 'Asiakas' } } or a plain string per role): the role selects,
+ * the raise question, invitation rows, history lines and the plan's rows. A role without a label
+ * shows its stored name; the value the node is sent is always the stored name.
  * @param {{ target?: string|Element, app: string, roles?: string[]|Record<string, string[]>,
+ *   roleLabels?: Record<string, string|Record<string, string>>,
  *   approveRole?: string, title?: string, sample?: boolean, variant?: 'list'|'table'|'dense',
  *   groups?: string[], pageSize?: number, columns?: (m: any) => (string|Node|null),
  *   actions?: Array<{ label: string, run: (m: any) => any, tone?: string }>,
@@ -82,6 +91,10 @@ export function members(spec) {
   let typed = '';
   let query = '';
   let shown = pageSize;
+  /** A role as the person reads it (roleLabels, else the stored name). */
+  const named = function (r) { return roleName(spec.roleLabels, r); };
+  /** A role select whose options read as the roles' labels and whose values stay the stored names. */
+  const pickRole = function (list0, value) { return roleSelect(list0, value, tm('members.role'), named); };
 
   async function act(work, done) {
     failure = ''; notice = '';
@@ -230,7 +243,7 @@ export function members(spec) {
       if (!raising) { go(); return; }
       const may = caps[next] || [];
       ask({
-        title: tm('members.raise', { who: m.displayName || m.owner, role: next }),
+        title: tm('members.raise', { who: m.displayName || m.owner, role: named(next) }),
         text: may.indexOf('*') !== -1 ? tm('members.raiseAll') : tm('members.raiseText', { caps: may.join(', ') }),
         confirmLabel: tm('members.raiseYes'),
       }).then(function (yes) { if (yes) go(); else sel.value = m.role; });
@@ -241,7 +254,7 @@ export function members(spec) {
       if (tab === 'asked') {
         const v = visible(asked, function (q) { return q.owner + ' ' + (q.displayName || '') + ' ' + (q.email || '') + ' ' + (q.note || ''); });
         body.appendChild(list('asked', v.rows.map(function (q) {
-          const sel = roles.length > 1 ? roleSelect(roles, oneClick, tm('members.role')) : null;
+          const sel = roles.length > 1 ? pickRole(roles, oneClick) : null;
           if (sel) sel.disabled = sample;
           return row(person(q.owner, q.displayName, q.email), q.note || '', [
             sel,
@@ -254,7 +267,7 @@ export function members(spec) {
       } else if (tab === 'seen') {
         const v = visible(seen, function (s) { return s.owner + ' ' + (s.displayName || '') + ' ' + (s.email || ''); });
         body.appendChild(list('seen', v.rows.map(function (s) {
-          const sel = roles.length > 1 ? roleSelect(roles, oneClick, tm('members.role')) : null;
+          const sel = roles.length > 1 ? pickRole(roles, oneClick) : null;
           if (sel) sel.disabled = sample;
           const visits = s.visits ? tm(s.visits === 1 ? 'members.visit1' : 'members.visits', { n: s.visits, d: day(s.lastSeen) }) : '';
           return row(person(s.owner, s.displayName, s.email), visits, [
@@ -265,9 +278,9 @@ export function members(spec) {
         }), tm('members.seenNone'), v.more));
       } else if (tab === 'members') {
         body.appendChild(addPanel());
-        const v = visible(roster, function (m) { return m.owner + ' ' + (m.displayName || '') + ' ' + (m.email || '') + ' ' + m.role; });
+        const v = visible(roster, function (m) { return m.owner + ' ' + (m.displayName || '') + ' ' + (m.email || '') + ' ' + m.role + ' ' + named(m.role); });
         const rows = v.rows.map(function (m) {
-          const sel = roleSelect(roles.indexOf(m.role) === -1 ? roles.concat([m.role]) : roles, m.role, tm('members.role'));
+          const sel = pickRole(roles.indexOf(m.role) === -1 ? roles.concat([m.role]) : roles, m.role);
           sel.disabled = sample;
           sel.addEventListener('change', function () { changeRole(m, sel); });
           const own = (spec.actions || []).map(function (a) {
@@ -292,9 +305,9 @@ export function members(spec) {
         body.appendChild(variant === 'table' ? table(v.rows, rows, v.more) : list('roster', rows, tm('members.rosterNone'), v.more));
       } else if (tab === 'invites') {
         body.appendChild(addPanel());
-        const v = visible(invites, function (i) { return (i.emailShown || '') + ' ' + i.role; });
+        const v = visible(invites, function (i) { return (i.emailShown || '') + ' ' + i.role + ' ' + named(i.role); });
         body.appendChild(list('invites', v.rows.map(function (i) {
-          return row(person(i.emailShown || '', null), tm('members.invited', { role: i.role, d: day(i.at), until: day(i.expiresAt) }), [
+          return row(person(i.emailShown || '', null), tm('members.invited', { role: named(i.role), d: day(i.at), until: day(i.expiresAt) }), [
             button(tm('members.cancelInvite'), 'ghost', sample ? noop : function () {
               act(function () { return iam.cancelInvite(i.id); }, function () { return tm('members.inviteCancelled', { email: i.emailShown || '' }); });
             }, sample),
@@ -310,7 +323,7 @@ export function members(spec) {
               el('span', { class: 'ak-mem__when' }, day(h.at)),
               el('span', { class: 'ak-mem__meta' }, tm('history.' + h.action, {
                 by: String(h.by || '').split('#').pop().split('@')[0], who: h.account || (h.detail && h.detail.email) || tm('history.noAddress'),
-                from: h.from || '', to: h.to || '',
+                from: h.from ? named(h.from) : '', to: h.to ? named(h.to) : '',
               })),
             ]);
           }), tm('members.historyNone'), 0));
@@ -365,7 +378,7 @@ export function members(spec) {
         exclude: roster.map(function (m) { return m.owner; }),
       });
       const input = picker.input;
-      const roleSel = roles.length > 1 ? roleSelect(roles, oneClick, tm('members.role')) : null;
+      const roleSel = roles.length > 1 ? pickRole(roles, oneClick) : null;
       if (roleSel) roleSel.disabled = sample;
       const go = button(tm('members.approve'), 'primary', sample ? noop : function () {
         const value = input.value.trim();
@@ -402,24 +415,25 @@ export function members(spec) {
       access.classList.add('ak-mem__plan-access');
       const vis = roleSelect(['owner', 'members'], cur.rosterVisibility || 'owner', tm('plan.visibility'), opt);
       const rows = roles.map(function (r) {
-        const seats = /** @type {HTMLInputElement} */ (el('input', { type: 'number', min: '0', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.seats') + ' ' + r,
+        const rn = named(r);
+        const seats = /** @type {HTMLInputElement} */ (el('input', { type: 'number', min: '0', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.seats') + ' ' + rn,
           value: cur.seats && cur.seats[r] != null ? String(cur.seats[r]) : '', placeholder: tm('plan.noLimit') }));
-        const days = /** @type {HTMLInputElement} */ (el('input', { type: 'number', min: '1', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.days') + ' ' + r,
+        const days = /** @type {HTMLInputElement} */ (el('input', { type: 'number', min: '1', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.days') + ' ' + rn,
           value: cur.terms && cur.terms[r] && cur.terms[r].days ? String(cur.terms[r].days) : '', placeholder: tm('plan.noEnd') }));
-        const mgr = /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', 'aria-label': tm('plan.manages') + ' ' + r,
+        const mgr = /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', 'aria-label': tm('plan.manages') + ' ' + rn,
           checked: (cur.manageRoles || []).indexOf(r) !== -1 ? true : null }));
         // The role's price: one period, in the currency's main unit (4.90), and whether it renews.
         const sold = (cur.sale && cur.sale[r]) || null;
-        const priceIn = /** @type {HTMLInputElement} */ (el('input', { type: 'text', inputmode: 'decimal', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.price') + ' ' + r,
+        const priceIn = /** @type {HTMLInputElement} */ (el('input', { type: 'text', inputmode: 'decimal', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.price') + ' ' + rn,
           value: sold && sold.amount ? (sold.amount / 1_000_000).toFixed(2) : '', placeholder: tm('plan.notSold') }));
-        const currency = /** @type {HTMLInputElement} */ (el('input', { type: 'text', maxlength: '3', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.currency') + ' ' + r,
+        const currency = /** @type {HTMLInputElement} */ (el('input', { type: 'text', maxlength: '3', class: 'ak-input ak-mem__num', 'aria-label': tm('plan.currency') + ' ' + rn,
           value: (sold && sold.currency) || 'EUR' }));
-        const renews = /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', 'aria-label': tm('plan.renews') + ' ' + r,
+        const renews = /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', 'aria-label': tm('plan.renews') + ' ' + rn,
           checked: !sold || sold.renews !== false ? true : null }));
-        const stripe = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ak-input', 'aria-label': tm('plan.stripePrices') + ' ' + r,
+        const stripe = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ak-input', 'aria-label': tm('plan.stripePrices') + ' ' + rn,
           value: sold && sold.stripePrices ? sold.stripePrices.join(', ') : '', placeholder: 'price_…' }));
         return { r: r, seats: seats, days: days, mgr: mgr, priceIn: priceIn, currency: currency, renews: renews, stripe: stripe, node: el('tr', {}, [
-          el('th', { scope: 'row' }, r), el('td', {}, [seats]), el('td', {}, [days]), el('td', {}, [mgr]),
+          el('th', { scope: 'row' }, rn), el('td', {}, [seats]), el('td', {}, [days]), el('td', {}, [mgr]),
           el('td', {}, [priceIn, currency]), el('td', {}, [renews]), el('td', {}, [stripe]),
         ]) };
       });
@@ -441,7 +455,7 @@ export function members(spec) {
               { renews: x.renews.checked, stripePrices: prices });
           }
         });
-        if (badPrice) { failure = tm('plan.priceBad', { role: badPrice }); notice = ''; render(); return; }
+        if (badPrice) { failure = tm('plan.priceBad', { role: named(badPrice) }); notice = ''; render(); return; }
         act(function () {
           return iam.setPlan({ roles: cur.roles || {}, access: access.value, rosterVisibility: vis.value, seats: seats, terms: terms, manageRoles: manageRoles, sale: sale });
         }, function () { return tm('plan.saved'); });

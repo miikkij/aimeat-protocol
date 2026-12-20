@@ -57,6 +57,11 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.76.1 — 2026-12-20 — roleLabels on members, joinRequest and accessState (members*.js): every
+ *     role a person reads (the price row, "You are a member, as …", the role selects, the raise
+ *     question, invitations, history, the plan) shows the app's label in the page language, else the
+ *     stored name. The tour card beside a place as tall as the window narrows to the wider side's
+ *     room, down to 220 px, before it goes over the place (tour.js cardSpot).
  *   v0.76.0 — 2026-12-20 — router (router.js): a hash address per view, so a link opens the view, a
  *     reload stays on it and the back button works; first match wins, a view may return a cleanup,
  *     focus moves to the new view's heading (wish-atelier-kittiin-n-kymien-reititys-osoite-joka-n-kym-lle-ja-t).
@@ -552,7 +557,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.76.0',
+  version: '0.76.1',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's

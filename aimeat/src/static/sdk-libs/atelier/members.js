@@ -28,12 +28,17 @@
  * @structure members (re-exported) · joinRequest(spec) · accessState(spec)
  * @usage
  *   AIMEAT.atelier.joinRequest({ target: '#join', app: 'me/club.html' });
+ *   AIMEAT.atelier.joinRequest({ target: '#join', app: 'me/club.html', roleLabels: { customer: { en: 'Customer', fi: 'Asiakas' } } });
  *   AIMEAT.atelier.accessState({ target: '#tools', app: 'me/club.html', cap: 'use', render(host) { … } });
  *   REFUSALS IN THE PAGE'S LANGUAGE. A refusal the node answers with a code the members dictionary
  *   knows (REASK_TOO_SOON, SEATS_FULL, FORBIDDEN, ...) is said in the page's language, its date
  *   through the SDK's formatter; an unknown code keeps the node's own sentence (members-shared.js
  *   refusal).
  * @version-history
+ *   v0.76.1 — 2026-12-20 — joinRequest and accessState take `roleLabels` ({ role: text | { en, fi, es } }):
+ *     the price row of a role for sale and "You are a member, as …" name the role in the page's
+ *     language. Before, they showed the stored name (customer) in a Finnish page too. members()
+ *     takes the same option (members-admin.js).
  *   v0.63.0 — 2026-11-27 — joinRequest offers a role the owner sells (price, period, renewal, seller)
  *     with a buy button before the ask: the card page when signed in, the node's join page when not.
  *   v0.62.0 — 2026-10-02 — joinRequest says a refusal in the page's language, and a person declined
@@ -44,7 +49,7 @@
  */
 import { el, clear, resolve, enter } from './dom.js';
 import { tm } from './members-i18n.js';
-import { wantsSample, sampleBadge, watch, ready, refusal, refusalWords, day } from './members-shared.js';
+import { wantsSample, sampleBadge, watch, ready, refusal, refusalWords, day, roleName } from './members-shared.js';
 import { money as fmtMoney } from '../_core/format.js';
 
 export { members } from './members-admin.js';
@@ -54,7 +59,11 @@ export { members } from './members-admin.js';
 /**
  * Ask for access, or see that you already asked, were declined, or are in. Renders nothing for the
  * app's owner, and asks a signed-out visitor to sign in.
- * @param {{ target?: string|Element, app: string, roles?: any, title?: string, sample?: boolean }} spec
+ * `roleLabels` names each role for the person reading the block, on the price row of a role for sale
+ * and in "You are a member, as …": `{ customer: { en: 'Customer', fi: 'Asiakas' } }` or a plain
+ * string per role. A role without a label shows its stored name.
+ * @param {{ target?: string|Element, app: string, roles?: any, roleLabels?: Record<string, string|Record<string, string>>,
+ *   title?: string, sample?: boolean }} spec
  * @returns {{ el: HTMLElement, destroy: () => void }}
  */
 export function joinRequest(spec) {
@@ -108,11 +117,11 @@ export function joinRequest(spec) {
     const me = iam.me();
     // A role the owner sells is offered before the ask: signed in it is bought here, signed out on
     // the node's own join page, which takes an email address in place of an account.
-    if (!me || (!me.isOwner && !me.member)) await offerPurchase(iam, root, !!me);
+    if (!me || (!me.isOwner && !me.member)) await offerPurchase(iam, root, !!me, spec.roleLabels);
     if (!me) { status.textContent = tm('join.signIn'); root.appendChild(status); return; }
     if (me.isOwner) { root.hidden = true; return; }
     if (me.member) {
-      status.textContent = tm('join.member', { role: me.role || '' });
+      status.textContent = tm('join.member', { role: me.role ? roleName(spec.roleLabels, me.role) : '' });
       root.appendChild(status);
       return;
     }
@@ -148,9 +157,10 @@ function price(micros, currency) {
 /**
  * The roles the owner sells (AIMEAT.iam.membership), each with its price, period and renewal, and a
  * buy button: signed in it opens the card page, signed out it opens the node's join page. Draws
- * nothing when nothing is sold, or the library predates the membership sale.
+ * nothing when nothing is sold, or the library predates the membership sale. A role reads as the
+ * app's label for it (roleName).
  */
-async function offerPurchase(iam, root, signedIn) {
+async function offerPurchase(iam, root, signedIn, labels) {
   if (!iam.membership) return;
   let st;
   try {
@@ -167,7 +177,7 @@ async function offerPurchase(iam, root, signedIn) {
   const said = el('p', { class: 'ak-mem__status', role: 'status' });
   for (const r of roles) {
     box.appendChild(el('p', { class: 'ak-mem__intro' },
-      tm('join.buyLine', { role: r.role, price: price(r.amount, r.currency), days: String(r.days) }) + ' ' + tm(r.renews ? 'join.buyRenews' : 'join.buyOnce')));
+      tm('join.buyLine', { role: roleName(labels, r.role), price: price(r.amount, r.currency), days: String(r.days) }) + ' ' + tm(r.renews ? 'join.buyRenews' : 'join.buyOnce')));
     box.appendChild(el('button', { type: 'button', class: 'ak-btn ak-btn--primary', 'data-ak-part': 'buy-' + r.role, on: {
       click: function () {
         if (!signedIn) { window.location.assign(iam.membership.joinUrl()); return; }
@@ -185,7 +195,9 @@ async function offerPurchase(iam, root, signedIn) {
  * A members-only area. For a caller whose role holds `cap` (and for the owner) it calls
  * `render(host, me)` to draw the app's own content; for everybody else it draws the ask. The node
  * enforces nothing on the page, so the data the content reads must be refused on the server too.
+ * `roleLabels` is passed to the ask inside (joinRequest).
  * @param {{ target?: string|Element, app: string, roles?: any, cap: string, title?: string,
+ *   roleLabels?: Record<string, string|Record<string, string>>,
  *   render?: (host: HTMLElement, me: any) => void, sample?: boolean }} spec
  * @returns {{ el: HTMLElement, destroy: () => void }}
  */
@@ -202,7 +214,7 @@ export function accessState(spec) {
     root.appendChild(el('p', { class: 'ak-mem__intro', 'data-ak-part': 'intro' }, tm('access.intro')));
     const join = el('div', { 'data-ak-part': 'join' });
     root.appendChild(join);
-    ask = joinRequest({ target: join, app: spec.app, roles: spec.roles, sample: sample, title: tm('join.title') });
+    ask = joinRequest({ target: join, app: spec.app, roles: spec.roles, roleLabels: spec.roleLabels, sample: sample, title: tm('join.title') });
   }
 
   async function build() {

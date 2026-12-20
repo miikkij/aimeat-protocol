@@ -6,9 +6,11 @@
  *   one person drawn as a face with a name over an account. Split out of members.js when the owner's
  *   screen grew past what one file holds.
  * @structure appSession · isPlaceholder · wantsSample · sampleBadge · watch · ask · iamOf · ready ·
- *   refusalWords · refusal · day · power · roleSelect · person
+ *   refusalWords · refusal · day · power · roleName · roleSelect · person
  * @usage import { ready, refusal, person } from './members-shared.js';
  * @version-history
+ *   v0.76.1 — 2026-12-20 — roleName(labels, role): the app's roleLabels for a role, in the page
+ *     language, else the stored name; members.js and members-admin.js print every role through it.
  *   v0.63.0 — 2026-10-02 — appSession() moves here from connections.js unchanged, for decision.js;
  *     refusal() keeps the node's own sentence for INVALID_INPUT and NOT_FOUND when it names the field.
  *   v0.62.0 — 2026-10-02 — refusal() says a refusal code it knows in the page's language
@@ -198,7 +200,28 @@ export function power(caps, role) {
   return c.indexOf('*') !== -1 ? Infinity : c.length;
 }
 
-/** A role select, set to `value`. */
+/**
+ * The name a person reads for a role: the app's `roleLabels[role]` (text, or { en, fi, es } read in
+ * the page language, then English, then the first language with text), else the role's stored name.
+ * The same reading as intake-form-helpers.js inLanguage, which imports this module and so cannot be
+ * imported here.
+ * @param {Record<string, any>|undefined} labels
+ * @param {string} role
+ * @returns {string}
+ */
+export function roleName(labels, role) {
+  const name = String(role == null ? '' : role);
+  const own = labels && typeof labels === 'object' && Object.prototype.hasOwnProperty.call(labels, name) ? labels[name] : null;
+  if (own == null) return name;
+  if (typeof own !== 'object') return String(own) || name;
+  const lang = String(i18n.lang() || 'en').slice(0, 2);
+  for (const k of [lang, 'en'].concat(Object.keys(own))) {
+    if (typeof own[k] === 'string' && own[k]) return own[k];
+  }
+  return name;
+}
+
+/** A role select, set to `value`; `labelOf(role)` is the text of an option (roleName). */
 export function roleSelect(roles, value, label, labelOf) {
   const s = /** @type {HTMLSelectElement} */ (el('select', { class: 'ak-input ak-mem__role', 'aria-label': label },
     roles.map(function (r) { return el('option', { value: r, selected: r === value ? true : null }, labelOf ? labelOf(r) : r); })));
