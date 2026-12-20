@@ -24,6 +24,8 @@
  * @structure DataMap · DataMapRow · ElsewhereRow · InvitesStatement · DataMapStamp · publicDataMap()
  * @usage import type { DataMap } from './data-map-types.js';
  * @version-history
+ *   v2.11.1 — 2026-12-20 — The machinery words are a list the code can read (MACHINERY_WORDS), so the
+ *     tool's parameter names them. The words are unchanged.
  *   v2.11.0 — 2026-12-08 — `space.rows`: the row spaces the app's users append to (app-space-rows.ts).
  *     Additive, so the spec stays /2.
  *   v2.10.0 — 2026-12-08 — The location `app-space` and the app-level `space` field: who reads each part
@@ -165,9 +167,11 @@ export const ELSEWHERE_STATUSES = [
  * `invites-people`: the app invites people into organisms, and an invitation can create a new
  * account (the scope organism:invite). Allowed, and stated here so whoever installs the app knows.
  */
-export type Machinery =
-  | 'iam-and-roles' | 'workflows' | 'extensions' | 'cortex' | 'ai-generation' | 'scheduling'
-  | 'connections-and-publish' | 'payments' | 'federation' | 'invites-people' | 'registers-parties';
+export const MACHINERY_WORDS = [
+  'iam-and-roles', 'workflows', 'extensions', 'cortex', 'ai-generation', 'scheduling',
+  'connections-and-publish', 'payments', 'federation', 'invites-people', 'registers-parties',
+] as const;
+export type Machinery = typeof MACHINERY_WORDS[number];
 
 /**
  * Who the app registers (plan doc-mvwxcas3dom3, D4.4): people with no account here who sign up to the

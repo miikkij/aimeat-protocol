@@ -14,6 +14,8 @@
  * @structure dataMapTools — the three definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-20 — The `data_map` parameter of aimeat_datamap_set says machinery, leaves, held and elsewhere
+ *     are lists, gives a leaves row, and names every allowed value of a row (DATA_MAP_LISTS; Tuki T-0014).
  *   2026-11-20 — `app` is "owner/name" without `.html`; the file name works too (services/app/app-ref.ts).
  *   2026-11-08 — aimeat_datamap_get and aimeat_datamap_set on the `appdev` surface too: the publish
  *     there answers that a data map is owed, and the surface had no tool to write one.
@@ -35,7 +37,25 @@
  *   v1.0.0 — 2026-08-25 — TARGET-073.
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
-import { DATA_MAP_SPEC } from '../../services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC, HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES, MACHINERY_WORDS } from '../../services/data-map/data-map-types.js';
+
+/**
+ * The map's four lists and every allowed value of a row, read from the service's own constants, so
+ * the parameter cannot name a word the check refuses or leave one out. Before 2026-12-20 the
+ * parameter named `leaves` without saying it is a list, and named no allowed value: a chat on a test
+ * node had to guess both (Tuki T-0014, 15.12.2026).
+ */
+const DATA_MAP_LISTS = '`machinery` is a list (an array) of words; these are known, and another word is kept as written: '
+    + `${MACHINERY_WORDS.join(', ')}. `
+    + '`leaves` is a list (an array) with one row per thing the app sends out of this node: '
+    + '[{ "what": "order confirmations", "to": "the buyer\'s e-mail", "recallable": false }]. '
+    + '`held` is a list (an array) with one row per key family. '
+    + '`elsewhere` is a list (an array) with one row per copy kept outside this node: '
+    + '{ "what", "status", "where", "controlledBy", "deletion" }. Send [] for none of any list. '
+    + 'The allowed values of a held row, field by field (`writers` is a list of them): '
+    + Object.entries(HELD_ROW_VOCABULARY).map(([field, values]) => `${field}: ${values.join(', ')}`).join('; ')
+    + `. An elsewhere row's status: ${ELSEWHERE_STATUSES.join(', ')}. `
+    + 'personalData is "yes", "no" or "unstated". ';
 
 /**
  * What the `data_map` parameter says about itself, on both MCP doors. ONE text built from the
@@ -79,7 +99,7 @@ export const dataMapTools = [
         surfaces: ['agent', 'appdev'],
         input: {
             app: { type: 'string', required: true, description: 'The app, as "owner/name", e.g. "alice/shop" ("alice/shop.html" works too).' },
-            data_map: { type: 'object', required: true, description: 'The whole map, with spec "aimeat.datamap/2": what, usedFor, form, arrangement, machinery, leaves, held[], elsewhere[]. A held row may also have `isA`, the semantic type its records ARE — schema:Person, aimeat:Task, or a full IRI (GET /v1/ns lists the ones this node names). `kind` and `holds` say what the data is in the app\'s own words, and `isA` says the same in a word other systems already know, which is what makes the family findable with the type filter on memory search. A family that is genuinely nothing standard leaves it out rather than using the nearest wrong type. A held row may also have `classification`, the label id of the classification the app expects for that family by default, such as "luottamuksellinen" (1 to 40 lowercase letters, digits and dashes). It labels nothing and never refuses the map; an id of the wrong shape comes back as a finding. A held row may also have `agent`, the bare name of one of the owner\'s own agents whose work the row reads, with `madeFor: true` when the app was built for that agent. That row is the tie between the app and the agent: the agent\'s page lists the app, and it grants nothing. A held row with personalData "yes" also has `domains`, the regulated data domains of that personal data by id: "employment" for CVs, competence ratings, staffing and HR, "health" for patient data, "children" for minors, and the others GET /v1/compliance/catalog lists; [] when none applies. The domain sets the classification floor and the AI Act risk area of the app, and a personal row without it comes back as the finding DATAMAP_PERSONAL_NO_DOMAIN. A held row may also have `publishable: true`: the family may be published as a data package, and a data product (aimeat_dataproduct, an app source) reads only the families marked so. `isA`, `classification`, `agent`, `madeFor`, `domains` and `publishable` are the only optional fields on a row. An app that asks for organism:invite can invite people into organisms, and an invitation can create a new account: say so with "invites-people" in `machinery`, or the optional app-level `invites`: { "does": ["sends-email-invitations" | "mints-access-codes" | "creates-accounts" | "grants-workspace-access" | "manages-members"], "into": "which organisms" }. Without either, such an app gets the finding DATAMAP_INVITES_UNSTATED. An app that uses AI also has the app-level `aiAct`: its maker\'s answers to the node\'s EU AI Act questions, { "answers": { "<question id>": true | false | "<option value>" }, "notes": { "<question id>": "why, in one or two sentences" } }. aimeat_datamap_get lists the questions under `ai_act`; the node\'s administrator approves the answers, and an AI app without them gets the finding DATAMAP_AI_ACT_UNANSWERED. Public like the rest of the map.' },
+            data_map: { type: 'object', required: true, description: `The whole map, with spec "${DATA_MAP_SPEC}": what, usedFor, form, arrangement, machinery, leaves, held[], elsewhere[]. ` + DATA_MAP_LISTS + 'A held row may also have `isA`, the semantic type its records ARE — schema:Person, aimeat:Task, or a full IRI (GET /v1/ns lists the ones this node names). `kind` and `holds` say what the data is in the app\'s own words, and `isA` says the same in a word other systems already know, which is what makes the family findable with the type filter on memory search. A family that is genuinely nothing standard leaves it out rather than using the nearest wrong type. A held row may also have `classification`, the label id of the classification the app expects for that family by default, such as "luottamuksellinen" (1 to 40 lowercase letters, digits and dashes). It labels nothing and never refuses the map; an id of the wrong shape comes back as a finding. A held row may also have `agent`, the bare name of one of the owner\'s own agents whose work the row reads, with `madeFor: true` when the app was built for that agent. That row is the tie between the app and the agent: the agent\'s page lists the app, and it grants nothing. A held row with personalData "yes" also has `domains`, the regulated data domains of that personal data by id: "employment" for CVs, competence ratings, staffing and HR, "health" for patient data, "children" for minors, and the others GET /v1/compliance/catalog lists; [] when none applies. The domain sets the classification floor and the AI Act risk area of the app, and a personal row without it comes back as the finding DATAMAP_PERSONAL_NO_DOMAIN. A held row may also have `publishable: true`: the family may be published as a data package, and a data product (aimeat_dataproduct, an app source) reads only the families marked so. `isA`, `classification`, `agent`, `madeFor`, `domains` and `publishable` are the only optional fields on a row. An app that asks for organism:invite can invite people into organisms, and an invitation can create a new account: say so with "invites-people" in `machinery`, or the optional app-level `invites`: { "does": ["sends-email-invitations" | "mints-access-codes" | "creates-accounts" | "grants-workspace-access" | "manages-members"], "into": "which organisms" }. Without either, such an app gets the finding DATAMAP_INVITES_UNSTATED. An app that uses AI also has the app-level `aiAct`: its maker\'s answers to the node\'s EU AI Act questions, { "answers": { "<question id>": true | false | "<option value>" }, "notes": { "<question id>": "why, in one or two sentences" } }. aimeat_datamap_get lists the questions under `ai_act`; the node\'s administrator approves the answers, and an AI app without them gets the finding DATAMAP_AI_ACT_UNANSWERED. Public like the rest of the map.' },
         },
     },
     {
