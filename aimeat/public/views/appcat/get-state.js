@@ -29,10 +29,14 @@
  *
  *   PICTURES come from this server: GET /v1/package-catalogue/picture?group_id=&n= fetches the
  *   address the catalogue names and serves it from this origin, which the page's img-src allows.
- * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · languageWord(tag) · nameOf · summaryOf
+ * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · languageWord(tag)
+ *   · languagesOf(e, entries) · inReaderLanguage(tags) · languagesWord(tags, short) · languagesRow(e, entries, none) · nameOf · summaryOf
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-20 -- languagesOf, inReaderLanguage, languagesWord, languagesRow: the languages of an entry's own
+ *     screens on its card and its page, a set's the ones its packages share, and a line when the reader's
+ *     language is not among them (wish-app-catalogue-cards-show-the-app-s-languages).
  *   2026-12-12 -- placeSilence: the seller refused this AIMEAT or did not answer, and why.
  *   2026-12-12 -- Automatic renewal: Buy and Renew send the reader's choice (autoRenew, setAutoRenewChoice), and
  *     setPlaceAutoRenew stops it or turns it on again (POST /v1/package-catalogue/auto-renew); placeRenewsAuto,
@@ -83,6 +87,41 @@ export function languageWord(tag) {
   // Only a well-formed tag reaches Intl, which throws on any other; another is shown as written.
   if (!LANG_TAG.test(String(tag))) return String(tag);
   return new Intl.DisplayNames([String(getLocale() || 'en').slice(0, 2)], { type: 'language' }).of(tag) || tag;
+}
+/** The primary subtag of a language tag: "pt-BR" → "pt". */
+const primaryOf = (tag) => String(tag).split('-')[0].toLowerCase();
+/**
+ * The languages of an entry's own screens, as tags: what its catalogue fields say, else, for a set that
+ * installs other packages and says none itself, the languages every one of them has. A set with a
+ * package that is not in the list, or that names no languages, has none: the node cannot say then.
+ */
+export function languagesOf(e, entries = []) {
+  const own = e?.catalog?.languages ?? [];
+  if (own.length || !(e?.includes ?? []).length) return own;
+  const inside = e.includes.map((g) => entries.find((o) => o.group_id === g));
+  if (inside.some((o) => !(o?.catalog?.languages ?? []).length)) return [];
+  return inside.reduce((acc, o) => acc.filter((tag) => o.catalog.languages.some((l) => primaryOf(l) === primaryOf(tag))), inside[0].catalog.languages);
+}
+/** Whether the reader's own language is among the tags. */
+export const inReaderLanguage = (tags) => tags.some((tag) => primaryOf(tag) === primaryOf(getLocale() || 'en'));
+/**
+ * The languages as a person reads them, the reader's own first: "English, Finnish". With `short`, more
+ * than three read as their tags ("EN, FI, ES, DE"), so a card's line stays short.
+ */
+export function languagesWord(tags, short = false) {
+  const mine = primaryOf(getLocale() || 'en');
+  const sorted = [...tags.filter((t) => primaryOf(t) === mine), ...tags.filter((t) => primaryOf(t) !== mine)];
+  return short && sorted.length > 3 ? sorted.map((t) => String(t).toUpperCase()).join(', ') : sorted.map(languageWord).join(', ');
+}
+/**
+ * The facts row of an entry's languages: their names, and when the reader's language is not among
+ * them, a line that says so. `none` is the value when no source names a language (null leaves the row out).
+ */
+export function languagesRow(e, entries, none) {
+  const tags = languagesOf(e, entries);
+  if (!tags.length) return none === null ? null : { k: x('cat.languagesK'), v: none };
+  return { k: x('cat.languagesK'), v: languagesWord(tags),
+    ...(inReaderLanguage(tags) ? {} : { sub: x('cat.notInMyLanguage'), subTone: 'notice' }) };
 }
 
 /**

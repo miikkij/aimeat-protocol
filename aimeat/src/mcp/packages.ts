@@ -24,6 +24,7 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-20 — aimeat_package_repository's list lines carry `languages`, a set's from the whole list (catalogueLine(e, entries)).
  *   2026-12-14 — aimeat_package_check_updates counts the default repository as a source with federation off,
  *     as the daily package-upstream-check does; it refused a node whose only source was that repository.
  *   2026-12-12 — aimeat_package_buy: catalogue_buy and catalogue_renew take auto_renew, and catalogue_auto_renew
@@ -659,7 +660,7 @@ export function registerPackageTools(
                 if (!one) return { ...toolError('NOT_FOUND', `Get apps lists no package ${group_id}.`) };
                 return { content: [{ type: 'text' as const, text: JSON.stringify(one) }] };
             }
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ repository: cat.repository, ...repoError, packages: cat.entries.map(catalogueLine) }) }] };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ repository: cat.repository, ...repoError, packages: cat.entries.map(e => catalogueLine(e, cat.entries)) }) }] };
         }
         const out = await listRepositoryPackages({ storage, config, peers }, node_id);
         if (!out.ok) return { ...toolError(out.code, out.message) };

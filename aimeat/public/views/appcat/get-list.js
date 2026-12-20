@@ -15,6 +15,8 @@
  * @structure GetAppsView({ get, signedIn, loaded, entry, onOpen })
  * @usage html`<${GetAppsView} get=${get} signedIn=${!!cat.me} entry=${entry} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-20 -- A card names the languages of the entry's own screens after its price, the reader's own first,
+ *     and the search finds an entry by a language's name (wish-app-catalogue-cards-show-the-app-s-languages).
  *   2026-12-06 -- A card of a package that makes a shared place says so in its line (placeMarks, profile/packages/places.js).
  *   2026-12-05 -- This AIMEAT's own packages are listed too (source "here"), each card says where it comes
  *     from, the count names both sources, and a repository refusal is one quiet line over the cards.
@@ -33,7 +35,7 @@ import { signInAddress } from '/js/sign-in-return.js';
 import { x, categoryWord } from '/views/profile/packages/frame.js';
 import { InkFoot } from '/components/InkFoot.js';
 import { SubHeading } from '/components/SubHeading.js';
-import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf, sourceWord } from '/views/appcat/get-state.js';
+import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf, sourceWord, languagesOf, languagesWord } from '/views/appcat/get-state.js';
 import { GetAppPage } from '/views/appcat/get-page.js';
 import { placeMarks } from '/views/profile/packages/places.js';
 
@@ -88,7 +90,7 @@ function cards(get, entries, host, onOpen) {
   const cats = [...new Set(entries.map(categoryOf).filter(Boolean))];
   let rows = entries;
   if (get.category) rows = rows.filter((e) => categoryOf(e) === get.category);
-  if (q) rows = rows.filter((e) => matches(q, nameOf(e), summaryOf(e), e.description, e.name, categoryWord(categoryOf(e))));
+  if (q) rows = rows.filter((e) => matches(q, nameOf(e), summaryOf(e), e.description, e.name, categoryWord(categoryOf(e)), languagesWord(languagesOf(e, entries))));
   return html`
     ${cats.length > 1 ? html`
       <${Filters}>
@@ -102,8 +104,8 @@ function cards(get, entries, host, onOpen) {
       // chosen category or a search is one list, with each card naming its category.
       : !get.category && !q && cats.length > 1 ? groupsOf(rows).map(([c, list]) => html`
           <${SubHeading} key=${'h:' + c} rule level=${2}>${categoryWord(c)} · ${list.length}<//>
-          <${CardGrid} key=${'g:' + c} cols="three">${list.map((e) => card(e, onOpen, false, host))}<//>`)
-      : html`<${CardGrid} cols="three">${rows.map((e) => card(e, onOpen, true, host))}<//>`}
+          <${CardGrid} key=${'g:' + c} cols="three">${list.map((e) => card(e, onOpen, false, host, entries))}<//>`)
+      : html`<${CardGrid} cols="three">${rows.map((e) => card(e, onOpen, true, host, entries))}<//>`}
     <${InkFoot} brand="AIMEAT"><p>${host ? x('cat.foot', { host }) : x('cat.footHere')}</p><//>`;
 }
 
@@ -119,10 +121,11 @@ function groupsOf(rows) {
 }
 
 /** One entry's card; `kicker` names its category where no heading over the cards does. */
-function card(e, onOpen, kicker, host) {
+function card(e, onOpen, kicker, host, entries) {
+  const langs = languagesOf(e, entries);
   return html`
     <${Card} key=${e.group_id} tone="framed" onOpen=${() => onOpen(e.group_id)} openLabel=${x('cat.openPage', { name: nameOf(e) })}
       picture=${{ src: (e.catalog?.screenshots ?? []).length ? pictureOf(e, 0) : '', alt: '', glyph: signOf(e), title: nameOf(e) }}
       kicker=${kicker ? categoryWord(categoryOf(e)) : undefined} name=${nameOf(e)} text=${summaryOf(e)}
-      meta=${[offerShort(e), stateWord(e), sourceWord(e, host), placeMarks(e.places)[0]].filter(Boolean).join(' · ')} />`;
+      meta=${[offerShort(e), langs.length ? languagesWord(langs, true) : '', stateWord(e), sourceWord(e, host), placeMarks(e.places)[0]].filter(Boolean).join(' · ')} />`;
 }

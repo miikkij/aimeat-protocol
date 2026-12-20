@@ -19,9 +19,12 @@
  *   EACH ENTRY'S STATE is the reader's own: whether they hold a copy pulled from this repository,
  *   whether it is installed, and whether the repository has a newer version than the copy.
  * @structure DefaultRepository · Distribution · CatalogueView · defaultRepository(config) · fetchCatalogue(deps) ·
- *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · catalogueLine(e) · forgetCatalogue()
+ *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · languagesOf(e, entries) · catalogueLine(e, entries) · forgetCatalogue()
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   v1.6.0 — 2026-12-20 — An AI's list line names the languages of each entry's own screens (languagesOf): what
+ *     its catalogue fields say, else for a set the languages all its packages share
+ *     (wish-app-catalogue-cards-show-the-app-s-languages; the browser's twin is public/views/appcat/get-state.js).
  *   v1.5.1 — 2026-12-13 — `place_sale.bought` only while the seller holds the purchase (or did not answer),
  *     so a refunded purchase no longer reads as bought beside Buy.
  *   v1.5.0 — 2026-12-11 — A package a selling node sells this AIMEAT carries `place_sale` (the seller's price,
@@ -371,12 +374,32 @@ async function repositoryEntries(
     };
 }
 
+/** The primary subtag of a language tag: "pt-BR" → "pt". */
+const primaryOf = (tag: string): string => tag.split('-')[0].toLowerCase();
+
+/**
+ * The languages of an entry's own screens, as BCP 47 tags: what its catalogue fields say, else, for a set
+ * that installs other packages and names none itself, the languages every one of them has. A set with a
+ * package that is not in the list, or that names no languages, gets none: the node cannot say then.
+ * public/views/appcat/get-state.js languagesOf reads the same way in the browser.
+ */
+export function languagesOf(
+    e: { catalog?: { languages?: string[] } | null; includes?: string[] },
+    entries: ReadonlyArray<{ group_id: string; catalog?: { languages?: string[] } | null }>,
+): string[] {
+    const own = e.catalog?.languages ?? [];
+    if (own.length || !(e.includes ?? []).length) return own;
+    const inside = (e.includes ?? []).map(g => entries.find(o => o.group_id === g)?.catalog?.languages ?? []);
+    if (inside.some(l => !l.length)) return [];
+    return inside.reduce((acc, l) => acc.filter(tag => l.some(t => primaryOf(t) === primaryOf(tag))), inside[0]);
+}
+
 /**
  * One entry as a line of a list an AI reads: what it is, for whom, what it needs, what it costs and
  * where the reader stands, without the long presentation and the data maps, which one entry asked by
  * its group id carries in full.
  */
-export function catalogueLine(e: CatalogueView | HereEntry): Record<string, unknown> {
+export function catalogueLine(e: CatalogueView | HereEntry, entries: ReadonlyArray<CatalogueView | HereEntry> = []): Record<string, unknown> {
     return {
         source: e.source,
         ...('distribution' in e && e.distribution ? { distribution: e.distribution } : {}),
@@ -386,6 +409,7 @@ export function catalogueLine(e: CatalogueView | HereEntry): Record<string, unkn
         ...(e.uses?.length ? { uses: e.uses } : {}),
         group_id: e.group_id, name: e.catalog?.name ?? e.name, summary: e.catalog?.summary ?? e.description,
         version: e.version, category: e.catalog?.category ?? e.category, audience: e.catalog?.audience ?? [],
+        languages: languagesOf(e, entries),
         requires: (e.catalog?.requires ?? []).map(r => ({ kind: r.kind, ...(r.name ? { name: r.name } : {}), why: r.why.en })),
         demo: e.catalog?.demo ?? null, price: e.price, state: e.state,
     };

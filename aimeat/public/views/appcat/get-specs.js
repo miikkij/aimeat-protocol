@@ -10,16 +10,18 @@
  *   the parts, the catalogue fields, the screenshots' forms and the apps' data maps (get-data.js
  *   dataFacts, the same reading the law part makes). What no source says reads "Not stated".
  *   Data only: Facts draws it; no class here.
- * @structure specRows(e, apps) · SpecsPart({ e, apps })
- * @usage html`<${SpecsPart} e=${e} apps=${appsWithMaps(e, entries)} />`
+ * @structure specRows(e, apps, entries) · SpecsPart({ e, apps, entries })
+ * @usage html`<${SpecsPart} e=${e} apps=${appsWithMaps(e, entries)} entries=${entries} />`
  * @version-history
+ *   2026-12-20 -- The languages row is languagesRow (get-state.js): a set's languages are the ones its packages
+ *     share, and a line says when the reader's language is not among them.
  *   v1.0.0 — 2026-12-11 — Initial.
  */
 import { h } from 'preact';
 import htm from 'htm';
 import { Facts } from '/components/Facts.js';
 import { x, partWord, partCounts } from '/views/profile/packages/frame.js';
-import { versionWhen, languageWord } from '/views/appcat/get-state.js';
+import { versionWhen, languagesRow } from '/views/appcat/get-state.js';
 import { dataFacts } from '/views/appcat/get-data.js';
 
 const html = htm.bind(h);
@@ -34,7 +36,7 @@ function runsWord(e) {
 }
 
 /** The rows, in their order; a row no source can fill says "Not stated". */
-export function specRows(e, apps) {
+export function specRows(e, apps, entries = []) {
   const c = e.catalog || {};
   const none = x('cat.law.notStated');
   const { personal, allNo, leaves, leavesStated, ai } = dataFacts(apps);
@@ -52,7 +54,7 @@ export function specRows(e, apps) {
     { k: x('cat.versionK'), v: versionWhen(e.version) },
     { k: x('cat.spec.runsK'), v: runsWord(e) },
     { k: x('cat.spec.dataK'), v: x('cat.spec.dataHere') },
-    { k: x('cat.languagesK'), v: (c.languages ?? []).length ? c.languages.map(languageWord).join(', ') : none },
+    languagesRow(e, entries, none),
     { k: x('cat.needsK'), v: kinds.length || (e.uses ?? []).length ? [...kinds, ...((e.uses ?? []).length ? [x('cat.spec.usesN', { n: e.uses.length })] : [])].join(', ') : x('cat.needsNothing') },
     // The maps say whether the app itself calls AI on this AIMEAT; the person's own AI is a need above.
     { k: x('cat.spec.aiK'), v: ai === null ? none : ai ? x('cat.spec.yes') : x('cat.spec.no') },
@@ -66,6 +68,6 @@ export function specRows(e, apps) {
 }
 
 /** The specifications as one block of facts. */
-export function SpecsPart({ e, apps }) {
-  return html`<${Facts} wide rows=${specRows(e, apps)} />`;
+export function SpecsPart({ e, apps, entries }) {
+  return html`<${Facts} wide rows=${specRows(e, apps, entries)} />`;
 }

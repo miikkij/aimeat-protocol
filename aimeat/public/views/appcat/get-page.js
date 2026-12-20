@@ -22,6 +22,8 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-20 -- The languages rows read languagesRow: a set's are the ones its packages share, and a line says
+ *     when the reader's language is not among them (wish-app-catalogue-cards-show-the-app-s-languages).
  *   2026-12-12 -- The note that the updates ended reads the repository's date first (updatesEnd), so it agrees
  *     with state.updates_ended when an operator moved only the repository's grant.
  *   2026-12-12 -- A seller that refused this AIMEAT or did not answer is named with its reason (placeSilence),
@@ -80,7 +82,7 @@ import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { x, categoryWord, partWord, partTab } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
-  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, languageWord, placeBuyable, placeHeld, placePriceLong, placeSilence,
+  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, languagesRow, placeBuyable, placeHeld, placePriceLong, placeSilence,
   renewalWord, placeRenewsAuto, placeMayChangeRenewal } from '/views/appcat/get-state.js';
 import { getSession } from '/js/services/auth.js';
 import { isOperator } from '/views/appcat/dialogs/app-io.js';
@@ -376,7 +378,7 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
     about && { id: 'about', title: x('cat.aboutTitle'), body: html`<${Markdown} text=${about} />` },
     // The specifications, put together by the node (get-specs.js), then how to take it into use: the
     // steps the author wrote (catalogue `guide`), which the person's own AI reads too.
-    { id: 'specs', title: x('cat.sec.specs'), body: html`<${SpecsPart} e=${e} apps=${apps} />` },
+    { id: 'specs', title: x('cat.sec.specs'), body: html`<${SpecsPart} e=${e} apps=${apps} entries=${entries} />` },
     guide && { id: 'guide', title: x('cat.sec.guide'), body: html`<${Markdown} text=${guide} />` },
     // The first picture stands at the top, over the actions; the others have a part of their own.
     (c.screenshots ?? []).length > 1 && { id: 'shots', title: x('cat.sec.shots'), body: html`<${Shots} large items=${shotItems(e, 1)} />` },
@@ -391,7 +393,7 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
       body: html`<${Facts} wide rows=${[
         { k: x('cat.forK'), v: (c.audience ?? []).length ? c.audience.map(audienceWord).join(' · ') : x('cat.law.notStated') },
         { k: x('cat.needsK'), v: needsLine(e, entries) },
-        (c.languages ?? []).length && { k: x('cat.languagesK'), v: c.languages.map(languageWord).join(', ') },
+        languagesRow(e, entries, null),
         sets.length && { k: x('cat.partOfK'), v: links(sets) },
       ]} />`,
     },
