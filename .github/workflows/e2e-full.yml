@@ -231,6 +231,12 @@ jobs:
   # because the coverage preload delays every SIGTERM by its flush and the sweep measures the node as
   # it ships. Nodes start through tsx here, so the coverage maps onto src/ directly. A red suite here
   # decides nothing: the sweep above reports suites; this job reports only what they executed.
+  # SIX SHARDS OF THREE LANES (2026-12-20). Under coverage a node takes about half again its memory
+  # (measured on e2e-federation-key-move: 6.3 GB at its peak without coverage, 9.6 GB with it), and
+  # with four lanes a runner ran out of its 16 GB whenever the plan put two to four federation
+  # suites, each with nodes of its own, beside each other: from 2026-12-19 one coverage shard a night
+  # was cancelled about 22 minutes in, or its runner was lost ("starves it for CPU/Memory"). Three
+  # lanes a runner, six runners, a swap file for headroom, and the peak memory printed after the run.
   # The CLI surface lane: the MCP suites of aimeat/test/cli-lane-suites.txt run again with every tool
   # call made through the tool's CLI dispatch handler instead of the node MCP (AIMEAT_E2E_TOOL_SURFACE=cli,
   # aimeat/test/helpers/cli-surface.ts), so their setup, assertions and read-backs hold the third surface
@@ -274,7 +280,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -298,6 +304,12 @@ jobs:
         working-directory: aimeat
         run: cp .env.test.sqlite.example .env.test.sqlite
 
+      - name: Swap for headroom, and a memory log every 15 seconds
+        run: |
+          sudo fallocate -l 8G /swap-coverage && sudo chmod 600 /swap-coverage && sudo mkswap /swap-coverage >/dev/null && sudo swapon /swap-coverage || echo "no extra swap"
+          free -m
+          nohup bash -c 'while :; do free -m | awk "/^Mem:/{m=\$3} /^Swap:/{s=\$3} END{print m, s}" >> "$RUNNER_TEMP/mem.log"; sleep 15; done' >/dev/null 2>&1 &
+
       - name: Every suite of shard ${{ matrix.shard }} under per-suite coverage
         working-directory: aimeat
         continue-on-error: true
@@ -307,7 +319,11 @@ jobs:
           AIMEAT_COVERAGE_SRC: file://${{ github.workspace }}/aimeat/src/
           AIMEAT_COVERAGE_PER_SUITE: ${{ runner.temp }}/cov
           AIMEAT_E2E_NO_ANNOTATIONS: '1'
-        run: pnpm test:e2e:sqlite --shard=${{ matrix.shard }}/4
+        run: pnpm test:e2e:sqlite --shard=${{ matrix.shard }}/6 --workers=3
+
+      - name: Peak memory of the run (MB used, MB swap)
+        if: ${{ always() }}
+        run: sort -n -k1,1 "$RUNNER_TEMP/mem.log" | tail -1; sort -n -k2,2 "$RUNNER_TEMP/mem.log" | tail -1
 
       - name: The shard's part of the map
         working-directory: aimeat
