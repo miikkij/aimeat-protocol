@@ -476,11 +476,9 @@ function CrewReadOnly({ state, runtime }) {
       <//>
       <${Note} kind="aside" size="small">${why}<//>
       ${published && html`
-        <${Card} tone="section">
-          ${published.revision > 0
-            ? t(`${K}.liveRevision`, { rev: published.revision, when: timeAgo(published.publishedAt) })
-            : t(`${K}.liveUnnumbered`, { when: timeAgo(published.publishedAt) })}
-        <//>
+        <${Note}>${published.revision > 0
+          ? t(`${K}.liveRevision`, { rev: published.revision, when: timeAgo(published.publishedAt) })
+          : t(`${K}.liveUnnumbered`, { when: timeAgo(published.publishedAt) })}<//>
       `}
       ${doc
         ? html`<${Code} block scroll="large">${JSON.stringify(doc, null, 2)}<//>`

@@ -26,6 +26,9 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-20 — CREW_RUNTIME_MISSING for an agent with no definition yet says that crewaimeat does
+ *     not start such an agent and how a first one is checked; it told the person to update a runtime
+ *     that was current (seen on a fresh crewaimeat install in WSL).
  *   2026-12-20 — Whether a crew runtime runs the agent (runtime-presence.ts) is read before the runtime
  *     is asked: crewState answers it as `crew_runtime`, and an agent that no crew runtime runs is
  *     refused CREW_RUNTIME_ABSENT where it read AGENT_OFFLINE, which sent a chat agent to start a
@@ -193,9 +196,14 @@ export async function askCrew(
     const r = (reply.result && typeof reply.result === 'object') ? reply.result as { code?: unknown; message?: unknown } : {};
     const code = typeof r.code === 'string' ? r.code : 'CREW_RUNTIME_ERROR';
     if (code === 'NO_HANDLER' || code === 'UNSUPPORTED') {
+      // crewaimeat does not start an agent that has no definition, so a new agent's computer holds
+      // its socket and nothing answers: that is not an old runtime, and "update" would not help.
+      const defined = !!(await readCrewState(deps.storage, agent)).published;
       return {
         ok: false, status: 409, code: 'CREW_RUNTIME_MISSING',
-        message: `${agent.name} is connected, but nothing on its side answers "${capability}" calls. Its runtime has to be the JSON crew runtime (aimeat-crewai 0.22+ with on_invoke); update and restart it, then try again.`,
+        message: defined
+          ? `${agent.name} is connected, but nothing on its side answers "${capability}" calls. Its runtime has to be the JSON crew runtime (aimeat-crewai 0.22+ with on_invoke); update and restart it, then try again.`
+          : `${agent.name} has no crew definition yet, and crewaimeat does not start an agent without one, so nothing on its computer answers this check. Another agent of yours that crewaimeat runs can check its first definition while it is connected (aimeat_crew_seed).`,
         details: reply.result,
       };
     }

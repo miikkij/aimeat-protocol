@@ -25,6 +25,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=crew-runtime
  * @version-history
+ *   v1.1.0 -- 2026-12-20 -- A new agent crewaimeat runs but has not started (no definition yet) is
+ *     told that, not to update its runtime. Run on the source before the change: 8 of 10 red, the
+ *     first at the agent list's crew_runtime.
  *   v1.0.0 -- 2026-12-20 -- Initial (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  */
 import { WebSocket } from 'ws';
@@ -153,6 +156,10 @@ async function run() {
 
     const dCrew = await openDaemon(crew.token, 'inst-crew-server', 'Crew server', 'crew_def,record_spaces', crewaimeat);
     const dPlain = await openDaemon(plain.token, 'inst-plain-laptop', 'Plain laptop', null, null);
+    // crewaimeat's computer holding a new agent that has no definition: crewaimeat does not start it,
+    // so the socket is held and nothing answers.
+    const fresh = await addAgent(a.owner, a.auth, 'fresh-crew');
+    const dFresh = await openDaemon(fresh.token, 'inst-fresh-crew', 'Fresh crew computer', 'crew_def', null);
 
     const rowOf = async (name: string) => ((await json(`/v1/agents?owner=${a.owner}`, { headers: a.auth })).body?.data?.agents as any[] ?? [])
         .find(x => x.name === name);
@@ -213,6 +220,14 @@ async function run() {
         assert(String(v.body?.error?.message ?? '').includes('Plain laptop'), `message: ${v.body?.error?.message}`);
     });
 
+    await test('a new agent crewaimeat runs but has not started (no definition) is told why, not to update', async () => {
+        const v = await post('fresh-crew', 'validate', { doc: defFor('fresh-crew') });
+        assert(v.status === 409 && v.body?.error?.code === 'CREW_RUNTIME_MISSING', `validate: ${v.status} ${JSON.stringify(v.body?.error)}`);
+        assert(/no crew definition yet/.test(v.body.error.message) && !/update and restart/.test(v.body.error.message), `message: ${v.body.error.message}`);
+        const after = await crewRead('fresh-crew');
+        assert(after.body.data.published === null && after.body.data.crew_runtime?.present === true, `nothing published, runtime present: ${JSON.stringify(after.body?.data?.crew_runtime)}`);
+    });
+
     // ── 4. The chat path and the CLI handler say the same ─────────────────────
     await test('over the node\'s MCP server the agent reads crew_runtime and is refused CREW_RUNTIME_ABSENT', async () => {
         const call = await mcpSession(chat.token);
@@ -251,6 +266,7 @@ async function run() {
 
     dCrew.close();
     dPlain.close();
+    dFresh.close();
 }
 
 run()
