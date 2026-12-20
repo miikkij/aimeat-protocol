@@ -28,6 +28,8 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-20 — The caller claim carries the person's roles in the Microservices Central service the
+ *     call goes to and their organisation (services/app/msc-roles/claim.ts callerAccessFor).
  *   2026-12-17 — ctx.fetch scrubs every answer of the values the run inserted before and of the vault
  *     secrets bound to the host that answered, so a value the host stored comes back redacted
  *     (fetch-bound-scrub.ts; F-a36137db71). The caller claim names config.app only when its owner is
@@ -187,6 +189,7 @@ import { capabilityNotDeclared, type ExtensionCapabilitySet } from './capability
 import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';
 import { CALLER_HEADER, assertAttestable, claimedAppOf, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from './caller-attestation.js';
+import { callerAccessFor } from '../app/msc-roles/claim.js';
 import { watchSignal } from '../usage-watch/watch.js';
 
 /** How long one guest-initiated outbound call may take. Same ceiling every copy used. */
@@ -726,11 +729,12 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             const attest = fetchAttest(opts?.attest);
             if (attest) assertAttestable(url);
             const outbound = await resolveOutboundSecrets(deps, opts?.headers, url);
+            // Only the installer's own app: config.app is a plain field (F-8d64e784ae).
+            const claimedApp = attest ? claimedAppOf(deps.extConfig, deps.extension) : undefined;
             const callerToken = attest ? await signCallerClaim(deps.config, {
                 caller: deps.caller, unattended: deps.unattended === true, extension: deps.extension,
-                // Only the installer's own app: config.app is a plain field (F-8d64e784ae).
-                app: claimedAppOf(deps.extConfig, deps.extension),
-                url, method: opts?.method || 'GET', body: opts?.body,
+                app: claimedApp, url, method: opts?.method || 'GET', body: opts?.body,
+                access: await callerAccessFor(deps, claimedApp, url),
             }) : null;
             const sent = inject ? injectProviderHeader(inject, outbound.values) : outbound.values;
             // The script's own deadline for this one call (`timeoutMs`), inside the run's. Without

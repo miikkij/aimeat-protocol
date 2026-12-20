@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-20 — A person's roles in a Central service the app calls: aimeat_app_msc_roles.
  *   2026-12-20 — The member gate names ctx.caller.app: an action only the app's own page may take
  *     refuses another app of the same owner (audit finding F-ba3dfaa0e2).
  *   2026-12-20 — The Cortex line says new code ships with aimeat_cortex_install update: true (PUT
@@ -209,6 +210,12 @@ accepts). The owner stays its responsible person; the organism's owners and admi
 of its groups to build at a level (\`builders\`), and alone give it away, unbind it or delete it. When
 the responsible person leaves, the app waits in the organism's custody until it is given to a member.
 \`list\` without \`organism_id\` answers the apps and open requests of every organism the person is in.
+
+**What each person may do in a Central service the app calls.** \`aimeat_app_msc_roles\` links the
+service (\`link\`, with the extension that calls it), lists the roles the service declares and who holds
+them (\`status\`), and gives or takes a role (\`grant\`, \`revoke\`) to a member of the app's organism,
+one of its groups or their agent. The node signs the person's roles into the claim its extension sends
+with \`attest: true\`, and Central lets each call through by them.
 
 **Cultivar (working parts of app code, harvested from apps that settled in use).** Before you
 write a job another app already does, \`aimeat_cultivar_search { situation }\` with the job in

@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-20 -- e2e-app-msc-roles.ts joins the list (not the guard tier): an app's roles in Central
+ *     services, given by its owner and organism managers, carried in the caller claim Central receives.
  *   2026-12-20 -- e2e-crew-runtime.ts joins the list (not the guard tier): an agent no crew runtime runs
  *     is refused CREW_RUNTIME_ABSENT and offered no crew definition.
  *   2026-12-20 -- e2e-app-errors.ts joins the list (not the guard tier): an app's uncaught page errors,
@@ -996,6 +998,8 @@ const ALL_SUITES = [
     'test/e2e-app-transfer-offer-binding.ts',
     // An organism's app: binding, the organism's rights, custody and the organism's ceiling (2026-12-08).
     'test/e2e-app-organism.ts',
+    // An app's roles in Central services, carried in the signed caller claim (2026-12-20).
+    'test/e2e-app-msc-roles.ts',
     // An earlier version back in one call, and the change-failure count (2026-11-26).
     'test/e2e-app-rollback.ts',
     // The acceptance criteria inside the design spec, held at publish on the finest level (2026-11-26).

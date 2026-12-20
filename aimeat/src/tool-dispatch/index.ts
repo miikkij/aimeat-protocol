@@ -12,6 +12,7 @@
  *     schema the node MCP registers, and refuses INVALID_INPUT with each field and reason; it checked names only.
  *   v1.41.0 -- 2026-12-13 -- withMemberNodeForwarding: a forwarded tool that names `node` goes to POST
  *     /v1/federation/forward (federation phase 3).
+ *   2026-12-20 -- appMscRolesCliTools: an app's roles in Central services (one tool).
  *   v1.40.0 -- 2026-12-08 -- appOrganismCliTools: an organism's app (one tool).
  *   v1.39.0 -- 2026-12-08 -- appTransferCliTools: moving an app, the erasure plan (two tools).
  *   v1.38.0 -- 2026-12-08 -- appSpaceCliTools: an app's own space (seven tools).
@@ -135,6 +136,7 @@ import { appDomainCliTools } from './tool-call-defs-app-domains.js';
 import { appSpaceCliTools } from './tool-call-defs-app-space.js';
 import { appTransferCliTools } from './tool-call-defs-app-transfer.js';
 import { appOrganismCliTools } from './tool-call-defs-app-organism.js';
+import { appMscRolesCliTools } from './tool-call-defs-app-msc-roles.js';
 import { fileStoreCliTools } from './tool-call-defs-file-store.js';
 import { eventTargetCliTools } from './tool-call-defs-event-targets.js';
 import { publishCliTools } from './tool-call-defs-publish.js';
@@ -228,6 +230,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...appSpaceCliTools,
     ...appTransferCliTools,
     ...appOrganismCliTools,
+    ...appMscRolesCliTools,
     ...fileStoreCliTools,
     ...eventTargetCliTools,
     ...publishCliTools,

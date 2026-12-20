@@ -9,6 +9,8 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-20 — The four routers addressed by an app's stable id (space, transfer, organism and the new
+ *     msc-roles) moved to routes-loader-app-id.ts in their order (a pure move, max-file-lines).
  *   2026-12-17 — adminUsageWatchRouter: the usage watch's operator endpoints (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-14 — The app.use('/v1/memory', workspaceAccessMiddleware) mount is removed: a path mount
  *     carries no `:key`, so it called next() on every request. The memory routes that take an
@@ -182,9 +184,7 @@ import { dataMapRouter } from '../routes/data-map.js';
 import { exposureRouter } from '../routes/exposure.js';
 import { internetOpeningRouter } from '../routes/internet-opening.js';
 import { appDomainsRouter } from '../routes/apps/app-domains.js';
-import { appSpaceRouter } from '../routes/apps/app-space.js';
-import { appTransferRouter } from '../routes/apps/transfer.js';
-import { appOrganismRouter } from '../routes/apps/organism.js';
+import { mountAppIdRouters } from './routes-loader-app-id.js';
 import { appComplianceRouter } from '../routes/apps/compliance.js';
 import { fileStoreRouter } from '../routes/file-store.js';
 import { classificationRouter } from '../routes/classification.js';
@@ -575,9 +575,7 @@ export async function mountRoutes(
   app.use(agentCrewRouter(config, storage));     // Crew tab — a JSON crew definition, validated by the agent's own runtime
   app.use(agentTelemetryRouter(config, storage));
   app.use(ledgerRouter(config, storage));         // LEDGER (TARGET-016) — agent LLM usage/cost read API
-  app.use(appSpaceRouter(config, storage));
-  app.use(appTransferRouter(config, storage));    // moving an app to another owner, /v1/apps/{appId}/transfer and /v1/me/app-offers       // an app's own space, /v1/apps/{appId}/space — before every /v1/apps/:owner/:filename router
-  app.use(appOrganismRouter(config, storage));    // an organism's app, /v1/apps/{appId}/organism and /v1/organisms/{id}/app-bindings
+  mountAppIdRouters(app, config, storage);       // /v1/apps/{appId}/... space, transfer, organism, msc-roles (routes-loader-app-id.ts)
   app.use(appsCostRouter(config, storage));       // EXCHANGE G3 (TARGET-045) — per-app cost & contracts
   app.use(appsVisitorsRouter(config, storage));   // Who opened my app, when and from where (App Catalog Visitors section)
   app.use(exchangeRouter(config, storage));       // EXCHANGE (TARGET-045) — contract acceptance / entitlement mint

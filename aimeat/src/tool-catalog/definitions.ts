@@ -20,6 +20,7 @@
  *   v1.x -- 2026-12-13 -- federationNetworkTools: aimeat_federation_network, the operator's networks of nodes
  *     (definitions/federation-network.ts).
  *   v1.x -- 2026-12-12 -- appFeedbackTools: the app feedback tools (definitions/app-feedback.ts).
+ *   v1.x -- 2026-12-20 -- appMscRolesTools: an app's roles in Central services (definitions/app-msc-roles.ts).
  *   v1.x -- 2026-12-08 -- appOrganismTools: an organism's app (definitions/app-organism.ts).
  *   v1.x -- 2026-12-08 -- appTransferTools: moving an app to another owner, the erasure plan (definitions/app-transfer.ts).
  *   v1.x -- 2026-12-08 -- appSpaceTools: an app's own space (definitions/app-space.ts).
@@ -163,6 +164,7 @@ import { appDomainTools } from './definitions/app-domains.js';
 import { appSpaceTools } from './definitions/app-space.js';
 import { appTransferTools } from './definitions/app-transfer.js';
 import { appOrganismTools } from './definitions/app-organism.js';
+import { appMscRolesTools } from './definitions/app-msc-roles.js';
 import { fileStoreTools } from './definitions/file-store.js';
 import { eventTargetTools } from './definitions/event-targets.js';
 import { dmGroupTools } from './definitions/dm-groups.js';
@@ -260,6 +262,7 @@ const CATALOG: CatalogTool[] = [
     ...appSpaceTools,
     ...appTransferTools,
     ...appOrganismTools,
+    ...appMscRolesTools,
     ...fileStoreTools,
     ...eventTargetTools,
     ...dmGroupTools,
@@ -329,7 +332,7 @@ export type CatalogTool =
     | (typeof visibilityTools)[number] | (typeof docsignTools)[number] | (typeof complianceAgreementTools)[number]
     | (typeof goalTools)[number] | (typeof exposureTools)[number] | (typeof internetOpeningTools)[number]
     | (typeof privacyProofTools)[number]
-    | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number] | (typeof appOrganismTools)[number]
+    | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number] | (typeof appOrganismTools)[number] | (typeof appMscRolesTools)[number]
     | (typeof fileStoreTools)[number] | (typeof eventTargetTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]

@@ -49975,6 +49975,155 @@ paths:
         '403': { description: FORBIDDEN }
         '404': { description: APP_NOT_FOUND }
         '409': { description: NOT_IN_CUSTODY }
+  /v1/apps/{appId}/msc-roles:
+    get:
+      operationId: appMscRolesStatus
+      summary: The roles an app's people hold in Microservices Central services
+      description: >-
+        The Central services the app calls, each with the roles and permissions the service declares
+        (read live from Central's `GET /v1/services/{service}/permissions` with the app's own consumer
+        key; `catalogue_error` when it cannot be read), and who holds which role: a person, a group of
+        the app's organism or an agent. A grant that no longer stands carries `lapsed` with the reason
+        (the person left the organism, the group or agent is gone); it gives nothing in a caller claim
+        and the next change drops it. Read by the app's owner and the owners and admins of its
+        organism, in person or through an agent holding app:write. `service` narrows it to one service.
+        At most 60 calls a minute per caller on these routes, counted with the MCP tool (429 RATE_LIMITED).
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: service, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: '`{ app_id, filename, organism: { id, name } | null, services: [{ service, extension, address?, linked_by, linked_at, central?, version?, roles?, permissions?, catalogue_error? }], grants: [{ service, role, person | group | agent, by, at, lapsed? }], note }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+        '404': { description: APP_NOT_FOUND }
+        '429': { description: RATE_LIMITED }
+  /v1/apps/{appId}/msc-roles/services/{service}:
+    put:
+      operationId: linkAppMscService
+      summary: Link a Central service the app calls
+      description: >-
+        Body `{ extension, address? }`. The app calls the Central service `service` through
+        `extension`, an extension the app's owner installed whose setting `app` names this app and whose
+        settings `MSC_HOST` (with `MSC_SCHEME`) and secret `MSC_KEY` hold Central's host and the app's
+        consumer key. `address` is the origin the service is also served at under a public name. The
+        node reads the service's catalogue once, which proves the key may read it. Calls the extension
+        makes with `attest: true` to `/s/{service}/` on that Central, or to `address`, then carry the
+        caller's roles in this service. Audited (`msc.service_linked`).
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: service, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [extension]
+              properties:
+                extension: { type: string }
+                address: { type: string, nullable: true }
+      responses:
+        '200': { description: '`{ service, extension, address?, central, roles }`' }
+        '400': { description: 'INVALID_SERVICE, INVALID_INPUT, INVALID_ADDRESS, EXTENSION_NOT_FOR_APP, NO_CENTRAL, CATALOGUE_NO_KEY or CATALOGUE_NOT_READABLE' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+        '404': { description: 'APP_NOT_FOUND or EXTENSION_NOT_FOUND' }
+        '409': { description: TOO_MANY_SERVICES }
+        '429': { description: RATE_LIMITED }
+        '502': { description: 'CATALOGUE_UNREACHABLE or CATALOGUE_BAD_ANSWER' }
+    delete:
+      operationId: unlinkAppMscService
+      summary: Unlink a Central service, with its grants
+      description: >-
+        The app no longer calls the service; every grant in it goes with the link. Audited
+        (`msc.service_unlinked`).
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: service, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ service, grants_removed }`' }
+        '403': { description: FORBIDDEN }
+        '404': { description: 'APP_NOT_FOUND or NOT_LINKED' }
+        '429': { description: RATE_LIMITED }
+  /v1/apps/{appId}/msc-roles/grants:
+    post:
+      operationId: grantAppMscRole
+      summary: Give a person, group or agent a role in a Central service
+      description: >-
+        Body `{ service, role, person | group | agent }`, exactly one subject. The role must be one the
+        service declares now (read from Central). A person must be an active member of the app's
+        organism (for a personal app, its owner); a group is one of the organism's groups; an agent
+        belongs to such a person, and when it acts for its person it carries only the roles both hold.
+        A person who leaves the organism loses the grants made to them, and coming back does not bring
+        them back. 201 for a new grant, 200 when it was already held. Audited (`msc.role_granted`).
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service, role]
+              properties:
+                service: { type: string }
+                role: { type: string }
+                person: { type: string }
+                group: { type: string }
+                agent: { type: string }
+      responses:
+        '200': { description: '`{ service, role, person | group | agent, granted: false }`' }
+        '201': { description: '`{ service, role, person | group | agent, granted: true }`' }
+        '400': { description: 'INVALID_INPUT, INVALID_ROLE, INVALID_SUBJECT, UNKNOWN_ROLE, NOT_A_MEMBER, NOT_THE_OWNER or NO_ORGANISM' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+        '404': { description: 'APP_NOT_FOUND, NOT_LINKED, GROUP_NOT_FOUND or AGENT_NOT_FOUND' }
+        '409': { description: TOO_MANY_GRANTS }
+        '429': { description: RATE_LIMITED }
+        '502': { description: 'CATALOGUE_* when the service''s roles cannot be read' }
+  /v1/apps/{appId}/msc-roles/grants/revoke:
+    post:
+      operationId: revokeAppMscRole
+      summary: Take a role in a Central service away
+      description: >-
+        Body `{ service, role, person | group | agent }`. Also takes away a grant that has lapsed.
+        Audited (`msc.role_revoked`).
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service, role]
+              properties:
+                service: { type: string }
+                role: { type: string }
+                person: { type: string }
+                group: { type: string }
+                agent: { type: string }
+      responses:
+        '200': { description: '`{ service, role, person | group | agent, revoked: true }`' }
+        '400': { description: 'INVALID_INPUT, INVALID_ROLE or INVALID_SUBJECT' }
+        '403': { description: FORBIDDEN }
+        '404': { description: 'APP_NOT_FOUND, NOT_LINKED or NOT_GRANTED' }
+        '429': { description: RATE_LIMITED }
   /v1/organisms/{id}/app-bindings:
     get:
       operationId: listOrganismAppBindings

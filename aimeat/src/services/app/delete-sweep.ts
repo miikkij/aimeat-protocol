@@ -57,6 +57,7 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-20 — Step 'msc roles': the app's roles in Central services go with the app (services/app/msc-roles/).
  *   2026-12-20 — Step 'owner records' also deletes the app's error record (services/app/error-reports.ts).
  *   2026-12-17 — Step 'platform records' reaches the legacy segment of every namespace the shared list
  *     (platform-records.ts) says the delete removes: the roster's members, requests, visits and plan as
@@ -143,6 +144,7 @@ import { listSkillsByBinding, deleteSkill } from '../skills.js';
 import { appDataMapId, appDisplayName } from './app-ref.js';
 import { removeAppSpace } from '../app-space/remove.js';
 import { deleteAppFeedback } from './feedback.js';
+import { removeMscRoles } from './msc-roles/records.js';
 
 /** The app a whole-app delete removed. */
 export interface AppSweepTarget {
@@ -423,6 +425,13 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     // app. Before the stable id, which names the space.
     name: 'app space', run: async c => {
       if (c.stableId) await removeAppSpace(c.storage, c.stableId);
+    },
+  },
+  {
+    // The roles the app's people hold in the Central services it calls (services/app/msc-roles/):
+    // keyed by the stable id, so removed before it.
+    name: 'msc roles', run: async c => {
+      if (c.stableId) await removeMscRoles(c.storage, c.stableId);
     },
   },
   {

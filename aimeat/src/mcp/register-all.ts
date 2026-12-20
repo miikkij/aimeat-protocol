@@ -30,6 +30,7 @@
  *   2026-12-16 — registerExchangeRunTools takes the session's caller, whose roles go with a metered app-tool call.
  *   2026-12-15 — registerOrganismDeleteTools: deleting an organism or a workspace (two tools, mcp/organism-delete.ts).
  *   2026-12-12 — registerAppFeedbackTools: the app feedback tools (mcp/app-feedback.ts).
+ *   2026-12-20 — registerAppMscRolesTools: an app's roles in Central services (one tool, mcp/app-msc-roles.ts).
  *   2026-12-08 — registerAppOrganismTools: an organism's app (one tool, mcp/app-organism.ts).
  *   2026-12-08 — registerAppTransferTools: moving an app, the erasure plan (two tools, mcp/app-transfer.ts).
  *   2026-12-08 — registerAppSpaceTools: an app's own space (seven tools, mcp/app-space.ts).
@@ -181,6 +182,7 @@ import { registerAppDomainTools } from './app-domains.js';
 import { registerAppSpaceTools } from './app-space.js';
 import { registerAppTransferTools } from './app-transfer.js';
 import { registerAppOrganismTools } from './app-organism.js';
+import { registerAppMscRolesTools } from './app-msc-roles.js';
 import { registerFileStoreTools } from './file-store.js';
 import { registerEventTargetTools } from './event-targets.js';
 import { registerDmGroupTools } from './dm-groups.js';
@@ -382,6 +384,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerAppSpaceTools(mcp, storage, config, caller);
     registerAppTransferTools(mcp, storage, config, caller);
     registerAppOrganismTools(mcp, storage, config, caller);
+    registerAppMscRolesTools(mcp, storage, config, caller);
     registerFileStoreTools(mcp, storage, config, caller);
     registerEventTargetTools(mcp, storage, config, caller);
     registerPublishRequestTools(mcp, storage, config, caller);

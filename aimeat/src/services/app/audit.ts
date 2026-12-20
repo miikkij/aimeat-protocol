@@ -38,6 +38,8 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-20 — The actions msc.service_linked, msc.service_unlinked, msc.role_granted and
+ *     msc.role_revoked (services/app/msc-roles/).
  *   2026-12-16 — The action 'app.moved': an app moved to another of its owner's apps (services/app/move-ops.ts).
  *   2026-12-12 — The action marks.feedback: the owner set the app's feedback channel off, on or hidden.
  *   2026-12-09 — The actions space.adopt and space.adopt_release (services/app-space/adopt.ts; app space phase 5).
@@ -164,7 +166,10 @@ export type AppAuditAction =
   | 'app.moved'
   // The app was bound to an organism, unbound, or the organism changed who builds it
   // (services/app/organism-binding/): the organism, by.
-  | 'app.organism_bound' | 'app.organism_unbound' | 'app.organism_builders';
+  | 'app.organism_bound' | 'app.organism_unbound' | 'app.organism_builders'
+  // The Central services the app calls and the roles its people hold there (services/app/msc-roles/):
+  // a service linked or unlinked, a role given or taken away; the service, role and subject, never a key.
+  | 'msc.service_linked' | 'msc.service_unlinked' | 'msc.role_granted' | 'msc.role_revoked';
 
 export interface AppAuditEntry {
   at: string;

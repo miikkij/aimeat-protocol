@@ -37,17 +37,34 @@
  *     htm     the method, upper case;  htu: origin + path of the address, no query and no fragment
  *     bdh     base64url SHA-256 of the body as sent; absent when there is no body
  *     iat, exp (iat + 60 s), jti (random, for the verifier's single use)
+ *     roles   the person's roles in the Microservices Central service the call goes to, each
+ *             `<service>:<role>`; only with `sub`, only when there is one (services/app/msc-roles/)
+ *     org     the organisation the person acts for: the id of the organism the gated app belongs to,
+ *             when the person is an active member of it; only with `sub`
+ *   `roles` and `org` are two optional fields under the same `typ`, not a new format: a verifier
+ *   that does not know them passes over them, and Microservices Central reads them under
+ *   `aimeat-caller+jwt` (see the version history, 2026-12-20).
  *   The key is the node key, the one /.well-known/aimeat publishes as `public_key`: a token someone
  *   outside the node verifies keeps the node key, as the verifiable credential and the dataspace
  *   identity token do (auth/node-signer.ts, "WHAT IS NOT HERE").
  *
  *   ONLY OVER HTTPS, or http to localhost (a developer's own service), as the owner's provider key is
  *   sent (ctx.ts): the claim names a person and is a bearer credential for its 60 seconds.
- * @structure CALLER_HEADER · CALLER_TOKEN_TYP · CALLER_TOKEN_SECONDS · callerKindOf(caller) ·
- *   callerClaims(input) · claimedAppOf(extConfig, extension) · signCallerClaim(config, input) · assertAttestable(url) ·
+ * @structure CALLER_HEADER · CALLER_TOKEN_TYP · CALLER_TOKEN_SECONDS · callerKindOf(caller) · claimRoles(roles) ·
+ *   subjectOfCaller(caller, nodeId) · callerClaims(input) · claimedAppOf(extConfig, extension) · signCallerClaim(config, input) · assertAttestable(url) ·
  *   refuseOwnCallerHeader(headers)
  * @usage const token = await signCallerClaim(config, { caller, unattended, extension, app, url, method, body });
  * @version-history
+ *   2026-12-20 — Two optional claims, `roles` and `org`, under the same typ (input `access`, from
+ *     services/app/msc-roles/claim.ts). Decision: adding them is not a change of the format in place.
+ *     The rule above protects a verifier from a claim it would read differently; an optional field it
+ *     does not know is passed over (RFC 7519 §4: claims a verifier does not understand are ignored),
+ *     every field it does know keeps its name, type and meaning, and no field became required.
+ *     Microservices Central (its docs/api.md, "Roles and permissions") reads both under
+ *     `aimeat-caller+jwt` and ignores what it does not know. A new typ would have made every Central
+ *     that verifies claims today refuse every claim. Each role is held to Central's pattern
+ *     (`<service>:<role>`, at most 200), because Central refuses the whole claim for one bad item
+ *     (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  *   2026-12-17 — claimedAppOf: the claim's `app` is config.app only when its owner half is the
  *     installer at the time of the call; a value naming another owner's app is left out (F-8d64e784ae).
  *   v1.0.0 — 2026-12-08 — Initial (wish-node-allekirjoittaa-kutsujan-kun-extension-kutsuu-mikropalve).
@@ -93,6 +110,34 @@ export interface CallerClaimInput {
   url: string;
   method: string;
   body?: string;
+  /** The person's roles and organisation for this call (services/app/msc-roles/claim.ts); absent: neither. */
+  access?: { roles?: string[]; org?: string };
+}
+
+/** A claim role as Central accepts one: `<service>:<role>` in its patterns. */
+const CLAIM_ROLE_RE = /^[a-z][a-z0-9-]{1,39}:[a-z][a-z0-9_-]{0,63}$/;
+/** The most roles one claim carries; Central refuses a claim with more. */
+const CLAIM_ROLES_MAX = 200;
+/** The longest `org` a claim carries: an organism id is far shorter. */
+const CLAIM_ORG_MAX = 200;
+
+/**
+ * The roles a claim may carry: Central's pattern only, each once, sorted, at most 200. Central
+ * refuses the whole claim for one item out of shape, so an item out of shape is left out here
+ * rather than sent.
+ */
+export function claimRoles(roles: readonly unknown[] | undefined): string[] {
+  const kept = new Set<string>();
+  for (const r of roles ?? []) if (typeof r === 'string' && CLAIM_ROLE_RE.test(r)) kept.add(r);
+  return [...kept].sort().slice(0, CLAIM_ROLES_MAX);
+}
+
+/** The roles and org fields of a claim: only for a claim that names a person. */
+function accessClaims(sub: string | undefined, access: CallerClaimInput['access']): Record<string, unknown> {
+  if (!sub || !access) return {};
+  const roles = claimRoles(access.roles);
+  const org = typeof access.org === 'string' && access.org && access.org.length <= CLAIM_ORG_MAX ? access.org : null;
+  return { ...(roles.length ? { roles } : {}), ...(org ? { org } : {}) };
 }
 
 /** The person the call acts for, as a full identity, or undefined for a visitor. */
@@ -101,6 +146,13 @@ function subjectOf(caller: ExtensionCtx['caller'], kind: CallerClaimKind, nodeId
   if (kind === 'party') return caller.party!.ref;
   if (caller.gaii.includes('@')) return ownerGhiiOf(caller.gaii);
   return caller.owner ? `${caller.owner}@${nodeId}` : undefined;
+}
+
+/** The claim's caller_kind and sub for this caller, as callerClaims writes them: for what the claim is asked to carry. */
+export function subjectOfCaller(caller: ExtensionCtx['caller'], nodeId: string): { kind: CallerClaimKind; sub?: string } {
+  const kind = callerKindOf(caller);
+  const sub = subjectOf(caller, kind, nodeId);
+  return sub ? { kind, sub } : { kind };
 }
 
 /** The claims of one call, without the times and the jti (signCallerClaim adds those). */
@@ -121,6 +173,7 @@ export function callerClaims(config: Pick<AimeatConfig, 'baseUrl' | 'nodeId'>, i
     ...(scopes.length ? { scope: scopes.join(' ') } : {}),
     ...(input.extension ? { ext: `${input.extension.owner}/${input.extension.name}` } : {}),
     ...(input.app ? { app: input.app } : {}),
+    ...accessClaims(sub, input.access),
     htm: (input.method || 'GET').toUpperCase(),
     htu: `${target.origin}${target.pathname}`,
     ...(input.body ? { bdh: createHash('sha256').update(input.body, 'utf8').digest('base64url') } : {}),
