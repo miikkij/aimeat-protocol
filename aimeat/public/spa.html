@@ -1742,12 +1742,22 @@
           : html`<div class="empty"><div class="spinner"></div></div>`;
       }
 
+      // The first thing the Tab key reaches on every page: a link past the top bar to the page itself,
+      // visible only while it has the focus. The page area is the one <main> of the page, so a screen
+      // reader's "go to main" lands in the same place (ACCESSIBILITY.md, limitation 2, 2026-12-20).
+      const skipToMain = (e) => {
+        e.preventDefault();
+        const main = document.getElementById('main-content');
+        if (main) main.focus();
+      };
       return html`
+        <a href="#main-content" class="skip-link" onClick=${skipToMain}>${t('nav.skipToContent') || 'Skip to content'}</a>
         <${Header} navigate=${navigate} locale=${locale} />
         <${CommandPalette} navigate=${navigate} />
         ${/* The page's one main region (WCAG 1.3.1): the view and its footer, after the header. A
-              view draws no main of its own, so there is never a second one. */''}
-        <main class="page-content">
+              view draws no main of its own, so there is never a second one. The skip link above
+              moves the focus here. */''}
+        <main class="page-content" id="main-content" tabindex="-1">
           ${viewError
             ? html`<div style="text-align:center; padding:3rem 1.5rem; color:var(--text-dim,#888);">
                 <h2 style="color:var(--text-bright,#fff); margin-bottom:0.5rem;">Failed to load page</h2>
