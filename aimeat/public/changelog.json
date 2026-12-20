@@ -152,6 +152,27 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-keyboard-first",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Keyboard first",
+        "fi": "Näppäimistö ensin"
+      },
+      "summary": {
+        "en": "Every page starts with a Skip to content link, and the sign-in box keeps the keyboard inside.",
+        "fi": "Jokainen sivu alkaa Siirry sisältöön -linkillä, ja kirjautumisikkuna pitää näppäimistön sisällään."
+      },
+      "body": {
+        "en": "Keyboard first: every page starts with a Skip to content link, and the sign-in box keeps the keyboard inside until it closes. What AIMEAT aims for in accessibility, and what is not yet good, is in ACCESSIBILITY.md in the repository, with a form for reporting a barrier.",
+        "fi": "Näppäimistö ensin: jokainen sivu alkaa Siirry sisältöön -linkillä, ja kirjautumisikkuna pitää näppäimistön sisällään, kunnes se sulkeutuu. Mihin AIMEAT pyrkii saavutettavuudessa ja mikä ei vielä ole hyvin, kerrotaan repositorion ACCESSIBILITY.md-tiedostossa, ja siellä on myös lomake esteen ilmoittamiseen."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-your-agent-is-checked-before-you-approve-it",
       "highlight": false,
       "audience": [
