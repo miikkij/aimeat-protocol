@@ -400,7 +400,9 @@ export interface ExtensionCtx {
        * The hosted app the call came from, as `<owner>/<file>.html` with the owner as a bare account
        * name: set only when the caller is an app grant (role `app`), and read by the node from that
        * grant's record, never from the input, a header or the query. An extension that allows an
-       * action only for its own page compares it with its `config.app`. Null for every other caller:
+       * action only for its own page compares it with its `config.app`. A portfolio page's grant has
+       * no app file and reads `portfolio:<owner>` (services/app/origin-target.ts), which never equals
+       * a `config.app`. Null for every other caller:
        * the owner's own session, an agent, an access token, a visitor, a party, an ecosystem app, a
        * run inside another run (ctx.buy's seller action), an AI function's body, and a
        * `decision: person` action the node runs after the person approved it.
