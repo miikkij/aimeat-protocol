@@ -1,0 +1,134 @@
+/**
+ * @file test/e2e-connect-wake-report.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The real `aimeat connect serve --http` daemon says what woke an agent. GET
+ *   /local/wake/next answers `wake` beside `woke`: per kind how many deliveries came live and how many
+ *   again in a reconnect backlog, and how many were new to the daemon (crewaimeat recommendation 01,
+ *   2026-12-20: a spawner started an empty worker on every reconnect for agents that listen only for
+ *   tasks, because one unread owner message came back in every backlog and the wake could not say so).
+ *
+ *   A TCP relay sits between the daemon and the node, so the connection is cut and restored without
+ *   restarting either. Designed uses: the first backlog reports the message as new; after each cut
+ *   the same message wakes the agent again, reported as not new (it is still unread, and the backlog
+ *   is its only second chance); one backlog frame is one wake; a live task is reported as a live,
+ *   new task; a runtime that reads only `woke` still gets it.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-wake-report
+ * @version-history
+ *   v1.0.0 — 2026-12-20 — Initial (wish-liittimen-her-tys-kertoo-mik-her-tti-suositus-01-solmu-ja-li).
+ */
+import net from 'node:net';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { stringify as yamlStringify } from 'yaml';
+import { nodeEntryArgs } from './helpers/node-entry.js';
+import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
+import { BASE, assert, finish, json, test } from './helpers/harness.js';
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const stamp = Date.now();
+const home = resolve(process.cwd(), `test/.tmp-wake-home-${stamp}`);
+
+// ── The relay: every byte between the daemon and the node, and a way to cut it ──
+const sockets = new Set<net.Socket>();
+const nodeUrl = new URL(BASE);
+const relay = net.createServer((client) => {
+  const up = net.connect(Number(nodeUrl.port), nodeUrl.hostname);
+  for (const s of [client, up]) sockets.add(s);
+  client.pipe(up); up.pipe(client);
+  const done = () => { client.destroy(); up.destroy(); sockets.delete(client); sockets.delete(up); };
+  for (const s of [client, up]) { s.on('error', done); s.on('close', done); }
+});
+await new Promise<void>(r => relay.listen(0, '127.0.0.1', () => r()));
+const relayPort = (relay.address() as net.AddressInfo).port;
+const cut = () => { for (const s of [...sockets]) s.destroy(); };
+
+let daemon: ChildProcess | null = null;
+let out = '';
+let loop = '';
+let secret = '';
+let agentName = '';
+let ownerToken = '';
+let messageId = '';
+
+async function park(waitMs: number) {
+  const r = await fetch(`${loop}/local/wake/next?wait=${waitMs}`, { headers: { Authorization: `Bearer ${secret}`, 'X-Aimeat-Agent': agentName } });
+  return { status: r.status, body: r.status === 204 ? null : await r.json() as any };
+}
+
+console.log('\n=== Connector wake report ===\n');
+
+await test('Setup: an owner message waits for an agent, and the daemon starts behind a relay', async () => {
+  const owner = await registerOwner(BASE, `wake${stamp}`);
+  ownerToken = owner.token;
+  const agent = await makeAgent(BASE, owner, ['*'], 'waker');
+  agentName = agent.name;
+  const sent = await json(`/v1/agents/${agentName}/messages`, {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ direction: 'inbound', content: 'A message nobody reads.' }),
+  });
+  assert(sent.status === 201, `send: ${sent.status} ${JSON.stringify(sent.body)}`);
+  messageId = sent.body.data.message.id;
+
+  mkdirSync(join(home, 'tokens'), { recursive: true });
+  mkdirSync(join(home, 'agents', agentName), { recursive: true });
+  writeFileSync(join(home, 'tokens', `${agentName}@${owner.name}.token`), agent.token, 'utf-8');
+  writeFileSync(join(home, 'agents', agentName, 'config.yaml'), yamlStringify({ agent: agentName, owner: owner.name, node_url: `http://127.0.0.1:${relayPort}`, primary: true }), 'utf-8');
+  daemon = spawn(process.execPath, [...nodeEntryArgs(), 'connect', 'serve', '--http'], { cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
+  daemon.stdout?.on('data', d => { out += d; });
+  daemon.stderr?.on('data', d => { out += d; });
+  for (let i = 0; i < 200 && !loop; i++) {
+    await sleep(150);
+    try { const disc = JSON.parse(readFileSync(join(home, 'serve.json'), 'utf-8')); loop = `http://127.0.0.1:${disc.port}`; secret = disc.secret; } catch { /* not yet */ }
+  }
+  assert(loop, `no serve.json within 30 s\n${out}`);
+});
+
+await test('The first backlog wakes the agent once and reports the message as new', async () => {
+  const r = await park(8000);
+  assert(r.status === 200 && r.body.data.woke === true, `wake: ${r.status} ${JSON.stringify(r.body)}`);
+  const w = r.body.data.wake;
+  // A new agent may also hold a task of its own (the node's first test task): counted under `task`.
+  assert(w.source === 'backlog' && w.new === 1 + w.kinds.task.new && w.kinds.message.backlog === 1 && w.kinds.message.new === 1, `report: ${JSON.stringify(w)}`);
+  assert(['task', 'record', 'dm', 'message', 'definition', 'cancelled'].every(k => k in w.kinds), `six kinds: ${Object.keys(w.kinds)}`);
+  assert((await park(300)).status === 204, 'a second wake for the same frame');
+});
+
+for (let round = 1; round <= 3; round++) {
+  await test(`Cut ${round}: the unread message wakes the agent again, once, reported as not new`, async () => {
+    cut();
+    const r = await park(15000);
+    assert(r.status === 200, `no wake after the reconnect: ${r.status}\n${out.slice(-600)}`);
+    const w = r.body.data.wake;
+    assert(w.source === 'backlog' && w.new === 0 && w.kinds.message.backlog === 1 && w.kinds.message.new === 0, `report: ${JSON.stringify(w)}`);
+    assert(w.reconnects === round + 1, `reconnects: ${w.reconnects}`);
+    assert((await park(300)).status === 204, 'one backlog frame woke the agent twice');
+    // Read back on the node: the message is still unread, which is why it is announced again.
+    const inbox = await json(`/v1/agents/${agentName}/messages/inbox`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(inbox.body.data.messages.some((m: any) => m.id === messageId && m.status === 'pending'), `inbox: ${JSON.stringify(inbox.body).slice(0, 200)}`);
+  });
+}
+
+await test('A live task is reported as a live, new task', async () => {
+  const waiter = park(8000);
+  await sleep(300);
+  const created = await json(`/v1/agents/${agentName}/tasks`, {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ title: 'Wake report task', description: 'live', status: 'queued' }),
+  });
+  assert(created.status === 201, `task: ${created.status}`);
+  const r = await waiter;
+  assert(r.status === 200, `no wake for the task: ${r.status}`);
+  const w = r.body.data.wake;
+  assert(w.source === 'live' && w.new === 1 && w.kinds.task.live === 1 && w.kinds.message.backlog === 0, `report: ${JSON.stringify(w)}`);
+  const read = await json(`/v1/agents/${agentName}/tasks/${created.body.data.task.id}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(read.body.data?.status === 'queued' || read.body.data?.task?.status === 'queued', `task read: ${JSON.stringify(read.body).slice(0, 200)}`);
+});
+
+daemon?.kill();
+await sleep(500);
+relay.close();
+rmSync(home, { recursive: true, force: true });
+finish();

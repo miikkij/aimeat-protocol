@@ -552,6 +552,8 @@ await test('18. A runtime that listens for messages: reads true, no notice', asy
     const d = await ownerSends('Phase 6, to an agent that reads messages.');
     assert(d.agent_reads_messages === true, `agent_reads_messages: ${JSON.stringify(d.agent_reads_messages)}`);
     assert(d.notice === undefined, `no notice expected: ${d.notice}`);
+    const inbox = await json(`/v1/agents/${agentName}/messages/inbox`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(inbox.body.data.messages.some((m: any) => m.id === d.message.id && m.status === 'pending'), 'the message waits in the agent\'s inbox');
 });
 
 await test('19. The agent\'s own outbound message carries none of it', async () => {
@@ -561,6 +563,8 @@ await test('19. The agent\'s own outbound message carries none of it', async () 
     });
     assert(r.status === 201, `status ${r.status}: ${JSON.stringify(r.body)}`);
     assert(!('agent_reads_messages' in r.body.data), `outbound answer: ${JSON.stringify(r.body.data)}`);
+    const thread = await json(`/v1/agents/${agentName}/messages?thread_id=${r.body.data.message.threadId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(JSON.stringify(thread.body).includes('Phase 6, a reply.'), `the owner reads the reply: ${JSON.stringify(thread.body).slice(0, 200)}`);
 });
 
 // ─── Cleanup ───
