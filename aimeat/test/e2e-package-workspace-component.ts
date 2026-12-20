@@ -18,6 +18,8 @@
  *   nothing is removed; another owner neither sees nor removes the install (404); an unknown set id
  *   is 404; set_id with neither clear_examples nor remove is INVALID_INPUT.
  * @version-history
+ *   v1.3.0 — 2026-12-20 — 17: a package that makes no place reads "makes no shared place", and a place
+ *     the person deleted reads "gone", on REST and MCP.
  *   v1.2.0 — 2026-12-15 — 16: a package with no example rows reads `fill: none` with a next step that
  *     says nothing is written yet and names the fill skill, on REST and MCP (ninth walk, 15.12).
  *   v1.1.0 — 2026-12-07 — 15: a package whose place key another package of the owner already made is
@@ -275,6 +277,39 @@ await test('16. a package with no example rows: right after the install nothing 
   assert(!t.isError && fresh(m), `MCP state ${JSON.stringify({ fill: m?.fill, next: m?.next_step })}`);
   const gone = await del(`/v1/set-installs/${encodeURIComponent(r.body.data.set_id)}`, alice.token);
   assert(gone.status === 200 && gone.body.data.removed?.places === 1, `remove ${show(gone)}`);
+});
+
+await test('17. a package that makes no place reads "makes no shared place", never "gone"; a place deleted by hand reads "gone", on REST and MCP', async () => {
+  const name = `noplace${stamp}`;
+  const p = await post('/v1/packages', alice.token, {
+    name, description: 'A package whose install makes no place', category: 'business', visibility: 'private',
+    components: [{ id: 'install-bundle', type: 'memory', label: 'What the install makes', content: JSON.stringify({ spec: 'aimeat.install-bundle/1', name: 'No place', packages: [], agents: [], organisms: [] }), dependencies: [] }],
+  });
+  assert(p.status === 201, `publish ${show(p)}`);
+  const r = await post(`/v1/packages/${encodeURIComponent(`${name}::${alice.name}`)}/install`, alice.token, {});
+  assert(r.status === 201 && r.body.data.set === true, `install ${show(r)}`);
+  const noPlace = (x: Body | undefined) => Array.isArray(x?.places) && x!.places.length === 0
+    && /^This package makes no shared place or workspace/.test(x!.next_step) && !/gone/.test(x!.next_step);
+  const s = ((await get('/v1/instances', alice.token)).body.data.sets as Body[]).find(x => x.set_id === r.body.data.set_id);
+  assert(noPlace(s), `REST state ${JSON.stringify({ places: s?.places, next: s?.next_step })}`);
+  const t = await callTool(readAgent, 'aimeat_package_instances', {});
+  const m = (t.data.sets as Body[] | undefined)?.find(x => x.set_id === r.body.data.set_id);
+  assert(!t.isError && noPlace(m), `MCP state ${JSON.stringify({ places: m?.places, next: m?.next_step })}`);
+  const removed = await del(`/v1/set-installs/${encodeURIComponent(r.body.data.set_id)}`, alice.token);
+  assert(removed.status === 200, `remove ${show(removed)}`);
+
+  // The other case: the install made a place, and the person deleted it on the Shared places page.
+  const bare = await post(`/v1/packages/${encodeURIComponent(`noexamples${stamp}::${alice.name}`)}/install`, alice.token, {});
+  assert(bare.status === 201 && bare.body.data.places?.[0]?.id, `install ${show(bare)}`);
+  const dropped = await del(`/v1/organisms/${bare.body.data.places[0].id}`, alice.token);
+  assert(dropped.status === 200 || dropped.status === 204, `delete place ${show(dropped)}`);
+  const after = ((await get('/v1/instances', alice.token)).body.data.sets as Body[]).find(x => x.set_id === bare.body.data.set_id);
+  assert(after?.places?.length === 1 && after.places[0].exists === false && /^The places this install made are gone/.test(after.next_step), `REST state ${JSON.stringify({ places: after?.places, next: after?.next_step })}`);
+  const t2 = await callTool(readAgent, 'aimeat_package_instances', {});
+  const m2 = (t2.data.sets as Body[] | undefined)?.find(x => x.set_id === bare.body.data.set_id);
+  assert(!t2.isError && /^The places this install made are gone/.test(String(m2?.next_step)), `MCP state ${JSON.stringify({ next: m2?.next_step })}`);
+  const cleared = await del(`/v1/set-installs/${encodeURIComponent(bare.body.data.set_id)}`, alice.token);
+  assert(cleared.status === 200, `remove ${show(cleared)}`);
 });
 
 await test('Cleanup: alice deletes the place she kept', async () => {

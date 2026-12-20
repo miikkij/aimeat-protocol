@@ -24,6 +24,8 @@
  *   setIdOf() · ownerSetRecords() · readSetState() · nextStepOf() · ownerSetInstalls() · removalOf()
  * @usage const sets = await ownerSetInstalls({ storage, config }, owner);
  * @version-history
+ *   v1.0.3 — 2026-12-20 — nextStepOf: a package that makes no shared place says so; "the places are gone"
+ *     only when the install made places and they were deleted.
  *   v1.0.2 — 2026-12-15 — nextStepOf: `none` with nothing written says nothing is written yet and names
  *     the fill skill; it said the place held the owner's own details (ninth walk, 15.12).
  *   v1.0.1 — 2026-12-06 — Comment: GET /v1/set-installs is gone, GET /v1/instances `sets` is the list.
@@ -250,6 +252,13 @@ export async function readSetState(deps: Deps, key: string, record: AppliedRecor
 
 /** What the person's AI does next, from the fill state and what is written (`own`: rows and records). */
 export function nextStepOf(fill: SetInstallState['fill'], left: number, own: number, places: SetPlaceState[]): string {
+    // Two cases that look the same in `places`: a package that makes no shared place at all (the list
+    // is empty), and one whose places were made and then deleted (every entry has exists: false). Only
+    // the second is gone. A chat told "gone" for the first took the install as broken (Tuki, 13.12).
+    if (places.length === 0) {
+        return 'This package makes no shared place or workspace when it is installed, so there is none to show here. That is how the package is built, not a fault. '
+            + 'What it installed is listed in `packages`. Load the package\'s own skill (aimeat_skill_list) for what to do next.';
+    }
     const where = places.filter(p => p.exists).map(p => `"${p.name}"`).join(', ');
     if (!where) return 'The places this install made are gone. Remove the install, or install the package again.';
     if (fill === 'examples' || fill === 'partly') {

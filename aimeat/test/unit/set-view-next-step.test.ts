@@ -8,6 +8,7 @@
  *   "holds your owner's own details" right after the install. The E2E case is
  *   test/e2e-package-workspace-component.ts test 16.
  * @version-history
+ *   v1.0.1 — 2026-12-20 — A package that makes no shared place is not told its places are gone.
  *   v1.0.0 — 2026-12-15 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -31,5 +32,13 @@ describe('nextStepOf', () => {
         expect(nextStepOf('empty', 0, 0, [place])).toMatch(/^The examples are gone and nothing is written yet/);
         expect(nextStepOf('filled', 0, 2, [place])).toMatch(/holds your owner's own details/);
         expect(nextStepOf('none', 0, 0, [{ ...place, exists: false }])).toMatch(/^The places this install made are gone/);
+    });
+
+    it('a package that makes no shared place: says so, and never that places are gone', () => {
+        const s = nextStepOf('none', 0, 0, []);
+        expect(s).toMatch(/^This package makes no shared place or workspace when it is installed/);
+        expect(s).toMatch(/not a fault/);
+        expect(s).not.toMatch(/gone/);
+        expect(s).not.toMatch(/install the package again/);
     });
 });
