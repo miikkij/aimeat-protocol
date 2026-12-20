@@ -26,7 +26,13 @@
  *   cd aimeat && pnpm check:fast --before-push  # every check but the CodeQL pass (pnpm ready runs it)
  *   cd aimeat && pnpm check:fast --slow-only    # the slow checks but CodeQL (pnpm ready, tree already green)
  *   cd aimeat && pnpm check:fast --only=check:deps,check:locales   # those checks alone (pnpm ready's second look)
+ *   cd aimeat && pnpm check:fast --skip=check:field-reach   # all but those (CI's checks job; field-reach has its own job)
+ *   cd aimeat && pnpm check:fast --all --write-durations    # rewrite scripts/lib/check-durations.json from this run
  * @version-history
+ *   v1.6.0 — 2026-12-20 — The longest checks start first, by the seconds in scripts/lib/check-durations.json
+ *     (CI's checks job: 7.3 min wall over 19.6 min of check time, where four at a time can reach about
+ *     5); `--write-durations` rewrites that file. `--skip=` leaves checks out: CI runs check:field-reach
+ *     in its own job, after the CodeQL measurement, beside the checks job.
  *   v1.5.0 — 2026-12-20 — `--before-push`, `--slow-only` and `--only=` (pnpm ready) also run
  *     check:invariants, the five compiler gates CI runs in its checks job; check:open-writes among them
  *     had turned CI red on main after a green ready run.
@@ -46,7 +52,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, join, relative, resolve } from 'node:path';
 import { AUDIT_CHECKS, FAST_CHECKS } from './lib/check-registry.mjs';
 import { acquireMachineLock, releaseMachineLock } from './lib/machine-lock.js';
 
@@ -73,9 +79,25 @@ const BEFORE_PUSH = !ALL && process.argv.includes('--before-push');
 const SLOW_ONLY = !ALL && process.argv.includes('--slow-only');
 // `--only=check:a,check:b` (pnpm ready, a second look at what was red): those checks and no other.
 const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.length).split(',').filter(Boolean) ?? null;
-const skip = (c: Check): boolean => ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
-    : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow);
-const PLAIN = !ONLY && !ALL && !BEFORE_PUSH && !SLOW_ONLY;
+// `--skip=check:a,check:b` (CI's checks job): every check of the mode but those. CI runs
+// check:field-reach in a job of its own, after the CodeQL measurement it reads.
+const SKIP = process.argv.find(a => a.startsWith('--skip='))?.slice('--skip='.length).split(',').filter(Boolean) ?? [];
+const skip = (c: Check): boolean => SKIP.includes(c.script.split(' ')[0]!) || (ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
+    : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow));
+const PLAIN = !ONLY && !ALL && !BEFORE_PUSH && !SLOW_ONLY && SKIP.length === 0;
+const WRITE_DURATIONS = process.argv.includes('--write-durations');
+
+/**
+ * The seconds each check took in CI (scripts/lib/check-durations.json), read for the order alone:
+ * the longest start first, so the last check to finish is not a long one started late. Measured
+ * 2026-12-20 in CI: 7.3 min wall for 19.6 min of check time in the registry's order. A check the
+ * file does not list ranks at 30 s, so a new one starts early rather than last.
+ */
+const DURATIONS_FILE = join(process.cwd(), 'scripts', 'lib', 'check-durations.json');
+interface DurationsFile { about: string; measured: string; source: string; seconds: Record<string, number> }
+const DURATIONS = JSON.parse(readFileSync(DURATIONS_FILE, 'utf8')) as DurationsFile;
+const UNMEASURED_SECONDS = 30;
+const secondsOf = (c: Check): number => DURATIONS.seconds[c.script] ?? UNMEASURED_SECONDS;
 // pnpm ready's modes take the five compiler invariants too (AUDIT_CHECKS, marked slow): CI runs them
 // in its checks job, and before 2026-12-20 nothing local but `pnpm gate` did, so a new open write
 // passed ready and turned CI red on main. A plain run and CI (ALL) keep FAST_CHECKS.
@@ -144,10 +166,15 @@ async function main(): Promise<void> {
     process.on('exit', () => { if (lock) releaseMachineLock(lock); });
 
     const t0 = Date.now();
-    const queue = [...CHECKS];
+    // A stable sort: checks of equal seconds keep the registry's order.
+    const queue = [...CHECKS].sort((a, b) => secondsOf(b) - secondsOf(a));
     const done: Outcome[] = [];
-    console.log(`[check:fast] ${CHECKS.length} checks, ${jobs} at a time\n`);
-    if (SKIPPED.length) console.log(`[check:fast] ${SKIPPED.length} ${SLOW_ONLY ? 'checks ran green in the session on this tree' : BEFORE_PUSH ? 'check runs on GitHub only' : "slow checks run in CI and on pnpm ready's branch, not here (--all runs them)"}:${SKIPPED.map(c => c.script).join(', ')}\n`);
+    console.log(`[check:fast] ${CHECKS.length} checks, ${jobs} at a time, the longest first (seconds measured ${DURATIONS.measured}, ${DURATIONS.source})\n`);
+    if (SKIP.length) console.log(`[check:fast] left out with --skip: ${SKIP.join(', ')}\n`);
+    const modeSkipped = SKIPPED.filter(c => !SKIP.includes(c.script.split(' ')[0]!));
+    // Under --only the rest is simply not named, and listing a hundred of them says nothing.
+    if (ONLY && modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} checks not named with --only\n`);
+    else if (modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} ${SLOW_ONLY ? 'checks ran green in the session on this tree' : BEFORE_PUSH ? 'check runs on GitHub only' : "slow checks run in CI and on pnpm ready's branch, not here (--all runs them)"}:${modeSkipped.map(c => c.script).join(', ')}\n`);
 
     const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next; next = queue.shift()) {
@@ -168,12 +195,34 @@ async function main(): Promise<void> {
     console.log(`  ${done.length} checks, ${wall.toFixed(1)}s wall, ${cpu.toFixed(1)}s of check time`);
     const slow = [...done].sort((a, b) => b.ms - a.ms).slice(0, 5);
     console.log(`  slowest: ${slow.map(o => `${o.check.script} ${(o.ms / 1000).toFixed(1)}s`).join(', ')}`);
+    if (WRITE_DURATIONS) writeDurations(done);
     if (failed.length > 0) {
         console.error(`\n✖ ${failed.length} check(s) refused: ${failed.map(o => o.check.script).join(', ')}`);
         process.exit(1);
     }
     console.log('  ✓ all pass');
     if (PLAIN) recordGreenTree();
+}
+
+/**
+ * `--write-durations`: this run's seconds into scripts/lib/check-durations.json, longest first. A check
+ * this run did not take keeps its old seconds; one the registry no longer holds is dropped. Written
+ * after every check has finished, so no check reads the file while it changes.
+ */
+function writeDurations(done: Outcome[]): void {
+    const known = new Set<string>([...AUDIT_CHECKS, ...FAST_CHECKS].map(c => (c as Check).script));
+    const seconds: Record<string, number> = {};
+    for (const [script, s] of Object.entries(DURATIONS.seconds)) if (known.has(script)) seconds[script] = s;
+    for (const o of done) seconds[o.check.script] = Math.round(o.ms / 1000);
+    const sorted = Object.fromEntries(Object.entries(seconds).sort((a, b) => b[1] - a[1]));
+    const next: DurationsFile = {
+        about: DURATIONS.about,
+        measured: new Date().toISOString().slice(0, 10),
+        source: `pnpm check:fast on ${process.env.CI ? 'CI' : 'a workstation'}, ${cpus().length} cores`,
+        seconds: sorted,
+    };
+    writeFileSync(DURATIONS_FILE, `${JSON.stringify(next, null, 4)}\n`, 'utf-8');
+    console.log(`  durations written: ${relative(process.cwd(), DURATIONS_FILE)} (${Object.keys(sorted).length} checks)`);
 }
 
 /**

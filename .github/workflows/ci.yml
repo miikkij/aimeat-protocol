@@ -18,8 +18,8 @@ permissions:
 # decided nothing while deciding the wall clock. The sweeps now run nightly and on demand in
 # e2e-full.yml, with an issue opened when one is red; what runs after every push is four jobs, each
 # in its own job so the clock is the longest of them rather than their sum, and so a red run names
-# itself in the job list. Since 2026-12-20 the unit job and each guard tier run as three shards, so
-# ten jobs show.
+# itself in the job list. Since 2026-12-20 the unit job and each guard tier run as three shards, and
+# the CodeQL measurement has a job of its own beside the checks job, so eleven jobs show.
 #
 # CI BLOCKS NO PUSH. Work goes straight to main, so this runs after the commit has landed. It was red
 # for 236 runs in a row from 2026-10-02, across a release, and nobody was told (QA audit 2026-10-16,
@@ -88,12 +88,54 @@ jobs:
       # cruiser, SSE parity, copied logic, doc counts, scope parity, field reach, the liaison surface). Each is a
       # ratchet seeded with its day's count, so it fails only on a NEW offender. `pnpm check:fast
       # --list` prints the set; a red one prints its own output whole.
-      # check:field-reach (in check:fast below) reads what CodeQL says each REST handler takes and
-      # which agent tools stand beside it. The inventory query runs here with the CLI, in its own
-      # step, and never on the Security tab: codeql.yml's own comment says what low-precision
-      # queries did there, and this one is an inventory, not a vulnerability. The hosted runner
-      # carries the CodeQL bundle in its tool cache; the pinned bundle is the fallback. The answer
-      # lands in node_modules/.cache/field-reach/, where the gate finds it for this tree.
+      # check:field-reach is left out here: it runs in the field-reach job below, after the CodeQL
+      # measurement it reads. That measurement took 11.6 of this job's 25.4 minutes on 2026-12-20.
+      # The longest checks start first (scripts/lib/check-durations.json).
+      - name: The read-only gates, four at a time (check:fast)
+        working-directory: aimeat
+        run: pnpm check:fast --skip=check:field-reach
+
+      # The five gates that read the compiler's own program — runtime read targets, identity
+      # resolution, owner-principal refusals, federation write signatures, credential-free write
+      # doors — on one program built once. All five run before any of them exits.
+      - name: The five program-reading gates (check:invariants)
+        working-directory: aimeat
+        run: pnpm check:invariants
+
+      - name: Build
+        working-directory: aimeat
+        run: pnpm build
+
+  # THE CODEQL MEASUREMENT AND THE GATE THAT READS IT, beside the checks job. Until 2026-12-20 both
+  # were steps of the checks job, where the measurement alone took 11.6 of its 25.4 minutes.
+  # check:field-reach reads what CodeQL says each REST handler takes and which agent tools stand
+  # beside it. The inventory query runs here with the CLI and never on the Security tab: codeql.yml's
+  # own comment says what low-precision queries did there, and this one is an inventory, not a
+  # vulnerability. The hosted runner carries the CodeQL bundle in its tool cache; the pinned bundle
+  # is the fallback. The answer lands in node_modules/.cache/field-reach/, where the gate finds it
+  # for this tree.
+  field-reach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
       - name: Field reach facts, measured with the CodeQL CLI (field-reach:measure)
         working-directory: aimeat
         env:
@@ -111,20 +153,9 @@ jobs:
           fi
           pnpm field-reach:measure
 
-      - name: The read-only gates, four at a time (check:fast)
+      - name: The field-reach gate, over the measured facts (check:field-reach)
         working-directory: aimeat
-        run: pnpm check:fast
-
-      # The five gates that read the compiler's own program — runtime read targets, identity
-      # resolution, owner-principal refusals, federation write signatures, credential-free write
-      # doors — on one program built once. All five run before any of them exits.
-      - name: The five program-reading gates (check:invariants)
-        working-directory: aimeat
-        run: pnpm check:invariants
-
-      - name: Build
-        working-directory: aimeat
-        run: pnpm build
+        run: pnpm check:fast --only=check:field-reach
 
   # THREE UNIT JOBS, SIDE BY SIDE. Until 2026-12-20 this was one job. It grew from 17-22 minutes in
   # mid-December to 23-29 and was cut at its 30-minute limit on two commits in a row with no test red,
