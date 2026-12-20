@@ -2,14 +2,16 @@
  * @file test/unit/postgres-unit-files.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The PostgreSQL half of every two-provider unit file runs automatically: CI's Postgres
- *   job runs scripts/test-unit-postgres.ts, which takes its list from the files themselves, and
- *   every listed file fails when the run asks for PostgreSQL and has no URL.
+ * @description The PostgreSQL half of every two-provider unit file runs automatically: CI's
+ *   unit-postgres job runs scripts/test-unit-postgres.ts, which takes its list from the files
+ *   themselves, and every listed file fails when the run asks for PostgreSQL and has no URL.
  *
  *   Before 2026-10-16 CI set DATABASE_URL for storage-conformance.test.ts alone, and the Postgres
  *   half of fifteen other files ran nowhere (QA audit P4-02, F7c-02, F24-01). This test failed on
  *   that tree on both counts: the workflow named one file, and thirteen files ignored the flag.
  * @version-history
+ *   2026-12-21 — The files run in a unit-postgres job of their own with a Postgres service, once per
+ *     push, no longer in a step of guards-postgres shard 1.
  *   2026-10-16 — Initial (QA audit P4-02, F7c-02, F24-01).
  */
 import { describe, expect, it } from 'vitest';
@@ -34,11 +36,18 @@ describe('unit files with a PostgreSQL half', () => {
         expect(honoursRequireFlag(readFileSync(join(AIMEAT, file), 'utf8'))).toBe(true);
     });
 
-    it('run in the CI job that has the Postgres service, with the flag', () => {
+    it('run in a CI job of their own that has the Postgres service, with the flag', () => {
         const ci = readFileSync(join(AIMEAT, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
-        const job = ci.slice(ci.indexOf('guards-postgres:'));
+        const start = ci.indexOf('\n  unit-postgres:\n');
+        expect(start).toBeGreaterThan(-1);
+        // The job runs to the next top-level job, or to the end of the file.
+        const next = ci.slice(start + 1).search(/\n {2}[a-z][a-z0-9-]*:\n/);
+        const job = next === -1 ? ci.slice(start) : ci.slice(start, start + 1 + next);
+        expect(job).toMatch(/services:\s+postgres:\s+image: postgres:/);
         expect(job).toContain('pnpm test:unit:postgres');
         expect(job).toMatch(/AIMEAT_CONFORMANCE_REQUIRE_POSTGRES: 'true'/);
+        // Once per push: no shard matrix runs them twice or three times.
+        expect(job).not.toContain('matrix');
     });
 
     it('the shared rule throws without a URL under the flag, and stays quiet otherwise', () => {

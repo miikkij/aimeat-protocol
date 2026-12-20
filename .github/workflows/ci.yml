@@ -19,7 +19,8 @@ permissions:
 # e2e-full.yml, with an issue opened when one is red; what runs after every push is four jobs, each
 # in its own job so the clock is the longest of them rather than their sum, and so a red run names
 # itself in the job list. Since 2026-12-20 the unit job and each guard tier run as three shards, and
-# the CodeQL measurement has a job of its own beside the checks job, so eleven jobs show.
+# the CodeQL measurement has a job of its own beside the checks job; since 2026-12-21 the unit files
+# with a PostgreSQL half have one too (unit-postgres), so twelve jobs show.
 #
 # CI BLOCKS NO PUSH. Work goes straight to main, so this runs after the commit has landed. It was red
 # for 236 runs in a row from 2026-10-02, across a release, and nobody was told (QA audit 2026-10-16,
@@ -342,14 +343,51 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # The unit job has no Postgres service. Run every unit file with a PostgreSQL half here (the
-      # list is derived from the files: every test/unit/*.test.ts that reads DATABASE_URL), and
-      # refuse both a missing URL and a failed connection instead of accepting a SQLite-only result.
-      # It named storage-conformance.test.ts alone until 2026-10-16, and the Postgres half of fifteen
-      # other files, two of them regression tests for production incidents, ran nowhere.
-      # Shard 1 alone runs them, so they run once per push.
+  # THE UNIT FILES WITH A POSTGRESQL HALF, in a job of their own with a Postgres service: the unit
+  # shards have none. Until 2026-12-21 this was a step of guards-postgres shard 1, which then took
+  # 15.9 minutes while shards 2 and 3 took 7. One job, no matrix, so they run once per push.
+  unit-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: appuser
+          POSTGRES_PASSWORD: devpassword123
+          POSTGRES_DB: aimeat_kysely_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      # Every unit file with a PostgreSQL half (the list is derived from the files: every
+      # test/unit/*.test.ts that reads DATABASE_URL), refusing both a missing URL and a failed
+      # connection instead of accepting a SQLite-only result. It named storage-conformance.test.ts
+      # alone until 2026-10-16, and the Postgres half of fifteen other files, two of them regression
+      # tests for production incidents, ran nowhere.
       - name: Unit tests with a PostgreSQL half (SQLite and PostgreSQL) — blocking
-        if: ${{ matrix.shard == 1 }}
         working-directory: aimeat
         env:
           DATABASE_URL: postgresql://appuser:devpassword123@localhost:5432/aimeat_kysely_e2e
