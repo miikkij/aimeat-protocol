@@ -47,7 +47,7 @@ export function OperatorFrame({ menu, title, onRefresh, refreshing, refreshLabel
       <div class="operator-frame">
         <div class="operator-frame-shut">
           <div class="operator-frame-shut-card">
-            <h2>${shut.title}</h2>
+            <h1>${shut.title}</h1>
             ${shut.text ? html`<p>${shut.text}</p>` : null}
             ${shut.note ? html`<p class="operator-frame-shut-note">${shut.note}</p>` : null}
           </div>

@@ -7,6 +7,7 @@
  *   the centred card of a signed-out or refused visit. Drawn by components/OperatorFrame.js.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.2.2 — 2026-12-20 — The shut card's title is an h1 with the h2's margin, the same look.
  *   v1.2.1 — 2026-12-05 — On a phone the page's title is 1.7rem and breaks if it must: a title of one
  *     long word ("Organisaatiokirjautuminen") ran 22px past a 390px window.
  *   v1.2.0 — 2026-11-19 — The contents rail beside an admin page stays in sight under the bar (top 78px).
@@ -65,11 +66,13 @@
   border-top: var(--shape-frame-heavy) solid var(--shape-rule-colour);
   padding: 14px 0 12px;
 }
-.operator-frame-shut h2 {
+/* The card's title is the page's h1; margin-top is the 0.83em an h2 had, so the card looks the same. */
+.operator-frame-shut h1 {
   font-size: 1.2rem;
   color: var(--text);
   text-transform: none;
   letter-spacing: 0;
+  margin-top: 0.83em;
   margin-bottom: 4px;
 }
 .operator-frame-shut p { color: var(--text-dim); font-size: .85rem; margin-bottom: 16px; }

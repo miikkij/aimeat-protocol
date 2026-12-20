@@ -701,6 +701,8 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
           <//>
         ` : html`
           ${overviewRail && railFold([overviewRail])}
+          ${/* The page's name for a screen reader; the overview draws no visible title of its own. */''}
+          <h1 class="visually-hidden">${t('nav.profile') || 'Settings & Controls'}</h1>
           <div class="og-grid">
           <div class="og-main og-main--flow" ref=${setRailRoot}>
           <${ProfileCard} tier=${tier} stats=${stats} session=${session}
