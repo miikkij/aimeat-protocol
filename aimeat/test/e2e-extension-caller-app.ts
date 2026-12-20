@@ -158,6 +158,12 @@ await h.test('null for an agent over the node MCP (aimeat_extension_invoke)', as
     const seen = JSON.parse(text);
     const data = seen.result ?? seen.data ?? seen;
     assert(data.has === true && data.app === null, `agent over MCP: ${text}`);
+    // Read back as a visitor reads the extension's memory: the approvals still hold only the own page's.
+    const stored = await json(`/v1/memory/ext:${EXT}/approved?soft=1`);
+    assert(stored.status === 200, `read the approvals: ${stored.status} ${JSON.stringify(stored.body?.error)}`);
+    const value = stored.body?.data?.value ?? stored.body?.data;
+    const list = Array.isArray(value) ? value as Array<{ reply: string; by: string }> : [];
+    assert(list.length === 1 && list[0].reply === 'from-own-page' && list[0].by === ownApp, `approvals: ${JSON.stringify(stored.body?.data)}`);
 });
 
 h.finish();
