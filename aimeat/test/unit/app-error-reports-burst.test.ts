@@ -14,6 +14,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('app-error-reports-burst');
 
 vi.mock('../../src/services/notify.js', () => ({ notify: async () => ({ stored: true, pushed: false, held: false, muted: false }) }));
 vi.mock('../../src/services/event-bus.js', () => ({ emitChange: () => {} }));

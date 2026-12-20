@@ -162,6 +162,7 @@ interface PendingReport {
  * is being written wait here and go in together, in one write: one write in flight per app on this
  * process, whatever the number of visitors.
  */
+// process-local: a second process keeps its own batches; its writes and this one's meet in updateRecord's version check, one write in flight per app per process.
 const waiting = new Map<string, { list: PendingReport[]; writing: boolean }>();
 
 /** Count the waiting reports of one app into its record, a batch at a time, until none wait. */

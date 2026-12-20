@@ -1,6 +1,10 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/services/app/error-reports.ts :: map :: waiting": {
+      "count": 1,
+      "reason": "The error reports of one app waiting for the app's next record write, so a burst of visitors becomes one write and loses no count. A second process keeps its own batches; the writes of both meet in updateRecord's version check, which now sees at most one write per app per process instead of one per visitor (2026-12-20)."
+    },
     "src/services/federation/member-act/money.ts :: map :: open": {
       "count": 1,
       "reason": "The collector of one member account's forwarded call while it runs. The money chokepoint that asks it runs in the same process, because the call is dispatched in process (services/node/invoke.ts); a call in a second process opens its own (federation phase A.3)."
