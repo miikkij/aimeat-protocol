@@ -62,6 +62,8 @@
  *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
+ *   2026-12-20 — `agent.message` (an inbound agent message, ./message-push.ts) is a wake delivery: a
+ *     stopped agent's socket does not take it, and the message waits for the backlog after a start.
  *   2026-12-16 — A comment only: point 10 names the workplace share of a completed task's result
  *     (security review portion 19, F-fa772c5099).
  *   2026-12-15 — A comment only: point 9 names the two MCP tools that read the agent's own new work
@@ -156,7 +158,7 @@ export type StopPoint = typeof STOP_POINTS[number];
  * message, a v2 turn or task, a record of a space it watches. Everything else passes.
  */
 const WAKE_DELIVERY_KINDS: ReadonlySet<string> = new Set([
-  'task_assigned', 'dm.inbound', 'v2.message', 'v2.task.assigned', 'workspace.record',
+  'task_assigned', 'dm.inbound', 'v2.message', 'v2.task.assigned', 'workspace.record', 'agent.message',
 ]);
 export function isWakeDelivery(kind: string): boolean {
   return WAKE_DELIVERY_KINDS.has(kind);

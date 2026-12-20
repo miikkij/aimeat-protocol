@@ -7,6 +7,7 @@
  *   one wake, the second park blocks; an event landing between listing and parking is not lost; a
  *   parked waiter's resolution counts as the report; quiet timeout stays false.
  * @version-history
+ *   v1.3.0 — 2026-12-20 — A message pushed live (`agent.message`, handleMessage) is reported live and new.
  *   v1.2.0 — 2026-12-20 — The wake report: kinds, live or backlog, new or seen; one backlog frame is one
  *     wake (red on the old code, where a frame with a task and a message woke a parked consumer twice).
  *   v1.0.1 — 2026-12-14 — The early-event case asserts no millisecond bound; a missed event resolves false.
@@ -198,6 +199,21 @@ describe('the wake report', () => {
     await expect(ch.nextWakeReport(0)).resolves.toMatchObject({ source: 'both', new: 2 });
     ch.handleRecord({ organism_id: 'org', ws: 'ws', space: 'notes', id: 'r2' });
     await expect(ch.nextWakeReport(0)).resolves.toMatchObject({ source: 'live', new: 1, kinds: { task: zero, message: zero } });
+  });
+
+  it('a message pushed live wakes a parked consumer as new, and the same message in a later backlog is not new', async () => {
+    const ch = new AgentChannel(entry);
+    const parked = ch.nextWakeReport(5_000);
+    ch.handleMessage({ id: 'msg-live', agentGaii: 'unit-agent#alice@node', threadId: 't1', linkedTaskId: null, createdAt: '2026-12-20T10:00:00Z' });
+    await expect(parked).resolves.toMatchObject({ source: 'live', new: 1, kinds: { message: { live: 1, backlog: 0, new: 1 }, task: zero } });
+
+    // The next reconnect's backlog carries the message while it is still pending.
+    ch.handleBacklog({ tasks: [], messages: [{ id: 'msg-live' }] });
+    await expect(ch.nextWakeReport(0)).resolves.toMatchObject({ source: 'backlog', new: 0, kinds: { message: { live: 0, backlog: 1, new: 0 } } });
+
+    // A frame without an id still wakes, and is not counted as new.
+    ch.handleMessage({});
+    await expect(ch.nextWakeReport(0)).resolves.toMatchObject({ source: 'live', new: 0, kinds: { message: { live: 1, new: 0 } } });
   });
 
   it('a quiet park answers null', async () => {

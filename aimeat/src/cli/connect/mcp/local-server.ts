@@ -321,6 +321,8 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
         // A published crew definition: the runtime parked on records/wake reads its key and reloads.
         else if (kind === 'crew.def_updated') ch.handleRecord(payload, 'definition');
         else if (kind === 'dm.inbound') ch.handleDm(payload);
+        // An inbound agent message, pushed when it is written (services/agent/message-push.ts).
+        else if (kind === 'agent.message') ch.handleMessage(payload);
         else if (kind === 'task.cancelled') ch.handleCancelled(payload);
         // The owner allowed or stopped a program on the node: report again and act on the answer.
         else if (kind === 'connector.programs_decided') void reportPrograms(entry);

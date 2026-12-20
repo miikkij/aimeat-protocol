@@ -8,6 +8,7 @@
  *   that a task it is doing was cancelled, and must not be woken for a new one.
  * @usage pnpm exec vitest run test/unit/agent-stop-rules.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-20 — An inbound agent message pushed live (`agent.message`) is held too.
  *   v1.0.1 — 2026-12-06 — The view names the reach of a stop (`stopped_reach`: the agent's own record or the node's stop).
  *   v1.0.0 — 2026-10-11 — Initial.
  */
@@ -34,7 +35,7 @@ describe('whether an agent is stopped', () => {
 
 describe('what is held from a stopped agent, and what still reaches it', () => {
     it('a delivery that hands it new work is held', () => {
-        for (const kind of ['task_assigned', 'dm.inbound', 'v2.message', 'v2.task.assigned', 'workspace.record']) {
+        for (const kind of ['task_assigned', 'dm.inbound', 'v2.message', 'v2.task.assigned', 'workspace.record', 'agent.message']) {
             expect(isWakeDelivery(kind), kind).toBe(true);
         }
     });

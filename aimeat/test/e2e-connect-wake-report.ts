@@ -12,9 +12,13 @@
  *   restarting either. Designed uses: the first backlog reports the message as new; after each cut
  *   the same message wakes the agent again, reported as not new (it is still unread, and the backlog
  *   is its only second chance); one backlog frame is one wake; a live task is reported as a live,
- *   new task; a runtime that reads only `woke` still gets it.
+ *   new task; a runtime that reads only `woke` still gets it; an inbound message (sent, or a change
+ *   request on a task) wakes the agent when it is written, as a live, new message; a stopped agent
+ *   is not woken by one, and the start brings it in the backlog.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-wake-report
  * @version-history
+ *   v1.1.0 — 2026-12-20 — An inbound message is pushed live (`agent.message`); the stop rule holds it
+ *     (wish-omistajan-viesti-her-tt-agentin-heti-liittimen-kautta).
  *   v1.0.1 — 2026-12-20 — The daemon is stopped through a function, so the file type-checks (check:test-types).
  *   v1.0.0 — 2026-12-20 — Initial (wish-liittimen-her-tys-kertoo-mik-her-tti-suositus-01-solmu-ja-li).
  */
@@ -54,6 +58,8 @@ let agentName = '';
 let agentGaii = '';
 let ownerToken = '';
 let messageId = '';
+let agentToken = '';
+let liveTaskId = '';
 
 async function park(waitMs: number) {
   const r = await fetch(`${loop}/local/wake/next?wait=${waitMs}`, { headers: { Authorization: `Bearer ${secret}`, 'X-Aimeat-Agent': agentName } });
@@ -68,6 +74,7 @@ await test('Setup: an owner message waits for an agent, and the daemon starts be
   const agent = await makeAgent(BASE, owner, ['*'], 'waker');
   agentName = agent.name;
   agentGaii = agent.gaii;
+  agentToken = agent.token;
   const sent = await json(`/v1/agents/${agentName}/messages`, {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ direction: 'inbound', content: 'A message nobody reads.' }),
@@ -139,8 +146,69 @@ await test('A live task is reported as a live, new task', async () => {
   assert(r.status === 200, `no wake for the task: ${r.status}`);
   const w = r.body.data.wake;
   assert(w.source === 'live' && w.new === 1 && w.kinds.task.live === 1 && w.kinds.message.backlog === 0, `report: ${JSON.stringify(w)}`);
-  const read = await json(`/v1/agents/${agentName}/tasks/${created.body.data.task.id}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+  liveTaskId = created.body.data.task.id;
+  const read = await json(`/v1/agents/${agentName}/tasks/${liveTaskId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
   assert(read.body.data?.status === 'queued' || read.body.data?.task?.status === 'queued', `task read: ${JSON.stringify(read.body).slice(0, 200)}`);
+});
+
+// ── An inbound message wakes the agent when it is written, not at the next reconnect ──
+// Red on the source before 2026-12-20: the node pushed nothing for a message, so the park timed out
+// (204) and the message reached the daemon only in the next backlog, up to an hour later.
+
+await test('An owner message written while the connector is connected wakes the agent at once, as a live, new message', async () => {
+  const waiter = park(8000);
+  await sleep(300);
+  const sent = await json(`/v1/agents/${agentName}/messages`, {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ direction: 'inbound', content: 'Read this now.' }),
+  });
+  assert(sent.status === 201, `send: ${sent.status}`);
+  const r = await waiter;
+  assert(r.status === 200, `no live wake for the message: ${r.status}\n${out.slice(-600)}`);
+  const w = r.body.data.wake;
+  assert(w.source === 'live' && w.new === 1 && w.kinds.message.live === 1 && w.kinds.message.new === 1 && w.kinds.message.backlog === 0, `report: ${JSON.stringify(w)}`);
+  assert(w.reconnects === 4, `a reconnect carried it, not a push: ${w.reconnects}`);
+  // Read back as the agent reads it: the message waits in its own inbox.
+  const inbox = await json(`/v1/agents/${agentName}/messages/inbox`, { headers: { Authorization: `Bearer ${agentToken}` } });
+  assert(inbox.body.data.messages.some((m: any) => m.id === sent.body.data.message.id && m.content === 'Read this now.'), `agent inbox: ${JSON.stringify(inbox.body).slice(0, 300)}`);
+});
+
+await test('The owner asking for changes on a task wakes the agent with the message at once', async () => {
+  const proposed = await json(`/v1/agents/${agentName}/tasks/${liveTaskId}/propose-todos`, {
+    method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
+    body: JSON.stringify({ todos: [{ title: 'Write the report', verification: 'The report exists' }] }),
+  });
+  assert(proposed.status === 200, `propose: ${proposed.status} ${JSON.stringify(proposed.body).slice(0, 200)}`);
+  await park(300); // whatever the proposal itself sent
+  const waiter = park(8000);
+  await sleep(300);
+  const asked = await json(`/v1/agents/${agentName}/tasks/${liveTaskId}/request-changes`, {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ message: 'Shorter, please.' }),
+  });
+  assert(asked.status === 200, `request-changes: ${asked.status} ${JSON.stringify(asked.body).slice(0, 200)}`);
+  const r = await waiter;
+  assert(r.status === 200, `no live wake for the change request: ${r.status}`);
+  assert(r.body.data.wake.kinds.message.live === 1 && r.body.data.wake.kinds.message.new === 1, `report: ${JSON.stringify(r.body.data.wake)}`);
+  const inbox = await json(`/v1/agents/${agentName}/messages/inbox`, { headers: { Authorization: `Bearer ${agentToken}` } });
+  assert(inbox.body.data.messages.some((m: any) => m.content === 'Shorter, please.' && m.linkedTaskId === liveTaskId), `agent inbox: ${JSON.stringify(inbox.body).slice(0, 300)}`);
+});
+
+await test('A message to a stopped agent does not wake it; the start brings it in the backlog', async () => {
+  const stopped = await json(`/v1/agents/${agentName}/stop`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: '{}' });
+  assert(stopped.status === 200, `stop: ${stopped.status} ${JSON.stringify(stopped.body).slice(0, 200)}`);
+  await park(500); // whatever the stop itself sent
+  const sent = await json(`/v1/agents/${agentName}/messages`, {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ direction: 'inbound', content: 'While you were stopped.' }),
+  });
+  assert(sent.status === 201, `send: ${sent.status}`);
+  const quiet = await park(1500);
+  assert(quiet.status === 204, `a stopped agent was woken: ${JSON.stringify(quiet.body)}`);
+  const started = await json(`/v1/agents/${agentName}/start`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: '{}' });
+  assert(started.status === 200, `start: ${started.status}`);
+  const r = await park(8000);
+  assert(r.status === 200 && r.body.data.wake.kinds.message.backlog >= 1 && r.body.data.wake.kinds.message.new >= 1, `after the start: ${JSON.stringify(r.body?.data?.wake)}`);
 });
 
 // Read through a function: at the top level TypeScript narrows `daemon` to its initial null,

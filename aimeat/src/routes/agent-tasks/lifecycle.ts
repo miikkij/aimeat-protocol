@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-20 — The request-changes message is pushed to the agent's connector as an `agent.message`
+ *     delivery (services/agent/message-push.ts), as every inbound agent message now is.
  *   2026-12-16 — The owner's PATCH sends task.updated and its MCP resource notice to the task's own
  *     agent, not to the agent the path names: a whole GAII in the path sent a signed event with the
  *     owner's text to another account's agent (security review portion 20, F-2617bdc2c3). The notices
@@ -76,6 +78,7 @@ import { requireReadiness } from '../../middleware/readiness-gate.js';
 import { startCallerOf, refuseTaskAccess, taskAgentResource, type TaskRouteHelpers } from './helpers.js';
 import { taskToActOn } from '../../services/agent/task-access.js';
 import { logger } from '../../utils/logger.js';
+import { pushAgentMessage } from '../../services/agent/message-push.js';
 
 export function registerTaskLifecycleRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
@@ -524,6 +527,8 @@ export function registerTaskLifecycleRoutes(
       createdAt: now,
     };
     await storage.createMessage(messageRecord);
+    // The agent's connector wakes on it now, as on any inbound message (services/agent/message-push.ts).
+    pushAgentMessage(messageRecord);
 
     if (webhookDispatcher) {
       webhookDispatcher.dispatchWebhookEvent(task.agentGaii, 'task.updated', {

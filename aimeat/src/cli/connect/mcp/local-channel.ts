@@ -13,6 +13,10 @@
  * @usage
  *   const ch = new AgentChannel(entry); ch.handleTask(payload, 'deliver'); await ch.nextTask(25_000);
  * @version-history
+ *   v1.5.0 — 2026-12-20 — `handleMessage`: an inbound message the node pushes live (`agent.message`)
+ *     wakes the agent at once and is counted as `message`, `live`, new. The same message in a later
+ *     backlog is counted as not new. Before, a message reached the daemon only in a backlog, which
+ *     the token refresh puts up to an hour after the message was written.
  *   v1.4.0 — 2026-12-20 — The wake says what woke it. Every delivery is counted by kind (task, record,
  *     dm, message, definition, cancelled), by how it came (live push or on-connect backlog) and by
  *     whether this daemon had seen it before; `nextWakeReport` hands the counts gathered since the
@@ -310,19 +314,31 @@ export class AgentChannel {
     }
   }
 
+  /**
+   * One inbound message the node pushed live (`agent.message`, services/agent/message-push.ts). The
+   * frame names the message and carries none of its words; the runtime reads the inbox. A node older
+   * than 2026-12-20 sends no such frame, and the message then arrives only in a backlog.
+   */
+  handleMessage(payload: unknown): void {
+    if (this.takeMessage(payload, 'live')) void wakeAgent(legacyWakeAdapter(this.entry), 'message_new', '1 new message(s)');
+    this.signalWake();
+  }
+
+  /** Count one message for the wake report; true when this daemon had not seen it. */
+  private takeMessage(m: unknown, via: 'live' | 'backlog'): boolean {
+    const id = typeof (m as { id?: unknown })?.id === 'string' ? (m as { id: string }).id : null;
+    const isNew = !!id && !this.seenMessageIds.has(id);
+    this.noteWake('message', via, isNew);
+    if (!isNew || !id) return false;
+    this.seenMessageIds.add(id);
+    this.onActivity?.('message', m);
+    return true;
+  }
+
   handleMessages(messages: unknown[]): void {
     if (messages.length === 0) return;
     let fresh = 0;
-    for (const m of messages) {
-      const id = typeof (m as { id?: unknown })?.id === 'string' ? (m as { id: string }).id : null;
-      const isNew = !!id && !this.seenMessageIds.has(id);
-      // Messages reach the connector only in a backlog: the node pushes no live frame for one.
-      this.noteWake('message', 'backlog', isNew);
-      if (!isNew || !id) continue;
-      this.seenMessageIds.add(id);
-      fresh++;
-      this.onActivity?.('message', m);
-    }
+    for (const m of messages) if (this.takeMessage(m, 'backlog')) fresh++;
     // The legacy per-agent wake stays gated on something actually being new: it is a notification
     // with a count in it, and re-announcing "1 new message" for a message from an hour ago is wrong.
     if (fresh > 0) void wakeAgent(legacyWakeAdapter(this.entry), 'message_new', `${fresh} new message(s)`);
@@ -333,8 +349,9 @@ export class AgentChannel {
     //
     // A SEEN MESSAGE STILL WAKES ON EVERY RECONNECT, AND THE REPORT SAYS IT IS NOT NEW (decided
     // 2026-12-20, crewaimeat recommendation 01). The backlog after a reconnect is the only second
-    // chance a pending message gets: the node pushes no live frame for a message, and the runtime may
-    // have missed the first wake (it was restarting, its worker failed mid-cycle). Dropping the
+    // chance a pending message gets: the live `agent.message` frame goes out once, while a socket is
+    // open, an older node sends none, and the runtime may have missed the first wake (it was
+    // restarting, its worker failed mid-cycle). Dropping the
     // signal for a seen id would bring back the defect above. What cost a worker per reconnect was
     // that the wake could not say what it was; the report counts this message under `message.backlog`
     // with `new` 0, and a runtime that reads no messages stays idle on it.

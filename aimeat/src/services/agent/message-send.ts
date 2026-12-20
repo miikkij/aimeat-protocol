@@ -35,6 +35,9 @@
  *     { agentGaii, senderGaii, body: req.body, pipeline: 'rest.agent_message_send' });
  *   if (!result.ok) { res.status(result.status).json(error(config.nodeId, result.code, result.message)); return; }
  * @version-history
+ *   v1.4.0 — 2026-12-20 — An inbound message is pushed to the agent's connector as an
+ *     `agent.message` delivery (./message-push.ts); it reached the connector only in the next
+ *     reconnect's backlog, up to an hour later.
  *   v1.3.0 — 2026-12-20 — An inbound message's result says whether the agent reads messages
  *     (./message-listening.ts), so the route can tell the sender when it does not.
  *   v1.2.0 — 2026-11-21 — An inbound message goes to the content risk marks' shared-write point.
@@ -56,6 +59,7 @@ import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { logger } from '../../utils/logger.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
 import { messageListening, type MessageListening } from './message-listening.js';
+import { pushAgentMessage } from './message-push.js';
 
 export interface AgentMessageSendDeps {
   storage: Storage;
@@ -202,6 +206,9 @@ export async function sendAgentMessage(
       has_prompt_answer: !!(created.metadata?.promptAnswer),
       created_at: created.createdAt,
     });
+    // The agent's connector, when one holds a socket now, wakes on this at once instead of at the
+    // next reconnect's backlog (./message-push.ts).
+    pushAgentMessage(created);
     const agentName = parseGaiiLoose(created.agentGaii).agent;
     try {
       deps.emitResourceUpdated?.(created.agentGaii, `aimeat://agents/${agentName}/messages`);
