@@ -26,6 +26,7 @@
  *   pnpm a11y:sweep --base https://aimeat.io               # public pages of a node
  *   A11Y_SWEEP_USER=... A11Y_SWEEP_PASSWORD=... pnpm a11y:sweep --base <url> --signed-in
  *   Options: --only <text> --out <dir> --fail-on critical|serious|moderate|minor
+ *     --pages index.html,server.html   visit exactly these paths under --base, signed out
  *   Git Bash turns an argument that starts with / into a Windows path: --only profile, not /v1/profile.
  *   Exit 1 when --fail-on is given and a page has a violation of that impact or worse. The report is
  *   <out>/index.html.
@@ -72,7 +73,8 @@ function credentials(): { user: string; password: string } {
 
 // ── Checks ───────────────────────────────────────────────────────────────────────────────────
 
-interface Violation { id: string; impact: Impact; help: string; helpUrl: string; nodes: number; targets: string[] }
+/** `why`: axe's own words for the first elements, with the measured numbers (a contrast ratio and its colours). */
+interface Violation { id: string; impact: Impact; help: string; helpUrl: string; nodes: number; targets: string[]; why: string[] }
 interface PageFacts { lang: string; mains: number; h1s: number; firstTab: string; skipFirst: boolean; title: string }
 interface Result { path: string; signedIn: boolean; status: number; violations: Violation[]; incomplete: number; facts: PageFacts | null; error: string }
 
@@ -92,7 +94,10 @@ async function pageChecks(page: import('playwright-core').Page): Promise<PageFac
     const a = [...document.querySelectorAll<HTMLElement>(sel)].find(e => e.tabIndex >= 0 && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
     if (!a) return { text: '(nothing)', skip: false };
     const href = a.getAttribute('href') || '';
-    return { text: `${a.tagName.toLowerCase()} "${(a.getAttribute('aria-label') || a.textContent || '').trim().slice(0, 40)}"`, skip: a.tagName === 'A' && href.startsWith('#') };
+    // A page whose first stop is already inside its main region has no block to skip (WCAG 2.4.1
+    // asks for a way past content repeated before it), so it passes without a skip link.
+    const inMain = !!a.closest('main, [role="main"]');
+    return { text: `${a.tagName.toLowerCase()} "${(a.getAttribute('aria-label') || a.textContent || '').trim().slice(0, 40)}"`, skip: (a.tagName === 'A' && href.startsWith('#')) || inMain };
   });
   return { ...base, firstTab: first.text, skipFirst: first.skip };
 }
@@ -109,6 +114,7 @@ async function visit(context: BrowserContext, path: string, signedIn: boolean): 
     result.violations = axe.violations.map(v => ({
       id: v.id, impact: (v.impact ?? 'minor') as Impact, help: v.help, helpUrl: v.helpUrl,
       nodes: v.nodes.length, targets: v.nodes.slice(0, 5).map(n => n.target.join(' ')),
+      why: v.nodes.slice(0, 5).map(n => (n.failureSummary || '').replace(/\s+/g, ' ').slice(0, 300)),
     }));
     result.incomplete = axe.incomplete.length;
     result.facts = await pageChecks(page);
@@ -123,7 +129,7 @@ async function visit(context: BrowserContext, path: string, signedIn: boolean): 
 function factFindings(f: PageFacts | null): string[] {
   if (!f) return [];
   const out: string[] = [];
-  if (!f.skipFirst) out.push(`first Tab stop is ${f.firstTab}, not a skip link`);
+  if (!f.skipFirst) out.push(`first Tab stop is ${f.firstTab}, outside the main region and not a skip link`);
   if (f.mains !== 1) out.push(`${f.mains} main regions, not one`);
   if (f.h1s !== 1) out.push(`${f.h1s} level-1 headings, not one`);
   if (!f.lang) out.push('no page language');
@@ -164,7 +170,13 @@ function writeReport(rows: Result[], started: Date): { byRule: Record<string, { 
 async function main(): Promise<void> {
   const started = new Date();
   mkdirSync(OUT, { recursive: true });
-  const pages = await pageList({ base: BASE, fetchBase: FETCH_BASE, signedIn: SIGNED_IN, only: ONLY });
+  // --pages a,b visits exactly those paths (a page the sitemap does not know, such as the desktop
+  // app's screens served from a folder); otherwise the node's own page list.
+  const given = arg('pages');
+  const pages = given
+    // Without the leading slash, because Git Bash turns an argument that starts with / into a path.
+    ? given.split(',').filter(Boolean).map((p) => ({ path: p.startsWith('/') ? p : `/${p}`, signedIn: false }))
+    : await pageList({ base: BASE, fetchBase: FETCH_BASE, signedIn: SIGNED_IN, only: ONLY });
   console.log(`a11y sweep: ${pages.length} pages on ${BASE}`);
   const browser = await chromium.launch();
   const rows: Result[] = [];

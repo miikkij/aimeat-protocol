@@ -22,6 +22,9 @@
  * @structure APP_BUILDER_COMMON · PUBLISH_CHECKS_SECTION · AFTER_PUBLISH_SECTION · VERIFY_SECTION · DATES_NUMBERS_SECTION
  * @usage import { APP_BUILDER_COMMON } from './builtin-skills.app-builder-common.js';  // inside a skillMd
  * @version-history
+ *   v1.3.3 — 2026-12-20 — VERIFY_SECTION gains step 7, the keyboard walk (focus order, a dialog that
+ *     keeps and gives back the focus, names, one h1); ADDITIVE, in step with skill
+ *     aimeat-frontend-verify and the Atelier specification's Finishing.
  *   v1.3.2 — 2026-12-20 — DATES_NUMBERS_SECTION: AIMEAT.fmt is on every page an AIMEAT library loads,
  *     so the section no longer asks the builder to install aimeat-i18n first.
  *   v1.3.1 — 2026-12-14 — VERIFY_SECTION: the sandbox runs at aimeat.localhost, where an app signs
@@ -136,7 +139,7 @@ Beyond the four lines every app owes:
  */
 export const VERIFY_SECTION = `## Verify: one checklist before you say it works
 
-Go through all seven. A line you could not check is named in your report as not checked; it is
+Go through all eight. A line you could not check is named in your report as not checked; it is
 never counted as passed.
 
 **Check the PUBLISHED app, in a browser among your own tools, signed in as the owner.** The node
@@ -187,7 +190,13 @@ not checked, and ask the owner to open the app and tell you what they see.
    \`localhost\` the node and \`<app>.apps.localhost\` are two sites, so the app does not sign itself
    in; a sandbox at \`aimeat.localhost\` signs it in as aimeat.io does. In the consent window, wait for the Connect button
    to render. Match the sign-in button by its text without a start anchor.
-7. **Report it in that shape**: what passed, in which browser, and the list of what you could not
+7. **Walk it with the keyboard alone.** Press Tab from the top of the page and say where the focus
+   is at each press: every control is reached in reading order, and you can see which one has the
+   focus. A dialog takes the focus when it opens, keeps Tab inside, and gives the focus back to the
+   control that opened it when it closes. A control with no visible words has a name
+   (\`aria-label\`), a field's label points at it, and the page has one \`<h1>\`. The kit's parts do
+   this for you; check the parts you wrote yourself.
+8. **Report it in that shape**: what passed, in which browser, and the list of what you could not
    see running (a microphone, a camera, fullscreen, a real hidden tab), each named once.
 `;
 

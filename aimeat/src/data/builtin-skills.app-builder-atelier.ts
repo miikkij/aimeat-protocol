@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-20 -- Step 7 names the keyboard walk (the verify checklist's step 7, the specification's
+ *     "The keyboard"). Additive.
  *   2026-12-20 — Step 1: the display name says what the app does in plain words, never a coined brand
  *     word, a picture, a trademark or all capitals (DISPLAY_NAME_GUIDANCE, services/app/new-app-name.ts).
  *   2026-12-19 -- The research step passes `needs` to aimeat_appdev_overview and uses library_matches
@@ -570,7 +572,8 @@ changed after you fetched it says so.
    \`atelier.img.*\` cache first; never inline a data: URI. Zero images still looks finished.
 7. **Verify** — ${ATELIER_SIZE_MATRIX}, both themes and both languages, and the phone and the
    desktop each as the layout the specification's part \`screens\` asks for (the desktop is never
-   the phone column stretched), no horizontal scroll, every state reachable, no console errors. A
+   the phone column stretched), no horizontal scroll, every state reachable, no console errors,
+   and a walk with the keyboard alone (the checklist's step 7, the specification's "The keyboard"). A
    broken header in your own screenshot stops you until it is fixed, whatever else passed. Read the console with the browser's own warnings as well, for
    several seconds while the app works, and run an app that computes every frame once with the
    JavaScript compiler off (\`--js-flags=--jitless\`): the specification's "Finishing" says how

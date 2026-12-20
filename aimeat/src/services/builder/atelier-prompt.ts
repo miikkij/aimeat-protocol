@@ -28,6 +28,9 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.59.0 — 2026-12-20 — ADDITIVE: Finishing gains "The keyboard", the keyboard walk before publish
+ *     (focus order, a dialog that keeps and gives back the focus, names, one h1), in step with
+ *     VERIFY_SECTION step 7 and skill aimeat-frontend-verify.
  *   v1.58.0 — 2026-12-20 — ADDITIVE: the platform paragraph names the one home of an app's words on
  *     the kit (AIMEAT.atelier.i18n) and says AIMEAT.fmt and AIMEAT.id() are on the page already.
  *   v1.57.0 — 2026-12-19 — ADDITIVE: the section "What this node already does: find the need
@@ -863,6 +866,13 @@ function composeBody(config: AimeatConfig): string {
     + 'of the skill). Report published, '
     + 'checked and accepted as three separate things: a check you could not run is said, never '
     + 'counted as passed.\n\n';
+  // ADDITIVE 2026-12-20 (the accessibility plan Jouni approved): the keyboard walk, in step with
+  // VERIFY_SECTION step 7 and skill aimeat-frontend-verify.
+  body += '**The keyboard.** Before you publish, walk the app with the keyboard alone: every control '
+    + 'is reached by Tab in reading order with a visible focus; a dialog takes the focus when it '
+    + 'opens, keeps Tab inside and gives the focus back when it closes; a control with no visible '
+    + 'words has a name; the page has one `<h1>`. The kit\'s parts do this for you, so check what '
+    + 'you wrote yourself (the platform section `verify`, step 7).\n\n';
   // An app's own agent stored a PNG with aimeat_storage_upload and expected it to become the
   // home-screen icon, which is read from the owner's storage (2026-11-14). Same text as build-app-prompt.ts.
   body += '**Installing the app, and its home-screen icon.** The node makes every published app '

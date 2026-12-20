@@ -66,7 +66,7 @@ console errors, a green gate and green CI are floors, not the verdict.
 
 Mandatory when the surface has a dialog or overlay, or reads live data. A clean console, compiling JS and one screenshot at one size are proxies, and proxies generalise badly: an overlay verified only at 390px shipped rendering below the footer on desktop, and an app reported as "0 console errors" was repainting its open dialog every second.
 
-Run all three and report the numbers.
+Run all four and report the numbers.
 
 1. **Three viewports, every interactive surface:** 390x844, 1280x900, and **1280x460**. The short one catches centring and overlay bugs (clipped top, unscrollable, rendered below the page). At each: `scrollWidth - clientWidth === 0`, dialog top edge >= 0, close control reachable. When the overflow is not zero, do not guess the culprit; list it. The element whose right edge passes the viewport is usually not the one you expect (a flex or grid item whose automatic `min-width` is its content, so a horizontally scrolling strip inside it holds the whole page open):
    ```js
@@ -76,9 +76,10 @@ Run all three and report the numbers.
          out.push((el.id ? '#' + el.id : '') + '.' + String(el.className).slice(0, 36) + ' r=' + Math.round(r.right)); });
      return out.slice(0, 12); }
    ```
-   The outermost entry is the one to fix (`min-width: 0` on the item, `align-items: stretch` on a column container); the rest are its children.
+   The outermost entry is the one to fix (`min-width: 0` on the item, `align-items: stretch` on a column container); the rest are its children. An entry inside a box that scrolls sideways on purpose (`overflow-x: auto`, a row of filter tabs) is reachable by scrolling and is not a fault; one inside `overflow-x: hidden` or `clip` is cut off and is.
 2. **Live channel connected, dialog open, count repaints:** `MutationObserver` on the open panel's content node, 20 seconds while other activity happens on the account. Expected zero. Above zero means a live event is repainting what the user is reading.
 3. **Network log after 60 idle seconds:** a repeating full listing is a bug even when nothing visibly breaks. It is an unintended poll.
+4. **Keyboard and names (WCAG 2.2 AA, the target in `ACCESSIBILITY.md`):** `pnpm a11y:sweep --sandbox --signed-in --only <path>` runs axe-core on the page and checks one main region, one `<h1>`, the page language and a skip link as the first Tab stop; report its rules by name, zero is the pass. Then press, do not read: Tab through the changed part and say where the focus went at each press; a dialog or overlay takes the focus when it opens, keeps Tab inside, and gives the focus back to its opener when it closes, by every way out. A control with no visible words gets a name (`aria-label`), a control with visible words is named by them, and a field's label points at it (`for`).
 
 Then verify the **feature**, not the render: perform the real interaction and confirm the result appears and persists. "It didn't crash" is not a pass.
 
@@ -90,7 +91,7 @@ For an app on the Atelier track the numbers above are the minimum, not the verdi
 
 That question is the acceptance criterion, and it exists because the metrics answered yes on pages the developer then rejected: three Design Book showcase pages passed element counts, overflow zero and a green contrast matrix while reading as "the same dashboard in new paint". A screenshot beside the genre is what catches a costume.
 
-Under the picture, eight measured checks, all reported as numbers:
+Under the picture, nine measured checks, all reported as numbers:
 
 | Check | Passes at |
 |---|---|
@@ -100,6 +101,7 @@ Under the picture, eight measured checks, all reported as numbers:
 | Tap targets | at 390, no control under 40 px in either dimension |
 | Contrast | 4.5 for body text, 3.0 for ≥24 px or ≥19 px bold |
 | Reduced motion | zero animations whose computed duration is over 1 ms |
+| Keyboard and names | every control reached by Tab in reading order with a visible focus; a dialog keeps the focus while open and gives it back; every control, field and frame has a name; one `<h1>`, one main region |
 | Console | zero JavaScript errors |
 | The pill's switches | pressed, not looked at: the language switch moves `<html lang>` **and** every text the page itself renders, English to Finnish and back, in the middle of using the app, and what the person was doing survives it. **Fewer than two languages in `<meta name="aimeat-locales">` is a FINDING, not a reason to skip**: `en fi` is the default here, and one language passes only when Jouni asked for one in so many words. The language of the conversation is not the app's language list. On 2026-09-19 a build declared `content="fi"` on its own, this line let the check be skipped for it, and a page with a Finnish bar over English content was called done; the mode buttons take `data-theme` away from its current value and back, unless the page declares `<meta name="aimeat-light" content="fixed">`, where both are `disabled` and say why |
 
