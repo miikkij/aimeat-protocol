@@ -1,0 +1,41 @@
+name: Accessibility barrier
+description: Tell us about something that stops you, or makes it hard for you, to use AIMEAT.
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. What we aim for and what we know is not yet good is in [ACCESSIBILITY.md](https://github.com/miikkij/aimeat-protocol/blob/main/ACCESSIBILITY.md). Do not report a security vulnerability here. Follow the [security policy](https://github.com/miikkij/aimeat-protocol/security/policy).
+  - type: input
+    id: where
+    attributes:
+      label: Page or screen
+      description: The address of the page, or the name of the screen in the desktop app.
+      placeholder: For example https://aimeat.io/v1/home, or the desktop app's server page
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What stopped you
+      description: What you tried to do, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: For example Firefox 140 on Windows 11, Safari on iPad
+    validations:
+      required: true
+  - type: input
+    id: assistive
+    attributes:
+      label: Assistive technology
+      description: Leave it empty if you use none.
+      placeholder: For example NVDA 2025.1, VoiceOver, 200 % zoom, keyboard only, voice control
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A screenshot or a recording helps. Remove tokens, keys and passwords first.
