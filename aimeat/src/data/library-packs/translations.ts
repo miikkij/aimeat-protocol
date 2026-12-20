@@ -10,6 +10,7 @@
  * @structure TRANSLATIONS[lang][packId] = { title?, description }
  * @usage import { TRANSLATIONS } from './library-packs/translations.js'; (getLibraryPackIndex(lang))
  * @version-history
+ *   v1.8.0 - 2026-12-20 - aimeat-datafile in Finnish and Spanish.
  *   v1.7.0 - 2026-12-19 - aimeat-rows in Finnish and Spanish, now that it has a pack.
  *   v1.6.1 - 2026-12-11 - The motion and anime packs' Finnish and Spanish texts name Motion 15 and anime.js 5.
  *   v1.6.0 - 2026-11-28 - Finnish and Spanish for the fourteen packs that had none (aimeat-decide,
@@ -41,6 +42,7 @@ export const TRANSLATIONS: Record<string, Record<string, { title?: string; descr
     'aimeat-iam': { description: 'Sovelluksen omat jäsenet ja roolit: kuka on hyväksytty, mitä rooli sallii, ja omistajan paneeli päätöksiin.' },
     'aimeat-intake': { description: 'Julkinen lomake, jonka kuka tahansa voi täyttää ilman tiliä. Vierailija lähettää yhden tietueen työtilaan, ja omistaja määrittää lomakkeen.' },
     'aimeat-rows': { title: 'Työtilan rivit (ryhmän loki tai rekisteri)', description: 'Lisää rivejä organismin työtilan yhteen rivitilaan ja lue ne takaisin sivu kerrallaan indeksoitujen kenttien mukaan: tapahtumaloki, kirjausketju, mittauslukemat tai suuri rekisteri. Rivit ovat ryhmän, ja ne kuluttavat työtilan tilaa, eivät yhden jäsenen muistia.' },
+    'aimeat-datafile': { title: 'Datan vienti ja tuonti (JSON, CSV)', description: 'Vie käyttäjän datan JSON-tiedostoksi tai CSV-tiedostoksi, jonka Excel avaa oikein. Erotin ja desimaalimerkki tulevat käyttäjän alueasetuksesta, ja ä ja ö näkyvät oikein. Kirjasto lukee myös JSON- tai CSV-tiedoston takaisin. Se tunnistaa merkistön, tarkistaa sarakkeet, kertoo jokaisen virheen rivinumeron ja näyttää esikatselun ennen kuin sovellus tallentaa mitään.' },
     'aimeat-validate': { title: 'Syötteiden tarkistus', description: 'Tarkistaa käyttäjän syötteet JSON Scheman sääntöjä vasten. Jokainen kenttä saa oman viestinsä suomeksi, englanniksi tai espanjaksi, ja muotoa vaativa kenttä näyttää esimerkin. Y-tunnus, henkilötunnus, IBAN, postinumero ja puhelinnumero tarkistetaan tarkistusnumeroineen. Kirjasto kertoo myös, ovatko vaiheen kentät valmiita.' },
     'aimeat-connect': { description: 'Henkilön omat tilit muissa palveluissa: yhdistä tili, katso mitä kukin palvelu osaa, julkaise ja lue tulokset. Tunnus ei koskaan näy sovellukselle.' },
     'aimeat-wallet': { description: 'Morselit: saldo, tapahtumat, morselien pyytäminen ja saldomerkki käyttöliittymään.' },
@@ -131,6 +133,7 @@ export const TRANSLATIONS: Record<string, Record<string, { title?: string; descr
     'aimeat-iam': { description: 'Los miembros y roles propios de la app: quién está aprobado, qué permite su rol, y el panel del dueño para decidirlo.' },
     'aimeat-intake': { description: 'Un formulario público que cualquiera puede llenar sin cuenta. El visitante envía un registro a un espacio de trabajo, y el propietario define el formulario.' },
     'aimeat-rows': { title: 'Filas del espacio de trabajo (el registro o el diario de un grupo)', description: 'Añade filas a un espacio de filas del espacio de trabajo de un organismo y léelas por páginas, filtradas por los campos indexados: un diario de eventos, un registro de auditoría, lecturas de sensores o un registro grande. Las filas son del grupo y ocupan el espacio del espacio de trabajo, no la memoria de un miembro.' },
+    'aimeat-datafile': { title: 'Exportar e importar datos (JSON, CSV)', description: 'Exporta los datos de la persona como archivo JSON o como un CSV que Excel abre bien: el separador y el signo decimal siguen su región, y la ä y la ö se ven bien. También lee un archivo JSON o CSV: detecta la codificación, revisa las columnas, indica la fila de cada problema y muestra una vista previa antes de que la app guarde nada.' },
     'aimeat-validate': { title: 'Validación de datos', description: 'Revisa lo que una persona escribe con las reglas de un JSON Schema. Cada campo recibe su propio mensaje en español, inglés o finés, y un campo con formato muestra un ejemplo. Revisa con dígito de control el Y-tunnus y el número de identidad finlandeses, el IBAN, el código postal y el teléfono, y dice si los campos de un paso están listos.' },
     'aimeat-connect': { description: 'Las cuentas propias de la persona en otros servicios: conecta una cuenta, mira qué puede hacer cada servicio, publica y lee los resultados. La credencial nunca llega a la aplicación.' },
     'aimeat-wallet': { description: 'Morsels: saldo, movimientos, solicitud de morsels y la insignia de saldo para la interfaz.' },

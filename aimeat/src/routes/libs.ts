@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * v2.25.0 - 2026-12-20 - aimeat-datafile.js joins SDK_LIB_NAMES: a person's data out as JSON or CSV, and a file back in, checked before it is saved (AIMEAT.datafile).
  * v2.24.0 - 2026-12-19 - A served library answers Cache-Control: no-cache in place of no-store, so a browser keeps it and a repeat load is a 304 with no body.
  * v2.23.0 - 2026-12-15 - aimeat-embed.js joins SDK_LIB_NAMES: an app hosts an application of its own address (AIMEAT.embed).
  * v2.22.0 - 2026-12-08 - aimeat-app-space.js joins SDK_LIB_NAMES: an app's own space (AIMEAT.appSpace).
@@ -218,6 +219,8 @@ const SDK_LIB_NAMES = [
   'labels',
   // aimeat-validate.js — what a person typed, checked against a JSON Schema, with messages per field.
   'validate',
+  // aimeat-datafile.js — a person's data out as JSON or CSV, and a file back in, checked first.
+  'datafile',
   // aimeat-rows.js — an app's door to an organism row space (the two-hand rule). Built by
   // scripts/build-sdk-libs.ts since 2026-08-29; this list is the second place a lib is named,
   // and a lib missing here is a 404 that the publish gate turns into APP_ARTIFACT_BROKEN.

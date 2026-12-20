@@ -35,12 +35,15 @@
  *                         and parseTable() added so an app does not rebuild paste handling.
  *   v1.2.0 — 2026-08-16 — versions(): a package's history, each entry with the explanation it was
  *                         published with, so an app can show a chain rather than a hash.
+ *   2026-12-20 — parseTable's byte-order mark, separator sniff and record reader moved to
+ *                _core/csv.js by extraction, shared with aimeat-datafile. Same answers.
  *   2026-12-14 — urlFor()'s comment sends a spreadsheet program to the OData feed, not the CSV
  *                (decision 3 of 2026-12-14). No code change.
  */
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-datapackage.js');
 import { attach } from '../_core/namespace.js';
+import { stripBom, sniffSeparator, csvRecords } from '../_core/csv.js';
 
 /**
  * Unwrap the node envelope and turn a refusal into a thrown Error carrying `.code` and `.issues`.
@@ -143,11 +146,6 @@ class DataPackageBuilder {
   }
 }
 
-/** Drop a leading byte-order mark. A spreadsheet export usually carries one, and left in place it
- *  becomes part of the FIRST COLUMN'S NAME — so the header a person sees and the key the rows carry
- *  quietly stop matching. Written as a code point: a raw BOM in source is invisible. */
-const stripBom = (s) => (s.charCodeAt(0) === 0xFEFF ? s.slice(1) : s);
-
 /**
  * Turn a pasted table into rows: CSV, TSV, semicolon-separated, or a JSON array of objects.
  *
@@ -171,40 +169,9 @@ function parseTable(text) {
     }
     return rows;
   }
-  // Sniff the delimiter from the HEADER line only: a comma inside a quoted value further down
-  // must not outvote the separator the file actually uses.
-  const head = raw.split(/\r?\n/)[0];
-  /** @type {Array<{ ch: string, n: number }>} */
-  const counts = [{ ch: ',', n: 0 }, { ch: ';', n: 0 }, { ch: '\t', n: 0 }];
-  let q = false;
-  for (const ch of head) {
-    if (ch === '"') q = !q;
-    else if (!q) for (const c of counts) if (ch === c.ch) c.n++;
-  }
-  counts.sort((a, b) => b.n - a.n);
-  const delim = counts[0].n > 0 ? counts[0].ch : ',';
-
-  const records = [];
-  let field = '';
-  let record = [];
-  let inQuotes = false;
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i];
-    if (inQuotes) {
-      if (ch === '"') { if (raw[i + 1] === '"') { field += '"'; i++; } else inQuotes = false; }
-      else field += ch;
-      continue;
-    }
-    if (ch === '"') { inQuotes = true; continue; }
-    if (ch === delim) { record.push(field); field = ''; continue; }
-    if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && raw[i + 1] === '\n') i++;
-      record.push(field); field = ''; records.push(record); record = [];
-      continue;
-    }
-    field += ch;
-  }
-  if (field !== '' || record.length) { record.push(field); records.push(record); }
+  // The separator from the HEADER line, and the records, from the one reader two libraries share
+  // (_core/csv.js).
+  const records = csvRecords(raw, sniffSeparator(raw));
   if (!records.length) return [];
 
   const header = records[0].map((h, i) => (h.trim() || `column_${i + 1}`));

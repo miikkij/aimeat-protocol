@@ -12,6 +12,7 @@
  * @structure GuideOpening · GUIDE_OPENINGS: pack id → opening
  * @usage import { GUIDE_OPENINGS } from './guide-openings.js';
  * @version-history
+ *   2026-12-20 — aimeat-datafile's opening.
  *   v1.0.0 — 2026-12-19 — Initial: the 63 AIMEAT-made libraries, each read against its guide and its source.
  */
 
@@ -113,6 +114,13 @@ export const GUIDE_OPENINGS: Record<string, GuideOpening> = {
     need: 'check what a person typed and say what is wrong',
     useWhen: 'a form built by hand checks what a person typed against a JSON Schema: a message per field in English, Finnish or Spanish, a hint, Finnish Business ID, identity code and IBAN, rules between fields, a step\'s readiness.',
     notWhen: 'the app uses the Atelier kit: AIMEAT.atelier.form runs the same checks from its field rules or a schema, so do not load this file. The browser check is for the person; a schema lock on the node is the guarantee.',
+  },
+  'aimeat-datafile': {
+    need: 'export my data to a file, or import a file back',
+    useWhen: 'the app gives a person their data as a JSON backup or a CSV for Excel, or reads such a file back: the encoding found, columns typed and checked, problems per row, and a preview before saving.',
+    notWhen: 'the table is published on the node with an address and versions: use aimeat-datapackage. A picture to download is a canvas toBlob, and a printed page or a PDF is aimeat-print.',
+    example: 'AIMEAT.datafile.saveCsv(expenses, { name: \'expenses\' }); const r = await AIMEAT.datafile.pick({ columns: { amount: \'number\' }, required: [\'amount\'] }); if (r) AIMEAT.datafile.preview(\'#import\', r, { onSave: (rows) => saveAll(rows) }); // a CSV Excel opens right, and a checked import',
+    triggers: ['export', 'import', 'csv', 'excel', 'backup', 'vienti', 'tuonti', 'varmuuskopio'],
   },
   'aimeat-ai': {
     need: 'have AI write, summarise, draw or transcribe in the app',

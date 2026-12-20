@@ -10,6 +10,7 @@
  * @structure SDK_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-20 - aimeat-datafile (DATAFILE_PACKS, sdk-datafile.ts) joins after aimeat-validate.
  *   2026-12-19 - aimeat-rows (ROWS_PACKS, sdk-rows.ts): the pack of the row-space library the node
  *     has served since 2026-08-29.
  *   2026-12-16 - aimeat-storage aiDoc: a download link names its file with ?filename= on the /v1/pub
@@ -240,6 +241,7 @@ import { INTAKE_CONNECT_PACKS } from './sdk-intake-connect.js';
 import { AI_PACKS } from './sdk-ai.js';
 import { LABELS_PACKS } from './sdk-labels.js';
 import { VALIDATE_PACKS } from './sdk-validate.js';
+import { DATAFILE_PACKS } from './sdk-datafile.js';
 import { DATAPACKAGE_PACKS } from './sdk-datapackage.js';
 import { PARTIES_PACKS } from './sdk-parties.js';
 
@@ -422,6 +424,7 @@ export const SDK_PACKS: LibraryPack[] = [
   },
   ...LABELS_PACKS,
   ...VALIDATE_PACKS,
+  ...DATAFILE_PACKS,
   ...AI_PACKS,
   ...DECIDE_PACKS,
   ...REFINERY_PACKS,

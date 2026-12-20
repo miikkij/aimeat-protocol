@@ -9,6 +9,7 @@
  *   word does not bring a library in.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appdev-library-need.test.ts
  * @version-history
+ *   2026-12-20 — An export to Excel and a backup to a file find aimeat-datafile.
  *   v1.0.0 — 2026-12-19 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -28,6 +29,8 @@ describe('a need said in a person\'s words finds its library first', () => {
     ['a leaderboard of high scores for every player', 'aimeat-app-space'],
     ['ajanvaraus kalenteriin, toistuvat vuorot', 'aimeat-calendar'],
     ['tarkista y-tunnus ja IBAN lomakkeella', 'aimeat-validate'],
+    ['export my expenses to Excel as a CSV file', 'aimeat-datafile'],
+    ['varmuuskopio tiedostoksi ja tuonti takaisin', 'aimeat-datafile'],
     ['record that an order was placed so it shows in my history', 'aimeat-events'],
     ['a game with levels and a boss', 'aimeat-phaser'],
     ['an audit trail of what the team did', 'aimeat-rows'],

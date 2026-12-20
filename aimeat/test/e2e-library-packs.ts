@@ -10,6 +10,8 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=library-packs).
  * @version-history
+ *   2026-12-20 - aimeat-datafile: served, found by a need, a CSV written and read back with a problem
+ *     in Finnish, and another app's backup refused.
  *   2026-12-19 - A served library answers no-cache with an ETag and a 304 to a browser that holds it,
  *     and the bundles ship without spacing, with their names kept.
  *   2026-11-19 - The Classic specification is retired: the pack ids are looked for in the Atelier text
@@ -621,6 +623,25 @@ await test('aimeat-validate is served, discoverable and answers per field in the
   assert(/tarkistusnumero/.test(wrong.fields.ytunnus.message), `the Finnish message: ${wrong.fields.ytunnus.message}`);
   assert(v.check(schema, { ytunnus: '0737546-2' }).valid === true, 'a right Business ID was refused');
   assert(v.compile(schema).ready({ ytunnus: '' }, ['ytunnus']) === false, 'an empty required field read as ready');
+});
+await test('aimeat-datafile is served, found by a need, and writes and reads a CSV the way a spreadsheet does', async () => {
+  const res = await fetch(`${BASE}/v1/libs/aimeat-datafile.js`);
+  assert(res.status === 200, `datafile bundle status ${res.status}`);
+  const window: Record<string, any> = {};
+  runInNewContext(await res.text(), { window, URL, console, Intl, TextDecoder, navigator: { language: 'en-US' } }, { timeout: 5000 });
+  const f = window.AIMEAT?.datafile;
+  assert(f?.version === '1.0.0', 'datafile did not attach its API');
+  const { body } = await json('/v1/library-packs/aimeat-datafile');
+  assert(body.data?.pack?.ai_doc?.includes('AIMEAT.datafile'), 'datafile has no AI usage guide');
+  const need = await json(`/v1/library-packs?need=${encodeURIComponent('export my expenses to Excel as a CSV file')}`);
+  assert(need.body.data?.items?.[0]?.id === 'aimeat-datafile', `the need search answered ${JSON.stringify(need.body.data?.items?.map((i: any) => i.id))}`);
+  const csv = f.toCsv([{ item: 'Kahvi', price: 1.5, note: '=1+1' }], { separator: ';' });
+  assert(csv === 'item;price;note\r\nKahvi;1,5;\'=1+1\r\n', `the CSV: ${JSON.stringify(csv)}`);
+  const back = f.parse('\uFEFF' + csv + 'Tee;x;\r\n', { columns: { price: 'number' }, lang: 'fi' });
+  assert(back.rows[0].price === 1.5 && back.good.length === 1, `the read-back: ${JSON.stringify(back.rows)}`);
+  assert(back.errors[0]?.message === 'Rivi 3: price ei ole luku (x).', `the Finnish problem: ${JSON.stringify(back.errors)}`);
+  const other = f.parse(f.toJson([], { app: 'notes' }), { app: 'expenses' });
+  assert(other.ok === false && other.errors[0].code === 'wrongApp', 'a backup of another app was taken in');
 });
 console.log(`Library packs E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
 if (failed > 0) process.exit(1);

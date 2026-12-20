@@ -10,6 +10,7 @@
  *   something other than `)`. A Corp setup chat failed on a guide that named calls with no arguments.
  * @usage pnpm exec vitest run test/unit/library-pack-guides.test.ts
  * @version-history
+ *   2026-12-20 - aimeat-datafile's calls.
  *   v1.3.0 - 2026-12-19 - Every library a builder is offered has an example, and a call is resolved
  *     along its whole path (AIMEAT.ui.viewers.DataTable), which the cortex libraries need.
  *   v1.2.0 - 2026-12-19 - Every example calls only what its library exports.
@@ -76,6 +77,7 @@ const MAIN_CALLS: Record<string, string[]> = {
   'aimeat-intake': ['getForm', 'fields', 'submit', 'defineForm', 'deleteForm', 'submitPath'],
   'aimeat-labels': ['get', 'set', 'review', 'policy', 'audit', 'list', 'scan', 'except', 'withdrawException', 'warningOf', 'renderWarning', 'isClassified'],
   'aimeat-validate': ['compile', 'check', 'hint', 'addFormat', 'lang'],
+  'aimeat-datafile': ['saveJson', 'saveCsv', 'toJson', 'toCsv', 'pick', 'read', 'parse', 'preview'],
   'aimeat-parties': ['signUp', 'signIn', 'fetch', 'get', 'set', 'remove'],
   'aimeat-app-space': ['get', 'set', 'remove', 'list', 'fileUrl', 'upload', 'files', 'removeFile', 'onChange', 'rows'],
   'aimeat-rows': ['append', 'read', 'stats'],
