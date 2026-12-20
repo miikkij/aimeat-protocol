@@ -14,6 +14,9 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.36.0 — 2026-12-20 — The dialog is a dialog for assistive technology (role, aria-modal, named by
+ *     its headline) and holds the keyboard focus (modal-focus.js): focus on its first field when it
+ *     opens, Tab kept inside, focus back to the opener when it closes. The focus stayed on the page.
  *   v1.35.0 — 2026-12-17 — While the node runs the usage watch, a line where an account is made says so
  *     and links to the privacy notice's section about it (under the providers' buttons, or in the
  *     register tab when there are none).
@@ -162,6 +165,7 @@ import { federatedStartViewHtml, wireFederatedStartStep } from './modal-federate
 import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
 import { bandOpenHtml, bandCloseHtml, bandCss } from './modal-band.js';
+import { holdFocus } from './modal-focus.js';
 
 /** The domain in the crumb above the headline: this node's own, so a self-hosted node shows its
  *  domain there and the wordmark beside it says what the software is. */
@@ -283,6 +287,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
 
   document.body.appendChild(modal);
   render(true);
+  // Focus to the first field, Tab kept inside, focus back to the opener on close (modal-focus.js).
+  holdFocus(modal);
 
   // Adopt the node's full, correct-language dictionary. `fresh` is authoritative: it corrects a
   // wrong-language opts.i18n AND — the common case — fills newer keys the host's opts.i18n predates
@@ -327,7 +333,9 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '<div class="aimeat-scrim">'
       // The band that names this server, at the dialog's left, when the operator set one (modal-band.js).
       + bandOpenHtml(anim)
-      + '<div class="aimeat-dlg' + (anim ? ' aimeat-in' : '') + '">'
+      // A dialog for assistive technology, named by its headline (which a step hides, and a hidden
+      // element still names it).
+      + '<div class="aimeat-dlg' + (anim ? ' aimeat-in' : '') + '" role="dialog" aria-modal="true" aria-labelledby="aimeat-dlg-title">'
       + '<div class="aimeat-head">'
       // The crumb: the wordmark (AIME, the heart, AT) and this node's own domain, so a self-hosted
       // node shows its domain here and the wordmark beside it says what the software is.
@@ -356,7 +364,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '</div>'
       // The masthead: one sentence in the poster face, and the line under it. Which tab is open
       // decides both.
-      + '<h2 class="aimeat-headline">'
+      + '<h2 class="aimeat-headline" id="aimeat-dlg-title">'
       // The operator's own words for this language come first (auth.sign_in_title_*, signInText): a
       // node such as a store says what is signed in to. A buyer (signInOnly) is otherwise signing in to
       // the AIMEAT they bought, with the address they bought it with. A caller's opts.line, the reason
