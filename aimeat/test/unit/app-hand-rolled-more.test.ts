@@ -137,9 +137,10 @@ describe('a feedback field of its own', () => {
 });
 
 describe('a page someone uploaded is read in linear time', () => {
-  it('a megabyte of language keys, unclosed tags and addresses answers within a second', () => {
-    const t0 = Date.now();
-    handRolledFindings(page([], 'var x = { ' + 'fi: { '.repeat(80_000) + '};', '<div feedback '.repeat(40_000) + 'https://cdn.jsdelivr.net/npm/'.repeat(20_000)));
-    expect(Date.now() - t0).toBeLessThan(1000);
+  // No clock is asserted here (check:unit-clock-bounds): a pattern that backtracks takes minutes on
+  // a megabyte, so the test runner's own timeout fails it, and a linear one answers at once.
+  it('a megabyte of language keys, unclosed tags and addresses is read to an answer', () => {
+    const f = handRolledFindings(page([], 'var x = { ' + 'fi: { '.repeat(80_000) + '};', '<div feedback '.repeat(40_000) + 'https://cdn.jsdelivr.net/npm/'.repeat(20_000)));
+    expect(f.length).toBeLessThanOrEqual(1);
   });
 });
