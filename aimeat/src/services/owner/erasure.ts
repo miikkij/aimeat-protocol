@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-20 — The sweep after the commit also takes the apps' error records (signals.errors.app), which
+ *     a public report can write while the account is erased.
  *   2026-12-16 — step() moved to ./erasure-step.ts (the 800-line limit); the move changed nothing.
  *   2026-12-16 — The step publications removes the person's publications and the publications they follow
  *     (services/federation/publications/store.ts, federation phase E).
@@ -902,7 +904,8 @@ export async function eraseOwner(
   //    and before the transaction commits, and read the owner (still there for it) once more before
   //    the commit too. Deleted again here, after the commit; a merge that writes later reads the owner
   //    gone and takes its own record back (visibility-counter.ts, behaviour-counter.ts; F-6ead598f33).
-  for (const base of ['signals.visibility.month', 'signals.behaviour.app']) {
+  // An app's error record is written by a public report the same way (services/app/error-reports.ts).
+  for (const base of ['signals.visibility.month', 'signals.behaviour.app', 'signals.errors.app']) {
     await storage.deleteMemorySubtree(ghii, base)
       .catch(err => { failed.push('counters_after_commit'); logger.warn('owner-erasure: the counters were not swept after the commit', { name, base, error: String(err) }); });
   }

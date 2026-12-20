@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-20 — errors and errors_clear: the app's uncaught page errors, counted for its owner
+ *     (services/app/error-reports.ts, routes/app-errors.ts).
  *   2026-12-17 — dev_level: full names what it changes (how the app is offered) and what stays the
  *     owner's to write; it said "works on it as on their own app" (decision a of security review portion 23).
  *   2026-12-16 — move (filename, to): the app's addresses forward for good to another of the owner's apps and
@@ -420,6 +422,10 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
         summary: 'a short-lived link that opens the app\'s unpublished draft' },
     visitors: { fields: F(['filename'], ['days']), scope: 'signals:read',
         summary: 'who opened the app and from where; read the answer\'s `reading` block before repeating a number' },
+    errors: { fields: F(['filename'], []), scope: 'signals:read',
+        summary: 'the app\'s uncaught page errors, each distinct error once with how many times, when first and last, the app versions and the first stack lines; no user data. Read it when the owner says the app breaks, then fix the code' },
+    errors_clear: { fields: F(['filename'], []), scope: 'app:write',
+        summary: 'empty the app\'s error list once the errors are fixed, so a new one shows' },
     visitors_measure: { fields: F(['filename', 'on'], ['geo']), scope: 'signals:write',
         summary: 'switch visitor measurement on or off and choose how precisely a person\'s place is kept; say it in the app\'s privacy notice' },
     ui_get: { fields: F(['filename'], ['detail']), scope: 'memory:read',

@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   2026-12-20 — GET and DELETE /v1/apps/errors ?filename resolve the bare name.
  *   2026-12-19 — GET /v1/prompts/build-app-atelier ?part is listed as a part of the build specification.
  *   2026-12-19 — GET /v1/library-packs/{id} ?part is listed as a part of a library guide, not an app.
  *   2026-12-16 — GET /v1/pub ?filename is listed as a saved file name, not an app.
@@ -386,6 +387,8 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'GET /v1/compliance/gaps ?app': at('src/services/compliance/docs-access.ts', 'The access check the compliance documents share.'),
   'GET /v1/build-with-you/trail ?app': at('src/services/place-trail.ts', 'readOwnTrail (fixed 2026-12-07).'),
   'GET /v1/apps/cost ?app_id': at('src/routes/apps-cost.ts', 'resolveOwnerAppRef on the query.'),
+  'GET /v1/apps/errors ?filename': at('src/routes/app-errors.ts', 'own() resolves the app with resolveAppFilename.'),
+  'DELETE /v1/apps/errors ?filename': at('src/routes/app-errors.ts', 'own() resolves the app with resolveAppFilename.'),
   'GET /v1/apps/visitors ?app_id': at('src/routes/apps-visitors.ts', 'ownApp resolves the app.'),
   'GET /v1/apps/visitors ?filename': at('src/routes/apps-visitors.ts', 'ownApp resolves the app.'),
   'PUT /v1/apps/visitors/measurement app_id': at('src/routes/apps-visitors.ts', 'ownApp resolves the app.'),

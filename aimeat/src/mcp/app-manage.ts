@@ -23,6 +23,8 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-20 — errors and errors_clear call services/app/error-reports.ts, the service of GET and
+ *     DELETE /v1/apps/errors, on the caller's own app.
  *   2026-12-16 — config_get asks the app read's sign-in gate for the session, as the REST read does: an
  *     app opened to one organism or to signed-in people gives its config to the readers it admits
  *     (security review portion 23, F-f697b8fc2a).
@@ -115,6 +117,7 @@ import { storeAppIcon } from '../services/app/icon-store.js';
 import { readerFor } from '../services/classification/reader.js';
 import { mintDraftPreview } from '../services/app/draft-preview.js';
 import { AppVisitorsError, clampDays, readAppVisitors, setAppMeasurement } from '../services/app/visitors.js';
+import { ownAppErrors } from '../services/app/error-reports.js';
 import { buildUiCatalogueView } from '../services/app-ui/catalogue-index.js';
 import { AppUiService } from '../services/app-ui/service.js';
 import { AppUiError } from '../services/app-ui/validate.js';
@@ -324,6 +327,12 @@ export function registerAppManageTool(
                     app: { owner: callerOwner, filename }, days: clampDays(args.days as number | undefined),
                     geoAvailable: config.geoHeaders, geoAttribution: config.geoAttribution,
                 }));
+            case 'errors':
+            case 'errors_clear': {
+                // The same service the REST route calls (routes/app-errors.ts), on the caller's own app.
+                const out = await ownAppErrors(storage, ownerGhii, filename, action === 'errors_clear' ? 'clear' : 'read');
+                return 'refusal' in out ? toolError(out.refusal.code, out.refusal.message) : answer(out.answer);
+            }
             case 'visitors_measure': {
                 const out = await setAppMeasurement(storage, { app: { owner: callerOwner, filename }, on: args.on === true, geo: str(args.geo) });
                 emitChange('signals', ownerGhii);

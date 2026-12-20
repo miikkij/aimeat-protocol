@@ -51,6 +51,8 @@
  *   const { data, removed } = stripServedMarks(upload);
  *   res.json({ ...fields, ...servedMarksResponse(out) });
  * @version-history
+ *   2026-12-20 — The error reporter the node adds to every served app (error-report-script.ts,
+ *     `data-aimeat-errors`) is taken back out of an uploaded served copy.
  *   2026-12-18 — The reviewer's author meta and the `<html>` disclosure attribute are compared part by
  *     part (precededByParts), never joined from a value the page carried (code scanning #1900, #1901).
  *   2026-12-17 — One pass per closer: each closer's positions are listed once and an end is a binary
@@ -90,13 +92,14 @@ import { APP_REF_MARK, DISCOVERY_MARK } from '../../utils/app-agent-discovery.js
 import { PROVENANCE_HTML_MARK } from '../ai/provenance-marks.js';
 import { FRAME_SUPPORT_MARK } from '../../utils/app-frame-assets.js';
 import { BEHAVIOUR_MARK } from '../visibility/behaviour-script.js';
+import { ERRORS_MARK } from './error-report-script.js';
 import { APP_BODY_MARK } from '../../utils/app-page-body.js';
 import { findDocumentElement } from '../../utils/html-document-element.js';
 
 /** Which of the node's marks a removal was. One word per block the serve pass writes. */
 export type ServedMarkKind =
   | 'chrome-reserve' | 'badge' | 'ai-use' | 'app-info' | 'feedback' | 'internet-open' | 'ai-disclosure' | 'ai-label' | 'agent-discovery' | 'app-ref' | 'reviewed-by'
-  | 'frame-support' | 'owner-tags' | 'behaviour' | 'app-body';
+  | 'frame-support' | 'owner-tags' | 'behaviour' | 'errors' | 'app-body';
 
 /** One kind of mark taken out of an upload, with everything of that kind summed. */
 export interface ServedMarkRemoval {
@@ -165,6 +168,7 @@ const OWNER_TAGS_OPEN = '<script data-aimeat-tags>';
  */
 const OWNER_TAGS_BANNER = /(?:<script data-aimeat-cookie-banner>|<link rel="stylesheet" href="[^"<>]*\/cookieconsent\.css"><script src="[^"<>]*\/cookieconsent\.umd\.js"><\/script>(?:<script data-aimeat-cookie-banner>|<script>\(function\(\)\{function r\(\)\{CookieConsent\.run\())/y;
 const BEHAVIOUR_OPEN = `<script ${BEHAVIOUR_MARK}>`;
+const ERRORS_OPEN = `<script ${ERRORS_MARK}>`;
 /** The app body opens with its marker and, when the app declares a language, a `lang` after it. */
 const APP_BODY_OPEN = `<div ${APP_BODY_MARK}`;
 /** The longest app-body opening tag: the opener, ` lang="` with a value of 12 characters and `">`. */
@@ -186,6 +190,7 @@ const ORDER: ReadonlyArray<{ mark: ServedMarkKind; marker: string; words: string
   { mark: 'frame-support', marker: FRAME_SUPPORT_MARK, words: 'the isolated frame\'s support script' },
   { mark: 'owner-tags', marker: 'data-aimeat-tags', words: 'the owner\'s own analytics tags and the cookie banner they bring' },
   { mark: 'behaviour', marker: BEHAVIOUR_MARK, words: 'the on-page behaviour script' },
+  { mark: 'errors', marker: ERRORS_MARK, words: 'the script that reports the page\'s uncaught errors to the app\'s owner' },
   { mark: 'app-body', marker: APP_BODY_MARK, words: 'the app\'s name and description the node writes into the page for search engines' },
 ];
 
@@ -454,6 +459,11 @@ function findCuts(text: string): Cut[] {
   for (const at of anchors(BEHAVIOUR_OPEN)) {
     const end = scriptEnd(at + BEHAVIOUR_OPEN.length);
     if (end > 0) cut('behaviour', at, end);
+  }
+  // The error reporter (error-report-script.ts): one inline script, its literals escaped the same way.
+  for (const at of anchors(ERRORS_OPEN)) {
+    const end = scriptEnd(at + ERRORS_OPEN.length);
+    if (end > 0) cut('errors', at, end);
   }
 
   // The app's name and description: one `<div>` holding a style, an `<h1>`, a paragraph and a

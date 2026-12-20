@@ -24,6 +24,7 @@
  * @structure PIXEL_SVG · signalsRouter (streams CRUD · report · public pixel · public hit)
  * @usage app.use(signalsRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.4.0 — 2026-12-20 — Mounts an app's error reports (routes/app-errors.ts).
  *   v1.3.0 — 2026-10-08 — Mounts the on-page behaviour routes (routes/visibility-behaviour.ts, layer D).
  *   v1.2.0 — 2026-10-08 — Mounts the AI visibility routes (routes/visibility.ts).
  *   v1.1.0 — 2026-09-18 — A stream takes `geo` (off, country, region, city), and both public doors
@@ -47,6 +48,7 @@ import { SIGNAL_CHANNELS, SIGNAL_EVENTS, SIGNAL_GEO_LEVELS } from '../models/sig
 import { geoFromHeaders } from '../utils/geo-headers.js';
 import { visibilityRouter } from './visibility.js';
 import { visibilityBehaviourRouter } from './visibility-behaviour.js';
+import { appErrorsRouter } from './app-errors.js';
 
 /**
  * A 1x1 fully transparent SVG. SVG rather than a GIF because it is text, so it is readable in the
@@ -104,6 +106,9 @@ export function signalsRouter(config: AimeatConfig, storage: Storage): Router {
   // imports visibility.ts, and the fixing agent reaches subdomains.ts through app-publish, which
   // would close an import cycle.
   router.use(visibilityBehaviourRouter(config, storage));
+  // An app's uncaught page errors, counted for its owner: the same family as the behaviour beacon,
+  // mounted here for the same reason (the route loader is at its line ceiling).
+  router.use(appErrorsRouter(config, storage));
 
   // ── Owner side: what is measured ────────────────────────────────────────────────────────────
 

@@ -1,0 +1,132 @@
+/**
+ * @file test/e2e-app-errors.ts
+ * @description E2E for an app's uncaught page errors, counted for its owner. A served app page carries
+ *   the error reporter; what the reporter sends to POST /v1/signals/errors is counted into the app's
+ *   record with personal data taken out; the owner reads it on REST, their agent through
+ *   aimeat_app_manage action `errors` on the node MCP and through the tool's CLI handler run as itself,
+ *   and clears it; the owner gets one notice for a new error.
+ *
+ *   Refusals: another owner reads nothing of the app (404 on REST, NOT_FOUND on MCP) and the record is
+ *   unchanged after; an agent without signals:read is refused; no token is 401; a report for an unknown
+ *   app, for another node's owner or of the wrong shape counts nothing.
+ * @version-history
+ *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
+ */
+
+// Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-errors
+
+import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
+import { ownerSignIn } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+
+const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
+const APP = 'errors-demo.html';
+const auth = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
+
+async function makeOwner(prefix: string): Promise<{ name: string; token: string; ghii: string }> {
+  const name = `${prefix}${Date.now().toString(36).slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
+  const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: 'ErrorsTest1234' }) });
+  assert(reg.status === 201, `registration ${reg.status} ${JSON.stringify(reg.body)}`);
+  const tok = await ownerSignIn(BASE, name, 'ErrorsTest1234');
+  assert(tok.status === 200, `sign-in ${tok.status}`);
+  return { name, token: tok.body.data.token as string, ghii: `${name}@${NODE_ID}` };
+}
+
+/** What the reporter sends: text/plain JSON, no credentials. */
+async function report(body: Record<string, unknown>): Promise<number> {
+  const res = await fetch(`${BASE}/v1/signals/errors`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+  return res.status;
+}
+
+/** The reply to a report is sent before it is counted; read until the count arrives. */
+async function readUntil(token: string, want: (d: any) => boolean): Promise<any> {
+  for (let i = 0; i < 20; i++) {
+    const r = await json(`/v1/apps/errors?filename=${APP}`, { headers: auth(token) });
+    if (r.status === 200 && want(r.body.data)) return r.body.data;
+    await new Promise((ok) => setTimeout(ok, 150));
+  }
+  return (await json(`/v1/apps/errors?filename=${APP}`, { headers: auth(token) })).body.data;
+}
+
+console.log('\n=== AIMEAT app errors E2E ===\n');
+
+const owner = await makeOwner('errown');
+const stranger = await makeOwner('errstr');
+const page = Buffer.from('<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>e</title></head><body><h1>Errors demo</h1></body></html>').toString('base64');
+const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: APP, name: 'Errors demo', description: 'errors e2e', content: page }) });
+assert(pub.status === 201 || pub.status === 200, `publish ${pub.status} ${JSON.stringify(pub.body).slice(0, 300)}`);
+
+await test('1. a served app page carries the error reporter, addressed to this node', async () => {
+  const res = await fetch(`${BASE}/v1/apps/${owner.name}/${APP}?mode=inline`);
+  const html = await res.text();
+  assert(res.status === 200, `serve ${res.status}`);
+  assert(html.includes('<script data-aimeat-errors>'), 'no error reporter in the served page');
+  assert(html.includes('/v1/signals/errors') && html.includes(JSON.stringify(owner.ghii)), 'the reporter does not name this node and the owner');
+});
+
+await test('2. a report is counted once per distinct error, with personal data taken out, and the owner is told once', async () => {
+  const base = { o: owner.ghii, a: APP, k: 'error', s: `${BASE}/v1/apps/${owner.name}/${APP}?token=abc`, l: 7, c: 3 };
+  assert(await report({ ...base, m: 'Cannot read x of undefined for bob@example.com', st: 'TypeError\n at f (https://x.example/a.js?k=1:7:3)' }) === 204, 'report status');
+  await report({ ...base, m: 'Cannot read x of undefined for bob@example.com' });
+  await report({ ...base, k: 'rejection', m: 'Network failed 4111111111111111' });
+  const d = await readUntil(owner.token, (x) => x?.total === 3);
+  assert(d.total === 3 && d.distinct === 2, `counts: ${JSON.stringify(d).slice(0, 400)}`);
+  const first = (d.items as any[]).find(i => i.kind === 'error');
+  assert(first.count === 2 && first.message === 'Cannot read x of undefined for <email>', `the error: ${JSON.stringify(first)}`);
+  assert(!first.source.includes('token=') && !first.stack.includes('k=1'), 'a query string was kept');
+  assert((d.items as any[]).some(i => i.message === 'Network failed <n>'), 'the card number was kept');
+  // The notice is written after the count; read until it is there, then that there is one.
+  let list: any[] = [];
+  for (let i = 0; i < 20 && !list.some(n => n.type === 'app_error'); i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 150));
+    list = ((await json('/v1/notifications?limit=20', { headers: auth(owner.token) })).body.data?.notifications ?? []) as any[];
+  }
+  assert(list.filter(n => n.type === 'app_error').length === 1, `notices: ${JSON.stringify(list.map(n => n.type))}`);
+});
+
+await test('3. the owner\'s agent reads it on the node MCP and through the CLI handler run as itself', async () => {
+  const agent = await makeAgent(BASE, owner, ['signals:read', 'app:write']);
+  const session = await openSession(BASE, agent.token, 'e2e-app-errors');
+  const viaMcp = await callTool(session, 'aimeat_app_manage', { action: 'errors', filename: APP });
+  assert(!viaMcp.isError && viaMcp.data?.distinct === 2, `MCP read: ${viaMcp.text.slice(0, 300)}`);
+  const cli = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_app_manage');
+  assert(!!cli, 'aimeat_app_manage is in the CLI dispatch table');
+  const viaCli = await cli!.handler({ client: new AimeatClient(BASE, agent.token), config: {} as never, agentPath: 'e2e' }, { action: 'errors', filename: APP }) as any;
+  assert(viaCli?.data?.distinct === 2, `CLI read: ${JSON.stringify(viaCli).slice(0, 300)}`);
+});
+
+await test('4. another owner reads nothing and changes nothing; no token and a missing permission are refused', async () => {
+  expectRefusal(await json(`/v1/apps/errors?filename=${APP}`, { headers: auth(stranger.token) }), 404, 'NOT_FOUND');
+  expectRefusal(await json(`/v1/apps/errors?filename=${APP}`, { method: 'DELETE', headers: auth(stranger.token) }), 404, 'NOT_FOUND');
+  const strangerAgent = await makeAgent(BASE, stranger, ['signals:read']);
+  const s = await openSession(BASE, strangerAgent.token, 'e2e-app-errors-stranger');
+  const other = await callTool(s, 'aimeat_app_manage', { action: 'errors', filename: APP });
+  assert(other.isError && /NOT_FOUND/.test(other.text), `the stranger's MCP read: ${other.text.slice(0, 200)}`);
+  const narrow = await makeAgent(BASE, owner, ['memory:read']);
+  expectRefusal(await json(`/v1/apps/errors?filename=${APP}`, { headers: auth(narrow.token) }), 403);
+  assert((await json(`/v1/apps/errors?filename=${APP}`)).status === 401, 'no token was let in');
+  const still = await readUntil(owner.token, () => true);
+  assert(still.distinct === 2, `the record changed after the refusals: ${JSON.stringify(still).slice(0, 200)}`);
+});
+
+await test('5. a report for an unknown app, another node\'s owner or of the wrong shape counts nothing', async () => {
+  assert(await report({ o: owner.ghii, a: 'no-such-app.html', m: 'x' }) === 204, 'unknown app status');
+  await report({ o: `${owner.name}@another-node`, a: APP, m: 'foreign' });
+  await report({ o: owner.ghii, a: APP });
+  await new Promise((ok) => setTimeout(ok, 300));
+  const d = await readUntil(owner.token, () => true);
+  assert(d.total === 3 && !(d.items as any[]).some(i => i.message === 'foreign'), `counted something: ${JSON.stringify(d).slice(0, 300)}`);
+});
+
+await test('6. the owner clears the list, and a new error shows again', async () => {
+  const cleared = await json(`/v1/apps/errors?filename=${APP}`, { method: 'DELETE', headers: auth(owner.token) });
+  assert(cleared.status === 200 && cleared.body.data.cleared === 2, `clear ${cleared.status} ${JSON.stringify(cleared.body).slice(0, 200)}`);
+  assert((await readUntil(owner.token, (x) => x?.distinct === 0)).distinct === 0, 'the list was not emptied');
+  await report({ o: owner.ghii, a: APP, k: 'error', m: 'After the fix', l: 1 });
+  const d = await readUntil(owner.token, (x) => x?.distinct === 1);
+  assert(d.items[0].message === 'After the fix', `after clear: ${JSON.stringify(d).slice(0, 200)}`);
+});
+
+finish();

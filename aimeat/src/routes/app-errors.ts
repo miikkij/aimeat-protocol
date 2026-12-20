@@ -1,0 +1,114 @@
+/**
+ * @file src/routes/app-errors.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description An app's uncaught page errors, counted for its owner (services/app/error-reports.ts).
+ *   The report from the page (public, answered 204 whatever happens, so it tells a caller nothing),
+ *   and the owner's read and clear of an app's record.
+ *
+ *   THE REPORT is sent by the script every served app page carries (error-report-script.ts) with
+ *   sendBeacon, so it arrives as text/plain and with no credentials. It is counted only for an app that
+ *   exists under an owner of this node; a forged one can at most add counts to such an app, the record
+ *   is capped, and the address is rate limited per caller address. Nothing of the caller is kept.
+ *
+ *   THE OWNER'S SIDE reads the record of an app of the account the caller acts in: the owner and their
+ *   own agents with signals:read, a clear with app:write. A session from another node has no app here.
+ * @structure appErrorsRouter — POST /v1/signals/errors · GET /v1/apps/errors · DELETE /v1/apps/errors
+ * @usage router.use(appErrorsRouter(config, storage));   // mounted from routes/signals.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
+ */
+import express, { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
+import type { AimeatConfig } from '../config-types.js';
+import type { Storage } from '../storage/interface.js';
+import { requireAuth, requireScope } from '../auth/middleware.js';
+import { success, error } from '../middleware/envelope.js';
+import { callerOf } from '../middleware/caller.js';
+import { rateLimit } from '../middleware/rate-limit.js';
+import { logger } from '../utils/logger.js';
+import { resolveAppFilename } from '../services/app/app-ref.js';
+import { cleanReport, ownAppErrors, recordAppError } from '../services/app/error-reports.js';
+import { localAccountName } from '../utils/gaii.js';
+
+/** What the script sends; every field is cut again by cleanReport. */
+const ReportSchema = z.object({
+  o: z.string().min(3).max(200),
+  a: z.string().min(1).max(200),
+  k: z.enum(['error', 'rejection']).optional(),
+  m: z.string().max(2000),
+  s: z.string().max(1000).optional(),
+  l: z.number().int().nullable().optional(),
+  c: z.number().int().nullable().optional(),
+  st: z.string().max(6000).optional(),
+});
+
+export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router {
+  const router = Router();
+
+  // ── The report (public) ─────────────────────────────────────────────────────────────────────
+  router.post('/v1/signals/errors',
+    rateLimit({ windowMs: 60_000, max: 30, keyBy: 'ip' }),
+    express.text({ type: 'text/plain', limit: '16kb' }),
+    async (req, res) => {
+      res.status(204).end();
+      try {
+        let body: unknown = req.body;
+        if (typeof body === 'string') {
+          try { body = JSON.parse(body); } catch (e) {
+            logger.debug('app-errors: a report body was not JSON', { error: String(e) });
+            return;
+          }
+        }
+        const parsed = ReportSchema.safeParse(body);
+        if (!parsed.success) return;
+        const b = parsed.data;
+        // The owner as the script wrote it, which is this node's GHII; anything else is not ours.
+        if (!b.o.endsWith(`@${config.nodeId}`)) return;
+        const app = await storage.getApp(b.o, b.a);
+        if (!app) return;
+        const report = cleanReport(b);
+        if (!report) return;
+        await recordAppError({ storage, config }, { ownerGhii: b.o, filename: b.a, version: app.versionNumber, report });
+      } catch (e) {
+        logger.warn('app-errors: a report could not be counted', { error: String(e) });
+      }
+    });
+
+  // ── The owner's side ────────────────────────────────────────────────────────────────────────
+
+  /**
+   * The read or clear of one of the caller's own apps, answered as the MCP tool answers it (both call
+   * ownAppErrors). The account is the one the caller acts in; a filename never names another.
+   */
+  async function own(req: Request, res: Response, action: 'read' | 'clear'): Promise<void> {
+    const caller = callerOf(req, config.nodeId, storage);
+    if (caller.visitor) {
+      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'A session from another node has no app here.'));
+      return;
+    }
+    const filename = req.query.filename;
+    if (typeof filename !== 'string' || !filename.trim() || filename.length > 200) {
+      res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'Name the app: filename for one of your own apps'));
+      return;
+    }
+    // `shop` names `shop.html` (services/app/app-ref.ts).
+    const file = await resolveAppFilename(storage, { ownerName: localAccountName(caller.ownerGhii) }, filename.trim());
+    const out = await ownAppErrors(storage, caller.ownerGhii, file, action);
+    if ('refusal' in out) {
+      res.status(404).json(error(config.nodeId, out.refusal.code, out.refusal.message));
+      return;
+    }
+    res.json(success(config.nodeId, out.answer, action === 'read' ? [
+      { description: 'Empty the list once the errors are fixed', method: 'DELETE', url: `/v1/apps/errors?filename=${encodeURIComponent(file)}` },
+    ] : []));
+  }
+
+  /** GET /v1/apps/errors?filename=shop.html — the app's counted errors, the most recent first. */
+  router.get('/v1/apps/errors', requireAuth(), requireScope('signals:read'), (req: Request, res: Response) => own(req, res, 'read'));
+
+  /** DELETE /v1/apps/errors?filename=shop.html — empty the app's list once its errors are fixed. */
+  router.delete('/v1/apps/errors', requireAuth(), requireScope('app:write'), (req: Request, res: Response) => own(req, res, 'clear'));
+
+  return router;
+}

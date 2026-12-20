@@ -6,6 +6,7 @@
  *   end by test/e2e-app-manage.ts.
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
+ *   2026-12-20 — errors and errors_clear reach GET and DELETE /v1/apps/errors.
  *   2026-12-12 — marks carries feedback.
  *   2026-12-07 — structure_clear reaches DELETE .../structure.
  *   2026-12-02 — compliance with a filename reaches GET /v1/apps/:owner/:filename/compliance.
@@ -115,6 +116,8 @@ const EXPECT: Record<string, [string, string]> = {
     preview_link: ['POST', '/v1/apps/alice/shop.html/draft/preview-token'],
     visitors: ['GET', '/v1/apps/visitors?filename=shop.html&days=9'],
     visitors_measure: ['PUT', '/v1/apps/visitors/measurement'],
+    errors: ['GET', '/v1/apps/errors?filename=shop.html'],
+    errors_clear: ['DELETE', '/v1/apps/errors?filename=shop.html'],
     ui_get: ['GET', '/v1/apps/me-owner/shop.html/ui?catalogue=index&detail=zqxdetail'],
     ui_set: ['PUT', '/v1/apps/me-owner/shop.html/ui'],
     ui_restore: ['POST', '/v1/apps/me-owner/shop.html/ui/restore'],

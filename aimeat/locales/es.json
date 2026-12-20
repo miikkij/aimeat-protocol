@@ -15534,6 +15534,8 @@
   "notifpage.group.appsSub": "membresías y eventos de aplicaciones",
   "notifpage.group.accountSub": "presupuesto, cuotas, buzón, cumplimiento",
   "notifpage.group.otherSub": "todo lo demás, incluido lo que te envías a ti",
+  "notiftext.app_error.title": "{app}: un error nuevo en la app",
+  "notiftext.app_error.body": "{message}",
   "notiftext.team_weekly.title": "{org} esta semana: {decided} decisiones, {waiting} pendientes",
   "notiftext.team_weekly.body": "Se decidió: {decisions}. Abiertos: {open}. Pendiente de una persona: {waiting}. IA propia conectada: {ai} de {members}. La IA hizo {aiMade}: {aiCorrected} corregidos, {aiRejected} borrados, {aiUsed} abiertos por otra persona.",
   "notiftext.ai_tool_invite.title": "Conecta {program} a tu cuenta",

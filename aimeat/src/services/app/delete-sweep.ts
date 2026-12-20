@@ -57,6 +57,7 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-20 — Step 'owner records' also deletes the app's error record (services/app/error-reports.ts).
  *   2026-12-17 — Step 'platform records' reaches the legacy segment of every namespace the shared list
  *     (platform-records.ts) says the delete removes: the roster's members, requests, visits and plan as
  *     well as the scope allowance and the plan, which were the only two (security review portion 25,
@@ -125,6 +126,7 @@ import { cancelAppInviteLinks } from './invite-link.js';
 import { agentFaceKey } from '../agent/face.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../models/behaviour-schemas.js';
+import { appErrorsKey } from './error-reports.js';
 import { appDataMapKey } from '../data-map/data-map-types.js';
 import { mosaicKey } from '../app-ui/service.js';
 import { streamKey, monthKeyPrefix } from '../../models/signal-schemas.js';
@@ -268,6 +270,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
       const keys = [
         appConfigKey(t.filename), appToolsKey(t.filename), appWorkspacesKey(t.filename), agentFaceKey(t.filename),
         mosaicKey(t.filename), behaviourAppKey(t.filename), `${OWNER_NOTES_PREFIX}${t.filename}`,
+        appErrorsKey(t.filename),
       ];
       const refs: Ref[] = [];
       for (const k of keys) refs.push(...await refsOf(storage, t.ownerGhii, k));

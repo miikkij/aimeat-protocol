@@ -24,6 +24,8 @@
  * @structure visibilitySettingsView · nodeAllowsTags · tagsActive · ownerTagsSnippet · withOwnerTags · ownerTagsFor
  * @usage buf = withOwnerTags(buf, ownerTagsSnippet(config, settings));
  * @version-history
+ *   v1.4.0 — 2026-12-20 — ownerTagsFor with an app also carries the error reporter every app has
+ *     (services/app/error-report-script.ts), first, whatever the owner's tag and behaviour settings.
  *   v1.3.1 — 2026-10-19 — Keep one consent banner when its assets are loaded by a marked,
  *     nonblocking script instead of parser-inserted link and script elements.
  *   v1.3.0 — 2026-10-11 — The services' cookies stay on the page's own host: Clarity wrote `_clck` on
@@ -44,6 +46,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { behaviourOnFor } from './behaviour-settings.js';
 import { behaviourSnippet } from './behaviour-script.js';
+import { errorReportSnippet } from '../app/error-report-script.js';
 
 /**
  * The owner's settings as REST and MCP answer them, with what the node decides beside them: whether
@@ -159,10 +162,12 @@ export function ownerTagsSnippet(config: AimeatConfig, settings: VisibilitySetti
  */
 export async function ownerTagsFor(storage: Storage, config: AimeatConfig, ownerGaii: string, app?: string): Promise<string> {
   const ownerGhii = ownerGhiiOf(ownerGaii);
-  let behaviour = '';
+  // The error reporter every app carries (services/app/error-report-script.ts): the owner hears of
+  // an uncaught page error. It goes first, so it is listening before the app's own scripts run.
+  let behaviour = app ? errorReportSnippet(config.baseUrl, ownerGhii, app) : '';
   if (app) {
     try {
-      if (await behaviourOnFor(storage, config, ownerGhii, app)) behaviour = behaviourSnippet(config.baseUrl, ownerGhii, app);
+      if (await behaviourOnFor(storage, config, ownerGhii, app)) behaviour += behaviourSnippet(config.baseUrl, ownerGhii, app);
     } catch (e) {
       logger.warn('visibility: the behaviour switch could not be read', { error: String(e) });
     }

@@ -14770,6 +14770,8 @@
   "notifpage.group.appsSub": "app memberships and app events",
   "notifpage.group.accountSub": "budget, quota, mailbox, compliance",
   "notifpage.group.otherSub": "everything else, including what you send yourself",
+  "notiftext.app_error.title": "{app}: a new error in the app",
+  "notiftext.app_error.body": "{message}",
   "notiftext.team_weekly.title": "{org} this week: {decided} decisions, {waiting} waiting",
   "notiftext.team_weekly.body": "Decided: {decisions}. Open: {open}. Waiting for a person: {waiting}. Own AI connected: {ai} of {members}. AI made {aiMade}: {aiCorrected} corrected, {aiRejected} deleted, {aiUsed} opened by someone else.",
   "notiftext.ai_tool_invite.title": "Connect {program} to your account",

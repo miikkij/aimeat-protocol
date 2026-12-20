@@ -15537,6 +15537,8 @@
   "notifpage.group.appsSub": "sovellusten jäsenyydet ja tapahtumat",
   "notifpage.group.accountSub": "budjetti, kiintiöt, postilaatikko, vaatimustenmukaisuus",
   "notifpage.group.otherSub": "kaikki muu, myös se, minkä lähetät itsellesi",
+  "notiftext.app_error.title": "{app}: sovelluksessa on uusi virhe",
+  "notiftext.app_error.body": "{message}",
   "notiftext.team_weekly.title": "{org} tällä viikolla: {decided} päätöstä, {waiting} odottaa",
   "notiftext.team_weekly.body": "Päätettiin: {decisions}. Auki: {open}. Odottaa ihmistä: {waiting}. Oma tekoäly kytketty: {ai}/{members}. Tekoäly teki {aiMade} tulosta: {aiCorrected} korjattiin, {aiRejected} poistettiin ja {aiUsed} joku muu avasi.",
   "notiftext.ai_tool_invite.title": "Yhdistä {program} tiliisi",

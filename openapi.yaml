@@ -32750,6 +32750,76 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/apps/errors:
+    get:
+      operationId: appErrors
+      summary: The uncaught page errors of one of my apps
+      description: >
+        For the app's own account only (the owner and their agents; a session from another node gets
+        403). Requires scope signals:read. Every served app page reports its uncaught errors (a window
+        error event or an unhandled promise rejection) to POST /v1/signals/errors; this answers them
+        counted: each distinct error once with its count, when it was first and last seen, the app
+        versions it happened in and its first stack lines. No user data is kept: query strings,
+        email addresses, tokens, keys and long digit runs are taken out of a message on the node, and
+        no address of the reporting browser is stored. At most 50 distinct errors are kept, the least
+        recently seen dropped. Response `data`: `{ app, total, distinct, items: [{ sig, kind, message,
+        source, line, col, stack, count, first_seen, last_seen, versions }] }`, most recent first.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: filename
+          in: query
+          required: true
+          schema: { type: string, maxLength: 200 }
+          description: The filename of one of the caller's own apps (`shop` names `shop.html`).
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '404': { $ref: '#/components/responses/AimeatError' }
+    delete:
+      operationId: clearAppErrors
+      summary: Empty the error list of one of my apps
+      description: For the app's own account only. Requires scope app:write. Answers `{ app, cleared }`, the number of distinct errors removed; a new error after it shows again.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: filename
+          in: query
+          required: true
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '404': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/signals/errors:
+    post:
+      operationId: reportAppError
+      summary: An app page reports an uncaught error to the app's owner
+      description: >
+        Public. Sent by the script the node adds to every served app page, with sendBeacon, as
+        text/plain JSON `{ o, a, k, m, s, l, c, st }`: the owner's GHII, the app's filename, the kind
+        (error or rejection), the message, the script address with its query cut, the line, the column
+        and the first stack lines. Answered 204 whatever happens, so it tells a caller nothing; counted
+        only for an app of an owner of this node, cut and cleaned of personal data, and rate limited
+        per caller address (30 a minute). The owner hears of a new distinct error with one notice a day
+        at most.
+      tags: [Apps]
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema: { type: string, maxLength: 16384 }
+      responses:
+        '204': { description: Received; nothing is said about whether it was counted }
+        '429': { $ref: '#/components/responses/AimeatError' }
+
   /v1/apps/visitors:
     get:
       operationId: appVisitors
@@ -72484,6 +72554,10 @@ paths:
         /v1/cortex/{name}/deactivate takes it down: its actions, boards, schema locks, prompts and
         ontologies go. Then its seed data, its lib files, its kept versions, its dependency edges
         and the record go. Only the installing owner, or an operator, may uninstall it.
+        While the dependency map records a published app that loads the cortex (by its name, its
+        `<owner>/<name>` alias, or pinned to a version), the uninstall is refused with 409
+        CORTEX_IN_USE before anything is removed; `details.apps` counts the apps and
+        `details.app_names` names the ones the caller's own app listing shows. `force` deletes anyway.
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -72493,6 +72567,22 @@ paths:
           required: true
           schema:
             type: string
+        - name: force
+          in: query
+          required: false
+          description: "`true` deletes even while published apps load the cortex. The same as `force: true` in the body."
+          schema:
+            type: boolean
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                force:
+                  type: boolean
+                  description: Delete even while published apps load the cortex. Those apps stop loading it.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -72500,6 +72590,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: >
+            CORTEX_IN_USE: published apps load this cortex. `details` is `{ apps, app_names }`:
+            the count over every app, and the names the caller may see (at most eight).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 

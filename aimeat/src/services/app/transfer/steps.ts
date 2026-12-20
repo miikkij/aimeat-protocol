@@ -37,6 +37,7 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-20 — The app's error record (services/app/error-reports.ts) moves with the app.
  *   2026-12-17 — The platform records are the list in services/app/platform-records.ts, which the delete
  *     reads too, and a record still under the legacy segment moves with the app; it stayed under the
  *     former name, where the former owner's next app of that name took it over (security review
@@ -60,6 +61,7 @@ import { appIconKey } from '../seo.js';
 import { agentFaceKey } from '../../agent/face.js';
 import { appToolsKey } from '../../../models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../../models/behaviour-schemas.js';
+import { appErrorsKey } from '../error-reports.js';
 import { appDataMapKey } from '../../data-map/data-map-types.js';
 import { mosaicKey } from '../../app-ui/service.js';
 import { streamKey, monthKeyPrefix } from '../../../models/signal-schemas.js';
@@ -168,6 +170,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
       const keys = [
         appConfigKey(filename), appToolsKey(filename), appWorkspacesKey(filename), agentFaceKey(filename),
         mosaicKey(filename), behaviourAppKey(filename), `${OWNER_NOTES_PREFIX}${filename}`, streamKey(pageStreamId(filename)),
+        appErrorsKey(filename),
       ];
       for (const r of await storage.listMemoryKeysByPrefix(`audit.apps.${filename}`)) {
         if (r.ownerGaii === c.from.ownerGhii && (r.key === `audit.apps.${filename}` || r.key.startsWith(`audit.apps.${filename}.archive.`))) keys.push(r.key);

@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-20 -- e2e-app-errors.ts joins the list (not the guard tier): an app's uncaught page errors,
+ *     counted for its owner, read on REST, MCP and the CLI handler, refused to another owner.
  *   2026-12-18 -- e2e-oauth-resource-metadata.ts joins the list (not the guard tier): every MCP address's
  *     401 names its own protected-resource document; tests 35b and 35c of e2e-mcp.ts moved there.
  *   2026-12-18 -- e2e-extension-unattended-acts-for.ts joins the list (not the guard tier): an agent's
@@ -2024,6 +2026,7 @@ const ALL_SUITES = [
     'test/e2e-agent-checkout.ts',
     'test/e2e-behaviour.ts',
     'test/e2e-app-visitors.ts',
+    'test/e2e-app-errors.ts',
     'test/e2e-outbound-organism-sender.ts',
     'test/e2e-companies.ts',
     // The bytes a company's address serves change only for a caller that may change the company page,

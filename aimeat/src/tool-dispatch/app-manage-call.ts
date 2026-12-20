@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-20 -- errors and errors_clear: GET and DELETE /v1/apps/errors.
  *   2026-12-16 -- settings answers `listing` without the older `parked` (app-answer-listing.ts).
  *   2026-12-15 -- seo with no field reads GET /v1/apps/me/:filename/seo, the status the node MCP tool answers;
  *     it sent an empty PATCH, which the route refuses.
@@ -153,6 +154,10 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
         }
         case 'visitors_measure':
             return client.put('/v1/apps/visitors/measurement', pick(input, ['filename', 'on', 'geo']));
+        case 'errors':
+            return client.get(`/v1/apps/errors?filename=${file}`);
+        case 'errors_clear':
+            return client.delete(`/v1/apps/errors?filename=${file}`);
         case 'ui_get':
             return client.get(`/v1/apps/${enc(owner)}/${file}/ui${uiReadQuery(input.detail)}`);
         case 'ui_set': {
