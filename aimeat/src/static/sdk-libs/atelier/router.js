@@ -42,6 +42,8 @@
  * @use router navigate
  * @fork router Handle hashchange yourself; you give up the pattern match, the view cleanup, the kit's view swap, the focus move to the new view's heading and the fallback for an unknown address.
  * @version-history
+ *   v1.0.1 — 2026-12-20 — The address segment and the view path go to console.warn and console.error
+ *     as arguments, never inside the format string (CodeQL js/tainted-format-string, alerts 1906, 1907).
  *   v1.0.0 — 2026-12-20 — Initial (wish-atelier-kittiin-n-kymien-reititys-osoite-joka-n-kym-lle-ja-t).
  */
 import { el, clear } from './dom.js';
@@ -123,7 +125,8 @@ export function parseHash(hash) {
  */
 function decode(s) {
   try { return decodeURIComponent(s); } catch (e) {
-    console.warn('[aimeat-atelier] router: the address segment "' + s + '" has a malformed escape and is used as written:', e && /** @type {Error} */ (e).message);
+    // The segment comes from the address bar, so it is an argument and never part of the format string.
+    console.warn('[aimeat-atelier] router: the address segment "%s" has a malformed escape and is used as written: %s', s, e && /** @type {Error} */ (e).message);
     return s;
   }
 }
@@ -235,7 +238,7 @@ export function router(spec) {
     runCleanup();
     clear(host);
     let out;
-    try { out = draw(); } catch (err) { console.error('atelier.router: the view for "' + next.path + '" threw', err); }
+    try { out = draw(); } catch (err) { console.error('atelier.router: the view for "%s" threw', next.path, err); }
     cleanup = typeof out === 'function' ? out : null;
     state = next;
     if (moveFocus) focusHeading(host);
