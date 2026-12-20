@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-20 — The structure-page paragraph names the display name rule (DISPLAY_NAME_GUIDANCE): plain
+ *     words that say what the app does, never a coined brand word, a picture, a trademark or all capitals.
  *   2026-12-20 — A person's roles in a Central service the app calls: aimeat_app_msc_roles.
  *   2026-12-20 — The member gate names ctx.caller.app: an action only the app's own page may take
  *     refuses another app of the same owner (audit finding F-ba3dfaa0e2).
@@ -143,6 +145,7 @@
  */
 import { MODEL_QUALITY_ADVICE } from '../model-recommendation.js';
 import { ATELIER_SIZE_MATRIX, OWED_BY_LEVEL } from '../app/publish-finish.js';
+import { DISPLAY_NAME_GUIDANCE } from '../app/new-app-name.js';
 
 export const APPDEV_HANDBOOK = `# AIMEAT — App-Dev Surface Handbook
 
@@ -627,10 +630,10 @@ or publish. When you start a new app, call \`aimeat_app_manage\` \`structure_set
 \`name\`, \`purpose\` and two or three layouts you drew for the app in \`proposals.layout\` (the page
 shows them as sketches beside the node's presets), and give the person \`page_url\` from the answer.
 The filename is chosen once: without .html it becomes the app's address and never changes, so it is
-clear, descriptive English that says what the app does, lowercase words joined by hyphens (a-z, 0-9
-and -, 2 to 63 characters, for example \`team-calendar.html\`), and the display \`name\` is clear,
-descriptive English too. Any other filename for a new app is refused with APP_NAME_INVALID and a
-\`suggested\` name, at the plan, the draft, the fork and the publish.
+plain English that says what the app does, never a coined brand word, lowercase words joined by
+hyphens (a-z, 0-9 and -, 2 to 63 characters, for example \`team-calendar.html\`). ${DISPLAY_NAME_GUIDANCE}
+Any other filename for a new app is refused with APP_NAME_INVALID and a \`suggested\` name, at the
+plan, the draft, the fork and the publish.
 Write \`data\` after the
 data map questions and \`now\` while you build. Before you build the screens, read \`structure\`: a
 choice with state \`waiting\` is the person's, so build it and write the same value with state

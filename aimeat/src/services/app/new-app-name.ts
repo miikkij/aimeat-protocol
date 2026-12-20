@@ -17,6 +17,7 @@
  *   Only a new app is held to it. An app already published keeps its filename, its address and its
  *   data, whatever the name looks like, and a package install keeps the names its author shipped.
  * @structure
+ *   - DISPLAY_NAME_GUIDANCE — how a name shown to people is chosen (app, filename, package)
  *   - NEW_APP_NAME_GUIDANCE — the rule in one sentence, for prompts, skills and refusals
  *   - suggestAppName(filename) — a name that passes, made from the one given
  *   - newAppNameRefusal(filename) — the 400 APP_NAME_INVALID refusal, or null
@@ -24,6 +25,8 @@
  *   const bad = isUpdate ? null : newAppNameRefusal(filename);
  *   if (bad) return bad;
  * @version-history
+ *   v1.1.0 — 2026-12-20 — DISPLAY_NAME_GUIDANCE: the display name says what the app does in plain words,
+ *     never a coined brand word, a picture, a trademark or all capitals; NEW_APP_NAME_GUIDANCE ends with it.
  *   v1.0.1 — 2026-12-17 — The linear trim is subdomain/site-origin.ts trimDashes; this file held a copy
  *     of it (security review portion 24, remark 1). No change in behaviour.
  *   v1.0.0 — 2026-12-03 — Created (wish-appin-nimi-selke-kuvaava-englanninkielinen-ja-aliverkkotunnu).
@@ -33,12 +36,26 @@ import { trimDashes } from '../subdomain/site-origin.js';
 import { appDisplayName, isHtmlAppFile } from './app-ref.js';
 import type { PublishAppRefusal } from './publish-types.js';
 
+/**
+ * How anything shown to people by name is named: an app's display name, its filename, a package. One
+ * wording, used by the refusal, the tool descriptions, the skills and the handbook (2026-12-20: names
+ * like a coined word in capitals or a brand word in front of "CRM" told a first-time user nothing).
+ */
+export const DISPLAY_NAME_GUIDANCE =
+  'The display name says what the app does, in plain words a first-time user understands: "Competitor Watch", '
+  + '"Customer Register", "Sales Pipeline", "AI Spreadsheet". Never a coined brand word, alone or in front of a '
+  + 'descriptive word ("ZENTRIX", "Nova CRM", "Orbit Sales Pipeline"); never a picture that needs explaining '
+  + '("Cockpit", "Cloudcity"); never another company\'s trademark; never all capitals; never a word in another '
+  + 'language than the text around it. The test: someone who sees only the name can say what the app does. '
+  + 'In another language it is the same plain description in that language ("Kilpailijaseuranta", '
+  + '"Asiakasrekisteri"). The same holds for a package\'s name.';
+
 /** The rule as a builder reads it. One wording, used by the refusal and by the guidance. */
 export const NEW_APP_NAME_GUIDANCE =
   'A new app\'s filename without .html becomes its address (<name>.apps.<host>) and cannot change later, '
-  + 'so choose it once: clear, descriptive English words that say what the app does, lowercase, joined by '
-  + 'hyphens (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end), for example "team-calendar" '
-  + 'or "recipe-box", never "app1", "test" or "new-app". The display name is clear, descriptive English too.';
+  + 'so choose it once: plain English words that say what the app does, never a coined brand word, lowercase, '
+  + 'joined by hyphens (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end), for example '
+  + '"team-calendar" or "competitor-watch", never "app1", "test" or "new-app". ' + DISPLAY_NAME_GUIDANCE;
 
 /**
  * A name that passes the rule, made from the one given: accents dropped (ä → a), lowercase, every

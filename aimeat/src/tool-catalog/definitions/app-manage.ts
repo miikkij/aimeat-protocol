@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-20 — settings.name and the structure_set filename say what the app does in plain words, never a
+ *     coined brand word, a picture, a trademark or all capitals (services/app/new-app-name.ts).
  *   2026-12-20 — marks takes `errorReports` (the app's error reporter, absent = on); errors answers
  *     `collecting`.
  *   2026-12-20 — errors and errors_clear: the app's uncaught page errors, counted for its owner
@@ -141,7 +143,7 @@ export function uiReadQuery(detail: unknown): string {
 
 /** Every field any action takes. A field's description names the actions that read it. */
 export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
-    filename: { type: 'string', description: 'The app\'s name, e.g. "shop" (its file name "shop.html" works too). For structure_set on an app not yet published, the name becomes its address and never changes: clear, descriptive English, lowercase words joined by hyphens (a-z, 0-9 and -, 2 to 63 characters), e.g. "team-calendar"; any other is refused with APP_NAME_INVALID and a suggested name.' },
+    filename: { type: 'string', description: 'The app\'s name, e.g. "shop" (its file name "shop.html" works too). For structure_set on an app not yet published, the name becomes its address and never changes: plain English that says what the app does, never a coined brand word, lowercase words joined by hyphens (a-z, 0-9 and -, 2 to 63 characters), e.g. "team-calendar"; any other is refused with APP_NAME_INVALID and a suggested name.' },
     owner: { type: 'string', description: 'The app\'s owner. Omit for your own apps; another owner\'s app needs a development grant, or is read only where the action is public.' },
     // seo
     index: { type: 'boolean', description: 'For seo: true makes the app findable in search engines, false takes it back out. Off until you ask.' },
@@ -176,7 +178,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     to: { type: 'string', description: 'For move: the app that replaces this one, another of your apps published here, by its name (e.g. "family-home"). The moved app\'s addresses forward to its address.', zod: z.string().min(1).max(INPUT_LIMITS.name) },
     version: { type: 'number', description: 'For ui_restore: the layout version to put back (ui_set answers with the one it replaced). For rollback: the published version number to put back, earlier than the live one (versions lists them).', zod: z.number().int().min(1) },
     // settings
-    name: { type: 'string', description: 'For settings: the app\'s display name. Changes it without a new version. For structure_set: the app\'s name while it is not published yet. Clear, descriptive English.' },
+    name: { type: 'string', description: 'For settings: the app\'s display name. Changes it without a new version. For structure_set: the app\'s name while it is not published yet. Plain English that says what the app does, so someone who sees only the name knows it ("Competitor Watch", "Customer Register"); never a coined brand word alone or before a descriptive word, a picture that needs explaining, another company\'s trademark or all capitals.' },
     descriptions: { type: 'object', description: 'For settings: the description per language, { "fi": "…", "es": "…" }.', zod: z.record(z.string(), z.string().max(INPUT_LIMITS.description)) },
     about: { type: 'string', description: 'For settings: a longer text about the app for people, in markdown, 150 to 400 words: what it does, for whom and how it is used. The app page shows it under the description, also to a reader without JavaScript such as a search engine, headed "About this app" in the text\'s language. Write facts the app really has, and no instructions to an AI. Send about_lang with a new text. An empty string removes it.', zod: z.string().max(8000) },
     about_lang: { type: 'string', description: 'For settings: the language the about text is written in, such as "fi" or "en". The page states it to search engines.', zod: z.string().max(20) },

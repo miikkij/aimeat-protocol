@@ -12,6 +12,8 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-20 — app-name-is-its-address: the display name says what the app does in plain words, never a
+ *     coined brand word, a picture, a trademark or all capitals.
  *   2026-12-20 — cortex-register-reactivate names the MCP redeploy (aimeat_cortex_install update: true)
  *     beside PUT, and says deactivate then activate brings no new code, as the appdev handbook now does.
  *   2026-12-20 — hand-rolled: a date points to AIMEAT.fmt on every page, and a Math.random id to AIMEAT.id().
@@ -580,7 +582,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     enforcedBy: 'new-app-name:newAppNameRefusal',
     title: 'A new app\'s name is its address, chosen once',
     symptom: 'The plan, the draft, the fork or the first publish of a new app answers 400 APP_NAME_INVALID: its filename without .html (`Team Calendar.html`, `team_calendar.html`, `a.b.html`, `x.html`) cannot be a subdomain. The name becomes the app\'s address (<name>.apps.<host>) and the prefix of its memory keys, and it never changes after the first publish.',
-    fix: 'Choose the name before you build: clear, descriptive English words that say what the app does, lowercase and joined by hyphens (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end), e.g. `team-calendar.html`; never `app1`, `test`, `new-app` or words in another language. The refusal\'s `details.suggested` is a name that passes, made from yours; use it only when it still says what the app does. The display `name` is clear, descriptive English too. An app already published keeps its name.',
+    fix: 'Choose the name before you build: plain English words that say what the app does, never a coined brand word, lowercase and joined by hyphens (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end), e.g. `team-calendar.html`; never `app1`, `test`, `new-app` or words in another language. The refusal\'s `details.suggested` is a name that passes, made from yours; use it only when it still says what the app does. The display `name` says what the app does in plain words a first-time user understands ("Competitor Watch", "Customer Register"): never a coined brand word alone or before a descriptive word, a picture that needs explaining, another company\'s trademark or all capitals; the test is that someone who sees only the name can say what the app does. An app already published keeps its name.',
     appliesTo: ['app', 'publish'],
     severity: 'critical',
     source: 'curated',

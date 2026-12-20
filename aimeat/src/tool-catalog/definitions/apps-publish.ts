@@ -8,6 +8,8 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-20 — The display name and the new-app name say what the app does in plain words, never a
+ *     coined brand word, a picture, a trademark or all capitals (DISPLAY_NAME_NOTE).
  *   2026-12-16 — aimeat_app_delete takes `owner`: the node operator's agent deletes another account's app.
  *   2026-12-16 — aimeat_app_draft_publish says "listing" where it said "parked".
  *   2026-12-03 — The tools that can create an app state the new-app name rule (NEW_APP_NAME_NOTE,
@@ -89,7 +91,10 @@ const DRAFT_NOTICE_INPUT = {
  * The new-app name rule in one clause, on every tool that can create an app
  * (services/app/new-app-name.ts holds the rule and the wording of its refusal).
  */
-const NEW_APP_NAME_NOTE = 'A NEW app\'s name is its address and never changes: clear, descriptive English that says what the app does, lowercase words joined by hyphens (a-z, 0-9 and -, 2 to 63 characters), e.g. "team-calendar". Any other new name is refused with APP_NAME_INVALID and a suggested name.';
+const NEW_APP_NAME_NOTE = 'A NEW app\'s name is its address and never changes: plain English that says what the app does, never a coined brand word, lowercase words joined by hyphens (a-z, 0-9 and -, 2 to 63 characters), e.g. "team-calendar". Any other new name is refused with APP_NAME_INVALID and a suggested name.';
+
+/** The display name rule in one clause (services/app/new-app-name.ts DISPLAY_NAME_GUIDANCE is the whole of it). */
+const DISPLAY_NAME_NOTE = 'Display name shown in the catalogue: plain English that says what the app does, so someone who sees only the name knows it ("Competitor Watch", "Customer Register"). Never a coined brand word alone or before a descriptive word, a picture that needs explaining, another company\'s trademark or all capitals.';
 
 export const appPublishTools = [
     {
@@ -108,7 +113,7 @@ export const appPublishTools = [
             ...SPEC_GATE_INPUT,
             ...aiProvenanceCatalogInput,
             filename: { type: 'string', required: true, description: 'The app\'s name, e.g. "team-calendar". A name you already use updates that app; a new name without an extension is stored as "team-calendar.html". ' + NEW_APP_NAME_NOTE },
-            name: { type: 'string', required: true, description: 'Display name shown in the catalogue: clear, descriptive English.' },
+            name: { type: 'string', required: true, description: DISPLAY_NAME_NOTE },
             content: { type: 'string', description: 'The app HTML as plain text; the tool encodes it. Omit both content fields for upload mode. Use @file:path with the CLI fallback.' },
             content_base64: { type: 'string', description: 'Already base64-encoded HTML, if you did the encoding yourself. Give this or content, not both.' },
             description: { type: 'string', description: 'Short description.' },

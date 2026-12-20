@@ -1,4 +1,5 @@
 {
+  "src/services/app/new-app-name.ts::cockpit::8cc6a55c5ab1": "A quoted counter-example: the naming guidance names it as a picture an app's display name must not be.",
   "public/components/SetupGuide.js::way in::65118217b337": "A comment inside shipped source text (SQL, a package manifest, an app or a template): developers read it, never a person on a page.",
   "public/showroom.js::showroom::bae28e9c3bdd": "A code name: a log tag or an attribute.",
   "public/views/build-story.js::showroom::cdb01ede3903": "A real picture: the alt text describes an illustration set in a showroom.",

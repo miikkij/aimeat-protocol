@@ -4,6 +4,28 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-app-names-say-what-the-app-does",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "App names say what the app does",
+        "fi": "Sovellusten nimet kertovat, mitä sovellus tekee"
+      },
+      "summary": {
+        "en": "An AI building an app names it in plain words a first-time user understands.",
+        "fi": "Tekoäly nimeää rakentamansa sovelluksen sanoin, jotka ensikertalainen ymmärtää."
+      },
+      "body": {
+        "en": "An AI that builds an app here is now told to give it a name that says what it does, such as Competitor Watch or Customer Register: never a made-up brand word, alone or in front of a describing word, never a picture that needs explaining, another company's trademark or all capitals. The test is that someone who sees only the name can say what the app does. A name in Finnish is the same plain description in Finnish, and a package is named the same way.",
+        "fi": "Tekoälyä, joka rakentaa täällä sovelluksen, ohjeistetaan nyt antamaan sille nimi, joka kertoo, mitä sovellus tekee, esimerkiksi Kilpailijaseuranta tai Asiakasrekisteri. Nimi ei ole keksitty brändisana yksinään eikä kuvaavan sanan edessä, ei selitystä vaativa kielikuva, ei toisen yrityksen tavaramerkki eikä pelkkiä isoja kirjaimia. Koe on, että pelkän nimen nähnyt osaa sanoa, mitä sovellus tekee. Suomenkielinen nimi on sama selkeä kuvaus suomeksi, ja paketti nimetään samalla tavalla."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-the-crew-tab-only-where-crewaimeat-runs-the-agent",
       "highlight": false,
       "audience": [

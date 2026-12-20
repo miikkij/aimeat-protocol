@@ -48065,11 +48065,11 @@ paths:
                 roadmap: { type: string, minLength: 3, maxLength: 600, description: What this version changes. Required for shared apps on inline and presigned paths. }
                 filename:
                   type: string
-                  description: The app's file, for example team-calendar.html. A NEW HTML app's name without .html becomes its address and never changes, so it must be a valid subdomain label (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end) and should be clear, descriptive English. Any other new name is refused with 400 APP_NAME_INVALID, whose details carry `suggested`. An app already published keeps its name.
+                  description: The app's file, for example team-calendar.html. A NEW HTML app's name without .html becomes its address and never changes, so it must be a valid subdomain label (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end) and should be plain English that says what the app does, never a coined brand word. Any other new name is refused with 400 APP_NAME_INVALID, whose details carry `suggested`. An app already published keeps its name.
                 content: { type: string, description: Base64-encoded file content (omit when mode=presigned) }
                 mode: { type: string, enum: [presigned], description: Request a presigned upload URL instead of inline content }
                 mime_type: { type: string, default: text/html }
-                name: { type: string, description: 'The display name in the catalogue: clear, descriptive English.' }
+                name: { type: string, description: 'The display name in the catalogue: plain English that says what the app does, so someone who sees only the name knows it (Competitor Watch, Customer Register); never a coined brand word, a picture that needs explaining, a trademark or all capitals.' }
                 description: { type: string, description: Required for a NEW app }
                 version:
                   type: string

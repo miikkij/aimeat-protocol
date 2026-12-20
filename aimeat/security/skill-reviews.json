@@ -135,14 +135,14 @@
       "digest": "sha256:3436dbb4051489d32a3c2939"
     },
     "node:aimeat-find-my-app": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/mcp/apps.ts",
         "aimeat/src/tool-catalog/definitions/apps-publish.ts",
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:507338d182afc8769cc6c8be"
+      "digest": "sha256:66425062777a4916e91d7019"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -1203,7 +1203,7 @@
     },
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "4b058eeddd2ff0f2",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "72b0b6cd64abce44",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "cac517419b024c67",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
       "aimeat/public/views/appcat.js": "dd694bb5b581b90e"
     },

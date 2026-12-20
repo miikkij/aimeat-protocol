@@ -98,8 +98,9 @@ other blocks made.
   and aimeat_storage_download.
 - The extension sandbox has no canvas: scale a picture in the page, or in plain code in the
   extension.
-- A new app's name is clear, descriptive English, the display name too. The node checks only the
-  characters, so the builder keeps the rule.
+- A new app's name is plain English that says what the app does, the display name too: never a
+  coined brand word, a picture that needs explaining, a trademark or all capitals (skill
+  aimeat-app-builder-atelier, step 1). The node checks only the characters, so the builder keeps the rule.
 
 ## 2. Say the capabilities before doing anything
 
