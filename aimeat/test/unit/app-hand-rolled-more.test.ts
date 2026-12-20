@@ -1,0 +1,145 @@
+/**
+ * @file test/unit/app-hand-rolled-more.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The seven publish-check rules of services/app/hand-rolled-more.ts, each with the
+ *   quiet case beside it: a file export or import of its own, a save with no version check, dates by
+ *   hand, a word list of its own, a toast of its own beside the kit, code or fonts from an outside
+ *   address the node serves, and a feedback field of its own. Each page below is the shape the
+ *   measurement of 2026-12-19 found in published apps. The Libraries page counts what each rule
+ *   names (handRolledLibraries), and no pattern may cost more than a linear read of a page someone
+ *   uploaded.
+ * @usage cd aimeat && pnpm exec vitest run test/unit/app-hand-rolled-more.test.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-20 — Initial (wish-julkaisutarkistukseen-kuusi-s-nt-versioton-tallennus-p-iv-m-).
+ */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it, expect } from 'vitest';
+import { handRolledFindings, handRolledLibraries } from '../../src/services/app/hand-rolled.js';
+import { OUTSIDE_PACKAGES, wordListPair } from '../../src/services/app/hand-rolled-more.js';
+import { getLibraryPacks } from '../../src/data/library-packs.js';
+
+const page = (libs: string[], script: string, body = '') => `<!DOCTYPE html><html><head></head><body>${body}
+${libs.map(l => `<script src="/v1/libs/${l}.js"></` + 'script>').join('\n')}
+<script>${script}</` + 'script></body></html>';
+const said = (html: string) => handRolledFindings(html).map(f => f.message).join('\n');
+
+describe('a file export or import of its own', () => {
+  const exportCsv = 'var b = new Blob([csv], { type: "text/csv" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "kulut.csv"; a.click();';
+  const importJson = 'input.onchange = function () { var r = new FileReader(); r.onload = function () { state = JSON.parse(r.result); }; r.readAsText(input.files[0]); };';
+  it('a CSV download built from a Blob names aimeat-datafile', () => {
+    expect(said(page(['aimeat-auth'], exportCsv))).toContain('`aimeat-datafile`');
+    expect(handRolledLibraries(page([], exportCsv))).toContain('aimeat-datafile');
+  });
+  it('a JSON backup read with FileReader names it too', () => expect(said(page([], importJson))).toContain('`aimeat-datafile`'));
+  it('quiet when the page loads aimeat-datafile', () => expect(said(page(['aimeat-datafile'], exportCsv + importJson))).not.toContain('aimeat-datafile'));
+  it('quiet for a picture download, which is not a data file', () => {
+    expect(said(page([], 'a.href = URL.createObjectURL(pngBlob); a.download = name; a.click();'))).not.toContain('aimeat-datafile');
+  });
+});
+
+describe('a save with no version check', () => {
+  it('every save AIMEAT.data.set with no version names expectedVersion and patch', () => {
+    const s = said(page(['aimeat-auth', 'aimeat-data'], 'AIMEAT.data.set("todo.list", items);'));
+    expect(s).toContain('`set(key, value, { expectedVersion: entry.version })`');
+    expect(handRolledLibraries(page(['aimeat-data'], 'AIMEAT.data.set("k", v);'))).toContain('aimeat-data');
+  });
+  it('quiet when a save passes expectedVersion, or the page patches with ifVersion', () => {
+    expect(said(page(['aimeat-data'], 'AIMEAT.data.set("k", v, { expectedVersion: e.version });'))).not.toContain('expectedVersion');
+    expect(said(page(['aimeat-data'], 'AIMEAT.data.set("a", 1); AIMEAT.data.patch("k", f, { ifVersion: 3 });'))).not.toContain('expectedVersion');
+  });
+  it('the word in a label is not a save', () => expect(said(page(['aimeat-data'], 'el.textContent = "AIMEAT.data.set(key)";'))).not.toContain('expectedVersion'));
+});
+
+describe('dates written by hand', () => {
+  it('toLocaleDateString names AIMEAT.fmt, and says the format fixed in the code', () => {
+    const s = said(page([], 'cell.textContent = d.toLocaleDateString("fi-FI");'));
+    expect(s).toContain('`AIMEAT.fmt.date(value)`');
+    expect(s).toContain("fixed to `'fi-FI'`");
+    expect(handRolledLibraries(page([], 'new Intl.DateTimeFormat(undefined).format(d)'))).toContain('aimeat-i18n');
+  });
+  it('quiet when the page writes them with AIMEAT.fmt, or loads aimeat-i18n', () => {
+    expect(said(page([], 'a = d.toLocaleDateString(); b = AIMEAT.fmt.date(d);'))).not.toContain('AIMEAT.fmt.date');
+    const cortex = '<script src="/v1/cortex/aimeat-i18n/libs/aimeat-i18n.js"></' + 'script>';
+    expect(said(page([], 'x = d.toLocaleDateString();', cortex))).not.toContain('AIMEAT.fmt.date');
+  });
+});
+
+describe('a word list of its own in two languages', () => {
+  const words = 'var WORDS = { en: { title: "Expenses" }, fi: { title: "Kulut" } }; function t(k) { return WORDS[lang][k]; }';
+  it('beside the kit, it names the kit\'s i18n, and the Libraries page counts the kit', () => {
+    expect(said(page(['aimeat-atelier'], words))).toContain('`AIMEAT.atelier.i18n.use(');
+    expect(handRolledLibraries(page(['aimeat-atelier'], words))).toContain('aimeat-atelier');
+  });
+  it('without the kit, it names AIMEAT.i18n', () => expect(said(page([], words))).toContain('`AIMEAT.i18n.init('));
+  it('quiet when the list goes to the kit\'s i18n.use', () => {
+    expect(said(page(['aimeat-atelier'], words + ' AIMEAT.atelier.i18n.use(WORDS, { kit: false });'))).not.toContain('word list');
+  });
+  it('a quoted key counts, and one language alone is no word list', () => {
+    expect(wordListPair('const W = { "fi": { a: 1 }, "en": { a: 2 } };')).toBe(true);
+    expect(wordListPair('const W = { en: { a: 1 } }; const X = { en: { b: 2 } };')).toBe(false);
+  });
+});
+
+describe('a toast of its own beside the kit', () => {
+  const toast = 'function showToast(msg) { var n = document.createElement("div"); n.className = "toast"; n.textContent = msg; document.body.appendChild(n); }';
+  it('names the kit\'s toast when the kit is loaded', () => {
+    expect(said(page(['aimeat-atelier'], toast))).toContain('`AIMEAT.atelier.toast({ title, sub, tone })`');
+  });
+  it('quiet without the kit, and quiet when the own toast calls the kit\'s', () => {
+    expect(said(page([], toast))).not.toContain('toast');
+    expect(said(page(['aimeat-atelier'], 'function toast(m) { AIMEAT.atelier.toast({ title: m }); }'))).not.toContain('a toast of its own');
+  });
+});
+
+describe('code and fonts from an outside address the node serves', () => {
+  const head = '<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">'
+    + '<script src="https://cdn.tailwindcss.com"></' + 'script>'
+    + '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></' + 'script>'
+    + '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">'
+    + '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">';
+  it('names each address with the node\'s own copy, and the fonts with what gives the address to Google', () => {
+    const s = said(page([], '', head));
+    expect(s).toContain('is `/lib/daisyui@5.css` here (daisyUI 5)');
+    expect(s).toContain('is `/lib/tailwindcss@4.js` here (Tailwind 4)');
+    expect(s).toContain('is `/lib/chartjs@4.js` here (Chart.js 4)');
+    expect(s).toContain(', and 1 more');
+    expect(s).toContain('gives every visitor\'s address to Google');
+    expect(handRolledLibraries(page([], '', head)).sort()).toEqual(['chartjs', 'fonts', 'leaflet', 'styling']);
+  });
+  it('quiet for the node\'s own addresses and for a host that serves nothing the node has', () => {
+    const own = '<link href="/lib/daisyui@5.css" rel="stylesheet"><script src="https://aimeat.io/lib/chartjs@4.js"></' + 'script>'
+      + '<script src="https://cdn.jsdelivr.net/npm/some-other-lib@1/x.js"></' + 'script>';
+    expect(said(page([], '', own))).not.toContain('outside address');
+  });
+  it('every address it sends a builder to is a file of this node or a pack of its registry', () => {
+    const packs = new Set(getLibraryPacks().map(p => p.id));
+    for (const p of OUTSIDE_PACKAGES) {
+      expect(packs.has(p.pack), p.pack).toBe(true);
+      if (p.path.startsWith('/lib/')) expect(existsSync(join('public', p.path)), p.path).toBe(true);
+    }
+  });
+});
+
+describe('a feedback field of its own', () => {
+  const field = '<section id="feedback"><h2>Palaute</h2><textarea id="fb-text"></textarea><button id="send-feedback">Lähetä</button></section>';
+  it('names the node\'s feedback channel, and is not counted as a library', () => {
+    const s = said(page([], 'sendBtn.onclick = function () { fetch("https://formspree.io/f/x", { method: "POST" }); };', field));
+    expect(s).toContain('`/v1/feedback/<owner>/<file>`');
+    expect(handRolledLibraries(page([], '', field))).toEqual([]);
+  });
+  it('quiet when the field sends through the node, or the page links to the feedback page', () => {
+    expect(said(page([], 'fetch(base + "/v1/apps/alice/x.html/feedback", { method: "POST" })', field))).not.toContain('feedback field');
+    expect(said(page([], '', field + '<a href="/v1/feedback/alice/x.html">Palaute</a>'))).not.toContain('feedback field');
+  });
+  it('quiet for a word in a heading with no field', () => expect(said(page([], '', '<h2 id="feedback-title">Feedback</h2>'))).not.toContain('feedback field'));
+});
+
+describe('a page someone uploaded is read in linear time', () => {
+  it('a megabyte of language keys, unclosed tags and addresses answers within a second', () => {
+    const t0 = Date.now();
+    handRolledFindings(page([], 'var x = { ' + 'fi: { '.repeat(80_000) + '};', '<div feedback '.repeat(40_000) + 'https://cdn.jsdelivr.net/npm/'.repeat(20_000)));
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+});

@@ -10189,7 +10189,7 @@
   "libspage.byHand": "Done by hand",
   "libspage.byHandOne": "1 app does this by hand",
   "libspage.byHandMany": "{n} apps do this by hand",
-  "libspage.byHandSub": "These published apps do in their own code what this library does, and they do not load it. Read from their source when they were published.",
+  "libspage.byHandSub": "These published apps do in their own code what this library does: they do not load it, or they load it and do not use the call made for the job. Read from their source when they were published.",
   "libspage.usedNoneSub": "The map is read from published apps' source; a draft or someone else's private app does not show.",
   "libspage.seeWorking": "See it working",
   "libspage.seeWorkingSub": "The same library at work; the demo template is in the Create menu of the Apps launcher.",

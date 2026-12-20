@@ -235,8 +235,9 @@ export function libraryPacksRouter(config: AimeatConfig, storage: Storage): Rout
     // everyone; names only what is listed to the public, since this door has no viewer.
     const [idx, { visible }] = await Promise.all([dependencyIndex(storage), visibleAppRefs(storage)]);
     const usedBy = (p: { id: string; kind: string }) => usedBySummary(p.kind === 'cortex' ? idx.byCortex.get(p.id) : idx.byPack.get(p.id), visible);
-    // by_hand: the apps that do by hand what the library does and do not load it, as the publish
-    // check read them. Beside used_by it says whether a builder finds the library.
+    // by_hand: the apps that do by hand what the library does, as the publish check read them: they
+    // do not load it, or load it and do not use the call made for the job (services/app/
+    // hand-rolled-more.ts). Beside used_by it says whether a builder finds the library.
     let packs: Array<Record<string, unknown>> = [...staticIndex, ...community].map(p => ({
       ...p, used_by: usedBy(p as { id: string; kind: string }), by_hand: byHandSummary(idx.byHand.get(String(p.id)), visible),
     }));

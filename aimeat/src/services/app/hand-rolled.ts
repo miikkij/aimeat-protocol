@@ -13,7 +13,8 @@
  *
  *   HOW IT STAYS QUIET. A rule fires only when the app touches the browser API AND loads none of
  *   the libraries that would have done it; loading the library silences the rule, because the
- *   library's own page code may need the same API. Comments and string literals are taken out
+ *   library's own page code may need the same API. Three rules of hand-rolled-more.ts are the
+ *   exception, and say why there: the library is loaded and its own call is not used. Comments and string literals are taken out
  *   before anything is matched, so the word in a label or a note is not a use. Storage in the
  *   browser fires only from the third key on: a draft and a preference are not a store.
  *
@@ -23,6 +24,11 @@
  * @structure HAND_ROLLED_RULES · handRolledFindings(html) · handRolledLibraries(html)
  * @usage const hints = handRolledFindings(html);
  * @version-history
+ *   2026-12-20 — Seven more rules from services/app/hand-rolled-more.ts: a file export or import of
+ *     its own, a save with no version check, dates by hand, a word list of its own, a toast of its own
+ *     beside the kit, code or fonts from an outside address the node serves, and a feedback field of
+ *     its own. The first three of the second set fire beside the library when its call is not used. A
+ *     page with no inline script is read too, for its markup.
  *   2026-12-19 — The clipboard hint names AIMEAT.copyText, which every library now puts on the page
  *     (_core/namespace.js).
  *   2026-12-19 — handRolledLibraries: the libraries whose job a page does by hand, for the dependency
@@ -61,6 +67,7 @@ import { GENRE_BODIES } from '../../data/app-templates/genres.js';
 import { elementBodies, withoutBlockComments } from '../../utils/html-blocks.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 import { blankQuotedRuns } from '../../utils/quoted-runs.js';
+import { moreFindings } from './hand-rolled-more.js';
 
 const PITFALL = 'hand-rolled';
 
@@ -206,8 +213,9 @@ const loaded = (html: string, lib: string): boolean => html.includes(`/v1/libs/$
  * Libraries page can count the apps that did not find a library.
  */
 export function handRolledFindings(html: string, byHand?: Set<string>): AppArtifactFinding[] {
+  // A page with no inline script still names outside addresses and fields in its markup, so the
+  // rules run on an empty script too; the ones that read code find nothing in it.
   const code = codeOf(html);
-  if (!code.trim()) return [];
   const bare = withoutStrings(code);
   const found: string[] = [];
   for (const rule of HAND_ROLLED_RULES) {
@@ -242,6 +250,10 @@ export function handRolledFindings(html: string, byHand?: Set<string>): AppArtif
   if (keys.size >= 3 && !loaded(html, 'aimeat-data')) {
     byHand?.add('aimeat-data');
     found.push(`${keys.size} different keys kept in \`localStorage\`, which stays on one device and is lost with it: \`aimeat-data\` keeps a person's data on their node, one record per thing`);
+  }
+  // Seven more, three of which fire beside the library when its own call is not used.
+  for (const said of moreFindings({ html, code, bare, loaded: lib => loaded(html, lib), byHand })) {
+    if (!found.includes(said)) found.push(said);
   }
   if (!found.length) return [];
   return [{

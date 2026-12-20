@@ -10953,7 +10953,7 @@
   "libspage.byHand": "Hecho a mano",
   "libspage.byHandOne": "1 aplicación lo hace a mano",
   "libspage.byHandMany": "{n} aplicaciones lo hacen a mano",
-  "libspage.byHandSub": "Estas aplicaciones publicadas hacen en su propio código lo que hace esta biblioteca, y no la cargan. Leído de su código al publicarlas.",
+  "libspage.byHandSub": "Estas aplicaciones publicadas hacen en su propio código lo que hace esta biblioteca: no la cargan, o la cargan y no usan la llamada hecha para ello. Leído de su código al publicarlas.",
   "libspage.usedNoneSub": "El mapa se lee del código de las aplicaciones publicadas; un borrador o la aplicación privada de otra persona no aparece.",
   "libspage.seeWorking": "Verla funcionando",
   "libspage.seeWorkingSub": "La misma biblioteca en acción; la plantilla de demostración está en el menú Crear del lanzador de aplicaciones.",

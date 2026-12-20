@@ -8,6 +8,8 @@
  *   teaches people to stop reading hints.
  * @usage cd aimeat && pnpm vitest run test/unit/app-hand-rolled.test.ts
  * @version-history
+ *   2026-12-20 — The clock case reads only the timer finding: its time written by hand is the date
+ *     rule's now (app-hand-rolled-more.test.ts).
  *   v1.1.0 — 2026-12-19 — Six more: printing, a markdown renderer, a clipboard write, a service worker
  *     or a cache, a hand-written identifier check, and a timer that asks the node again.
  *   v1.0.1 — 2026-12-08 — An AudioContext constructor taken through window into a variable is a use.
@@ -88,7 +90,10 @@ describe('six more things done by hand (2026-12-19)', () => {
   });
   it('a timer that asks nobody is quiet: a clock, a counter, a frame', () => {
     expect(handRolledFindings(page([], 'setInterval(tick, 1000);'))).toEqual([]);
-    expect(handRolledFindings(page([], 'setInterval(function () { el.textContent = new Date().toLocaleTimeString(); }, 1000);'))).toEqual([]);
+    // The clock writes its time by hand, which the date rule names (app-hand-rolled-more.test.ts);
+    // the timer itself asks nobody.
+    expect(handRolledFindings(page([], 'setInterval(function () { el.textContent = new Date().toLocaleTimeString(); }, 1000);'))
+      .map(f => f.message).join('')).not.toContain('setInterval');
     // The fetch is the next statement, not the timer's own work.
     expect(handRolledFindings(page(['aimeat-data'], 'setInterval(tick, 1000); fetch("/v1/apps").then(show);'))).toEqual([]);
   });

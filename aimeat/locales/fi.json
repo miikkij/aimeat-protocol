@@ -10956,7 +10956,7 @@
   "libspage.byHand": "Tehty itse",
   "libspage.byHandOne": "1 sovellus tekee tämän itse",
   "libspage.byHandMany": "{n} sovellusta tekee tämän itse",
-  "libspage.byHandSub": "Nämä julkaistut sovellukset tekevät omalla koodillaan sen, minkä tämä kirjasto tekee, eivätkä lataa kirjastoa. Luettu sovellusten lähdekoodista julkaisun yhteydessä.",
+  "libspage.byHandSub": "Nämä julkaistut sovellukset tekevät omalla koodillaan sen, minkä tämä kirjasto tekee. Ne eivät lataa kirjastoa, tai ne lataavat sen mutta eivät käytä siihen tehtyä kutsua. Luettu sovellusten lähdekoodista julkaisun yhteydessä.",
   "libspage.usedNoneSub": "Kartta luetaan julkaistujen sovellusten lähdekoodista; luonnos tai toisen yksityinen sovellus ei näy.",
   "libspage.seeWorking": "Katso toiminnassa",
   "libspage.seeWorkingSub": "Sama kirjasto toiminnassa; demopohjan löytää Sovellukset-käynnistimen Luo-valikosta.",

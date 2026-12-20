@@ -20,6 +20,9 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.8.0 — 2026-12-20 — The publish check knows seven more things done by hand
+ *     (services/app/hand-rolled-more.ts), three of them beside a library the page loads. Scan
+ *     generation 7, so a running node reads every app once more and counts them without a republish.
  *   v1.7.0 — 2026-12-19 — 'hand' edges: the library packs whose job an app does by hand and does
  *     not load, read with the publish check's rules (services/app/hand-rolled.ts). The Libraries
  *     page counts them beside the apps that load the pack, which is the number that says whether a
@@ -70,17 +73,18 @@ import { blocksIn } from './cultivar/marks.js';
 export interface Dep { name: string; version: string | null; via: 'source' | 'manifest' }
 /** A Cultivar part the source holds a copy of: the version taken, and where the copy stands. */
 export interface PartCopy { name: string; taken: string; state: 'copy' | 'copy-changed' | 'copy-unexplained' }
-/** `byHand`: the library packs whose job the source does by hand and does not load (services/app/hand-rolled.ts). */
+/** `byHand`: the library packs whose job the source does by hand: not loaded, or loaded with the call made for the job unused (services/app/hand-rolled.ts). */
 export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs: Dep[]; parts: PartCopy[]; byHand: string[] }
 
 /**
  * The scan generation. Bumped when the scan learns to see something new (2: library packs) or
  * stops seeing something that is not there (3: a pack's prerequisite is not the pack; 4: the
  * Cultivar parts a source holds a copy of; 5: a pack whose include line is an inline script, a
- * directory pinned to a full version, and the aimeat-rows pack), so the boot backfill re-reads
- * every source scanned by an older generation exactly once.
+ * directory pinned to a full version, and the aimeat-rows pack; 6: the 'hand' edges; 7: the seven
+ * rules of services/app/hand-rolled-more.ts), so the boot backfill re-reads every source scanned by
+ * an older generation exactly once.
  */
-export const SCAN_MARKER = 'scan:6';
+export const SCAN_MARKER = 'scan:7';
 
 /**
  * A library pack is recognised by the path of its include line with the origin stripped:
@@ -331,7 +335,7 @@ export async function requirementsOf(storage: Storage, fromKind: DependencyFromK
  */
 export async function dependencyIndex(storage: Storage): Promise<{
   byCortex: Map<string, Dependants>; byExtension: Map<string, Dependants>; byPack: Map<string, Dependants>; byApp: Map<string, Requirements>;
-  /** By pack id: the apps that do by hand what the pack does, and do not load it. */
+  /** By pack id: the apps that do by hand what the pack does (not loaded, or its call unused). */
   byHand: Map<string, Dependants>;
 }> {
   const edges = await storage.listDependencyEdges();

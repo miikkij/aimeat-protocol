@@ -64,8 +64,8 @@ function subLine(p) {
 function usesWords(p) {
   const n = p.used_by?.apps || 0;
   const used = !n ? x('usedNone') : n === 1 ? x('usedOne') : x('usedMany', { n });
-  // The apps that do the library's job in their own code and do not load it: the number that
-  // says whether a builder finds the library.
+  // The apps that do the library's job in their own code (not loaded, or loaded with its call
+  // unused): the number that says whether a builder finds the library.
   const h = p.by_hand?.apps || 0;
   if (!h) return used;
   return `${used} · ${h === 1 ? x('byHandOne') : x('byHandMany', { n: h })}`;
