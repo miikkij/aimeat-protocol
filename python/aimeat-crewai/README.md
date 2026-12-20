@@ -372,15 +372,41 @@ The daemon (0.4.0+: all traffic rides the loopback serve daemon — one shared
 `requests.Session` against the local proxy, one upstream WS per agent, no
 per-worker connector subprocesses; with a live tunnel it wakes on task push
 instead of waiting out the poll interval):
-- Keeps the liaison's MCP connection open for its entire lifetime
+- Loads the liaison when the first run needs it (0.45.0+), then keeps its MCP connection open for the rest of its lifetime. A cycle that finds no work loads nothing: the load is most of a short-lived worker's start (2.7 to 3.0 s of 3.0 to 3.3 s against a local node)
 - Polls AIMEAT every `poll_interval_seconds` for queued tasks
-- For each, calls `build_crew(task, liaison)` and runs the resulting Crew
+- For each, calls `build_crew(task, liaison)` and runs the resulting Crew. A builder that answers some runs in code takes `@lazy_liaison`: it then receives a `LiaisonHandle` and calls `handle.get()` only where it builds a Crew, so those runs load no liaison (example below)
 - Lets the liaison handle `aimeat_task_complete` per its persona
 - After each task run, asks the node whether it refused any of this agent's calls for a missing permission during the run (0.31.0+). A crew reads a 403 `SCOPE_DENIED` as one more tool result and finishes normally, so a run whose writes were never stored used to look like a success. Now such a run raises `NodeRefusedDuringRun`: it is printed as `refused`, passed to `on_error`, and an EXECUTE task is failed with the call and the permission named. The owner grants the permission in Settings & Controls → Agents → Manage access rights. The node also shows the refusal on the task and on the agent's card.
 - Knows when the owner has stopped the agent (0.33.0+). The owner can stop an agent, for example by telling their AI to. The node then gives a stopped agent no waiting task and no message and says `agent_stopped: true` on the agent's own task list and inbox. The daemon records that, prints the change once, and holds the catch-up scan a records-driven agent runs after a tunnel reconnect until the owner starts the agent. Work that is already running finishes. Against a node without the stopped state the flag is never sent, and nothing changes.
 - Traps SIGINT / SIGTERM for clean shutdown
 - Ends from your own code when you pass `stop_event=threading.Event()` and set it (0.33.0+): the loop sees it within 5 seconds, lets a running kickoff finish and returns as it does on SIGTERM. With the event given, the daemon also runs in a thread that is not the main thread
 - Does NOT manage its own restart — wrap in a supervisor (`examples/watchdog.sh`, systemd, pm2, etc.) with crash-loop protection
+
+A builder that answers in code when it can:
+
+```python
+from aimeat_crewai import lazy_liaison, run_crew_daemon
+
+class Answered:
+    """What the daemon runs when no model is needed: kickoff() returns the answer."""
+    def __init__(self, text):
+        self.text = text
+    def kickoff(self):
+        return self.text
+
+@lazy_liaison
+def build_crew_for_task(task, handle):
+    if task["title"] == "ping":
+        complete_in_code(task)          # your own call that closes the task
+        return Answered("pong")         # no liaison is loaded for this run
+    liaison = handle.get()              # loaded once, on the first run that needs it
+    return Crew(agents=[liaison, ...], tasks=[...])
+```
+
+A liaison that fails to load still ends `run_crew_daemon` with the load's exception
+(`AimeatLiaisonError`, `AimeatServeError`); since 0.45.0 it comes when the first run needs the
+liaison rather than at startup. With `max_concurrent_tasks` above 1, each task loads its own
+liaison the same way, and a failed load fails that task.
 
 To queue work for the daemon from elsewhere:
 - Browser: Settings & Controls → Agents → expand the crew → Tasks tab → "New Task"

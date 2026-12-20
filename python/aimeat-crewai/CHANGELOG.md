@@ -3,6 +3,19 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.45.0 - 2026-12-20
+
+Works with the nodes 0.44.0 worked with. A builder that is not marked works as before.
+
+- **Your crew starts its work sooner.** `run_crew_daemon` loads the liaison when a run first needs
+  it, not when the daemon starts. A cycle that finds no work loads none of it. Measured against a
+  local node, the load took 2.7 to 3.0 s of a 3.0 to 3.3 s one-shot cycle and made 5 HTTP requests.
+- **A run you answer in code skips the liaison.** Mark the builder with `@lazy_liaison`. It then
+  receives a `LiaisonHandle` in place of the liaison, and calls `handle.get()` only on the code path
+  that builds a `Crew`. `build_propose_crew` takes the same mark.
+- A liaison that fails to load still ends `run_crew_daemon` with the same exception
+  (`AimeatLiaisonError`, `AimeatServeError`); it now comes when the first run needs the liaison.
+
 ## 0.44.0 - 2026-12-13
 
 Works with the nodes 0.43.0 worked with. A node that does not offer the capability test runs the

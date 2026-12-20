@@ -14,6 +14,10 @@ This is the second half of the AIMEAT-CrewAI integration story:
     them up automatically.
 
 Changelog:
+  0.45.0 -- 2026-12-20 -- The liaison loads when a run first needs it, not at startup
+    (liaison_handle.py). A cycle with no work loads none, and a builder marked `@lazy_liaison`
+    gets a handle and loads it only when it builds a Crew. A load that fails ends the daemon with
+    the load's exception, after the clean shutdown; a worker's load that fails fails its task.
   unreleased -- 2026-11-25 -- The default tool list carries `aimeat_knowledge_create`, loaded when
     offered: a crew creates a knowledge package with its entries in one call.
   0.41.1 -- 2026-11-12 -- PROPOSE plans a queued task only when it carries no live plan
@@ -338,6 +342,7 @@ from pathlib import Path
 from typing import Any
 
 from .liaison import AimeatLiaisonError, create_liaison_agent
+from .liaison_handle import LiaisonHandle, liaison_for
 from .mcp_client import ensure_serve, loopback_secret, serve_params, serve_secret
 from .paths import aimeat_home
 from .usage_telemetry import install_usage_telemetry, usage_run
@@ -1716,12 +1721,20 @@ def run_crew_daemon(
             Crew should have the liaison as one of its agents and at least
             one Task that asks the liaison to mark each todo done with
             aimeat_task_todo and then call aimeat_task_complete (the
-            liaison's persona explains this).
+            liaison's persona explains this). The same callback builds the
+            crew for a message, a record and a direct message. The daemon
+            loads the liaison just before it first calls a builder (0.45.0);
+            a cycle with no work loads nothing. A builder marked
+            `@lazy_liaison` receives a `LiaisonHandle` instead and calls
+            `handle.get()` only when it builds a Crew, so a run it answers
+            in code loads no liaison. A liaison that fails to load ends the
+            daemon with the load's exception, as the load at startup did.
         build_propose_crew: Optional override for the PROPOSE phase crew.
             Defaults to a liaison-only crew that calls
             aimeat_task_propose_todos once with a 2-6 step TODO plan and
             stops. Override if you want a richer plan (e.g. the same
             domain agents from build_crew running in 'plan only' mode).
+            `@lazy_liaison` works here too.
         owner: Optional. If two or more owners have an agent with the same
             name in your local connector, pass `owner` to disambiguate.
             With a single-owner install you can omit it.
@@ -1931,11 +1944,11 @@ def run_crew_daemon(
             count = len(list(resolved_tool_filter))  # iterable -> list (consumes generators)
             # Re-create as tuple for re-use below; lists are also fine.
             resolved_tool_filter = tuple(resolved_tool_filter) if not isinstance(resolved_tool_filter, (list, tuple)) else resolved_tool_filter
-            print(f"[daemon:{agent_name}] loading liaison with {count} tool(s) via tool_filter")
+            print(f"[daemon:{agent_name}] liaison: {count} tool(s) via tool_filter, loaded when a run needs it")
         except TypeError:
             pass  # not a sized iterable, let create_liaison_agent surface the error
     else:
-        print(f"[daemon:{agent_name}] loading liaison with NO tool_filter (every available MCP tool)")
+        print(f"[daemon:{agent_name}] liaison: NO tool_filter (every available MCP tool), loaded when a run needs it")
 
     # Resolve concurrency: explicit override, else the owner-configured value
     # from the integration kit (default 1 = serial). Read once at startup.
@@ -1989,7 +2002,8 @@ def run_crew_daemon(
         # The run starts before the crew is built: a builder may already act on the node (a
         # deterministic crew does its whole job there), and a refusal then belongs to this run.
         started = _run_started_iso()
-        crew = builder(task, liaison)
+        # The liaison loads here, or inside the builder when it is marked @lazy_liaison.
+        crew = builder(task, liaison_for(builder, shared_liaison))
         try:
             with usage_run(task_id, agent_name):
                 result = crew.kickoff()
@@ -1999,6 +2013,10 @@ def run_crew_daemon(
             print(f"[daemon:{agent_name}] {phase_label} task {task_id} done; first 200 chars: {str(result)[:200]}")
             return True
         except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and keep the daemon alive
+            # A liaison that failed to load is not the crew's failure: the task stays as it is
+            # and the daemon ends with that exception, as the load at startup did before 0.45.0.
+            if shared_liaison.failure is not None:
+                raise
             print(f"[daemon:{agent_name}] {phase_label} task {task_id} {'refused' if isinstance(inner, NodeRefusedDuringRun) else 'crashed'}: {inner}")
             if on_error:
                 try:
@@ -2038,13 +2056,19 @@ def run_crew_daemon(
         title = task.get("title", "(no title)")
         print(f"[daemon:{agent_name}] EXECUTE(worker) task {task_id}: {title}")
         try:
-            with create_liaison_agent(
-                mcp_server_params=serve_params(agent_name=identity.gaii, **serve_opts),
-                agent_name=agent_name,
-                agent_identity=identity.gaii,
-                tool_filter=resolved_tool_filter,
-                tool_filter_if_offered=resolved_if_offered,
-                llm=llm,
+            # The worker's own liaison loads when its builder needs it (liaison_handle.py), so a
+            # task cancelled before its start, or answered in code, loads none. A load that fails
+            # fails this task, as the load at the start of the worker did before 0.45.0.
+            with LiaisonHandle(
+                lambda: create_liaison_agent(
+                    mcp_server_params=serve_params(agent_name=identity.gaii, **serve_opts),
+                    agent_name=agent_name,
+                    agent_identity=identity.gaii,
+                    tool_filter=resolved_tool_filter,
+                    tool_filter_if_offered=resolved_if_offered,
+                    llm=llm,
+                ),
+                label=agent_name,
             ) as worker_liaison:
                 verdict, task_status = _pre_kickoff_check(api, task_id)
                 if verdict == "cancelled":
@@ -2058,7 +2082,7 @@ def run_crew_daemon(
                     )
                     return (task_id, "held")
                 started = _run_started_iso()
-                crew = build_crew(task, worker_liaison)
+                crew = build_crew(task, liaison_for(build_crew, worker_liaison))
                 with usage_run(task_id, agent_name):
                     result = crew.kickoff()
                 _check_run_refusals(api, started)
@@ -2108,18 +2132,24 @@ def run_crew_daemon(
         if effective_max > 1 else None
     )
 
-    # The liaison's MCP connection (loopback Streamable HTTP -> serve daemon)
-    # stays open for the whole daemon's lifetime. Each crew.kickoff() reuses
-    # the same liaison instance.
-    with create_liaison_agent(
-        mcp_server_params=serve_params(agent_name=identity.gaii, **serve_opts),
-        agent_name=agent_name,
-        agent_identity=identity.gaii,
-        tool_filter=resolved_tool_filter,
-        tool_filter_if_offered=resolved_if_offered,
-        llm=llm,
-    ) as liaison:
-        print(f"[daemon:{agent_name}] liaison ready, entering poll loop")
+    # The shared liaison loads when the first run needs it (liaison_handle.py), not here: a cycle
+    # that finds no work and a run answered in code use none of it, and the load is most of a
+    # one-shot worker's start (2.7 to 3.0 s of 3.0 to 3.3 s, measured 2026-12-20). Once loaded, its
+    # MCP connection (loopback Streamable HTTP -> serve daemon) stays open for the daemon's
+    # lifetime, and each crew.kickoff() reuses the same liaison instance.
+    shared_liaison = LiaisonHandle(
+        lambda: create_liaison_agent(
+            mcp_server_params=serve_params(agent_name=identity.gaii, **serve_opts),
+            agent_name=agent_name,
+            agent_identity=identity.gaii,
+            tool_filter=resolved_tool_filter,
+            tool_filter_if_offered=resolved_if_offered,
+            llm=llm,
+        ),
+        label=agent_name,
+    )
+    with shared_liaison:
+        print(f"[daemon:{agent_name}] entering poll loop")
 
         # Per-workspace {space: contract} map from the manifest, for the engagement gate below. Cached
         # for the daemon's lifetime (manifests are stable); populated lazily on the first record per ws.
@@ -2184,8 +2214,10 @@ def run_crew_daemon(
             }
             try:
                 with usage_run(rid, agent_name):
-                    build_crew(synthetic_task, liaison).kickoff()
+                    build_crew(synthetic_task, liaison_for(build_crew, shared_liaison)).kickoff()
             except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and keep the daemon alive
+                if shared_liaison.failure is not None:
+                    raise  # the liaison did not load; the daemon ends with it (see _dispatch)
                 print(f"[daemon:{agent_name}] record {rid} crashed: {inner}")
                 if on_error:
                     try:
@@ -2232,8 +2264,10 @@ def run_crew_daemon(
             }
             try:
                 with usage_run(did, agent_name):
-                    build_crew(synthetic_task, liaison).kickoff()
+                    build_crew(synthetic_task, liaison_for(build_crew, shared_liaison)).kickoff()
             except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and keep the daemon alive
+                if shared_liaison.failure is not None:
+                    raise  # the liaison did not load; the daemon ends with it (see _dispatch)
                 print(f"[daemon:{agent_name}] dm {did} crashed: {inner}")
                 if on_error:
                     try:
@@ -2395,13 +2429,15 @@ def run_crew_daemon(
                             "_source": "message",
                             "_original": msg,
                         }
-                        crew = build_crew(synthetic_task, liaison)
+                        crew = build_crew(synthetic_task, liaison_for(build_crew, shared_liaison))
                         kickoff_ok = False
                         try:
                             with usage_run(f"msg-{msg_id}", agent_name):
                                 crew.kickoff()
                             kickoff_ok = True
                         except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and leave the message undelivered
+                            if shared_liaison.failure is not None:
+                                raise  # the liaison did not load; the daemon ends with it (see _dispatch)
                             print(f"[daemon:{agent_name}] message {msg_id} crashed: {inner}")
                             if on_error:
                                 try:
@@ -2456,6 +2492,8 @@ def run_crew_daemon(
                         dispatched_this_cycle = True
 
             except Exception as outer:  # noqa: BLE001 -- one poll cycle failed; the supervisor decides about a restart, not this loop
+                if shared_liaison.failure is not None:
+                    break  # the liaison did not load: stop, clean up below, and raise it to the caller
                 # The poll itself failed (e.g. network blip). Don't exit;
                 # let the supervisor decide if a restart is warranted.
                 print(f"[daemon:{agent_name}] poll cycle error: {outer}")
@@ -2510,12 +2548,23 @@ def run_crew_daemon(
                 if wake:
                     ev = wake.get("event")
                     if isinstance(ev, dict) and not stop["flag"]:
-                        if dms_on and wake_path == "/local/dm/next":
-                            _handle_dm(ev)
-                        elif records_on and wake_path == "/local/records/next":
-                            _handle_record(ev)
+                        try:
+                            if dms_on and wake_path == "/local/dm/next":
+                                _handle_dm(ev)
+                            elif records_on and wake_path == "/local/records/next":
+                                _handle_record(ev)
+                        except Exception:
+                            if shared_liaison.failure is None:
+                                raise
+                            break  # the liaison did not load: stop, clean up below, and raise it
 
-        print(f"[daemon:{agent_name}] poll loop ended, releasing liaison")
+        print(
+            f"[daemon:{agent_name}] poll loop ended, "
+            + ("releasing liaison" if shared_liaison.loaded else "the liaison was never loaded")
+        )
+
+    if shared_liaison.failure is not None:
+        stop["flag"] = True  # so the invoke listener ends too before the failure is raised below
 
     # Drain the EXECUTE pool: let running kickoffs finish (cooperative, not
     # preemptive -- matches the cancellation policy), then reap their results.
@@ -2530,6 +2579,12 @@ def run_crew_daemon(
     # after its current poll. A bounded join so shutdown never hangs on a stuck loopback call.
     if invoke_thread is not None:
         invoke_thread.join(timeout=30)
+
+    # A liaison that did not load ends the daemon with the load's own exception (AimeatLiaisonError,
+    # AimeatServeError), the exception the startup load raised before 0.45.0, so a caller that
+    # retries on it (crewaimeat drops a tool the connector does not offer) still can.
+    if shared_liaison.failure is not None:
+        raise shared_liaison.failure
 
     # P2: a revoked/expired bearer is a distinct, human-actionable exit (not a crash) -- exit 2 so a
     # supervisor stops restarting and prompts re-auth, instead of crash-looping on a dead credential.

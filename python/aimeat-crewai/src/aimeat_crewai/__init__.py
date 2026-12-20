@@ -26,6 +26,9 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  0.45.0 -- 2026-12-20 -- `run_crew_daemon` loads the liaison when a run first needs it, not at
+    startup: a cycle with no work loads none. `@lazy_liaison` marks a builder that takes a
+    `LiaisonHandle` and calls `get()` only when it builds a Crew, so a run answered in code loads none.
   0.44.0 -- 2026-12-13 -- The daemon's liaison loads `aimeat_hello_test` when the node offers it, and
     takes the optional capability test during onboarding and when a task asks for it.
   0.43.0 -- 2026-12-12 -- `build_offer` takes `buyers_without_account` and `per_buyer_daily_limit`:
@@ -156,6 +159,7 @@ from .daemon import (
     run_crew_daemon,
     run_invoke_listener,
 )
+from .liaison_handle import LiaisonHandle, lazy_liaison
 from .datapackage import (
     AimeatPackageError,
     DataPackage,
@@ -292,7 +296,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.44.0"
+__version__ = "0.45.0"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",
@@ -312,6 +316,9 @@ __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arri
     "BuildCrewCallback",
     "DAEMON_DEFAULT_TOOL_FILTER",
     "DAEMON_TOOLS_IF_OFFERED",
+    # A builder that loads the liaison only when it builds a Crew (0.45.0)
+    "lazy_liaison",
+    "LiaisonHandle",
     # What `on_error` receives when the node refused a run's calls for a missing permission (0.31.0)
     "NodeRefusedDuringRun",
     # Server-initiated invokes — the Crew tab's Validate and Try (0.22.0)
