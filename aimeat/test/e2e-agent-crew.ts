@@ -19,6 +19,7 @@ import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
 import { sameJson } from './helpers/same-json.js';
+import { expectRefusal } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -509,12 +510,13 @@ await test('Teardown — close tunnel', async () => {
 
 await test('Offline after the computer held it → 409 AGENT_OFFLINE naming the computer, nothing written', async () => {
   // The computer is remembered with what it said, so the agent is one crewaimeat runs that is only off.
+  const offline = (x: { status: number; body: any }) => x.status === 409 && x.body?.error?.code === 'AGENT_OFFLINE';
   let r = await json(crew('/validate'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: goodDoc }) });
-  for (let i = 0; i < 20 && r.body?.error?.code !== 'AGENT_OFFLINE'; i++) {
+  for (let i = 0; i < 20 && !offline(r); i++) {
     await new Promise(res => setTimeout(res, 250));
     r = await json(crew('/validate'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: goodDoc }) });
   }
-  assert(r.status === 409 && r.body.error?.code === 'AGENT_OFFLINE', `${r.status} ${JSON.stringify(r.body?.error)}`);
+  expectRefusal(r, 409, 'AGENT_OFFLINE');
   assert(String(r.body.error.message).includes('Crew computer'), `names the computer: ${r.body.error.message}`);
   const read = await json(crew(), { headers: auth(ownerToken) });
   assert(read.body.data.online === false && read.body.data.crew_runtime?.present === true, `read back: ${JSON.stringify(read.body.data.crew_runtime)}`);

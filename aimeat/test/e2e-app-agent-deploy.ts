@@ -910,7 +910,6 @@ async function main() {
         assert(p.status === 201, `republish: ${p.status}`);
         assert((await status3()).definition_current === false, 'the agent runs an older definition than the app declares');
         const r = await json(longUrl('deploy'), { method: 'POST', headers: { Authorization: `Bearer ${owner3Token}` }, body: JSON.stringify({}) });
-        // No computer has held the agent yet, so the publish refuses CREW_RUNTIME_ABSENT (runtime-presence.ts).
         assert(r.status === 409 && r.body.error?.code === 'CREW_RUNTIME_ABSENT', `the publish's own refusal comes back: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
         assert((await status3()).definition_current === false, 'nothing was recorded as published');
     });
@@ -924,7 +923,6 @@ async function main() {
         assert(auth.status === 200 && auth.body.data.status === 'approved', `device-authorize: ${auth.status} ${JSON.stringify(auth.body.data ?? auth.body.error)}`);
         const cred = await poll(auth.body.data.device_code);
         assert(cred.status === 200 && !!cred.body.access_token, `token: ${cred.status} ${JSON.stringify(cred.body).slice(0, 200)}`);
-        // The runtime is crewaimeat on the owner's computer: it says it runs crew definitions.
         const tunnel = await TunnelClient.connect(BASE, cred.body.access_token, { installId: `inst-deploy-${Date.now().toString(36)}`, installName: 'Crew computer', features: 'crew_def' });
         try {
             await tunnel.waitForBacklog(1000);
