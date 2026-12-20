@@ -44,7 +44,7 @@
 .pf .side-menu-item:hover .side-menu-pin { display: inline; }
 .pf .side-menu-pin:hover { opacity: 1; }
 /* A pinned page's mark stays in sight, filled, in coral; on the open row it takes the row's words' colour. */
-.pf .side-menu-pin--on { display: inline; opacity: .9; color: var(--accent); }
+.pf .side-menu-pin--on { display: inline; opacity: .9; color: var(--accent-text); }
 .pf .side-menu-pin--on svg { fill: currentColor; }
 .pf .side-menu-item--active .side-menu-pin--on { color: inherit; }
 /* Beside a count the pin follows it; alone it goes to the row's end. */
@@ -54,19 +54,19 @@
 .pf .side-menu-chevron--open { transform: rotate(180deg); }
 
 /* The index: one rule on top, group words in coral, every item a hairline row, the open one on the sun. */
-.side-menu-home { padding-top: 0.9rem; font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent); }
+.side-menu-home { padding-top: 0.9rem; font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent-text); }
 
 .side-menu-group { margin-top: 1.1rem; }
-.side-menu-group-title { font-size: 0.66rem; font-weight: var(--font-poster-strong-weight); letter-spacing: calc(var(--shape-tracking-label) * 1.2); text-transform: var(--shape-case-label); color: var(--accent); padding: 0 0 0.35rem; border-bottom: var(--shape-frame) solid var(--shape-rule-colour); }
+.side-menu-group-title { font-size: 0.66rem; font-weight: var(--font-poster-strong-weight); letter-spacing: calc(var(--shape-tracking-label) * 1.2); text-transform: var(--shape-case-label); color: var(--accent-text); padding: 0 0 0.35rem; border-bottom: var(--shape-frame) solid var(--shape-rule-colour); }
 .side-menu-item {
   display: flex; align-items: center; gap: 0.6rem; width: 100%;
   padding: 0.45rem 0; border: none; border-bottom: 1px solid var(--border); background: none; color: var(--text);
   cursor: pointer; font: inherit; font-size: 0.98rem; font-weight: var(--font-poster-text-weight); text-align: left;
 }
-.side-menu-item:hover { color: var(--accent); }
+.side-menu-item:hover { color: var(--accent-text); }
 .side-menu-item--active { background: var(--sun); color: var(--on-sun); font-weight: var(--font-poster-strong-weight); padding-left: 0.5rem; border-bottom-color: var(--shape-rule-colour); border-radius: var(--shape-corner); }
 /* The one toggle between the basic menu and every tool. Reads as an action, not a tab. */
-.side-menu-more { margin-top: 0.9rem; border-bottom: 0; font-family: var(--font-mono); font-size: 0.8rem; font-weight: 400; color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.side-menu-more { margin-top: 0.9rem; border-bottom: 0; font-family: var(--font-mono); font-size: 0.8rem; font-weight: 400; color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; }
 .side-menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The count is the waiting Count (poster.css); its place in the row only. */
 .side-menu-item .poster-count { margin-left: auto; }
@@ -101,7 +101,7 @@
 .side-menu-item--small { font-size: .9rem; color: var(--text-dim); }
 .side-menu--index { display: flex; flex-direction: column; }
 .side-menu--index > .side-menu-home { border-top: var(--shape-frame-heavy) solid var(--shape-rule-colour); border-bottom: 0; padding: 14px 0 0; text-decoration: none; }
-.side-menu--index > .side-menu-home:hover { color: var(--accent); text-decoration: underline; }
+.side-menu--index > .side-menu-home:hover { color: var(--accent-text); text-decoration: underline; }
 .side-menu--index .side-menu-group { display: flex; flex-direction: column; margin-top: 18px; }
 .side-menu--index > .side-menu-title + .side-menu-group { margin-top: 0; }
 .side-menu--index .side-menu-group-title { font-weight: 800; padding-bottom: 6px; }
@@ -112,9 +112,9 @@
 .side-menu--index .side-menu-label { overflow: visible; white-space: normal; }
 .side-menu--index .side-menu-more { justify-content: flex-start; margin-top: 14px; padding: 0; }
 /* The way home and the "all tags" toggle keep their mono coral words over the bold rows' face. */
-.side-menu--index > .side-menu-item.side-menu-home { display: block; padding: 14px 0 0; font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent); }
-.side-menu--index > .side-menu-item.side-menu-home:hover { color: var(--accent); }
-.side-menu--index .side-menu-item.side-menu-more { display: block; font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent); }
+.side-menu--index > .side-menu-item.side-menu-home { display: block; padding: 14px 0 0; font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent-text); }
+.side-menu--index > .side-menu-item.side-menu-home:hover { color: var(--accent-text); }
+.side-menu--index .side-menu-item.side-menu-more { display: block; font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent-text); }
 .side-menu--index .side-menu-item.side-menu-more:hover { color: var(--text); }
 @media (max-width: 900px) {
   .side-menu--index { gap: 12px; }

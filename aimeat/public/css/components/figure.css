@@ -75,7 +75,7 @@
 
 /* ── A word or a number in a state colour ─────────────────────────────────────────────────── */
 .tinted--fine { color: var(--success-fg); }
-.tinted--notice { color: var(--accent); }
+.tinted--notice { color: var(--accent-text); }
 .tinted--warn { color: var(--warn-fg); }
 .tinted--danger { color: var(--danger-fg); }
 .tinted--dim { color: var(--text-dim); }

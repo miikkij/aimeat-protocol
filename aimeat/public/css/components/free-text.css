@@ -40,5 +40,5 @@
   margin: 1.5rem 0;
 }
 /* A notice on the front page: its category as a label, the poster's name beside the date. */
-.poster-notice-block .board-post-cat { display: inline-block; margin-bottom: .2rem; font-size: .66rem; font-weight: var(--weight-heavy); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.poster-notice-block .board-post-cat { display: inline-block; margin-bottom: .2rem; font-size: .66rem; font-weight: var(--weight-heavy); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); }
 .poster-notice-block .board-post-meta { display: flex; gap: .8rem; font-family: var(--font-mono); font-size: var(--text-caption); color: var(--text-dim); }

@@ -20,7 +20,7 @@
 
 .og-box + .og-box { margin-top: .9rem; }
 .og-box > .poster-label { display: block; margin-bottom: .3rem; }
-.og-box-label { display: block; margin-bottom: .3rem; font-family: var(--font-poster); font-weight: var(--font-poster-weight); font-size: .75rem; letter-spacing: .05em; text-transform: var(--shape-case-heading); color: var(--accent); }
+.og-box-label { display: block; margin-bottom: .3rem; font-family: var(--font-poster); font-weight: var(--font-poster-weight); font-size: .75rem; letter-spacing: .05em; text-transform: var(--shape-case-heading); color: var(--accent-text); }
 .og-box-row { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
 .og-box-row > button { flex: none; }
 .og-box-confirm { display: flex; align-items: flex-end; gap: 1rem; margin-top: .9rem; }

@@ -39,7 +39,7 @@
 .eco-automation-step { padding: .7rem 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: .5rem; }
 .eco-automation-step:first-child { border-top: none; }
 .eco-automation-step--off { opacity: .6; }
-.eco-automation-num { font-weight: 700; font-size: .85rem; color: var(--accent); }
+.eco-automation-num { font-weight: 700; font-size: .85rem; color: var(--accent-text); }
 .eco-automation-save { padding: .7rem 0; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 
 /* ── The status timeline of the latest run ── */

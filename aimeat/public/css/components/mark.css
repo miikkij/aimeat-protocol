@@ -39,7 +39,7 @@
 /* presence: an agent's tag with its status dot after the name and, while away, the word in coral
    (Mark presence/away; main's Offers .op-agent, page group G6). */
 .mark-presence { display: inline-flex; align-items: center; gap: .3rem; }
-.mark-away { font-style: normal; color: var(--accent); }
+.mark-away { font-style: normal; color: var(--accent-text); }
 /* explains: a mark whose tooltip says why takes the help pointer (Mark explains; main's Ecosystem
    .pf-eco-valid, page group G5). */
 .mark-explains { cursor: help; }
@@ -56,7 +56,7 @@
    the site's --text-muted; appcat parity, sections-c). */
 .mark-word { font-family: var(--font-mono); font-size: .72rem; font-weight: 500; letter-spacing: .04em; color: var(--text-muted); }
 .mark-word.mark-word--ink { color: var(--text); }
-.mark-word.mark-word--notice { color: var(--accent); text-transform: var(--shape-case-label); font-weight: 700; }
+.mark-word.mark-word--notice { color: var(--accent-text); text-transform: var(--shape-case-label); font-weight: 700; }
 /* The ruled label (Label ruled, appcat): a block label over the ink rule, heading what follows, .72rem
    capitals 6px over the 2px rule (the old app catalogue's .cx-label and .pb-preview-label). */
 .poster-label.poster-label--ruled { margin: 0; padding-bottom: 6px; border-bottom: var(--shape-frame) solid var(--text); font-size: .72rem; letter-spacing: .1em; line-height: normal; }

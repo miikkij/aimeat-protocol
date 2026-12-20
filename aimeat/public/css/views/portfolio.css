@@ -65,7 +65,7 @@
 }
 
 .portfolio-source-group summary::marker {
-  color: var(--accent, #7c5cff);
+  color: var(--accent-text, var(--accent, #7c5cff));
 }
 
 .portfolio-source-list {

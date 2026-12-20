@@ -33,5 +33,5 @@
 .contact-picker-item-label { font-weight: var(--weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .contact-picker-item-id { color: var(--muted); font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; }
 .contact-picker-item-src { color: var(--muted); font-size: 0.7rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 0.35rem; }
-.contact-picker-item-resolve { border-top: 1px solid var(--border); color: var(--accent); }
+.contact-picker-item-resolve { border-top: 1px solid var(--border); color: var(--accent-text); }
 .contact-picker-item-miss { cursor: default; color: var(--muted); font-size: 0.76rem; border-top: 1px solid var(--border); }

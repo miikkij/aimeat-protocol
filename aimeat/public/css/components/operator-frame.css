@@ -54,7 +54,7 @@
   font-family: var(--font-mono);
   font-size: .78rem;
   font-weight: 400;
-  color: var(--accent);
+  color: var(--accent-text);
   text-transform: none;
   letter-spacing: 0;
   margin-left: .7rem;

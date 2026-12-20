@@ -42,7 +42,7 @@
 }
 .gaii-chip:hover,
 .gaii-chip:focus-visible {
-  color: var(--accent, #E8564A);
+  color: var(--accent-text, var(--accent, #E8564A));
   background: var(--bg-dim, #F9FAFB);
 }
 .gaii-chip--copied,

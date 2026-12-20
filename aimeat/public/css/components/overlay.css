@@ -88,8 +88,8 @@ body:has(.overlay--below-bar) .topnav { z-index: 601; }
   color: var(--text); background: color-mix(in srgb, var(--card-bg) 85%, transparent);
   border: 1px solid var(--border); transition: all .15s;
 }
-.overlay-link:hover { border-color: var(--accent); color: var(--accent); }
-.overlay-link-mark { color: var(--accent); }
+.overlay-link:hover { border-color: var(--accent); color: var(--accent-text); }
+.overlay-link-mark { color: var(--accent-text); }
 
 .overlay-body {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
@@ -121,7 +121,7 @@ body:has(.overlay--below-bar) .topnav { z-index: 601; }
   display: block; box-sizing: border-box; width: 100%;
   border: 0; border-top: var(--shape-frame-heavy) solid var(--shape-rule-colour);
   padding: 14px 0 0; background: none; cursor: pointer; text-align: left;
-  font-family: var(--font-mono); font-size: .8rem; line-height: inherit; color: var(--accent);
+  font-family: var(--font-mono); font-size: .8rem; line-height: inherit; color: var(--accent-text);
 }
 .overlay-back:hover { text-decoration: underline; }
 

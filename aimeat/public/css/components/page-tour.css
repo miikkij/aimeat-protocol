@@ -58,7 +58,7 @@
   font-size: var(--text-small, 0.9rem); cursor: pointer;
 }
 /* The quiet action's hover (poster.css .poster-action:hover): the accent on the frame and the words. */
-.ak-tour__note .ak-btn:hover { border-color: var(--accent); color: var(--accent); }
+.ak-tour__note .ak-btn:hover { border-color: var(--accent); color: var(--accent-text); }
 .ak-tour__note .ak-btn--primary {
   border-color: var(--text); background: var(--text); color: var(--bg);
   box-shadow: var(--shape-shadow-action);

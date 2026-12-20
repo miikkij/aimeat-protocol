@@ -56,7 +56,7 @@
 }
 /* A source is a link out, and reads as one: the accent and the underline of the design language's links. */
 .explain-sources a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

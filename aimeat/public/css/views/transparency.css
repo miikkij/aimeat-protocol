@@ -65,7 +65,7 @@
 /* "Somewhere to see one" — one sentence under the limits, pointing at something on this node that
    actually carries a label. Quiet: it is evidence, not a call to action. */
 .tp-seeit { margin: var(--sp-4, 16px) 0 0; line-height: 1.6; color: var(--text-dim); font-size: var(--text-sm); }
-.tp-seeit a { color: var(--accent); font-weight: 600; }
+.tp-seeit a { color: var(--accent-text); font-weight: 600; }
 
 .tp-section { margin: var(--sp-8, 32px) 0; }
 .tp-h2 { font-size: var(--text-xl); font-weight: 700; margin: 0 0 var(--sp-3, 12px); color: var(--text); }
@@ -102,7 +102,7 @@
 .tp-fact + .tp-fact { border-top: 1px solid var(--border-subtle); }
 .tp-fact-key { margin: 0; color: var(--text-dim); font-size: var(--text-sm); }
 .tp-fact-val { margin: 0; color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
-.tp-fact-val a { color: var(--accent); }
+.tp-fact-val a { color: var(--accent-text); }
 @media (max-width: 640px) {
   .tp-fact { grid-template-columns: 1fr; gap: var(--sp-1, 4px); }
 }
@@ -125,4 +125,4 @@
 
 .tp-links { margin: 0; padding-left: 1.15rem; }
 .tp-links li { margin: 0 0 var(--sp-2, 8px); }
-.tp-links a { color: var(--accent); }
+.tp-links a { color: var(--accent-text); }

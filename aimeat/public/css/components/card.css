@@ -198,7 +198,7 @@
 .card-tile .card-tile-text { margin: 0; }
 .card-tile .card-tile-text--clamp { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .card-tile .card-tile-meta { display: block; font-family: var(--font-mono); color: var(--text-dim); overflow-wrap: anywhere; }
-.card-tile .card-tile-kicker { font-family: var(--font-mono); font-size: .7rem; color: var(--accent); }
+.card-tile .card-tile-kicker { font-family: var(--font-mono); font-size: .7rem; color: var(--accent-text); }
 .card-tile .card-tile-head { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .card-tile .card-tile-mark { flex: none; display: inline-flex; }
 .card-tile .code-block { margin: 0; }
@@ -235,7 +235,7 @@
 .card-tile .card-tile-line--dim { color: var(--text-dim); }
 
 .card-tile.card-tile--door { cursor: pointer; }
-.card-tile--door:hover .card-tile-name, .card-tile--door:focus-visible .card-tile-name { color: var(--accent); }
+.card-tile--door:hover .card-tile-name, .card-tile--door:focus-visible .card-tile-name { color: var(--accent-text); }
 .card-tile.card-tile--ruled.card-tile--door:hover, .card-tile.card-tile--ruled.card-tile--door:focus-visible { border-bottom-color: var(--accent); }
 .card-tile.card-tile--framed.card-tile--door:hover, .card-tile.card-tile--framed.card-tile--door:focus-visible { border-color: var(--accent); }
 .card-tile--door:focus-visible { outline: var(--shape-frame) solid var(--accent); outline-offset: 2px; }
@@ -253,7 +253,7 @@
 .card-panel.card-panel--wide { grid-column: 1 / -1; }
 .card-panel .card-panel-title { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; text-align: left; border-top: 0; border-right: 0; border-left: 0; }
 .card-panel .card-panel-title--door { cursor: pointer; }
-.card-panel .card-panel-title--door:hover { color: var(--accent); }
+.card-panel .card-panel-title--door:hover { color: var(--accent-text); }
 .card-panel-note { font-family: var(--font-mono); font-weight: 400; font-size: .8rem; text-transform: none; letter-spacing: 0; color: var(--text-dim); }
 
 /* The figure door: a number and its word, in a square frame of the text colour. */
@@ -264,7 +264,7 @@
   letter-spacing: 0; text-transform: none; line-height: 1.5;
 }
 .card-figure[disabled] { cursor: default; }
-.card-figure:not([disabled]):hover .card-figure-value { color: var(--accent); }
+.card-figure:not([disabled]):hover .card-figure-value { color: var(--accent-text); }
 .card-figure .card-figure-value { font-variant-numeric: tabular-nums; margin-right: 0; }
 .card-figure-word { font-size: .74rem; font-weight: 800; letter-spacing: calc(var(--shape-tracking-label) * .6); text-transform: var(--shape-case-label); color: var(--text-dim); }
 

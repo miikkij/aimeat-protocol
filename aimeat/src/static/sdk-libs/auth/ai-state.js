@@ -23,6 +23,7 @@
  *   pillHtml += aiStatusHtml(st, i, 'led') + name + aiStatusHtml(st, i, 'bolt');
  *   wireAiState(container);
  * @version-history
+ *   v1.1.4 — 2026-12-20 — A hovered link in the AI detail reads --accent-text before --accent (5.1:1 on the node).
  *   v1.1.3 — 2026-12-20 — The AI light is pressed in a 24 px place around its 9 px dot (padding,
  *     negative margin, background-clip): the target was 9 px, under WCAG 2.5.8's 24.
  *   v1.1.2 — 2026-12-13 — A visitor from another server (session `federated`) has no account email
@@ -427,7 +428,7 @@ function aiStateCss(ink, paper, frame) {
     /* Specific enough to win over a host header's own link rules (the SPA's `.topnav-right a`). */
     '.aimeat-ai-pop a.aimeat-ai-link{display:inline-block;margin:2px 0 4px;padding:0;background:none;font-size:13px;font-weight:800;',
       'color:' + ink + ';text-decoration:underline;text-underline-offset:3px}',
-    '.aimeat-ai-pop a.aimeat-ai-link:hover{color:var(--aimeat-pill-name,var(--accent,#E8564A))}',
+    '.aimeat-ai-pop a.aimeat-ai-link:hover{color:var(--aimeat-pill-name,var(--accent-text,var(--accent,#E8564A)))}',
     '.aimeat-auth-compact .aimeat-ai-bolt{padding:0}',
     /* In the compact popover (a phone) the detail is part of the panel: shown, not hovered. */
     '@media (max-width:600px){',

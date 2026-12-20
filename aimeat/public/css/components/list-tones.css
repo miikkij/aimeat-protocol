@@ -54,7 +54,7 @@
 .listing.list--history .listing-doors .poster-action {
   display: block; padding: 0; border: 0; background: none;
   font-family: var(--font-mono); font-size: .8rem; font-weight: 800; line-height: normal; text-transform: var(--shape-case-action); letter-spacing: .04em;
-  color: var(--accent); text-decoration: underline; text-underline-offset: 4px;
+  color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px;
 }
 .listing.list--history .listing-doors .poster-action:hover { color: var(--text); background: none; }
 @media (max-width: 640px) {
@@ -83,7 +83,7 @@
 .list--tree .listing-name .poster-status--fine { color: var(--success); }
 .list--tree .listing-name .poster-status--off { color: var(--text-dim); }
 .list--tree .listing-name .poster-status--attention { color: var(--warning); }
-.list--tree .listing-name .poster-status--danger { color: var(--accent); text-decoration: line-through; }
+.list--tree .listing-name .poster-status--danger { color: var(--accent-text); text-decoration: line-through; }
 .list--tree .listing-name .text-meta-sm { margin-left: 6px; font-size: .72rem; color: var(--text-dim); }
 /* checkpoints (List tone 'checkpoints', appcat sections-a): the history's rows for the saves a working
    copy passed (the old detail's checkpoint rows: .dtl-version-row, .version-meta, .wc-ckpt-when,
@@ -134,7 +134,7 @@
 }
 .listing.list--counts > .listing-row--head > div:not(.listing-open) {
   padding: 0 0 6px; border-bottom: var(--shape-frame) solid var(--shape-rule-colour);
-  font-size: .72rem; font-weight: 800; color: var(--accent); text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
+  font-size: .72rem; font-weight: 800; color: var(--accent-text); text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
 }
 .listing.list--counts > .listing-row > div.listing-n:not(.listing-open) { text-align: right; padding-left: 16px; font-family: var(--font-mono); white-space: nowrap; }
 .listing.list--counts > .listing-row--head > .listing-n { font-family: var(--font-mono); }
@@ -142,7 +142,7 @@
   display: inline; padding: 0 0 1px; border: 0; border-bottom: var(--shape-frame) solid transparent; background: none; cursor: pointer; text-align: left;
   font: inherit; font-weight: 700; color: var(--text); text-transform: none; letter-spacing: normal;
 }
-.list--counts .list-name-link:hover, .list--counts .list-name-link:focus-visible { color: var(--accent); border-bottom-color: var(--accent); }
+.list--counts .list-name-link:hover, .list--counts .list-name-link:focus-visible { color: var(--accent-text); border-bottom-color: var(--accent); }
 .list--counts > .listing-row.is-selected .list-name-link { border-bottom-color: var(--text); }
 .list--counts .listing-name .text-meta-sm { font-size: inherit; font-weight: 400; color: var(--text-muted); }
 
@@ -188,7 +188,7 @@
   font-family: var(--font-mono); font-size: .72rem; font-weight: 400; letter-spacing: normal; line-height: normal; text-transform: none; color: var(--text-muted);
 }
 .listing.list--log > .listing-row > .list-code:not(.listing-open) {
-  padding-top: 3px; font-family: var(--font-mono); font-size: .72rem; font-weight: 700; line-height: normal; text-transform: var(--shape-case-label); letter-spacing: normal; color: var(--accent);
+  padding-top: 3px; font-family: var(--font-mono); font-size: .72rem; font-weight: 700; line-height: normal; text-transform: var(--shape-case-label); letter-spacing: normal; color: var(--accent-text);
 }
 .listing.list--log > .listing-row > .listing-name:not(.listing-open) { font-size: inherit; font-weight: 700; line-height: normal; }
 .listing.list--log > .listing-row > .listing-who:not(.listing-open) {

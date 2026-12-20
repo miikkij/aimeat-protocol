@@ -17,6 +17,6 @@
 .op-ask { margin: 0; font-size: 1rem; line-height: 1.6; max-width: 68ch; }
 .op-request { margin-top: 1rem; }
 .op-ask-row { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; margin-top: .9rem; }
-.op-warn { display: inline-block; padding: .25rem .6rem; border: var(--shape-frame) solid var(--accent); color: var(--accent); font-size: .78rem; font-weight: 700; line-height: 1.4; }
+.op-warn { display: inline-block; padding: .25rem .6rem; border: var(--shape-frame) solid var(--accent); color: var(--accent-text); font-size: .78rem; font-weight: 700; line-height: 1.4; }
 .op-result { margin-top: .9rem; padding: .7rem .9rem; border-left: var(--shape-frame-heavy) solid var(--sun); background: var(--card-bg); font-weight: 700; font-size: .9rem; }
 .op-result small { display: block; margin-top: .25rem; font-family: var(--font-mono); font-size: .72rem; font-weight: 400; color: var(--text-dim); }

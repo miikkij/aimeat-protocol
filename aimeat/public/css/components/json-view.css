@@ -39,6 +39,6 @@
 .pf .json-view-key::after { content: ':'; color: var(--text-muted, #9CA3AF); font-weight: 400; }
 .pf .json-view-str { color: var(--text, #1A1A2E); word-break: break-word; }
 .pf .json-view-num { color: var(--info, #3B82F6); font-family: var(--font-mono, monospace); }
-.pf .json-view-bool { color: var(--accent, #E8564A); font-family: var(--font-mono, monospace); }
+.pf .json-view-bool { color: var(--accent-text, var(--accent, #E8564A)); font-family: var(--font-mono, monospace); }
 .pf .json-view-null,
 .pf .json-view-empty { color: var(--text-muted, #9CA3AF); font-style: italic; }

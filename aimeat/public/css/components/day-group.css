@@ -18,7 +18,7 @@
    so it sits apart from its rows rather than on top of them. */
 .poster-day-title {
   font-size: var(--text-xs); text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
-  color: var(--accent); font-weight: var(--weight-heavy); margin: 0 0 0.3rem;
+  color: var(--accent-text); font-weight: var(--weight-heavy); margin: 0 0 0.3rem;
   padding-bottom: 0.35rem; border-bottom: var(--shape-frame-heavy) solid var(--shape-rule-colour);
 }
 /* The quiet heading: the same heading in grey, over a list that is a record rather than the page's

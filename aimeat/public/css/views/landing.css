@@ -61,12 +61,12 @@
 .ld-hero2-cta { display: flex; gap: .8rem; justify-content: center; flex-wrap: wrap; margin-top: 1.1rem; }
 .ld-hero2-cta a { text-decoration: none; }
 .ld-hero2-after { color: var(--text-dim); font-size: .9rem; max-width: 560px; margin: .9rem auto 0; }
-.ld-hero2-after a { color: var(--accent); font-weight: 600; }
+.ld-hero2-after a { color: var(--accent-text); font-weight: 600; }
 /* The other paths, one quiet line under the single primary button. Four buttons of equal
    weight asked the visitor to choose before they knew enough to choose. */
 .ld-hero2-more { display: flex; gap: 1.2rem; justify-content: center; flex-wrap: wrap; margin-top: .85rem; }
 .ld-hero2-more a { color: var(--text-dim); font-size: .88rem; text-decoration: none; }
-.ld-hero2-more a:hover { color: var(--accent); text-decoration: underline; }
+.ld-hero2-more a:hover { color: var(--accent-text); text-decoration: underline; }
 /* The index pages' hero (how it works, business, transparency) in the showroom face: the sentence as
    a headline in the display face, the line under it in bold Archivo, left-aligned. */
 .ld-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 1.4rem; text-align: left; padding: 2.75rem 0 .5rem; max-width: 1040px; }
@@ -92,7 +92,7 @@
 .ld-stats-line { font-family: var(--font-showroom-body); font-size: 1.25rem; font-weight: 600; line-height: 1.5; }
 .ld-stats-own { margin: 0; color: var(--text); font-family: var(--font-showroom-body); font-size: .95rem; line-height: 1.6; }
 .ld-stats-cta { display: inline-block; margin-left: .35rem; color: var(--text); font-weight: 800; text-decoration: none; border-bottom: 3px solid var(--accent); }
-.ld-stats-cta:hover { color: var(--accent); text-decoration: none; }
+.ld-stats-cta:hover { color: var(--accent-text); text-decoration: none; }
 .ld-stats--withimg { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.25rem 3.5rem; align-items: center; text-align: left; }
 .ld-stats--withimg .ld-example-img { grid-column: 1; grid-row: 1 / span 4; align-self: center; }
 .ld-stats--withimg .ld-stats-line, .ld-stats--withimg .ld-stats-own { grid-column: 2; }
@@ -113,7 +113,7 @@
 .ld-path--hot { border-color: var(--text); border-width: 3px; }
 .ld-path h3 { margin: 0; font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; font-size: 1.25rem; line-height: 1.1; letter-spacing: .01em; }
 .ld-path p { margin: 0; color: var(--text); font-family: var(--font-showroom-body); font-size: .95rem; line-height: 1.6; flex: 1; }
-.ld-path-cta { color: var(--accent); font-weight: 700; text-decoration: none; font-size: .92rem; }
+.ld-path-cta { color: var(--accent-text); font-weight: 700; text-decoration: none; font-size: .92rem; }
 .ld-path-cta:hover { text-decoration: underline; }
 .ld-loop { display: flex; align-items: center; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: 1.5rem 0 2rem; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface, var(--bg-dim)); font-size: .9rem; }
 .ld-loop-arrow { color: var(--text-dim); }
@@ -176,7 +176,7 @@
 /* One line about AI transparency, above the footer. Quiet on purpose: the claim it makes is small
    and checkable, and the page it links to is where the limits belong. */
 .ld-transline { margin: 2rem auto 0; max-width: 62ch; text-align: center; color: var(--text-dim); font-size: .88rem; line-height: 1.6; }
-.ld-transline a { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.ld-transline a { color: var(--accent-text); font-weight: 600; white-space: nowrap; }
 /* .ld-footer / .ld-gh / .gh-mark left with the landing's own footer on 2026-08-09: the shell
    renders one .site-footer (theme.css) under every public view instead. */
 /* The pricing page's rules (.ld-pricing, .ld-tiers, .ld-tier*) left with the page on 2026-08-28:
@@ -205,7 +205,7 @@
 .hiw-link-label { font-family: var(--font-showroom-body); font-size: var(--text-2xs); font-weight: 600; color: var(--text-dim); text-align: center; max-width: 9ch; }
 .hiw-life { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .9rem; }
 .hiw-life-step { position: relative; padding-top: .55rem; display: flex; flex-direction: column; gap: .2rem; }
-.hiw-life-head { margin: 0; font-family: var(--font-showroom-body); font-size: .8rem; font-weight: 700; color: var(--accent); }
+.hiw-life-head { margin: 0; font-family: var(--font-showroom-body); font-size: .8rem; font-weight: 700; color: var(--accent-text); }
 @media (max-width: 900px) {
   .hiw-map { grid-template-columns: minmax(0, 1fr); }
   .hiw-link { flex-direction: row; justify-content: center; }
@@ -243,7 +243,7 @@
 .ld-case-quote { margin: 0; }
 .ld-case-quote footer { color: var(--text-dim); font-size: .85rem; margin-top: .25rem; }
 .ld-case-proof { align-self: flex-start; font-family: var(--font-showroom-body); font-size: .95rem; color: var(--text); text-decoration: none; font-weight: 800; border-bottom: 3px solid var(--accent); }
-.ld-case-proof:hover { color: var(--accent); text-decoration: none; }
+.ld-case-proof:hover { color: var(--accent-text); text-decoration: none; }
 .ld-case-proofnote { font-style: normal; }
 
 /* Cases grouped by how far up the value ladder they sit: work happens without you →
@@ -273,7 +273,7 @@
 .ld-band--sun .ld-sov-list li { color: var(--on-sun); }
 .ld-band--sun .ld-sov-list li::before { background: var(--on-sun); }
 .ld-band--sun .ld-path-cta { color: var(--on-sun); border-bottom: 3px solid var(--on-sun); font-size: .95rem; }
-.ld-band--sun .ld-path-cta:hover { color: var(--accent); border-bottom-color: var(--accent); text-decoration: none; }
+.ld-band--sun .ld-path-cta:hover { color: var(--accent-text); border-bottom-color: var(--accent); text-decoration: none; }
 @media (max-width: 980px) { .ld-band--ink .ld-sov-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .ld-band--ink, .ld-band--sun { padding: 2rem 1.25rem; }
@@ -295,7 +295,7 @@
 .pa-tab--active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .pa-tab-icon { font-size: .95rem; }
 .pa-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.1rem; height: 1.1rem; padding: 0 .3rem; border-radius: 999px; background: var(--accent); color: #fff; font-size: .68rem; font-weight: 700; }
-.pa-tab--active .pa-badge { background: #fff; color: var(--accent); }
+.pa-tab--active .pa-badge { background: #fff; color: var(--accent-text); }
 .pa-panel { border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; }
 .pa-empty { padding: 1.5rem 1.25rem; text-align: center; color: var(--text-dim); font-size: .9rem; }
 .pa-list { list-style: none; margin: 0; padding: 0; }
@@ -309,7 +309,7 @@
 .pa-detail { padding: 0 .95rem .8rem 3.1rem; }
 .pa-detail-text { margin: 0 0 .4rem; color: var(--text-dim); font-size: .85rem; white-space: pre-wrap; word-break: break-word; }
 .pa-detail-actor { margin: 0 0 .4rem; color: var(--muted); font-size: .78rem; }
-.pa-detail-link { color: var(--accent); font-weight: 700; text-decoration: none; font-size: .85rem; }
+.pa-detail-link { color: var(--accent-text); font-weight: 700; text-decoration: none; font-size: .85rem; }
 .pa-detail-link:hover { text-decoration: underline; }
 
 /* ── Node totals (nt- prefix) — the showroom's live strip: four figures on one dark band ── */
@@ -388,7 +388,7 @@
 /* The header IS the door — it needs to look like one, or the invitation reads as a heading
    with a decorative chevron and nobody opens it. */
 .ld-invite .collapsible-header:hover { background: var(--surface); }
-.ld-invite .collapsible-header:hover .ld-invite-sub { color: var(--accent); }
+.ld-invite .collapsible-header:hover .ld-invite-sub { color: var(--accent-text); }
 .ld-invite .collapsible-title { display: flex; flex-direction: column; gap: .15rem; text-align: left; }
 .ld-invite-title { font-size: 1.15rem; font-weight: 800; color: var(--text); }
 .ld-invite-sub { font-size: .88rem; color: var(--text-dim); font-weight: 400; }
@@ -441,7 +441,7 @@
   white-space: nowrap;
 }
 /* Colour carries meaning here and nowhere else in the row: what KIND of change this was. */
-.ld-log-kind-feature { color: var(--accent); border-color: var(--accent); }
+.ld-log-kind-feature { color: var(--accent-text); border-color: var(--accent); }
 .ld-log-kind-security { color: var(--danger); border-color: var(--danger); }
 /* The open history scrolls inside itself — an unbounded list would bury the app wall. */
 .ld-log-list { max-height: 380px; overflow-y: auto; padding: 0 20px 16px; text-align: left; }
@@ -522,7 +522,7 @@
   border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 15%, transparent);
   color: var(--text-muted); font-weight: 600; cursor: help;
 }
-.ld-gen-tier.is-frontier { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.ld-gen-tier.is-frontier { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent-text); }
 /* What the pack you are pointing at actually does. The name alone told nobody what
    `noste-cortex` is, and the description was hidden in a native tooltip that never appears on a
    phone. Sits under the pills so the grid stays compact. */

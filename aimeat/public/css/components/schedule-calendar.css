@@ -110,7 +110,7 @@ border-radius: var(--shape-corner);
 .schedule-calendar-freqname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .schedule-calendar-freqcad { color: var(--text-dim); white-space: nowrap; }
 .schedule-calendar-freqmore {
-  font: inherit; font-size: 0.74rem; cursor: pointer; color: var(--accent);
+  font: inherit; font-size: 0.74rem; cursor: pointer; color: var(--accent-text);
   background: transparent; border: 0; padding: 0.2rem 0.4rem;
 }
 /* aggregated ⟳ ×N chip when continuous schedules are folded into the grid */

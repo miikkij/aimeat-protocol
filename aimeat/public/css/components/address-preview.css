@@ -16,5 +16,5 @@
  */
 
 .address-preview { margin: .5rem 0 0; font-family: var(--font-mono); font-size: .74rem; color: var(--text-dim); }
-.address-preview b { color: var(--accent); font-weight: 500; }
+.address-preview b { color: var(--accent-text); font-weight: 500; }
 .address-preview .taken { color: var(--danger-fg); font-weight: 700; }

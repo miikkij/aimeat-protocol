@@ -31,7 +31,7 @@
    above (the old app catalogue's .vis-h, .dtl-dm-body h4 and #detail-marks h4). */
 .sub-heading--rule {
   margin: 2rem 0 .75rem; padding-bottom: 6px; border-bottom: var(--shape-frame, 2px) solid var(--shape-rule-colour, var(--text));
-  font-size: var(--text-xs, .72rem); font-weight: var(--weight-heavy, 800); color: var(--accent);
+  font-size: var(--text-xs, .72rem); font-weight: var(--weight-heavy, 800); color: var(--accent-text);
   text-transform: var(--shape-case-label, uppercase); letter-spacing: var(--shape-tracking-label, .1em);
 }
 /* A grey heading over a strip that is not the page's matter, with no air of its own (the old app

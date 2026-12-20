@@ -55,7 +55,7 @@
   font-size: 0.84rem;
 }
 .site-footer-row a { color: var(--text-dim); }
-.site-footer-row a:hover { color: var(--accent); text-decoration: underline; }
+.site-footer-row a:hover { color: var(--accent-text); text-decoration: underline; }
 /* The machine row is the same five documents the static .agent-footer carries. One step
    quieter than the row above it: a person looking for the OpenAPI contract knows to look
    down here, and everyone else should read past it. */

@@ -31,6 +31,7 @@
  *   Exit 1 when --fail-on is given and a page has a violation of that impact or worse. The report is
  *   <out>/index.html.
  * @version-history
+ *   v1.0.1 — 2026-12-20 — The wordmark's AT is left out of the check: WCAG 1.4.3 asks no contrast of text that is part of a logo.
  *   v1.0.0 — 2026-12-20 — Initial.
  */
 import { chromium, type BrowserContext } from 'playwright-core';
@@ -110,7 +111,8 @@ async function visit(context: BrowserContext, path: string, signedIn: boolean): 
     const res = await page.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 60000 });
     result.status = res?.status() ?? 0;
     await settle(page, last);
-    const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    // The wordmark (AIME, the heart, AT) is a logo, and WCAG 1.4.3 asks no contrast of a logo's text.
+    const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).exclude('.brand-at').analyze();
     result.violations = axe.violations.map(v => ({
       id: v.id, impact: (v.impact ?? 'minor') as Impact, help: v.help, helpUrl: v.helpUrl,
       nodes: v.nodes.length, targets: v.nodes.slice(0, 5).map(n => n.target.join(' ')),

@@ -39,7 +39,7 @@
 .run-checks b { font-weight: 800; }
 .run-checks small { display: block; font-size: .74rem; color: var(--text-dim); }
 .run-check-pass { color: var(--success-fg); }
-.run-check-fail { color: var(--accent); }
+.run-check-fail { color: var(--accent-text); }
 
 /* ── The proposals ─────────────────────────────────────────────────────────────────────────── */
 .run-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }

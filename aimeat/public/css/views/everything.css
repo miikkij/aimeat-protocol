@@ -16,11 +16,11 @@
 .ev-head { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; }
 .ev-back { font-size: .9rem; }
 .ev-title { margin: 0; font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; font-size: clamp(2rem, 6vw, 4.5rem); line-height: .96; text-shadow: .075em .075em 0 var(--sun); }
-.ev-stamp { margin: 0; font-family: var(--font-showroom); text-transform: uppercase; font-size: clamp(.8rem, 1.2vw, 1rem); letter-spacing: .04em; color: var(--accent); }
+.ev-stamp { margin: 0; font-family: var(--font-showroom); text-transform: uppercase; font-size: clamp(.8rem, 1.2vw, 1rem); letter-spacing: .04em; color: var(--accent-text); }
 .ev-intro, .ev-lead, .ev-outro { margin: 0; font-family: var(--font-showroom-body); font-size: 1rem; line-height: 1.6; max-width: 72ch; }
 .ev-intro { font-weight: 600; }
 .ev-outro { color: var(--text-dim); font-size: .9rem; }
-.ev a { color: var(--accent); font-weight: 800; text-decoration: none; }
+.ev a { color: var(--accent-text); font-weight: 800; text-decoration: none; }
 .ev a:hover { text-decoration: underline; }
 .ev code { font-family: var(--font-mono); font-size: .85em; background: var(--bg-surface); padding: .05em .3em; }
 /* The [off] / [testnet] marker and the group number wear the sun: showroom-slab--sun in the markup. */
@@ -60,7 +60,7 @@
 .ev-summary::-webkit-details-marker { display: none; }
 .ev-summary .ev-h2::after { content: '→'; margin-left: auto; font-size: .7em; color: var(--text-dim); }
 .ev-group[open] > .ev-summary .ev-h2::after { content: '↓'; }
-.ev-summary:hover .ev-h2 { color: var(--accent); }
+.ev-summary:hover .ev-h2 { color: var(--accent-text); }
 .ev-group > :not(summary) { margin-top: .8rem; }
 .ev-rows { font-size: .6em; color: var(--text-dim); }
 .ev-num { display: inline-block; min-width: 1.6em; padding: 0 .25em; text-align: center; font-size: .75em; line-height: 1.4; box-shadow: 3px 3px 0 var(--text); }

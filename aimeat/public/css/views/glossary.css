@@ -60,7 +60,7 @@
 .gl-area-title {
   font-size: var(--font-size-lg, 1.125rem);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin: 0 0 var(--space-3, 0.75rem);

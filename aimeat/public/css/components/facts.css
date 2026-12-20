@@ -58,7 +58,7 @@
 /* One action after the value, on its line. */
 .facts-after { margin-left: .6rem; }
 /* A grey line in coral: something about the value needs a look. */
-.facts-v small.facts-sub--notice { color: var(--accent); }
+.facts-v small.facts-sub--notice { color: var(--accent-text); }
 /* The row of actions under a value, and a meter inside one. */
 .facts-v .og-doors { margin-top: .3rem; }
 .facts-v .meter { margin-top: .5rem; }

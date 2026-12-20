@@ -12,6 +12,7 @@
    @usage Loaded first in spa.html <head>; the theme is toggled by /js/theme.js
      which flips the data-theme attribute on <html>.
    @version-history
+     v1.49.0 — 2026-12-20 — --text-dim from #6B7280 to #646B78, which reads 4.9:1 on the quiet surface (#F3F4F6) where the old grey read 4.39. --accent-text: the accent as the colour of words. #C13A2E on the light page (5.1:1 on the paper, where #E8564A measured 3.4:1 and small words need 4.5:1, WCAG 1.4.3), the accent itself in dark, and in a palette or a custom style that style's own accent. Fills, frames, the wordmark and large words keep --accent (Jouni, 2026-12-20).
      v1.48.0 — 2026-10-25 — --text-2xs from .68rem (10.9px) to .6875rem (11px), the smallest text a page may show; every part that reads it (the time, the tooltip, the thread list…) follows (Jouni: library sizes).
      v1.47.0 — 2026-09-27 — Four shape values for what the app catalogue draws in its own way, each at today's look so nothing changes in AIMEAT and a theme can set them: --shape-corner-soft (8px), --shape-corner-card (10px), --shape-ring (3px, a spinner's ring) and --shape-chosen-ground (the ground of a chosen row, the sun) (Jouni: appcat is themable).
      v1.46.0 — 2026-09-26 — --ink-ground and --on-ink-ground: a dark block that stays dark in dark mode (the contents rail, the page thumbnail), so its sun labels read (Jouni found the yellow text on a light ground unreadable).
@@ -154,6 +155,7 @@
   --accent-glow: rgba(232, 86, 74, 0.3);
   --accent-subtle: rgba(232, 86, 74, 0.06);
   --accent-border: rgba(232, 86, 74, 0.2);   /* translucent accent hairline for tag/badge edges */
+  --accent-text: #C13A2E;   /* the accent as the colour of words: 5.1:1 on the paper; fills and large words keep --accent */
 
   /* Love palette (profile gradients — now coral-based) */
   --love1: #E8564A;
@@ -165,7 +167,7 @@
   /* Text */
   --text: #1A1A2E;
   --text-bright: #1A1A2E;
-  --text-dim: #6B7280;
+  --text-dim: #646B78;   /* 4.9:1 on --bg-surface, where #6B7280 read 4.39 (small text needs 4.5) */
   --text-muted: #9CA3AF;
 
   /* Semantic colors */
@@ -448,6 +450,7 @@
   --accent-glow: rgba(255, 111, 98, 0.35);
   --accent-subtle: rgba(255, 111, 98, 0.10);
   --accent-border: rgba(255, 111, 98, 0.30);   /* translucent accent hairline for tag/badge edges */
+  --accent-text: var(--accent);   /* the bright coral already reads on the dark page (6.7:1) */
 
   /* Text */
   --text: #EDEEF2;
@@ -533,6 +536,9 @@ html[data-palette] {
   --accent-glow: color-mix(in srgb, var(--color-primary) 30%, transparent);
   --accent-subtle: color-mix(in srgb, var(--color-primary) 7%, transparent);
   --accent-border: color-mix(in srgb, var(--color-primary) 24%, transparent);
+  /* Words in the accent: a palette or a style keeps its own accent for them, as before; its
+     contrast is the style's own (the Selkeä accent is already #C13A2E, and a mix made it 2.2:1 on ink). */
+  --accent-text: var(--color-primary);
 
   /* The love gradient follows the palette's primary/secondary pair. */
   --love1: var(--color-primary);

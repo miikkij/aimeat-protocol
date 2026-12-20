@@ -52,7 +52,7 @@
 @media (max-width: 640px) { .doc-tree { flex-direction: column; } .doc-tree-index { flex: none; width: 100%; } }
 
 /* ── The old names: the design lab's demo only (was views/profile.css) ── */
-.pj-doc-link { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 0.9rem; text-align: left; flex: 1; padding: 0; }
+.pj-doc-link { background: none; border: none; color: var(--accent-text); cursor: pointer; font-size: 0.9rem; text-align: left; flex: 1; padding: 0; }
 .pj-doc-link:hover { text-decoration: underline; }
 .pj-docspace { display: flex; gap: 0.75rem; align-items: flex-start; }
 /* The left index/tree — white so a selected item's accent tint actually stands out against it. */

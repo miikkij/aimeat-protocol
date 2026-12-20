@@ -107,7 +107,7 @@
 /* ── Error ── */
 .hlp-error {
   padding: 20px;
-  color: var(--accent);
+  color: var(--accent-text);
   text-align: center;
   font-family: var(--font);
 }
@@ -161,7 +161,7 @@
   font-family: var(--font-showroom); font-size: 1.4rem; line-height: 1; color: var(--accent);
 }
 .hlp-steps a { color: var(--text); font-weight: 800; text-decoration: none; border-bottom: 3px solid var(--accent); }
-.hlp-steps a:hover { color: var(--accent); }
+.hlp-steps a:hover { color: var(--accent-text); }
 /* The questions: ink-framed boxes with a solid shadow, coral on the one that is open. */
 .hlp-questions { display: grid; gap: .9rem; margin-bottom: 0; }
 .hlp-questions .collapsible { border: 3px solid var(--text); border-radius: 0; margin: 0; background: var(--card-bg); box-shadow: 4px 4px 0 var(--text); }
@@ -176,7 +176,7 @@
 .hlp-stuck { display: flex; gap: 2rem; align-items: center; flex-wrap: wrap; }
 .hlp-door { font-family: var(--font-showroom-body); font-size: .95rem; font-weight: 800; color: var(--text); text-decoration: none; border-bottom: 3px solid var(--accent); }
 button.hlp-door { padding: 0; border-top: 0; border-left: 0; border-right: 0; background: none; cursor: pointer; }
-.hlp-door:hover { color: var(--accent); }
+.hlp-door:hover { color: var(--accent-text); }
 
 /* The rendered prompt is long; keep it scrollable inside its own box rather than
    letting it push the endpoint list off the bottom of a phone screen. */
@@ -191,7 +191,7 @@ button.hlp-door { padding: 0; border-top: 0; border-left: 0; border-right: 0; ba
 .hlp-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; flex-wrap: wrap; }
 .hlp-toc { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: 0 0 .5rem; font-size: .95rem; }
 .hlp-toc a { color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.hlp-toc a:hover { color: var(--accent); }
+.hlp-toc a:hover { color: var(--accent-text); }
 .hlp-section { scroll-margin-top: 5rem; }
 .hlp-section .md-body blockquote { margin: .75rem 0; }
 /* Reading rhythm (Jouni, 1.11 11.40): air under each headline, between the paragraphs and around a list. */

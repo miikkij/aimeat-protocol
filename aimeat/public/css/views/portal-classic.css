@@ -270,7 +270,7 @@
 .cl-card.expanded .cl-card-arrow {
   transform: rotate(180deg);
   background: rgba(232, 86, 74, 0.1);
-  color: var(--accent, #E8564A);
+  color: var(--accent-text, var(--accent, #E8564A));
 }
 
 .cl-card-body {
@@ -316,7 +316,7 @@
 /* ── Starter hints ── */
 .cl-starter-hint {
   font-size: 0.88rem;
-  color: var(--accent, #E8564A);
+  color: var(--accent-text, var(--accent, #E8564A));
   margin-bottom: 1.25rem;
   font-style: italic;
 }
@@ -353,7 +353,7 @@
 }
 .cl-beginner-tip {
   font-size: 0.85rem;
-  color: var(--accent, #E8564A);
+  color: var(--accent-text, var(--accent, #E8564A));
   margin-top: 0.5rem;
   font-weight: 600;
 }

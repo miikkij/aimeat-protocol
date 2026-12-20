@@ -43,12 +43,12 @@
   font-family: inherit;
   cursor: pointer;
 }
-.setup-guide-tool--active { border-color: var(--accent); color: var(--accent); }
+.setup-guide-tool--active { border-color: var(--accent); color: var(--accent-text); }
 /* K2: the tool we point a first-timer at carries a small text badge, never an icon. */
 .setup-guide-reco {
   font-size: 0.6875rem;
   font-weight: var(--weight-semibold);
-  color: var(--accent);
+  color: var(--accent-text);
   text-transform: var(--shape-case-label);
   letter-spacing: calc(var(--shape-tracking-label) * .3);
 }

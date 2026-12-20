@@ -13,6 +13,6 @@
  */
 
 .form-message { display: block; margin: .4rem 0 0; font-size: .82rem; line-height: 1.5; color: var(--success-fg); }
-.form-message--error { color: var(--accent); }
+.form-message--error { color: var(--accent-text); }
 /* pre: a message that names several problems keeps one per line (main's .pf-dr-pre; G8). */
 .form-message--pre { white-space: pre-line; }

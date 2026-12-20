@@ -156,7 +156,7 @@
 .portfolio-source-group summary {
   font-family: var(--font-showroom-body);
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--accent); margin-bottom: 0.4rem;
+  color: var(--accent-text); margin-bottom: 0.4rem;
 }
 /* The row labels of the older tabs wear .poster-label (Jouni's decision "Row label"); this keeps
    only their place. */
@@ -222,9 +222,9 @@
 .portfolio-container .btn-outline:hover,
 .portfolio-container .btn-ghost:hover,
 .portfolio-viewer-full .btn-ghost:hover {
-  background: none; color: var(--accent); border-color: var(--accent); box-shadow: none; transform: none;
+  background: none; color: var(--accent-text); border-color: var(--accent); box-shadow: none; transform: none;
 }
-.pf .btn-danger { color: var(--accent); border-color: var(--accent); }
+.pf .btn-danger { color: var(--accent-text); border-color: var(--accent); }
 .pf .btn-danger:hover { color: var(--danger); border-color: var(--danger); }
 .pf .btn-outline.copied, .pf .btn-ghost.copied { color: var(--success-fg); border-color: var(--success-fg); }
 .pf .btn-sm { padding: 0 0 1px; font-size: 0.74rem; }
@@ -255,7 +255,7 @@
 .pf .badge { border: 2px solid var(--text); background: transparent; color: var(--text); padding: 1px 7px; font-size: 0.66rem; }
 .pf .badge-success { border-color: var(--success); color: var(--success-fg); }
 .pf .badge-warn { background: var(--sun); border-color: var(--text); color: var(--on-sun); }
-.pf .badge-danger { border-color: var(--accent); color: var(--accent); }
+.pf .badge-danger { border-color: var(--accent); color: var(--accent-text); }
 .pf .badge-info { border-color: var(--text); }
 .pf .badge-muted { border-color: var(--border); color: var(--text-dim); }
 
@@ -279,7 +279,7 @@
   background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none;
   padding: 0.75rem 0; font-weight: var(--font-poster-text-weight);
 }
-.pf .mem-item:hover { background: none; color: var(--accent); }
+.pf .mem-item:hover { background: none; color: var(--accent-text); }
 /* The organism row's poster face (.pj-org-row, .pj-org-list) is in css/components/org-row.css. */
 /* An organism search hit (.pj-search-hit) is a library part: css/components/search-hits.css. */
 .pf .kv-value { font-weight: var(--font-poster-text-weight); }
@@ -299,7 +299,7 @@
 .mcpi--tool:where(:not(.poster-aside)) { border: 2px solid var(--text); border-radius: 0; background: var(--bg-dim); }
 
 /* ── Raw fields the older tabs still use ───────────────────────────────────────────────── */
-.pf .btn-danger-solid { background: none; border: 0; border-bottom: 2px solid var(--accent); border-radius: 0; box-shadow: none; padding: 0 0 1px; color: var(--accent); font-weight: var(--font-poster-strong-weight); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.pf .btn-danger-solid { background: none; border: 0; border-bottom: 2px solid var(--accent); border-radius: 0; box-shadow: none; padding: 0 0 1px; color: var(--accent-text); font-weight: var(--font-poster-strong-weight); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .pf .btn-danger-solid:hover { color: var(--danger); border-color: var(--danger); background: none; }
 .pf input[type="text"], .pf input[type="search"], .pf input[type="url"], .pf input[type="email"], .pf input[type="number"], .pf input[type="password"],
 .portfolio-container input[type="text"], .portfolio-container input[type="url"] {
@@ -328,11 +328,11 @@
 /* ── The portfolio builder and the viewer chrome (outside .pf) ──────────────────────────── */
 .portfolio-step { padding-top: 1.4rem; margin-bottom: 2.4rem; }
 .portfolio-step h3 { display: flex; align-items: baseline; gap: 1rem; }
-.portfolio-step-number { width: auto; height: auto; border-radius: 0; background: none; color: var(--accent); font-family: var(--font-mono); font-size: 0.85rem; font-weight: 400; margin: 0; }
+.portfolio-step-number { width: auto; height: auto; border-radius: 0; background: none; color: var(--accent-text); font-family: var(--font-mono); font-size: 0.85rem; font-weight: 400; margin: 0; }
 .portfolio-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 2rem; padding: 0; margin: 2rem 0 1.5rem; background: none; border-radius: 0; }
 .portfolio-flow-arrow { display: none; }
 .portfolio-flow-step { display: block; padding: 0.9rem 0 1rem; border-bottom: 2px solid var(--text); font-weight: var(--font-poster-strong-weight); font-size: 1rem; line-height: 1.35; }
-.portfolio-flow-num { display: block; font-family: var(--font-mono); font-weight: 400; font-size: 1.3rem; line-height: 1; color: var(--accent); margin: 0 0 0.45rem; }
+.portfolio-flow-num { display: block; font-family: var(--font-mono); font-weight: 400; font-size: 1.3rem; line-height: 1; color: var(--accent-text); margin: 0 0 0.45rem; }
 .portfolio-step-number { font-size: 1.1rem; }
 .portfolio-published-bar { background: var(--sun); color: var(--on-sun); border: 3px solid var(--text); border-radius: 0; font-weight: var(--font-poster-strong-weight); }
 .portfolio-published-bar .btn-ghost, .portfolio-published-link { color: var(--on-sun); border-color: var(--on-sun); font-weight: var(--font-poster-strong-weight); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; text-decoration: none; border-bottom: 2px solid var(--on-sun); }
@@ -351,7 +351,7 @@
 .portfolio-upload-zone { border: 3px dashed var(--text); border-radius: 0; font-weight: var(--font-poster-strong-weight); }
 .portfolio-upload-zone:hover, .portfolio-upload-zone.dragover { background: var(--sun); color: var(--on-sun); border-color: var(--text); }
 .portfolio-publish-target { font-weight: var(--font-poster-text-weight); color: var(--text); }
-.portfolio-publish-url { font-family: var(--font-mono); color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.portfolio-publish-url { font-family: var(--font-mono); color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; }
 .portfolio-instructions li { color: var(--text); font-weight: 600; }
 .portfolio-preview-frame { border: 3px solid var(--text); border-radius: 0; }
 /* The viewer bar: one 44px row, underlined words, and the promoted apps on a sun strip. */
@@ -361,7 +361,7 @@
 .portfolio-promoted-title { margin: 0; font-size: 0.66rem; font-weight: var(--font-poster-strong-weight); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
 .portfolio-promoted-grid { display: flex; gap: 1.2rem; }
 .portfolio-promoted-card { border: 0; border-bottom: 2px solid var(--on-sun); border-radius: 0; background: none; padding: 0.1rem 0; white-space: nowrap; }
-.portfolio-promoted-card:hover { transform: none; color: var(--accent); }
+.portfolio-promoted-card:hover { transform: none; color: var(--accent-text); }
 .portfolio-promoted-name { display: inline; margin: 0; color: inherit; }
 .portfolio-promoted-pitch { display: inline; margin-left: 0.4rem; font-family: var(--font-mono); font-size: 0.7rem; color: inherit; opacity: 0.8; }
 .portfolio-viewer-frame { border-radius: 0; }

@@ -18,6 +18,8 @@
     --fg-hint: #6e6e68;
     --coral: #E8564A;
     --coral-hover: #d04a3f;
+    --coral-fill: #C13A2E;   /* a coral ground under small white words: 5.4:1, where #E8564A is 3.6:1 */
+    --coral-fill-hover: #A3301F;
     --indigo: #4F46E5;
     --indigo-muted: rgba(99,102,241,0.08);
     --green: #047857;
@@ -115,7 +117,7 @@
   }
   .client-card .deeplink {
     display: inline-block;
-    background: var(--coral);
+    background: var(--coral-fill);
     color: white;
     padding: 10px 16px;
     border-radius: 8px;
@@ -125,7 +127,7 @@
     text-align: center;
     margin-top: 4px;
   }
-  .client-card .deeplink:hover { background: var(--coral-hover); }
+  .client-card .deeplink:hover { background: var(--coral-fill-hover); }
 
   .prompts {
     background: var(--card-bg);

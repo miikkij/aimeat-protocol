@@ -35,11 +35,11 @@
 .ld-sh-h3 { font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; font-size: 1.5rem; line-height: 1.1; margin: 0; }
 .ld-sh-accent { color: var(--accent); }
 .ld-sh-text { margin: 0; font-family: var(--font-showroom-body); font-size: 1.1rem; line-height: 1.6; color: var(--text); }
-.ld-sh-text a, .ld-sh-box a { color: var(--accent); font-weight: 800; text-decoration: none; }
+.ld-sh-text a, .ld-sh-box a { color: var(--accent-text); font-weight: 800; text-decoration: none; }
 .ld-sh-text a:hover, .ld-sh-box a:hover { text-decoration: underline; }
 
 /* The aside itself is .poster-aside; this label belongs to its showroom composition. */
-.ld-sh-box-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .8rem; letter-spacing: .04em; color: var(--accent); }
+.ld-sh-box-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .8rem; letter-spacing: .04em; color: var(--accent-text); }
 
 /* A sticker: the yellow tag, tilted, with a hard shadow. */
 .ld-sh-sticker {
@@ -50,7 +50,7 @@
   white-space: nowrap;
 }
 
-.ld-sh-star { flex: 0 0 auto; margin-top: 3px; color: var(--accent); }
+.ld-sh-star { flex: 0 0 auto; margin-top: 3px; color: var(--accent-text); }
 .ld-sh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; font-family: var(--font-showroom-body); font-size: 1rem; font-weight: 600; line-height: 1.5; }
 .ld-sh-list li { display: flex; gap: .6rem; }
 
@@ -66,7 +66,7 @@
   font-size: clamp(2.4rem, 6.6vw, 6rem); line-height: .96; color: var(--text);
   text-shadow: .075em .075em 0 var(--sun); display: flex; flex-direction: column;
 }
-.ld-sh-position { margin: 0; font-family: var(--font-showroom); text-transform: uppercase; font-size: clamp(.85rem, 1.2vw, 1.05rem); letter-spacing: .04em; color: var(--accent); }
+.ld-sh-position { margin: 0; font-family: var(--font-showroom); text-transform: uppercase; font-size: clamp(.85rem, 1.2vw, 1.05rem); letter-spacing: .04em; color: var(--accent-text); }
 .ld-sh-hero-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem; width: 100%; align-items: start; }
 @media (max-width: 900px) { .ld-sh-hero-cols { grid-template-columns: 1fr; gap: 1.5rem; } }
 .ld-sh-sub { margin: 0; font-family: var(--font-showroom-body); font-size: 1.25rem; line-height: 1.5; font-weight: 600; color: var(--text); }

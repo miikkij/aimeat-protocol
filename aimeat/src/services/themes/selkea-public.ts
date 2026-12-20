@@ -97,7 +97,7 @@ html:root { --radius: 4px; --radius-md: 4px; --radius-lg: 4px; --radius-xl: 4px;
 :root .ld-band--sun .ld-path-cta { border-bottom-color: var(--text); }
 :root :is(.ld-sh-trust-item, .ld-band--ink .ld-sov-list li) { border: 1px solid var(--border); border-radius: var(--shape-corner-control); color: var(--text); }
 :root .ld-sh-trust-line { color: var(--text-dim); }
-:root :is(.ld-sh-trust-line a, .chg-close a) { color: var(--accent); }
+:root :is(.ld-sh-trust-line a, .chg-close a) { color: var(--accent-text, var(--accent)); }
 /* The live figures are the dark strip of a Settings page: ink ground, sun figures, no frame. */
 :root .nt-strip { background: var(--ink-ground); color: var(--on-ink-ground); border: 0; border-radius: var(--shape-corner); }
 :root .nt-value { font-family: var(--font-headline); font-weight: var(--font-poster-weight); }
@@ -145,7 +145,7 @@ html:root { --radius: 4px; --radius-md: 4px; --radius-lg: 4px; --radius-xl: 4px;
 :root .ld-wish--quiet .ld-wish-go:hover { background: var(--sun); color: var(--on-sun); }
 :root .ld-sh-close .ld-sh-btn { border-color: var(--text); box-shadow: none; }
 :root .showroom-door.store-soon { border-bottom-color: var(--text); }
-:root :is(.og-door--danger) { color: var(--accent); border-color: var(--accent); }
+:root :is(.og-door--danger) { color: var(--accent-text, var(--accent)); border-color: var(--accent); }
 /* The chosen chip or tab stands on the sun. */
 :root :is(.chg-chip.is-on, .hlp-tab.active, .ev-toggle.is-on, .ld-v2-autobtn.is-on, .ld-wall-sort-btn.is-on) { background: var(--sun); color: var(--on-sun); border-color: var(--text); }
 :root .chg-chip:disabled { box-shadow: none; }
@@ -175,8 +175,8 @@ html:root { --radius: 4px; --radius-md: 4px; --radius-lg: 4px; --radius-xl: 4px;
 
 /* A link that names a thing is bold with no line under it until the pointer is on it. */
 :root :is(.hlp-toc a, .ev a.ev-feature) { text-decoration: none; }
-:root :is(.hlp-toc a, .ev a.ev-feature):hover { text-decoration: underline; color: var(--accent); }
-:root .hlp-steps a { color: var(--accent); border-bottom: 0; }
+:root :is(.hlp-toc a, .ev a.ev-feature):hover { text-decoration: underline; color: var(--accent-text, var(--accent)); }
+:root .hlp-steps a { color: var(--accent-text, var(--accent)); border-bottom: 0; }
 /* The change log's months are a light rail like the Settings menu: a ground under the pointer, no rule. */
 :root .chg-rail-month { border: 0; border-radius: var(--shape-corner-control); padding: .4rem .6rem; color: var(--text); }
 :root .chg-rail-month:hover { background: var(--bg-surface); color: var(--text); }

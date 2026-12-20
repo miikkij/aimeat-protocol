@@ -24,7 +24,7 @@
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
-.poster-agent-status-who { color: var(--accent); }
+.poster-agent-status-who { color: var(--accent-text); }
 /* "Use your own key →" is the action link's more tone (poster.css, Jouni's decision "Small link"). */
 .poster-agent-status-model { color: var(--text-dim); }
 .poster-agent-status-note { color: var(--text-dim); }

@@ -89,4 +89,4 @@
 }
 .poster-thread-person-name { font-weight: var(--weight-heavy); font-size: .92rem; }
 /* The name turns coral under the pointer: the heading is a control (main's .inbox-conv-group-head). */
-.poster-thread-person:hover .poster-thread-person-name { color: var(--accent); }
+.poster-thread-person:hover .poster-thread-person-name { color: var(--accent-text); }

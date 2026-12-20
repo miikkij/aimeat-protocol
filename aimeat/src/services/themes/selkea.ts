@@ -322,7 +322,7 @@ function themeCss(): string {
 :root .poster-action--row, :root .listing-row .poster-action { padding-left: 12px; padding-right: 12px; max-width: none; white-space: nowrap; }
 /* The text tone of an action is plain text: a memory key or a name that opens something. */
 :root .poster-action--text, :root .listing-row .poster-action--text { border-color: transparent; background: transparent; color: inherit; padding: 0; min-height: 0; font-weight: inherit; font-size: inherit; line-height: inherit; white-space: normal; text-align: left; }
-:root .poster-action--text:hover { background: transparent; color: var(--accent); text-decoration: underline; }
+:root .poster-action--text:hover { background: transparent; color: var(--accent-text, var(--accent)); text-decoration: underline; }
 /* A row's actions stand in one line with a small gap. */
 :root .listing-row > .listing-doors { gap: 8px; }
 /* A new row is marked with a sun dot after its name, not with a bar under it. */

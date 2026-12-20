@@ -35,7 +35,7 @@
 /* A board's or a notice's page: its smaller title (the sub-page size, kept by each page's sheet). */
 .og-bp.og-page { --poster-page-size: 2.1rem; }
 /* The topic a board shows, and the poster of a notice, stand in coral in the rail. */
-.og-bp .og-rail-link.on { color: var(--accent); }
+.og-bp .og-rail-link.on { color: var(--accent-text); }
 
 /* Only the design lab's sample draws this (views/design-lab/decision-samples-conflicts.js); it goes
    when the lab moves. */

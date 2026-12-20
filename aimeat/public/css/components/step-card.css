@@ -146,7 +146,7 @@
   padding: 1px 5px; border: 0; border-radius: var(--shape-corner-pill); background: color-mix(in srgb, var(--text-dim) 15%, transparent); color: var(--text-dim);
   font-family: var(--font-mono); font-size: .625rem; font-weight: var(--weight-semibold); letter-spacing: .03em; line-height: normal; text-transform: var(--shape-case-label);
 }
-.poster-step--rule .check--pill .poster-chip--coral { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.poster-step--rule .check--pill .poster-chip--coral { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent-text); }
 /* The prompt: its coral capitals label over the ink rule, then the heavy-framed typewriter box that
    scrolls after 150px; the copy slab and the add word in the old button size. */
 .poster-step--rule .poster-label--block { padding-bottom: 6px; border-bottom: var(--shape-frame) solid var(--text); font-size: .72rem; letter-spacing: .1em; line-height: normal; }

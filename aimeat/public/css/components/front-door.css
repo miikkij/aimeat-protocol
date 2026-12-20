@@ -45,7 +45,7 @@
   display: inline-flex; align-items: center; gap: 0.5rem;
   color: var(--text-dim); text-decoration: none; font-size: 0.98rem;
 }
-.poster-door-signin:hover { color: var(--accent); }
+.poster-door-signin:hover { color: var(--accent-text); }
 .poster-door-keyhole { flex: none; }
 @media (max-width: 560px) {
   .poster-door { padding: 1.25rem 1rem 0; }

@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.0.1 — 2026-12-20 — A field's hint in --text-dim: --text-muted read 2.42:1 on the paper, under the 4.5 small text needs.
  *   v1.0.0 — 2026-09-24 — Moved unchanged from css/theme.css (lines 1507-1533, 1758-1761), so theme.css
  *     holds tokens only (UI consolidation, a move).
  */
@@ -42,4 +43,4 @@ select.input-field { cursor: pointer; }
 /* ── Form Group ── */
 .form-group { margin-bottom: 1rem; }
 .form-label { display: block; font-size: var(--text-caption); font-weight: var(--weight-semibold); color: var(--text-dim); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
-.form-hint { display: block; font-size: var(--text-xs); color: var(--text-muted); margin-top: 0.25rem; }
+.form-hint { display: block; font-size: var(--text-xs); color: var(--text-dim); margin-top: 0.25rem; }

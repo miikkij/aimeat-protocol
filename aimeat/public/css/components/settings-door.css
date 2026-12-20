@@ -17,6 +17,6 @@
   margin-top: 2rem; padding: 0.9rem 0 0;
   text-decoration: none; color: inherit;
 }
-.poster-settings-door:hover .poster-settings-door-title { color: var(--accent); }
+.poster-settings-door:hover .poster-settings-door-title { color: var(--accent-text); }
 .poster-settings-door-title { font-weight: var(--weight-heavy); color: var(--text); text-transform: uppercase; letter-spacing: .04em; font-size: var(--text-body-sm); }
 .poster-settings-door-hint { font-size: var(--text-note); color: var(--text-dim); }

@@ -41,7 +41,7 @@
   padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--text); cursor: pointer; font-size: 0.82rem;
 }
-.stb-theme-btn.stb-active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.stb-theme-btn.stb-active { border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .stb-intro { max-width: 1100px; margin: 0.75rem 0 0; color: var(--text); }
 .stb-intro.stb-muted { color: var(--text-dim); font-size: 0.82rem; }
 .stb code { font-family: var(--font-mono, monospace); font-size: 0.85em; background: var(--bg-dim); padding: 1px 5px; border-radius: 4px; }
@@ -70,7 +70,7 @@
   padding: 1px 6px; border-radius: 10px; background: var(--bg-dim); color: var(--text-dim);
   border: 1px solid var(--border); white-space: nowrap;
 }
-.stb-ref { background: var(--accent-subtle, var(--bg-dim)); color: var(--accent); border-color: var(--accent); }
+.stb-ref { background: var(--accent-subtle, var(--bg-dim)); color: var(--accent-text); border-color: var(--accent); }
 .stb-warn { background: var(--warn-bg, var(--bg-dim)); color: var(--warn-fg, var(--text)); border-color: var(--warn-border, var(--border)); }
 .stb-dead-tag { background: var(--danger-bg, var(--bg-dim)); color: var(--danger-fg, var(--text)); border-color: var(--danger-border, var(--border)); }
 .stb-admin-tag { background: var(--bg-dim); color: var(--text-dim); }

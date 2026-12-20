@@ -58,7 +58,7 @@
 .og-kp .og-empty { margin: 0; font-size: .9rem; color: var(--text-dim); }
 /* The public library page's hint (views/public-knowledge-viewer.js); in Settings a hint is the Hint. */
 .og-kp .kp-hint { margin: .6rem 0 0; font-size: .82rem; line-height: 1.5; color: var(--text-dim); }
-.og-kp .kp-error { margin: .5rem 0 0; font-size: .85rem; color: var(--accent); }
+.og-kp .kp-error { margin: .5rem 0 0; font-size: .85rem; color: var(--accent-text); }
 /* A package's own page in Settings (SettingsPage name="kp" page): its title a size smaller. */
 .og-kp.og-page { --poster-page-size: 2.1rem; }
 
@@ -68,13 +68,13 @@
 .kp-lib .kp-m b { color: var(--text); font-weight: 500; }
 .kp-lib { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) minmax(0, 9rem) 6rem 3.5rem; gap: 0 1rem; align-items: center; }
 .kp-lib > div { padding: .6rem 0; border-bottom: 1px solid var(--border); min-width: 0; }
-.kp-lib--head > div { padding: 0 0 .35rem; border-bottom: 0; font-size: .66rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.kp-lib--head > div { padding: 0 0 .35rem; border-bottom: 0; font-size: .66rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); }
 .kp-lib .kp-nm { font-weight: 800; font-size: .95rem; color: var(--text); }
 .kp-lib .kp-nm .og-tbl-name { white-space: normal; overflow-wrap: anywhere; }
 .kp-lib .kp-nm small { display: block; font-size: .8rem; font-weight: 400; color: var(--text-dim); margin-top: .1rem; }
 .og.og-kp--public { --poster-page-size: 2.6rem; }
 .og-kp--public { max-width: 1150px; margin: 0 auto; padding: 1.6rem 1.5rem 3rem; background: var(--bg); }
-.og-kp--public .og-sec h2 small { font-family: var(--font-mono); font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--accent); margin-left: .6rem; }
+.og-kp--public .og-sec h2 small { font-family: var(--font-mono); font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--accent-text); margin-left: .6rem; }
 .kp-desk { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .8rem 1.4rem; align-items: end; margin-top: 1.4rem; padding: 1rem 0; border-bottom: 3px solid var(--text); }
 .kp-field { width: 100%; min-width: 0; box-sizing: border-box; border: 0; border-bottom: 3px solid var(--text); background: transparent; padding: .45rem 0; font: inherit; font-size: 1.2rem; color: var(--text); }
 .kp-field:focus { outline: none; border-bottom-color: var(--accent); }

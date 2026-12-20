@@ -17,7 +17,7 @@
 .slot-bars { margin: 4px 0 8px; }
 .slot-bars-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
 .slot-bars-title {
-  font-size: var(--text-xs, .72rem); color: var(--accent); font-weight: var(--weight-heavy, 800);
+  font-size: var(--text-xs, .72rem); color: var(--accent-text); font-weight: var(--weight-heavy, 800);
   text-transform: var(--shape-case-label, uppercase); letter-spacing: var(--shape-tracking-label, .1em);
 }
 .slot-bars-peak { font-family: var(--font-mono); font-size: .72rem; color: var(--text-muted); }

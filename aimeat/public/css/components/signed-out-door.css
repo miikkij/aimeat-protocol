@@ -36,7 +36,7 @@
 }
 .signed-out-door-label {
   font-family: var(--font-showroom); text-transform: var(--shape-case-label); font-size: 0.8rem;
-  letter-spacing: 0.04em; color: var(--accent);
+  letter-spacing: 0.04em; color: var(--accent-text);
 }
 
 .signed-out-door-title {
@@ -56,7 +56,7 @@
 .signed-out-door-target-path { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .signed-out-door-crumb { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 1.06rem; font-weight: 800; color: var(--text); }
 .signed-out-door-crumb-root { color: var(--text-dim); font-weight: 700; }
-.signed-out-door-crumb-arrow { color: var(--accent); }
+.signed-out-door-crumb-arrow { color: var(--accent-text); }
 
 .signed-out-door-cols {
   display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 3.5rem;

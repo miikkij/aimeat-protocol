@@ -15,6 +15,7 @@
  *   the app may fetch a font, the content security policy refuses one, and it has to look right
  *   offline.
  * @version-history
+ *   v1.0.2 — 2026-12-20 — --accent-text (#C13A2E light, the bright coral dark) for the small coral words: the label, the crumb, a hovered action; the coral read at 3.4:1 (ACCESSIBILITY.md).
  *   v1.0.1 — 2026-12-20 — A focused field also shows a ring, not only the coral line (ACCESSIBILITY.md).
  *   v1.0.0 — 2026-09-29 — Extracted from index.html's inline sheet when the machine room was
  *     rewritten as server.html and needed the same face.
@@ -79,6 +80,7 @@
   --text-dim: #6B7280;
   --border: #E5E7EB;
   --accent: #E8564A;
+  --accent-text: #C13A2E;
   --sun: #FFB52E;
   --on-sun: #1A1A2E;
   --success-fg: #047857;
@@ -91,6 +93,7 @@
     --text-dim: #A4A9B6;
     --border: #33363F;
     --accent: #FF6F62;
+    --accent-text: #FF6F62;
     --success-fg: #6EE7B7;
   }
 }
@@ -125,7 +128,7 @@ body {
 .poster-row { border-block: 1px solid var(--border); padding-block: 1rem; }
 .poster-row + .poster-row { border-top: 0; }
 .poster-label {
-  font-size: .72rem; color: var(--accent); text-transform: uppercase;
+  font-size: .72rem; color: var(--accent-text); text-transform: uppercase;
   letter-spacing: .1em; font-weight: 800; line-height: 1.3;
 }
 .poster-action {
@@ -135,7 +138,7 @@ body {
   font: inherit; font-weight: 800; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em;
   color: var(--text); text-decoration: none; white-space: nowrap;
 }
-.poster-action:hover { border-color: var(--accent); color: var(--accent); }
+.poster-action:hover { border-color: var(--accent); color: var(--accent-text); }
 .poster-action[disabled] { opacity: .45; cursor: default; }
 .poster-action[disabled]:hover { border-color: var(--text); color: var(--text); }
 .poster-slab {
@@ -167,7 +170,7 @@ body {
 .poster-chip--dim { border-color: var(--border); color: var(--text-dim); }
 .poster-crumb {
   font-family: var(--font-mono); font-weight: 400; font-size: .8rem;
-  letter-spacing: 0; text-transform: none; color: var(--accent);
+  letter-spacing: 0; text-transform: none; color: var(--accent-text);
 }
 
 /* ── What both pages lay out the same way ── */

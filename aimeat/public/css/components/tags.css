@@ -97,4 +97,4 @@
 /* A tag that takes itself off when pressed: its x is the Tag's remove mark (.poster-chip-x,
    poster.css), and since the whole tag is the control, the pointer anywhere on it turns the x coral. */
 .pf .tag-removable{cursor:pointer}
-.pf .tag-removable:hover .poster-chip-x{color:var(--accent)}
+.pf .tag-removable:hover .poster-chip-x{color:var(--accent-text)}

@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.12.1 — 2026-12-20 — Small coral words (the morsel count, the account name, a hovered link) are in --accent-text (5.1:1); the wordmark keeps the coral.
  *   v1.12.0 — 2026-12-09 — On a phone (≤640px) the home button leaves the bar: the wordmark is the way
  *     home, and the count of what waits stands on the ☰ button (.topnav-burger-count). The pill is the
  *     auth library's compact account button there (spa.html mountAuth).
@@ -93,7 +94,7 @@
   border-radius: var(--radius-full);
   border: 1px solid var(--accent-glow);
   background: var(--morsel-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--text-caption);
   font-weight: var(--weight-bold);
   line-height: 1.2;
@@ -143,7 +144,7 @@
 .notif-dropdown { position: absolute; right: 0; top: calc(100% + 6px); width: 320px; max-height: 60vh; overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); z-index: 1200; }
 .notif-dropdown-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-weight: var(--weight-bold); font-size: var(--text-body-sm); color: var(--text); padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--border-subtle); position: sticky; top: 0; background: var(--card); z-index: 1; }
 .notif-clear-all { font-weight: var(--weight-semibold); font-size: 0.78rem; color: var(--muted); background: none; border: none; padding: 0.15rem 0.35rem; border-radius: 6px; cursor: pointer; }
-.notif-clear-all:hover:not(:disabled) { color: var(--accent); background: var(--bg-dim); }
+.notif-clear-all:hover:not(:disabled) { color: var(--accent-text); background: var(--bg-dim); }
 .notif-clear-all:disabled { opacity: 0.6; cursor: default; }
 .notif-empty { padding: 1rem 0.85rem; color: var(--muted); font-size: var(--text-note); }
 .notif-item { display: block; border-bottom: 1px solid var(--border-subtle); }
@@ -200,13 +201,13 @@ button.notif-item-title { cursor: pointer; }
 }
 
 .topnav-right a.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
 }
 
 .topnav-right .profile-link {
   display: none;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-subtle);
 }
 
@@ -261,7 +262,7 @@ button.notif-item-title { cursor: pointer; }
 .topnav-right a:hover, .topnav-menu > a:hover { color: var(--text); background: none; }
 .topnav-right .profile-link { color: var(--text); background: none; }
 .topnav-right a.aimeat-auth-ghii, .topnav-right a.aimeat-auth-ghii:hover {
-  font-weight: 800; font-size: 13px; color: var(--aimeat-pill-name, var(--accent)); padding: 0; background: none;
+  font-weight: 800; font-size: 13px; color: var(--aimeat-pill-name, var(--accent-text)); padding: 0; background: none;
 }
 .topnav-right a.active, .topnav-menu > a.active {
   color: var(--text); background: none;
@@ -474,7 +475,7 @@ button.notif-item-title { cursor: pointer; }
 }
 
 .theme-toggle-btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--bg-surface);
 }
 

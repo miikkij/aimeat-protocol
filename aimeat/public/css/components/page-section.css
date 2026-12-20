@@ -84,7 +84,7 @@
   border-radius: var(--shape-corner-control); background: var(--ink-ground); color: var(--on-ink-ground); font-family: var(--font-headline); font-size: var(--text-lg); font-weight: var(--weight-regular); }
 .og-step-body { padding-left: 2.55rem; }
 @media (max-width: 560px) { .og-step-body { padding-left: 0; } }
-.pf .og .og-sec h2 small { font-family: var(--font-mono); font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--accent); margin-left: .6rem; }
+.pf .og .og-sec h2 small { font-family: var(--font-mono); font-size: .8rem; letter-spacing: 0; text-transform: none; color: var(--accent-text); margin-left: .6rem; }
 .og-hint { margin: .6rem 0 0; font-size: .85rem; line-height: 1.5; font-weight: 600; color: var(--text-dim); }
 .og-lead { margin: 0 0 .7rem; font-size: .95rem; line-height: 1.55; }
 /* A chapter's door row (Actions `chapter`, appcat): the old detail's .dtl-btn-row, its words and its
@@ -112,7 +112,7 @@
    that belongs to what is above it (main's .access-cx-own in profile.css, with its values). */
 .og-split--side { border-top: 0; border-left: var(--shape-frame) solid var(--border); padding-left: .75rem; }
 .og-hint--label { margin-top: 1.1rem; }
-.og-hint--label small { font-family: var(--font-mono); font-size: .75rem; color: var(--accent); margin-left: .4rem; }
+.og-hint--label small { font-family: var(--font-mono); font-size: .75rem; color: var(--accent-text); margin-left: .4rem; }
 
 /* A chapter of a long page of one thing (PageSection `chapter`, appcat): the app catalogue's detail
    sections (.dtl-section in src/static/app-catalog/styles/app-catalog-poster.css) with their values.
@@ -121,7 +121,7 @@
    slab's own colour. */
 .og-sec--chapter { padding: 0; margin: 112px 0 0; border-top: 0; scroll-margin-top: 24px; }
 .og-sec--chapter.og-sec--first { margin-top: 72px; padding-top: 0; }
-.og-sec-chapter { display: block; margin-bottom: 8px; font-family: var(--font-mono); font-size: .72rem; font-weight: 700; letter-spacing: var(--shape-tracking-label); color: var(--accent); }
+.og-sec-chapter { display: block; margin-bottom: 8px; font-family: var(--font-mono); font-size: .72rem; font-weight: 700; letter-spacing: var(--shape-tracking-label); color: var(--accent-text); }
 .og-sec--chapter > .og-sec-h { display: block; margin-bottom: 0; }
 .og-sec--chapter > .og-sec-h > .poster-section-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
 .og-sec-doors { display: flex; align-items: center; gap: 8px; font-size: 1rem; }

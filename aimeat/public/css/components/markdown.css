@@ -68,7 +68,7 @@
 .md-body--small ol { margin: 0.5rem 0; }
 
 .md-body a,
-.md-body .md-wikilink { color: var(--accent); text-decoration: none; }
+.md-body .md-wikilink { color: var(--accent-text); text-decoration: none; }
 .md-body a:hover,
 .md-body .md-wikilink:hover { text-decoration: underline; }
 .md-body strong { font-weight: var(--weight-bold); color: var(--text); }

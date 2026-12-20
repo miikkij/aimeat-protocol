@@ -30,11 +30,11 @@
    table against the size column instead of trailing each name wherever it happens to end. */
 .og-tbl-marks { margin-left: auto; flex: none; display: flex; align-items: center; gap: .4rem; }
 .og-tbl-name { background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; font-size: .97rem; font-weight: 800; color: var(--text); text-align: left; }
-.og-tbl-name:hover { color: var(--accent); }
+.og-tbl-name:hover { color: var(--accent-text); }
 .og-tbl-last { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .og-tbl-last:where(:not(.poster-time)) { font-family: var(--font-mono); font-size: .75rem; color: var(--text-dim); }
 .og-tbl-go { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--text-dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.og-tbl-go:hover { color: var(--accent); }
+.og-tbl-go:hover { color: var(--accent-text); }
 .og-tbl-door { text-align: right; }
 .og-tbl-door .og-door { font-size: .72rem; }
 

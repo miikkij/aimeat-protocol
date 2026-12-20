@@ -67,7 +67,7 @@
 
 .pwv-toc-item.pwv-active {
   background: var(--bg-dim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -90,7 +90,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--bg-dim);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -144,7 +144,7 @@
 .pwv-doc .md-body li { margin: 0.32em 0; padding-left: 0.2em; }
 .pwv-doc .md-body li > ul,
 .pwv-doc .md-body li > ol { margin: 0.32em 0; }
-.pwv-doc .md-body a { color: var(--accent); text-decoration: none; }
+.pwv-doc .md-body a { color: var(--accent-text); text-decoration: none; }
 .pwv-doc .md-body a:hover { text-decoration: underline; }
 .pwv-doc .md-body strong { font-weight: 700; color: var(--text); }
 .pwv-doc .md-body em { font-style: italic; }

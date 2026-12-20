@@ -70,7 +70,7 @@
 .note-report--busy { color: var(--text-dim); }
 .note-report--ok { color: var(--success); }
 .note-report--err { color: var(--danger); }
-.note-report--refused { color: var(--accent); }
+.note-report--refused { color: var(--accent-text); }
 /* A report that names a list (the old backup result): its name semibold, the items a bullet list
    .82rem, 4px under the name and 10px over what follows, 18px in. */
 .note-report > strong { font-weight: var(--weight-semibold); }

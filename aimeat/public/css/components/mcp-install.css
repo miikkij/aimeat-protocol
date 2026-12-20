@@ -113,7 +113,7 @@
 .mcpi-files-label { flex: none; }
 
 .mcpi-file-link {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   border-bottom: 1px solid transparent;
 }
@@ -129,7 +129,7 @@
   color: var(--text-dim);
   text-decoration: none;
 }
-.mcpi-more:hover { color: var(--accent); }
+.mcpi-more:hover { color: var(--accent-text); }
 
 @media (max-width: 480px) {
   .mcpi-cmd-label { flex: 1 1 100%; }

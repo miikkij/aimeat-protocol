@@ -40,7 +40,7 @@
 .toast::before { font-weight: var(--weight-heavy); margin-right: 0.55em; }
 .toast-success::before { content: '✓'; color: var(--success-fg); }
 .toast.error, .toast-error { box-shadow: 6px 6px 0 var(--accent); }
-.toast.error::before, .toast-error::before { content: '✗'; color: var(--accent); }
+.toast.error::before, .toast-error::before { content: '✗'; color: var(--accent-text); }
 .toast-warn { background: var(--sun); color: var(--on-sun); border-color: var(--on-sun); box-shadow: 6px 6px 0 var(--text); }
 /* A message that has to be read, not glanced at, stays up longer: the view holds it for six seconds. */
 .toast-hold { animation: toastIn 0.3s ease, toastOut 0.4s ease 5.6s forwards; }

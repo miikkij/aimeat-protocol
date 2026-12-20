@@ -20,7 +20,7 @@
   transition: border-color .15s;
 }
 .poster-thing:hover { border-color: var(--accent); }
-.poster-thing-n { font-family: var(--font-poster); font-weight: var(--font-poster-weight); font-size: var(--text-md-plus); color: var(--accent); }
+.poster-thing-n { font-family: var(--font-poster); font-weight: var(--font-poster-weight); font-size: var(--text-md-plus); color: var(--accent-text); }
 .poster-thing-label { color: var(--text); }
 .poster-thing--named { padding: 0.2rem 0; gap: 0.35rem; }
 .poster-thing--named .poster-thing-n { font-size: var(--text-body); }

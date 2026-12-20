@@ -32,7 +32,7 @@
   padding: 0 0 2px; cursor: pointer;
   font-family: inherit; font-weight: var(--weight-heavy); font-size: 0.88rem; color: var(--text);
 }
-.poster-suggestion:hover { color: var(--accent); border-color: var(--accent); }
+.poster-suggestion:hover { color: var(--accent-text); border-color: var(--accent); }
 /* The fork an agent named, as buttons. The note keeps the box in play: three options are never the
    whole space, and a row of buttons with no way past them is a form. */
 .poster-choices {
@@ -54,5 +54,5 @@
 .poster-choices--asked .poster-suggestion:disabled:hover { color: var(--text); border-color: var(--shape-rule-colour); }
 .poster-choices--asked .poster-suggestion--chosen,
 .poster-choices--asked .poster-suggestion--chosen:disabled,
-.poster-choices--asked .poster-suggestion--chosen:disabled:hover { color: var(--accent); border-color: var(--accent); opacity: 1; }
+.poster-choices--asked .poster-suggestion--chosen:disabled:hover { color: var(--accent-text); border-color: var(--accent); opacity: 1; }
 .poster-suggestion--other { font-style: italic; }

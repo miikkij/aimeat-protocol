@@ -95,7 +95,7 @@
 .poster-row { border-block: 1px solid var(--border); padding-block: 1rem; }
 .poster-row--thing { border-top: var(--shape-frame-heavy) solid var(--shape-rule-colour); }
 .poster-label {
-  font-size: var(--text-xs); color: var(--accent); text-transform: var(--shape-case-label);
+  font-size: var(--text-xs); color: var(--accent-text); text-transform: var(--shape-case-label);
   letter-spacing: var(--shape-tracking-label); font-weight: var(--weight-heavy); line-height: 1.3;
 }
 /* A label on a line of its own (components/Mark.js Label `block`). */
@@ -109,7 +109,7 @@
   font: inherit; font-weight: var(--weight-heavy); font-size: var(--text-body-sm); text-transform: var(--shape-case-action); letter-spacing: var(--shape-tracking-action);
   color: var(--text); text-decoration: none; white-space: nowrap;
 }
-.poster-action:hover, .poster-tab:hover { border-color: var(--accent); color: var(--accent); }
+.poster-action:hover, .poster-tab:hover { border-color: var(--accent); color: var(--accent-text); }
 /* The pill corner belongs to a tab, which a theme may give a ground; the action link's underline has
    none, so a rounded theme does not bend its line. */
 .poster-tab { border-radius: var(--shape-corner-pill); }
@@ -148,7 +148,7 @@
 .poster-action--more {
   display: inline-block; padding: .2rem 0; border: 0;
   font-family: var(--font-mono); font-weight: var(--weight-regular); font-size: var(--text-small); line-height: normal; text-transform: none; letter-spacing: normal;
-  color: var(--accent); text-decoration: underline; text-underline-offset: 4px; white-space: normal;
+  color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; white-space: normal;
 }
 .poster-action--more:hover { color: var(--text); }
 .poster-action--quiet { border-bottom-width: var(--shape-frame); padding: 0 0 1px; font-family: var(--font-showroom-body); font-size: .78rem; line-height: normal; white-space: normal; }
@@ -156,7 +156,7 @@
 .poster-action--back {
   display: inline-block; padding: 0; border: 0;
   font-family: var(--font-mono); font-weight: var(--weight-regular); font-size: var(--text-note); text-transform: none; letter-spacing: normal;
-  color: var(--accent); white-space: normal;
+  color: var(--accent-text); white-space: normal;
 }
 .poster-action--back:hover { color: var(--text); }
 .poster-action--text { padding: 0 6px; border: 0; gap: .35rem; font-family: var(--font-body); font-weight: var(--weight-medium); font-size: .7rem; line-height: normal; text-transform: none; letter-spacing: normal; color: var(--text-dim); }
@@ -169,11 +169,11 @@
 /* danger: an act that removes or revokes (Settings' delete, revoke and reset links; formerly
    .og-door--danger and the coral .btn-danger words): coral words and a coral line; under the pointer
    the same as the action link's own hover. A difference that carries meaning stays a tone. */
-.poster-action--danger { color: var(--accent); border-bottom-color: var(--accent); }
-.poster-action--danger:hover { color: var(--accent); border-color: var(--accent); }
+.poster-action--danger { color: var(--accent-text); border-bottom-color: var(--accent); }
+.poster-action--danger:hover { color: var(--accent-text); border-color: var(--accent); }
 /* An action that stays pressed while what it started runs (Listen while it reads): the pale coral
    ground main's .inbox-speak-btn--on drew (components/Action.js `pressed`). */
-.poster-action.is-on { background: var(--accent-subtle); border-color: var(--accent-border); color: var(--accent); }
+.poster-action.is-on { background: var(--accent-subtle); border-color: var(--accent-border); color: var(--accent-text); }
 /* Two small links Jouni kept as they look (decision "Small link"), each in the values it had with the
    classic button it wore, hover included. notice: "What does that mean?" under the AI notice
    (formerly .btn-ghost with .poster-ai-notice-more); jump: the jump to the latest message (formerly
@@ -182,7 +182,7 @@
   gap: 0.35rem; padding: 0; border: 0; border-radius: var(--radius-sm);
   font-family: var(--font-mono); font-weight: var(--weight-regular); font-size: 0.7rem; line-height: normal;
   text-transform: none; letter-spacing: normal; white-space: normal;
-  color: var(--accent); text-decoration: underline; text-underline-offset: 3px; transition: all 0.15s;
+  color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; transition: all 0.15s;
 }
 .poster-action--notice:hover { color: var(--text); background: var(--control-bg); }
 .poster-action--jump {
@@ -197,7 +197,7 @@
 .poster-tab--fold {
   display: inline-block; padding: .2rem 0; border: 0;
   font-family: var(--font-mono); font-weight: var(--weight-regular); font-size: var(--text-small); line-height: normal; text-transform: none; letter-spacing: normal;
-  color: var(--accent); text-decoration: underline; text-underline-offset: 4px; white-space: normal;
+  color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; white-space: normal;
 }
 .poster-tab--fold:hover { color: var(--text); }
 /* The tab's tile tone (Jouni's decision "Choice": the background pattern tiles kept as they look;
@@ -224,7 +224,7 @@
 .poster-tab--filter.is-on { border-color: var(--text); background: var(--sun); color: var(--on-sun); padding: 3px 9px; }
 /* The tab's attention tone: a filter whose items need the person (Access, "unused" keys), coral in
    frame and words while it is not chosen, as its coral chip was (formerly access-poster.css). */
-.poster-tab--attention:not(.is-on) { border-color: var(--accent); color: var(--accent); }
+.poster-tab--attention:not(.is-on) { border-color: var(--accent); color: var(--accent-text); }
 /* The tab's line tone (components/Tabs.js tone 'line'): the app catalogue's dialog tabs (Paste / File;
    the old page's .modal-tab), small capitals with no ground, grey until chosen; the chosen one is ink
    over a coral line. It sets back the ground and the padding the chosen tab has. */
@@ -385,7 +385,7 @@
   color: var(--text); background: transparent;
 }
 .poster-chip--sun { background: var(--sun); color: var(--on-sun); }
-.poster-chip--coral { border-color: var(--accent); color: var(--accent); }
+.poster-chip--coral { border-color: var(--accent); color: var(--accent-text); }
 .poster-chip--ink { background: var(--text); color: var(--card-bg); }
 /* dim: a tag that counts nothing yet (no workspaces, no rights), grey frame and words, as main's
    .og-chip--dim drew it. */
@@ -401,7 +401,7 @@
    tag or a member off, grey until the pointer is on it, then coral. The name stays the strongest thing
    in the tag, and a row of tags does not read as a row of warnings. */
 .poster-chip-x { background: none; border: 0; padding: 0 0 0 .3rem; margin: 0; cursor: pointer; font: inherit; line-height: 1; color: var(--text-dim); }
-.poster-chip-x:hover { color: var(--accent); }
+.poster-chip-x:hover { color: var(--accent-text); }
 /* The Status (Jouni's decision "Status", 2026-09-23): one small word in capitals on a pale colour that
    says a state; a fill, never a frame, so it stays apart from a tag in the same row. */
 .poster-status {
@@ -412,7 +412,7 @@
 .poster-status--attention { background: var(--warn-bg); color: var(--warn-fg); }
 .poster-status--danger { background: var(--danger-bg); color: var(--danger-fg); }
 .poster-status--off { background: var(--bg-surface); color: var(--text-dim); }
-.poster-crumb { font-family: var(--font-mono); font-weight: var(--weight-regular); font-size: var(--text-small); letter-spacing: 0; text-transform: none; color: var(--accent); }
+.poster-crumb { font-family: var(--font-mono); font-weight: var(--weight-regular); font-size: var(--text-small); letter-spacing: 0; text-transform: none; color: var(--accent-text); }
 .poster-crumb::after { content: ' /'; }
 /* A small number (Jouni's decision "Count"): on coral when something waits for the person, without a
    ground when it only says how many. The values are the profile menu's count (.pf-side-badge); the
@@ -427,7 +427,7 @@
   display: flex; align-items: baseline; gap: 1rem; margin: 0; padding: .8rem 0;
   border-top: 3px solid var(--text); color: var(--text); text-decoration: none; font-size: var(--text-md-plus); font-weight: var(--weight-heavy);
 }
-.poster-stat:hover { color: var(--accent); }
+.poster-stat:hover { color: var(--accent-text); }
 .poster-stat-number {
   font-family: var(--font-poster); font-weight: var(--font-poster-weight);
   font-size: 3rem; line-height: var(--font-poster-leading); letter-spacing: var(--font-poster-tracking);
@@ -457,7 +457,7 @@
 /* The design skill names sun, coral and ink shadows; the source rooms use the first two. */
 .showroom-section--coral { box-shadow: 8px 8px 0 var(--accent); }
 .showroom-door { font-family: var(--font-showroom-body); font-size: var(--text-body); font-weight: var(--weight-heavy); color: var(--text); text-decoration: none; border-bottom: 3px solid var(--accent); }
-.showroom-door:hover { color: var(--accent); }
+.showroom-door:hover { color: var(--accent-text); }
 .showroom-slab {
   display: inline-block; font-family: var(--font-showroom); text-transform: uppercase; font-size: var(--text-md);
   padding: 1rem 1.75rem; border: 3px solid var(--text); box-shadow: 6px 6px 0 var(--text);

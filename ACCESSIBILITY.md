@@ -72,21 +72,17 @@ test node: 149 pages in Chromium, signed out and signed in as the node's operato
 app's two screens. We fixed what we found, and the sweep after the fixes found these barriers. With
 them are the gaps in how we check:
 
-1. **Small text in the coral accent colour has too little contrast.** On a light background the
-   coral reads at 3.3 to 3.6:1, and small text needs 4.5:1. The sweep measured it on the operator's
-   Themes page (the account button's name and the wordmark in its samples), in the design lab's
-   samples, and in the labels of the desktop app.
-2. **The API reference at `/v1/docs` comes from a third-party library**, Swagger UI. Its coloured
+1. **The API reference at `/v1/docs` comes from a third-party library**, Swagger UI. Its coloured
    method labels have too little contrast, the summary of an operation holds a control inside
    another control, and the small links of its own menu are under 24 pixels. We style the page from
    outside and do not change the library's markup.
-3. **The Privacy and Terms pages were not measured.** The test node does not serve them. They have
+2. **The Privacy and Terms pages were not measured.** The test node does not serve them. They have
    the same skip link and main region as the other standalone pages.
-4. **Most accessibility checks do not run on every change.** A machine checks contrast and the
+3. **Most accessibility checks do not run on every change.** A machine checks contrast and the
    documentation on every change. The sweep runs when someone starts it, and no test with a screen
    reader has been made yet.
-5. **The desktop app is in English and Finnish only.**
-6. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, and the
+4. **The desktop app is in English and Finnish only.**
+5. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, and the
    guide that apps are built by asks a keyboard walk before publishing, but no machine checks a
    finished app except the contrast of its look. Three of the kit's starting pages (genres) were
    measured on their own address with no finding (Quarterly, Almanac, Drop); the others have not

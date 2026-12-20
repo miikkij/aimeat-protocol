@@ -59,7 +59,7 @@
 .menu-find-title {
   padding: 0 0 .35rem; border-bottom: var(--shape-frame) solid var(--shape-rule-colour);
   font-size: .66rem; font-weight: var(--font-poster-strong-weight); letter-spacing: calc(var(--shape-tracking-label) * 1.2);
-  text-transform: var(--shape-case-label); color: var(--accent);
+  text-transform: var(--shape-case-label); color: var(--accent-text);
 }
 .menu-find-title--other { padding: .35rem .5rem; border-bottom: 0; background: var(--ink-ground); color: var(--sun); }
 
@@ -68,14 +68,14 @@
   padding: .45rem 0; border: 0; border-bottom: 1px solid var(--border); background: none;
   color: var(--text); font: inherit; font-size: .98rem; font-weight: var(--font-poster-text-weight); text-align: left; cursor: pointer;
 }
-.menu-find-row:hover { color: var(--accent); }
+.menu-find-row:hover { color: var(--accent-text); }
 .menu-find-row.is-sel {
   padding-left: .5rem; padding-right: .45rem; border-bottom-color: var(--shape-rule-colour); border-radius: var(--shape-corner);
   background: var(--shape-chosen-ground); color: var(--on-sun);
 }
 .menu-find-row--section { padding-left: .9rem; font-size: .84rem; color: var(--text-dim); }
 .menu-find-row--section.is-sel { padding-left: .9rem; }
-.menu-find-num { flex: 0 0 auto; padding-top: .12rem; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent); }
+.menu-find-num { flex: 0 0 auto; padding-top: .12rem; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent-text); }
 .menu-find-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .menu-find-hit {
   background: none; color: inherit; font-weight: var(--weight-bold);

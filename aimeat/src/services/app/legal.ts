@@ -37,6 +37,8 @@
  * @usage
  *   const out = await applyOwnerLegalUpdate(storage, { ownerGaii, filename }, { legal: body.legal, actor });
  * @version-history
+ *   v1.4.1 — 2026-12-20 — The small label above the title is in --accent-text (#C13A2E light), which
+ *     reads at 5.1:1; the coral stays on the link underline.
  *   v1.4.0 — 2026-12-08 — An organism's app: its legal page names the organism as the one who answers,
  *     with the responsible person as contact (legalOrganismOf; app space phase 3b).
  *   v1.3.0 — 2026-12-01 — appSellsForMoney also counts a product sold once (services/app/products.ts)
@@ -462,12 +464,12 @@ export function renderLegalPage(
 <title>${esc(info.title)} · ${esc(appName)}</title>
 <meta name="robots" content="noindex">
 <style>
-:root{--ink:#1A1A2E;--paper:#FAFAF8;--dim:#6B7280;--accent:#E8564A;--rule:#E5E7EB}
-@media (prefers-color-scheme:dark){:root{--ink:#EDEEF2;--paper:#14151A;--dim:#A4A9B6;--accent:#FF6F62;--rule:#33363F}}
+:root{--ink:#1A1A2E;--paper:#FAFAF8;--dim:#6B7280;--accent:#E8564A;--accent-text:#C13A2E;--rule:#E5E7EB}
+@media (prefers-color-scheme:dark){:root{--ink:#EDEEF2;--paper:#14151A;--dim:#A4A9B6;--accent:#FF6F62;--accent-text:#FF6F62;--rule:#33363F}}
 html{background:var(--paper);color:var(--ink)}
 body{margin:0;font:400 1.02rem/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:760px;margin:0 auto;padding:48px 24px 72px}
-.crumb{font:600 .72rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+.crumb{font:600 .72rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-text);margin:0 0 14px}
 h1{font-size:2.2rem;line-height:1;letter-spacing:-.02em;margin:0 0 8px}
 .meta{color:var(--dim);font-size:.9rem;margin:0 0 28px;padding-bottom:22px;border-bottom:3px solid var(--ink)}
 h2{font-size:1.35rem;margin:36px 0 10px}h3{font-size:1.1rem;margin:28px 0 8px}

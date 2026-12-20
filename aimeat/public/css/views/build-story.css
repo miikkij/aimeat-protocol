@@ -60,7 +60,7 @@
   font-family: var(--font-showroom-body); font-size: 1rem; font-weight: 600; font-style: italic; color: var(--text-dim); text-decoration: none;
   border: 3px solid var(--text); background: var(--card-bg); box-shadow: 6px 6px 0 var(--accent);
 }
-.bs-ideabox:hover { color: var(--accent); }
+.bs-ideabox:hover { color: var(--accent-text); }
 .bs-tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; width: 100%; }
 .bs-track { display: flex; flex-direction: column; gap: .3rem; padding: .9rem 1rem; border: 3px solid var(--text); background: var(--card-bg); box-shadow: 4px 4px 0 var(--text); }
 .bs-track--new { box-shadow: 4px 4px 0 var(--accent); }

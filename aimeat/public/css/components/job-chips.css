@@ -17,6 +17,6 @@
 
 .job-chips { display: flex; flex-wrap: wrap; gap: .5rem .6rem; }
 .job-chips-job { display: inline-flex; align-items: baseline; gap: .5rem; max-width: 100%; padding: .3rem .65rem; border: var(--shape-frame) solid var(--shape-frame-colour); background: none; cursor: pointer; font-family: var(--font-showroom-body); font-weight: 700; font-size: .8rem; color: var(--text); text-align: left; }
-.job-chips-job:hover { border-color: var(--accent); color: var(--accent); }
+.job-chips-job:hover { border-color: var(--accent); color: var(--accent-text); }
 .job-chips-job i { font-family: var(--font-mono); font-size: .7rem; font-style: normal; color: var(--text-dim); white-space: nowrap; }
 .job-chips-job--warn { border-color: var(--accent); }

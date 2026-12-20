@@ -20,7 +20,7 @@
 .proof-ledger { display: grid; grid-template-columns: minmax(8rem, 11rem) 5rem 6rem 6.5rem minmax(0, 1fr); gap: 0 .8rem; font-family: var(--font-mono); font-size: .74rem; line-height: 1.5; margin-top: .2rem; }
 .proof-ledger > div { padding: .3rem 0; border-bottom: 1px solid var(--border); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proof-ledger .ok { color: var(--success-fg); font-weight: 700; }
-.proof-ledger .no { color: var(--accent); font-weight: 700; }
+.proof-ledger .no { color: var(--accent-text); font-weight: 700; }
 
 @media (max-width: 860px) {
   .proof-ledger { grid-template-columns: minmax(0, 1fr) 4rem; }

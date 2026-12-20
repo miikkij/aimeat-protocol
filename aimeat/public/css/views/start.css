@@ -54,7 +54,7 @@
 .st-pb-head { margin-bottom: 1.5rem; }
 .st-pb-title { font-size: 1.7rem; font-weight: 800; margin: 0 0 .4rem; }
 .st-pb-sub { color: var(--text-dim); margin: 0 0 .5rem; }
-.st-pb-tier { font-size: .9rem; font-weight: 700; color: var(--accent); margin: 0; }
+.st-pb-tier { font-size: .9rem; font-weight: 700; color: var(--accent-text); margin: 0; }
 .st-pb-section { margin-bottom: 1.4rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 1rem 1.2rem; }
 .st-pb-section h3 { margin: 0 0 .7rem; font-size: 1.05rem; }
 .st-pb-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
@@ -67,7 +67,7 @@
 .st-pb-code pre { flex: 1; margin: 0; padding: .65rem .9rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface, var(--bg-dim)); font-size: .82rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
 .st-pb-prompt { margin-top: .4rem; }
 .st-pb-prompt .showroom-slab { margin-top: .5rem; }
-.st-pb-link { color: var(--accent); font-weight: 700; text-decoration: none; font-size: .92rem; }
+.st-pb-link { color: var(--accent-text); font-weight: 700; text-decoration: none; font-size: .92rem; }
 .st-pb-link:hover { text-decoration: underline; }
 .st-pb-actions { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; margin: 1.4rem 0; }
 

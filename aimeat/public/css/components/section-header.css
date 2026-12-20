@@ -18,7 +18,7 @@
    headers (gradient title). All values are theme tokens so they flip with
    dark/light mode. Per-view clones (mk-/hb-/cl-/adm-page-title) are
    token-equivalent and should converge onto these over time. */
-.section-title { font-size: 1.15rem; font-weight: var(--weight-bold); margin-bottom: 0.4rem; color: var(--accent); }
+.section-title { font-size: 1.15rem; font-weight: var(--weight-bold); margin-bottom: 0.4rem; color: var(--accent-text); }
 .section-desc { color: var(--text-dim); font-size: var(--text-note); margin-bottom: 1.25rem; line-height: 1.5; max-width: 700px; }
 .page-title {
   font-size: 1.8rem; font-weight: var(--weight-bold); margin-bottom: 8px;

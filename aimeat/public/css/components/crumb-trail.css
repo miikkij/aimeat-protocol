@@ -28,7 +28,7 @@
    product's name ran 15 to 60px past the page and was cut (WP10e B6). */
 .og-crumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: .8rem; color: var(--text-dim); }
 .og-crumb > * { min-width: 0; overflow-wrap: anywhere; }
-.og-crumb-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--accent); }
+.og-crumb-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--accent-text); }
 .og-crumb-link:hover { color: var(--text); }
 /* A link inside running text is told apart by more than its colour (WCAG 1.4.1): an underline. In
    the crumb path the links stand alone and keep their look. */
@@ -36,17 +36,17 @@
 /* The dashed word (Action tone 'dashed', appcat): a door inside running text, a dashed coral line
    under it that turns solid under the pointer; the word stays coral (the old catalogue's .cat-dashed). */
 .og-crumb-link.og-crumb-link--dashed { border-bottom: var(--shape-frame) dashed var(--accent); margin: 0; }
-.og-crumb-link.og-crumb-link--dashed:hover { color: var(--accent); border-bottom-style: solid; }
+.og-crumb-link.og-crumb-link--dashed:hover { color: var(--accent-text); border-bottom-style: solid; }
 .og-crumb-here { color: var(--text); }
 /* The inline word (Action tone 'inline', appcat sections-c): an ink word inside running text, bold,
    the ink line under it; coral with its line under the pointer; `small` a step smaller (the old
    catalogue's .mk-legal-link "Read Article 50 →" and a legal page's .lg-open "Open →"). */
 .og-crumb-link.og-crumb-link--inline { font-weight: 700; color: var(--text); text-decoration: none; border-bottom: var(--shape-frame) solid var(--text); }
-.og-crumb-link.og-crumb-link--inline:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.og-crumb-link.og-crumb-link--inline:hover { color: var(--accent-text); border-bottom-color: var(--accent); }
 .og-crumb-link.og-crumb-link--small { font-size: .85rem; }
 /* The file link (Action tone 'file', appcat sections-d): a link to a file in the typewriter face, a
    step smaller, coral, underlined only under the pointer (the old app catalogue's .od-link). */
 .og-crumb-link.og-crumb-link--file { font-family: var(--font-mono); font-size: .8rem; text-decoration: none; }
-.og-crumb-link.og-crumb-link--file:hover { color: var(--accent); text-decoration: underline; }
+.og-crumb-link.og-crumb-link--file:hover { color: var(--accent-text); text-decoration: underline; }
 /* A row of doors with a file link keeps its words 18px apart (the old .od-tool-head). */
 .og-doors.og-doors:has(> .og-crumb-link--file) { gap: 18px; }

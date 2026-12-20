@@ -77,7 +77,7 @@
 .card-menu-item { cursor: pointer; }
 .card-menu-list .card-menu-item { color: var(--text); }
 .card-menu-list .card-menu-item:hover,
-.card-menu-list .card-menu-item:focus-visible { color: var(--accent); outline: none; border-color: var(--accent); }
+.card-menu-list .card-menu-item:focus-visible { color: var(--accent-text); outline: none; border-color: var(--accent); }
 .card-menu-list .card-menu-item.poster-menu-row--danger { color: var(--danger-fg); }
 .card-menu-list .card-menu-item.poster-menu-row--danger:hover,
 .card-menu-list .card-menu-item.poster-menu-row--danger:focus-visible { color: var(--danger-fg); border-color: var(--danger-fg); }

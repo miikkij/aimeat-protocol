@@ -24,7 +24,7 @@
 .op-map { overflow-x: auto; }
 .op-tile { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: .4rem .6rem .45rem; border: var(--shape-frame) solid var(--shape-frame-colour); background: var(--card-bg); color: var(--text); text-decoration: none; font-family: var(--font-showroom-body); font-weight: 700; font-size: .78rem; line-height: 1.3; }
 .op-tile:hover { border-color: var(--accent); color: var(--text); }
-.op-tile:hover .op-tile-out { color: var(--accent); }
+.op-tile:hover .op-tile-out { color: var(--accent-text); }
 .op-tile-t { display: flex; align-items: flex-start; gap: .5rem; min-width: 0; }
 .op-tile-t > span { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
 .op-tile-out { flex: none; margin-top: 2px; color: var(--text-dim); }
@@ -60,7 +60,7 @@
 .offer-map-tree--pick .mermaid-diagram .node:hover { opacity: 0.82; }
 .offer-map-tile { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: .4rem .6rem .45rem; border: var(--shape-frame) solid var(--shape-frame-colour); background: var(--card-bg); color: var(--text); text-decoration: none; font-family: var(--font-showroom-body); font-weight: 700; font-size: .78rem; line-height: 1.3; }
 .offer-map-tile:hover { border-color: var(--accent); color: var(--text); }
-.offer-map-tile:hover .offer-map-out { color: var(--accent); }
+.offer-map-tile:hover .offer-map-out { color: var(--accent-text); }
 .offer-map-tile-t { display: flex; align-items: flex-start; gap: .5rem; min-width: 0; }
 .offer-map-tile-t > span { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
 .offer-map-out { flex: none; margin-top: 2px; color: var(--text-dim); }

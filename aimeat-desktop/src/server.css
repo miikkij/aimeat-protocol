@@ -3,6 +3,7 @@
  * @description Desktop server layout; shared tokens and shapes stay in house.css.
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
  *   2026-12-20: a focused service choice also shows a ring, not only the coral line.
+ *   2026-12-20: the danger word is in --accent-text, which reads at 5.1:1.
  */
 /* This page's own layout. The faces, the tokens and the shapes are in house.css. */
 .back { margin-bottom: 1.6rem; }
@@ -18,7 +19,7 @@
 /* The focus is also a ring, not only a colour (WCAG 1.4.1 and 2.4.7). */
 .service select:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .service select option { background: var(--card-bg); color: var(--text); }
-.danger { color: var(--accent); border-bottom-color: var(--accent); }
+.danger { color: var(--accent-text); border-bottom-color: var(--accent); }
 .acts .spacer { flex: 1; }
 .checks { display: flex; gap: 1.4rem; flex-wrap: wrap; font-size: .85rem; color: var(--text-dim); }
 .checks input { accent-color: var(--accent); margin-right: .35rem; }

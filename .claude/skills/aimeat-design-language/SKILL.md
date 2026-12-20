@@ -132,7 +132,7 @@ Sizes that recur (rem, at 16px): showroom front hero `clamp(2.4rem, 6.6vw, 6rem)
 offset text-shadow of `.075em`; showroom index hero `clamp(2rem, 3.6vw, 2.9rem)`; showroom section
 headline `clamp(1.5rem, 2.6vw, 2rem)`; poster page title `2.8rem` at the poster tracking and
 leading tokens; poster section headline `1.9rem`; the small coral label `.72rem`, 800, tracking `.1em`,
-uppercase; body `.95rem` to `1.1rem`, line-height `1.6`.
+uppercase, in `--accent-text`; body `.95rem` to `1.1rem`, line-height `1.6`.
 
 ## The colours
 
@@ -141,9 +141,10 @@ uppercase; body `.95rem` to `1.1rem`, line-height `1.6`.
 | `--text` (ink) | `#1A1A2E` | `#EDEEF2` | words, frames, rules, the loud slab inside |
 | `--bg` (paper) | `#FAFAF8` | `#14151A` | the page |
 | `--card-bg` | `#FFFFFF` | `#1C1E26` | a box on the page |
-| `--text-dim` | `#6B7280` | `#A4A9B6` | the quieter line, placeholders |
+| `--text-dim` | `#646B78` | `#A4A9B6` | the quieter line, placeholders |
 | `--border` | `#E5E7EB` | `#33363F` | hairline rows |
-| `--accent` (coral) | `#E8564A` | `#FF6F62` | the heart, AT, small labels, the hot slab outside, the open thing |
+| `--accent` (coral) | `#E8564A` | `#FF6F62` | the heart, AT, the hot slab outside, the open thing, frames and fills, words of 24px and up |
+| `--accent-text` | `#C13A2E` | `#FF6F62` | coral words under 24px: small labels, links, a coral word in a row; 5.1:1 on the paper, where `--accent` is 3.4:1 (WCAG 1.4.3). A palette or a style keeps its own accent for it |
 | `--sun` | `#FFB52E` | same | the selected tab, the sticker, the shadow under a loud action, the sun band |
 | `--on-sun` | `#1A1A2E` | same | words on the sun stay ink in every theme |
 | `--success-fg` | `#047857` | `#6EE7B7` | a rule met, a live dot |

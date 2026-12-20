@@ -19,7 +19,7 @@
 .data-map-what { margin: 0 0 14px; max-width: 66ch; font-family: var(--font-body); font-size: 1.05rem; font-weight: var(--font-poster-text-weight, 500); line-height: 1.55; color: var(--text); }
 .data-map-fact { display: flex; gap: 12px; align-items: baseline; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .95rem; font-weight: var(--font-poster-text-weight, 500); line-height: 1.5; color: var(--text); }
 .data-map-fact b, .data-map-part {
-  font-size: var(--text-xs, .72rem); color: var(--accent); font-weight: var(--weight-heavy, 800);
+  font-size: var(--text-xs, .72rem); color: var(--accent-text); font-weight: var(--weight-heavy, 800);
   text-transform: var(--shape-case-label, uppercase); letter-spacing: var(--shape-tracking-label, .1em);
 }
 .data-map-fact b { flex: 0 0 176px; }
@@ -39,14 +39,14 @@
 /* The exact place in the system's own typewriter face, as the old base sheet named it. */
 .data-map-exact { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .7rem; color: var(--text-dim); overflow-wrap: anywhere; }
 .data-map-facts { margin-top: 4px; font-family: var(--font-mono); font-size: .72rem; color: var(--text-muted); }
-.data-map-personal { color: var(--accent); }
+.data-map-personal { color: var(--accent-text); }
 /* A row's regulated data and what an outside AI model gets of it: two lines under the facts, the
    labels as the facts' named rows label, "not in force yet" in the muted grey. */
 .data-map-regulated { display: grid; gap: 2px; margin-top: 4px; max-width: 72ch; font-size: .88rem; font-weight: var(--font-poster-text-weight, 500); line-height: 1.5; color: var(--text); }
-.data-map-regulated b { margin-right: 6px; font-size: var(--text-xs, .72rem); color: var(--accent); font-weight: var(--weight-heavy, 800); text-transform: var(--shape-case-label, uppercase); letter-spacing: var(--shape-tracking-label, .1em); }
+.data-map-regulated b { margin-right: 6px; font-size: var(--text-xs, .72rem); color: var(--accent-text); font-weight: var(--weight-heavy, 800); text-transform: var(--shape-case-label, uppercase); letter-spacing: var(--shape-tracking-label, .1em); }
 .data-map-regulated-pending { color: var(--text-muted); }
 .data-map-why { margin-top: 4px; max-width: 72ch; font-size: .88rem; font-weight: var(--font-poster-text-weight, 500); line-height: 1.5; color: var(--text-muted); }
-.data-map-why--missing { color: var(--accent); }
+.data-map-why--missing { color: var(--accent-text); }
 .data-map-bullets { margin: 0; padding-left: 18px; font-size: .9rem; font-weight: var(--font-poster-text-weight, 500); line-height: 1.6; color: var(--text-muted); }
 .data-map-norecall { color: var(--danger, var(--accent)); }
 .data-map-contradiction { margin: 0 0 14px; padding: 10px 14px; border: var(--shape-frame-heavy, 3px) solid var(--accent); background: var(--bg-surface); font-size: .95rem; font-weight: 700; color: var(--text); }

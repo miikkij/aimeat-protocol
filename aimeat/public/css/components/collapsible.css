@@ -47,7 +47,7 @@
   transition: color 0.2s;
 }
 .collapsible-header:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 /* The heading's words: aligned as the header is. */
 .collapsible-title {

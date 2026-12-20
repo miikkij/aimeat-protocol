@@ -24,6 +24,6 @@
 .contact-card-person .contact-card-name { margin-bottom: 0; }
 .contact-card-person .contact-card-links { flex-direction: column; gap: .15rem; margin-bottom: 0; }
 .contact-card-links { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: .45rem; }
-.contact-card-links a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.contact-card-links a { color: var(--accent-text); text-decoration: none; font-weight: 600; }
 .contact-card-links a:hover { text-decoration: underline; }
 .contact-card-sub { color: var(--text-dim); font-size: .88rem; }

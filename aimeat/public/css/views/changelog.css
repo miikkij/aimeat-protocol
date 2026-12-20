@@ -35,7 +35,7 @@
 /* The kind and reader filters: one closed row until it is opened, each group under its own label. */
 .chg-more { flex-basis: 100%; min-width: 0; }
 .chg-more-row { cursor: pointer; font-family: var(--font-showroom); text-transform: uppercase; font-size: .78rem; color: var(--text-dim); }
-.chg-more-row:hover { color: var(--accent); }
+.chg-more-row:hover { color: var(--accent-text); }
 .chg-more-body { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; padding-top: .8rem; }
 .chg-group-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .72rem; color: var(--text-dim); }
 .chg-search {
@@ -49,7 +49,7 @@
 .chg-rail { position: sticky; top: 1.5rem; display: flex; flex-direction: column; gap: .35rem; }
 .chg-rail-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .72rem; color: var(--text-dim); margin-bottom: .35rem; }
 .chg-rail-month { font-family: var(--font-showroom-body); font-size: .95rem; font-weight: 600; color: var(--text-dim); text-decoration: none; padding: .15rem 0 .15rem .85rem; border-left: 4px solid transparent; }
-.chg-rail-month:hover { color: var(--accent); border-left-color: var(--accent); }
+.chg-rail-month:hover { color: var(--accent-text); border-left-color: var(--accent); }
 
 .chg-list { display: flex; flex-direction: column; gap: 1.6rem; min-width: 0; }
 .chg-month { margin: 1rem 0 0; font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; font-size: 1rem; letter-spacing: .04em; color: var(--text-dim); scroll-margin-top: 1rem; }
@@ -84,8 +84,8 @@
 
 .chg-close { margin: 0 0 1rem; padding: 2rem 3rem; background: var(--sun); color: #1A1A2E; border-top: 3px solid var(--text); border-bottom: 3px solid var(--text); text-align: center; }
 .chg-close p { margin: 0 auto; max-width: 54rem; font-family: var(--font-showroom-body); font-size: 1.1rem; line-height: 1.6; font-weight: 600; }
-.chg-close-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .85rem; color: var(--accent); }
-.chg-close a { color: var(--accent); font-weight: 800; text-decoration: none; }
+.chg-close-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .85rem; color: var(--accent-text); }
+.chg-close a { color: var(--accent-text); font-weight: 800; text-decoration: none; }
 
 @media (max-width: 900px) {
   .chg-body { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }

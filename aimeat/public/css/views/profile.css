@@ -417,7 +417,7 @@
 .pf .card-subtitle{color:var(--text-dim,#6B7280);font-size:.8rem}
 .pf .badge{display:inline-block;}
 .pf .badge-success{background:rgba(34,197,94,.15);}
-.pf .badge-info{background:rgba(232,86,74,.15);color:var(--accent,#E8564A)}
+.pf .badge-info{background:rgba(232,86,74,.15);color:var(--accent-text, var(--accent,#E8564A))}
 .pf .badge-danger{background:rgba(239,68,68,.15);}
 .pf .badge-muted{background:rgba(196,166,208,.1);}
 /* .wl-stat/.wl-val/.wl-label removed — wallet lifetime tiles use canonical
@@ -477,7 +477,7 @@
 /* Import preview: per-entry ref/rel chips */
 
 /* A service's schema in its opened row */
-.pf .badge-outline{background:transparent;border:1px solid var(--border,rgba(232,86,74,.3));color:var(--accent,#E8564A);font-size:.7rem;padding:2px 8px;border-radius:4px}
+.pf .badge-outline{background:transparent;border:1px solid var(--border,rgba(232,86,74,.3));color:var(--accent-text, var(--accent,#E8564A));font-size:.7rem;padding:2px 8px;border-radius:4px}
 
 /* ── Service Generator (pf-gen-*) ─────────────────────── */
 
@@ -673,7 +673,7 @@
 /* The document tree is components/DocTree.js (css/components/doc-tree.css), the colour tag
    components/ColorPicker.js (css/components/colour-tag.css). */
 .pj-mini { font-size: 0.6rem; padding: 0 0.25rem; vertical-align: middle; }
-.md-wikilink { color: var(--accent); cursor: pointer; text-decoration: none; border-bottom: 1px dashed var(--accent); }
+.md-wikilink { color: var(--accent-text); cursor: pointer; text-decoration: none; border-bottom: 1px dashed var(--accent); }
 .md-wikilink:hover { border-bottom-style: solid; }
 .md-img { max-width: 100%; height: auto; border-radius: 6px; }
 
@@ -714,7 +714,7 @@
 /* ── Workspace renew (phase 2): header actions, review banner, add-space tab ── */
 
 /* ── Organism home tab contents (feedback round): tab headers, pills, agent picker, board preview ── */
-.pj-linklike { background: none; border: none; padding: 0.2rem 0; font-size: 0.78rem; color: var(--accent); cursor: pointer; text-align: left; }
+.pj-linklike { background: none; border: none; padding: 0.2rem 0; font-size: 0.78rem; color: var(--accent-text); cursor: pointer; text-align: left; }
 .pj-linklike:hover { text-decoration: underline; }
 
 /* The Contacts tab lives in css/views/contacts-poster.css (the poster face, 2026-08-30). */

@@ -18,7 +18,7 @@
 .day-window > .poster-slab:disabled { opacity: .5; }
 .day-window-label {
   margin: 6px 0 0 8px;
-  font-size: .72rem; font-weight: 800; line-height: normal; color: var(--accent);
+  font-size: .72rem; font-weight: 800; line-height: normal; color: var(--accent-text);
   text-transform: var(--shape-case-label, uppercase); letter-spacing: var(--shape-tracking-label, .1em);
 }
 .day-window-days {

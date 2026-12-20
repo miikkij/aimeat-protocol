@@ -22,7 +22,7 @@
   border: 0;
   font-size: var(--text-body); font-weight: var(--weight-heavy); color: var(--text-dim); text-decoration: none;
 }
-a.poster-check:hover { color: var(--accent); }
+a.poster-check:hover { color: var(--accent-text); }
 .poster-check--done { color: var(--text); }
 .poster-check-mark {
   width: 22px; height: 22px; flex: none;

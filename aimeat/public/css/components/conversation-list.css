@@ -92,7 +92,7 @@
   display: flex; align-items: center; gap: .45rem; width: 100%; padding: .7rem .75rem .3rem;
   background: none; border-top: 0; border-left: 0; border-right: 0; cursor: pointer; text-align: left; font-family: inherit;
 }
-.conversation-section-head:hover .conversation-section-name { color: var(--accent); }
+.conversation-section-head:hover .conversation-section-name { color: var(--accent-text); }
 .conversation-section-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-section-head .poster-count { flex: none; }
 .conversation-section + .conversation-section > .conversation-section-head { border-top: 1px solid var(--border); }
@@ -118,7 +118,7 @@
   padding: .6rem .75rem; background: none; border: 0; cursor: pointer; text-align: left; color: inherit; font: inherit;
 }
 .conversation-row--nested .conversation-row-open { padding-left: 1.6rem; }
-.conversation-row-mark { width: 1.4rem; flex: none; text-align: center; font-family: var(--font-mono); font-size: .7rem; color: var(--accent); }
+.conversation-row-mark { width: 1.4rem; flex: none; text-align: center; font-family: var(--font-mono); font-size: .7rem; color: var(--accent-text); }
 .conversation-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .conversation-row-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .conversation-row-name { flex: 1; min-width: 0; }
@@ -129,7 +129,7 @@
 .conversation-row-main > .conversation-row-line:first-child:has(> .poster-chip) > .conversation-row-name { flex: 1 1 auto; min-width: min(100%, max-content); }
 .conversation-row-line .poster-chip, .conversation-row-line .poster-time, .conversation-row-line .poster-count { flex: none; white-space: nowrap; }
 .conversation-row-subject {
-  flex: none; max-width: 60%; font-family: var(--font-mono); font-size: 11px; color: var(--accent);
+  flex: none; max-width: 60%; font-family: var(--font-mono); font-size: 11px; color: var(--accent-text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .conversation-row-preview { flex: 1; min-width: 0; }
@@ -172,7 +172,7 @@
   background: none; border: none; cursor: pointer;
   font-size: 11.5px; color: var(--text-dim); font-family: inherit;
 }
-.conversation-fold-toggle:hover { color: var(--accent); }
+.conversation-fold-toggle:hover { color: var(--accent-text); }
 
 /* No pointer to hover with: a group's square stays visible at a finger's size, and single rows are
    archived by selecting them, which is the phone's way of acting on several things at once. */

@@ -44,7 +44,7 @@
 .og-fields { display: flex; flex-direction: column; gap: 1.1rem; }
 .og-fields--2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem; }
 .og-field { display: flex; flex-direction: column; gap: .4rem; }
-.og-label { font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: var(--shape-case-label); color: var(--accent); }
+.og-label { font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: var(--shape-case-label); color: var(--accent-text); }
 .og-input { width: 100%; box-sizing: border-box; background: transparent; border: 0; border-bottom: var(--shape-frame-heavy) solid var(--shape-field-colour); padding: .45rem 0; font-family: var(--font-showroom-body); font-size: 1rem; font-weight: 600; color: var(--text); outline: none; }
 .og-input:focus { border-bottom-color: var(--accent); }
 /* The code cut: a field that holds an identifier (a cron line, a memory key, a variable or step id),

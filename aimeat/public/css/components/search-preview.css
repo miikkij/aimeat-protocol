@@ -18,7 +18,7 @@
 .search-preview { border: var(--shape-frame) solid var(--shape-frame-colour); background: var(--card-bg); padding: 12px 14px; margin-bottom: 18px; }
 .search-preview--card { padding: 0; }
 .search-preview-url { font-family: var(--font-mono); font-size: .72rem; color: var(--text-dim); overflow-wrap: anywhere; }
-.search-preview-title { font-weight: 700; font-size: 1.05rem; color: var(--accent); margin: 2px 0; }
+.search-preview-title { font-weight: 700; font-size: 1.05rem; color: var(--accent-text); margin: 2px 0; }
 .search-preview-desc { font-size: .85rem; color: var(--text-dim); line-height: 1.45; }
 .search-preview-img { display: block; width: 100%; max-width: 100%; height: 200px; object-fit: cover; background: var(--text); }
 .search-preview-img--none { display: flex; align-items: center; justify-content: center; color: var(--bg); font-size: .8rem; }
@@ -29,7 +29,7 @@
    as the coral line, the sentence in the grey, the picture or the dashed "none yet" under them (the
    old .dtl-seo-preview; its --border-subtle is the site's --border, its --text-muted the --text-dim). */
 .search-card { padding: 12px; border: 1px solid var(--border); border-radius: var(--shape-corner-card); line-height: normal; }
-.search-card-title { font-weight: 600; color: var(--accent); }
+.search-card-title { font-weight: 600; color: var(--accent-text); }
 .search-card-desc { margin: 2px 0 8px; font-size: .85rem; color: var(--text-dim); }
 .search-card-img { display: block; width: 100%; max-width: 100%; border-radius: var(--shape-corner-soft); }
 .search-card-none { padding: 14px; border: 1px dashed var(--border); border-radius: var(--shape-corner-soft); text-align: center; font-size: .8rem; color: var(--text-dim); }

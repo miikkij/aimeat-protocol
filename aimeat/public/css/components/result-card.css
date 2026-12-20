@@ -44,7 +44,7 @@
 }
 /* One colour per kind of thing, so a page, an app and a saved record are distinguishable before
    the words are read. Palette tokens only: they flip with the theme. */
-.poster-result--page .poster-result-kind { color: var(--accent); }
+.poster-result--page .poster-result-kind { color: var(--accent-text); }
 .poster-result--app .poster-result-kind { color: var(--blue); }
 .poster-result--image .poster-result-kind { color: var(--purple); }
 .poster-result--file .poster-result-kind { color: var(--teal); }

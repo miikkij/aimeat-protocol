@@ -14,7 +14,7 @@
 
 .og-kp--public .og-desc { max-width: 72ch; }
 .kp-pub-empty { margin: 1.4rem 0 0; }
-.kp-num { font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent); margin-right: .5rem; }
+.kp-num { font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent-text); margin-right: .5rem; }
 .og-kp--public .og-mast-actions .og-slab { font-size: .75rem; }
 .og-kp--public .kp-error { margin: .8rem 0 0; }
 @media (max-width: 1100px) {

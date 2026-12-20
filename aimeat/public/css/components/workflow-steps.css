@@ -19,7 +19,7 @@
  */
 
 .workflow-steps-step { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) minmax(0, 11rem); gap: 0 1rem; padding: .8rem 0; border-bottom: 1px solid var(--border); align-items: start; }
-.workflow-steps-num { font-family: var(--font-mono); font-size: .8rem; line-height: 1.6; color: var(--accent); }
+.workflow-steps-num { font-family: var(--font-mono); font-size: .8rem; line-height: 1.6; color: var(--accent-text); }
 .workflow-steps-body { min-width: 0; }
 .workflow-steps-body > b { display: block; font-size: 1rem; font-weight: 800; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
 .workflow-steps-body > b small { display: block; font-family: var(--font-mono); font-size: .72rem; font-weight: 400; color: var(--text-dim); margin-top: .1rem; }

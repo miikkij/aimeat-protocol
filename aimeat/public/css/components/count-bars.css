@@ -36,7 +36,7 @@
 /* A short word beside a name the page cannot vouch for; a name that narrows a list. */
 .count-bars-note { margin-left: 8px; font-weight: 700; font-size: .72rem; color: var(--warn-fg); white-space: nowrap; }
 .count-bars-pick { background: none; border: 0; border-bottom: 1px dotted var(--text-dim); padding: 0; cursor: pointer; font: inherit; color: var(--text); text-align: left; }
-.count-bars-pick:hover, .count-bars-pick:focus-visible { color: var(--accent); border-bottom-color: var(--accent); }
+.count-bars-pick:hover, .count-bars-pick:focus-visible { color: var(--accent-text); border-bottom-color: var(--accent); }
 
 /* The wide look: a grouping across the section, title at the left, rows at the right. */
 .count-bars--wide { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 24px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--border); }

@@ -43,10 +43,10 @@
 
 .offer-card-reqs { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .offer-card-req { font-size: 0.82rem; background: var(--bg-dim); border: 1px solid var(--border); border-radius: 6px; padding: 0.1rem 0.45rem; }
-.offer-card-fix { color: var(--accent); font-weight: 600; }
+.offer-card-fix { color: var(--accent-text); font-weight: 600; }
 
 /* Billing badges */
-.offer-card-badge--vis { color: var(--accent); border-color: var(--accent); }
+.offer-card-badge--vis { color: var(--accent-text); border-color: var(--accent); }
 .offer-card-badge--price { color: var(--warn, #f59e0b); font-weight: 600; }
 
 /* Rendered markdown (the sample) */

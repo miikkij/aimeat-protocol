@@ -46,7 +46,7 @@
 /* The one row that is happening NOW pulses on top of its category colour — it is the one to act on. */
 .poster-timeline-item--live .poster-timeline-dot { animation: poster-pulse 1.4s ease-in-out infinite; }
 .poster-timeline-line { font-size: var(--text-md-plus); font-weight: var(--weight-bold); color: var(--text); text-decoration: none; }
-a.poster-timeline-line:hover { color: var(--accent); }
+a.poster-timeline-line:hover { color: var(--accent-text); }
 /* The door to the whole record. A link, not a button: it goes somewhere, it does nothing. */
 .poster-timeline-more { display: inline-block; margin-top: 1.2rem; }
 @media (max-width: 640px) {

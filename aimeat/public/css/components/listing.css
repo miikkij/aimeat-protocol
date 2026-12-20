@@ -163,7 +163,7 @@
 /* The line under a name: small grey typewriter letters. .listing-meta draws the same line under a name
    outside a Listing row (Jouni's decision "Meta line"). */
 .listing-name small, .listing-meta { display: block; margin-top: .15rem; font-family: var(--font-mono); font-size: .7rem; font-weight: 400; color: var(--text-dim); }
-.listing-name small.is-warn { color: var(--accent); }
+.listing-name small.is-warn { color: var(--accent-text); }
 .listing-row > .listing-desc { display: block; align-content: center; font-size: .85rem; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
 .listing-row > .listing-who { display: block; align-content: center; font-size: .85rem; font-weight: 600; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
 .listing-who small { display: block; font-family: var(--font-mono); font-size: .7rem; font-weight: 400; color: var(--text-dim); }
@@ -790,7 +790,7 @@
 .listing--name-price-rake-budget-state > .listing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .listing--name-price-rake-budget-state > .listing-row > div { display: block; padding: 0; border: 0; font-size: 1.05rem; font-weight: 700; line-height: normal; color: var(--text); }
 .listing--name-price-rake-budget-state > .listing-row > .listing-name { flex: 1 1 0; min-width: 150px; font-size: 1.05rem; }
-.listing--name-price-rake-budget-state .listing-name > small { margin-top: 2px; font-family: var(--font-body); font-size: .72rem; font-weight: 800; letter-spacing: var(--shape-tracking-label); text-transform: var(--shape-case-label); color: var(--accent); }
+.listing--name-price-rake-budget-state .listing-name > small { margin-top: 2px; font-family: var(--font-body); font-size: .72rem; font-weight: 800; letter-spacing: var(--shape-tracking-label); text-transform: var(--shape-case-label); color: var(--accent-text); }
 .listing--name-price-rake-budget-state .poster-label { font-size: .72rem; font-weight: 800; letter-spacing: var(--shape-tracking-label); line-height: normal; }
 .listing--name-price-rake-budget-state .poster-label--block { margin-bottom: 2px; }
 :where(.listing--narrow).listing--name-price-rake-budget-state > .listing-row > div:where(:not(.listing-open)) { padding: 0; }

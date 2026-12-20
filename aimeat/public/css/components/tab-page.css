@@ -50,10 +50,10 @@
    own typewriter figures and sun colour (ContentsRail.js writes data-rail-n). */
 .poster-section-title[data-rail-n]::before { content: attr(data-rail-n); margin-right: .9rem; font-family: var(--font-mono); font-size: .42em; font-weight: var(--weight-medium); letter-spacing: 0; color: var(--sun); vertical-align: middle; }
 /* The open items' headline stands on the page ground, where the sun does not read: its number is in the accent. */
-.open-items-title[data-rail-n]::before { content: attr(data-rail-n); margin-right: .7rem; font-family: var(--font-mono); font-size: .6em; font-weight: var(--weight-medium); letter-spacing: 0; color: var(--accent); vertical-align: middle; }
+.open-items-title[data-rail-n]::before { content: attr(data-rail-n); margin-right: .7rem; font-family: var(--font-mono); font-size: .6em; font-weight: var(--weight-medium); letter-spacing: 0; color: var(--accent-text); vertical-align: middle; }
 /* A list group's title is small already, so its number is the title's own size (the Settings
    overview's "Waiting for you"). */
-.list-group-title[data-rail-n]::before { content: attr(data-rail-n); margin-right: .6rem; font-family: var(--font-mono); font-size: 1em; font-weight: var(--weight-medium); letter-spacing: 0; color: var(--accent); }
+.list-group-title[data-rail-n]::before { content: attr(data-rail-n); margin-right: .6rem; font-family: var(--font-mono); font-size: 1em; font-weight: var(--weight-medium); letter-spacing: 0; color: var(--accent-text); }
 .og-rail { position: sticky; top: 1rem; max-height: calc(100vh - 6rem); overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; padding: 1rem 1.1rem; background: var(--ink-ground); color: var(--on-ink-ground); border: var(--shape-frame-heavy) solid var(--shape-frame-colour); border-radius: var(--shape-corner); box-shadow: var(--shape-shadow-raised); }
 .og-rail-label { font-family: var(--font-poster); font-weight: var(--font-poster-weight); text-transform: var(--shape-case-heading); font-size: .75rem; letter-spacing: calc(var(--shape-tracking-label) * .6); color: var(--sun); margin-bottom: .25rem; }
 .og-rail-link { display: flex; flex-shrink: 0; align-items: baseline; gap: .6rem; width: 100%; min-height: 24px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font-family: var(--font-showroom-body); font-size: .8rem; font-weight: 800; line-height: 1.4; color: var(--on-ink-ground); text-decoration: none; opacity: .65; }
@@ -64,7 +64,7 @@
    identifier, in the typewriter letters as written (.wp-rail-key); one that asks for a look, coral (.wp-bad). */
 .og-rail-plain { cursor: default; }
 .og-rail-code { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; text-transform: none; overflow-wrap: anywhere; }
-.og-rail-notice { color: var(--accent); }
+.og-rail-notice { color: var(--accent-text); }
 /* Small grey words under the item above, indented to its label (the Boards poster's standing,
    formerly .og-bp .bp-rail-note; added by page group G7). */
 .og-rail-note { padding: .3rem 0 0 1.7rem; font-size: .78rem; line-height: 1.5; color: var(--text-dim); }
@@ -76,7 +76,7 @@
 .og-rail--light .og-rail-link { justify-content: space-between; gap: 8px; padding: 3px 0; font-family: inherit; font-weight: 600; line-height: normal; color: var(--text-dim); opacity: 1; }
 .og-rail--light .og-rail-link:hover, .og-rail--light .og-rail-link.on { color: var(--text); }
 .og-rail--light .og-rail-link em { font-size: .66rem; color: inherit; }
-.og-rail--light .og-rail-link i { color: var(--accent); }
+.og-rail--light .og-rail-link i { color: var(--accent-text); }
 /* The ink tone (Rail tone="ink", the App Catalog's detail): the ink ground in both themes, as every
    contents rail, because the sun labels and numbers and the coral notices do not read on a light box. */
 .og-rail--ink { background: var(--ink-ground); color: var(--on-ink-ground); }
@@ -91,16 +91,16 @@
 .og-tree-space { display: flex; flex-direction: column; }
 .og-tree-link { display: flex; align-items: baseline; gap: .6rem; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--border); padding: .35rem 0; cursor: pointer; text-align: left; font-family: inherit; font-size: .82rem; font-weight: 700; color: var(--text); }
 .og-tree-link.on { background: var(--sun); color: var(--on-sun); margin: 0 -.4rem; padding: .35rem .4rem; }
-.og-tree-link:hover span { color: var(--accent); }
+.og-tree-link:hover span { color: var(--accent-text); }
 .og-tree-link em { margin-left: auto; font-family: var(--font-mono); font-size: .7rem; font-style: normal; color: var(--text-dim); white-space: nowrap; }
-.og-tree-link em b { color: var(--accent); }
+.og-tree-link em b { color: var(--accent-text); }
 .og-tree-doc { display: flex; align-items: center; gap: .4rem; width: 100%; background: none; border: 0; border-left: var(--shape-frame-heavy) solid transparent; padding: .3rem .4rem .3rem .7rem; cursor: pointer; text-align: left; font-family: inherit; font-size: .78rem; font-weight: 600; line-height: 1.3; color: var(--text-dim); }
 .og-tree-doc:hover { color: var(--text); }
 .og-tree-doc.on { background: var(--sun); border-left-color: var(--text); color: var(--on-sun); font-weight: 800; }
 .og-tree-more { font-weight: 400; }
 .og-tree hr { border: 0; border-top: 1px solid var(--border); margin: .2rem 0; width: 100%; }
 .og-tree .og-rail-toggle { color: var(--text); opacity: 1; padding: .4rem 0; }
-.og-tree .og-rail-toggle i { color: var(--accent); }
+.og-tree .og-rail-toggle i { color: var(--accent-text); }
 .og-page .og-main { padding-top: .9rem; }
 
 /* The rails folded into one row over the sections (SettingsPage railFold): only on a narrow screen,

@@ -68,4 +68,4 @@
 .open-items-row { position: relative; }
 .open-items-row .card-menu { top: 0.5rem; right: 0; }
 /* Who put it here is a second fact, on its own line, so it survives whatever else the row says. */
-.open-items-byai { display: block; margin-top: 0.1rem; color: var(--accent); }
+.open-items-byai { display: block; margin-top: 0.1rem; color: var(--accent-text); }

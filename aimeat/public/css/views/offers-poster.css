@@ -26,5 +26,5 @@
 /* For the design lab only (its samples write this markup; the page's agent tag is Mark presence and
    its one-line cells the List's clip). */
 .op-agent { display: inline-flex; align-items: center; gap: .3rem; }
-.op-agent em { font-style: normal; color: var(--accent); }
+.op-agent em { font-style: normal; color: var(--accent-text); }
 :is(.op-back, .op-cat) .listing-name small, .op-who, .op-st, .op-cat .listing-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

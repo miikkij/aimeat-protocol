@@ -15,6 +15,7 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.19.2 — 2026-12-20 — A faded row's meta cells start from the text colour, as its name's small line does: from the dim grey they read 2.74:1.
  *   v1.19.1 — 2026-12-20 — A faded row's parts at opacity .62 (was .6), at 4.5:1 on white.
  *   v1.19.0 — 2026-12-13 — A stacked row's labels stand in a column of their own at the left, and each
  *     value starts at the same place beside its label. Before, the label ran inline before its value,
@@ -113,12 +114,12 @@
 .list-name > .poster-chip, .list-name > .poster-status { margin-left: .45rem; vertical-align: middle; }
 /* The name as the way into the thing (the values of .og-tbl-name, space-table.css, which it wore before). */
 .list-name-link { background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; font-size: .97rem; font-weight: 800; color: var(--text); text-align: left; }
-.list-name-link:hover { color: var(--accent); }
+.list-name-link:hover { color: var(--accent-text); }
 .list-name .list-name-link { white-space: normal; overflow-wrap: anywhere; }
 .list-name a.list-name-link { text-decoration: none; }
 .list-name.is-unread::before { content: ''; display: inline-block; width: .5rem; height: .5rem; background: var(--accent); margin-right: .5rem; vertical-align: middle; }
 .list-name .list-desc { margin: .25rem 0 0; font-size: .85rem; font-weight: 400; line-height: 1.5; color: var(--text-dim); }
-.list-note { display: block; margin-top: .3rem; font-family: var(--font-mono); font-size: .75rem; font-weight: 400; color: var(--accent); }
+.list-note { display: block; margin-top: .3rem; font-family: var(--font-mono); font-size: .75rem; font-weight: 400; color: var(--accent-text); }
 .list-note--fine { color: var(--success-fg, #1f8f5a); }
 .list-clip > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list-clip2 > small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -134,7 +135,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .list-blur { filter: blur(6px); user-select: none; }
 /* Marks at the far end of the name cell, in one line down the list (memory's visibility chips). */
 .list-name > .list-end { float: right; margin-left: .6rem; }
-.list-name.is-attention,.list-name.is-attention .list-name-link { color: var(--accent); }
+.list-name.is-attention,.list-name.is-attention .list-name-link { color: var(--accent-text); }
 /* A search's words found in a name or its line (Discover): Found, on the sun (.poster-chip--sun). */
 .list-found { padding: 0 2px; }
 
@@ -157,7 +158,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .list-when { line-height: 1.5; }
 .list-when b { display: block; color: var(--text); font-weight: 500; }
 /* A time that needs a look (When warn): a key unused for 30 days (Access, main's .ac-kwhen.is-low). */
-.list-when--warn, .list-when--warn b { color: var(--accent); }
+.list-when--warn, .list-when--warn b { color: var(--accent-text); }
 .listing-row > .list-meta-cell { font-family: var(--font-mono); font-size: .72rem; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
 /* The typewriter cell's bold word on its own line and its grey line under it (Cell meta head/sub;
    Extensions' who-uses-it column, main's .ex-me). */
@@ -166,16 +167,16 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .list-meta-cell > .list-meta-sub { display: block; color: var(--text-dim); }
 /* Words a person wrote, kept with their own line breaks (Desc pre; main's Apps .ap-road-text). */
 .listing-row > .list-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.listing-row > .list-code { font-family: var(--font-mono); font-size: .8rem; font-weight: 800; color: var(--accent); }
+.listing-row > .list-code { font-family: var(--font-mono); font-size: .8rem; font-weight: 800; color: var(--accent-text); }
 /* The sign in a figure column: how soon a thing fires (Scheduler), coral typewriter at the right. */
 .listing-row > .list-code--soon { font-size: .75rem; font-weight: 400; white-space: nowrap; }
 
 /* ── The marks at a row's start ─────────────────────────────────────────────────────────────── */
 .list-tick { box-sizing: border-box; width: 18px; height: 18px; border: var(--shape-frame) solid var(--border); color: var(--text-dim); font-size: .75rem; line-height: 14px; text-align: center; font-weight: 800; }
 .list-tick.list-tick--done { border-color: var(--success-fg, #047857); color: var(--success-fg, #047857); }
-.list-tick.list-tick--failed { border-color: var(--accent); color: var(--accent); }
+.list-tick.list-tick--failed { border-color: var(--accent); color: var(--accent-text); }
 .list-tick.list-tick--pending { border-color: var(--text); }
-.list-tick.list-tick--active { border-color: var(--text); color: var(--accent); }
+.list-tick.list-tick--active { border-color: var(--text); color: var(--accent-text); }
 /* The glyph without its box: a use that is on (✓, green) or not (·, grey), a rule met or not. */
 .list-glyph { font-style: normal; font-weight: 800; color: var(--text-dim); min-width: 1rem; }
 .list-glyph.list-tick--done { color: var(--success-fg, #1f8f5a); }
@@ -194,19 +195,19 @@ span.list-flag:not(.list-before) { display: inline-block; }
 /* ── Rows ───────────────────────────────────────────────────────────────────────────────────── */
 /* A row that opens on a click anywhere but its panel; the name is its button. */
 .list-row--toggle > div:not(.listing-open) { cursor: pointer; user-select: none; }
-.list-row--toggle:hover .list-name-link { color: var(--accent); }
+.list-row--toggle:hover .list-name-link { color: var(--accent-text); }
 /* Row hover: a row that opens nothing still answers the pointer (main's .pf .mem-item:hover). */
-.list-row--hover:hover > .listing-name { color: var(--accent); }
+.list-row--hover:hover > .listing-name { color: var(--accent-text); }
 /* A linked name turns too (the fleet's agent rows: the pointer anywhere on the row, main's
    .flt-row:hover .flt-name). */
-.list-row--hover:hover > .listing-name .list-name-link { color: var(--accent); }
+.list-row--hover:hover > .listing-name .list-name-link { color: var(--accent-text); }
 .listing-row.is-selected > div:not(.listing-open) { background: var(--bg-dim); }
 /* A thing that is past: .62 (outdated to-dos, revoked ecosystem apps; a retired contract drew .72).
    Not .6: the faded name read at 4.48:1 on white, under the 4.5 small text needs. */
 .listing-row.is-faded > div:not(.listing-open) { opacity: .62; }
 /* The line under a faded name starts from the text colour, so the fade leaves it near 4.9:1; from the
    dim grey it fell to 2.74:1. */
-.listing-row.is-faded .listing-name small { color: var(--text); }
+.listing-row.is-faded .listing-name small, .listing-row.is-faded > .list-meta-cell { color: var(--text); }
 .listing-row.is-fine > div { color: var(--success-fg, var(--text)); }
 /* A rail at the row's start: a draft or a request that waits (warn), or the colour a person gave. */
 .list-colour--red { --list-colour: var(--danger); }
@@ -224,7 +225,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
    (page group G5; main's admin Applications .adm-ap-tbl th button, .adm-ap-sorted). */
 .list-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
 .list-sort:hover { color: var(--text); }
-.list-sort.is-sorted { color: var(--accent); }
+.list-sort.is-sorted { color: var(--accent-text); }
 .list-row--colour > div:first-child { border-left: var(--shape-frame-heavy) solid var(--list-colour); padding-left: .45rem; }
 .list-row--colour.list-row--warn > div:first-child { box-shadow: var(--shape-frame-heavy) 0 0 var(--warn, var(--accent)) inset; padding-left: .8rem; }
 .list-row--drag > div:not(.listing-open) { cursor: grab; }
@@ -305,7 +306,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .list-lines--4 { -webkit-line-clamp: 4; }
 .list-marks { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .35rem; }
 /* Who warn: the line under it in coral (main's Packages .is-warn on an edited part; page group G7). */
-.listing-who small.is-warn { color: var(--accent); }
+.listing-who small.is-warn { color: var(--accent-text); }
 /* More wrap: a foot with several doors wraps on a narrow screen (main's .pk-more; page group G7). */
 .more-line.list-more--wrap { flex-wrap: wrap; }
 
@@ -432,9 +433,9 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .list--index .avatar { background: var(--card-bg); }
 /* The catalogue's cut: the number in coral typewriter, what it does in grey, the state in coral
    typewriter capitals, the opens and the arrow in the poster face at the right. */
-.list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(1) { font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent); }
+.list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(1) { font-family: var(--font-mono); font-size: .8rem; font-weight: 400; color: var(--accent-text); }
 .list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(4) { font-size: .9rem; font-weight: var(--font-poster-text-weight); line-height: 1.45; color: var(--text-dim); }
-.list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(5) { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; color: var(--accent); text-transform: var(--shape-case-label); letter-spacing: .04em; }
+.list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(5) { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; color: var(--accent-text); text-transform: var(--shape-case-label); letter-spacing: .04em; }
 .list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row.is-faded > :nth-child(5) { color: var(--text-dim); }
 .list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :is(:nth-child(6), :nth-child(7)) {
   font-family: var(--font-headline); font-weight: var(--font-poster-weight); font-size: 1.125rem; letter-spacing: var(--font-poster-tracking); text-align: right; color: var(--text);

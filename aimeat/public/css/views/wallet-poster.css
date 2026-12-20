@@ -51,4 +51,4 @@
 /* The design lab's sample of the old key steps only (views/design-lab/decision-samples-conflicts.js). */
 .wal-label { display: block; margin: 1rem 0 .4rem; }
 .wal-steps { margin: .3rem 0 0; }
-.wal-steps a { color: var(--accent); }
+.wal-steps a { color: var(--accent-text); }

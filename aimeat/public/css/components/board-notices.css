@@ -23,14 +23,14 @@
 .board-notice-kind--none { color: var(--text-dim); }
 .board-notice-body { min-width: 0; }
 .board-notice-title { background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; font-size: 1rem; font-weight: 800; line-height: 1.3; color: var(--text); text-align: left; display: block; overflow-wrap: anywhere; }
-.board-notice-title:hover { color: var(--accent); }
+.board-notice-title:hover { color: var(--accent-text); }
 /* A title that opens nothing (BoardNotice without onOpen; the admin Boards page) is words. */
 .board-notice-title--still { cursor: default; }
 .board-notice-title--still:hover { color: var(--text); }
 .board-notice-body p { margin: .25rem 0 0; font-size: .88rem; line-height: 1.55; color: var(--text); max-width: 66ch; overflow-wrap: anywhere; }
 .board-notice-by { margin-top: .35rem; font-family: var(--font-mono); font-size: .72rem; line-height: 1.5; color: var(--text-dim); }
 .board-notice-by b { color: var(--text); font-weight: 500; }
-.board-notice-board { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--accent); }
+.board-notice-board { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--accent-text); }
 .board-notice-side { text-align: right; font-family: var(--font-mono); font-size: .72rem; line-height: 1.6; color: var(--text-dim); }
 .board-notice-side b { display: block; font-weight: 500; }
 .board-notice-text { margin: 1.2rem 0 0; font-size: 1.05rem; line-height: 1.6; color: var(--text); max-width: 66ch; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -9,6 +9,8 @@
  *   modeSwitchHtml/wireModeSwitch · ensureAuthPillStyles · pillInitials.
  * @usage import { escHtml, modeSwitchHtml, wireModeSwitch } from './theme.js';
  * @version-history
+ *   v2.2.1 — 2026-12-20 — The account name reads --accent-text before --accent: on the node it is #C13A2E (5.1:1),
+ *     where the coral measured 3.4:1 at 13px; an app that sets only --accent keeps its own colour.
  *   v2.2.0 — 2026-11-30 — On a phone the account panel is as wide as the screen allows, up to 360px; it
  *     shrank to its content and broke the AI detail's every line in two.
  *   v2.1.0 — 2026-11-28 — The signed-out Sign in control is a framed word in the page's ink, no fill and no
@@ -297,9 +299,9 @@ export function ensureAuthPillStyles() {
     '.aimeat-auth-dot{display:inline-block;flex:0 0 auto;width:9px;height:9px;',
       'background:var(--aimeat-pill-live,var(--success,#10B981))}',
     '.aimeat-auth-label{display:inline-flex;align-items:center;font-size:11px;font-weight:800;' + labelCase + '}',
-    '.aimeat-auth-ghii{font-weight:800;font-size:13px;color:var(--aimeat-pill-name,var(--accent,#E8564A))}',
-    'a.aimeat-auth-ghii,a.aimeat-auth-ghii:visited{text-decoration:none;color:var(--aimeat-pill-name,var(--accent,#E8564A))}',
-    'a.aimeat-auth-ghii:hover,a.aimeat-auth-ghii:focus-visible{text-decoration:underline;color:var(--aimeat-pill-name,var(--accent,#E8564A))}',
+    '.aimeat-auth-ghii{font-weight:800;font-size:13px;color:var(--aimeat-pill-name,var(--accent-text,var(--accent,#E8564A)))}',
+    'a.aimeat-auth-ghii,a.aimeat-auth-ghii:visited{text-decoration:none;color:var(--aimeat-pill-name,var(--accent-text,var(--accent,#E8564A)))}',
+    'a.aimeat-auth-ghii:hover,a.aimeat-auth-ghii:focus-visible{text-decoration:underline;color:var(--aimeat-pill-name,var(--accent-text,var(--accent,#E8564A)))}',
     '.aimeat-auth-fed{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.04em;',
       'padding:1px 6px;border:' + frame + frameCur + '}',
     '.aimeat-auth-gear{appearance:none;background:none;border:' + frame + frameCur + ';color:inherit;border-radius:0;',
