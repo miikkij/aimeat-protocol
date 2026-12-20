@@ -18,7 +18,8 @@ permissions:
 # decided nothing while deciding the wall clock. The sweeps now run nightly and on demand in
 # e2e-full.yml, with an issue opened when one is red; what runs after every push is four jobs, each
 # in its own job so the clock is the longest of them rather than their sum, and so a red run names
-# itself in the job list. Since 2026-12-20 the unit job runs as three shards, so six jobs show.
+# itself in the job list. Since 2026-12-20 the unit job and each guard tier run as three shards, so
+# ten jobs show.
 #
 # CI BLOCKS NO PUSH. Work goes straight to main, so this runs after the commit has landed. It was red
 # for 236 runs in a row from 2026-10-02, across a release, and nobody was told (QA audit 2026-10-16,
@@ -179,9 +180,18 @@ jobs:
   # freely. It was written down for one day, 2026-09-04, and needed correcting twice within it.
   # No continue-on-error — a red run here is a hole, and pushing on top of it is the thing this repo
   # spent August discovering it had been doing; the pre-push hook now asks for the reason.
+  # THREE SHARDS PER BACKEND since 2026-12-20, when each backend took 23-24 minutes: `--shard=i/3`
+  # gives each job a third of the suites by their measured time (test/run-e2e-plan.ts shardOf, the
+  # split the nightly sweep uses), and the three together run every guard suite once.
   guards-sqlite:
+    name: guards-sqlite (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # A red shard does not cancel the others: every red suite is named in one run.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -211,7 +221,7 @@ jobs:
 
       - name: E2E guard tier (SQLite) — blocking
         working-directory: aimeat
-        run: pnpm test:e2e:guards:sqlite
+        run: pnpm test:e2e:guards:sqlite --shard=${{ matrix.shard }}/3
 
       # The node's own output for each red suite (the runner keeps it under test-results/e2e-node/
       # and prints its tail under the suite): a 500 or a crash leaves a stack here (QA audit P1-07).
@@ -219,14 +229,19 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: e2e-node-logs-guards-sqlite
+          name: e2e-node-logs-guards-sqlite-${{ matrix.shard }}
           path: aimeat/test-results/e2e-node/
           if-no-files-found: ignore
           retention-days: 14
 
   guards-postgres:
+    name: guards-postgres (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:16
@@ -283,7 +298,7 @@ jobs:
       # service's; POSTGRES_USER is the superuser here, so CREATE DATABASE is allowed.
       - name: E2E guard tier (PostgreSQL + Kysely — primary backend) — blocking
         working-directory: aimeat
-        run: pnpm test:e2e:guards:postgres-kysely
+        run: pnpm test:e2e:guards:postgres-kysely --shard=${{ matrix.shard }}/3
 
       # The node's own output for each red suite (the runner keeps it under test-results/e2e-node/
       # and prints its tail under the suite): a 500 or a crash leaves a stack here (QA audit P1-07).
@@ -291,7 +306,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: e2e-node-logs-guards-postgres
+          name: e2e-node-logs-guards-postgres-${{ matrix.shard }}
           path: aimeat/test-results/e2e-node/
           if-no-files-found: ignore
           retention-days: 14
@@ -301,7 +316,9 @@ jobs:
       # refuse both a missing URL and a failed connection instead of accepting a SQLite-only result.
       # It named storage-conformance.test.ts alone until 2026-10-16, and the Postgres half of fifteen
       # other files, two of them regression tests for production incidents, ran nowhere.
+      # Shard 1 alone runs them, so they run once per push.
       - name: Unit tests with a PostgreSQL half (SQLite and PostgreSQL) — blocking
+        if: ${{ matrix.shard == 1 }}
         working-directory: aimeat
         env:
           DATABASE_URL: postgresql://appuser:devpassword123@localhost:5432/aimeat_kysely_e2e
