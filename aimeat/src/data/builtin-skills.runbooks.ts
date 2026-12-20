@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-20 -- manage-my-agents: a connected crew runtime counts what a proposal's tools need (scope_check).
  *   2026-12-20 -- manage-my-agents: a computer for agents with a crew definition gets crewaimeat by
  *     its README instead of the two commands.
  *   2026-12-20 -- manage-my-agents names `npx aimeat connect serve --http` for a worker's computer;
@@ -338,7 +339,9 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
     never the answer. Ask only the permissions the work needs: one that can spend money, or send or
     delete in their name, makes every task of the agent wait for their OK, on each scheduled run too,
     and the proposal's \`warnings\` say so. To call app tools or capabilities they already accepted,
-    ask \`exchange:invoke\` or \`work:request\`, which hold nothing. When they have more than one connector (a home computer and a server, say),
+    ask \`exchange:invoke\` or \`work:request\`, which hold nothing. When a crew runtime of theirs is
+    connected, it counts what each tool of the \`crew_def\` needs and the node adds that, up to what you
+    hold (the answer's \`scope_check\` says what was added and left out). When they have more than one connector (a home computer and a server, say),
     \`aimeat_connector_list\` names the computers and says which are connected; pass the one they
     mean as \`connector\`, and say its name to them, never its id. \`aimeat_connector_rename\` gives
     a computer the name they use for it. A proposed agent's crew definition runs only on a computer

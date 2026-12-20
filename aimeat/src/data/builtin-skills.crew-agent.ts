@@ -14,6 +14,8 @@
  * @version-history
  *   2026-12-21 -- Section 1: an agent whose crew file is on the person's computer is proposed with
  *     `crew_file: true` and no crew_def (crewfive recommendation 08).
+ *   2026-12-20 -- Scopes: a connected crew runtime counts each tool's words into the proposal (scope_check,
+ *     SCOPES_LEFT_OUT, SCOPES_NOT_COUNTED).
  *   2026-12-20 -- Section 3: aimeat_crew_get's `consumption` (what the last runs used, with the ledger's
  *     price) and the definition's `run_budget`, proposed only to a runtime that declares it
  *     (services/crews/consumption.ts).
@@ -262,6 +264,13 @@ Ask for \`"resident"\` only when the owner's connector can keep an agent up: \`a
 and a hosted place run every agent by spawning, so the node stores such a proposal as \`spawn\` and
 says so in \`run_mode_corrected\`. When the owner's crews run their model through the node (their default model
 choice is the node, or the node has a key to pay with), the proposal includes \`ai:use\` on its own.
+When a crew runtime of the owner is connected, it also counts what each tool of the definition needs
+(an inbox tool reads and sends messages, a schedule tool reads and makes schedules) and the node adds
+those words, up to what you hold yourself: the answer's \`scope_check\` names what was added, and a
+word you do not hold is left out and named (\`left_out\`, warning \`SCOPES_LEFT_OUT\`) for the owner to
+give after approving. With none connected, the warning \`SCOPES_NOT_COUNTED\` says the list holds only
+the runtime's own words; propose the same name again once one connects, and the waiting proposal is
+counted then.
 
 **What it offers.** A definition may have \`offers\`, a list of offer entries, and the crew runtime
 publishes the FIRST entry to the agent's offers each time the agent starts. That published offer is

@@ -14637,6 +14637,14 @@ paths:
         warning goes; problems answer 422 CREW_INVALID and the proposal stays for the owner to
         decline. Since 2026-12-20.
 
+        The same runtime counts the permissions the definition needs from its `crew.menu`
+        (`required_scopes`, each tool's `scopes`, `selector_tools`, `field_scopes`): its own words are
+        added after the proposer's ceiling, each tool's words within it, and the words a proposing
+        agent does not hold are left out and named (`scope_check.left_out`, warning
+        `SCOPES_LEFT_OUT`). With no runtime, one that does not answer, or one whose menu has no tool
+        words, `scopes` keeps the node's own list and the warning `SCOPES_NOT_COUNTED` says so;
+        proposing the same name again while it waits counts it then. Since 2026-12-20.
+
         Device authorization is untouched. An agent that brings its own runtime still connects from
         its own machine and the owner approves it in the browser with the scopes they pick.
       tags: [Identity]
@@ -14716,10 +14724,15 @@ paths:
             say what the definition would do that its author very likely did not intend; among them
             `DM_WITHOUT_REPLY_TOOL`: the definition listens for `dms` and no member has the
             `dm` tool, so the agent reads a direct message and cannot answer; and
-            `DEFINITION_NOT_CHECKED`: no crew runtime checked the definition. A warning refuses
-            nothing. `def_check` says whether a crew runtime checked the definition: `{ checked:
-            true, by: <GAII>, at }`, or `{ checked: false, reason: no_runtime | runtime_failed, at }`;
-            absent when there is no definition.
+            `DEFINITION_NOT_CHECKED`: no crew runtime checked the definition; `SCOPES_NOT_COUNTED`: no
+            crew runtime counted the permissions its tools need; `SCOPES_LEFT_OUT`: its tools need words
+            the proposing agent does not hold. A warning refuses nothing. `def_check` says whether a
+            crew runtime checked the definition: `{ checked: true, by: <GAII>, at }`, or `{ checked:
+            false, reason: no_runtime | runtime_failed, at }`; absent when there is no definition.
+            `scope_check` says whether the same runtime counted the permissions from its `crew.menu`:
+            `{ checked: true, by, at, runtime_added, added, left_out }` (the runtime's own words and the
+            tools' words added to `scopes`, and the tools' words left out), or `{ checked: false,
+            reason: no_runtime | runtime_failed | old_runtime, at }`; absent when there is no definition.
           content:
             application/json:
               schema:
@@ -14878,6 +14891,14 @@ paths:
                     INVALID_CHOICE, SECRET_IN_CHOICE or UNSAFE_CHOICE, nothing created) and stored
                     before the agent is offered to its connector, so the first run uses it. Absent or
                     null: no choice is stored, and the owner's default or the agent's computer decides.
+                seen_scopes:
+                  type: array
+                  items: { type: string }
+                  description: |
+                    The permissions the approving page showed (the proposal's `holds`). When the proposal
+                    now asks for a word this list does not cover (it gained words when it was proposed
+                    again and a crew runtime counted them), the approval is refused 409 SCOPES_CHANGED with
+                    the new words and nothing is created. Absent: the proposal as it stands. Since 2026-12-20.
       responses:
         '200':
           description: The agent exists, with its definition
@@ -14954,7 +14975,7 @@ paths:
         '400': { description: 'A model choice the node does not store (INVALID_CHOICE, SECRET_IN_CHOICE, UNSAFE_CHOICE). Nothing was created.' }
         '403': { description: "Not the account holder in person, or OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists" }
         '404': { description: No such proposal on this account }
-        '409': { description: 'Already settled, the name has been taken since, or a connector the account does not have (UNKNOWN_CONNECTOR)' }
+        '409': { description: 'Already settled, the name has been taken since, a connector the account does not have (UNKNOWN_CONNECTOR), or SCOPES_CHANGED: the proposal asks for a word `seen_scopes` does not cover. Nothing was created.' }
         '502': { description: "The definition could not be seeded, so nothing was created" }
 
   /v1/agents/v2/connectors:

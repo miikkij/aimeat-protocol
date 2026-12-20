@@ -26,6 +26,8 @@
  * @structure NewAgentPanel({ session, showToast, onCreated, agents, open, setOpen, onWaiting })
  * @usage <${NewAgentPanel} session=${session} showToast=${showToast} onCreated=${loadData} />
  * @version-history
+ *   v2.19.0 -- 2026-12-20 -- A permission the crew runtime counted beyond the chosen reach is not approved by the
+ *     one press: the proposal waits in the list, and approving it there names the list the row showed (seen_scopes).
  *   v2.18.1 -- 2026-11-27 -- A name an operator service's entry reserves (OPERATOR_SERVICE_KEY) says so, on
  *     Create and on approving a waiting proposal (nameRefusalWords).
  *   v2.18.0 -- 2026-11-27 -- A press that made nothing says why under the form, in the reader's language: a
@@ -178,6 +180,17 @@ export default function NewAgentPanel({ session, showToast, onCreated, agents, o
       });
       const id = proposed?.data?.proposal?.id;
       if (!id) throw new Error(t('profile.agents.new.failed'));
+      // The crew runtime may count words the starting shape's tools need beyond what this form showed
+      // (scope_check.added). The owner has not seen those, so this press does not approve them: the
+      // proposal waits in the list below, where its whole list shows, and the owner approves it there.
+      const shown = SCOPE_TEMPLATES[form.scopes] ?? SCOPE_TEMPLATES.standard;
+      const unseen = (proposed.data.proposal.scope_check?.added ?? [])
+        .filter((w) => !shown.includes('*') && !shown.includes(w) && !shown.includes(`${w.split(':')[0]}:*`));
+      if (unseen.length > 0) {
+        setRefusal(t('profile.agents.new.toolWordsWait').replace('{words}', areaLine(unseen, t)));
+        await load();
+        return;
+      }
       const approved = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(id)}/approve`, {});
       announce(approved?.data, form.displayName.trim() || name);
       setForm(BLANK);
@@ -197,8 +210,10 @@ export default function NewAgentPanel({ session, showToast, onCreated, agents, o
   async function settle(proposal, decision) {
     setBusy(true);
     try {
+      // An approval names the list this row showed, so a word added since is refused, not given.
       const resp = await apiPost(
-        `/v1/agents/v2/agent-proposals/${encodeURIComponent(proposal.id)}/${decision}`, {},
+        `/v1/agents/v2/agent-proposals/${encodeURIComponent(proposal.id)}/${decision}`,
+        decision === 'approve' ? { seen_scopes: proposal.holds ?? proposal.scopes ?? [] } : {},
       );
       if (decision === 'approve') announce(resp?.data, proposal.display_name || proposal.name);
       else showToast(t('profile.agents.new.declined').replace('{name}', proposal.display_name || proposal.name));

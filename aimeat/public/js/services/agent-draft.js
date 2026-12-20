@@ -31,6 +31,7 @@
  *   const draft = await draftAgent('Sort my incoming mail and draft the answers', { tools, known: { apps, places } });
  *   const out = await startAgent(draft, { when: 'clock', cron: '0 7 * * 1-5', connector: id });
  * @version-history
+ *   v1.11.0 — 2026-12-20 — approveProposal sends `seen_scopes` when the choice carries the list the page showed.
  *   v1.10.0 — 2026-12-12 — cronFor writes a weekly cron with its day, and daysOfCron reads one back,
  *     so a sentence such as "every Friday" keeps its day on the new-agent form.
  *   v1.9.0 — 2026-11-02 —scheduleFor passes `deliver: "owner"` when the choice asks for it: the node then
@@ -364,7 +365,12 @@ export function definitionFor(draft, when, watch) {
  * when the agent was made and its schedule was not.
  */
 export async function approveProposal(id, name, draft, choice) {
-  const body = { ...(choice.connector ? { install_id: choice.connector } : {}), ...(choice.llm ? { llm_choice: choice.llm } : {}) };
+  const body = {
+    ...(choice.connector ? { install_id: choice.connector } : {}),
+    ...(choice.llm ? { llm_choice: choice.llm } : {}),
+    // The list the page showed: the node refuses an approval of a word that is not in it (SCOPES_CHANGED).
+    ...(Array.isArray(choice.seenScopes) ? { seen_scopes: choice.seenScopes } : {}),
+  };
   const approved = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(id)}/approve`, body);
   const data = { ...(approved?.data ?? {}) };
   if (choice.when === 'clock' && choice.cron) {

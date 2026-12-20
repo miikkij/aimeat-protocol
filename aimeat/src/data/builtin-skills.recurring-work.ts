@@ -31,6 +31,7 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-20 — Section 4: a connected crew runtime counts what each tool of the crew_def needs.
  *   2026-12-13 — The agent approval page's model field is named "Model" (it was "Which model it uses").
  *   2026-12-12 — Section 3 offers `kind: "function"` too; `daily_limit` caps an `ai` schedule only.
  *   2026-12-12 — Section 5: `kind: "function"`, an AI function on a clock (AI functions phase 2).
@@ -206,8 +207,9 @@ workspace's record shape and design the agent for it.
 \`aimeat_agent_propose\` takes a name (one the person's agents do not have, and not one an operator
 service holds: that is refused with 403 \`OPERATOR_SERVICE_KEY\`, so pick another), a \`purpose\` the
 person can decide from (name their data in it), the scopes the agent needs (never more than you hold yourself; the node adds \`memory:read\`
-and \`memory:write\`, which a crew runtime needs for itself, and \`ai:use\` when the person's crews
-use this node's AI) and a \`crew_def\`, the JSON document that says what the agent is: its
+and \`memory:write\`, which a crew runtime needs for itself, \`ai:use\` when the person's crews
+use this node's AI, and, when a crew runtime of theirs is connected, what each tool of the
+\`crew_def\` needs, up to what you hold) and a \`crew_def\`, the JSON document that says what the agent is: its
 roles, its tasks and its tools. Leave \`run_mode\` out: a worker per piece of work is what the
 person's connector runs, and a \`resident\` ask is stored as \`spawn\` with \`run_mode_corrected\`
 saying so wherever the connector cannot keep an agent up. The call creates nothing.

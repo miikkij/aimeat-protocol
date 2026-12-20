@@ -25,15 +25,17 @@
  *   can be asked, or the one asked does not answer: the proposal is written as before and records
  *   that its definition was not checked, so the approval page can say so; an unchecked definition is
  *   not a clean one.
- * @structure ProposalDefCheck · checkProposalDefinition()
+ * @structure ProposalDefCheck · pickCrewValidator() · checkProposalDefinition()
  * @usage
  *   const checked = await checkProposalDefinition({ config, storage }, owner, principal, doc);
  *   if (!checked.ok) return refusal; else proposal.def_check = checked.check;
  * @version-history
+ *   2026-12-20 — pickCrewValidator() on its own, so the permission count asks the same runtime
+ *     (crewfive recommendation 05).
  *   2026-12-20 — Initial (crewfive recommendation 07).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { askCrew } from '../crews/ops.js';
 import { crewRuntimesFor, callerSeesComputers } from '../crews/runtime-presence.js';
 import { nodeContext } from '../node/context.js';
@@ -48,18 +50,28 @@ export type ProposalDefCheck =
 type Ctx = { config: AimeatConfig; storage: Storage };
 
 /**
+ * The connected agent of `owner` that a crew runtime runs, the first by GAII, so a retry and the
+ * permission count (proposal-scope-check.ts) ask the same runtime. Undefined when there is none.
+ */
+export async function pickCrewValidator(ctx: Ctx, owner: string): Promise<AgentRecord | undefined> {
+  const tunnel = nodeContext().tunnel;
+  const runtimeOf = await crewRuntimesFor(ctx, owner);
+  return (await loadOwnerAgents(ctx.storage, owner))
+    .filter(a => !!tunnel?.isConnected(a.gaii) && runtimeOf(a).present)
+    .sort((x, y) => x.gaii.localeCompare(y.gaii))[0];
+}
+
+/**
  * Ask a connected crew runtime of `owner` whether `doc` can run. `ok: false` carries the runtime's
  * problems in its own words and who found them; `ok: true` carries what the proposal records.
+ * `chosen` is the runtime pickCrewValidator already chose (null: none), so the caller asks it once.
  */
 export async function checkProposalDefinition(
   ctx: Ctx, owner: string, principal: { sub: string; roles: readonly string[] }, doc: Record<string, unknown>,
+  chosen?: AgentRecord | null,
 ): Promise<{ ok: true; check: ProposalDefCheck } | { ok: false; errors: string[]; by: string; byName: string }> {
   const at = new Date().toISOString();
-  const tunnel = nodeContext().tunnel;
-  const runtimeOf = await crewRuntimesFor(ctx, owner);
-  const validator = (await loadOwnerAgents(ctx.storage, owner))
-    .filter(a => !!tunnel?.isConnected(a.gaii) && runtimeOf(a).present)
-    .sort((x, y) => x.gaii.localeCompare(y.gaii))[0];
+  const validator = chosen === undefined ? await pickCrewValidator(ctx, owner) : (chosen ?? undefined);
   if (!validator) return { ok: true, check: { checked: false, reason: 'no_runtime', at } };
 
   const asked = await askCrew(

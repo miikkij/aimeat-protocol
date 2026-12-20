@@ -25,6 +25,8 @@
  * @version-history
  *   2026-12-21 — An approved `crew_file` proposal's next_step says it runs the crew file of its name on
  *     its computer, never that it needs a crew definition (crewfive recommendation 08).
+ *   2026-12-20 — Approval takes `seen_scopes`, the list the page showed, and refuses 409 SCOPES_CHANGED
+ *     when the proposal asks for a word it did not show (crewfive recommendation 05).
  *   2026-12-20 — next_step passes on a refusal that names its own remedy (the computer's agent lacks
  *     agent:write), instead of telling the person to update a current connector.
  *   2026-12-16 — POST passes whether the caller is a visitor or the shared anonymous principal, which
@@ -105,6 +107,7 @@ import {
   proposalRunModeFor, proposalScopesFor, approvalPreview, type ProposerPrincipal,
 } from '../../services/agent/proposals.js';
 import { logger } from '../../utils/logger.js';
+import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
@@ -243,6 +246,21 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     if (reserved) {
       res.status(reserved.status).json(error(config.nodeId, reserved.code, reserved.message));
       return;
+    }
+
+    // A PERMISSION THE OWNER DID NOT SEE IS NOT GIVEN. A waiting proposal can gain words after its page
+    // was opened (proposed again once a crew runtime counted it, proposals.ts recheckWaiting), so a page
+    // sends the list it showed as `seen_scopes`, and an approval of a list that grew since is refused with
+    // the new words; the page reloads and the owner sees them. Without `seen_scopes` (a tool, an API call)
+    // the proposal as it stands is what the caller read.
+    if (Array.isArray(req.body?.seen_scopes)) {
+      const seen = (req.body.seen_scopes as unknown[]).filter((s): s is string => typeof s === 'string');
+      const unseen = uncoveredScopes(seen, await proposalScopesFor({ config, storage }, owner, proposal.scopes));
+      if (unseen.length > 0) {
+        res.status(409).json(error(config.nodeId, 'SCOPES_CHANGED',
+          `The proposal now also asks for ${unseen.join(', ')}, which the page you approved from did not show. Nothing was created. Open the proposal again and approve the list it shows.`));
+        return;
+      }
     }
 
     // WHICH MACHINE. The approval's own choice first, then the proposal's. Decided before any

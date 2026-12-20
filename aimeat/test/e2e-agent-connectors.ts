@@ -735,7 +735,7 @@ async function run() {
         const able = await propose('hears-and-answers', {
             crew_def: { ...DEF, listen_for: ['tasks', 'dms'], agents: [{ ...DEF.agents[0], tools: ['memory', 'dm'] }] },
         });
-        const aboutDefinition = (p: any) => (p.body.data.proposal.warnings as any[]).filter(w => w.code !== 'DEFINITION_NOT_CHECKED'); // no runtime checks here
+        const aboutDefinition = (p: any) => (p.body.data.proposal.warnings as any[]).filter(w => w.code !== 'DEFINITION_NOT_CHECKED' && w.code !== 'SCOPES_NOT_COUNTED'); // no runtime checks or counts here
         assert(able.status === 201 && aboutDefinition(able).length === 0, `a member with the dm tool leaves nothing to warn about, got ${JSON.stringify(able.body?.data?.proposal?.warnings)}`);
         const quiet = await propose('tasks-only', {});
         assert(aboutDefinition(quiet).length === 0, 'a definition that listens for tasks only has no warning');

@@ -130,7 +130,7 @@
       "digest": "sha256:80278297a491da48e7c1f9ef"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:11a3fcb393defa48d216f2f2"
+      "digest": "sha256:7d7fe762b717a4bb4a5614f6"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-20",
@@ -237,7 +237,7 @@
       "digest": "sha256:4b7fb81a591fe30c4f498144"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:60d2ebd6fa635c6891631f6e"
+      "digest": "sha256:88d5901e9d8c51bee5813d32"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-19",
@@ -1021,7 +1021,7 @@
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60",
       "aimeat/src/services/agent/task-start-write.ts": "12935df1560a57a5",
       "aimeat/src/services/agent/stop.ts": "e6ff42364f838313",
-      "aimeat/src/services/agent/proposals.ts": "fd777d3a640d3785",
+      "aimeat/src/services/agent/proposals.ts": "ac0eb1edf784483f",
       "aimeat/src/services/task/start-op.ts": "59eb972531f2bbc6",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
@@ -1032,7 +1032,7 @@
       "aimeat/src/routes/agent-tasks/helpers.ts": "35249671c346cead",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "89544c62c7d1e6e4",
       "aimeat/src/routes/agents/stop-start.ts": "d9c17e5b1bf8b183",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "58c69338a34c198a",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "adc0f8c17ac49581",
       "aimeat/src/routes/agent-webhook.ts": "6c027f100ce63fd1",
       "aimeat/src/routes/agent-telemetry.ts": "eed1476865452f20",
       "aimeat/src/routes/connect-tunnel.ts": "537a868bfc4b94fe",
@@ -1164,7 +1164,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "2572b616b3aadeda",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "e2cd6f9af4ea6382",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "abb2efa534fe1126",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",

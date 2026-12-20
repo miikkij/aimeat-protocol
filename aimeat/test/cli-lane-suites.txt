@@ -148,6 +148,7 @@ e2e-party-invite
 e2e-privacy-proof
 e2e-production-posture
 e2e-proposal-def-check
+e2e-proposal-scope-check
 e2e-provenance-embed
 e2e-publish-gate
 e2e-publish-gate-apps

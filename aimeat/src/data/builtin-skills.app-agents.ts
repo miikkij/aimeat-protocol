@@ -19,6 +19,7 @@
  * @structure APP_AGENTS_SKILL_ENTRY
  * @usage import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
  * @version-history
+ *   2026-12-20 — Section 2: a connected crew runtime adds what each tool of the crew needs.
  *   2026-12-16 — Section 4 says that only a person the app's audience admits gets its agent (decision
  *     2026-12-17, the listing follows the app's audience).
  *   v1.0.0 — 2026-11-11 — Initial (wish-sovelluksen-mukana-tulevat-agentit-k-ytt-notto-hyv-ksynn-ll-).
@@ -95,7 +96,9 @@ The definition is data. The node validates it and stores it, and never runs code
 
 An agent approved from the definition holds exactly this: the permissions in \`scopes\`, plus
 \`memory:read\` and \`memory:write\`, which every crew runtime needs for itself, plus \`ai:use\` when
-the person's agents use AI through their AIMEAT. Nothing else. A tool that calls the node for
+the person's agents use AI through their AIMEAT, plus, when a crew runtime of theirs is connected,
+what it counts for each tool of the crew, up to what the account installing the app may give.
+Nothing else. A tool that calls the node for
 anything more is refused, and the task ends as refused after the crew did the work.
 
 - List the smallest set that does the job. The person reads the list as sentences before approving.

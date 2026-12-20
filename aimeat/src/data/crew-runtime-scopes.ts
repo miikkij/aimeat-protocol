@@ -38,10 +38,10 @@
  *   ONE COPY, AND IT IS ADDED, NEVER ASKED FOR. The basic-agent templates, a proposal
  *   (services/agent/proposals.ts) and its approval (routes/agents-v2/agent-proposals.ts) all add
  *   these words whatever the proposer wrote, so no proposal can make an agent that cannot start.
- *   When the runtime's own
- *   `crew.menu` answers `required_scopes`, that answer is the authority and this list is the
- *   fallback for a node with no runtime to ask, which is exactly the moment the button creates its
- *   agents.
+ *   When a crew runtime of the owner is connected, a proposal also asks its `crew.menu`
+ *   (services/agent/proposal-scope-check.ts): `required_scopes` and each tool's words are added from
+ *   that answer, and this list is the fallback for a node with no runtime to ask, which is exactly
+ *   the moment the button creates its agents (crewfive recommendation 05, 2026-12-20).
  * @structure CREW_RUNTIME_SCOPES · withCrewRuntimeScopes(jobScopes)
  * @usage scopes: withCrewRuntimeScopes(['task:read', 'task:write'])
  * @version-history

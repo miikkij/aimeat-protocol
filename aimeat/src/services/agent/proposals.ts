@@ -34,6 +34,12 @@
  * @version-history
  *   2026-12-21 — `crew_file: true` proposes an agent that runs a crew file on the person's computer:
  *     no definition is stored or asked for, and crew_def with it is refused (crewfive recommendation 08).
+ *   2026-12-20 — The runtime that checks a proposal's definition also counts its permissions from its
+ *     `crew.menu` (proposal-scope-check.ts): the runtime's own words are added after the proposer's
+ *     ceiling, each tool's within it, and what a proposer agent could not give is named (warning
+ *     SCOPES_LEFT_OUT). With no runtime, or one older than per-tool words, `scope_check.checked` is false,
+ *     `scopes` is the node's fallback and the warning SCOPES_NOT_COUNTED says so; proposing again counts
+ *     it then (crewfive recommendation 05).
  *   2026-12-20 — A proposal's crew definition is checked by a connected crew runtime when it is
  *     proposed (proposal-def-check.ts): problems refuse the proposal with 422 CREW_INVALID in the
  *     runtime's words; with no runtime to ask it is written with `def_check.checked: false` and the
@@ -102,7 +108,8 @@ import { logger } from '../../utils/logger.js';
 import { crewDefWarnings, type CrewDefWarning } from '../crews/def-warnings.js';
 import { TASK_START_FLOOR } from './task-rules.js';
 import { offerSignalError, withDefaultOffer } from './default-offer.js';
-import { checkProposalDefinition, type ProposalDefCheck } from './proposal-def-check.js';
+import { checkProposalDefinition, pickCrewValidator, type ProposalDefCheck } from './proposal-def-check.js';
+import { checkProposalScopes, mergeCounted, scopeCheckWarnings, type ProposalScopeCheck } from './proposal-scope-check.js';
 import { browserDomainsError } from '../crews/browser-domains.js';
 import { withInvitesSentence } from './invites.js';
 import { isValidCron } from '../schedule/gate.js';
@@ -288,6 +295,13 @@ export interface AgentProposal {
    * it and the approval does not ask for one. Absent otherwise (crewfive recommendation 08).
    */
   crew_file?: boolean;
+  /**
+   * Whether the same crew runtime counted the permissions `crew_def` needs (its `crew.menu`: the
+   * runtime's own words and each tool's), what that added to `scopes`, and which tool words a proposer
+   * agent could not give (proposal-scope-check.ts). `checked: false` when none could be asked, so
+   * `scopes` is the node's fallback; absent on a proposal with no definition or stored before 2026-12-20.
+   */
+  scope_check?: ProposalScopeCheck | null;
   /**
    * When it would work on a clock, as a five-field cron in the owner's time zone ("0 7 * * *" every
    * morning at 7, "0 7 * * 1-5" on weekdays). The proposal's page starts with this time chosen, and
@@ -515,7 +529,7 @@ export async function proposeAgent(
   // said, and the approved agent could not read its own definition and never ran. The owner sees
   // the whole list on the proposal before pressing, and approving adds them again for a proposal
   // stored before this.
-  const scopes = await proposalScopesFor(ctx, owner, asked);
+  let scopes = await proposalScopesFor(ctx, owner, asked);
 
   // WHICH MACHINE, when the proposer says. Resolved now to the install id, so the owner approves a
   // machine and not a name that could mean another one by then. A name nobody has is refused
@@ -564,9 +578,11 @@ export async function proposeAgent(
   // proposal says so to the proposer and on the owner's page (proposal-def-check.ts).
   const displayName = String(input.display_name ?? '').trim() || name;
   let defCheck: ProposalDefCheck | null = null;
+  let scopeCheck: ProposalScopeCheck | null = null;
   if (input.crew_def) {
     const written = withDefaultOffer(input.crew_def as unknown as Record<string, unknown>, { name, displayName, purpose });
-    const checked = await checkProposalDefinition(ctx, owner, principal, written);
+    const validator = await pickCrewValidator(ctx, owner);
+    const checked = await checkProposalDefinition(ctx, owner, principal, written, validator ?? null);
     if (!checked.ok) {
       return fail(422, 'CREW_INVALID',
         `${checked.byName}'s crew runtime found ${checked.errors.length} problem${checked.errors.length === 1 ? '' : 's'} `
@@ -574,6 +590,15 @@ export async function proposeAgent(
         + 'Fix the definition and propose again.');
     }
     defCheck = checked.check;
+    // THE RUNTIME COUNTS THE PERMISSIONS, the same runtime that checked the definition: its own words
+    // after the ceiling, each tool's within it, and what a proposer agent could not give named
+    // (proposal-scope-check.ts). Before the waiting list is read again below, because this is a
+    // tunnel round trip too.
+    const counted = mergeCounted(scopes, await checkProposalScopes(ctx, validator, principal, written),
+      proposerIsOwnerSession(principal) ? null : principal);
+    scopes = counted.scopes;
+    scopeCheck = counted.check;
+    computerWarnings.push(...scopeCheckWarnings(scopeCheck));
     // The check is a tunnel round trip, so the same name may have been proposed meanwhile: read the
     // waiting list again, so two proposals sent together still make one (ALREADY WAITING above).
     const waitingNow = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
@@ -613,6 +638,7 @@ export async function proposeAgent(
     crew_def: input.crew_def ?? null,
     ...(input.crew_file === true ? { crew_file: true } : {}),
     ...(defCheck ? { def_check: defCheck } : {}),
+    ...(scopeCheck ? { scope_check: scopeCheck } : {}),
     ...(schedule ? { schedule } : {}),
     warnings: [...crewDefWarnings(input.crew_def), ...heldTaskWarnings(scopes), ...computerWarnings],
     ...(stated?.sourceApp ? { source_app: stated.sourceApp } : {}),
@@ -665,24 +691,48 @@ export async function proposeAgent(
 async function recheckWaiting(
   ctx: ProposalContext, principal: ProposerPrincipal, waiting: AgentProposal,
 ): Promise<{ ok: true; proposal: AgentProposal; alreadyWaiting: true } | Fail> {
-  if (!waiting.crew_def || waiting.def_check?.checked === true) return { ok: true, proposal: waiting, alreadyWaiting: true };
+  const needDef = waiting.def_check?.checked !== true;
+  // A proposal stored before the count has no scope_check: counting it now would add words to a list
+  // the owner may already have read, so only a proposal that recorded "not counted" is counted again.
+  const needScopes = waiting.scope_check?.checked === false;
+  if (!waiting.crew_def || (!needDef && !needScopes)) return { ok: true, proposal: waiting, alreadyWaiting: true };
   const written = withDefaultOffer(waiting.crew_def as unknown as Record<string, unknown>, {
     name: waiting.name, displayName: waiting.display_name, purpose: waiting.purpose,
   });
-  const checked = await checkProposalDefinition(ctx, principal.owner, principal, written);
-  if (!checked.ok) {
-    return fail(422, 'CREW_INVALID',
-      `${checked.byName}'s crew runtime found ${checked.errors.length} problem${checked.errors.length === 1 ? '' : 's'} `
-      + `in the definition of the proposal that waits: ${checked.errors.map((e, i) => `${i + 1}) ${e}`).join(' ')} `
-      + `The owner declines it on its page (${proposalApprovalUrl(ctx.config.baseUrl, waiting.id)}), and then a fixed one can be proposed.`);
+  const validator = await pickCrewValidator(ctx, principal.owner);
+  if (!validator) return { ok: true, proposal: waiting, alreadyWaiting: true };
+  let check: ProposalDefCheck | null = null;
+  if (needDef) {
+    const checked = await checkProposalDefinition(ctx, principal.owner, principal, written, validator);
+    if (!checked.ok) {
+      return fail(422, 'CREW_INVALID',
+        `${checked.byName}'s crew runtime found ${checked.errors.length} problem${checked.errors.length === 1 ? '' : 's'} `
+        + `in the definition of the proposal that waits: ${checked.errors.map((e, i) => `${i + 1}) ${e}`).join(' ')} `
+        + `The owner declines it on its page (${proposalApprovalUrl(ctx.config.baseUrl, waiting.id)}), and then a fixed one can be proposed.`);
+    }
+    if (checked.check.checked) check = checked.check;
   }
-  if (!checked.check.checked) return { ok: true, proposal: waiting, alreadyWaiting: true };
-  const check = checked.check;
+  let counted: { scopes: string[]; check: ProposalScopeCheck } | null = null;
+  if (needScopes) {
+    const c = mergeCounted(waiting.scopes, await checkProposalScopes(ctx, validator, principal, written),
+      proposerIsOwnerSession(principal) ? null : principal);
+    if (c.check.checked) counted = c;
+  }
+  if (!check && !counted) return { ok: true, proposal: waiting, alreadyWaiting: true };
+  const settled = new Set([...(check ? ['DEFINITION_NOT_CHECKED'] : []), ...(counted ? ['SCOPES_NOT_COUNTED', 'TASKS_WAIT_FOR_OWNER'] : [])]);
   const next = await updateRecord<AgentProposal | null>(
     ctx.storage, `${principal.owner}@${ctx.config.nodeId}`, proposalKey(waiting.id),
     v => (v && typeof v === 'object' ? v as AgentProposal : null),
     cur => (cur && cur.state === 'proposed'
-      ? { ...cur, def_check: check, warnings: (cur.warnings ?? []).filter(w => w.code !== 'DEFINITION_NOT_CHECKED') }
+      ? {
+        ...cur,
+        ...(check ? { def_check: check } : {}),
+        ...(counted ? { scopes: counted.scopes, scope_check: counted.check } : {}),
+        warnings: [
+          ...(cur.warnings ?? []).filter(w => !settled.has(w.code)),
+          ...(counted ? [...scopeCheckWarnings(counted.check), ...heldTaskWarnings(counted.scopes)] : []),
+        ],
+      }
       : UNCHANGED),
     { tag: 'agent-proposal', visibility: 'owner' },
   );

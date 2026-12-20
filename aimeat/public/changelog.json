@@ -4,6 +4,28 @@
     {
       "date": "2026-12-21",
       "kind": "feature",
+      "id": "2026-12-21-a-proposed-agent-s-permissions-come-from-your-crew-runtime",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "A proposed agent's permissions come from your crew runtime",
+        "fi": "Ehdotetun agentin oikeudet tulevat ajoympäristöltä"
+      },
+      "body": {
+        "en": "When crewaimeat is connected, it counts the permissions the agent's tools need, and the proposal shows them before you approve. Approving gives only the permissions the page showed.",
+        "fi": "Kun crewaimeat on yhdistettynä, se laskee, mitä oikeuksia agentin työkalut tarvitsevat, ja ehdotus näyttää ne ennen hyväksyntää. Hyväksyntä antaa vain sivulla näkyneet oikeudet."
+      },
+      "summary": {
+        "en": "Your crew runtime counts what a proposed agent's tools need, and you see it before you approve.",
+        "fi": "Ajoympäristö laskee, mitä ehdotetun agentin työkalut tarvitsevat, ja näet sen ennen hyväksyntää."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
       "id": "2026-12-21-deploys-can-run-two-versions-side-by-side",
       "highlight": false,
       "audience": [

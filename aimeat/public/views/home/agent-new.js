@@ -23,6 +23,9 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.17.0 — 2026-12-20 — A waiting proposal whose permissions no crew runtime counted (`scope_check.checked`
+ *     false) says so above the form, and names the tool permissions the proposing AI could not give
+ *     (`scope_check.left_out`); approving sends the list the page showed (`seen_scopes`).
  *   v1.16.0 — 2026-12-20 — A waiting proposal whose crew definition no crew runtime checked
  *     (`def_check.checked` not true, services/agent/proposal-def-check.ts) says so above the form.
  *   v1.15.1 — 2026-12-20 — A computer whose program runs no crew definitions (`runs_crews: false`)
@@ -413,8 +416,9 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     try {
       const choice = { when, cron, connector: machine || undefined, watch, llm: llmChoiceOf(model, llm) || undefined };
       const made = { ...draft, name, purpose: draft.purpose.trim(), displayName: String(draft.displayName || '').trim() || name };
+      // The list this page showed goes with the press, so a word the proposal gained since is refused, not given.
       const out = proposal
-        ? await approveProposal(proposal.id, name, made, choice)
+        ? await approveProposal(proposal.id, name, made, { ...choice, seenScopes: proposal.holds ?? proposal.scopes ?? [] })
         : await startAgent(made, choice);
       const state = out?.attached ? 'running' : out?.waiting_for_connector ? 'waiting' : 'made';
       // Where its work goes, when the person named a workspace. The agent is made either way: a
@@ -615,6 +619,15 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         <${Note} kind="state" tone="attention">${proposal.def_check?.reason === 'runtime_failed'
           ? n('defNoAnswer', 'The crew runtime asked to check this proposal\'s crew definition did not answer, so nothing checked it, and its first run may fail. To have it checked, make sure crewaimeat runs on that computer and ask your AI to propose this agent again.')
           : n('defNotChecked', 'No crew runtime on your computers checked this proposal\'s crew definition, so its first run may fail. To have it checked, start crewaimeat on one of your computers and ask your AI to propose this agent again.')}<//>`}
+
+      ${/* The permissions this agent's tools need come from the crew runtime that counted them (crewfive
+            recommendation 05). Not counted, the list holds only what every crew agent needs; counted, a
+            word the proposing AI could not give is named, for the person to give after approving. */''}
+      ${proposal?.crew_def && proposal.scope_check?.checked === false && html`
+        <${Note} kind="state" tone="attention">${n('scopesNotCounted', 'No crew runtime on your computers counted which permissions this agent\'s tools need, so the list below holds only what every crew agent needs, and a tool may be refused when it runs. To have them counted, start an up-to-date crewaimeat on one of your computers and ask your AI to propose this agent again.')}<//>`}
+      ${proposal?.scope_check?.left_out?.length > 0 && html`
+        <${Note} kind="state" tone="attention">${n('scopesLeftOut', 'This agent\'s tools also need these permissions, which the AI that proposed it could not give: {areas}. You can give them on the agent\'s page after you approve it.')
+          .replace('{areas}', areaLine(proposal.scope_check.left_out, t))}<//>`}
 
       ${fromSentence && sentence.trim() && html`
         <${Note} kind="lead">${n('asked', 'You asked: "{sentence}"').replace('{sentence}', sentence.trim())}<//>`}
