@@ -8,6 +8,8 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-20 — strictCloseNote(): the strict-lock sentence on its own, for the row path, which lists
+ *     each row's fields and says why once. The memory write path's words are unchanged.
  *   2026-12-18 — validateMemoryWrite asks the first-violation validator first too, and builds the full
  *     list only for a value under 256 kB, as validateValueAgainstSchema did: a memory value of up to
  *     1 MB with a refused field in every slot built one error object per slot (code scanning #1899).
@@ -334,11 +336,26 @@ function strictClosesOpenSchema(lock: { schemaJson: Record<string, unknown>; sch
  * holder's. No tool takes a lock mode, so the sentence names none.
  */
 function strictClosesWords(keyPattern: string | undefined): string {
-  const head = ' (the lock on this key is strict, which closes the record to fields its schema does not list, '
-    + 'although the schema says additionalProperties: true. Write the record without these fields';
+  return ` (${strictClosesSentence(keyPattern, 'the lock on this key', 'record')})`;
+}
+
+/** The sentence itself: `lockOn` names what the lock is on, `thing` what it closes. */
+function strictClosesSentence(keyPattern: string | undefined, lockOn: string, thing: string): string {
+  const head = `${lockOn} is strict, which closes the ${thing} to fields its schema does not list, `
+    + `although the schema says additionalProperties: true. Write the ${thing} without these fields`;
   return /^organism\.[^.]+\.w\.[^.]+\.[^.]/.test(keyPattern ?? '')
-    ? `${head}, or a manager of the workspace lists them in the space's schema with aimeat_workspace_update \`schemas\`.)`
-    : `${head}, or whoever set the lock lists them in its schema.)`;
+    ? `${head}, or a manager of the workspace lists them in the space's schema with aimeat_workspace_update \`schemas\`.`
+    : `${head}, or whoever set the lock lists them in its schema.`;
+}
+
+/**
+ * The same sentence on its own, for a refusal that lists the fields itself and says why once: the row
+ * path (services/workspace-rows/row-schema.ts) names each row's fields. Null when the lock does not
+ * close an open schema.
+ */
+export function strictCloseNote(lock: { schemaJson: Record<string, unknown>; schemaMode?: string; keyPattern?: string }): string | null {
+  if (!strictClosesOpenSchema(lock)) return null;
+  return strictClosesSentence(lock.keyPattern, 'The lock on this space', 'row');
 }
 
 /**

@@ -26,6 +26,8 @@
  *
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  * @version-history
+ *   2026-12-20 — A space whose schema says additionalProperties: true under the strict lock: one refusal
+ *     names every refused and missing field and says why, on REST and MCP (Tuki T-0004).
  *   2026-11-07 — Initial (developer ruling 2026-11-07).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=rows-schema
@@ -90,6 +92,12 @@ const LEDGER_SCHEMA = {
     type: 'object',
     required: ['account', 'amount'],
     properties: { account: { type: 'string' }, amount: { type: 'number' }, memo: { type: 'string' } },
+};
+/** A space whose schema says additionalProperties: true; the workspace's lock is strict anyway. */
+const MEMBERS_NS = 'books.members';
+const MEMBERS_SCHEMA = {
+    type: 'object', additionalProperties: true, required: ['nimi'],
+    properties: { nimi: { type: 'string' }, rooli: { type: 'string' } },
 };
 /** The schema after the change: `currency` becomes required. */
 const LEDGER_SCHEMA_V2 = {
@@ -156,8 +164,9 @@ await test('Setup: four owners, an organism, a workspace with a schema on one ro
                 { name: 'ledger', schemaRef: 'schema:ledger@1', namespace: LEDGER_NS, backing: 'rows', writeRole: 'member',
                   indexOn: ['account'], apps: [`${A.name}/${FILENAME}`] },
                 { name: 'free', schemaRef: 'schema:free@1', namespace: 'books.free', backing: 'rows', writeRole: 'member' },
+                { name: 'members', schemaRef: 'schema:members@1', namespace: MEMBERS_NS, backing: 'rows', writeRole: 'member' },
             ] },
-            schemas: { [LEDGER_NS]: LEDGER_SCHEMA },
+            schemas: { [LEDGER_NS]: LEDGER_SCHEMA, [MEMBERS_NS]: MEMBERS_SCHEMA },
         }),
     });
     assert(w.status === 201, `workspace ${w.status}: ${JSON.stringify(w.body.error ?? w.body)}`);
@@ -274,6 +283,29 @@ await test('a row space with no schema accepts any body, as before', async () =>
         { row_id: 'f-2', body: { nested: { deep: [1, 2, 3] } } },
     ] });
     assert(r.status === 200 && r.body.data.written === 2, `${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
+});
+
+await test('a schema that says additionalProperties: true under the strict lock: one refusal names every refused and missing field and why, on REST and MCP', async () => {
+    const rows = [
+        { row_id: 'm-0', body: { nimi: 'Alice', sahkoposti: 'a@example.test', liittyi: '2026-12-13' } },
+        { row_id: 'm-1', body: { rooli: 'jäsen', puhelin: '0401' } },
+    ];
+    const r = await append(bearer(A.token), 'members', { rows });
+    assertSchemaRefusal(r, 0, '/sahkoposti', 'open schema, strict lock');
+    assertSchemaRefusal(r, 1, '/nimi', 'open schema, strict lock, missing field');
+    const msg = String(r.body.error.message);
+    // The one tool a manager changes the space's schema with, as the refusal names it.
+    const advice = /aimeat_workspace_update `schemas`/;
+    for (const field of ['/liittyi', '/puhelin']) assert(msg.includes(field), `names ${field}: ${msg}`);
+    assert(/additionalProperties: true/.test(msg) && /strict/.test(msg) && advice.test(msg) && !/schemaMode/.test(msg),
+        `says why the open schema does not apply, and names only the tool that changes it: ${msg}`);
+    const mcp = await callTool(agentSession, 'aimeat_workspace_rows_append', { organism_id: orgId, ws: WS, space: 'members', rows });
+    const fieldsNamed = ['/sahkoposti', '/liittyi', '/puhelin', '/nimi'].every(f => mcp.text.includes(f));
+    assert(mcp.isError && /^SCHEMA_VALIDATION_FAILED: /.test(mcp.text) && fieldsNamed && advice.test(mcp.text) && !/schemaMode/.test(mcp.text),
+        `MCP refusal: ${mcp.text.slice(0, 600)}`);
+    for (const id of ['m-0', 'm-1']) assert(await rowStatus('members', id) === 404, `${id} is not stored`);
+    const ok = await append(bearer(A.token), 'members', { row_id: 'm-ok', body: { nimi: 'Alice', rooli: 'jäsen' } });
+    assert(ok.status === 200 && ok.body.data.written === 1, `a row the schema lists is written: ${ok.status} ${JSON.stringify(ok.body.error ?? ok.body.data)}`);
 });
 
 // ── Who changes it, and what a change does ────────────────────────────────────

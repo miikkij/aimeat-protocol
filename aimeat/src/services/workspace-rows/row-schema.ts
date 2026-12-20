@@ -28,12 +28,14 @@
  *   const schema = await lockedRowSchema(storage, organismId, wsId, space.namespace);
  *   if (schema) checkRowBodies(schema, space.name, bodies);
  * @version-history
+ *   2026-12-20 — A refusal of fields a strict lock closed although the schema says additionalProperties:
+ *     true says so once, and names aimeat_workspace_update `schemas` (strictCloseNote; Tuki T-0004).
  *   2026-12-08 — checkRowBodies takes where the caller reads the schema: the rows of an app space
  *     check their bodies here too, against the schema their data map declares (services/app-space/rows.ts).
  *   2026-11-07 — Initial (developer ruling 2026-11-07).
  */
 import type { Storage } from '../../storage/interface.js';
-import { effectiveSchemaOf, validateValueAgainstSchema, type SchemaViolation } from '../schema-validator.js';
+import { effectiveSchemaOf, strictCloseNote, validateValueAgainstSchema, type SchemaViolation } from '../schema-validator.js';
 import { WorkspaceRowError } from './row-space.js';
 
 /** The code a schema refusal answers with: the one the records path answers with, at 422. */
@@ -59,8 +61,21 @@ export async function lockedRowSchema(
   storage: Storage, organismId: string, wsId: string, namespace: string,
 ): Promise<Record<string, unknown> | null> {
   const lock = await storage.getSchema(rowSchemaKeyPattern(organismId, wsId, namespace));
-  return lock ? effectiveSchemaOf(lock) : null;
+  if (!lock) return null;
+  const schema = effectiveSchemaOf(lock);
+  const note = strictCloseNote(lock);
+  if (note) strictNotes.set(schema, note);
+  return schema;
 }
+
+/**
+ * The sentence saying why a strict lock refused fields its open schema allows, keyed by the compiled
+ * schema lockedRowSchema returned, so checkRowBodies can say it without each caller passing the lock.
+ * Every workspace lock is strict (services/workspace/provision.ts), so a space whose schema says
+ * additionalProperties: true still refuses an unlisted field; the row refusal named the fields and
+ * not the reason (Tuki T-0004, 13.12.2026).
+ */
+const strictNotes = new WeakMap<object, string>();
 
 /** A violation as a field path inside the row body: `/amount`, `/account` for a missing one. */
 function fieldOf(v: SchemaViolation): string {
@@ -108,7 +123,9 @@ export function checkRowBodies(
   const named = failing.slice(0, ROWS_IN_MESSAGE).map(f =>
     `rows[${f.row}]: ${f.violations.map(v => `${v.field} ${v.message}`).join('; ')}`);
   const more = failing.length > ROWS_IN_MESSAGE ? ` (and ${failing.length - ROWS_IN_MESSAGE} more rows)` : '';
+  const closed = failing.some(f => f.violations.some(v => v.rule === 'additionalProperties'));
+  const note = closed ? strictNotes.get(schema) : undefined;
   throw new WorkspaceRowError(ROW_SCHEMA_REFUSAL, 422,
-    `${failing.length} of ${bodies.length} rows do not match the schema of "${spaceName}", so none was written. ${named.join(' | ')}${more}. The fields are paths inside the row body. ${readHint}`,
+    `${failing.length} of ${bodies.length} rows do not match the schema of "${spaceName}", so none was written. ${named.join(' | ')}${more}. The fields are paths inside the row body. ${note ? `${note} ` : ''}${readHint}`,
     { space: spaceName, rows: failing.slice(0, ROWS_IN_DETAILS) });
 }
