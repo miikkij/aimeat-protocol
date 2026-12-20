@@ -30,6 +30,7 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.5 — 2026-12-20 — The /local/wake/next paragraph names the `wake` report: kinds, live or backlog, new.
  *   v1.2.4 — 2026-12-15 — Section 11: the organism's own manifest needs no workspace fields; a KPI's
  *     equals may be a list of conditions that must all hold.
  *   v1.2.3 — 2026-12-14 — Section 4: with the publish gate on, aimeat_workspace_publish files an approval
@@ -213,7 +214,11 @@ GET  /local/wake/next?wait=60000        → wakes on any source: a task, a recor
 \`\`\`
 
 \`/local/records/next\` takes the event off its queue. \`/local/wake/next\` takes nothing: it only says that
-something arrived, so read each queue after it wakes you.
+something arrived, so read each queue after it wakes you. Its \`wake\` field says what arrived: a count per
+kind (\`task\`, \`record\`, \`dm\`, \`message\`, \`definition\`, \`cancelled\`), split into \`live\` and \`backlog\`
+(sent again after a reconnect), and \`new\` for what you have not been told before. When no kind you listen
+for is in it, stay idle. A message counted under \`backlog\` is still unread on the node, so an agent that
+reads messages reads it, new or not.
 
 - \`space\` is the space's **namespace**, as the manifest names it.
 - The event says where the record is and what happened to it, never the record itself. Read it

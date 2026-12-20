@@ -13,6 +13,14 @@
  * @usage
  *   const ch = new AgentChannel(entry); ch.handleTask(payload, 'deliver'); await ch.nextTask(25_000);
  * @version-history
+ *   v1.4.0 — 2026-12-20 — The wake says what woke it. Every delivery is counted by kind (task, record,
+ *     dm, message, definition, cancelled), by how it came (live push or on-connect backlog) and by
+ *     whether this daemon had seen it before; `nextWakeReport` hands the counts gathered since the
+ *     last report to the caller of /local/wake/next. One backlog frame is one wake (`handleBacklog`):
+ *     a frame carrying a task and a message signalled twice, so a parked consumer was woken a second
+ *     time at once for the same frame. A message this daemon has seen still wakes on every backlog,
+ *     as v1.2.0 decided, and the report now marks it as not new, so a runtime that does not read
+ *     messages can stay idle (crewaimeat recommendation 01, measured 2026-12-20).
  *   v1.3.0 — 2026-09-24 — `onActivity`: every delivery is reported to an observer for the daemon's
  *     activity feed (`aimeat connect tui`). It consumes nothing and changes no queue.
  *   v1.2.0 — 2026-09-08 — Dedup stops double WORK, never double NOTICE. handleTask and
@@ -37,6 +45,41 @@ import { launchTaskRunner, isRunner } from '../task-runner.js';
 
 /** What kind of delivery an `onActivity` report is. `invoke` is reported by the daemon itself. */
 export type ActivityKind = 'task' | 'record' | 'dm' | 'message' | 'cancelled' | 'invoke';
+
+/**
+ * What can wake an agent, as /local/wake/next reports it. `definition` is a published crew
+ * definition (`crew.def_updated`), which shares the record queue but is not a workspace record.
+ * `cancelled` is counted but never wakes on its own: a cancel matters only to a task the runtime is
+ * about to start, and it reads the cancelled set before that start (/local/cancelled).
+ */
+export type WakeKind = 'task' | 'record' | 'dm' | 'message' | 'definition' | 'cancelled';
+export const WAKE_KINDS: readonly WakeKind[] = ['task', 'record', 'dm', 'message', 'definition', 'cancelled'];
+
+/** One kind's deliveries since the last report: by how they came, and how many this daemon had not seen. */
+export interface WakeKindCount { live: number; backlog: number; new: number }
+
+/**
+ * What woke the agent: every delivery between the previous report and this one. `new` counts the
+ * deliveries this daemon had not reported before; a task or a message the node sends again in the
+ * backlog after a reconnect is counted under `backlog` and not under `new`. Records, DMs,
+ * definitions and cancels are distinct events, so each one is new.
+ */
+export interface WakeReport {
+  /** `live`: every delivery was a push; `backlog`: every one came in an on-connect backlog; `both`. */
+  source: 'live' | 'backlog' | 'both';
+  /** The sum of `new` over the kinds. 0 means nothing in this wake was new to this daemon. */
+  new: number;
+  /** When the first delivery of this report arrived. */
+  since: string;
+  /** All six kinds, zero when none came. */
+  kinds: Record<WakeKind, WakeKindCount>;
+}
+
+function emptyKinds(): Record<WakeKind, WakeKindCount> {
+  const out = {} as Record<WakeKind, WakeKindCount>;
+  for (const k of WAKE_KINDS) out[k] = { live: 0, backlog: 0, new: 0 };
+  return out;
+}
 
 /** How an agent's API calls reach the node right now. Mirrors ServeDiscoveryAgent['transport']. */
 export type ChannelTransport = 'tunnel' | 'direct' | 'auth_failed';
@@ -105,8 +148,13 @@ export class AgentChannel {
   private recordWaiters: RecordWaiter[] = [];
   private dmQueue: QueuedRecord[] = [];
   private dmWaiters: RecordWaiter[] = [];
-  /** One-shot waiters for the unified /local/wake/next signal (see nextWake/signalWake). */
-  private wakeWaiters: Array<(woke: boolean) => void> = [];
+  /** One-shot waiters for the unified /local/wake/next signal (see nextWakeReport/signalWake). */
+  private wakeWaiters: Array<(report: WakeReport | null) => void> = [];
+  /** The deliveries since the last wake report, handed to whoever takes the next report. */
+  private pendingReport: WakeReport | null = null;
+  /** Inside handleBacklog: the signal waits for the end of the frame, so one frame is one wake. */
+  private batching = false;
+  private batchSignalled = false;
   /** Wake watermark: `wakeSeq` advances on every wake-worthy event, `wakeSeen` on every report of
    *  one. The signal is edge-triggered on this pair and NEVER level-read from the queues: the daemon
    *  parked on /local/wake/next lists its work from the node store and does not drain the local task
@@ -135,19 +183,25 @@ export class AgentChannel {
   /** Record a pushed task cancellation (P3 `task.cancelled` deliver). */
   handleCancelled(payload: unknown): void {
     const id = (payload as { id?: unknown })?.id;
-    if (typeof id === 'string' && id) this.cancelledIds.add(id);
+    if (typeof id === 'string' && id) {
+      this.cancelledIds.add(id);
+      // Counted for the next report, and no signal: see WakeKind.
+      this.noteWake('cancelled', 'live', true);
+    }
     this.onActivity?.('cancelled', payload);
   }
   getCancelledIds(): string[] { return [...this.cancelledIds]; }
 
   /** A `workspace.record` event arrived — surface it on the record long-poll (no dedup: each write
-   *  is a distinct wake; storage stays the source of truth for content via an authorized read). */
-  handleRecord(payload: unknown): void {
+   *  is a distinct wake; storage stays the source of truth for content via an authorized read).
+   *  A published crew definition (`crew.def_updated`) takes the same queue and is reported as `definition`. */
+  handleRecord(payload: unknown, kind: 'record' | 'definition' = 'record'): void {
     if (!payload || typeof payload !== 'object') return;
     const item: QueuedRecord = { event: payload as Record<string, unknown>, receivedAt: new Date().toISOString() };
     const waiter = this.recordWaiters.shift();
     if (waiter) waiter(item);
     else this.recordQueue.push(item);
+    this.noteWake(kind, 'live', true);
     this.signalWake();
     this.onActivity?.('record', payload);
   }
@@ -177,6 +231,7 @@ export class AgentChannel {
     const waiter = this.dmWaiters.shift();
     if (waiter) waiter(item);
     else this.dmQueue.push(item);
+    this.noteWake('dm', 'live', true);
     this.signalWake();
     this.onActivity?.('dm', payload);
   }
@@ -212,9 +267,11 @@ export class AgentChannel {
     //
     // Signalling before the queue push is safe: signalWake resolves a parked waiter as a microtask,
     // so the rest of this synchronous body has filled the queue before the woken consumer runs.
+    const seen = this.seenTaskIds.has(id);
+    this.noteWake('task', via === 'deliver' ? 'live' : 'backlog', !seen);
     this.signalWake();
 
-    if (this.seenTaskIds.has(id)) return;
+    if (seen) return;
     this.seenTaskIds.add(id);
     this.onActivity?.('task', task);
 
@@ -236,12 +293,32 @@ export class AgentChannel {
     else this.queue.push(item);
   }
 
+  /**
+   * One on-connect `backlog` frame: its open tasks and its pending messages, reported as ONE wake.
+   * Fed item by item, a frame carrying a task and a message signalled twice; a consumer parked on
+   * /local/wake/next took the first signal, and the second woke it again at once for the same frame
+   * (measured 2026-12-20 on a local node: two wakes per reconnect for one active task and one message).
+   */
+  handleBacklog(backlog: { tasks: unknown[]; messages: unknown[] }): void {
+    this.batching = true;
+    try {
+      for (const t of backlog.tasks) this.handleTask(t, 'backlog');
+      this.handleMessages(backlog.messages);
+    } finally {
+      this.batching = false;
+      if (this.batchSignalled) { this.batchSignalled = false; this.signalWake(); }
+    }
+  }
+
   handleMessages(messages: unknown[]): void {
     if (messages.length === 0) return;
     let fresh = 0;
     for (const m of messages) {
       const id = typeof (m as { id?: unknown })?.id === 'string' ? (m as { id: string }).id : null;
-      if (!id || this.seenMessageIds.has(id)) continue;
+      const isNew = !!id && !this.seenMessageIds.has(id);
+      // Messages reach the connector only in a backlog: the node pushes no live frame for one.
+      this.noteWake('message', 'backlog', isNew);
+      if (!isNew || !id) continue;
       this.seenMessageIds.add(id);
       fresh++;
       this.onActivity?.('message', m);
@@ -253,6 +330,14 @@ export class AgentChannel {
     // drainable queue -- the comment below used to say so while the dedup above threw the signal
     // away -- so a lost wake hid the message until some unrelated event started a cycle. The wake
     // just triggers the cycle's _poll_messages, which reads the node, which is the source of truth.
+    //
+    // A SEEN MESSAGE STILL WAKES ON EVERY RECONNECT, AND THE REPORT SAYS IT IS NOT NEW (decided
+    // 2026-12-20, crewaimeat recommendation 01). The backlog after a reconnect is the only second
+    // chance a pending message gets: the node pushes no live frame for a message, and the runtime may
+    // have missed the first wake (it was restarting, its worker failed mid-cycle). Dropping the
+    // signal for a seen id would bring back the defect above. What cost a worker per reconnect was
+    // that the wake could not say what it was; the report counts this message under `message.backlog`
+    // with `new` 0, and a runtime that reads no messages stays idle on it.
     this.signalWake();
   }
 
@@ -277,26 +362,51 @@ export class AgentChannel {
    *  /local/wake/next wakes on all of them, not just its single queue. Purely a SIGNAL — it does not
    *  consume anything; the woken cycle drains each queue + re-lists tasks/messages as usual. */
   private signalWake(): void {
+    // Inside one backlog frame the signal waits for the frame's end (handleBacklog).
+    if (this.batching) { this.batchSignalled = true; return; }
     this.wakeSeq++;
+    if (this.wakeWaiters.length === 0) return;
     // Resolving a parked waiter IS the report; without this line the next park would fire again
     // for an event the consumer already woke on.
-    if (this.wakeWaiters.length > 0) this.wakeSeen = this.wakeSeq;
-    for (const w of this.wakeWaiters.splice(0)) w(true);
+    this.wakeSeen = this.wakeSeq;
+    const report = this.takeReport();
+    for (const w of this.wakeWaiters.splice(0)) w(report);
+  }
+
+  /** Count one delivery for the next wake report. */
+  private noteWake(kind: WakeKind, via: 'live' | 'backlog', isNew: boolean): void {
+    const r = this.pendingReport ??= { source: via, new: 0, since: new Date().toISOString(), kinds: emptyKinds() };
+    r.kinds[kind][via]++;
+    if (isNew) { r.kinds[kind].new++; r.new++; }
+    if (r.source !== via) r.source = 'both';
+  }
+
+  /** The report gathered since the last one, and a fresh start. Never null: a signal always follows a note. */
+  private takeReport(): WakeReport {
+    const r = this.pendingReport ?? { source: 'live', new: 0, since: new Date().toISOString(), kinds: emptyKinds() };
+    this.pendingReport = null;
+    return r;
   }
 
   /** Unified long-poll SIGNAL: resolves true the instant any push source arrives (or arrived,
    *  unreported, before the park), or false after `waitMs`. Unlike nextTask/nextRecord/nextDm it does
    *  NOT consume — the caller drains the individual queues / re-lists from the node. One report per
    *  event: see the wakeSeq/wakeSeen comment. */
-  nextWake(waitMs: number): Promise<boolean> {
-    if (this.wakeSeq > this.wakeSeen) { this.wakeSeen = this.wakeSeq; return Promise.resolve(true); }
-    if (waitMs <= 0) return Promise.resolve(false);
-    return new Promise<boolean>((resolve) => {
-      const w = (woke: boolean) => { clearTimeout(timer); resolve(woke); };
+  async nextWake(waitMs: number): Promise<boolean> {
+    return (await this.nextWakeReport(waitMs)) !== null;
+  }
+
+  /** nextWake with what woke it: the deliveries since the previous report (WakeReport), or null after
+   *  `waitMs` with none. /local/wake/next answers with this. */
+  nextWakeReport(waitMs: number): Promise<WakeReport | null> {
+    if (this.wakeSeq > this.wakeSeen) { this.wakeSeen = this.wakeSeq; return Promise.resolve(this.takeReport()); }
+    if (waitMs <= 0) return Promise.resolve(null);
+    return new Promise<WakeReport | null>((resolve) => {
+      const w = (report: WakeReport | null) => { clearTimeout(timer); resolve(report); };
       const timer = setTimeout(() => {
         const i = this.wakeWaiters.indexOf(w);
         if (i >= 0) this.wakeWaiters.splice(i, 1);
-        resolve(false);
+        resolve(null);
       }, Math.min(waitMs, MAX_WAIT_MS));
       this.wakeWaiters.push(w);
     });
@@ -306,6 +416,6 @@ export class AgentChannel {
     for (const w of this.waiters.splice(0)) w(null);
     for (const w of this.recordWaiters.splice(0)) w(null);
     for (const w of this.dmWaiters.splice(0)) w(null);
-    for (const w of this.wakeWaiters.splice(0)) w(false);
+    for (const w of this.wakeWaiters.splice(0)) w(null);
   }
 }

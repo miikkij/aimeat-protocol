@@ -35,6 +35,9 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-20 -- GET /local/wake/next answers `wake` beside `woke`: the kinds and counts of the
+ *     deliveries that woke the agent, live or backlog, and how many were new (local-channel.ts
+ *     WakeReport). A backlog frame is one wake, and a published crew definition counts as `definition`.
  *   2026-12-01 -- The REST proxy gives a call on the LLM route the route's own turn limit over the tunnel
  *     (services/ai/turn-timeout.ts); a crew's model call over 30 seconds no longer ends in TUNNEL_TIMEOUT.
  *   2026-10-31 -- An agent degraded to direct HTTP because the tunnel was 'unreachable' (a refused
@@ -316,16 +319,14 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
         if (kind === 'task_assigned') ch.handleTask(payload, 'deliver');
         else if (kind === 'workspace.record') ch.handleRecord(payload);
         // A published crew definition: the runtime parked on records/wake reads its key and reloads.
-        else if (kind === 'crew.def_updated') ch.handleRecord(payload);
+        else if (kind === 'crew.def_updated') ch.handleRecord(payload, 'definition');
         else if (kind === 'dm.inbound') ch.handleDm(payload);
         else if (kind === 'task.cancelled') ch.handleCancelled(payload);
         // The owner allowed or stopped a program on the node: report again and act on the answer.
         else if (kind === 'connector.programs_decided') void reportPrograms(entry);
       },
-      onBacklog: ({ tasks, messages }) => {
-        for (const t of tasks) ch.handleTask(t, 'backlog');
-        ch.handleMessages(messages);
-      },
+      // One frame, one wake (local-channel.ts handleBacklog).
+      onBacklog: (backlog) => ch.handleBacklog(backlog),
       onConnect: (connectCount) => {
         // Per-socket subscriptions die with the old socket — re-send them after every (re)connect.
         ch.reconnects = connectCount;
@@ -624,14 +625,18 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
   // then drains each queue (records/dm) and re-lists tasks/messages exactly as it does on a timeout.
   // This lets a multi-source agent (e.g. records+tasks like image-maker) wake on EVERY source instead of
   // only its single parked queue; older daemons keep using the per-queue endpoints, so this is additive.
+  // `wake` says what woke it (local-channel.ts WakeReport): every delivery since the previous answer,
+  // by kind, live or backlog, and how many were new to this daemon. A runtime that reads only `woke`
+  // is unaffected by the field.
   app.get('/local/wake/next', async (req: Request, res: Response) => {
     const waitMs = pollWaitMs(req);
     let entry: RegisteredAgent;
     try { entry = resolveAgent(req); }
     catch (err) { await refuseUnknownAgent(res, err, waitMs); return; }
-    const woke = await channels.get(entry.gaii)!.nextWake(waitMs);
-    if (!woke) { res.status(204).end(); return; }
-    res.json({ ok: true, data: { agent: entry.agent, owner: entry.owner, woke: true } });
+    const ch = channels.get(entry.gaii)!;
+    const report = await ch.nextWakeReport(waitMs);
+    if (!report) { res.status(204).end(); return; }
+    res.json({ ok: true, data: { agent: entry.agent, owner: entry.owner, woke: true, wake: { ...report, reconnects: ch.reconnects } } });
   });
 
   // GET /local/cancelled?agent= — task ids the node has pushed as cancelled (P3). The daemon checks

@@ -7,6 +7,8 @@
  *   one wake, the second park blocks; an event landing between listing and parking is not lost; a
  *   parked waiter's resolution counts as the report; quiet timeout stays false.
  * @version-history
+ *   v1.2.0 — 2026-12-20 — The wake report: kinds, live or backlog, new or seen; one backlog frame is one
+ *     wake (red on the old code, where a frame with a task and a message woke a parked consumer twice).
  *   v1.0.1 — 2026-12-14 — The early-event case asserts no millisecond bound; a missed event resolves false.
  *   v1.0.0 — 2026-08-17 — Written against the level-triggered hasPendingWake bug (one stuck agent
  *     measured at 28 req/s and 76% node CPU); red on the old code, green with the watermark.
@@ -126,5 +128,80 @@ describe('a re-delivered id still announces itself', () => {
     const ch = new AgentChannel(entry);
     ch.handleMessages([]);
     await expect(ch.nextWake(0)).resolves.toBe(false);
+  });
+});
+
+/**
+ * The wake says what woke it (crewaimeat recommendation 01, 2026-12-20). A spawner that starts a
+ * worker per wake started 204 empty workers in eight days for each of two agents that listen only
+ * for tasks: every reconnect re-sent one owner message nobody reads, and the wake could not say so.
+ */
+describe('the wake report', () => {
+  const zero = { live: 0, backlog: 0, new: 0 };
+
+  it('a reconnect backlog with a seen message and a seen task is one wake, and nothing in it is new', async () => {
+    const ch = new AgentChannel(entry);
+    ch.handleBacklog({ tasks: [{ id: 'task-1' }], messages: [{ id: 'msg-1' }] });
+    const first = await ch.nextWakeReport(0);
+    expect(first).toMatchObject({ source: 'backlog', new: 2, kinds: { task: { backlog: 1, new: 1 }, message: { backlog: 1, new: 1 } } });
+
+    // The connection is cut and restored: the node sends the same backlog. A consumer is parked.
+    const parked = ch.nextWakeReport(5_000);
+    ch.handleBacklog({ tasks: [{ id: 'task-1' }], messages: [{ id: 'msg-1' }] });
+    await expect(parked).resolves.toEqual({
+      source: 'backlog', new: 0, since: expect.any(String),
+      kinds: { task: { live: 0, backlog: 1, new: 0 }, message: { live: 0, backlog: 1, new: 0 }, record: zero, dm: zero, definition: zero, cancelled: zero },
+    });
+    // One frame, one wake: the parked consumer is not woken a second time for the same frame.
+    // Red on the old code, where the task and the message each signalled.
+    await expect(ch.nextWake(0)).resolves.toBe(false);
+  });
+
+  it('a seen message alone still wakes on every reconnect, reported as not new', async () => {
+    const ch = new AgentChannel(entry);
+    ch.handleBacklog({ tasks: [], messages: [{ id: 'msg-1' }] });
+    await ch.nextWakeReport(0);
+    for (let reconnect = 1; reconnect <= 3; reconnect++) {
+      ch.handleBacklog({ tasks: [], messages: [{ id: 'msg-1' }] });
+      const r = await ch.nextWakeReport(0);
+      expect(r).toMatchObject({ source: 'backlog', new: 0, kinds: { message: { backlog: 1, new: 0 }, task: zero } });
+    }
+  });
+
+  it('each live kind is counted under its own name, and a cancel is counted without waking', async () => {
+    const ch = new AgentChannel(entry);
+    ch.handleCancelled({ type: 'task.cancelled', id: 'task-9' });
+    await expect(ch.nextWake(0)).resolves.toBe(false);
+
+    ch.handleTask({ id: 'task-2' }, 'deliver');
+    ch.handleRecord({ organism_id: 'org', ws: 'ws', space: 'notes', id: 'r1' });
+    ch.handleRecord({ agent: 'unit-agent', revision: 3 }, 'definition');
+    ch.handleDm({ conversation_id: 'c1' });
+    const r = await ch.nextWakeReport(0);
+    expect(r).toEqual({
+      source: 'live', new: 5, since: expect.any(String),
+      kinds: {
+        task: { live: 1, backlog: 0, new: 1 }, record: { live: 1, backlog: 0, new: 1 },
+        definition: { live: 1, backlog: 0, new: 1 }, dm: { live: 1, backlog: 0, new: 1 },
+        cancelled: { live: 1, backlog: 0, new: 1 }, message: zero,
+      },
+    });
+    // The definition still reaches the record queue the runtime drains.
+    await expect(ch.nextRecord(0)).resolves.toMatchObject({ event: { id: 'r1' } });
+    await expect(ch.nextRecord(0)).resolves.toMatchObject({ event: { revision: 3 } });
+  });
+
+  it('a live task and a backlog message before one park report source both, and the next report starts fresh', async () => {
+    const ch = new AgentChannel(entry);
+    ch.handleTask({ id: 'task-3' }, 'deliver');
+    ch.handleBacklog({ tasks: [], messages: [{ id: 'msg-2' }] });
+    await expect(ch.nextWakeReport(0)).resolves.toMatchObject({ source: 'both', new: 2 });
+    ch.handleRecord({ organism_id: 'org', ws: 'ws', space: 'notes', id: 'r2' });
+    await expect(ch.nextWakeReport(0)).resolves.toMatchObject({ source: 'live', new: 1, kinds: { task: zero, message: zero } });
+  });
+
+  it('a quiet park answers null', async () => {
+    const ch = new AgentChannel(entry);
+    await expect(ch.nextWakeReport(20)).resolves.toBeNull();
   });
 });

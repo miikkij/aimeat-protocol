@@ -24,6 +24,7 @@
 //     stays up. A request with no secret is refused with 401 as well.
 //
 // Version history:
+//   2026-12-20 — /local/wake/next answers `wake` (kinds, live or backlog, new) beside `woke`; one live task is one wake.
 //   2026-12-15 — An odd proposal decision is refused INVALID_INPUT naming `decision` (the CLI value check, as on MCP).
 //   2026-11-14 — board_members over /local/call also accepts SCOPE_DENIED: PATCH /v1/boards/:id/members
 //     admits an agent of the board's owner holding social:members, so the daemon's agent, which lacks
@@ -981,6 +982,29 @@ await test('Queued task reaches a waiting long-poll via the tunnel (push, not po
 await test('Long-poll with nothing pending returns 204 (no spin, no error)', async () => {
   const r = await json(loopbackBase, '/local/tasks/next?wait=300');
   assert(r.status === 204, `status ${r.status}`);
+});
+
+await test('/local/wake/next says what woke it: a live task, new, and the old `woke` field is still there', async () => {
+  // Take whatever earlier tests left unreported, so the park below waits for this task alone.
+  for (let i = 0; i < 5 && (await json(loopbackBase, '/local/wake/next?wait=0')).status === 200; i++) { /* drain */ }
+  const waiter = json(loopbackBase, '/local/wake/next?wait=8000');
+  await sleep(300);
+  const created = await json(BASE, `/v1/agents/${agentName}/tasks`, {
+    method: 'POST', headers: { Authorization: `Bearer ${account.ownerToken}` },
+    body: JSON.stringify({ title: 'Wake report task', description: 'what woke it', status: 'queued' }),
+  });
+  assert(created.status === 201, `create task: ${created.status}`);
+  const r = await waiter;
+  assert(r.status === 200 && r.body.data.woke === true, `wake: ${r.status} ${JSON.stringify(r.body)}`);
+  const w = r.body.data.wake;
+  assert(w && w.source === 'live' && w.new === 1, `wake report: ${JSON.stringify(w)}`);
+  assert(w.kinds.task.live === 1 && w.kinds.task.new === 1 && w.kinds.message.backlog === 0, `kinds: ${JSON.stringify(w.kinds)}`);
+  assert(['task', 'record', 'dm', 'message', 'definition', 'cancelled'].every(k => k in w.kinds), `all six kinds: ${JSON.stringify(Object.keys(w.kinds))}`);
+  assert(typeof w.reconnects === 'number' && w.reconnects >= 1, `reconnects: ${w.reconnects}`);
+  // Nothing else happened: the next park waits out its time. Leave the task queue as found.
+  const again = await json(loopbackBase, '/local/wake/next?wait=300');
+  assert(again.status === 204, `a second wake for the same task: ${again.status} ${JSON.stringify(again.body)}`);
+  for (let i = 0; i < 5 && (await json(loopbackBase, '/local/tasks/next?wait=0')).status === 200; i++) { /* drain */ }
 });
 
 await test('A DM to the agent reaches /local/dm/next via the tunnel (owner -> own agent, the crewaimeat repro)', async () => {
