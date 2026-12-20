@@ -121,7 +121,7 @@ await test('a definition with a tool the runtime does not have is refused in its
     const r = await propose(name, defFor(name, {}, ['memory', 'taikasauva']));
     assert(r.status === 422 && r.body?.error?.code === 'CREW_INVALID', `propose: ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert(String(r.body.error.message).includes("unknown tool 'taikasauva'"), `the runtime's words: ${r.body.error.message}`);
-    const asked = tunnel!.invokes.slice(before).find((f: any) => f.capability === 'crew.validate');
+    const asked: any = tunnel!.invokes.slice(before).find((f: any) => f.capability === 'crew.validate');
     assert(asked?.input?.doc?.agent_name === name, `the runtime was asked about this definition: ${JSON.stringify(asked?.input?.doc)?.slice(0, 200)}`);
     assert(Array.isArray(asked?.input?.doc?.offers) && asked.input.doc.offers.length > 0, 'the document asked about carries the offer the approval writes');
     assert(!(await proposals()).some((x) => x.name === name), 'no proposal was written');
@@ -196,5 +196,6 @@ await test('a runtime that answers in a shape the node does not read leaves the 
     assert(stored?.def_check?.reason === 'runtime_failed', `read back: ${JSON.stringify(stored?.def_check)}`);
 });
 
-tunnel?.close();
+// Assigned inside a test callback, which the compiler does not follow, so the type is restated here.
+await (tunnel as TunnelClient | null)?.close();
 finish();
