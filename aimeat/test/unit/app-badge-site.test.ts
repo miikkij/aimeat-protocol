@@ -60,7 +60,9 @@ describe('the badge without a site', () => {
   it('is the aimeat.io attribution, with no tooltip and no added name', () => {
     const none = applyServeMarks(DOC, { badge: true }).toString('utf-8');
     expect(none).toContain('href="https://aimeat.io/"');
-    expect(none).toContain('<input type="checkbox" id="aimeat-app-badge-open">');
+    // The toggle carries the name since 2026-12-20 (a <label> may not carry aria-label).
+    expect(none).toContain('<input type="checkbox" id="aimeat-app-badge-open" aria-label="Publish your own app on aimeat.io">');
+    expect(none).not.toMatch(/<label for="aimeat-app-badge-open"[^>]*aria-label/);
     expect(none).not.toContain('title="Publish');
   });
 });

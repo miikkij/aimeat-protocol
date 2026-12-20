@@ -28,6 +28,8 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   v1.4.1 — 2026-12-20 — The <label> carries no aria-label (a label may not, aria-prohibited-attr);
+ *     the toggle it points at keeps the name.
  *   v1.4.0 — 2026-12-15 — `gated`: for an app a visitor without an account may not follow, the script's
  *     data says so, and the script opens no visitor's stream (the ticket route answered it 404).
  *   2026-12-12 — The feedback mark tucks away with the others.
@@ -210,7 +212,7 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
   return `<div ${APP_INFO_MARK}>`
     + `<style>${css}</style>`
     + `<input type="checkbox" id="${id}-open" aria-label="${entities(spec.open)}">`
-    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${INFO}</label>`
+    + `<label for="${id}-open" title="${entities(spec.title)}">${INFO}</label>`
     + `<span role="group"><b>${entities(spec.title)}</b><small>${entities(spec.versionLine)}</small>`
     + changes
     + '<span data-draft hidden></span>'

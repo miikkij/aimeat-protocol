@@ -44,6 +44,8 @@
  *   setProvenanceHeaders(res, prov);
  *   res.json(success(config.nodeId, data, hints, envelopeMeta(prov)));
  * @version-history
+ *   v1.11.3 — 2026-12-20 — The expand toggle carries the name and its <label> none: a label may not
+ *     have aria-label (aria-prohibited-attr), and the unnamed checkbox was what the keyboard reached.
  *   v1.11.2 — 2026-11-05 — Moved unchanged from src/services/ai-provenance-marks.ts to src/services/ai/provenance-marks.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.11.1 — 2026-10-25 — markDocumentElement finds the `<html>` tag with findDocumentElement
  *     (utils/html-document-element.ts), which skips comments: Lifecycle Central's opening comment
@@ -547,8 +549,9 @@ function visibleLabelMarkup(p: ServedProvenance, config: AimeatConfig, locale: L
   // encoding is not ours to rely on.
   return `<div id="${VISIBLE_LABEL_ID}" role="group" aria-label="${escAscii(t('aiLabel.regionLabel'))}">`
     + `<style>${css}</style>`
-    + `<input type="checkbox" id="${VISIBLE_LABEL_ID}-open">`
-    + `<label for="${VISIBLE_LABEL_ID}-open" aria-label="${escAscii(t('aiLabel.expand'))}"></label>`
+    // The name is on the toggle the keyboard reaches; a <label> may not carry aria-label.
+    + `<input type="checkbox" id="${VISIBLE_LABEL_ID}-open" aria-label="${escAscii(t('aiLabel.expand'))}">`
+    + `<label for="${VISIBLE_LABEL_ID}-open"></label>`
     + `<i role="img" aria-label="${escAscii(alt)}"></i>`
     // A span, never a div: the publish strip finds the end of this block at its first `</div>`.
     + `<span><b>${escAscii(short)}</b>`

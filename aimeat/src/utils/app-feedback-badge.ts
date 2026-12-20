@@ -22,6 +22,8 @@
  * @structure FEEDBACK_MARK; FEEDBACK_WIDTH_VAR; FeedbackBadgeSpec; feedbackBadgeSnippet(spec)
  * @usage parts.push(feedbackBadgeSnippet({ url, title, text, link, open }));  // via applyServeMarks
  * @version-history
+ *   v1.0.1 — 2026-12-20 — The <label> carries no aria-label (a label may not, aria-prohibited-attr);
+ *     the toggle it points at keeps the name.
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import { escapeHtml } from './html-escape.js';
@@ -117,7 +119,7 @@ export function feedbackBadgeSnippet(spec: FeedbackBadgeSpec): string {
   return `<div ${FEEDBACK_MARK}>`
     + `<style>${css}</style>`
     + `<input type="checkbox" id="${id}-open" aria-label="${entities(spec.open)}">`
-    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${BUBBLE}</label>`
+    + `<label for="${id}-open" title="${entities(spec.title)}">${BUBBLE}</label>`
     + `<span role="group"><b>${entities(spec.title)}</b><small>${entities(spec.text)}</small>`
     + `<a href="${escapeHtml(spec.url)}" target="_blank" rel="noopener">${entities(spec.link)}</a></span>`
     + `<script>${script}</script>`

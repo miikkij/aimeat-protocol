@@ -15,6 +15,9 @@
  * @structure owner + agent setup · agent publishes an app · four fetches · serve-time HTML
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-provenance-surfaces
  * @version-history
+ *   v1.5.1 — 2026-12-20 — The expand toggle's markup: the name is on the checkbox and the <label> carries
+ *     none (a label may not have aria-label). The assertion follows the source; its purpose, that the
+ *     collapsed pill can be opened, is unchanged.
  *   v1.5.0 — 2026-10-25 — The served value is the final W3C report's (`ai-autonomous`), once; an app
  *     that declares its own meta gets no second meta and no `<html>` attribute from the node.
  *   v1.4.0 — 2026-10-08 — aiprov D18: a stored agent face is served with its own record, and the
@@ -365,8 +368,10 @@ const APP_HTML = [
         const toggle = rules.filter((r) => r.selectors.includes('#aimeat-ai-label input'));
         assert(toggle.length > 0 && !toggle.some((r) => HIDDEN.test(r.decls)),
             'the expand toggle is display:none — a keyboard reader cannot reach the second layer');
-        assert(html.includes('<input type="checkbox" id="aimeat-ai-label-open">')
-            && /<label for="aimeat-ai-label-open"[^>]*aria-label="[^"]+"/.test(html),
+        // The toggle carries the name and its <label> none (a label may not have aria-label;
+        // provenance-marks.ts v1.11.3, 2026-12-20).
+        assert(/<input type="checkbox" id="aimeat-ai-label-open" aria-label="[^"]+">/.test(html)
+            && html.includes('<label for="aimeat-ai-label-open"></label>'),
             'the tap-to-expand control lost its markup, so the collapsed pill cannot be opened at all');
         // The statement opens ABOVE the chip, off the marks row, and the chip itself never moves:
         // until 2026-09-29 a tap moved the whole label from bottom:12px to bottom:58px and grew it,

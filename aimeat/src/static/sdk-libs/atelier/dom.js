@@ -478,8 +478,9 @@ export function attention(target, kind) {
 /**
  * KINETIC TYPE — a headline arrives one letter at a time and then behaves. The element's text is
  * split into per-letter (or per-word) spans, each thrown in on the look's spring; after the run
- * the spans are inert text and nothing animates again. The original text is preserved as the
- * element's aria-label, so a screen reader hears one word, not thirty letters. Finite by
+ * the spans are inert text and nothing animates again. The original text stays in the element as
+ * one visually hidden copy beside the hidden letters, so a screen reader hears one word, not
+ * thirty letters. Finite by
  * construction, a no-op under reduced motion, and refuses long text — one kinetic headline per
  * screen is the rule, and 80 characters is where a headline stops being one.
  * @param {Element|string|null} target
@@ -498,9 +499,14 @@ export function kinetic(target, opts) {
   const span = (parseFloat(cs.getPropertyValue('--ak-motion')) || 200) * 1.8;
   const ease = (cs.getPropertyValue('--ak-ease') || '').trim() || 'cubic-bezier(0.34, 1.56, 0.64, 1)';
   const pieces = mode === 'words' ? text.split(/(\s+)/) : Array.from(text);
-  node.setAttribute('aria-label', text);
   node.setAttribute('data-ak-kinetic', 'done');
   clear(node);
+  // The words a screen reader hears, as one hidden copy of the text beside the hidden letters. Not
+  // aria-label: on an element with no role (a span inside a heading) it is not allowed, and a
+  // reader may skip it (axe aria-prohibited-attr, measured on the pressdrop genre 2026-12-20).
+  const said = el('span', {}, text);
+  said.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
+  node.appendChild(said);
   let i = 0;
   for (const piece of pieces) {
     const s = el('span', { 'aria-hidden': 'true' }, piece);

@@ -24,6 +24,8 @@
  * @structure AI_USE_MARK; AI_USE_WIDTH_VAR; appAiUseOn; AppAiUse; AiUseBadgeSpec; aiUseBadgeSnippet(spec)
  * @usage parts.push(aiUseBadgeSnippet({ guideUrl, title, counts, link, open }));  // via applyServeMarks
  * @version-history
+ *   v1.2.2 -- 2026-12-20 -- The <label> carries no aria-label (a label may not, aria-prohibited-attr);
+ *     the toggle it points at keeps the name.
  *   v1.2.1 -- 2026-11-28 -- The word beside the icon is gone the same day it came: the button is
  *     the round one again (Jouni, 2026-11-28). The tooltip and the accessible name of v1.1.0 stay.
  *   v1.2.0 -- 2026-11-28 -- `short`: a word the button shows beside its icon ("With AI"), which makes
@@ -139,7 +141,7 @@ export function aiUseBadgeSnippet(spec: AiUseBadgeSpec): string {
   return `<div ${AI_USE_MARK}>`
     + `<style>${css}</style>`
     + `<input type="checkbox" id="${id}-open" aria-label="${entities(spec.open)}">`
-    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${PLUG}</label>`
+    + `<label for="${id}-open" title="${entities(spec.title)}">${PLUG}</label>`
     + `<span role="group"><b>${entities(spec.title)}</b><small>${entities(spec.counts)}</small>`
     + `<a href="${escapeHtml(spec.guideUrl)}" target="_blank" rel="noopener">${entities(spec.link)}</a></span>`
     + `<script>${script}</script>`

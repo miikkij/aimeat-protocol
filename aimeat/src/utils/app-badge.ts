@@ -16,6 +16,9 @@
  *   trap all live ONCE in services/app/serve-marks.ts, which is what actually puts it in the page.
  * @usage import { badgeSnippet } from '../utils/app-badge.js';  // via applyServeMarks({ badge: true })
  * @version-history
+ *   v2.4.1 — 2026-12-20 — The name is on the toggle in every case, and the <label> carries none: a
+ *     label may not have aria-label (axe aria-prohibited-attr on every app), and without a site the
+ *     toggle had no name of its own.
  *   v2.4.0 — 2026-11-28 — BadgeWords `home` and `site`: the caller may name the AIMEAT that serves
  *     the app, and the badge then links there and shows its name, where it pointed every node's
  *     visitors to aimeat.io (usability review of the public pages). In that form the round bolt
@@ -199,8 +202,10 @@ export function badgeSnippet(words: BadgeWords = BADGE_WORDS_EN): string {
     const site = own && words.site ? escapeHtml(words.site) : AIMEAT_LABEL;
     return '<div ' + BADGE_MARK + '>'
         + '<style>' + css + '</style>'
-        + (own ? '<input type="checkbox" id="aimeat-app-badge-open" aria-label="' + label + '">' : '<input type="checkbox" id="aimeat-app-badge-open">')
-        + '<label for="aimeat-app-badge-open" aria-label="' + label + '"' + (own ? ' title="' + label + '"' : '') + '>' + BOLT + '</label>'
+        // The name is on the toggle a keyboard reaches; a <label> may not carry aria-label
+        // (aria-prohibited-attr), and the label names its toggle by `for` alone.
+        + '<input type="checkbox" id="aimeat-app-badge-open" aria-label="' + label + '">'
+        + '<label for="aimeat-app-badge-open"' + (own ? ' title="' + label + '"' : '') + '>' + BOLT + '</label>'
         + '<a href="' + href + '" target="_blank" rel="noopener noreferrer" '
         + 'aria-label="' + label + '">'
         + '<span>' + entities(site) + '</span>'
