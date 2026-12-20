@@ -11,6 +11,9 @@ Works with the nodes 0.45.1 worked with.
   calls was never reported, so an agent that works through tools showed only a part of its calls and
   their cost in the ledger: one agent showed 52 of its 133 calls. Each such call is now reported with
   its tokens and its cost. Your usage figures grow to what the crew really used.
+- The agent's Crew tab on your AIMEAT shows each run's price beside its tokens. A run made with an
+  earlier release reads "at least" there, because the ledger saw only part of its calls; a run made
+  with this one shows its whole price.
 
 ## 0.45.1 - 2026-12-20
 
