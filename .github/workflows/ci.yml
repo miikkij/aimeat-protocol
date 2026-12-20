@@ -18,7 +18,7 @@ permissions:
 # decided nothing while deciding the wall clock. The sweeps now run nightly and on demand in
 # e2e-full.yml, with an issue opened when one is red; what runs after every push is four jobs, each
 # in its own job so the clock is the longest of them rather than their sum, and so a red run names
-# itself in the job list.
+# itself in the job list. Since 2026-12-20 the unit job runs as three shards, so six jobs show.
 #
 # CI BLOCKS NO PUSH. Work goes straight to main, so this runs after the commit has landed. It was red
 # for 236 runs in a row from 2026-10-02, across a release, and nobody was told (QA audit 2026-10-16,
@@ -125,9 +125,19 @@ jobs:
         working-directory: aimeat
         run: pnpm build
 
+  # THREE UNIT JOBS, SIDE BY SIDE. Until 2026-12-20 this was one job. It grew from 17-22 minutes in
+  # mid-December to 23-29 and was cut at its 30-minute limit on two commits in a row with no test red,
+  # so the clock is now the longest of three shards: `--shard=i/3` gives each job a third of the
+  # files, and the three together run every file once.
   unit:
+    name: unit (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # A red shard does not cancel the others: every red file is named in one run.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,11 +158,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # The whole suite. `pnpm gate` runs only the files reachable from what changed (vitest
-      # --changed) and the whole suite only with --full; this job and the nightly 4.0.0 run are where
+      # --changed) and the whole suite only with --full; this job's three shards and the nightly 4.0.0 run are where
       # it runs whole on Linux, the production operating system (QA audit P4-01).
       - name: Unit tests (vitest)
         working-directory: aimeat
-        run: pnpm test
+        run: pnpm test --shard=${{ matrix.shard }}/3
 
   # THE GUARD TIER BLOCKS. 146 suites, chosen on one question: does a failure here mean a
   # principal can reach money, an identity, or another account's data that they must not? One more
