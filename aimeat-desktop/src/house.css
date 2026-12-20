@@ -15,6 +15,7 @@
  *   the app may fetch a font, the content security policy refuses one, and it has to look right
  *   offline.
  * @version-history
+ *   v1.0.1 — 2026-12-20 — A focused field also shows a ring, not only the coral line (ACCESSIBILITY.md).
  *   v1.0.0 — 2026-09-29 — Extracted from index.html's inline sheet when the machine room was
  *     rewritten as server.html and needed the same face.
  */
@@ -194,6 +195,8 @@ body {
 }
 .field select option { background: var(--card-bg); color: var(--text); }
 .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+/* The focus is also a ring, not only a colour (WCAG 1.4.1 and 2.4.7), as .desktop-preferences summary has. */
+.field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .field input[readonly] { border-bottom-style: dotted; color: var(--text-dim); }
 .field .hint { color: var(--text-dim); font-size: .85rem; margin-top: .4rem; min-height: 1.3em; }
 

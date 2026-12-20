@@ -2,6 +2,7 @@
  * @file server.css
  * @description Desktop server layout; shared tokens and shapes stay in house.css.
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
+ *   2026-12-20: a focused service choice also shows a ring, not only the coral line.
  */
 /* This page's own layout. The faces, the tokens and the shapes are in house.css. */
 .back { margin-bottom: 1.6rem; }
@@ -14,6 +15,8 @@
   border-radius: 0; font-family: var(--font-mono); font-size: .85rem; padding: .2rem 0; max-width: 16rem;
 }
 .service select:focus { outline: none; border-color: var(--accent); }
+/* The focus is also a ring, not only a colour (WCAG 1.4.1 and 2.4.7). */
+.service select:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .service select option { background: var(--card-bg); color: var(--text); }
 .danger { color: var(--accent); border-bottom-color: var(--accent); }
 .acts .spacer { flex: 1; }
