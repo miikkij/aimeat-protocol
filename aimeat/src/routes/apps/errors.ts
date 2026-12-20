@@ -16,6 +16,8 @@
  * @structure appErrorsRouter — POST /v1/signals/errors · GET /v1/apps/errors · DELETE /v1/apps/errors
  * @usage router.use(appErrorsRouter(config, storage));   // mounted from routes/signals.ts
  * @version-history
+ *   v1.1.0 — 2026-12-20 — A report for an app whose reporter the node (AIMEAT_APP_ERRORS) or the owner
+ *     (marks.errorReports) switched off records nothing; the read says whether the app collects.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
  */
 import express, { Router, type Request, type Response } from 'express';
@@ -29,6 +31,7 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
 import { resolveAppFilename } from '../../services/app/app-ref.js';
 import { cleanReport, ownAppErrors, recordAppError } from '../../services/app/error-reports.js';
+import { servedErrorReportsOn } from '../../services/app/error-report-script.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 /** What the script sends; every field is cut again by cleanReport. */
@@ -66,7 +69,9 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
         // The owner as the script wrote it, which is this node's GHII; anything else is not ours.
         if (!b.o.endsWith(`@${config.nodeId}`)) return;
         const app = await storage.getApp(b.o, b.a);
-        if (!app) return;
+        // An app the node or its owner switched the reporter off for records nothing, also from a
+        // page loaded before the switch or a report sent by hand.
+        if (!app || !servedErrorReportsOn(config, app.manifest)) return;
         const report = cleanReport(b);
         if (!report) return;
         await recordAppError({ storage, config }, { ownerGhii: b.o, filename: b.a, version: app.versionNumber, report });
@@ -94,7 +99,7 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
     }
     // `shop` names `shop.html` (services/app/app-ref.ts).
     const file = await resolveAppFilename(storage, { ownerName: localAccountName(caller.ownerGhii) }, filename.trim());
-    const out = await ownAppErrors(storage, caller.ownerGhii, file, action);
+    const out = await ownAppErrors(storage, caller.ownerGhii, file, action, config);
     if ('refusal' in out) {
       res.status(404).json(error(config.nodeId, out.refusal.code, out.refusal.message));
       return;

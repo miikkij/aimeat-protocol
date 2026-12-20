@@ -10,6 +10,8 @@
  *   script is stripped from an uploaded served copy, leaving the author's bytes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-error-reports.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-20 — The two switches: the node's AIMEAT_APP_ERRORS and the owner's marks.errorReports
+ *     decide whether the reporter is served, and the read says whether new errors arrive.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +23,9 @@ vi.mock('../../src/services/notify.js', () => ({
 vi.mock('../../src/services/event-bus.js', () => ({ emitChange: () => {} }));
 
 const { redact, cleanReport, signatureOf, recordAppError, readAppErrors, clearAppErrors, ownAppErrors, appErrorsKey, MAX_KINDS } = await import('../../src/services/app/error-reports.js');
-const { errorReportSnippet, ERRORS_MARK } = await import('../../src/services/app/error-report-script.js');
+const { errorReportSnippet, ERRORS_MARK, servedErrorReportsOn } = await import('../../src/services/app/error-report-script.js');
+const { parseMarksInput } = await import('../../src/services/app/marks.js');
+const { ownerTagsFor } = await import('../../src/services/visibility/analytics-tags.js');
 const { stripServedMarks } = await import('../../src/services/app/serve-marks-strip.js');
 
 /** A storage with the calls the service makes: versioned memory records, owners and apps. */
@@ -117,6 +121,36 @@ describe('counted for the owner', () => {
     expect(await ownAppErrors(storage, 'alice@node-1', 'none.html', 'read')).toEqual({ refusal: { code: 'NOT_FOUND', message: 'You have no app none.html' } });
     expect(await clearAppErrors(storage, 'alice@node-1', 'shop.html')).toBe(1);
     expect((await readAppErrors(storage, 'alice@node-1', 'shop.html')).items).toHaveLength(0);
+  });
+});
+
+describe('the two switches: the node\'s and the owner\'s per app', () => {
+  it('collects unless the node or the app switched it off', () => {
+    const on = { appErrorsEnabled: true };
+    expect(servedErrorReportsOn(on, undefined)).toBe(true);
+    expect(servedErrorReportsOn(on, { marks: {} } as any)).toBe(true);
+    expect(servedErrorReportsOn(on, { marks: { errorReports: false } } as any)).toBe(false);
+    expect(servedErrorReportsOn({ appErrorsEnabled: false }, { marks: { errorReports: true } } as any)).toBe(false);
+  });
+
+  it('marks takes errorReports as a boolean and refuses anything else', () => {
+    expect(parseMarksInput({ errorReports: false })).toEqual({ marks: { errorReports: false } });
+    expect(parseMarksInput({ errorReports: 'no' })).toEqual({ error: 'marks.errorReports must be a boolean' });
+  });
+
+  it('serves the reporter only where both switches leave it on', async () => {
+    const storage = fakeStorage();
+    const tags = (cfg: Record<string, unknown>, manifest?: unknown) =>
+      ownerTagsFor(storage, { ...config, analyticsTagsEnabled: false, behaviourEnabled: false, ...cfg } as any, 'alice@node-1', 'shop.html', manifest as any);
+    expect(await tags({ appErrorsEnabled: true })).toContain(ERRORS_MARK);
+    expect(await tags({ appErrorsEnabled: true }, { marks: { errorReports: false } })).not.toContain(ERRORS_MARK);
+    expect(await tags({ appErrorsEnabled: false })).not.toContain(ERRORS_MARK);
+  });
+
+  it('the owner\'s read says whether new errors arrive', async () => {
+    const storage = fakeStorage();
+    const read = await ownAppErrors(storage, 'alice@node-1', 'shop.html', 'read', { appErrorsEnabled: false });
+    expect('answer' in read && read.answer.collecting).toEqual({ node: false, app: true });
   });
 });
 

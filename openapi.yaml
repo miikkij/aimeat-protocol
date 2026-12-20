@@ -32762,8 +32762,10 @@ paths:
         versions it happened in and its first stack lines. No user data is kept: query strings,
         email addresses, tokens, keys and long digit runs are taken out of a message on the node, and
         no address of the reporting browser is stored. At most 50 distinct errors are kept, the least
-        recently seen dropped. Response `data`: `{ app, total, distinct, items: [{ sig, kind, message,
-        source, line, col, stack, count, first_seen, last_seen, versions }] }`, most recent first.
+        recently seen dropped. Response `data`: `{ app, collecting: { node, app }, total, distinct, items:
+        [{ sig, kind, message, source, line, col, stack, count, first_seen, last_seen, versions }] }`, most
+        recent first. `collecting` says whether new errors arrive: the node's AIMEAT_APP_ERRORS and the
+        app's own switch (PATCH /v1/apps/{filename} with marks.errorReports).
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -48905,6 +48907,7 @@ paths:
                     aiUse: { type: boolean, description: 'The "Use with your AI" mark, served when the app has public app tools or bound skills; it links to /v1/use-with-ai/{owner}/{filename}' }
                     info: { type: boolean, description: 'The app-info mark: the version, when it was last updated and what changed. An open page reloads itself on a new version either way.' }
                     tucked: { type: boolean, description: 'Off unless switched on: the optional marks start tucked away and come into view near the corner. The AI label and the cookie mark are never tucked; a visitor''s own choice wins.' }
+                    errorReports: { type: boolean, description: 'The error reporter, on unless switched off: false serves the app without it and records no report for it (GET /v1/apps/errors). The node''s AIMEAT_APP_ERRORS switches it off for every app.' }
                     feedback: { type: string, enum: [off, on, hidden], description: 'The feedback channel, off unless set: `on` shows the feedback mark and takes feedback from signed-in people and their AIs, `hidden` takes it without the mark (GET/POST /v1/apps/{owner}/{filename}/feedback).' }
                 author:
                   type: string

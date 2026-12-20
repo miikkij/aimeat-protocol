@@ -430,7 +430,7 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
     }
     // The owner's own Clarity or GA4, waiting for consent when the banner is on (layer B), and the
     // on-page behaviour script unless the owner switched it off for this app (layer D).
-    buf = withOwnerTags(buf, await ownerTagsFor(storage, protect.config, app.ownerGaii, app.filename));
+    buf = withOwnerTags(buf, await ownerTagsFor(storage, protect.config, app.ownerGaii, app.filename, app.manifest));
     res.setHeader('Content-Length', buf.length.toString());
     res.send(buf);
     return;

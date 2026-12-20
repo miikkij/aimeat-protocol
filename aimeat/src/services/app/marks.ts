@@ -36,6 +36,8 @@
  *   const out = await applyOwnerMarksUpdate(storage, { ownerGaii, filename },
  *     { marks: body.marks, author: body.author, actor: { ghii, ownerPrincipal } });
  * @version-history
+ *   v1.8.0 — 2026-12-20 — A seventh key, `errorReports`: the error reporter on the app (absent = on),
+ *     and servedErrorReportsOn(), the node's AIMEAT_APP_ERRORS first, then the per-app switch.
  *   v1.7.0 — 2026-12-12 — A sixth key, `feedback`: the app's feedback channel, 'off' | 'on' | 'hidden'
  *     (services/app/feedback.ts). A string rather than a boolean, and absent = off.
  *   v1.6.0 — 2026-11-15 — ownerAppMarks answers `install` (services/app/install-readiness.ts): who can
@@ -63,6 +65,7 @@ import { appAiUseOn } from '../../utils/app-ai-use-badge.js';
 import { appInfoMarkOn, appMarksTucked } from '../../utils/app-info-badge.js';
 import { appInstallReadiness, type AppInstallReadiness } from './install-readiness.js';
 import { appFeedbackMode, FEEDBACK_MODES, type FeedbackMode } from './feedback.js';
+import { appErrorReportsOn, servedErrorReportsOn } from './error-report-script.js';
 
 export const AUTHOR_NAME_MAX = 120;
 
@@ -98,6 +101,12 @@ export { appAiUseOn };
  */
 export { appInfoMarkOn, appMarksTucked };
 
+/**
+ * The error reporter's switches: the owner's per-app one (absent = on) and the node's first. Declared
+ * beside the script (error-report-script.ts), so the serve path reads them without this file.
+ */
+export { appErrorReportsOn, servedErrorReportsOn };
+
 /** The declared reviewer's name, or undefined when nobody has declared. */
 export function appReviewedBy(m: AppManifest | undefined | null): string | undefined {
   const name = m?.authorship?.name?.trim();
@@ -106,15 +115,15 @@ export function appReviewedBy(m: AppManifest | undefined | null): string | undef
 
 // ── Request shapes ──────────────────────────────────────────────────────────────────────────────
 
-const MARK_KEYS = ['badge', 'install', 'aiUse', 'info', 'tucked'] as const;
+const MARK_KEYS = ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports'] as const;
 
 /**
- * `{ badge?, install?, aiUse?, info?, tucked?, feedback? }`: the first five booleans, `feedback` one of
- * 'off', 'on' or 'hidden'. Anything else is refused by name.
+ * `{ badge?, install?, aiUse?, info?, tucked?, errorReports?, feedback? }`: the first six booleans,
+ * `feedback` one of 'off', 'on' or 'hidden'. Anything else is refused by name.
  */
 export function parseMarksInput(input: unknown): { marks: Partial<AppMarks> } | { error: string } {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    return { error: 'marks must be an object (badge, install, aiUse, info, tucked as booleans; feedback as off, on or hidden)' };
+    return { error: 'marks must be an object (badge, install, aiUse, info, tucked, errorReports as booleans; feedback as off, on or hidden)' };
   }
   const marks: Partial<AppMarks> = {};
   for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
@@ -125,7 +134,7 @@ export function parseMarksInput(input: unknown): { marks: Partial<AppMarks> } | 
       marks.feedback = v as FeedbackMode;
       continue;
     }
-    if (!(MARK_KEYS as readonly string[]).includes(k)) return { error: `marks.${k} is not a mark (badge, install, aiUse, info, tucked, feedback)` };
+    if (!(MARK_KEYS as readonly string[]).includes(k)) return { error: `marks.${k} is not a mark (badge, install, aiUse, info, tucked, errorReports, feedback)` };
     if (typeof v !== 'boolean') return { error: `marks.${k} must be a boolean` };
     marks[k as (typeof MARK_KEYS)[number]] = v;
   }
@@ -151,7 +160,7 @@ export function parseAuthorInput(input: unknown): { name: string | null } | { er
 // ── State and notes ─────────────────────────────────────────────────────────────────────────────
 
 export interface AppMarksState {
-  marks: { badge: boolean; install: boolean; aiUse: boolean; info: boolean; tucked: boolean; feedback: FeedbackMode };
+  marks: { badge: boolean; install: boolean; aiUse: boolean; info: boolean; tucked: boolean; errorReports: boolean; feedback: FeedbackMode };
   authorship: AppAuthorship | null;
   authorshipLog: AppAuthorshipLogEntry[];
 }
@@ -161,7 +170,7 @@ export function appMarksState(app: Pick<AppSummaryRecord, 'manifest'>): AppMarks
   return {
     marks: {
       badge: appBadgeOn(m), install: appInstallChipOn(m), aiUse: appAiUseOn(m),
-      info: appInfoMarkOn(m), tucked: appMarksTucked(m), feedback: appFeedbackMode(m),
+      info: appInfoMarkOn(m), tucked: appMarksTucked(m), errorReports: appErrorReportsOn(m), feedback: appFeedbackMode(m),
     },
     authorship: m?.authorship ?? null,
     authorshipLog: m?.authorshipLog ?? [],
@@ -251,6 +260,11 @@ export async function applyOwnerMarksUpdate(
         ? 'The marks on this app now start tucked away and come into view when the pointer nears the corner. The AI label and the cookie mark stay in view. A visitor who chose otherwise keeps their choice.'
         : 'The marks on this app now start in view. A visitor who tucked them away keeps their choice.');
     }
+    if (update.marks.errorReports !== undefined && update.marks.errorReports !== before.marks.errorReports) {
+      notes.push(update.marks.errorReports
+        ? 'This app reports its page errors to you again from its next page load.'
+        : 'This app no longer reports its page errors: it is served without the error reporter, and no report is recorded for it. The errors already kept stay until you empty the list.');
+    }
     if (update.marks.feedback !== undefined && update.marks.feedback !== before.marks.feedback) {
       notes.push(FEEDBACK_NOTES[update.marks.feedback]);
     }
@@ -289,6 +303,7 @@ export async function applyOwnerMarksUpdate(
     if (update.marks?.info !== undefined && update.marks.info !== before.marks.info) await audit('marks.info', { on: update.marks.info });
     if (update.marks?.tucked !== undefined && update.marks.tucked !== before.marks.tucked) await audit('marks.tucked', { on: update.marks.tucked });
     if (update.marks?.feedback !== undefined && update.marks.feedback !== before.marks.feedback) await audit('marks.feedback', { mode: update.marks.feedback });
+    if (update.marks?.errorReports !== undefined && update.marks.errorReports !== before.marks.errorReports) await audit('marks.errorReports', { on: update.marks.errorReports });
     if (update.authorship === null) await audit('authorship.cleared', { name: before.authorship?.name ?? null });
     else if (update.authorship) await audit('authorship.declared', { name: update.authorship.name });
     // The catalogue card and the details view read these, so the views watching 'apps' have to

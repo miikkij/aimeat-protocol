@@ -9,7 +9,12 @@
  *   Refusals: another owner reads nothing of the app (404 on REST, NOT_FOUND on MCP) and the record is
  *   unchanged after; an agent without signals:read is refused; no token is 401; a report for an unknown
  *   app, for another node's owner or of the wrong shape counts nothing.
+ *
+ *   The owner's switch (marks.errorReports): off over REST serves the app without the reporter and counts
+ *   no report, and the read says so; another owner cannot switch it back (404) and the switch is read
+ *   back unchanged; the owner's agent switches it on over MCP and reports count again.
  * @version-history
+ *   v1.1.0 — 2026-12-20 — Cases 7 and 8: the owner's per-app switch on REST and the node MCP.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
  */
 
@@ -127,6 +132,33 @@ await test('6. the owner clears the list, and a new error shows again', async ()
   await report({ o: owner.ghii, a: APP, k: 'error', m: 'After the fix', l: 1 });
   const d = await readUntil(owner.token, (x) => x?.distinct === 1);
   assert(d.items[0].message === 'After the fix', `after clear: ${JSON.stringify(d).slice(0, 200)}`);
+});
+
+await test('7. the owner switches the app\'s reporter off: no reporter served, no report counted, the read says so', async () => {
+  const off = await json(`/v1/apps/${APP}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ marks: { errorReports: false } }) });
+  assert(off.status === 200, `switch off ${off.status} ${JSON.stringify(off.body).slice(0, 300)}`);
+  const html = await (await fetch(`${BASE}/v1/apps/${owner.name}/${APP}?mode=inline`)).text();
+  assert(!html.includes('data-aimeat-errors'), 'the reporter is still served after the switch');
+  assert(await report({ o: owner.ghii, a: APP, k: 'error', m: 'While switched off', l: 2 }) === 204, 'report status');
+  await new Promise((ok) => setTimeout(ok, 300));
+  const d = await readUntil(owner.token, () => true);
+  assert(d.collecting?.app === false && d.collecting?.node === true, `collecting: ${JSON.stringify(d.collecting)}`);
+  assert(!(d.items as any[]).some(i => i.message === 'While switched off'), `a report was counted while off: ${JSON.stringify(d).slice(0, 300)}`);
+});
+
+await test('8. another owner cannot switch it back; the owner\'s agent does over MCP, and reports count again', async () => {
+  expectRefusal(await json(`/v1/apps/${APP}`, { method: 'PATCH', headers: auth(stranger.token), body: JSON.stringify({ marks: { errorReports: true } }) }), 404);
+  const still = await readUntil(owner.token, () => true);
+  assert(still.collecting?.app === false, `another owner changed the switch: ${JSON.stringify(still.collecting)}`);
+  const agent = await makeAgent(BASE, owner, ['signals:read', 'app:write']);
+  const session = await openSession(BASE, agent.token, 'e2e-app-errors-switch');
+  const on = await callTool(session, 'aimeat_app_manage', { action: 'marks', filename: APP, errorReports: true });
+  assert(!on.isError && on.data?.marks?.errorReports === true, `MCP switch on: ${on.text.slice(0, 300)}`);
+  const html = await (await fetch(`${BASE}/v1/apps/${owner.name}/${APP}?mode=inline`)).text();
+  assert(html.includes('data-aimeat-errors'), 'the reporter is not served after switching back on');
+  await report({ o: owner.ghii, a: APP, k: 'error', m: 'Back on', l: 3 });
+  const d = await readUntil(owner.token, (x) => (x?.items ?? []).some((i: any) => i.message === 'Back on'));
+  assert(d.collecting?.app === true && (d.items as any[]).some(i => i.message === 'Back on'), `after switching on: ${JSON.stringify(d).slice(0, 300)}`);
 });
 
 finish();

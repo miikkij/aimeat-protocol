@@ -109,6 +109,11 @@ export interface AppMarks {
    * agent tool without the mark. Absent = off (Jouni, 2026-12-12).
    */
   feedback?: 'off' | 'on' | 'hidden';
+  /**
+   * The error reporter (services/app/error-report-script.ts): false serves the app without it and
+   * the node records no report for it. Absent = on, while the node's AIMEAT_APP_ERRORS is on.
+   */
+  errorReports?: boolean;
 }
 
 /**

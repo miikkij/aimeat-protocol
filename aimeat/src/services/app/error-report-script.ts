@@ -16,11 +16,31 @@
  *
  *   Plain ES5, so it runs in every browser an app runs in, written once per served page with the owner
  *   and the app as JSON string literals, as the behaviour script is (visibility/behaviour-script.ts).
- * @structure ERRORS_MARK · MAX_PER_PAGE · errorReportSnippet
- * @usage html += errorReportSnippet(config.baseUrl, ownerGhii, filename);
+ *
+ *   TWO SWITCHES. The node's AIMEAT_APP_ERRORS (config.appErrorsEnabled) and the owner's per-app
+ *   marks.errorReports; servedErrorReportsOn asks both, for serving and for the report route alike.
+ * @structure ERRORS_MARK · MAX_PER_PAGE · appErrorReportsOn · servedErrorReportsOn · errorReportSnippet
+ * @usage if (servedErrorReportsOn(config, app.manifest)) html += errorReportSnippet(config.baseUrl, ownerGhii, filename);
  * @version-history
+ *   v1.1.0 — 2026-12-20 — appErrorReportsOn and servedErrorReportsOn: the node's switch and the owner's
+ *     per-app one (marks.errorReports).
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
  */
+import type { AimeatConfig } from '../../config.js';
+import type { AppManifest } from '../../storage/types/apps.js';
+
+/** The owner's per-app switch (marks.errorReports). Absent = on. */
+export function appErrorReportsOn(m: AppManifest | undefined | null): boolean {
+  return m?.marks?.errorReports !== false;
+}
+
+/**
+ * Whether the node collects this app's page errors: the node's switch first (AIMEAT_APP_ERRORS), then
+ * the owner's per-app one. Serving and the report route ask this one function.
+ */
+export function servedErrorReportsOn(config: Pick<AimeatConfig, 'appErrorsEnabled'>, m?: AppManifest | null): boolean {
+  return config.appErrorsEnabled !== false && appErrorReportsOn(m);
+}
 
 /** The attribute the script element carries; services/app/serve-marks-strip.ts takes it back out of a served copy. */
 export const ERRORS_MARK = 'data-aimeat-errors';

@@ -115,7 +115,7 @@ export const APP_AUDIT_MAX = 500;
 /** What can happen to a published app's settings. Kept flat so a reader can grep it. */
 export type AppAuditAction =
   | 'legal.set' | 'legal.cleared'
-  | 'marks.badge' | 'marks.install' | 'marks.aiUse' | 'marks.info' | 'marks.tucked' | 'marks.feedback'
+  | 'marks.badge' | 'marks.install' | 'marks.aiUse' | 'marks.info' | 'marks.tucked' | 'marks.feedback' | 'marks.errorReports'
   | 'authorship.declared' | 'authorship.cleared'
   | 'seo'
   | 'parked' | 'unparked' | 'community'

@@ -62,6 +62,7 @@
  *   2026-10-18 — action "settings" asks the publish gate as PATCH /v1/apps/:filename does: a change that
  *     makes the app public, by an agent without publish:public, is applied without that one field and
  *     answers with `publish_request` (services/app-publish-gate.ts; plan doc-mvcn6c7e4e5q, V4).
+ *   2026-12-20 — The marks action passes `errorReports`; errors answers whether the app collects.
  *   2026-10-18 — The marks action passes `info` and `tucked` too.
  *   2026-10-05 — The caller is the session's CallerContext (services/caller-context.ts) instead of an object built here (secaudit 2026-10, C9).
  *   2026-10-05 — The input schemas are the catalog's: zodShapeFor(name) (secaudit 2026-10, M3).
@@ -232,7 +233,7 @@ export function registerAppManageTool(
                     own_words: out.own_words, own_words_min: out.own_words_min });
             }
             case 'marks': {
-                const out = await ownerAppMarks(storage, config, { callerGaii, filename, marks: pick(args, ['badge', 'install', 'aiUse', 'info', 'tucked', 'feedback']) });
+                const out = await ownerAppMarks(storage, config, { callerGaii, filename, marks: pick(args, ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports', 'feedback']) });
                 if ('error' in out) return plainRefusal(out.error);
                 return answer({ filename, ...(out.note ? { note: out.note } : {}), marks: out.state.marks, reviewer: out.state.authorship?.name ?? null, install: out.install });
             }
@@ -330,7 +331,7 @@ export function registerAppManageTool(
             case 'errors':
             case 'errors_clear': {
                 // The same service the REST route calls (routes/apps/errors.ts), on the caller's own app.
-                const out = await ownAppErrors(storage, ownerGhii, filename, action === 'errors_clear' ? 'clear' : 'read');
+                const out = await ownAppErrors(storage, ownerGhii, filename, action === 'errors_clear' ? 'clear' : 'read', config);
                 return 'refusal' in out ? toolError(out.refusal.code, out.refusal.message) : answer(out.answer);
             }
             case 'visitors_measure': {

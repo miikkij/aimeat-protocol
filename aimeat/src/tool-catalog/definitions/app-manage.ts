@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-20 — marks takes `errorReports` (the app's error reporter, absent = on); errors answers
+ *     `collecting`.
  *   2026-12-20 — errors and errors_clear: the app's uncaught page errors, counted for its owner
  *     (services/app/error-reports.ts, routes/apps/errors.ts).
  *   2026-12-17 — dev_level: full names what it changes (how the app is offered) and what stays the
@@ -154,6 +156,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     aiUse: { type: 'boolean', description: 'For marks: false takes the "Use with your AI" mark off the app (shown when it has public app tools or skills); true puts it back. The tools and skills stay public either way.' },
     info: { type: 'boolean', description: 'For marks: false takes the app-info mark off (the version, when it was last updated, what changed); true puts it back. An open page reloads itself on a new version either way.' },
     tucked: { type: 'boolean', description: 'For marks: true starts the optional marks tucked away until the pointer nears the corner; false starts them in view (the default). The AI label and the cookie mark are never tucked; a visitor\'s own choice wins.' },
+    errorReports: { type: 'boolean', description: 'For marks: false serves the app without the error reporter and records no report for it, so its page errors no longer reach you; true (the default) collects them again. Errors already kept stay until errors_clear. The node\'s operator can switch the reporter off for every app.' },
     feedback: { type: 'string', enum: ['off', 'on', 'hidden'], description: 'For marks: the app\'s feedback channel. "on" shows the feedback mark on the app and takes feedback from signed-in people and their AIs; "hidden" takes feedback the same way without the mark (for an app with its own feedback button, which links to the feedback page); "off" (the default) takes none. Feedback arrives in the owner\'s Messages; read and handle it with aimeat_app_feedback_list.' },
     // legal
     kind: { type: 'string', enum: ['terms', 'privacy', 'imprint', 'refunds', 'accessibility', 'cookies', 'support'], description: 'For legal: which page. Omit to read where the app stands.' },
@@ -392,8 +395,8 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
         summary: 'change name, description, per-language descriptions, listing (listed, community for signed-in members only, or unlisted), who may open it (anyone, signed-in, or one organism\'s members), whether its screenshot shows to everyone, forkable, access code or copy protection, without a new version. When the node asks the owner before making something public, a change that would make the app public (listed, no code, open to anyone) is applied without that one field and answers with publish_request' },
     seo: { fields: F(['filename'], ['index', 'title', 'description', 'keywords', 'image', 'lang']), scope: 'app:write',
         summary: 'decide whether the app can be found in search engines (off until you ask) and what it says there; naming nothing reports where it stands' },
-    marks: { fields: F(['filename'], ['badge', 'install', 'aiUse', 'info', 'tucked', 'feedback']), scope: 'app:write',
-        summary: 'switch the "publish your own app" badge, the install offer, the "Use with your AI" mark and the app-info mark, whether the marks start tucked away, and the feedback channel (off, on, hidden); naming nothing reports them. The answer\'s install block says who can install the app on a phone or a computer and whether it has its own PNG icon. Naming the reviewer who lifts the AI label is the account holder\'s own act and is not here' },
+    marks: { fields: F(['filename'], ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports', 'feedback']), scope: 'app:write',
+        summary: 'switch the "publish your own app" badge, the install offer, the "Use with your AI" mark and the app-info mark, whether the marks start tucked away, whether the app reports its page errors to you (errorReports), and the feedback channel (off, on, hidden); naming nothing reports them. The answer\'s install block says who can install the app on a phone or a computer and whether it has its own PNG icon. Naming the reviewer who lifts the AI label is the account holder\'s own act and is not here' },
     legal: { fields: F(['filename'], ['kind', 'format', 'content', 'remove']), provenance: true, scope: 'app:write',
         summary: 'publish, replace or remove one of the app\'s legal pages (terms, privacy, imprint, refunds, accessibility, cookies, support), served under its address; no kind reports which pages it still ought to have' },
     audit: { fields: F(['filename'], ['limit', 'year']), scope: 'app:write',
@@ -423,7 +426,7 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
     visitors: { fields: F(['filename'], ['days']), scope: 'signals:read',
         summary: 'who opened the app and from where; read the answer\'s `reading` block before repeating a number' },
     errors: { fields: F(['filename'], []), scope: 'signals:read',
-        summary: 'the app\'s uncaught page errors, each distinct error once with how many times, when first and last, the app versions and the first stack lines; no user data. Read it when the owner says the app breaks, then fix the code' },
+        summary: 'the app\'s uncaught page errors, each distinct error once with how many times, when first and last, the app versions and the first stack lines; no user data. `collecting` says whether new errors arrive (the node\'s switch and the app\'s marks errorReports). Read it when the owner says the app breaks, then fix the code' },
     errors_clear: { fields: F(['filename'], []), scope: 'app:write',
         summary: 'empty the app\'s error list once the errors are fixed, so a new one shows' },
     visitors_measure: { fields: F(['filename', 'on'], ['geo']), scope: 'signals:write',

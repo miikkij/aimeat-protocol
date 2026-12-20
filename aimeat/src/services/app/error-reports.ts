@@ -28,6 +28,8 @@
  *   ownAppErrors · readAppErrors · clearAppErrors
  * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report: body });
  * @version-history
+ *   v1.2.0 — 2026-12-20 — The read answers `collecting` { node, app }: whether the node's switch
+ *     (AIMEAT_APP_ERRORS) and the owner's per-app one (marks.errorReports) let new errors in.
  *   v1.1.0 — 2026-12-20 — Reports of one app that arrive at the same time are written together, one
  *     write in flight per app: twelve at once lost one count to updateRecord's ten attempts.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
@@ -40,6 +42,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { appErrorReportsOn } from './error-report-script.js';
 
 export const APP_ERRORS_PREFIX = 'signals.errors.app.';
 export const appErrorsKey = (filename: string): string => `${APP_ERRORS_PREFIX}${filename}`;
@@ -259,11 +262,15 @@ export function recordAppError(
  */
 export async function ownAppErrors(
   storage: Storage, ownerGhii: string, filename: string, action: 'read' | 'clear',
+  config?: Pick<AimeatConfig, 'appErrorsEnabled'>,
 ): Promise<{ refusal: { code: 'NOT_FOUND'; message: string } } | { answer: Record<string, unknown> }> {
-  if (!(await storage.getApp(ownerGhii, filename))) return { refusal: { code: 'NOT_FOUND', message: `You have no app ${filename}` } };
+  const app = await storage.getApp(ownerGhii, filename);
+  if (!app) return { refusal: { code: 'NOT_FOUND', message: `You have no app ${filename}` } };
   if (action === 'clear') return { answer: { app: filename, cleared: await clearAppErrors(storage, ownerGhii, filename) } };
   const rec = await readAppErrors(storage, ownerGhii, filename);
-  return { answer: { app: filename, total: rec.total, distinct: rec.items.length, items: rec.items } };
+  // Whether new errors arrive: the node's switch (AIMEAT_APP_ERRORS) and the owner's for this app.
+  const collecting = { node: config?.appErrorsEnabled !== false, app: appErrorReportsOn(app.manifest) };
+  return { answer: { app: filename, collecting, total: rec.total, distinct: rec.items.length, items: rec.items } };
 }
 
 /** The app's error record for its owner, empty when nothing was reported. Newest first. */

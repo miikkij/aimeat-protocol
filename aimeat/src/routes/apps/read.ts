@@ -788,7 +788,7 @@ export function registerReadRoutes(
         }
         // The owner's own Clarity or GA4, waiting for consent when the banner is on (layer B), and the
         // on-page behaviour script unless the owner switched it off for this app (layer D).
-        if (runnable && isHtml) body = withOwnerTags(body, await ownerTagsFor(storage, config, app.ownerGaii, filename));
+        if (runnable && isHtml) body = withOwnerTags(body, await ownerTagsFor(storage, config, app.ownerGaii, filename, app.manifest));
         // Last, so it is in front of everything the passes above added as well as the app's own lines.
         if (answer === 'sandboxed' && isHtml) body = withFrameShim(body);
         res.setHeader('Content-Length', body.length.toString());

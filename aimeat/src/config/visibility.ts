@@ -22,6 +22,7 @@
  *   v1.7.0 — 2026-10-18 — publishGate: who asks the owner before making something public (V4).
  *   v1.6.0 — 2026-10-17 — appDefaultListing, appDefaultAccess, appDefaultAccessCode: how a new app starts.
  *   v1.5.0 — 2026-10-17 — contentAccess: 'signed-in' serves the node's content to its own accounts only.
+ *   2026-12-20 — appErrorsEnabled (AIMEAT_APP_ERRORS): the error reporter on every owner's apps.
  *   v1.4.0 — 2026-10-08 — behaviourEnabled (layer D).
  *   v1.3.0 — 2026-10-08 — agentExperienceEnabled (layer C).
  *   v1.2.0 — 2026-10-08 — merchantFeedEnabled (layer E).
@@ -63,6 +64,12 @@ export interface VisibilityConfig extends ContentDefaultsConfig {
    * On by default: aggregates only, no identifier, keystroke, page text or recording.
    */
   behaviourEnabled: boolean;
+  /**
+   * The error reporter on every owner's apps (services/app/error-report-script.ts): an uncaught page
+   * error goes to POST /v1/signals/errors and into the app owner's error record. On by default; each
+   * owner switches it off per app (marks.errorReports), and false here removes it for everybody.
+   */
+  appErrorsEnabled: boolean;
   /**
    * The answer test: an owner may have the node ask AI answer services about their company once a
    * month and compare the answers with the company's public facts, paid from the owner's own AI
@@ -150,6 +157,7 @@ export function visibilityDefaults(env: NodeJS.ProcessEnv = process.env): Visibi
     merchantFeedEnabled: env.AIMEAT_MERCHANT_FEED !== 'false',
     agentExperienceEnabled: env.AIMEAT_AGENT_EXPERIENCE !== 'false',
     behaviourEnabled: env.AIMEAT_BEHAVIOUR !== 'false',
+    appErrorsEnabled: env.AIMEAT_APP_ERRORS !== 'false',
     answerTestEnabled: env.AIMEAT_VISIBILITY_ANSWER_TEST === 'true',
     contentAccess: env.AIMEAT_CONTENT_ACCESS === 'signed-in' ? 'signed-in' : 'open',
     appDefaultListing: env.AIMEAT_APP_DEFAULT_LISTING === 'community' || env.AIMEAT_APP_DEFAULT_LISTING === 'unlisted'

@@ -38,6 +38,8 @@
  * @version-history
  *   2026-12-15 — The section "Microservices Central" (sections/msc.js), after "Application data": the
  *     applications the app shows from a Central, read from its data map; no section without them.
+ *   2026-12-20 — The section "Errors" (sections/errors.js), where the owner's app's notice of a new
+ *     error opens the detail (`?section=errors`).
  *   2026-12-12 — The section "Feedback" (sections/feedback.js), and `?section=<id>` opens the detail at
  *     that section.
  *   2026-12-08 — The sections "Application data" (sections/appdata.js) and "Organisation"
@@ -136,6 +138,7 @@ const SECTION_LOADERS = {
   versions: () => import('/views/appcat/sections/versions.js'),
   roadmap: () => import('/views/appcat/sections/roadmap.js'),
   feedback: () => import('/views/appcat/sections/feedback.js'),
+  errors: () => import('/views/appcat/sections/errors.js'),
   visitors: () => import('/views/appcat/sections/visitors.js'),
   manage: () => import('/views/appcat/sections/manage.js'),
   internet: () => import('/views/appcat/sections/internet.js'),

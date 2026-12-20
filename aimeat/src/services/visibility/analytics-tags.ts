@@ -24,6 +24,8 @@
  * @structure visibilitySettingsView · nodeAllowsTags · tagsActive · ownerTagsSnippet · withOwnerTags · ownerTagsFor
  * @usage buf = withOwnerTags(buf, ownerTagsSnippet(config, settings));
  * @version-history
+ *   v1.5.0 — 2026-12-20 — ownerTagsFor takes the app's manifest: the error reporter goes only where the
+ *     node (AIMEAT_APP_ERRORS) and the owner's per-app switch (marks.errorReports) leave it on.
  *   v1.4.0 — 2026-12-20 — ownerTagsFor with an app also carries the error reporter every app has
  *     (services/app/error-report-script.ts), first, whatever the owner's tag and behaviour settings.
  *   v1.3.1 — 2026-10-19 — Keep one consent banner when its assets are loaded by a marked,
@@ -46,7 +48,8 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { behaviourOnFor } from './behaviour-settings.js';
 import { behaviourSnippet } from './behaviour-script.js';
-import { errorReportSnippet } from '../app/error-report-script.js';
+import { errorReportSnippet, servedErrorReportsOn } from '../app/error-report-script.js';
+import type { AppManifest } from '../../storage/types/apps.js';
 
 /**
  * The owner's settings as REST and MCP answer them, with what the node decides beside them: whether
@@ -160,11 +163,12 @@ export function ownerTagsSnippet(config: AimeatConfig, settings: VisibilitySetti
  * script (layer D), first, so a page that already loads the cookie banner keeps it when the
  * banner part is cut (ownerTagsIntoHtml).
  */
-export async function ownerTagsFor(storage: Storage, config: AimeatConfig, ownerGaii: string, app?: string): Promise<string> {
+export async function ownerTagsFor(storage: Storage, config: AimeatConfig, ownerGaii: string, app?: string, manifest?: AppManifest | null): Promise<string> {
   const ownerGhii = ownerGhiiOf(ownerGaii);
-  // The error reporter every app carries (services/app/error-report-script.ts): the owner hears of
-  // an uncaught page error. It goes first, so it is listening before the app's own scripts run.
-  let behaviour = app ? errorReportSnippet(config.baseUrl, ownerGhii, app) : '';
+  // The error reporter every app carries unless the node or the owner switched it off
+  // (services/app/error-report-script.ts): the owner hears of an uncaught page error. It goes first,
+  // so it is listening before the app's own scripts run.
+  let behaviour = app && servedErrorReportsOn(config, manifest) ? errorReportSnippet(config.baseUrl, ownerGhii, app) : '';
   if (app) {
     try {
       if (await behaviourOnFor(storage, config, ownerGhii, app)) behaviour += behaviourSnippet(config.baseUrl, ownerGhii, app);
