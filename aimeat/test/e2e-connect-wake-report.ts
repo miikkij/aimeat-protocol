@@ -25,7 +25,7 @@ import { stringify as yamlStringify } from 'yaml';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const stamp = Date.now();
@@ -50,6 +50,7 @@ let out = '';
 let loop = '';
 let secret = '';
 let agentName = '';
+let agentGaii = '';
 let ownerToken = '';
 let messageId = '';
 
@@ -65,6 +66,7 @@ await test('Setup: an owner message waits for an agent, and the daemon starts be
   ownerToken = owner.token;
   const agent = await makeAgent(BASE, owner, ['*'], 'waker');
   agentName = agent.name;
+  agentGaii = agent.gaii;
   const sent = await json(`/v1/agents/${agentName}/messages`, {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ direction: 'inbound', content: 'A message nobody reads.' }),
@@ -110,6 +112,19 @@ for (let round = 1; round <= 3; round++) {
     assert(inbox.body.data.messages.some((m: any) => m.id === messageId && m.status === 'pending'), `inbox: ${JSON.stringify(inbox.body).slice(0, 200)}`);
   });
 }
+
+await test('Another owner cannot write to the agent, and learns nothing of what it listens for', async () => {
+  const bob = await registerOwner(BASE, `wakeb${stamp}`);
+  const res = await json(`/v1/agents/${encodeURIComponent(agentGaii)}/messages`, {
+    method: 'POST', headers: { Authorization: `Bearer ${bob.token}` },
+    body: JSON.stringify({ direction: 'inbound', content: 'From someone else.' }),
+  });
+  expectRefusal(res, 403, 'ACCESS_DENIED');
+  assert(!JSON.stringify(res.body).includes('agent_reads_messages'), `the refusal carries the listening answer: ${JSON.stringify(res.body).slice(0, 200)}`);
+  const inbox = await json(`/v1/agents/${agentName}/messages/inbox`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(!JSON.stringify(inbox.body).includes('From someone else.'), 'the refused message reached the inbox');
+  assert((await park(300)).status === 204, 'the refused message woke the agent');
+});
 
 await test('A live task is reported as a live, new task', async () => {
   const waiter = park(8000);
