@@ -29,8 +29,9 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack
-from typing import Any, Callable, TypeVar
+from typing import Any, Self, TypeVar
 
 # Not prefixed `aimeat_`: check:liaison-surface reads every such string in the package as an MCP tool name.
 _LAZY_MARK = "_takes_liaison_handle"
@@ -100,10 +101,10 @@ class LiaisonHandle:
             self._stack.close()
             self._agent = None
 
-    def __enter__(self) -> LiaisonHandle:
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *_exc: Any) -> None:
+    def __exit__(self, *_exc: object) -> None:
         self.close()
 
 

@@ -26,7 +26,8 @@ from aimeat_crewai.liaison import AimeatLiaisonError
 class _FakeLiaison:
     """Stands in for the crewai Agent create_liaison_agent yields."""
 
-    tools: list[Any] = []
+    def __init__(self) -> None:
+        self.tools: list[Any] = []
 
 
 class _Node:

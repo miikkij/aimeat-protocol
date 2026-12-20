@@ -2012,7 +2012,7 @@ def run_crew_daemon(
             _check_run_refusals(api, started)
             print(f"[daemon:{agent_name}] {phase_label} task {task_id} done; first 200 chars: {str(result)[:200]}")
             return True
-        except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and keep the daemon alive
+        except Exception as inner:  # the crew is the user's own code; report it and keep the daemon alive
             # A liaison that failed to load is not the crew's failure: the task stays as it is
             # and the daemon ends with that exception, as the load at startup did before 0.45.0.
             if shared_liaison.failure is not None:
@@ -2215,7 +2215,7 @@ def run_crew_daemon(
             try:
                 with usage_run(rid, agent_name):
                     build_crew(synthetic_task, liaison_for(build_crew, shared_liaison)).kickoff()
-            except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and keep the daemon alive
+            except Exception as inner:  # the crew is the user's own code; report it and keep the daemon alive
                 if shared_liaison.failure is not None:
                     raise  # the liaison did not load; the daemon ends with it (see _dispatch)
                 print(f"[daemon:{agent_name}] record {rid} crashed: {inner}")
@@ -2265,7 +2265,7 @@ def run_crew_daemon(
             try:
                 with usage_run(did, agent_name):
                     build_crew(synthetic_task, liaison_for(build_crew, shared_liaison)).kickoff()
-            except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and keep the daemon alive
+            except Exception as inner:  # the crew is the user's own code; report it and keep the daemon alive
                 if shared_liaison.failure is not None:
                     raise  # the liaison did not load; the daemon ends with it (see _dispatch)
                 print(f"[daemon:{agent_name}] dm {did} crashed: {inner}")
@@ -2435,7 +2435,7 @@ def run_crew_daemon(
                             with usage_run(f"msg-{msg_id}", agent_name):
                                 crew.kickoff()
                             kickoff_ok = True
-                        except Exception as inner:  # noqa: BLE001 -- the crew is the user's own code; report it and leave the message undelivered
+                        except Exception as inner:  # the crew is the user's own code; report it and leave the message undelivered
                             if shared_liaison.failure is not None:
                                 raise  # the liaison did not load; the daemon ends with it (see _dispatch)
                             print(f"[daemon:{agent_name}] message {msg_id} crashed: {inner}")

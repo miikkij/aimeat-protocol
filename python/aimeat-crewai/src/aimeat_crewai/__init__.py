@@ -159,7 +159,6 @@ from .daemon import (
     run_crew_daemon,
     run_invoke_listener,
 )
-from .liaison_handle import LiaisonHandle, lazy_liaison
 from .datapackage import (
     AimeatPackageError,
     DataPackage,
@@ -229,6 +228,7 @@ from .liaison import (
     liaison_tools,
     select_liaison_tools,
 )
+from .liaison_handle import LiaisonHandle, lazy_liaison
 from .mcp_client import (
     AimeatServeError,
     ensure_serve,
