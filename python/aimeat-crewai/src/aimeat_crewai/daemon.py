@@ -14,6 +14,11 @@ This is the second half of the AIMEAT-CrewAI integration story:
     them up automatically.
 
 Changelog:
+  0.45.1 -- 2026-12-20 -- A one-shot run with `on_invoke` returns when its work is done. The loop
+    raises the stop flag however it ends (`_stop_on_exit`); before, a one-shot break left it down, the
+    invoke listener polled on, and the run returned 30 s late at the bounded join. A one-shot
+    listener polls in 0.5 s slices, and the join waits for a handler still answering, so an invoke
+    the listener took is answered before the run returns. The daemon keeps its 25 s poll.
   0.45.0 -- 2026-12-20 -- The liaison loads when a run first needs it, not at startup
     (liaison_handle.py). A cycle with no work loads none, and a builder marked `@lazy_liaison`
     gets a handle and loads it only when it builds a Crew. A load that fails ends the daemon with
@@ -330,12 +335,13 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import json
 import signal
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -696,6 +702,16 @@ class _StopFlag(dict):
         if key == "flag" and self._event is not None and self._event.is_set():
             return True
         return super().__getitem__(key)
+
+
+@contextlib.contextmanager
+def _stop_on_exit(stop: dict[str, Any]) -> Iterator[None]:
+    """Raise `stop["flag"]` when the block ends, however it ends, so every thread that reads the
+    flag (the invoke listener) ends with the poll loop."""
+    try:
+        yield
+    finally:
+        stop["flag"] = True
 
 
 def _note_stopped(api: _Api, data: Any) -> None:
@@ -1350,6 +1366,11 @@ InvokeHandler = Callable[[str, Any, dict[str, Any]], Any]
 should receive (any JSON-serializable value); raise to answer ok=False. Returning a tuple
 (ok: bool, result) sets the ok flag explicitly -- the way to refuse without an exception."""
 
+ONE_SHOT_INVOKE_WAIT_SECONDS = 0.5
+"""How long one invoke poll waits in a one-shot run (0.45.1), the shortest the listener asks for.
+When the cycle ends, the listener finishes the poll it is in before it returns, and the cycle waits
+for it so that an invoke the poll takes is still answered: this is the most that wait adds."""
+
 
 def _next_invoke(api: _Api, wait_ms: int) -> dict[str, Any] | None | str:
     """One long-poll on the serve daemon's invoke queue. Returns the invoke dict (id, capability, input,
@@ -1823,7 +1844,9 @@ def run_crew_daemon(
             crash-loop detector doesn't get spurious restarts.
         one_shot: If True, return after the first dispatched task (or
             after one idle cycle if no work). Useful for testing the
-            wiring without a long-running process.
+            wiring without a long-running process. With `on_invoke`,
+            the listener polls in 0.5 s slices, and the return waits
+            for a handler that is still answering (0.45.1).
         serve_options: Extra kwargs forwarded to `ensure_serve()` /
             `serve_params()` (e.g. `aimeat_command` / `spawn_cwd` for a repo
             checkout of the AIMEAT CLI, or `start_timeout`). Usually omitted.
@@ -1909,10 +1932,16 @@ def run_crew_daemon(
     # Server-initiated invokes (Crew tab Validate/Try) are collected by their own thread from the
     # start, because the serve daemon reports NO_HANDLER for an agent nobody has polled in 90 s and
     # a poll that waited for the idle cycle would miss the first click after every kickoff.
+    # A one-shot cycle polls in short slices (0.45.1): when the cycle ends, the listener finishes the
+    # poll it is in before it returns, and the cycle waits for that, so a 25 s poll made every one-shot
+    # run return 25 to 30 s after its work. The daemon keeps the 25 s poll: it ends only on a stop.
+    invoke_wait_seconds = ONE_SHOT_INVOKE_WAIT_SECONDS if one_shot else 25.0
     invoke_thread: threading.Thread | None = None
     if on_invoke is not None:
         def _invoke_main() -> None:
-            outcome = run_invoke_listener(api, on_invoke, stop, label=f"invoke:{agent_name}")
+            outcome = run_invoke_listener(
+                api, on_invoke, stop, wait_seconds=invoke_wait_seconds, label=f"invoke:{agent_name}",
+            )
             if outcome == "unsupported":
                 print(f"[daemon:{agent_name}] this serve daemon has no /local/invoke surface (aimeat < 3.9); "
                       "Validate/Try from the Crew tab will not reach this agent until it is updated")
@@ -2148,7 +2177,10 @@ def run_crew_daemon(
         ),
         label=agent_name,
     )
-    with shared_liaison:
+    # The stop flag goes up the moment the loop ends, whatever ended it: a one-shot break, a liaison
+    # that did not load, an exception. The invoke listener reads only the flag, and before 0.45.1 a
+    # one-shot break left it down, so the listener polled on until the bounded join gave up.
+    with shared_liaison, _stop_on_exit(stop):
         print(f"[daemon:{agent_name}] entering poll loop")
 
         # Per-workspace {space: contract} map from the manifest, for the engagement gate below. Cached
@@ -2563,9 +2595,6 @@ def run_crew_daemon(
             + ("releasing liaison" if shared_liaison.loaded else "the liaison was never loaded")
         )
 
-    if shared_liaison.failure is not None:
-        stop["flag"] = True  # so the invoke listener ends too before the failure is raised below
-
     # Drain the EXECUTE pool: let running kickoffs finish (cooperative, not
     # preemptive -- matches the cancellation policy), then reap their results.
     # Each worker owns its liaison, so it closes independently of the shared one.
@@ -2575,10 +2604,13 @@ def run_crew_daemon(
         executor.shutdown(wait=True)
         _reap_finished()
 
-    # The invoke listener parks in <=25 s long-polls; the stop flag is already set, so it returns
-    # after its current poll. A bounded join so shutdown never hangs on a stuck loopback call.
+    # The stop flag is up, so the invoke listener returns after the poll it is in, and only after its
+    # running handlers have posted their answers (its pool's shutdown). One-shot: the poll is a short
+    # slice, and the join waits for the handlers however long they take, as the EXECUTE drain above
+    # waits for a kickoff, because an invoke the listener has taken is answered by nobody else.
+    # Daemon: the poll is up to 25 s, and the join stays bounded so a stop never hangs on it.
     if invoke_thread is not None:
-        invoke_thread.join(timeout=30)
+        invoke_thread.join(timeout=None if one_shot else 30)
 
     # A liaison that did not load ends the daemon with the load's own exception (AimeatLiaisonError,
     # AimeatServeError), the exception the startup load raised before 0.45.0, so a caller that

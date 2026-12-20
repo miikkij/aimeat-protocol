@@ -3,6 +3,19 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.45.1 - 2026-12-20
+
+Works with the nodes 0.45.0 worked with.
+
+- **A one-shot run with an invoke handler returns when its work is done.** Before, a
+  `run_crew_daemon(one_shot=True, on_invoke=...)` returned 30 s after its last work, every time,
+  because the invoke listener went on polling until the shutdown gave up on it. Now the listener
+  stops with the cycle and polls in 0.5 s slices in a one-shot run, so the run returns within
+  about half a second of its work.
+- **An invoke the listener took is answered before the run returns.** A handler that is still
+  running when the cycle ends (a `crew.try` can take minutes) finishes and posts its answer
+  first; before, it ended with the process. The daemon, without `one_shot`, works as before.
+
 ## 0.45.0 - 2026-12-20
 
 Works with the nodes 0.44.0 worked with. A builder that is not marked works as before.

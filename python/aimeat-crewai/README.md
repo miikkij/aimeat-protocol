@@ -441,6 +441,9 @@ run_crew_daemon(agent_name="demo-crew", build_crew=build_crew_for_task, on_invok
 - Handlers run in a small pool: a `crew.try` that takes minutes does not block the next
   `crew.validate`. Raise to answer `ok=False` with the message; return `(False, {...})` to
   refuse with your own shape.
+- With `one_shot=True` the run returns when its work is done (0.45.1+): the listener polls in
+  0.5 s slices, and the return waits only for a handler that is still answering, so an invoke
+  the listener took is answered before your process ends.
 - A trial must leave nothing behind (no task, no memory write, no offer); that is the
   handler's promise. The node keeps the result in memory for 15 minutes and never stores it.
 - A publish from the tab wakes an agent that listens for `records` with a `crew.def_updated`

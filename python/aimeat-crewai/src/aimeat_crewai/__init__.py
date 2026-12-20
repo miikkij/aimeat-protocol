@@ -26,6 +26,8 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  0.45.1 -- 2026-12-20 -- A `run_crew_daemon(one_shot=True, on_invoke=...)` returns when its work
+    is done, not 30 s later, and a handler still answering when the cycle ends posts its answer first.
   0.45.0 -- 2026-12-20 -- `run_crew_daemon` loads the liaison when a run first needs it, not at
     startup: a cycle with no work loads none. `@lazy_liaison` marks a builder that takes a
     `LiaisonHandle` and calls `get()` only when it builds a Crew, so a run answered in code loads none.
@@ -296,7 +298,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.45.0"
+__version__ = "0.45.1"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",
