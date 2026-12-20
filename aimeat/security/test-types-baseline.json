@@ -168,7 +168,7 @@
     "test/unit/atelier-late-nav-and-card-open.test.ts": 5,
     "test/unit/atelier-layer-look.test.ts": 8,
     "test/unit/atelier-members-refusal.test.ts": 8,
-    "test/unit/atelier-members.test.ts": 53,
+    "test/unit/atelier-members.test.ts": 3,
     "test/unit/atelier-money-units.test.ts": 5,
     "test/unit/atelier-motion-parts.test.ts": 6,
     "test/unit/atelier-ops-input-shape.test.ts": 5,

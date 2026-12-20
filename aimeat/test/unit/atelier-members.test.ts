@@ -4,12 +4,19 @@
  *   owner's screen and what its buttons send, a non-owner, the join form's states, and a
  *   members-only area for a member and a stranger.
  * @version-history
+ *   v1.1.1 - 2026-12-21 - The stubbed browser globals are declared, so the file type-checks against
+ *     the test tree's compiler settings (check:test-types).
  *   v1.1.0 - 2026-12-20 - joinRequest names a role with the app's roleLabels in the page language.
  *   v1.0.1 - 2026-12-11 - The address-book case focuses the add field first: it is the person picker now.
  *   v1.0.0 - 2026-10-01 - Initial (wish-library-blocks-in-the-kit-and-the-design-book-iam-members-fi).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+// The browser globals installGlobals puts in place (phaser-stub.mjs). The test tree is compiled
+// without the DOM library, so they are declared here as the stub they are.
+declare const window: any;
+declare const document: any;
 
 let restore: () => void;
 let kit: any;
