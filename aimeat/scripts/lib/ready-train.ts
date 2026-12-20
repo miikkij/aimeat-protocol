@@ -38,6 +38,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.10.0 — 2026-12-20 — A change to code or tests runs the unit files with a PostgreSQL half that it
+ *     reaches on PostgreSQL too (scripts/lib/ready-pg-unit.ts), before the push instead of in CI after it.
  *   v1.9.0 — 2026-12-20 — The candidate and the rebase before the push go through a stop on a computed
  *     file (scripts/lib/ready-derived.ts): main moving during a green run with another session's review
  *     stamps no longer refuses it, and a refusal there names the files that stopped it.
@@ -79,6 +81,7 @@ import { rebaseKeepingDerived, scriptRunners } from './ready-derived.js';
 import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
 import { changedFiles, readyScope } from './ready-scope.js';
+import { pgUnitFilesReached } from './ready-pg-unit.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
 import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-ports.js';
 
@@ -361,6 +364,34 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
         },
     });
 
+    // The unit files with a PostgreSQL half the change reaches, run against the batch's PostgreSQL
+    // test database (scripts/lib/ready-pg-unit.ts): CI's guards-postgres job ran them only after the push.
+    const pgUnitStage = (passed: PassedStore | null): Stage => ({
+        name: 'the unit files with a PostgreSQL half, on PostgreSQL',
+        run: async (): Promise<StageResult> => {
+            const name = 'the unit files with a PostgreSQL half, on PostgreSQL';
+            const before = passed?.at('pg-unit');
+            if (before) { cfg.say(`${name}: green on this same tree at ${before}, not run again`); return { ok: true }; }
+            let files: string[];
+            try { files = pgUnitFilesReached(aimeat, 'origin/main'); } catch (e) {
+                return { ok: false, detail: `could not list the unit files the change reaches: ${e instanceof Error ? e.message : String(e)}`, probe: async () => true };
+            }
+            if (files.length === 0) { cfg.say(`${name}: the change reaches none`); passed?.add('pg-unit'); return { ok: true }; }
+            cfg.say(`${name}: ${files.length} file(s): ${files.slice(0, 6).join(', ')}${files.length > 6 ? ', …' : ''}`);
+            const from = logSize(cfg);
+            const args = ['--env-file=.env.test.postgres-kysely', 'node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', ...files];
+            const env = { AIMEAT_CONFORMANCE_REQUIRE_POSTGRES: 'true', AIMEAT_VITEST_NO_LOCK: '1' };
+            const status = await timed(cfg, name, () => runLogged(cfg, name, process.execPath, args, { cwd: aimeat, env }), s => s === 0);
+            if (status === 0) { passed?.add('pg-unit'); return { ok: true }; }
+            cfg.red?.unit.push(...files.map(f => `postgres:${f}`));
+            return {
+                ok: false,
+                detail: `${files.length} unit file(s) on PostgreSQL: ${files.slice(0, 8).join(', ')}\n${logTail(cfg, from)}`,
+                probe: async () => await runLogged(cfg, `${name} again`, process.execPath, args, { cwd: aimeat, env }) !== 0,
+            };
+        },
+    });
+
     const sweepStage = (passed: PassedStore | null, name: string, script: string, lanes: number, suites: string[], key: string): Stage => ({
         name,
         run: async (): Promise<StageResult> => {
@@ -479,6 +510,8 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             // Words only, quoted by no suite, checked: nothing it changed can be tested here.
             const textNothing = scope.code.length === 0 && scope.suites.length === 0 && checked && !red.suites.length && !red.unit.length;
             if (!textNothing) stages.push(unitStage(passed, false));
+            // A change to code or tests: its unit files with a PostgreSQL half, on PostgreSQL too.
+            if (!textNothing && scope.code.length > 0 && existsSync(path.join(aimeat, '.env.test.postgres-kysely'))) stages.push(pgUnitStage(passed));
             if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
             if (pgSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`));
             cfg.say([

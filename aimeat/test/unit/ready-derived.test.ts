@@ -22,7 +22,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { runBatch, type BatchDeps } from '../../scripts/lib/ready-batch.js';
-import { EVERYTHING, REVIEWS, rebaseKeepingDerived, stampedReviews } from '../../scripts/lib/ready-derived.js';
+import { EVERYTHING, MERGED, REVIEWS, rebaseKeepingDerived, stampedReviews } from '../../scripts/lib/ready-derived.js';
 import type { QueueEntry, Verdict } from '../../scripts/lib/ready-queue.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aimeat-ready-derived-'));
@@ -147,6 +147,17 @@ describe('a batch goes through a stop on a computed file', { timeout: 120_000 },
         expect(onMain.skills['agent:gatekeeper']).toMatchObject({ reviewedOn: '2026-12-20', digest: 'on:x' });
         expect(onMain.skills['project:security-audit'].digest).toBe('s0');
         expect(l.git('ls-tree', '-r', '--name-only', 'origin/main', 'aimeat/src').split('\n').sort()).toEqual(['aimeat/src/alice.ts', 'aimeat/src/bob.ts', 'aimeat/src/x.ts']);
+    });
+
+    it('two sessions that each add a change log entry both land, with both entries newest first', async () => {
+        const l = lab();
+        const log = (entries: Array<Record<string, string>>): string => `${JSON.stringify({ _format: 'f', entries }, null, 2)}\n`;
+        const alice = l.session('cc-alice-a', { 'aimeat/src/alice.ts': 'a\n', [MERGED[2]]: log([{ id: 'alice', date: '2026-12-19', title: 'alice' }]) });
+        const bob = l.session('cc-bob-b', { 'aimeat/src/bob.ts': 'b\n', [MERGED[2]]: log([{ id: 'bob', date: '2026-12-20', title: 'bob' }]) });
+        const v = await runBatch(l.deps(), [alice, bob], 'batch-c1');
+
+        expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
+        expect(JSON.parse(l.read('origin/main', MERGED[2])).entries.map((e: { id: string }) => e.id)).toEqual(['bob', 'alice']);
     });
 
     it('a session of several commits that each stamp goes through every stop', async () => {

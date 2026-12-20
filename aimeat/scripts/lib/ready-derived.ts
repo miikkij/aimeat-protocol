@@ -10,8 +10,10 @@
  *
  *   WHAT IS COMPUTED. security/skill-reviews.json (the review stamps, written by
  *   `pnpm check:skill-reviews --record <name>`) and public/data/everything.html, .json and .md (written
- *   by `pnpm build:everything` from docs/AIMEAT-Feature-List.md). Nothing else: a conflict in any
- *   other file stops the rebase as before, and the caller refuses with that file's name.
+ *   by `pnpm build:everything` from docs/AIMEAT-Feature-List.md); and the appended records MERGED
+ *   (security/feature-list-reviews.json, security/it-adoption-reviews.json, public/changelog.json),
+ *   merged three ways so both sides' entries stay. Nothing else: a conflict in any other file stops
+ *   the rebase as before, and the caller refuses with that file's name.
  *
  *   HOW A STOP IS RESOLVED, and why it stays honest.
  *   - The reviews: main's file is kept, and the skills the replayed commit itself stamped are stamped
@@ -27,8 +29,13 @@
  *   const notes = rebaseKeepingDerived({ git, ...scriptRunners(runScript) }, ['rebase', '-q', tip, sha]);
  *   // throws as git did when a file that is not computed stops it; the rebase is then left open for the caller to abort
  * @version-history
+ *   v1.1.0 — 2026-12-20 — The feature list's and the IT package's review records and the change log are
+ *     merged three ways (MERGED, scripts/lib/record-merge.ts): two sessions' entries both kept.
  *   v1.0.0 — 2026-12-20 — Initial (wish-pnpm-ready-ei-hylk-ty-t-laskettujen-tiedostojen-ristiriidast).
  */
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { mergeRecordFile } from './record-merge.js';
 
 /** The review stamps (scripts/check-skill-reviews.ts). Paths are from the repository's root, as git names them. */
 export const REVIEWS = 'aimeat/security/skill-reviews.json';
@@ -47,7 +54,13 @@ export interface DerivedDeps {
     buildEverything: () => void;
 }
 
-export const isDerived = (file: string): boolean => file === REVIEWS || EVERYTHING.includes(file);
+/**
+ * The records every session appends to and nobody edits by hand, merged three ways (scripts/lib/
+ * record-merge.ts): the feature list's and the IT package's review records and the change log.
+ */
+export const MERGED = ['aimeat/security/feature-list-reviews.json', 'aimeat/security/it-adoption-reviews.json', 'aimeat/public/changelog.json'];
+
+export const isDerived = (file: string): boolean => file === REVIEWS || EVERYTHING.includes(file) || MERGED.includes(file);
 
 /** The ledger's two maps keyed by review name. */
 interface Ledger { skills?: Record<string, unknown>; fileDigests?: Record<string, unknown> }
@@ -102,6 +115,21 @@ function resolveStop(deps: DerivedDeps, conflicted: string[]): string {
         const tracked = deps.git('ls-files', '--full-name', '--', ...EVERYTHING.map(top)).split('\n').map(s => s.trim()).filter(Boolean);
         deps.git('add', '--', ...tracked.map(top));
         did.push('wrote public/data/everything.* again from the feature list');
+    }
+    // The appended records: both sides' entries in one file (base, ours and theirs are the index stages
+    // 1, 2 and 3); the checks that read them still compare each digest with the code.
+    const merged = conflicted.filter(f => MERGED.includes(f));
+    if (merged.length) {
+        const root = deps.git('rev-parse', '--show-toplevel');
+        for (const f of merged) {
+            const stages = deps.git('ls-files', '-u', '--', f);
+            const side = (n: number): string => (new RegExp(`\\s${n}\\t`).test(stages) ? deps.git('show', `:${n}:${f}`) : '');
+            const text = mergeRecordFile(f, side(1), side(2), side(3));
+            if (text === null) throw new Error(`${f} does not merge: one side does not parse`);
+            writeFileSync(join(root, f), text, 'utf-8');
+            deps.git('add', '--', f);
+        }
+        did.push(`merged both sides' entries in ${merged.join(', ')}`);
     }
     return `commit ${commit.slice(0, 9)}: ${did.join('; ')}`;
 }

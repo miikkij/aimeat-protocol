@@ -5,12 +5,14 @@
  * @description The unit test runner's configuration: one project for the unit, integration and
  *   in-source tests, run in parallel, with the browser modules' absolute paths mapped to public/.
  * @version-history
+ *   v1.2.0 — 2026-12-20 — maxWorkers 12 at most (AIMEAT_VITEST_WORKERS), and a run of many files takes
+ *     the machine lock `vitest` (test/vitest-machine-lock.ts): several sessions froze the machine.
  *   v1.1.0 — 2026-12-02 — The serial tree-mutating project is gone: no test writes into the tree.
  *   v1.0.0 — Initial (header added 2026-12-02).
  */
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Frontend modules import each other by ABSOLUTE path ('/views/…', '/js/…', '/components/…',
@@ -47,6 +49,11 @@ export default defineConfig({
         },
     },
     test: {
+        // vitest's default is one worker per core but one, 31 processes on a 32-core machine for one
+        // run. Several sessions at once took that past 40 node processes and froze the machine
+        // (2026-12-20). 12 ran the 132 app unit files as fast as 31 (23 s both, 8 took 29 s), so the
+        // default is 12 at most; AIMEAT_VITEST_WORKERS sets another number, --maxWorkers one run's.
+        maxWorkers: Number(process.env.AIMEAT_VITEST_WORKERS) || Math.max(2, Math.min(12, Math.floor(cpus().length * 0.375))),
         // vitest's default also reruns every file when package.json changes, so `pnpm gate` after a
         // one-line script change ran all 1 391 files for twenty minutes (2026-11-14). package.json is
         // left out here; the gate runs the whole suite itself when the manifest changed beyond
@@ -81,6 +88,9 @@ export default defineConfig({
                 test: {
                     name: 'unit',
                     environment: 'node',
+                    // A run of many files takes the machine lock `vitest`, so two sessions' large runs
+                    // take turns; a run naming a few files does not (test/vitest-machine-lock.ts).
+                    globalSetup: ['./test/vitest-machine-lock.ts'],
                     // vitest's default is 5 s. `pnpm gate` runs the unit files in parallel on a machine
                     // where other sessions run their own suites, and tests that take a second alone
                     // crossed 5 s there, a different set each run (2026-11-12: four files, every one
