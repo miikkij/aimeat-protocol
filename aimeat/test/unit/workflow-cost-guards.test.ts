@@ -16,7 +16,7 @@
  *     - a reported cost of an agent task kept on the step and the run, never counted toward the cap.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-cost-guards.test.ts
  * @version-history
- *   v1.2.0 — 2026-12-20 — Two triggers at once on a real SQLite storage record one refused run (the nightly saw two on PostgreSQL).
+ *   v1.2.0 — 2026-12-20 — Two triggers at once on a real SQLite storage record one refused run (the nightly saw two on PostgreSQL); a run of the same version after it lets the next refusal be told.
  *   v1.1.0 — 2026-12-09 — In a tree of sub-workflows the 80 % notice counts what the other runs spent, not what they hold.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L4b).
  */
@@ -29,7 +29,7 @@ import type { WorkflowLoop } from '../../src/models/workflow-loop.js';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { listStoredRuns } from '../../src/services/workflow/run-store.js';
+import { listStoredRuns, saveRun } from '../../src/services/workflow/run-store.js';
 import { paidSteps, paidRepetitions, maxPaidCalls, needsConfirmation, maxAgentTasks, llmLeafCount } from '../../src/services/workflow/cost-paid.js';
 import { costViewOf, tasksViewOf, priceOfCall } from '../../src/services/workflow/cost-estimate.js';
 import { costGuardAtSave } from '../../src/services/workflow/cost-save.js';
@@ -363,9 +363,16 @@ describe('at a run\'s start', () => {
     expect(vi.mocked(notify)).toHaveBeenCalledTimes(1);
     await refuseUncappedStart(d, 'alice@n1', def, 3, [], false, log);
     expect(await refused()).toHaveLength(1);
-    await refuseUncappedStart(d, 'alice@n1', def, 4, [], false, log);
+    // A run of the same version came after the refusal (its offer stopped spending AI): a new refusal is
+    // written and told, as it was before the id named the refusal.
+    const later = new Date(Date.now() + 60_000).toISOString();
+    await saveRun(real, 'alice@n1', { ...runOf([ai('draft')]), runId: 'done-1', defVersion: 3, status: 'completed', startedAt: later, endedAt: later });
+    await refuseUncappedStart(d, 'alice@n1', def, 3, [], false, log);
     expect(await refused()).toHaveLength(2);
     expect(vi.mocked(notify)).toHaveBeenCalledTimes(2);
+    await refuseUncappedStart(d, 'alice@n1', def, 4, [], false, log);
+    expect(await refused()).toHaveLength(3);
+    expect(vi.mocked(notify)).toHaveBeenCalledTimes(3);
   });
 });
 

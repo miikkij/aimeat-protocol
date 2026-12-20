@@ -32,8 +32,8 @@
  * @usage
  *   const capped = await atCostCap(deps, ownerGhii, run, waiting, now);   // 'stopped' | 'paused' | null
  * @version-history
- *   v1.3.2 -- 2026-12-20 -- refuseUncappedStart writes the refused run once per definition version: its id is
- *     refusedRunId and createRunOnce writes it only when absent, and the log and the notice follow only that write.
+ *   v1.3.2 -- 2026-12-20 -- refuseUncappedStart writes the refused run once per definition version and newest run:
+ *     its id is refusedRunId (owner, workflow, version, the newest run's id) and createRunOnce writes it only when absent, and the log and the notice follow only that write.
  *     Two triggers at once on PostgreSQL both passed the run-list read and wrote two refused runs.
  *   v1.3.1 -- 2026-12-10 -- answerCostCap reads only an own step of the run: a step id of `__proto__` or another
  *     inherited name answers NOT_WAITING and writes nothing (CodeQL js/prototype-polluting-assignment).
@@ -98,11 +98,12 @@ export async function refuseUncappedStart(
   const steps: Record<string, WorkflowRunStep> = {};
   for (const s of def.steps) steps[s.id] = { state: 'skipped', attempt: 0, reads: [], writes: [], endedAt: at };
   const run: WorkflowRun = {
-    runId: refusedRunId(ownerGhii, def.id, defVersion), workflowId: def.id, defSnapshot: def, ...(typeof defVersion === 'number' ? { defVersion } : {}), resolved: [], vars: {},
+    runId: refusedRunId(ownerGhii, def.id, defVersion, latest?.runId), workflowId: def.id, defSnapshot: def, ...(typeof defVersion === 'number' ? { defVersion } : {}), resolved: [], vars: {},
     mode: 'full-live', keyPrefix: '', status: 'refused', steps, startedAt: at, endedAt: at, reason,
   };
   // Two triggers at once both pass the read above (on PostgreSQL they run side by side): the id names the
-  // definition version, so only the first writes the run, its log and the notice.
+  // definition version and the newest run both read, so only the first writes the run, its log and the
+  // notice. After another run of the same version a new refusal has a new id, and the owner is told again.
   if (!await createRunOnce(deps.storage, ownerGhii, run)) return { runId: run.runId, skipped: true, refused: reason };
   // The refused start has a run log like any run, as a refused trigger start has (trigger-authority.ts).
   await logRun(ownerGhii, run);
@@ -119,9 +120,12 @@ export async function refuseUncappedStart(
   return { runId: run.runId, skipped: true, refused: reason };
 }
 
-/** The id of the refused start of one definition version of one holder's workflow, shaped as a UUID. */
-export function refusedRunId(ownerGhii: string, workflowId: string, defVersion: number | undefined): string {
-  const h = createHash('sha256').update(`workflow-refused\n${ownerGhii}\n${workflowId}\n${defVersion ?? 'none'}`).digest('hex');
+/**
+ * The id of the refused start of one definition version of one holder's workflow after its newest run
+ * (none when it has no run), shaped as a UUID.
+ */
+export function refusedRunId(ownerGhii: string, workflowId: string, defVersion: number | undefined, afterRunId: string | undefined): string {
+  const h = createHash('sha256').update(`workflow-refused\n${ownerGhii}\n${workflowId}\n${defVersion ?? 'none'}\n${afterRunId ?? 'none'}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
