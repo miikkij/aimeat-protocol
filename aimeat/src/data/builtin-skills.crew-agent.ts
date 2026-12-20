@@ -12,6 +12,8 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-20 -- Section 3: aimeat_crew_get's `crew_runtime` says whether crewaimeat runs the agent;
+ *     an agent none runs is offered no definition and is refused CREW_RUNTIME_ABSENT.
  *   2026-12-15 -- Section 2 and Principles: an agent or ecosystem app holding account:security may approve
  *     a device code at POST /v1/agents/verify, read from its current scopes (routes/agents/device-auth.ts).
  *   2026-12-02 -- Step 4: the proposal's page lists every permission the agent will hold (`holds`), the
@@ -338,8 +340,11 @@ definition.
 
 ## 3. Changing an agent that runs
 
-\`aimeat_crew_get\` reads the live definition, the draft, the kept revisions and whether the agent
-is online. Edit the document, then \`aimeat_crew_validate\` (the agent's own runtime answers, and
+\`aimeat_crew_get\` reads the live definition, the draft, the kept revisions, whether the agent
+is online, and \`crew_runtime\`: whether a crew runtime (crewaimeat) runs it at all. An agent with
+\`crew_runtime.present: false\` works in a chat client, or on a computer that never said it runs crew
+definitions: do not offer it a definition, and its validate, try and publish answer
+\`CREW_RUNTIME_ABSENT\` with what would help. Edit the document, then \`aimeat_crew_validate\` (the agent's own runtime answers, and
 its messages go to the owner unchanged), \`aimeat_crew_try\` (one run with a prompt, nothing
 stored), \`aimeat_crew_publish\` (live within seconds, the last ten revisions stay restorable).
 \`aimeat_crew_draft\` keeps half-finished edits. A try proves one run; a stored eval set proves the

@@ -73,6 +73,7 @@ e2e-compliance-records
 e2e-compliance-usecase-patch
 e2e-content-defaults
 e2e-content-risk
+e2e-crew-runtime
 e2e-cross-owner-roster
 e2e-cultivar
 e2e-datapackage-audience-fixes

@@ -13,7 +13,8 @@
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
  *   2026-12-20 -- manage-my-agents names `npx aimeat connect serve --http` for a worker's computer;
- *     without --http the computer never connects.
+ *     without --http the computer never connects. A proposed agent is ordered to a computer that runs
+ *     crewaimeat (`crew_def` in its features, `crew_runtime.present` on the agent).
  *   2026-12-17 -- manage-my-agents: agents that report one program hash share one decision, so
  *     the person is told every agent and command under it (decision 2026-12-17, F-9a22ea9dc4).
  *   2026-12-16 -- node-operations: aimeat_admin_agents answers the permissions each agent's owner approved,
@@ -335,7 +336,10 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
     ask \`exchange:invoke\` or \`work:request\`, which hold nothing. When they have more than one connector (a home computer and a server, say),
     \`aimeat_connector_list\` names the computers and says which are connected; pass the one they
     mean as \`connector\`, and say its name to them, never its id. \`aimeat_connector_rename\` gives
-    a computer the name they use for it. Each computer's \`programs\` says which programs it may
+    a computer the name they use for it. A proposed agent's crew definition runs only on a computer
+    that runs crewaimeat: \`features\` naming \`crew_def\` on its \`aimeat_connector_list\` row, and
+    \`crew_runtime.present\` on each agent of \`aimeat_agents_list\`. Order the agent to such a computer;
+    on one that never said it runs crew definitions nothing would start it. Each computer's \`programs\` says which programs it may
     start for its agents (status \`allowed\`) and which wait for them (\`waiting\`): before planning
     work that needs one that waits or was stopped, ask them in plain words, naming the command and
     the computer, and decide with \`aimeat_connector_program_set\` only on their answer. Several agents
