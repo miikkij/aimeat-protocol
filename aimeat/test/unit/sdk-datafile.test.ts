@@ -239,6 +239,11 @@ describe('the check before an import is saved', () => {
     expect(h.querySelector('.adf-problems li').textContent).toBe('Row 3: n is not a number (x).');
     expect(h.querySelectorAll('tr.adf-bad').length).toBe(1);
     expect(h.querySelector('tr.adf-bad td').textContent).toBe('3');
+    // A number is shown the way this reader writes it; the row keeps the number.
+    region('fi-FI');
+    const h2 = host();
+    P.preview(h2, R.parse('name;n\nAino;1,5\n', { columns: { n: 'number' } }), { onSave, lang: 'en' });
+    expect(h2.querySelectorAll('tbody td')[2].textContent).toBe('1,5');
     const save = h.querySelector('.adf-save');
     expect(save.disabled).toBe(true);
     save.click();

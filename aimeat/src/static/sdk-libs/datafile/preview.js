@@ -17,6 +17,7 @@
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-tietojen-vientiin-ja-tuontiin-json-csv).
  */
 import { el } from '../_core/dom.js';
+import { num, calendar } from '../_core/format.js';
 import { say } from './words.js';
 import css from './preview.css';
 
@@ -42,13 +43,20 @@ function resolve(target) {
   return host;
 }
 
+/** A typed date cell as read() answers it: the day, with no time. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * A cell as text for the table: nothing as an empty cell, an object as JSON.
+ * A cell as text for the table, the way this reader writes it: a number and a day through the SDK's
+ * one formatter (_core/format.js), nothing as an empty cell, an object as JSON. The saved row keeps
+ * the value as read; only what the person looks at is written their way.
  * @param {unknown} v
  * @returns {string}
  */
 function shown(v) {
   if (v == null) return '';
+  if (typeof v === 'number') return num(v);
+  if (typeof v === 'string' && DAY.test(v)) return calendar(v);
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }

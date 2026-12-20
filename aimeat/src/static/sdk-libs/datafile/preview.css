@@ -15,7 +15,7 @@
 .adf-table tr.adf-bad td { background: color-mix(in srgb, var(--ak-err, #c0392b) 12%, transparent); }
 .adf-table td[aria-invalid="true"] { outline: 2px solid var(--ak-err, var(--color-error, #c0392b)); outline-offset: -2px; }
 .adf-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.adf-actions button { font: inherit; min-height: 2.5rem; padding: .45rem 1rem; border-radius: var(--ak-radius-sm, 6px); cursor: pointer; border: 1px solid var(--ak-line, rgba(127, 127, 127, .45)); background: transparent; color: inherit; }
+.adf-actions button { font: inherit; min-height: var(--ak-touch, 2.75rem); padding: .45rem 1rem; border-radius: var(--ak-radius-sm, 6px); cursor: pointer; border: 1px solid var(--ak-line, rgba(127, 127, 127, .45)); background: transparent; color: inherit; }
 .adf-actions .adf-save { background: var(--ak-accent, var(--color-primary, #2563eb)); color: var(--ak-accent-ink, var(--color-primary-content, #fff)); border-color: transparent; }
 .adf-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .adf-actions button:focus-visible { outline: 2px solid var(--ak-accent, var(--color-primary, #2563eb)); outline-offset: 2px; }
