@@ -4,6 +4,28 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-see-your-app-s-errors-on-its-page-and-switch-them-off",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "See your app's errors on its page, and switch them off",
+        "fi": "Näe sovelluksesi virheet sen sivulla ja kytke keräys pois"
+      },
+      "summary": {
+        "en": "The App Catalog shows each app's errors, and you can stop collecting them for one app.",
+        "fi": "App Catalog näyttää sovelluksen virheet, ja voit lopettaa keräyksen yhdestä sovelluksesta."
+      },
+      "body": {
+        "en": "Your app's page in the App Catalog has an Errors section next to its versions: each different error with where it happened, how many times, when and in which version, and a button to empty the list once you have fixed them. A new error shows up while the page is open. If you do not want an app to report its errors, switch off Collect errors from this app; the app is then served without the reporter and no report is kept. The administrator of a server can switch error collection off for every app.",
+        "fi": "Sovelluksesi sivulla App Catalogissa on Virheet-osio versioiden vieressä. Siinä näkyy jokainen erilainen virhe: missä se tapahtui, montako kertaa, milloin ja missä versiossa. Kun olet korjannut virheet, voit tyhjentää listan painikkeella. Uusi virhe tulee näkyviin, vaikka sivu on auki. Jos et halua sovelluksen ilmoittavan virheistään, kytke pois Kerää tämän sovelluksen virheet. Silloin sovellus näytetään ilman virheraportoijaa, eikä ilmoituksia tallenneta. Palvelimen ylläpitäjä voi kytkeä virheiden keräyksen pois kaikista sovelluksista."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-your-agent-wakes-when-you-write-to-it",
       "highlight": false,
       "audience": [
