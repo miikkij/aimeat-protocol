@@ -572,8 +572,7 @@ changed after you fetched it says so.
    \`atelier.img.*\` cache first; never inline a data: URI. Zero images still looks finished.
 7. **Verify** — ${ATELIER_SIZE_MATRIX}, both themes and both languages, and the phone and the
    desktop each as the layout the specification's part \`screens\` asks for (the desktop is never
-   the phone column stretched), no horizontal scroll, every state reachable, no console errors,
-   and a walk with the keyboard alone (the checklist's step 7, the specification's "The keyboard"). A
+   the phone column stretched), no horizontal scroll, every state reachable, no console errors, a keyboard walk (checklist step 7). A
    broken header in your own screenshot stops you until it is fixed, whatever else passed. Read the console with the browser's own warnings as well, for
    several seconds while the app works, and run an app that computes every frame once with the
    JavaScript compiler off (\`--js-flags=--jitless\`): the specification's "Finishing" says how
