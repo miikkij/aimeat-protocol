@@ -10,7 +10,9 @@
  *   FAIL FIRST, 2026-12-20: on the code before the change the three runBatch cases that should land
  *   refused the second session with "its commits do not apply on main as it is now: conflict in
  *   aimeat/security/skill-reviews.json" (or everything.json). The source-conflict case refused before
- *   and after, and still names the source file.
+ *   and after, and still names the source file. The package-folder case was red on the first version
+ *   of the module ("git checkout --ours -- aimeat/security/skill-reviews.json" failed from aimeat/),
+ *   which is how the first real pnpm ready that used it left the session's worktree off main.
  * @version-history
  *   2026-12-20 — Initial (wish-pnpm-ready-ei-hylk-ty-t-laskettujen-tiedostojen-ristiriidast).
  */
@@ -181,6 +183,19 @@ describe('a batch goes through a stop on a computed file', { timeout: 120_000 },
         const v = await runBatch(l.deps(), [alice, bob], 'batch-r4');
         expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
         expect(l.git('log', '--format=%s', 'origin/main')).toBe('work of cc-bob-b\nwork of cc-alice-a\nbase');
+    });
+
+    it('the rebase goes through from the package folder too, as a session\'s own worktree runs it (pnpm ready runs in aimeat/)', () => {
+        const l = lab();
+        const alice = l.session('cc-alice-a', { [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-alice' }) });
+        l.git('push', '-q', 'origin', `${alice.sha}:main`);
+        const bob = l.session('cc-bob-b', { 'aimeat/src/bob.ts': 'b\n', [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-bob' }) });
+        l.git('checkout', '-q', '-f', '--detach', bob.sha);
+        l.git('fetch', '-q', 'origin', 'main');
+        const fromPackage = (...args: string[]): string => run(join(l.repo, 'aimeat'), ...args);
+        const notes = rebaseKeepingDerived({ git: fromPackage, recordReviews: () => undefined, buildEverything: () => undefined }, ['rebase', '-q', 'origin/main']);
+        expect(notes).toHaveLength(1);
+        expect(l.git('log', '--format=%s')).toBe('work of cc-bob-b\nwork of cc-alice-a\nbase');
     });
 
     it('kept: a stop on a file somebody wrote still refuses, names that file, and leaves main as it was', async () => {

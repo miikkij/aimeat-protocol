@@ -71,6 +71,12 @@ export function stampedReviews(before: string | null, after: string | null): str
 }
 
 const unmerged = (git: DerivedDeps['git']): string[] => git('diff', '--name-only', '--diff-filter=U').split('\n').map(s => s.trim()).filter(Boolean);
+/**
+ * A path from the repository's root as a pathspec that means the same from any folder: git reads a
+ * plain pathspec from the folder it runs in, and a session's pnpm ready runs in aimeat/ (where
+ * `aimeat/security/...` named nothing and the rebase stayed stopped).
+ */
+const top = (file: string): string => `:(top)${file}`;
 const show = (git: DerivedDeps['git'], rev: string, file: string): string | null => {
     try { return git('show', `${rev}:${file}`); } catch { return null; } // the file is not in that commit
 };
@@ -82,18 +88,19 @@ function resolveStop(deps: DerivedDeps, conflicted: string[]): string {
     if (conflicted.includes(REVIEWS)) {
         const names = stampedReviews(show(deps.git, `${commit}^`, REVIEWS), show(deps.git, commit, REVIEWS));
         // During a rebase "ours" is the side being rebased onto: main, or the candidate built so far.
-        deps.git('checkout', '--ours', '--', REVIEWS);
+        deps.git('checkout', '--ours', '--', top(REVIEWS));
         if (names.length) deps.recordReviews(names);
-        deps.git('add', '--', REVIEWS);
+        deps.git('add', '--', top(REVIEWS));
         did.push(`kept main's ${REVIEWS}${names.length ? ` and stamped again the reviews the commit stamped (${names.join(', ')})` : ''}`);
     }
     const feature = conflicted.filter(f => EVERYTHING.includes(f));
     if (feature.length) {
-        deps.git('checkout', '--ours', '--', ...feature);
+        deps.git('checkout', '--ours', '--', ...feature.map(top));
         deps.buildEverything();
-        // Every file the build writes that git tracks; `git add` refuses a path that matches nothing.
-        const tracked = deps.git('ls-files', '--', ...EVERYTHING).split('\n').map(s => s.trim()).filter(Boolean);
-        deps.git('add', '--', ...tracked);
+        // Every file the build writes that git tracks (--full-name: from the root, wherever git runs);
+        // `git add` refuses a path that matches nothing.
+        const tracked = deps.git('ls-files', '--full-name', '--', ...EVERYTHING.map(top)).split('\n').map(s => s.trim()).filter(Boolean);
+        deps.git('add', '--', ...tracked.map(top));
         did.push('wrote public/data/everything.* again from the feature list');
     }
     return `commit ${commit.slice(0, 9)}: ${did.join('; ')}`;
