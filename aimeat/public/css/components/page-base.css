@@ -14,8 +14,8 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
- *   v1.4.0 — 2026-12-20 — The skip link (.skip-link), shown only while it has the keyboard focus, and
- *     no focus ring on the page area it moves to.
+ *   v1.4.0 — 2026-12-20 — The skip link (.skip-link), shown under the top bar only while it has the
+ *     keyboard focus, and no focus ring on the page area it moves to.
  *   v1.3.0 — 2026-12-06 — On paper the site around a page and the page's controls are hidden, and a
  *     PrintOnly line shows (the Profit & loss page printed its menus, rail, buttons and fields).
  *   v1.2.0 — 2026-10-29 — .agent-footer[hidden] is hidden: its own display had overridden the
@@ -187,10 +187,10 @@ a { color: inherit; text-decoration: none; }
 
 /* ── Accessibility ── */
 /* The skip link (public/spa.html): the first stop of the Tab key, off screen until it has the focus,
-   then a slab at the top left above the top bar. The page area it moves to takes the focus without
-   a ring, because the whole page is not a control. */
+   then a slab at the left just under the top bar, so the wordmark stays in sight. The page area it
+   moves to takes the focus without a ring, because the whole page is not a control. */
 .skip-link { position: fixed; left: 12px; top: -200px; z-index: 10000; padding: 10px 16px; background: var(--text); color: var(--bg); font-family: var(--font-body); font-weight: var(--weight-semibold); text-decoration: none; border: var(--shape-frame-heavy) solid var(--accent); }
-.skip-link:focus { top: 12px; }
+.skip-link:focus { top: calc(var(--nav-height, 56px) + 8px); }
 .page-content:focus { outline: none; }
 .visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 
