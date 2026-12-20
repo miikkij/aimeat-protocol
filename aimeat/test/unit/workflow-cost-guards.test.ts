@@ -366,7 +366,7 @@ describe('at a run\'s start', () => {
     // A run of the same version came after the refusal (its offer stopped spending AI): a new refusal is
     // written and told, as it was before the id named the refusal.
     const later = new Date(Date.now() + 60_000).toISOString();
-    await saveRun(real, 'alice@n1', { ...runOf([ai('draft')]), runId: 'done-1', defVersion: 3, status: 'completed', startedAt: later, endedAt: later });
+    await saveRun(real, 'alice@n1', { ...runOf([ai('draft')]), runId: 'done-1', defVersion: 3, status: 'done', startedAt: later, endedAt: later });
     await refuseUncappedStart(d, 'alice@n1', def, 3, [], false, log);
     expect(await refused()).toHaveLength(2);
     expect(vi.mocked(notify)).toHaveBeenCalledTimes(2);
