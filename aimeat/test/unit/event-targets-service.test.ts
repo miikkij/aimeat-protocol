@@ -10,6 +10,7 @@
  *   switched-off or deleted target is told to the usage watch; and the data key's re-encrypt job
  *   knows the record.
  * @version-history
+ *   v1.0.1 — 2026-12-20 — A CA certificate is checked in linear time (CodeQL js/polynomial-redos).
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -125,6 +126,19 @@ describe('the operator\'s list of event targets', () => {
         expect(refusal(await setEventTarget(ctx, BY, { name: 'INNER', type: 'syslog', address: 'udp://soc.example:514' }))).toBe('409 CONFLICT');
         // Nothing but the one accepted target was written.
         expect((await readTargets(ctx)).map(t => t.name)).toEqual(['inner']);
+    });
+
+    it('a CA certificate is read in linear time: a megabyte of BEGIN markers is refused at once, and a PEM over TLS is taken', async () => {
+        const ctx = { storage, config: cfg() };
+        const flood = '-----BEGIN CERTIFICATE-----'.repeat(40_000);
+        const started = Date.now();
+        expect(refusal(await setEventTarget(ctx, BY, { name: 'a', type: 'syslog', address: 'tls://soc.example:6514', ca: flood }))).toBe('400 INVALID_INPUT');
+        expect(refusal(await setEventTarget(ctx, BY, { name: 'a', type: 'syslog', address: 'tls://soc.example:6514', ca: flood.slice(0, 19_000) }))).toBe('400 INVALID_INPUT');
+        expect(Date.now() - started).toBeLessThan(500);
+        expect(refusal(await setEventTarget(ctx, BY, { name: 'a', type: 'syslog', address: 'tls://soc.example:6514', ca: '-----BEGIN CERTIFICATE----------END CERTIFICATE-----' }))).toBe('400 INVALID_INPUT');
+        const taken = ok(await setEventTarget(ctx, BY, { name: 'a', type: 'syslog', address: 'tls://soc.example:6514', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----' }));
+        // The sender keeps a listed target between tests; the next test must not send to this one.
+        ok(await deleteEventTarget(ctx, BY, taken.target.id));
     });
 
     it('a secret is refused on a node without a data key, and the same target is taken without one', async () => {

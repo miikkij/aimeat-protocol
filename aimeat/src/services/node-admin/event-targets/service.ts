@@ -28,6 +28,9 @@
  * @structure MAX_TARGETS · EventTargetResult · EventTargetView · listEventTargets · setEventTarget · deleteEventTarget ·
  *   testEventTarget
  * @version-history
+ *   v1.0.3 — 2026-12-20 — The `ca` check finds the PEM markers with indexOf and checks the length
+ *     first: the regular expression took quadratic time on a value with many BEGIN markers
+ *     (CodeQL js/polynomial-redos).
  *   v1.0.2 — 2026-12-19 — The header says what switching a target off does to its queue.
  *   v1.0.1 — 2026-12-19 — setEventTarget builds the target inside the versioned write: it read the list
  *     before the write, so of two changes to one target at once the first was lost, and two adds of
@@ -53,6 +56,14 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/;
 const HEADER = /^[A-Za-z0-9-]{1,64}$/;
 /** Headers the node sets itself, or that change how the request is read. */
 const HEADERS_NOT_ALLOWED = new Set(['content-type', 'content-length', 'host', 'transfer-encoding', 'connection']);
+
+const PEM_BEGIN = '-----BEGIN CERTIFICATE-----';
+const PEM_END = '-----END CERTIFICATE-----';
+/** A BEGIN marker, at least one character, then an END marker. Two indexOf calls: linear on any input. */
+function isPemCertificate(s: string): boolean {
+    const begin = s.indexOf(PEM_BEGIN);
+    return begin >= 0 && s.lastIndexOf(PEM_END) > begin + PEM_BEGIN.length;
+}
 /** The kinds whose loss narrows what a security monitoring sees. */
 const CORE_KINDS: readonly SiemKind[] = ['refusal', 'operator', 'incident'];
 
@@ -170,7 +181,7 @@ function buildTarget(config: AimeatConfig, cur: readonly StoredTarget[], id: str
     let ca = old?.ca;
     if (input.ca !== undefined) {
         const c = String(input.ca).trim();
-        if (c && (!/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(c) || c.length > 20_000)) return bad('`ca` is a certificate in PEM form (-----BEGIN CERTIFICATE-----), at most 20 000 characters.');
+        if (c && (c.length > 20_000 || !isPemCertificate(c))) return bad('`ca` is a certificate in PEM form (-----BEGIN CERTIFICATE-----), at most 20 000 characters.');
         ca = c || undefined;
     }
     if (ca && !(type === 'syslog' && addr.address.toLowerCase().startsWith('tls://'))) return bad('`ca` belongs to a syslog target over TLS (tls://host:port).');

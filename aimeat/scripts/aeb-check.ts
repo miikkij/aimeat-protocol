@@ -21,6 +21,8 @@
  *   Writes tools/aeb/runs/<pack>/result-<arm>.json and prints one line per check. Exit 0 = passed.
  * @structure parseArgs · readChecks · publish · callPaths · runBrowser · main
  * @version-history
+ *   v1.0.2 — 2026-12-20 — The namespace a test set names is escaped for every regular-expression
+ *     character, not only the dot and the dollar sign (CodeQL js/incomplete-sanitization).
  *   v1.0.1 — 2026-12-19 — The sign-in is one request to the node from a page of its own origin: the
  *     first form looked for a session in localStorage, which the node does not keep there, so every
  *     set with a signed-in person timed out. Comments are removed before the calls are listed.
@@ -186,7 +188,7 @@ async function main(): Promise<void> {
   // namespace named anywhere in the code counts; the steps prove that the call did its job.
   for (const p of checks.static?.calls ?? []) {
     const space = p.replace(/\.$/, '');
-    lines.push({ check: `the code uses ${space}`, pass: callPaths(code).some((c) => c.startsWith(space + '.') || c === space) || new RegExp(`\\b${space.replace(/[.$]/g, '\\$&')}\\b`).test(code) });
+    lines.push({ check: `the code uses ${space}`, pass: callPaths(code).some((c) => c.startsWith(space + '.') || c === space) || new RegExp(`\\b${space.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(code) });
   }
   for (const s of checks.static?.never ?? []) lines.push({ check: `the code never has ${s}`, pass: !code.includes(s) });
 
