@@ -336,8 +336,10 @@
       .wf-section { padding: 3rem 1.25rem; }
     }
   </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Siirry sisältöön</a>
 
   <header class="wf-hero">
     <nav class="wf-lang" aria-label="Kieli">
@@ -345,7 +347,7 @@
       <a class="wf-lang-on" href="/wiifm.fi.html" aria-current="true">FI</a>
     </nav>
     <span class="wf-kicker">Ennakkoesitys · sivu, jota emme ole vielä linkittäneet</span>
-    <h1>Mitä mä tästä saan?</h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>Mitä mä tästä saan?</h1>
     <p class="wf-sub">
       Hyvä kysymys. Rehellinen vastaus: sano, mitä tarvitset, niin saat sen.
       aimeat.io on oikea, käynnissä oleva alusta. Kaikki tällä sivulla on rakennettu
@@ -358,6 +360,7 @@
     </div>
     <img class="wf-hero-img" src="/img/wiifm/hero.jpg" alt="Riemastunut toimistotyöläinen rakettikäyttöisessä työtuolissa retrorobottien hurratessa ympärillä" />
   </header>
+<main>
 
   <div class="wf-strip">
     <span><b>128</b> toivetta pyörii appeina</span>
@@ -561,7 +564,8 @@
     </div>
   </section>
 
-  <footer class="wf-footer">
+  </main>
+<footer class="wf-footer">
     <p>
       Löysit ennakkoesityksen. aimeat.io:n etusivu näyttää yhä siistiltä; tällä sivulla
       rakennetaan seuraavaa etusivua. Kerro, mitä tuumaat, tai vielä parempaa: mene rikkomaan

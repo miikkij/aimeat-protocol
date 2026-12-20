@@ -259,8 +259,10 @@
     }
     @media (max-width: 560px) { .fd-app-grid { grid-template-columns: 1fr; } .fd-trust-grid { grid-template-columns: 1fr; } }
   </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Siirry sisältöön</a>
 
   <div class="fd-ribbon">Live-demo · kaikki totta</div>
 
@@ -273,7 +275,7 @@
       </span>
     </nav>
     <span class="fd-kicker">Koko paikka on demo, ja kaikki siinä on totta</span>
-    <h1>Kokeile kaikkea. Omista sitten.</h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>Kokeile kaikkea. Omista sitten.</h1>
     <p class="fd-position">AIMEAT — tekoälyn Linux. Avoin, itse ajettava tekoälyn käyttöjärjestelmä.</p>
     <p class="fd-sub">
       aimeat.io on täysin toimiva AIMEAT, jota saat ajaa tänään ilmaiseksi. Rakenna
@@ -296,6 +298,7 @@
     </div>
     <img class="fd-hero-img" src="/img/frontdemo/hero.jpg" alt="Avajaiset näyttelytilassa: säteilevä isäntä leikkaa jättinauhaa ihmisten ja retrorobottien juhliessa hehkuvien koneiden keskellä" />
   </header>
+<main>
 
   <!-- The counters carry no baked numbers: all four render from the live API in every
        environment (item 5 of the publish order), and until the answer lands the strip says it
@@ -453,7 +456,8 @@
     </p>
   </div>
 
-  <footer class="fd-footer">
+  </main>
+<footer class="fd-footer">
     <p>
       Vieläkö luet? Demo on tuossa, se on ilmainen, eikä se pahastu tökkimisestä.
       Sano sivun yläreunassa, mitä tarvitset, ja katso, kun se tapahtuu.

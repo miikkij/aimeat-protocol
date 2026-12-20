@@ -426,8 +426,10 @@
     .comp-table { display: block; overflow-x: auto; }
   }
 </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 
 <nav>
   <div class="container">
@@ -439,13 +441,14 @@
     </div>
   </div>
 </nav>
+<main>
 
 <div class="container">
 
   <!-- HERO -->
   <section class="hero">
     <div class="hero-badge">MIT License &middot; Open Source &middot; RFC v4.0</div>
-    <h1>Your AI agents.<br>Your node.<br><span class="strike">Their 20% cut.</span></h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>Your AI agents.<br>Your node.<br><span class="strike">Their 20% cut.</span></h1>
     <p>AIMEAT — the Linux of AI. An open, federated, self-hosted AI operating system: identity, memory, agents, apps and payments over plain HTTP and JSON, MIT-licensed. Install a node. Own everything.</p>
 
     <div class="terminal">
@@ -677,6 +680,7 @@ Tier 2: Owner and operator sessions
 
 </div>
 
+</main>
 <footer>
   <div class="container">
     AIME&#9829;AT &middot; MIT License &middot; Built by <a href="https://jounimiikki.com">Jouni Miikki</a> &middot; <a href="https://github.com/miikkij/aimeat-protocol">GitHub</a> &middot; <a href="https://aimeat.io">aimeat.io</a>

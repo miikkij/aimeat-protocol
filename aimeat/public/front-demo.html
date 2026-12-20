@@ -225,8 +225,10 @@
     }
     @media (max-width: 560px) { .fd-app-grid { grid-template-columns: 1fr; } }
   </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 
   <div class="fd-ribbon">Live demo · all real</div>
 
@@ -239,7 +241,7 @@
       </span>
     </nav>
     <span class="fd-kicker">This whole place is a demo, and everything in it is real</span>
-    <h1>Try everything. Then own it.</h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>Try everything. Then own it.</h1>
     <p class="fd-sub">
       aimeat.io is the world's most honest demo: a fully working AIMEAT that anyone
       can drive today, free. When you want one of your own, with nobody in it but you and
@@ -258,6 +260,7 @@
     </div>
     <img class="fd-hero-img" src="/img/frontdemo/hero.jpg" alt="A grand-opening showroom: a beaming host cuts a giant ribbon while people and retro robots celebrate among glowing machines" />
   </header>
+<main>
 
   <div class="fd-strip">
     <span><b id="fd-n-apps">130</b> apps built in this demo</span>
@@ -345,7 +348,8 @@
     </div>
   </section>
 
-  <footer class="fd-footer">
+  </main>
+<footer class="fd-footer">
     <p>
       Still reading? The demo is right there, it is free, and it does not mind being poked.
       Say what you need at the top of this page and watch it happen.

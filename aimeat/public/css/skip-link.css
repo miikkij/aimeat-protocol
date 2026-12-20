@@ -1,0 +1,23 @@
+/**
+ * @file skip-link.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The "Skip to content" link of the node's standalone pages (the front pages, Connect,
+ *   Privacy, Terms and the other static pages under public/): the first stop of the Tab key, off
+ *   screen until it has the focus, then a slab at the left under the top bar. Its target is the
+ *   page's h1 or page area (data-skip-target), which takes the focus without a ring because it is not
+ *   a control. The web app (public/spa.html) draws the same link from css/components/page-base.css.
+ *   Every value has its fallback, because a standalone page does not always link theme.css.
+ * @usage <link rel="stylesheet" href="/css/skip-link.css"> in the head, then
+ *   <a class="skip-link" href="#main-content">Skip to content</a> first in the body.
+ * @version-history
+ *   v1.0.0 — 2026-12-20 — Initial (ACCESSIBILITY.md: the pages outside the web app had no skip link).
+ */
+.skip-link {
+  position: fixed; left: 12px; top: -200px; z-index: 10000; padding: 10px 16px;
+  background: var(--text, #1a1a2e); color: var(--bg, #fafaf8);
+  font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', sans-serif); font-weight: 600;
+  text-decoration: none; border: 3px solid var(--accent, #e8564a);
+}
+.skip-link:focus { top: calc(var(--nav-height, 56px) + 8px); }
+[data-skip-target]:focus { outline: none; }

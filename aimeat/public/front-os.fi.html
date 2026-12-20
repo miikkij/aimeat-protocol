@@ -199,8 +199,10 @@
     @media (max-width: 760px) { .fos-windows { grid-template-columns: 1fr; min-height: 0; } }
     @media (max-width: 560px) { .fos-price-grid { grid-template-columns: 1fr; } }
   </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Siirry sisältöön</a>
 
   <div class="fos-boot" id="fos-boot" aria-hidden="true">
     <div class="fos-boot-lines" id="fos-boot-lines"></div>
@@ -214,7 +216,7 @@
       <a class="fos-lang-on" href="/front-os.fi.html" aria-current="true">FI</a>
     </nav>
     <p class="fos-prompt">$ <b>uname -a</b></p>
-    <h1>AIMEAT, tekoälyn Linux</h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>AIMEAT, tekoälyn Linux</h1>
     <p class="fos-sub">
       Avoin, itse isännöitävä tekoälyn käyttöjärjestelmä. Sinun agenttisi, sinun appisi,
       sinun muistisi, palvelimella, jonka omistat.
@@ -263,6 +265,7 @@
       <span class="fos-proof-note" id="fos-proof-note">Luvut luetaan tältä palvelimelta; commitit laskettu repositoriosta 2026-08-19.</span>
     </div>
   </header>
+<main>
 
   <section class="fos-problem">
     <h2>
@@ -330,7 +333,8 @@
     </div>
   </section>
 
-  <footer class="fos-footer">
+  </main>
+<footer class="fos-footer">
     <nav>
       <a href="/v1/pricing">Hinnat</a>
       <a href="/v1/privacy">Tietosuoja</a>

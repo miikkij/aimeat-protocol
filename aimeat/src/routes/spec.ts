@@ -11,6 +11,10 @@
  *   - GET /v1/specs/:name: a public record contract as text/markdown; GET /docs/specs/:name redirects there
  *
  * @version-history
+ *   v1.7.0 — 2026-12-20 — /v1/docs for the keyboard and screen readers (ACCESSIBILITY.md): a skip link
+ *     and one main region, one h1 (the hidden one goes when Swagger UI draws its own), a name on the
+ *     server choice, a focus ring on every control, and contrast and target sizes at WCAG 2.2 AA, all
+ *     in the page's own styles over the vendored Swagger UI.
  *   v1.6.2 — 2026-12-11 — /v1/docs styles its endpoint index and hides its h1 as its class says, and when the Swagger bundle does not load
  *     (Safari before 16.4 cannot parse its regular expressions) the index stays and says so.
  *   v1.6.1 — 2026-12-11 — Swagger UI 5.36.0 (/lib/swagger-ui-dist@5.36.0/).
@@ -145,6 +149,21 @@ export function specRouter(config: AimeatConfig): Router {
       background: #f2f2f5; padding: 1px 4px; border-radius: 3px; }
     #api-index .api-index-note { padding: 12px 16px; background: #fff8e1; border: 1px solid #e8d48a; border-radius: 6px;
       color: #1b1b1f; }
+    /* Accessibility (ACCESSIBILITY.md): the page's own rules over the vendored Swagger UI, which is not
+       edited. A skip link past the top bar, a focus ring on every control, and text and links that
+       meet WCAG 2.2 AA (contrast 4.5:1, a target of at least 24 px). */
+    .skip-link { position: fixed; left: 12px; top: -200px; z-index: 10000; padding: 10px 16px; background: #1b1b1f;
+      color: #fff; font-weight: 600; text-decoration: none; border: 3px solid #e8564a; }
+    .skip-link:focus { top: 12px; }
+    #content:focus { outline: none; }
+    .swagger-ui button:focus-visible, .swagger-ui a:focus-visible, .swagger-ui select:focus-visible,
+    .swagger-ui input:focus-visible, .swagger-ui textarea:focus-visible, .swagger-ui summary:focus-visible {
+      outline: 3px solid #c2362b !important; outline-offset: 2px; }
+    .swagger-ui .info .title small pre, .swagger-ui .info .title small.version-stamp pre { color: #fff; }
+    .swagger-ui .info .title small { background: #4a4b52; }
+    .swagger-ui .info .title small.version-stamp { background: #2f6b3a; }
+    .swagger-ui .info__contact a, .swagger-ui .info .link { display: inline-block; min-height: 24px; padding: 2px 0; }
+    .swagger-ui a, .swagger-ui .info a, .swagger-ui .info .url, .swagger-ui .info .link { color: #1f5fb8; }
   </style>
   <script type="application/ld+json" nonce="${nonce}">${JSON.stringify({
     '@context': 'https://schema.org', '@type': 'TechArticle',
@@ -153,9 +172,13 @@ export function specRouter(config: AimeatConfig): Router {
   })}</script>
 </head>
 <body>
-  <h1 class="visually-hidden">${title}</h1>
+  <a class="skip-link" href="#content">Skip to content</a>
+  ${/* Swagger UI draws its own <main>; when it does not load, the index is the page's main (below). */''}
+  <div id="content" tabindex="-1">
+  <h1 class="visually-hidden" id="api-title">${title}</h1>
   <div id="swagger-ui"></div>
   <div id="api-index">${apiIndexHtml()}</div>
+  </div>
   <footer class="agent-footer">
     <a href="${b}/v1/glossary">Glossary</a>
     <a href="${b}/sitemap.md">Site map</a>
@@ -167,11 +190,18 @@ export function specRouter(config: AimeatConfig): Router {
   <script nonce="${nonce}">
     if (typeof SwaggerUIBundle === 'function') {
       SwaggerUIBundle({ url: '/v1/spec', dom_id: '#swagger-ui', deepLinking: true,
-        onComplete: function () { var i = document.getElementById('api-index'); if (i) i.remove(); } });
+        onComplete: function () {
+          var i = document.getElementById('api-index'); if (i) i.remove();
+          // Swagger UI draws the contract's title as its own h1; the hidden one is for the index only.
+          var t = document.getElementById('api-title'); if (t) t.remove();
+          // The server choice is a select with a visible "Servers" heading and no label of its own.
+          var s = document.getElementById('servers'); if (s && !s.getAttribute('aria-label')) s.setAttribute('aria-label', 'Server');
+        } });
     } else {
       // The bundle did not load (Safari before 16.4 cannot parse it): the index stays, and says so.
       var i = document.getElementById('api-index');
       if (i) {
+        i.setAttribute('role', 'main');
         var note = document.createElement('p');
         note.className = 'api-index-note';
         var link = document.createElement('a');

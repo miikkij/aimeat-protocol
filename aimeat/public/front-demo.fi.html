@@ -215,8 +215,10 @@
     }
     @media (max-width: 560px) { .fd-app-grid { grid-template-columns: 1fr; } }
   </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Siirry sisältöön</a>
 
   <div class="fd-ribbon">Live-demo · kaikki totta</div>
 
@@ -229,7 +231,7 @@
       </span>
     </nav>
     <span class="fd-kicker">Koko paikka on demo, ja kaikki siinä on totta</span>
-    <h1>Kokeile kaikkea. Omista sitten.</h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>Kokeile kaikkea. Omista sitten.</h1>
     <p class="fd-sub">
       aimeat.io on maailman rehellisin demo: täysin toimiva AIMEAT, jota kuka
       tahansa saa ajaa tänään ilmaiseksi. Kun haluat omasi, jossa ei ole ketään muita kuin
@@ -248,6 +250,7 @@
     </div>
     <img class="fd-hero-img" src="/img/frontdemo/hero.jpg" alt="Avajaiset näyttelytilassa: säteilevä isäntä leikkaa jättinauhaa ihmisten ja retrorobottien juhliessa hehkuvien koneiden keskellä" />
   </header>
+<main>
 
   <div class="fd-strip">
     <span><b id="fd-n-apps">130</b> appia rakennettu tässä demossa</span>
@@ -336,7 +339,8 @@
     </div>
   </section>
 
-  <footer class="fd-footer">
+  </main>
+<footer class="fd-footer">
     <p>
       Vieläkö luet? Demo on tuossa, se on ilmainen, eikä se pahastu tökkimisestä.
       Sano sivun yläreunassa, mitä tarvitset, ja katso, kun se tapahtuu.

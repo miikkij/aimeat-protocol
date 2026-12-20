@@ -7,6 +7,8 @@
   <!--
     The encrypted chat page, served at /v1/echat (routes/portal.ts).
     version-history
+      2026-12-20 - The app root is the page's <main>, so a screen reader finds the chat as the page's
+        main region (it had none).
       2026-12-11 - Links to a room: the chat screen copies an invite link (the passphrase in the part
         after #, which never reaches the server) or a link without the passphrase. A link fills in
         the join screen and says who invited where; an invite link joins at once when the sign-in the
@@ -51,7 +53,7 @@
       --border: #2a2a3e;
       --text: #e0e0e8;
       --text-muted: #8888a0;
-      --accent: #6366f1;
+      --accent: #4f46e5;
       --accent-hover: #818cf8;
       --danger: #ef4444;
       --success: #22c55e;
@@ -126,7 +128,7 @@
   </style>
 </head>
 <body>
-<div id="app"></div>
+<main id="app"></main>
 <script type="module">
 import { h, render } from 'preact';
 import { useState, useRef, useEffect, useCallback } from 'preact/hooks';

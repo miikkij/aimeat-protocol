@@ -30,8 +30,10 @@
   <script src="/v1/libs/aimeat-auth.js" defer></script>
   <!-- WebMCP: the node-level tools for in-browser agents and readiness scanners (spa.html has the same line). -->
   <script src="/v1/libs/aimeat-webmcp.js?expose=node" defer></script>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#slogan">Skip to content</a>
 
   <header class="nav">
     <div class="wrap">
@@ -48,13 +50,14 @@
       <a class="btn pri sm" href="https://store.aimeat.io/?lang=en">Own AIMEAT</a>
     </div>
   </header>
+<main>
 
   <div class="hero" id="top">
     <div class="wrap">
       <div>
         <p class="eyebrow-live">Free demo · open source</p>
         <div class="slogan-rot" aria-live="polite">
-          <h1 id="slogan">AI handles the tasks. <span>You set the direction.</span></h1>
+          <h1 id="slogan" tabindex="-1" data-skip-target>AI handles the tasks. <span>You set the direction.</span></h1>
         </div>
         <div class="slogan-dots" id="slogan-dots" aria-hidden="true"></div>
         <p class="lead">Memory, agents and approvals in one place. AI does the work and suggests the next step. You stay in control.</p>
@@ -223,7 +226,8 @@
     </div>
   </section>
 
-  <footer class="f">
+  </main>
+<footer class="f">
     <div class="wrap">
       <div><b>AIMEAT</b> · AI that you control</div>
       <nav aria-label="Footer menu"><a href="/v1/privacy">Privacy</a><a href="/v1/terms">Terms</a><a href="/v1/transparency">Transparency</a><a href="/v1/everything">All features</a><a href="/v1/changelog">Changelog</a><a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">GitHub</a><a class="fs-lang" href="/front-start.fi.html" lang="fi" hreflang="fi">Suomeksi</a></nav>

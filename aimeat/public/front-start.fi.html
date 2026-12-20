@@ -29,8 +29,10 @@
   <script src="/v1/libs/aimeat-auth.js" defer></script>
   <!-- WebMCP: the node-level tools for in-browser agents and readiness scanners (spa.html has the same line). -->
   <script src="/v1/libs/aimeat-webmcp.js?expose=node" defer></script>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#slogan">Siirry sisältöön</a>
 
   <header class="nav">
     <div class="wrap">
@@ -47,13 +49,14 @@
       <a class="btn pri sm" href="https://store.aimeat.io/?lang=fi">Oma AIMEAT</a>
     </div>
   </header>
+<main>
 
   <div class="hero" id="top">
     <div class="wrap">
       <div>
         <p class="eyebrow-live">Ilmainen demo · avoin lähdekoodi</p>
         <div class="slogan-rot" aria-live="polite">
-          <h1 id="slogan">Tekoäly hoitaa tehtävät. <span>Sinä päätät suunnan.</span></h1>
+          <h1 id="slogan" tabindex="-1" data-skip-target>Tekoäly hoitaa tehtävät. <span>Sinä päätät suunnan.</span></h1>
         </div>
         <div class="slogan-dots" id="slogan-dots" aria-hidden="true"></div>
         <p class="lead">Muisti, agentit ja hyväksynnät samassa paikassa. Tekoäly tekee työn ja ehdottaa seuraavan askeleen. Sinä päätät.</p>
@@ -222,7 +225,8 @@
     </div>
   </section>
 
-  <footer class="f">
+  </main>
+<footer class="f">
     <div class="wrap">
       <div><b>AIMEAT</b> · tekoäly, jota sinä ohjaat</div>
       <nav aria-label="Alavalikko"><a href="/v1/privacy">Tietosuoja</a><a href="/v1/terms">Käyttöehdot</a><a href="/v1/transparency">Läpinäkyvyys</a><a href="/v1/everything">Kaikki ominaisuudet</a><a href="/v1/changelog">Muutosloki</a><a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">GitHub</a><a class="fs-lang" href="/front-start.html" lang="en" hreflang="en">In English</a></nav>

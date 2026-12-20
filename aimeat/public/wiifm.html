@@ -345,8 +345,10 @@
       .wf-section { padding: 3rem 1.25rem; }
     }
   </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 
   <header class="wf-hero">
     <nav class="wf-lang" aria-label="Language">
@@ -354,7 +356,7 @@
       <a href="/wiifm.fi.html" lang="fi">FI</a>
     </nav>
     <span class="wf-kicker">Sneak preview · a page we have not linked yet</span>
-    <h1>What's in it for me?</h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>What's in it for me?</h1>
     <p class="wf-sub">
       Fair question. Here is the honest answer: you say what you need, and you get it.
       aimeat.io is the real thing, running right here. Everything on this page was built
@@ -367,6 +369,7 @@
     </div>
     <img class="wf-hero-img" src="/img/wiifm/hero.jpg" alt="An ecstatic office worker on a rocket-powered office chair, cheered on by a gang of retro robots" />
   </header>
+<main>
 
   <div class="wf-strip">
     <span><b>128</b> wishes running as apps</span>
@@ -567,7 +570,8 @@
     </div>
   </section>
 
-  <footer class="wf-footer">
+  </main>
+<footer class="wf-footer">
     <p>
       You found the sneak preview. The front page of aimeat.io still looks respectable;
       this page is where the next front page is being built. Tell us what you think,

@@ -39,8 +39,10 @@
 <link rel="stylesheet" href="/css/components/toast.css">
 <link rel="stylesheet" href="/css/components/section-header.css">
 <link rel="stylesheet" href="/css/static-page.css">
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 <div id="app">
 <nav class="topnav">
   <div class="topnav-left">
@@ -57,7 +59,7 @@
     <div class="sp-pill" id="sp-pill"></div>
   </div>
 </nav>
-<div class="page-content">
+<div class="page-content" id="main-content" tabindex="-1" data-skip-target>
 <div class="sp-wrap">
 <div class="sp-grid">
 <div class="sp-body">

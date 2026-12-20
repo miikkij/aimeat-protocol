@@ -15,12 +15,12 @@
     --bg: #FAFAF8;
     --fg: #1a1a18;
     --fg-muted: #6b6b66;
-    --fg-hint: #9c9c96;
+    --fg-hint: #6e6e68;
     --coral: #E8564A;
     --coral-hover: #d04a3f;
-    --indigo: #6366F1;
+    --indigo: #4F46E5;
     --indigo-muted: rgba(99,102,241,0.08);
-    --green: #16a34a;
+    --green: #047857;
     --green-bg: rgba(22,163,74,0.06);
     --border: rgba(0,0,0,0.08);
     --code-bg: #1e1e1c;
@@ -199,8 +199,10 @@
   footer { padding: 40px 0; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 14px; }
   footer a { color: var(--indigo); text-decoration: none; }
 </style>
+<link rel="stylesheet" href="/css/skip-link.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 <nav>
   <div class="container">
     <a href="/v1/portal" class="nav-brand">AIMEAT<span>.</span></a>
@@ -213,7 +215,7 @@
 
 <header class="hero">
   <div class="container">
-    <h1>Connect AIMEAT to <span class="coral">your AI</span>.</h1>
+    <h1 id="main-content" tabindex="-1" data-skip-target>Connect AIMEAT to <span class="coral">your AI</span>.</h1>
     <p class="tagline">Persistent memory, capabilities, and a shared workspace for any MCP-aware AI — Claude, Cursor, VS Code Copilot, ChatGPT. Bring your own AI; we hold the data <em>you</em> own.</p>
     <p class="url-line">MCP endpoint: <code>{{mcpUrl}}</code> · OAuth 2.1 + PKCE · MCP spec <code>2025-11-25</code></p>
   </div>
