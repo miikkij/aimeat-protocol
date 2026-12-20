@@ -1866,6 +1866,15 @@
           </div>`}`;
     }
 
+    // The text of the view's first h1, in the page's language. The heading's parts are joined with
+    // a space: a heading set as two spans ran "Say what you want.Then make sure it happens."
+    // together in textContent, and innerText takes the CSS capitals along. A heading's question
+    // mark (components/HelpTip.js, .help-tip) is a button beside the words, not part of the name.
+    function pageHeadingText() {
+      const heading = [...document.querySelectorAll('#app h1')].find((el) => !el.closest('#crawler-body'));
+      return (heading ? [...heading.childNodes].filter((n) => !n.classList?.contains('help-tip')).map((n) => n.textContent || '').join(' ') : '').replace(/\s+/g, ' ').trim();
+    }
+
     function Header({ navigate, locale }) {
       // The session comes from the ONE session source (/js/services/auth.js via useSession), not a
       // private copy synced by a hand-fired window event. That private copy is what kept the
@@ -1986,7 +1995,9 @@
       // and Settings set none of their own (a Finnish buyer's tab read "AI Memory Exchange and Action
       // Transfer", crew64, 2.11). Pages that title themselves (App Catalog, the portals) are left alone.
       // A page inside the view that names the tab itself (Messages, /js/page-identity.js) holds it
-      // while it is open; when it lets go, the menu word comes back.
+      // while it is open; when it lets go, the menu word comes back. In Settings & Controls the open
+      // tab's heading goes before the menu word ("Contacts · Settings & Controls — AIMEAT"), so two
+      // open tabs of it can be told apart (2026-12-20); boot() sends aimeat-page-title when it changes.
       useEffect(() => {
         const pageWord = { '/v1/home': 'nav.home', '/v1/chat': 'nav.chat', '/v1/profile': 'nav.profile' }[currentPath];
         if (!pageWord) return undefined;
@@ -1995,7 +2006,9 @@
           // nav.chat has no entry in the locale files; the menu shows "Chat" in every language too.
           const word = t(pageWord);
           const label = word && word !== pageWord ? word : (currentPath === '/v1/chat' ? 'Chat' : '');
-          document.title = label ? `${label} — AIMEAT` : 'AIMEAT';
+          const tab = currentPath === '/v1/profile' ? pageHeadingText() : '';
+          const name = tab && label ? `${tab.length > 60 ? tab.slice(0, 57).trimEnd() + '…' : tab} · ${label}` : label;
+          document.title = name ? `${name} — AIMEAT` : 'AIMEAT';
         };
         apply();
         window.addEventListener('aimeat-page-title', apply);
@@ -2396,21 +2409,21 @@
       // an empty tab. A page whose view sets no title of its own is titled from its visible heading,
       // which is already in the page's language. A title a view set itself is left alone, except on
       // the first heading after a route change, where it is the previous page's. Home, Chat and
-      // Settings keep the menu word the App sets for them (usability review 2026-11-28).
+      // Settings keep the menu word the Header sets for them (usability review 2026-11-28); Settings
+      // adds the open tab's heading to it, so a new heading there asks the Header to title again.
       const SHELL_TITLE = document.title;
       const MENU_TITLED = ['/v1/home', '/v1/chat', '/v1/profile'];
       let autoTitle = '';
       let titledPath = '';
+      let settingsHeading = '';
       function titleFromHeading() {
         const path = location.pathname + location.search;
+        if (location.pathname === '/v1/profile') {
+          const tab = pageHeadingText();
+          if (tab && tab !== settingsHeading) { settingsHeading = tab; window.dispatchEvent(new CustomEvent('aimeat-page-title')); }
+        }
         if (MENU_TITLED.includes(location.pathname)) { titledPath = path; return; }
-        const heading = [...document.querySelectorAll('#app h1')].find((el) => !el.closest('#crawler-body'));
-        // The heading's parts joined with a space: a heading set as two spans ran "Say what you
-        // want.Then make sure it happens." together in textContent, and innerText takes the CSS
-        // capitals along.
-        // A heading's question mark (components/HelpTip.js, .help-tip) is a button beside the words,
-        // not part of the page's name.
-        const text = (heading ? [...heading.childNodes].filter((n) => !n.classList?.contains('help-tip')).map((n) => n.textContent || '').join(' ') : '').replace(/\s+/g, ' ').trim();
+        const text = pageHeadingText();
         if (!text) return;
         const current = document.title;
         const ours = current === SHELL_TITLE || current === 'AIMEAT' || current === autoTitle;

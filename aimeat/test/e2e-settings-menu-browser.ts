@@ -23,6 +23,9 @@
  *   Boots its own node in-process (block 31400).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-settings-menu-browser
  * @version-history
+ *   v1.1.0 — 2026-12-20 — Case 2b: the browser tab names the open Settings page before the menu word
+ *     ("Skills · Settings & Controls — AIMEAT") and follows a menu press to another page. Case 7
+ *     waits for the Themes & Styles tab row to draw: read at once it was empty in 1 of 3 runs.
  *   v1.0.2 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.1 — 2026-12-07 — Case 8 registers the operator first when there is no browser: on CI the
  *     setup registered nobody, the case's own owner became the node's first account and so its
@@ -153,6 +156,23 @@ await test('2. a second press on the same item draws the page again from its sta
     assert(!(await marked(p, '.settings-frame-body')), 'the page was not drawn again from its start');
 });
 
+await test('2b. the browser tab names the open page before the menu word, and follows a press to another page', async () => {
+    const p = need();
+    const titled = async () => p.evaluate(() => {
+        const h = document.querySelector('#app h1');
+        return { h1: (h?.textContent ?? '').replace(/\s+/g, ' ').trim(), title: document.title };
+    });
+    const first = await titled();
+    assert(first.h1 !== '' && first.title === `${first.h1} · ${SETTINGS} — AIMEAT`, `the tab on Skills: "${first.title}" (heading "${first.h1}")`);
+    const KNOWLEDGE = word('knowledge.tabLabel');
+    await menuItem(p, 'side-menu-item', KNOWLEDGE).click();
+    await settle(p);
+    const next = await titled();
+    assert(next.h1 !== first.h1 && next.title === `${next.h1} · ${SETTINGS} — AIMEAT`, `the tab after a press on ${KNOWLEDGE}: "${next.title}" (heading "${next.h1}")`);
+    await menuItem(p, 'side-menu-item', SKILLS).click();
+    await settle(p);
+});
+
 await test('3. the path: a menu group\'s name shows that group in the menu', async () => {
     const p = need();
     await p.locator('.og-crumb .og-crumb-link', { hasText: GROUP }).first().click();
@@ -207,6 +227,8 @@ await test('7. the Compliance page\'s link to Fonts opens Themes & Styles on its
     await settle(p);
     const u = new URL(p.url());
     assert(u.searchParams.get('tab') === 'themes' && u.searchParams.get('view') === 'fonts', `the address: ${here(p)}`);
+    // Themes & Styles is lazy-loaded: its tab row can draw after the network is idle.
+    await p.waitForFunction(() => !!document.querySelector('.poster-tab.is-on')?.textContent?.trim(), null, { timeout: 10_000 }).catch(() => {});
     const tab = await p.evaluate(() => document.querySelector('.poster-tab.is-on')?.textContent?.trim() ?? '');
     assert(tab === word('themes.tab.fonts'), `the open tab: "${tab}"`);
     await menuItem(p, 'operator-menu-item', word('dashboard.themes')).click();
