@@ -38,6 +38,8 @@
  *   const of = await crewRuntimesFor({ config, storage }, owner);
  *   const view = of(agent);   // { present, reason, computer }
  * @version-history
+ *   v1.2.0 -- 2026-12-20 -- A live connection that names no computer is read by the features it
+ *     declared, as a named one is; it read "did not say" whatever it said.
  *   v1.1.0 -- 2026-12-20 -- The computer is left out for an app grant and an ecosystem app, which the
  *     connector list refuses (callerSeesComputers, viewForReader); an ecosystem app read the owner's
  *     computer names and install ids through `crew_runtime.computer` (change-prover run).
@@ -45,6 +47,7 @@
  */
 import type { AgentRecord } from '../../storage/interface.js';
 import { listConnectors, type ConnectorView, type RegistryContext } from '../connector/registry.js';
+import { connectedDaemons } from '../basic-agents.js';
 import { nodeContext } from '../node/context.js';
 
 /** The feature name a computer sends when its program runs JSON crew definitions. */
@@ -102,6 +105,13 @@ export async function crewRuntimesFor(ctx: RegistryContext, owner: string): Prom
   }
   const crewComputer = computers.find(c => runsCrews(c.features)) ?? null;
   const tunnel = nodeContext().tunnel;
+  // A connection that names no computer (a connector older than install ids) is not in the registry,
+  // but it still said what its program does: the agents it holds are read by that.
+  const unnamedFeatures = new Map<string, readonly string[] | null>();
+  for (const d of connectedDaemons(owner)) {
+    if (d.installId) continue;
+    for (const p of d.principals) unnamedFeatures.set(p, d.features ?? null);
+  }
   return (agent) => {
     const c = holder.get(agent.name);
     if (c) {
@@ -112,9 +122,12 @@ export async function crewRuntimesFor(ctx: RegistryContext, owner: string): Prom
     if (keyless(agent) && crewComputer) {
       return { present: true, reason: 'computer_waiting', computer: computerOf(crewComputer) };
     }
-    // On the tunnel through a connector that cannot be addressed (one older than install ids): it
-    // is on a computer, and that computer said nothing.
-    if (tunnel?.isConnected(agent.gaii)) return { present: false, reason: 'computer_did_not_say', computer: null };
+    // On the tunnel through a connector that names no computer: read what that connection said.
+    if (tunnel?.isConnected(agent.gaii)) {
+      return runsCrews(unnamedFeatures.get(agent.gaii))
+        ? { present: true, reason: 'computer_runs_crews', computer: null }
+        : { present: false, reason: 'computer_did_not_say', computer: null };
+    }
     return { present: false, reason: 'no_computer', computer: null };
   };
 }

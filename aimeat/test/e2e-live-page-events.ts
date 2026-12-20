@@ -15,6 +15,8 @@
  *        the owner's stream.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=live-page-events
  * @version-history
+ *   v1.1.1 — 2026-12-20 — The trial's runtime is a crewaimeat computer (install id, crew_def), as the
+ *     node asks a crew runtime only behind one.
  *   v1.1.0 — 2026-11-19 — 3b: an agent of the owner without memory:write is refused starting a crew
  *     trial (403 SCOPE_DENIED), and no `crew-try` reaches the owner's stream.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, item 4.6).
@@ -121,7 +123,8 @@ await test('2. A post to a board is `boards` on the stream', async () => {
 console.log('\n3. The crew trial');
 await test('3. A trial run that ends is `crew-try` on its owner\'s stream and on nobody else\'s', async () => {
   const agent = await makeAgent(BASE, alice, ['*'], 'livecrew');
-  const tunnel = await TunnelClient.connect(BASE, agent.token);
+  // A crewaimeat computer: it names itself and says it runs crew definitions.
+  const tunnel = await TunnelClient.connect(BASE, agent.token, { installId: `inst-live-${Date.now().toString(36)}`, installName: 'Crew computer', features: 'crew_def' });
   await tunnel.waitForBacklog(1000);
   tunnel.onInvoke((f) => (f.capability === 'crew.try'
     ? { ok: true, result: { output: `ran with ${String((f as { input?: { prompt?: string } }).input?.prompt)}`, duration_ms: 3 } }

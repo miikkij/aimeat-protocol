@@ -12,6 +12,9 @@
  *   const d = await t.waitForDeliver(1000);
  *   await t.close();
  * @version-history
+ *   v1.2.0 — 2026-12-20 — connect() takes the connector's headers (installId, installName, features):
+ *     a suite standing in for crewaimeat says `crew_def`, or the node reads no crew runtime behind the
+ *     agent and refuses the crew calls CREW_RUNTIME_ABSENT (services/crews/runtime-presence.ts).
  *   v1.1.0 — 2026-10-09 — The upgrade carries the agent's bearer in the Authorization header, as the
  *     connector does, instead of ?token= (deprecated; secrets audit 2026-10-09, d3); connect() takes
  *     an optional single-use `ticket`; a refused upgrade rejects with its status and refusal code.
@@ -80,6 +83,8 @@ export class TunnelClient {
   private autoInvokeReply?: (f: TunnelFrame) => { ok: boolean; result: unknown };
 
   private ticket: string | null = null;
+  /** The connector headers the upgrade carries (X-AIMEAT-Install, -Install-Name, -Features), when given. */
+  private connectorHeaders: Record<string, string> = {};
 
   private constructor(
     private readonly httpBase: string,
@@ -91,9 +96,18 @@ export class TunnelClient {
    * (src/cli/connect/tunnel-client.ts). With `opts.ticket`, the upgrade carries `?ticket=` from
    * POST /v1/ws/ticket and no header. A refused upgrade rejects with "HTTP <status> <X-AIMEAT-Error>".
    */
-  static async connect(httpBase: string, token: string, opts: { ticket?: string } = {}): Promise<TunnelClient> {
+  static async connect(
+    httpBase: string, token: string,
+    opts: { ticket?: string; installId?: string; installName?: string; features?: string } = {},
+  ): Promise<TunnelClient> {
     const c = new TunnelClient(httpBase, token);
     c.ticket = opts.ticket ?? null;
+    // A connector names its computer and what its program does, as the real one does
+    // (cli/connect/install-id.ts, runtime-features.ts). A suite standing in for crewaimeat passes
+    // `features: 'crew_def'`, so the node reads a crew runtime behind the agent.
+    if (opts.installId) c.connectorHeaders['X-AIMEAT-Install'] = opts.installId;
+    if (opts.installName) c.connectorHeaders['X-AIMEAT-Install-Name'] = encodeURIComponent(opts.installName);
+    if (opts.features) c.connectorHeaders['X-AIMEAT-Features'] = opts.features;
     await c.open();
     return c;
   }
@@ -104,7 +118,7 @@ export class TunnelClient {
     this.ticket = null;
     this.ws = ticket
       ? new WebSocket(`${root}?ticket=${encodeURIComponent(ticket)}`)
-      : new WebSocket(root, { headers: { Authorization: `Bearer ${this.token}` } });
+      : new WebSocket(root, { headers: { Authorization: `Bearer ${this.token}`, ...this.connectorHeaders } });
     return new Promise((resolve, reject) => {
       const onWelcome = (f: TunnelFrame) => { this.welcome = f; resolve(); };
       let welcomed = false;

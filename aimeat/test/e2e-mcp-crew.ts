@@ -8,6 +8,8 @@
  *   from the chat principal) is refused with the pointer to the right tool.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-crew
  * @version-history
+ *   2026-12-20 — The runtime is a crewaimeat computer (install id, crew_def), so the node reads a crew
+ *     runtime behind the agent and test 10 still reads AGENT_OFFLINE once it is gone.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-12-14 — The runtime stand-in records each trial's prompt: 6 reads that the runtime ran the
  *     trial once, and 6b refuses another owner's agent a trial on this agent, with nothing reaching the
@@ -142,7 +144,8 @@ await test('Owner, agent, agent MCP session, agent on the tunnel as its own runt
     session = { token: token.body.access_token, sessionId: '', nextId: 1 };
     await rpc(session, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'mcp crew e2e', version: '1.0.0' } });
 
-    tunnel = await TunnelClient.connect(BASE, agentToken);
+    // A crewaimeat computer: it names itself and says it runs crew definitions.
+    tunnel = await TunnelClient.connect(BASE, agentToken, { installId: `inst-mcp-crew-${Date.now().toString(36)}`, installName: 'Crew computer', features: 'crew_def' });
     await tunnel.waitForBacklog(1000);
     tunnel.onInvoke(runtimeReply);
 });
@@ -249,6 +252,9 @@ await test('9. aimeat_memory_write of crews.registry.<agent> from the chat princ
     assert(live.body.data?.value?.doc?.tags?.[0] === 'from-chat' && live.body.data?.value?.publishedBy === chatGaii, `landed in ${agentName}'s namespace, stamped by the chat principal`);
 });
 await test('10. With the runtime gone, validate says AGENT_OFFLINE rather than guessing', async () => {
+    // The registry records a computer two seconds after it connects (services/connector/registry.ts
+    // SETTLE_MS); closed before then, it would not be remembered as a crewaimeat computer.
+    await new Promise(r => setTimeout(r, 2500));
     await tunnel!.close();
     tunnel = null;
     await new Promise(r => setTimeout(r, 300));

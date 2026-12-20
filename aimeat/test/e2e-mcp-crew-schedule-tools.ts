@@ -22,6 +22,8 @@
  *   - Phase 2: crew · Phase 3: schedules · Phase 4: a workflow step waiting for the owner
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-crew-schedule-tools
  * @version-history
+ *   2026-12-20 — The runner's tunnel is a crewaimeat computer (install id, crew_def), as the node now
+ *     asks a crew runtime only behind such a computer.
  *   2026-12-15 — Rule 2b: a refused llm choice leaves 'node' on the menu; a refused second answer leaves 'approve' on the run.
  *   v1.1.0 — 2026-10-17 — 2d, 2f, 3d, 4b: memory:read, memory:write and workflow:read are one-press,
  *     so the tools stay listed for the bare agent (permission ask, mcp/permission-ask-gate.ts) and
@@ -102,7 +104,8 @@ await test('Phase 1: alice with a builder, a runtime agent on the tunnel and a b
     builderMcp = await openSession(BASE, builder.token, 'cst-builder');
     bareMcp = await openSession(BASE, bare.token, 'cst-bare');
     bobMcp = await openSession(BASE, bobAgent.token, 'cst-bob');
-    tunnel = await TunnelClient.connect(BASE, runner.token);
+    // A crewaimeat computer: it names itself and says it runs crew definitions.
+    tunnel = await TunnelClient.connect(BASE, runner.token, { installId: `inst-cst-${stamp}`, installName: 'Crew computer', features: 'crew_def' });
     await tunnel.waitForBacklog(1000);
     tunnel.onInvoke(runtimeReply);
 });

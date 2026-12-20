@@ -19,6 +19,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2
  * @version-history
+ *   2026-12-20 — The fake daemon says crew_def, as crewaimeat does, so its agents read a crew runtime;
+ *     publishing to an agent no computer has held is refused CREW_RUNTIME_ABSENT.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the open items after a repeated and a refused ask, the enrolled and attached cards,
  *     a proposal, the crew definition after refused publish and seeds, the run mode after a refused change
@@ -118,7 +120,8 @@ function openDaemon(token: string, installId?: string): Promise<FakeDaemon> {
         const wsUrl = BASE.replace(/^http/, 'ws') + '/v1/connect/tunnel';
         // The install id says which MACHINE this socket is on. A real connector always sends one;
         // omitting it here is how the suite also exercises the pre-2026-09-01 shape.
-        const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+        // It stands in for crewaimeat, which says it runs crew definitions on every connection.
+        const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'X-AIMEAT-Features': 'crew_def' };
         if (installId) headers['X-AIMEAT-Install'] = installId;
         const ws = new WebSocket(wsUrl, { headers });
         const daemon: FakeDaemon = { ws, onEnrol: null, onInvoke: null, close: () => { try { ws.close(); } catch { /* already gone */ } } };
@@ -1552,7 +1555,8 @@ async function run() {
             method: 'POST', headers: authA, body: JSON.stringify({ doc: DOC }),
         });
         assert(r.status === 409, `expected 409, got ${r.status}`);
-        assert(r.body?.error?.code === 'AGENT_OFFLINE', `expected AGENT_OFFLINE, got ${r.body?.error?.code}`);
+        // No computer has ever held it, so no crew runtime is known to run it (runtime-presence.ts).
+        assert(r.body?.error?.code === 'CREW_RUNTIME_ABSENT', `expected CREW_RUNTIME_ABSENT, got ${r.body?.error?.code}`);
         const crew = await json(`/v1/agents/${offlineA.name}/crew`, { headers: authA });
         assert(!crew.body?.data?.published, `the refused publish stores no definition: ${JSON.stringify(crew.body?.data?.published)}`);
     });

@@ -20,6 +20,8 @@
  *     agent without memory:write or by another owner.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=evals
  * @version-history
+ *   v2.1.2 — 2026-12-20 — The crew's runtime is a crewaimeat computer (install id, crew_def), as the
+ *     node asks a crew runtime only behind one.
  *   v2.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v2.1.0 — 2026-11-27 — A run reads the skill as the agent, not as its owner in person (secaudit2026nov26,
  *     eval-run.ts:resolveTarget:skill-read-as-owner-in-person-for-agent-caller); red before the fix (201).
@@ -172,7 +174,8 @@ function resultsFor(start: StartData) {
     });
 
     await test('a crew\'s trials run on its own runtime; with a judge the run waits for the caller\'s verdicts', async () => {
-      tunnel = await TunnelClient.connect(BASE, bot.token);
+      // A crewaimeat computer: it names itself and says it runs crew definitions.
+      tunnel = await TunnelClient.connect(BASE, bot.token, { installId: `inst-evals-${Date.now().toString(36)}`, installName: 'Crew computer', features: 'crew_def' });
       await tunnel.waitForBacklog(1000);
       tunnel.onInvoke((f: any) => {
         if (f.capability === 'crew.validate') return { ok: true, result: { errors: [] } };

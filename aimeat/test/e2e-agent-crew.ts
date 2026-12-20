@@ -9,6 +9,8 @@
 // the trial's start+poll shape, cross-owner → 403, and the window prune.
 //
 // @version-history
+//   2026-12-20 — The runtime is a crewaimeat computer (install id, crew_def): an agent no computer
+//     has held is refused CREW_RUNTIME_ABSENT, and AGENT_OFFLINE is read after the computer held it.
 //   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
 //   2026-12-15 — Rule 2b: the refused llm choices leave no 'coding' on GET /v1/agents/:name/crew/llm.
 import * as ed from '@noble/ed25519';
@@ -132,10 +134,13 @@ await test('1. Empty state reads as empty and offline', async () => {
   assert(Array.isArray(body.data.versions) && body.data.versions.length === 0, 'no versions');
   assert(body.data.key === `crews.registry.${agentName}`, `key ${body.data.key}`);
 });
-await test('2. Validate while offline → 409 AGENT_OFFLINE, no guess', async () => {
+await test('2. Validate before any computer held the agent → 409 CREW_RUNTIME_ABSENT, no guess', async () => {
+  // No computer has held this agent yet, so no crew runtime is known to run it: starting something
+  // would not help, and the refusal says so (services/crews/runtime-presence.ts). AGENT_OFFLINE is
+  // the answer once crewaimeat's computer has held it: test 'Offline after the computer held it'.
   const { status, body } = await json(crew('/validate'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: goodDoc }) });
   assert(status === 409, `status ${status}: ${JSON.stringify(body)}`);
-  assert(body.error?.code === 'AGENT_OFFLINE', `code ${body.error?.code}`);
+  assert(body.error?.code === 'CREW_RUNTIME_ABSENT', `code ${body.error?.code}`);
 });
 await test('3. Publish while offline → 409 and the live key stays empty', async () => {
   const { status, body } = await json(crew('/publish'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: goodDoc }) });
@@ -161,7 +166,8 @@ await test('5. Draft save + read + discard work without the agent', async () => 
 console.log('\nPhase 2 — agent connected, answering invokes');
 let tunnel: TunnelClient | null = null;
 await test('6. Agent on the tunnel reads as online', async () => {
-  tunnel = await TunnelClient.connect(BASE, agentToken);
+  // A crewaimeat computer: it names itself and says it runs crew definitions.
+  tunnel = await TunnelClient.connect(BASE, agentToken, { installId: `inst-crew-${agentName}`, installName: 'Crew computer', features: 'crew_def' });
   await tunnel.waitForBacklog(1000);
   tunnel.onInvoke(runtimeReply);
   const { body } = await json(crew(), { headers: auth(ownerToken) });
@@ -494,7 +500,25 @@ await test('26c. A principal without memory:write cannot set the choice (403)', 
   assert(after.status === 200 && !JSON.stringify(after.body.data).includes('coding'), `a refused choice was stored: ${after.status} ${JSON.stringify(after.body.data)}`);
 });
 
-await test('Teardown — close tunnel', async () => { await tunnel?.close(); });
+await test('Teardown — close tunnel', async () => {
+  // The registry records a computer two seconds after it connects (services/connector/registry.ts
+  // SETTLE_MS); this suite runs faster than that, and a computer closed before then is not remembered.
+  await new Promise(res => setTimeout(res, 2500));
+  await tunnel?.close();
+});
+
+await test('Offline after the computer held it → 409 AGENT_OFFLINE naming the computer, nothing written', async () => {
+  // The computer is remembered with what it said, so the agent is one crewaimeat runs that is only off.
+  let r = await json(crew('/validate'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: goodDoc }) });
+  for (let i = 0; i < 20 && r.body?.error?.code !== 'AGENT_OFFLINE'; i++) {
+    await new Promise(res => setTimeout(res, 250));
+    r = await json(crew('/validate'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: goodDoc }) });
+  }
+  assert(r.status === 409 && r.body.error?.code === 'AGENT_OFFLINE', `${r.status} ${JSON.stringify(r.body?.error)}`);
+  assert(String(r.body.error.message).includes('Crew computer'), `names the computer: ${r.body.error.message}`);
+  const read = await json(crew(), { headers: auth(ownerToken) });
+  assert(read.body.data.online === false && read.body.data.crew_runtime?.present === true, `read back: ${JSON.stringify(read.body.data.crew_runtime)}`);
+});
 
 console.log("\nPhase 6: the catalogue an offline agent left behind");
 
