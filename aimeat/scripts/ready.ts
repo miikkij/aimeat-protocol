@@ -91,6 +91,9 @@
  *   change of words (20 product files, or 100 removed texts) also runs the full sweep on SQLite, because
  *   the search misses a suite that quotes only a short part of a sentence (Jouni, 2026-11-23).
  * @version-history
+ *   v3.5.0 — 2026-12-20 — A stop on a computed file (the review stamps, the feature data) refuses no
+ *     batch and does not keep the session's worktree off main after it landed: the rebase resolves it
+ *     (scripts/lib/ready-derived.ts).
  *   v3.4.0 — 2026-11-29 — Again after a red: a refused session that only added commits runs what those
  *     commits reach and what was red, never what was green; a refused run's red is kept in
  *     `<state>/last/<session>.json`. PostgreSQL runs only for a storage change (ready-train.ts).
@@ -125,12 +128,13 @@
  *     (wish-pnpm-ready-slow-checks-locally-first-a-failed-suite-rerun-al).
  *   v1.0.0 — 2026-11-15 — Initial.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { releaseMachineLock, tryMachineLock, WHOLE_RUN_LOCK, WHOLE_RUN_WAIT_MS } from './lib/machine-lock.js';
 import { MAX_BATCH, runBatch } from './lib/ready-batch.js';
 import { postgresLaneNote, postgresLanes, postgresMaxConnections, sweepLanes } from './lib/ready-lanes.js';
+import { rebaseKeepingDerived, scriptRunners } from './lib/ready-derived.js';
 import { readyQueue, type QueueEntry, type ReadyQueue, type Verdict } from './lib/ready-queue.js';
 import { ensureTrain, trainDeps, type RedRecord, type TrainConfig } from './lib/ready-train.js';
 
@@ -238,7 +242,11 @@ function followMain(head: string): void {
     }
     try {
         git('fetch', '-q', 'origin', 'main');
-        git('rebase', '-q', 'origin/main');
+        // The session's own stamps meet main's under new ids: a stop on a computed file only is
+        // resolved here as the batch resolved it (scripts/lib/ready-derived.ts), from aimeat/.
+        const runScript = (script: string, args: string[]): number | null =>
+            spawnSync(process.execPath, ['--import', 'tsx', script, ...args], { cwd: process.cwd(), stdio: 'ignore' }).status;
+        for (const line of rebaseKeepingDerived({ git, ...scriptRunners(runScript) }, ['rebase', '-q', 'origin/main'])) console.log(`[ready] ${line}`);
         console.log(`[ready] this worktree is on main now (${short(git('rev-parse', 'HEAD'))}).`);
     } catch {
         try { git('rebase', '--abort'); } catch { /* no rebase was left open */ }

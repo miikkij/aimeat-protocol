@@ -38,6 +38,9 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.9.0 — 2026-12-20 — The candidate and the rebase before the push go through a stop on a computed
+ *     file (scripts/lib/ready-derived.ts): main moving during a green run with another session's review
+ *     stamps no longer refuses it, and a refusal there names the files that stopped it.
  *   v1.8.0 — 2026-12-20 — The push runs with AIMEAT_READY_GREEN=1: a red CI that only other sessions'
  *     commits made does not stop a batch whose stages were green (scripts/ci-state.mjs).
  *   v1.7.1 — 2026-11-29 — capSuites: a suite whose own file changed always runs, and the rest rank by the
@@ -72,6 +75,7 @@ import { appendFileSync, closeSync, createWriteStream, existsSync, mkdirSync, op
 import path from 'node:path';
 import { flakyLine, readRunResults } from './e2e-run-results.js';
 import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
+import { rebaseKeepingDerived, scriptRunners } from './ready-derived.js';
 import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
 import { changedFiles, readyScope } from './ready-scope.js';
@@ -259,6 +263,11 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
         env: { ...process.env, GIT_EDITOR: 'true' },
     }).trim();
     const tree = (): string => git('rev-parse', 'HEAD^{tree}');
+    // A rebase through a stop on a computed file, its scripts run in the batch's worktree and logged
+    // into the batch's log (scripts/lib/ready-derived.ts).
+    const runScript = (script: string, args: string[]): number | null =>
+        runLoggedSync(cfg, `${script} ${args.join(' ')}`, process.execPath, ['--import', 'tsx', script, ...args], { cwd: aimeat });
+    const rebase = (args: string[]): string[] => rebaseKeepingDerived({ git, ...scriptRunners(runScript) }, args);
     const installedMark = path.join(cfg.stateDir, 'train-installed');
     const lockHash = (): string => createHash('sha256').update(readFileSync(path.join(aimeat, 'pnpm-lock.yaml'))).digest('hex');
 
@@ -397,6 +406,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
 
     return {
         git,
+        rebase,
         log: cfg.say,
         logFile: cfg.logFile,
         fetchMain: () => { git('fetch', '-q', 'origin', 'main'); return git('rev-parse', 'origin/main'); },
@@ -489,10 +499,14 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             if (git('rev-parse', 'origin/main') !== base) {
                 cfg.say('main moved during the run; rebasing the tested commits onto it.');
                 try {
-                    git('rebase', '-q', 'origin/main');
+                    // A stop on a computed file only (another session's review stamps) is resolved:
+                    // the tested code is unchanged, so the push goes on without a new run.
+                    for (const line of rebase(['rebase', '-q', 'origin/main'])) cfg.say(line);
                 } catch {
+                    let files = '';
+                    try { files = git('diff', '--name-only', '--diff-filter=U').split('\n').filter(Boolean).slice(0, 8).join(', '); } catch { /* the names are a help */ }
                     try { git('rebase', '--abort'); } catch { /* no rebase was left open */ }
-                    return { ok: false, reason: 'main moved during the run, and the tested commits no longer apply on it. Run pnpm ready again: the next batch starts from main as it is now.' };
+                    return { ok: false, reason: `main moved during the run, and the tested commits no longer apply on it${files ? `: conflict in ${files}` : ''}. Run pnpm ready again: the next batch starts from main as it is now.` };
                 }
             }
             const from = logSize(cfg);

@@ -36,6 +36,9 @@
  *   const verdicts = await runBatch(deps, queue.waiting().slice(0, MAX_BATCH), batchId);
  *   for (const e of entries) queue.settle(e, verdicts.get(e.id)!);
  * @version-history
+ *   v1.3.0 — 2026-12-20 — BatchDeps.rebase: the candidate is built through a stop on a computed file
+ *     (security/skill-reviews.json, public/data/everything.*), which refused finished work three times in
+ *     one session's afternoon (scripts/lib/ready-derived.ts).
  *   v1.2.0 — 2026-11-23 — A session waiting alone gets the probe too: a red stage is run once more
  *     on its commit before it is refused.
  *   v1.1.0 — 2026-11-23 — A verdict is handed to BatchDeps.settle when it is known, not when the batch
@@ -67,6 +70,12 @@ export interface Stage { name: string; run: () => Promise<StageResult> }
 export interface BatchDeps {
     /** Git in the batch's worktree; throws when git exits non-zero. */
     git: (...args: string[]) => string;
+    /**
+     * A rebase (`args` as for git) that goes through a stop on a file a script computes and answers a
+     * line per stop it resolved (scripts/lib/ready-derived.ts); throws, with the rebase left open, on
+     * any other stop. Without it the rebase is plain git.
+     */
+    rebase?: (args: string[]) => string[];
     /** Fetch origin's main and return its commit. */
     fetchMain: () => string;
     /** Put the batch's worktree on a commit, with that commit's dependencies installed. */
@@ -90,7 +99,7 @@ const short = (sha: string): string => sha.slice(0, 9);
  * each with the candidate's commit after it, the entries refused because they do not apply, and the
  * entries whose commits were on main (or in the candidate) already.
  */
-export function buildCandidate(deps: Pick<BatchDeps, 'git' | 'log'>, base: string, entries: QueueEntry[]): {
+export function buildCandidate(deps: Pick<BatchDeps, 'git' | 'log' | 'rebase'>, base: string, entries: QueueEntry[]): {
     applied: Applied[];
     refused: Array<{ entry: QueueEntry; reason: string }>;
     present: QueueEntry[];
@@ -115,7 +124,11 @@ export function buildCandidate(deps: Pick<BatchDeps, 'git' | 'log'>, base: strin
             // work stands on another waiting session's commits. With `--onto <tip> <fork>` every one
             // of those was replayed, and the first of several that touch one file stopped on a
             // conflict with its own later state (seen on 2026-11-23, in the first batch of two).
-            deps.git('rebase', '-q', tip, entry.sha);
+            // A stop on a computed file only (the review stamps, the feature data) is resolved and the
+            // rebase goes on; any other stop refuses below (scripts/lib/ready-derived.ts).
+            const args = ['rebase', '-q', tip, entry.sha];
+            const resolved = deps.rebase ? deps.rebase(args) : (deps.git(...args), []);
+            for (const line of resolved) deps.log(`${entry.session}: ${line}`);
         } catch {
             let files = '';
             try { files = deps.git('diff', '--name-only', '--diff-filter=U').split('\n').filter(Boolean).slice(0, 8).join(', '); } catch { /* the names are a help, not the verdict */ }

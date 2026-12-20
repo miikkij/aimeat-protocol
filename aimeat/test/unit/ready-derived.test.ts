@@ -1,0 +1,197 @@
+/**
+ * @file test/unit/ready-derived.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description pnpm ready builds its candidate through a stop on a computed file
+ *   (scripts/lib/ready-derived.ts, scripts/lib/ready-batch.ts buildCandidate), proven on real git
+ *   repositories: a bare origin and one clone, as in test/unit/ready-batch.test.ts. The review script
+ *   and the feature build are stand-ins that write the same files the real ones do.
+ *
+ *   FAIL FIRST, 2026-12-20: on the code before the change the three runBatch cases that should land
+ *   refused the second session with "its commits do not apply on main as it is now: conflict in
+ *   aimeat/security/skill-reviews.json" (or everything.json). The source-conflict case refused before
+ *   and after, and still names the source file.
+ * @version-history
+ *   2026-12-20 — Initial (wish-pnpm-ready-ei-hylk-ty-t-laskettujen-tiedostojen-ristiriidast).
+ */
+import { afterAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { runBatch, type BatchDeps } from '../../scripts/lib/ready-batch.js';
+import { EVERYTHING, REVIEWS, rebaseKeepingDerived, stampedReviews } from '../../scripts/lib/ready-derived.js';
+import type { QueueEntry, Verdict } from '../../scripts/lib/ready-queue.js';
+
+const scratch = mkdtempSync(join(tmpdir(), 'aimeat-ready-derived-'));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+const run = (cwd: string, ...args: string[]): string => execFileSync('git', args, {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_EDITOR: 'true', GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid' },
+}).trim();
+
+/** A ledger in the shape check-skill-reviews.ts writes: two maps, pretty-printed. */
+const ledger = (stamps: Record<string, string>): string => {
+    const skills: Record<string, unknown> = {};
+    const fileDigests: Record<string, unknown> = {};
+    for (const [name, digest] of Object.entries(stamps)) {
+        skills[name] = { reviewedOn: '2026-12-01', watches: ['aimeat/src/x.ts'], digest };
+        fileDigests[name] = { 'aimeat/src/x.ts': digest };
+    }
+    return `${JSON.stringify({ about: 'test', skills, fileDigests }, null, 2)}\n`;
+};
+const BASE_LEDGER = { 'agent:gatekeeper': 'g0', 'node:alpha': 'a0', 'node:beta': 'b0', 'project:security-audit': 's0' };
+const feature = (rows: string[]): Record<string, string> => ({
+    'docs/AIMEAT-Feature-List.md': `# Features\n\n${rows.map(r => `- ${r}`).join('\n\n\n\n\n')}\n`,
+    [EVERYTHING[1]]: `${JSON.stringify({ rows })}\n`,
+});
+
+let labs = 0;
+function lab() {
+    const root = join(scratch, `lab-${++labs}`);
+    const origin = join(root, 'origin.git');
+    const repo = join(root, 'repo');
+    mkdirSync(origin, { recursive: true });
+    run(origin, 'init', '-q', '--bare', '--initial-branch=main');
+    run(root, 'clone', '-q', origin, 'repo');
+    run(repo, 'config', 'core.hooksPath', join(root, 'no-hooks'));
+    run(repo, 'config', 'core.autocrlf', 'false');
+    const git = (...args: string[]): string => run(repo, ...args);
+    const write = (files: Record<string, string>): void => {
+        for (const [name, text] of Object.entries(files)) { mkdirSync(dirname(join(repo, name)), { recursive: true }); writeFileSync(join(repo, name), text); }
+    };
+    const commit = (files: Record<string, string>, message: string): string => {
+        write(files);
+        git('add', '-A');
+        git('commit', '-q', '-m', message);
+        return git('rev-parse', 'HEAD');
+    };
+    git('checkout', '-q', '-b', 'main');
+    commit({ [REVIEWS]: ledger(BASE_LEDGER), ...feature(['one', 'two']), 'aimeat/src/x.ts': 'x\n' }, 'base');
+    git('push', '-q', 'origin', 'main');
+    const start = git('rev-parse', 'HEAD');
+
+    /** What the stand-in scripts were asked to do. */
+    const recorded: string[][] = [];
+    let builds = 0;
+    /** The review script: today's stamp for each name, its digest taken from the tree as it stands. */
+    const recordReviews = (names: string[]): void => {
+        recorded.push(names);
+        const l = JSON.parse(readFileSync(join(repo, REVIEWS), 'utf-8'));
+        const digest = `on:${readFileSync(join(repo, 'aimeat/src/x.ts'), 'utf-8').trim()}`;
+        for (const n of names) { l.skills[n] = { ...l.skills[n], reviewedOn: '2026-12-20', digest }; l.fileDigests[n] = { 'aimeat/src/x.ts': digest }; }
+        writeFileSync(join(repo, REVIEWS), `${JSON.stringify(l, null, 2)}\n`);
+    };
+    /** The feature build: everything.json from the bullets of the feature list. */
+    const buildEverything = (): void => {
+        builds += 1;
+        const rows = readFileSync(join(repo, 'docs/AIMEAT-Feature-List.md'), 'utf-8').split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2));
+        writeFileSync(join(repo, EVERYTHING[1]), `${JSON.stringify({ rows })}\n`);
+    };
+
+    let asked = 0;
+    return {
+        repo, git, recorded, builds: () => builds,
+        /** A session's commits on main as it was at the start, each `files` one commit. */
+        session: (name: string, ...commits: Array<Record<string, string>>): QueueEntry => {
+            git('checkout', '-q', '-f', '--detach', start);
+            let sha = start;
+            for (const files of commits) sha = commit(files, `work of ${name}`);
+            asked += 1;
+            return { id: `${name}-${asked}`, session: name, worktree: `/w/${name}/aimeat`, sha, at: new Date(Date.UTC(2026, 11, 20, 10, 0, asked)).toISOString(), pid: process.pid, flags: { full: false, fresh: false, noChecks: false, noMerge: false } };
+        },
+        read: (rev: string, file: string): string => git('show', `${rev}:${file}`),
+        deps: (): BatchDeps => ({
+            git,
+            rebase: (args) => rebaseKeepingDerived({ git, recordReviews, buildEverything }, args),
+            log: () => undefined,
+            logFile: null,
+            fetchMain: () => { git('fetch', '-q', 'origin', 'main'); return git('rev-parse', 'origin/main'); },
+            checkout: async (c) => { git('checkout', '-q', '-f', '--detach', c); },
+            plan: async () => [],
+            push: async (tip) => { git('checkout', '-q', '-f', '--detach', tip); git('push', '-q', 'origin', 'HEAD:main'); return { ok: true, main: tip }; },
+        }),
+    };
+}
+
+const statusOf = (v: Map<string, Verdict>, e: QueueEntry): string => v.get(e.id)?.status ?? 'none';
+const reasonOf = (v: Map<string, Verdict>, e: QueueEntry): string => { const x = v.get(e.id); return x?.status === 'refused' ? x.reason : ''; };
+
+describe('stampedReviews', () => {
+    it('names every review whose entry or file digests the commit changed, and none it removed', () => {
+        const before = ledger(BASE_LEDGER);
+        const after = ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g1', 'node:new': 'n1' });
+        expect(stampedReviews(before, after)).toEqual(['agent:gatekeeper', 'node:new']);
+        const removed = ledger({ 'agent:gatekeeper': 'g0', 'node:alpha': 'a0', 'node:beta': 'b0' });
+        expect(stampedReviews(before, removed)).toEqual([]);
+        expect(stampedReviews(null, ledger({ 'node:alpha': 'a0' }))).toEqual(['node:alpha']);
+    });
+});
+
+describe('a batch goes through a stop on a computed file', { timeout: 120_000 }, () => {
+    it('two sessions that stamp the same review both land, and the stamps are made on the merged tree', async () => {
+        const l = lab();
+        const alice = l.session('cc-alice-a', { 'aimeat/src/alice.ts': 'a\n', [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-alice', 'node:alpha': 'a-alice' }) });
+        const bob = l.session('cc-bob-b', { 'aimeat/src/bob.ts': 'b\n', [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-bob', 'node:beta': 'b-bob' }) });
+        const v = await runBatch(l.deps(), [alice, bob], 'batch-r1');
+
+        expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
+        // Bob's two stamps were made again; alice's alpha stamp stayed as she wrote it.
+        expect(l.recorded).toEqual([['agent:gatekeeper', 'node:beta']]);
+        const onMain = JSON.parse(l.read('origin/main', REVIEWS));
+        expect(onMain.skills['node:alpha'].digest).toBe('a-alice');
+        expect(onMain.skills['node:beta'].digest).toBe('on:x');
+        expect(onMain.skills['agent:gatekeeper']).toMatchObject({ reviewedOn: '2026-12-20', digest: 'on:x' });
+        expect(onMain.skills['project:security-audit'].digest).toBe('s0');
+        expect(l.git('ls-tree', '-r', '--name-only', 'origin/main', 'aimeat/src').split('\n').sort()).toEqual(['aimeat/src/alice.ts', 'aimeat/src/bob.ts', 'aimeat/src/x.ts']);
+    });
+
+    it('a session of several commits that each stamp goes through every stop', async () => {
+        const l = lab();
+        const alice = l.session('cc-alice-a', { [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-alice' }) });
+        const bob = l.session('cc-bob-b',
+            { 'aimeat/src/bob.ts': 'b\n', [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-bob-1' }) },
+            { 'aimeat/src/bob2.ts': 'b2\n', [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-bob-2', 'node:beta': 'b-bob' }) });
+        const v = await runBatch(l.deps(), [alice, bob], 'batch-r2');
+        expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
+        expect(l.git('log', '--format=%s', 'origin/main')).toBe('work of cc-bob-b\nwork of cc-bob-b\nwork of cc-alice-a\nbase');
+        expect(JSON.parse(l.read('origin/main', REVIEWS)).skills['node:beta'].digest).toBe('on:x');
+    });
+
+    it('two sessions that each add a feature row both land, and the feature data is built from the merged list', async () => {
+        const l = lab();
+        const alice = l.session('cc-alice-a', feature(['zero', 'one', 'two']));
+        const bob = l.session('cc-bob-b', feature(['one', 'two', 'three']));
+        const v = await runBatch(l.deps(), [alice, bob], 'batch-r3');
+        expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
+        expect(l.builds()).toBe(1);
+        expect(JSON.parse(l.read('origin/main', EVERYTHING[1])).rows).toEqual(['zero', 'one', 'two', 'three']);
+    });
+
+    it('a commit whose whole change was a stamp main already holds is skipped, and the session lands', async () => {
+        const l = lab();
+        // Alice's stamp is exactly what the review script writes for gatekeeper on this tree.
+        const stamped = JSON.parse(ledger(BASE_LEDGER));
+        stamped.skills['agent:gatekeeper'] = { ...stamped.skills['agent:gatekeeper'], reviewedOn: '2026-12-20', digest: 'on:x' };
+        stamped.fileDigests['agent:gatekeeper'] = { 'aimeat/src/x.ts': 'on:x' };
+        const same = `${JSON.stringify(stamped, null, 2)}\n`;
+        const alice = l.session('cc-alice-a', { 'aimeat/src/alice.ts': 'a\n', [REVIEWS]: same });
+        const bob = l.session('cc-bob-b', { 'aimeat/src/bob.ts': 'b\n' }, { [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-bob' }) });
+        const v = await runBatch(l.deps(), [alice, bob], 'batch-r4');
+        expect([statusOf(v, alice), statusOf(v, bob)], reasonOf(v, bob)).toEqual(['landed', 'landed']);
+        expect(l.git('log', '--format=%s', 'origin/main')).toBe('work of cc-bob-b\nwork of cc-alice-a\nbase');
+    });
+
+    it('kept: a stop on a file somebody wrote still refuses, names that file, and leaves main as it was', async () => {
+        const l = lab();
+        const alice = l.session('cc-alice-a', { 'aimeat/src/x.ts': 'alice\n', [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-alice' }) });
+        const bob = l.session('cc-bob-b', { 'aimeat/src/x.ts': 'bob\n', [REVIEWS]: ledger({ ...BASE_LEDGER, 'agent:gatekeeper': 'g-bob' }) });
+        const v = await runBatch(l.deps(), [alice, bob], 'batch-r5');
+        expect(statusOf(v, alice)).toBe('landed');
+        expect(statusOf(v, bob)).toBe('refused');
+        expect(reasonOf(v, bob)).toContain('aimeat/src/x.ts');
+        expect(l.read('origin/main', 'aimeat/src/x.ts').trim()).toBe('alice');
+        expect(l.recorded).toEqual([]);
+    });
+});
