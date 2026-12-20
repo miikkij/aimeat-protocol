@@ -25,7 +25,7 @@
  * @usage const hints = handRolledFindings(html);
  * @version-history
  *   2026-12-20 — Seven more rules from services/app/hand-rolled-more.ts: a file export or import of
- *     its own, a save with no version check, dates by hand, a word list of its own, a toast of its own
+ *     its own, a record read and saved back with no version check, dates by hand, a word list of its own, a toast of its own
  *     beside the kit, code or fonts from an outside address the node serves, and a feedback field of
  *     its own. The first three of the second set fire beside the library when its call is not used. A
  *     page with no inline script is read too, for its markup.

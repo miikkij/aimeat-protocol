@@ -7,8 +7,11 @@
  *   2026-12-19; each count below is from that day:
  *
  *   - a file export or import of its own (48 built a download by hand, 28 read a file in): aimeat-datafile;
- *   - a save with no version check (114 of the 133 apps that save with AIMEAT.data.set), so a second
- *     device overwrites the first: set with expectedVersion, or patch with ifVersion;
+ *   - a record read and saved back with no version check, so a second device overwrites the first:
+ *     set with expectedVersion, or patch with ifVersion (114 of the 133 apps that save with
+ *     AIMEAT.data.set never pass a version; the rule names only the ones that read the same key they
+ *     save, because a blind save is the last writer winning, which the build specification teaches
+ *     and which is right);
  *   - dates written by hand (97 apps, 10 with the language fixed in the code): AIMEAT.fmt;
  *   - a word list of its own in two languages (80 apps, 71 with the kit loaded): the kit's i18n, or
  *     AIMEAT.i18n;
@@ -18,7 +21,7 @@
  *   - a feedback field of its own that does not reach the owner through the node (13 apps).
  *
  *   THREE OF THESE FIRE ON A PAGE THAT LOADS THE LIBRARY. The rules in hand-rolled.ts stay quiet when
- *   the page loads the library, because the job is the library's. A versionless save, a word list
+ *   the page loads the library, because the job is the library's. A versionless rewrite, a word list
  *   beside the kit and a toast beside the kit are the opposite case: the library is on the page and
  *   its own call is not used. So these are quiet when the CALL is used, and the Libraries page counts
  *   such a page beside the library as one that does the job by hand.
@@ -26,9 +29,13 @@
  *   EVERY PATTERN IS LINEAR. A page is someone's upload, read on every publish: each pattern is either
  *   anchored on a literal with bounded classes, or a scan by indexOf (hand-rolled.ts has the history of
  *   three that were not).
- * @structure OUTSIDE_PACKAGES · moreFindings(page) · outsideFindings(html) · wordListPair(code)
+ * @structure OUTSIDE_PACKAGES · moreFindings(page) · outsideFindings(html) · wordListPair(code) ·
+ *   readThenSet(code)
  * @usage const said = moreFindings({ html, code, bare, loaded, byHand });
  * @version-history
+ *   v1.0.1 — 2026-12-20 — The version rule names a record read and saved back (readThenSet), not every
+ *     save: a correct app of the publish gate suite saves a count blind, which the build specification
+ *     teaches, and was named. On the 283 public apps the rule fell from 121 apps to 22.
  *   v1.0.0 — 2026-12-20 — Initial (wish-julkaisutarkistukseen-kuusi-s-nt-versioton-tallennus-p-iv-m-,
  *     wish-kirjasto-tietojen-vientiin-ja-tuontiin-json-csv).
  */
@@ -131,6 +138,31 @@ export function wordListPair(code: string): boolean {
   return false;
 }
 
+/**
+ * A save or a read of a record by a key written in the code: the key (or its written part), and for
+ * a save the start of the value it writes. Each is anchored on the call and reads bounded runs.
+ */
+const DATA_SET = /\bAIMEAT\s*\.\s*data\s*\.\s*set\s*\(\s*(["'`])([^"'`\n]{1,200})\1[^,()\n]{0,80},\s*([^\n]{0,200})/g;
+const DATA_GET = /\bAIMEAT\s*\.\s*data\s*\.\s*(?:get|getEntry)\s*\(\s*(["'`])([^"'`\n]{1,200})\1/g;
+/** A value written fresh, not one read and changed: a literal, or an object literal with no spread. */
+const FRESH_VALUE = /^(?:["'`\d-]|true\b|false\b|null\b|\{(?![^}\n]{0,200}\.\.\.))/;
+
+/**
+ * The first key the code both reads and saves back with AIMEAT.data, or null. That is the lost
+ * update: a page reads a record, changes it and writes it back, while another device did the same.
+ * A save of a value written fresh (a literal, or an object literal with no spread: a setting, a
+ * timestamp) is the last writer winning, which is right, and is not named; neither is a save of a
+ * key the page never reads. A key built in code counts by its written part (`"todo.items." + id` is
+ * `todo.items.`).
+ */
+export function readThenSet(code: string): string | null {
+  const read = new Set<string>();
+  for (const m of code.matchAll(DATA_GET)) read.add(m[2]);
+  if (!read.size) return null;
+  for (const m of code.matchAll(DATA_SET)) if (read.has(m[2]) && !FRESH_VALUE.test(m[3])) return m[2];
+  return null;
+}
+
 /** The tags of a page that can name a feedback field, read one tag at a time. */
 const FIELD_TAGS = /<(textarea|input|form|dialog|section|div|button)\b[^>]{0,400}>/gi;
 
@@ -166,11 +198,12 @@ export function moreFindings(page: PageText): string[] {
     found.push('a file export or import of its own (a JSON or CSV download built from a Blob, or a file read with FileReader): `aimeat-datafile` writes a CSV that Excel opens right (a byte-order mark, the separator of the person\'s region, formula-safe text) and a JSON backup the app reads back, and reads a file in with every problem named per row and a preview before anything is saved');
   }
 
-  // A save with no version check.
-  if (/\bAIMEAT\s*\.\s*data\s*\.\s*set\s*\(/.test(bare)
-    && !/\b(?:expectedVersion|ifVersion)\b/.test(bare) && !/\bdata\s*\.\s*(?:update|patch)\s*\(/.test(bare)) {
+  // A record read, changed and saved back with no version check.
+  // The keys are read from the code with its strings; the call itself must be code, not a label.
+  const rewritten = /\bAIMEAT\s*\.\s*data\s*\.\s*set\s*\(/.test(bare) ? readThenSet(code) : null;
+  if (rewritten && !/\b(?:expectedVersion|ifVersion)\b/.test(bare) && !/\bdata\s*\.\s*(?:update|patch)\s*\(/.test(bare)) {
     byHand?.add('aimeat-data');
-    found.push('every save is `AIMEAT.data.set` with no version check, so a second device or tab overwrites what the first saved: read the record with `AIMEAT.data.getEntry(key)` and save with `set(key, value, { expectedVersion: entry.version })`, or change some fields with `patch(key, fields, { ifVersion })`; the node then refuses a save over a newer version, and the page reads again and asks');
+    found.push(`a record is read and saved back with \`AIMEAT.data.set\` and no version check (\`${rewritten}\`), so a second device or tab overwrites what the first saved: read it with \`AIMEAT.data.getEntry(key)\` and save with \`set(key, value, { expectedVersion: entry.version })\`, or change some fields with \`patch(key, fields, { ifVersion })\`; the node then refuses a save over a newer version, and the page reads again and asks`);
   }
 
   // Dates written by hand.

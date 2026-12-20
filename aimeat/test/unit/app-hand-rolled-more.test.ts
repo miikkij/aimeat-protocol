@@ -39,17 +39,33 @@ describe('a file export or import of its own', () => {
   });
 });
 
-describe('a save with no version check', () => {
-  it('every save AIMEAT.data.set with no version names expectedVersion and patch', () => {
-    const s = said(page(['aimeat-auth', 'aimeat-data'], 'AIMEAT.data.set("todo.list", items);'));
+describe('a record read and saved back with no version check', () => {
+  const rewrite = 'var list = await AIMEAT.data.get("todo.list") || []; list.push(item); await AIMEAT.data.set("todo.list", list);';
+  it('names the key, expectedVersion and patch', () => {
+    const s = said(page(['aimeat-auth', 'aimeat-data'], rewrite));
+    expect(s).toContain('(`todo.list`)');
     expect(s).toContain('`set(key, value, { expectedVersion: entry.version })`');
-    expect(handRolledLibraries(page(['aimeat-data'], 'AIMEAT.data.set("k", v);'))).toContain('aimeat-data');
+    expect(handRolledLibraries(page(['aimeat-data'], rewrite))).toContain('aimeat-data');
+  });
+  it('a key built in code counts by its written part', () => {
+    expect(said(page(['aimeat-data'], 'var e = await AIMEAT.data.getEntry("todo.item." + id); e.value.done = true; await AIMEAT.data.set("todo.item." + id, e.value);'))).toContain('(`todo.item.`)');
+  });
+  it('quiet for a blind save, which is the last writer winning', () => {
+    expect(said(page(['aimeat-data'], 'const { items } = await AIMEAT.data.list({ prefix: "gate." }); await AIMEAT.data.set("gate.seen", items.length);'))).not.toContain('version check');
+  });
+  it('quiet for a setting written fresh to a key the page also reads, and named for a spread of what was read', () => {
+    const fresh = 'var m = await AIMEAT.data.get("app.lang"); AIMEAT.data.set("app.lang", { lang: next });';
+    expect(said(page(['aimeat-data'], fresh))).not.toContain('version check');
+    const spread = 'var m = await AIMEAT.data.get("app.prefs"); AIMEAT.data.set("app.prefs", { ...m, theme: "dark" });';
+    expect(said(page(['aimeat-data'], spread))).toContain('(`app.prefs`)');
   });
   it('quiet when a save passes expectedVersion, or the page patches with ifVersion', () => {
-    expect(said(page(['aimeat-data'], 'AIMEAT.data.set("k", v, { expectedVersion: e.version });'))).not.toContain('expectedVersion');
-    expect(said(page(['aimeat-data'], 'AIMEAT.data.set("a", 1); AIMEAT.data.patch("k", f, { ifVersion: 3 });'))).not.toContain('expectedVersion');
+    expect(said(page(['aimeat-data'], rewrite.replace('list);', 'list, { expectedVersion: v });')))).not.toContain('version check');
+    expect(said(page(['aimeat-data'], rewrite + ' AIMEAT.data.patch("k", f, { ifVersion: 3 });'))).not.toContain('version check');
   });
-  it('the word in a label is not a save', () => expect(said(page(['aimeat-data'], 'el.textContent = "AIMEAT.data.set(key)";'))).not.toContain('expectedVersion'));
+  it('the words in a label are not a read or a save', () => {
+    expect(said(page(['aimeat-data'], 'el.textContent = "AIMEAT.data.get(k) then AIMEAT.data.set(k)";'))).not.toContain('version check');
+  });
 });
 
 describe('dates written by hand', () => {
