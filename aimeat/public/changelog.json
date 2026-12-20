@@ -3,6 +3,28 @@
   "entries": [
     {
       "date": "2026-12-20",
+      "kind": "feature",
+      "id": "2026-12-20-roles-in-the-central-services-your-app-calls",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Roles in the Central services your app calls",
+        "fi": "Roolit sovelluksesi kutsumissa Centralin palveluissa"
+      },
+      "body": {
+        "en": "Give your app's people roles in the Microservices Central services it calls. Each call carries the person's roles, and an agent carries only the roles both it and its person hold.",
+        "fi": "Anna sovelluksesi käyttäjille rooleja niissä Microservices Centralin palveluissa, joita sovellus kutsuu. Jokainen kutsu kertoo henkilön roolit, ja agentti saa vain ne roolit, jotka sekä se että sen henkilö saavat käyttää."
+      },
+      "summary": {
+        "en": "Give your app's people roles in the Central services it calls; an agent gets only what it and its person share.",
+        "fi": "Anna sovelluksesi käyttäjille rooleja sen kutsumissa Centralin palveluissa; agentti saa vain yhteiset roolit."
+      }
+    },
+    {
+      "date": "2026-12-20",
       "kind": "fix",
       "id": "2026-12-20-every-page-has-a-heading-and-a-name-for-screen-readers",
       "highlight": false,

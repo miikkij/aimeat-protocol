@@ -36,6 +36,8 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-20 — The section "Roles in Central services" (sections/msc-roles.js), after Organisation:
+ *     what each person may do in the Central services the app calls, for its owner and organism managers.
  *   2026-12-15 — The section "Microservices Central" (sections/msc.js), after "Application data": the
  *     applications the app shows from a Central, read from its data map; no section without them.
  *   2026-12-20 — The section "Errors" (sections/errors.js), where the owner's app's notice of a new
@@ -132,6 +134,7 @@ const SECTION_LOADERS = {
   appdata: () => import('/views/appcat/sections/appdata.js'),
   msc: () => import('/views/appcat/sections/msc.js'),
   organism: () => import('/views/appcat/sections/organism.js'),
+  mscRoles: () => import('/views/appcat/sections/msc-roles.js'),
   needs: () => import('/views/appcat/sections/needs.js'),
   parts: () => import('/views/appcat/sections/parts.js'),
   history: () => import('/views/appcat/sections/history.js'),

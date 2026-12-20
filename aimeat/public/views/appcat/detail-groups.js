@@ -21,6 +21,8 @@
  * @structure GROUPS · SECTION_IDS · attentionOf(d, flags)
  * @usage const att = attentionOf(d, kunto(row, bound)); att.spec → ['…'] or undefined
  * @version-history
+ *   v1.13.0 — 2026-12-20 — "Roles in Central services" (mscRoles) after Organisation in Together
+ *     (sections/msc-roles.js).
  *   v1.12.0 — 2026-12-20 — "Errors" (errors) after Versions in Edit: the errors that happened in the
  *     owner's app in people's browsers, beside the version they happened in (sections/errors.js).
  *   v1.11.0 — 2026-12-15 — "Microservices Central" (msc) after "Application data" in What this is: the
@@ -51,7 +53,7 @@ export const GROUPS = [
   { id: 'law', title: 'compliance.title', ids: ['compliance'] },
   { id: 'edit', title: 'detail.groupEdit', ids: ['work', 'ai', 'history', 'versions', 'errors', 'actions'] },
   { id: 'what', title: 'detail.groupWhat', ids: ['about', 'structure', 'spec', 'datamap', 'appdata', 'msc', 'needs', 'parts', 'skills'] },
-  { id: 'together', title: 'detail.groupTogether', ids: ['organism', 'roadmap', 'feedback', 'builders', 'members', 'people', 'audit'] },
+  { id: 'together', title: 'detail.groupTogether', ids: ['organism', 'mscRoles', 'roadmap', 'feedback', 'builders', 'members', 'people', 'audit'] },
   { id: 'publish', title: 'detail.groupPublish', ids: ['manage', 'internet', 'domains', 'visitors', 'search', 'marks', 'aiact', 'legal', 'promote'] },
   { id: 'money', title: 'detail.groupMoney', ids: ['odps', 'monetize', 'cost', 'agents'] },
 ];
