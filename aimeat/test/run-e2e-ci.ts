@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-20 -- vitest-machine-lock.ts is on NOT_SUITES: a file on no list stopped every shard of the
+ *     nightly before its first suite.
  *   2026-12-20 -- e2e-app-msc-roles.ts joins the list (not the guard tier): an app's roles in Central
  *     services, given by its owner and organism managers, carried in the caller claim Central receives.
  *   2026-12-20 -- e2e-crew-runtime.ts joins the list (not the guard tier): an agent no crew runtime runs
@@ -3270,6 +3272,7 @@ const NOT_SUITES = new Map<string, string>([
     ['run-e2e-plan.ts', "the runner's lane plan (which suites need a node, measured weights, port groups, shards): imported, never spawned"],
     ['run-e2e-production-lane.ts','the production-settings lane: the settings and the per-suite exceptions, imported by run-e2e-server.ts'],
     ['run-playwright-ci.ts', 'the Playwright runner; that suite is not run here, frontend changes are verified by driving a real browser'],
+    ['vitest-machine-lock.ts', "vitest's global setup (the machine lock for a run of many unit files): loaded by vitest.config.ts, never spawned"],
     ['manual-dm-helper.ts', 'manual helper for browser verification: it needs a person watching the Inbox tab, and it writes to whichever node DM_BASE names'],
     ['pg-kysely-memory.ts', 'storage-provider integration test: it drives a live Postgres over AIMEAT_TEST_PG_URL with no HTTP server, so it has nothing to say to BASE_URL'],
     ['e2e-email.ts', 'disabled; the reason and the date are on the commented-out entry in ALL_SUITES'],
