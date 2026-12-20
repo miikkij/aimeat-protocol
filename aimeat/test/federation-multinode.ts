@@ -658,10 +658,16 @@ await test('Create auth consent for Node A on Node B', async () => {
     assert(body.ok === true, 'consent ok');
 });
 
-await test('A Node B account signs in on Node A: A signs the request, B verifies it and attests', async () => {
-    const { status, body } = await nodeA!.json('/v1/ghii/login', {
+await test('A Node B account signs in on Node A: B attests for the person signed in there, A mints the session', async () => {
+    // From 4.9.0 the password stays at home: the person signs in on B, B signs an attestation for A,
+    // and A takes it (POST /v1/ghii/login/federated).
+    const attest = await nodeB!.json('/v1/federation/auth/attest', {
+        method: 'POST', headers: { Authorization: `Bearer ${fedLoginToken}` }, body: JSON.stringify({ audience: 'aimeat-hub-001-testa' }),
+    });
+    assert(attest.status === 200 && typeof attest.body.data?.signature === 'string', `attest: ${attest.status}: ${JSON.stringify(attest.body.error ?? attest.body)}`);
+    const { status, body } = await nodeA!.json('/v1/ghii/login/federated', {
         method: 'POST',
-        body: JSON.stringify({ username: `${fedLoginUser}@aimeat-node-001-testb`, password: fedLoginPassword }),
+        body: JSON.stringify({ attestation: attest.body.data.attestation, signature: attest.body.data.signature }),
     });
     assert(status === 200, `federated login: ${status}: ${JSON.stringify(body.error ?? body)}`);
     assert(body.data?.federated === true && typeof body.data?.token === 'string', `a federated session, got ${JSON.stringify(body.data)}`);
@@ -680,13 +686,13 @@ await test('Auth verify on Node B refuses Node C, which is not its peer, before 
     assert(status === 403 && body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN, got ${status}: ${JSON.stringify(body)}`);
 });
 
-await test('A wrong password through Node A is refused by the home node', async () => {
+await test('A password typed on Node A is not sent home: A sends the person to sign in on B', async () => {
     const { status, body } = await nodeA!.json('/v1/ghii/login', {
         method: 'POST',
         body: JSON.stringify({ username: `${fedLoginUser}@aimeat-node-001-testb`, password: 'WrongPassword999' }),
     });
-    assert(status === 401, `expected 401, got ${status}: ${JSON.stringify(body)}`);
-    assert(body.error?.code === 'FEDERATION_AUTH_FAILED', `error code: ${body.error?.code}`);
+    assert(status === 409 && body.error?.code === 'FEDERATED_SIGN_IN_AT_HOME', `expected 409 FEDERATED_SIGN_IN_AT_HOME, got ${status}: ${JSON.stringify(body)}`);
+    assert(String(body.error?.details?.start_url ?? '').includes('aimeat-node-001-testb'), `start_url: ${JSON.stringify(body.error?.details)}`);
 });
 
 // ─── Test 4: Cross-node data access via routing ───

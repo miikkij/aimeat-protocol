@@ -738,7 +738,12 @@ async function verifyAuth(fields: Record<string, unknown>, opts: { signWith?: st
     return json('/v1/federation/auth/verify', { method: 'POST', body: JSON.stringify(body) });
 }
 
-await test('Without an auth consent, a right password answers exactly like a wrong one', async () => {
+/** The signed-in person asks this node for an attestation for `audience` (POST /v1/federation/auth/attest). */
+function attestFor(audience: string) {
+    return json('/v1/federation/auth/attest', { method: 'POST', headers: { Authorization: `Bearer ${fedLoginToken}` }, body: JSON.stringify({ audience }) });
+}
+
+await test('Without an auth consent, this node signs no attestation for the peer', async () => {
     // A data consent is not an auth consent (scope isolation).
     const { status: consentStatus, body: consentBody } = await json('/v1/consent', {
         method: 'POST',
@@ -746,11 +751,11 @@ await test('Without an auth consent, a right password answers exactly like a wro
         body: JSON.stringify({ data_pattern: 'profile.*', recipient: `node:${fakePeerNodeId}`, scope: 'federation', purpose: 'data_sharing' }),
     });
     assert(consentStatus === 201, `consent created: ${consentStatus}: ${JSON.stringify(consentBody)}`);
-    const right = await verifyAuth({ username: fedLoginUser, password: fedLoginPassword });
-    const wrong = await verifyAuth({ username: fedLoginUser, password: 'WrongPassword99' });
-    assert(right.status === 401 && right.body.error?.code === 'FEDERATION_AUTH_FAILED', `right password, no consent: ${right.status} ${JSON.stringify(right.body.error)}`);
-    assert(wrong.status === right.status && wrong.body.error?.code === right.body.error?.code && wrong.body.error?.message === right.body.error?.message,
-        `the two answers must be the same, got ${JSON.stringify(right.body.error)} and ${JSON.stringify(wrong.body.error)}`);
+    // From 4.9.0 a sign-in elsewhere is an attestation this node signs for its own signed-in person,
+    // under the same auth-consent rule the relay read (services/federation/auth-consent.ts).
+    const r = await attestFor(fakePeerNodeId);
+    assert(r.status === 403 && r.body.error?.code === 'CONSENT_REQUIRED', `a data consent is no sign-in consent: ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert(typeof r.body.data?.signature !== 'string', 'an attestation was signed without an auth consent');
 });
 
 let wildcardConsentId = '';
@@ -764,12 +769,12 @@ await test('Wildcard auth consent grants access to any node', async () => {
     assert(consentStatus === 201, `wildcard consent status ${consentStatus}: ${JSON.stringify(consentBody)}`);
     wildcardConsentId = consentBody.data?.id || consentBody.data?.consent_id || '';
     assert(wildcardConsentId.length > 0, `POST /v1/consent returned no id, so the revoke below cannot run: ${JSON.stringify(consentBody.data)}`);
-    const { status, body } = await verifyAuth({ username: fedLoginUser, password: fedLoginPassword });
-    assert(status === 200 && body.data?.verified === true, `wildcard verify status ${status}: ${JSON.stringify(body)}`);
+    const { status, body } = await attestFor(fakePeerNodeId);
+    assert(status === 200 && typeof body.data?.signature === 'string', `wildcard attest status ${status}: ${JSON.stringify(body)}`);
     const { body: revokeBody } = await json(`/v1/consent/${wildcardConsentId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${fedLoginToken}` } });
     assert(revokeBody.ok === true, `wildcard consent revoked: ${JSON.stringify(revokeBody.error)}`);
-    const after = await verifyAuth({ username: fedLoginUser, password: fedLoginPassword });  // only the data consent is left
-    assert(after.status === 401 && after.body.error?.code === 'FEDERATION_AUTH_FAILED', `verify after the revoke: ${after.status} ${JSON.stringify(after.body.error ?? after.body.data)}`);
+    const after = await attestFor(fakePeerNodeId);  // only the data consent is left
+    assert(after.status === 403 && after.body.error?.code === 'CONSENT_REQUIRED', `attest after the revoke: ${after.status} ${JSON.stringify(after.body.error ?? after.body.data)}`);
 });
 
 await test('Create auth consent for the requesting peer', async () => {
@@ -781,17 +786,16 @@ await test('Create auth consent for the requesting peer', async () => {
     assert(status === 201, `consent status ${status}: ${JSON.stringify(body)}`);
 });
 
-await test('Auth verify succeeds for a signed request with valid credentials + auth consent', async () => {
-    const { status, body } = await verifyAuth({ username: fedLoginUser, password: fedLoginPassword });
+await test('With the auth consent, this node signs an attestation for the peer, for that peer alone', async () => {
+    const { status, body } = await attestFor(fakePeerNodeId);
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-    assert(body.data.verified === true, 'verified is true');
-    assert(typeof body.data.ghii === 'string' && body.data.ghii.includes(fedLoginUser), `ghii contains username: ${body.data.ghii}`);
-    assert(typeof body.data.home_node === 'string', 'home_node exists');
-    assert(body.data.requesting_node === fakePeerNodeId, 'requesting_node matches');
     assert(typeof body.data.signature === 'string', 'signature exists');
-    assert(typeof body.data.issued_at === 'string', 'issued_at exists');
-    assert(typeof body.data.expires_at === 'string', 'expires_at exists');
-    assert(Array.isArray(body.data.scopes), 'scopes is an array');
+    const signed = JSON.parse(body.data.attestation) as Record<string, unknown>;
+    assert(signed.verified === true, 'verified is true');
+    assert(typeof signed.ghii === 'string' && signed.ghii.includes(fedLoginUser), `ghii contains username: ${signed.ghii}`);
+    assert(typeof signed.home_node === 'string', 'home_node exists');
+    assert(signed.audience === fakePeerNodeId, `audience is the peer: ${signed.audience}`);
+    assert(typeof signed.issued_at === 'string' && typeof signed.expires_at === 'string', 'issued_at and expires_at exist');
 });
 
 await test('Auth verify refuses an unsigned request (D1)', async () => {
@@ -810,14 +814,13 @@ await test('Auth verify refuses a node that is not a peer, before reading any ac
     assert(status === 403 && body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN, got ${status} ${JSON.stringify(body.error)}`);
 });
 
-await test('Auth verify fails with wrong password', async () => {
-    const { status, body } = await verifyAuth({ username: fedLoginUser, password: 'WrongPassword99' });
-    assert(status === 401 && body.error?.code === 'FEDERATION_AUTH_FAILED', `expected 401, got ${status}: ${JSON.stringify(body)}`);
-});
-
-await test('Auth verify fails with nonexistent user', async () => {
-    const { status, body } = await verifyAuth({ username: 'nonexistent_user_xyz', password: 'SomePassword1' });
-    assert(status === 401 && body.error?.code === 'FEDERATION_AUTH_FAILED', `expected 401, got ${status}: ${JSON.stringify(body)}`);
+await test('Auth verify, signed by the peer, is closed before any password is read', async () => {
+    // The password relay closes in 4.9.0: a right password, a wrong one and an unknown account get
+    // the same refusal, which names the attestation instead.
+    for (const fields of [{ username: fedLoginUser, password: fedLoginPassword }, { username: fedLoginUser, password: 'WrongPassword99' }, { username: 'nonexistent_user_xyz', password: 'SomePassword1' }]) {
+        const { status, body } = await verifyAuth(fields);
+        assert(status === 403 && body.error?.code === 'PASSWORD_RELAY_CLOSED', `expected 403 PASSWORD_RELAY_CLOSED, got ${status}: ${JSON.stringify(body.error)}`);
+    }
 });
 
 await test('Auth verify fails with missing fields', async () => {
@@ -837,23 +840,25 @@ await test('Auth verify fails with expired timestamp', async () => {
     assert(status === 400 && body.error?.code === 'INVALID_TIMESTAMP', `expected 400 INVALID_TIMESTAMP, got ${status}: ${JSON.stringify(body)}`);
 });
 
-await test('An account with two-step sign-in needs its code at home too (D1)', async () => {
+await test('An account with two-step sign-in: the closed relay reads neither the password nor the code (D1)', async () => {
     const setup = await json('/v1/ghii/totp/setup', { method: 'POST', headers: { Authorization: `Bearer ${fedLoginToken}` }, body: '{}' });
     assert(setup.status === 200, `totp setup ${setup.status}: ${JSON.stringify(setup.body.error)}`);
     const totp = new TOTP({ secret: Secret.fromBase32(setup.body.data.totp_secret), algorithm: 'SHA1', digits: 6, period: 30 });
     const confirm = await json('/v1/ghii/totp/verify', { method: 'POST', headers: { Authorization: `Bearer ${fedLoginToken}` },
         body: JSON.stringify({ code: totp.generate({ timestamp: Date.now() - 30_000 }) }) });
     assert(confirm.status === 200, `totp verify ${confirm.status}: ${JSON.stringify(confirm.body.error)}`);
+    // From 4.9.0 the person signs in here, under this node's own two-step rule, and the other node gets
+    // an attestation; the relay answers the same with or without a code.
     const without = await verifyAuth({ username: fedLoginUser, password: fedLoginPassword });
-    assert(without.status === 401 && without.body.error?.code === 'TOTP_REQUIRED', `without a code: ${without.status} ${JSON.stringify(without.body.error)}`);
+    assert(without.status === 403 && without.body.error?.code === 'PASSWORD_RELAY_CLOSED', `without a code: ${without.status} ${JSON.stringify(without.body.error)}`);
     const withCode = await verifyAuth({ username: fedLoginUser, password: fedLoginPassword, totp_code: totp.generate() });
-    assert(withCode.status === 200 && withCode.body.data?.verified === true, `with the code: ${withCode.status} ${JSON.stringify(withCode.body.error)}`);
+    assert(withCode.status === 403 && withCode.body.error?.code === 'PASSWORD_RELAY_CLOSED', `with the code: ${withCode.status} ${JSON.stringify(withCode.body.error)}`);
 });
 
-await test('Wrong passwords lock the account here as they do on the sign-in route (D1)', async () => {
+await test('Wrong passwords sent through the closed relay lock nothing: the person still signs in here (D1)', async () => {
     for (let i = 0; i < 5; i++) await verifyAuth({ username: fedLoginUser, password: `WrongPassword${i}` });
-    const { status, body } = await verifyAuth({ username: fedLoginUser, password: fedLoginPassword });
-    assert(status === 429 && body.error?.code === 'PASSWORD_LOCKED', `expected 429 PASSWORD_LOCKED, got ${status} ${JSON.stringify(body.error)}`);
+    const { status, body } = await ownerSignIn(BASE, fedLoginUser, fedLoginPassword);
+    assert(!(status === 429 || body.error?.code === 'PASSWORD_LOCKED'), `a peer locked the account through the closed relay: ${status} ${JSON.stringify(body.error)}`);
 });
 
 // NOTE: "Federated session blocked from operator actions" test is skipped.
