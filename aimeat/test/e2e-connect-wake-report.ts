@@ -15,6 +15,7 @@
  *   new task; a runtime that reads only `woke` still gets it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-wake-report
  * @version-history
+ *   v1.0.1 — 2026-12-20 — The daemon is stopped through a function, so the file type-checks (check:test-types).
  *   v1.0.0 — 2026-12-20 — Initial (wish-liittimen-her-tys-kertoo-mik-her-tti-suositus-01-solmu-ja-li).
  */
 import net from 'node:net';
@@ -142,7 +143,10 @@ await test('A live task is reported as a live, new task', async () => {
   assert(read.body.data?.status === 'queued' || read.body.data?.task?.status === 'queued', `task read: ${JSON.stringify(read.body).slice(0, 200)}`);
 });
 
-daemon?.kill();
+// Read through a function: at the top level TypeScript narrows `daemon` to its initial null,
+// because the assignment happens inside a test callback.
+const stopDaemon = (): void => { daemon?.kill(); };
+stopDaemon();
 await sleep(500);
 relay.close();
 rmSync(home, { recursive: true, force: true });
