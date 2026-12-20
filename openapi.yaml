@@ -14675,6 +14675,12 @@ paths:
                   type: object
                   nullable: true
                   description: What it would BE, in the runtime's crew-definition shape.
+                crew_file:
+                  type: boolean
+                  description: |
+                    True when the agent runs a crew file of its name on the person's computer: no
+                    definition is stored or asked for, and the approval's `next_step` says the crew
+                    file starts it. Sent with `crew_def`, 400 INVALID_INPUT. Since 2026-12-21.
                 for_owner:
                   type: string
                   description: Must be the caller's own owner when given.

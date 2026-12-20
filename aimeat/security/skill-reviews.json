@@ -159,7 +159,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:8d62504bb887a87cbd6f3a5a"
+      "digest": "sha256:fecfd77f24288fa666e529c5"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-11-08",
@@ -402,7 +402,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:3f2068c0010e56aa4cd3f9aa"
+      "digest": "sha256:8840e700534cafd96a62f37e"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -420,7 +420,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:7cbcc3121cf25e7cb73755ce"
+      "digest": "sha256:07ee006b48d594fcb8dfa523"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-19",
@@ -951,7 +951,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "3ec0204738a7e836",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "f3c7d2b8ae17023b"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "2572b616b3aadeda"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -960,7 +960,7 @@
       "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
       "aimeat/src/tool-catalog/definitions/crew.ts": "90d04bd5dc7cb12d",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "71a81661f25a0cbb",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "58c69338a34c198a",
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
@@ -1047,7 +1047,7 @@
     "node:aimeat-recurring-work": {
       "aimeat/src/services/schedule/gate.ts": "7da4e953229cd9b2",
       "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "71a81661f25a0cbb",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "58c69338a34c198a",
       "aimeat/src/services/schedule/write.ts": "bb94a2a90bab0085"
     },
     "node:aimeat-decide": {

@@ -32,6 +32,8 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-21 — `crew_file: true` proposes an agent that runs a crew file on the person's computer:
+ *     no definition is stored or asked for, and crew_def with it is refused (crewfive recommendation 08).
  *   2026-12-20 — A proposal's crew definition is checked by a connected crew runtime when it is
  *     proposed (proposal-def-check.ts): problems refuse the proposal with 422 CREW_INVALID in the
  *     runtime's words; with no runtime to ask it is written with `def_check.checked: false` and the
@@ -282,6 +284,11 @@ export interface AgentProposal {
    */
   def_check?: ProposalDefCheck | null;
   /**
+   * True when the agent runs a crew file on the person's computer: the node stores no definition for
+   * it and the approval does not ask for one. Absent otherwise (crewfive recommendation 08).
+   */
+  crew_file?: boolean;
+  /**
    * When it would work on a clock, as a five-field cron in the owner's time zone ("0 7 * * *" every
    * morning at 7, "0 7 * * 1-5" on weekdays). The proposal's page starts with this time chosen, and
    * the owner's one press creates the agent and its schedule together. Absent or null: no clock.
@@ -357,6 +364,8 @@ export async function proposeAgent(
   input: {
     name: string; display_name?: string; purpose: string; scopes?: string[];
     mode?: string; run_mode?: string; crew_def?: CrewDefDoc | null; for_owner?: string;
+    /** The agent runs a crew file on the person's computer, so the node keeps no definition for it. */
+    crew_file?: boolean;
     /** One of the owner's connectors, by install id or by name. */
     connector?: string;
     /** A five-field cron the proposal's page starts with (AgentProposal.schedule). */
@@ -442,6 +451,15 @@ export async function proposeAgent(
   // same rule check:crew-defs applies to what this repo ships. crewaimeat's validator remains the
   // authority on everything past it; refusing here means the owner is never shown a proposal that
   // could not have worked.
+  // A CREW FILE IS ITS OWN DEFINITION. The computer runs the crew file of the agent's name (crewaimeat's
+  // spawner reads the file, not crews.registry.<agent>), so the proposal stores no definition and the
+  // approval does not ask for one (crewfive recommendation 08). Both at once say two different things.
+  if (input.crew_file != null && typeof input.crew_file !== 'boolean') {
+    return fail(400, 'INVALID_INPUT', 'crew_file is true when the agent runs a crew file on the person\'s computer, else leave it out.');
+  }
+  if (input.crew_file === true && input.crew_def) {
+    return fail(400, 'INVALID_INPUT', 'Send crew_def or crew_file, not both: an agent that runs a crew file on its computer gets no definition on the node.');
+  }
   const def = input.crew_def ?? null;
   if (def) {
     const agents = Array.isArray(def.agents) ? def.agents : [];
@@ -593,6 +611,7 @@ export async function proposeAgent(
     install_id: installId,
     connector_name: connectorName,
     crew_def: input.crew_def ?? null,
+    ...(input.crew_file === true ? { crew_file: true } : {}),
     ...(defCheck ? { def_check: defCheck } : {}),
     ...(schedule ? { schedule } : {}),
     warnings: [...crewDefWarnings(input.crew_def), ...heldTaskWarnings(scopes), ...computerWarnings],

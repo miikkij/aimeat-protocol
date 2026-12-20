@@ -11,6 +11,7 @@
  * @structure agentProposeCliTools[] — the handler table, spread by tool-call-defs-agent.ts
  * @usage import { agentProposeCliTools } from './tool-call-defs-agent-propose.js';
  * @version-history
+ *   v1.1.0 — 2026-12-21 — Forwards `crew_file` (crewfive recommendation 08).
  *   v1.0.0 — 2026-10-31 — Extracted from tool-call-defs-agent.ts (max-file-lines), with `schedule` (v31 K47).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -28,6 +29,7 @@ export const agentProposeCliTools: ConnectCliToolDefinition[] = [
             mode: { type: 'string', description: 'Task handling: task-runner, autonomous, interactive, coordinator or workstation.' },
             run_mode: { type: 'string', description: "'spawn' (a worker per piece of work) or 'resident' (stays up)." },
             crew_def: { type: 'object', description: 'What it would BE, in the crewaimeat crew_def shape.' },
+            crew_file: { type: 'boolean', description: 'true when the agent runs a crew file of its name on the person\'s computer: no crew_def is sent or asked for.' },
             connector: { type: 'string', description: "Which of the account's connectors runs it, by name or id (aimeat_connector_list). Leave out when the person did not say." },
             schedule: { type: 'string', description: 'When it works on a schedule: a five-field cron such as "0 7 * * *". The approval page starts with it.' },
         },
@@ -41,6 +43,7 @@ export const agentProposeCliTools: ConnectCliToolDefinition[] = [
             mode: optionalString(input, 'mode'),
             run_mode: optionalString(input, 'run_mode'),
             crew_def: input.crew_def,
+            ...(input.crew_file !== undefined ? { crew_file: input.crew_file } : {}),
         }),
     },
 ];

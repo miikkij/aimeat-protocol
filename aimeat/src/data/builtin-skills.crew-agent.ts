@@ -12,6 +12,8 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-21 -- Section 1: an agent whose crew file is on the person's computer is proposed with
+ *     `crew_file: true` and no crew_def (crewfive recommendation 08).
  *   2026-12-20 -- Section 3: aimeat_crew_get's `consumption` (what the last runs used, with the ledger's
  *     price) and the definition's `run_budget`, proposed only to a runtime that declares it
  *     (services/crews/consumption.ts).
@@ -231,7 +233,11 @@ examples: email, a calendar, meeting notes from a recording.
 
 Always send the \`crew_def\`. An agent approved without one exists and cannot start, and
 \`aimeat_crew_publish\` cannot repair that, because publishing asks the agent's own runtime to
-validate and a new agent has none.
+validate and a new agent has none. The one exception is an agent whose crew file is already on the
+person's computer (a Python crew there, named after the agent): propose it with \`crew_file: true\`
+and no \`crew_def\`. The computer runs that file, so the node keeps no definition for it; the
+approval says the crew file starts it, and the computer's connector takes the agent on without a
+restart. Sending both is refused.
 
 **Scopes and modes.** Name each scope, never \`*\`, and never more than you hold yourself. An agent
 run by a crew runtime needs \`memory:read\` and \`memory:write\` whatever its job: the runtime reads

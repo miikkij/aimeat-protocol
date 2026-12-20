@@ -5,6 +5,8 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-21 — aimeat_agent_propose takes `crew_file` (an agent that runs a crew file on its
+ *     computer; crewfive recommendation 08).
  *   2026-12-20 — aimeat_agent_propose's description: the person's crew runtime checks the definition
  *     when one is connected, and a refusal lists the problems in its words (crewfive recommendation 07).
  *   2026-12-20 — aimeat_agents_list's description names `crew_runtime` (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
@@ -461,6 +463,7 @@ export const agentMessagingTools = [
             mode: { type: 'string', description: "How the node treats its tasks: 'task-runner' activates a queued task without asking the owner each time; also autonomous, interactive, coordinator, workstation." },
             run_mode: { type: 'string', description: "'spawn' starts a worker per piece of work (right for bursty jobs); 'resident' stays up (right for an agent that answers people as they write, at a few seconds of cold start saved)." },
             crew_def: { type: 'object', description: 'What it would BE, in the crewaimeat crew_def shape — the same document aimeat_crew_publish takes. Strongly recommended.' },
+            crew_file: { type: 'boolean', description: 'true when the agent runs a crew file of its name on the person\'s computer: no crew_def is sent or asked for.' },
             connector: { type: 'string', description: "Which of the account's connectors (computers) runs it, by name or id from aimeat_connector_list. Send it when the person said where the agent is to run. Leave it out otherwise: the person chooses when approving, and an account with one connector has nothing to choose.", zod: z.string().max(80) },
             schedule: { type: 'string', description: 'When it works on a schedule, as a five-field cron in the person\'s time zone: "0 7 * * *" every morning at 7, "0 7 * * 1-5" on weekdays. The approval page starts with this time, and the person\'s one press starts the agent on it. Leave it out for an agent that works when asked.', zod: z.string().max(60) },
         },

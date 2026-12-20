@@ -23,6 +23,8 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-21 — An approved `crew_file` proposal's next_step says it runs the crew file of its name on
+ *     its computer, never that it needs a crew definition (crewfive recommendation 08).
  *   2026-12-20 — next_step passes on a refusal that names its own remedy (the computer's agent lacks
  *     agent:write), instead of telling the person to update a current connector.
  *   2026-12-16 — POST passes whether the caller is a visitor or the shared anonymous principal, which
@@ -126,9 +128,14 @@ const VALID_RUN_MODES = ['resident', 'spawn'];
  * (services/agent/pending-enrolment.ts). A connector that was reached and did not take the agent
  * is a different case, and it still needs the person.
  */
-function nextStep(displayName: string, defined: boolean, attached: boolean, waiting: boolean, problem?: { code: string; message: string }): string {
+function nextStep(displayName: string, defined: boolean, attached: boolean, waiting: boolean, problem?: { code: string; message: string }, crewFile = false): string {
   // A refusal that names its own remedy (the computer's agent lacks a permission) is the next step.
   if (!attached && !waiting && problem?.code === 'COMPUTER_SCOPE_MISSING') return `${displayName} exists${defined ? ' and has its instructions' : ''}, but ${problem.message.charAt(0).toLowerCase()}${problem.message.slice(1)}`;
+  // An agent that runs a crew file on its computer has its instructions there, not on the node
+  // (crewfive recommendation 08): it needs no definition, and the crew file starts it.
+  if (crewFile && attached) return `${displayName} exists and your connector has taken it on. It runs the crew file of its name on that computer, which starts it.`;
+  if (crewFile && waiting) return `${displayName} exists and is waiting for your connector, which gives it its key when it connects. It runs the crew file of its name on that computer.`;
+  if (crewFile) return `${displayName} exists, but your connector did not take it on. Update your connector and press Attach; it runs the crew file of its name on that computer.`;
   if (attached && defined) return `${displayName} is running: it has its instructions and your connector has taken it on.`;
   if (attached) return `${displayName} exists and your connector has taken it on. It needs a crew definition before it can run.`;
   if (waiting && defined) return `${displayName} exists and has its instructions. It is waiting for your connector: when your connector connects, it gets its key and starts, with nothing for you to press.`;
@@ -510,7 +517,8 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
         : firstRun.ok ? { task_id: firstRun.task_id, started: firstRun.started }
           : { task_id: null, started: false, problem: { code: firstRun.code, message: firstRun.message } },
       next_step: nextStep(proposal.display_name, !!proposal.crew_def, enrolment.ok,
-        !enrolment.ok && NO_CONNECTOR.has(enrolment.code), enrolment.ok ? undefined : { code: enrolment.code, message: enrolment.message }),
+        !enrolment.ok && NO_CONNECTOR.has(enrolment.code), enrolment.ok ? undefined : { code: enrolment.code, message: enrolment.message },
+        proposal.crew_file === true),
     }, [
       { description: 'See it in your fleet', method: 'GET', url: `/v1/agents?owner=${owner}` },
       ...(enrolment.ok ? [] : [{

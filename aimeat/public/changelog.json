@@ -4,6 +4,32 @@
     {
       "date": "2026-12-21",
       "kind": "fix",
+      "id": "2026-12-21-an-agent-that-runs-a-crew-file-is-proposed-without-a-definition",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "An agent that runs a crew file is proposed without a definition",
+        "fi": "Crew-tiedostoa ajava agentti ehdotetaan ilman määrittelyä"
+      },
+      "body": {
+        "en": "Your AI can propose an agent that runs a crew file on your computer. The approval no longer asks for a crew definition; it says the crew file starts the agent.",
+        "fi": "Tekoälysi voi ehdottaa agenttia, joka ajaa crew-tiedostoa tietokoneellasi. Hyväksyntä ei enää pyydä crew-määrittelyä, vaan kertoo, että crew-tiedosto käynnistää agentin."
+      },
+      "summary": {
+        "en": "An agent that runs a crew file on your computer is approved without a crew definition.",
+        "fi": "Tietokoneesi crew-tiedostoa ajava agentti hyväksytään ilman crew-määrittelyä."
+      },
+      "impact": {
+        "en": "Nothing changes for agents proposed with a definition; nothing to do.",
+        "fi": "Määrittelyn kanssa ehdotetuille agenteille mikään ei muutu, eikä sinun tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "fix",
       "id": "2026-12-21-a-downloaded-file-gets-the-right-extension",
       "highlight": false,
       "audience": [

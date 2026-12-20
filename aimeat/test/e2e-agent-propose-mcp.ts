@@ -11,6 +11,8 @@
  *   approval that reaches the machine a proposal names.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-propose-mcp
  * @version-history
+ *   2026-12-21 — `crew_file`: an agent that runs a crew file is proposed and approved with no
+ *     definition and no "needs a crew definition"; with a crew_def it is refused (crewfive recommendation 08).
  *   2026-12-14 — Initial, moved out of e2e-agent-connectors.ts, which crossed the 800-line limit (Rule 2b,
  *     stub scan round 2 B13).
  */
@@ -64,6 +66,33 @@ await test('the owner approves: created, and the owner\'s /v1/agents lists the n
     const made = await agentNamed(NAME);
     assert(!!made && made.owner === A.name, `the owner's /v1/agents lists the new agent: ${JSON.stringify(made)}`);
     expectRefusal(await approve(A.token), 409, 'ALREADY_SETTLED');
+});
+
+const FILE_NAME = `filed${STAMP}`;
+const proposalsOf = async () => ((await json('/v1/agents/v2/agent-proposals', { headers: auth(A.token) })).body.data.proposals ?? []) as any[];
+
+await test('crew_file with a crew_def is refused, and nothing is proposed', async () => {
+    const s = await openSession(BASE, seat.token, 'agent-propose-file');
+    const r = await callTool(s, 'aimeat_agent_propose', { name: `both${STAMP}`, purpose: 'Runs its crew file and has a definition too.', scopes: ['memory:read'], crew_def: DEF, crew_file: true });
+    assert(r.isError && r.text.includes('crew_def or crew_file'), `aimeat_agent_propose: ${r.text.slice(0, 300)}`);
+    assert(!(await proposalsOf()).some((p) => p.name === `both${STAMP}`), 'no proposal was written');
+});
+
+await test('an agent that runs a crew file is proposed with no definition, and its approval does not ask for one', async () => {
+    // crewfive recommendation 08: the computer runs the crew file of the agent's name, so the node's
+    // "It needs a crew definition before it can run" was false for it.
+    const s = await openSession(BASE, seat.token, 'agent-propose-file');
+    const r = await callTool(s, 'aimeat_agent_propose', { name: FILE_NAME, purpose: 'Runs the crew file of its name on the computer.', scopes: ['memory:read'], crew_file: true });
+    assert(!r.isError && r.data.proposal?.crew_file === true && r.data.proposal?.crew_def === null, `aimeat_agent_propose: ${r.text.slice(0, 300)}`);
+    const stored = (await proposalsOf()).find((p) => p.name === FILE_NAME);
+    assert(stored?.crew_file === true, `read back: ${JSON.stringify(stored?.crew_file)}`);
+    const ok = await json(`/v1/agents/v2/agent-proposals/${stored.id}/approve`, { method: 'POST', headers: auth(A.token), body: '{}' });
+    assert(ok.status === 200 && ok.body.data.created === true, `approve: ${ok.status} ${JSON.stringify(ok.body.data ?? ok.body.error)}`);
+    const step = String(ok.body.data.next_step);
+    assert(step.includes('crew file') && !step.includes('needs a crew definition'), `next_step: ${step}`);
+    assert(!!(await agentNamed(FILE_NAME)), 'the agent exists');
+    const crew = await json(`/v1/agents/${FILE_NAME}/crew`, { headers: auth(A.token) });
+    assert(crew.status === 200 && crew.body.data.published === null, `no definition was written: ${crew.status} ${JSON.stringify(crew.body?.data?.published)?.slice(0, 120)}`);
 });
 
 finish();
