@@ -12,6 +12,9 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-20 -- Section 4: the connector list's `runs_crews`, the proposal warnings
+ *     COMPUTER_RUNS_NO_CREWS and NO_CREW_COMPUTER, and the approval's COMPUTER_SCOPE_MISSING with
+ *     the agent that lacks agent:write (services/agent/proposals.ts, enrolment-offer.ts).
  *   2026-12-20 -- Section 3: aimeat_crew_get's `crew_runtime` says whether crewaimeat runs the agent;
  *     an agent none runs is offered no definition and is refused CREW_RUNTIME_ABSENT.
  *   2026-12-15 -- Section 2 and Principles: an agent or ecosystem app holding account:security may approve
@@ -182,7 +185,11 @@ examples: email, a calendar, meeting notes from a recording.
    When they say where the agent is to run, or they have more than one,
    \`aimeat_connector_list\` gives each computer's name and whether it is connected; pass the name
    or the id as \`connector\`. The agent is then offered to that computer only. With one connector
-   there is nothing to choose, and \`connector\` is left out.
+   there is nothing to choose, and \`connector\` is left out. A crew definition runs only on a
+   computer where crewaimeat runs: the list's \`runs_crews\` says which, and the proposal's
+   \`warnings\` has \`COMPUTER_RUNS_NO_CREWS\` when the named computer runs none, or
+   \`NO_CREW_COMPUTER\` when none of the owner's computers does. Tell the owner, and point them to
+   crewaimeat's README (github.com/miikkij/crewaimeat), which connects the computer itself.
 4. **Tell the owner where to approve.** The answer contains \`approval_url\`, the page where the
    proposal waits, and \`next_step\`, a sentence written for them. Give them both in their own
    words. Their one press there creates the agent, gives it the definition and passes it to their
@@ -192,7 +199,10 @@ examples: email, a calendar, meeting notes from a recording.
    gives it its key and the connector starts it, with nothing to press. An agent proposed or
    approved for one named connector waits for that connector (the answer's \`connector\` names it),
    and another computer of the owner's connecting is not given it. If a connector was reached
-   and did not take it on, the owner updates the connector and presses Attach. The approval also
+   and did not take it on, \`next_step\` says why. With \`attach_problem.code\`
+   \`COMPUTER_SCOPE_MISSING\`, the computer's own agent, which its message names, may not add
+   agents: the owner gives it \`agent:write\` on its card and presses Attach. Otherwise the owner updates
+   the connector and presses Attach. The approval also
    gives the new agent its work once, so the owner sees that it works and has a first result. The
    owner's press is their OK: the agent is made with its work starting by itself (the answer's
    \`agent.task_start\`), so that first run and its scheduled runs need no second question; a

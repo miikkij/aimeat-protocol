@@ -61,6 +61,8 @@
  *     reaches only its own (secaudit 2026-10, services/schedule-write.ts canManageSchedule).
  *   2026-10-16 — Section 5: editing and running a schedule need the word for its kind, as creating
  *     it does; a pause, rename or delete needs none (QA audit F08a-02).
+ *   2026-12-20 — Section 4: the work runs in crewaimeat, and the proposal warns about a computer
+ *     that runs no crew definitions (services/agent/proposals.ts computerWarnings).
  *   2026-10-15 — Section 4: the approval's llm_choice.warning when the person's model policy leaves
  *     the picked model out (feature-list audit #82).
  *   2026-10-15 — Says whose schedules update, trigger and delete reach: any agent-made one of the owner,
@@ -233,7 +235,9 @@ and a model that computer can reach. Without the connector the agent is created 
 answer to the approval says so; when their connector next connects, the node gives the agent its
 key and the connector starts it, with nothing for them to press. A person with more than one
 connector says which computer: \`aimeat_connector_list\` names them, and the proposal's
-\`connector\` holds the choice, so the agent waits for that computer and no other.
+\`connector\` holds the choice, so the agent waits for that computer and no other. The work runs
+in crewaimeat: a computer without it starts nothing, and the proposal's \`warnings\` says so
+(\`COMPUTER_RUNS_NO_CREWS\`, \`NO_CREW_COMPUTER\`).
 
 Say which model the work needs, too. The approval page has a "Model" field that lists
 the models the chosen computer reaches; the person's pick is stored before the first run. With no
