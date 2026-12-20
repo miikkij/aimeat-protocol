@@ -41,6 +41,8 @@
  *   import { federationDefaults } from './federation.js';
  *   const config = { ...federationDefaults(), ... };
  * @version-history
+ *   2026-12-20 — PASSWORD_RELAY_REMOVED_IN is 4.9.0, not 4.8.0 (Jouni, 2026-12-20): the E2E suites
+ *     still sign visitors in through the relay, and 4.8.0 is released before they move.
  *   2026-12-13 — HOME_SIGN_IN_PEER_FROM (4.7.0), PASSWORD_RELAY_REMOVED_IN (4.8.0) and
  *     passwordRelayAllowed: the window in which a federated sign-in may still carry the password
  *     through the visited node, read by both ends of POST /v1/federation/auth/verify (decision
@@ -148,9 +150,11 @@ export const HOME_SIGN_IN_PEER_FROM = '4.7.0';
  * The release from which this node neither sends a visitor's password to a home node nor checks a
  * password a visited node sends it, whatever the peer's version. Before it, a peer on an older
  * release or of unknown version keeps the password relay, so its people can still sign in across
- * while its operator upgrades (decision 2026-12-13, P5; the same shape as the windows above).
+ * while its operator upgrades (decision 2026-12-13, P5; the same shape as the windows above). Moved
+ * from 4.8.0 to 4.9.0 (Jouni, 2026-12-20): the suites still sign visitors in through the relay, and
+ * they move to the home sign-in before 4.9.0.
  */
-export const PASSWORD_RELAY_REMOVED_IN = '4.8.0';
+export const PASSWORD_RELAY_REMOVED_IN = '4.9.0';
 
 /** Whether a federated sign-in with `peer` may carry the password through the visited node, and why. */
 export interface PasswordRelayAnswer {

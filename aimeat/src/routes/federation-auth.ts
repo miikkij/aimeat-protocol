@@ -20,6 +20,8 @@
  *   The verify endpoint answers only a peer inside the password-relay window (config/federation.ts
  *   passwordRelayAllowed); every other peer gets 403 PASSWORD_RELAY_CLOSED before a password is read.
  * @version-history
+ *   2026-12-20 — A comment only: the verify endpoint closes to every peer from 4.9.0, not 4.8.0
+ *     (config/federation.ts PASSWORD_RELAY_REMOVED_IN).
  *   2026-12-14 — The attestation carries the person's persistent identifier (federation phase 4, 4.1).
  *   2026-12-13 — POST /v1/federation/auth/attest, and the verify endpoint closed to peers on 4.7.0 or
  *     newer and to every peer from 4.8.0 (decision 2026-12-13, P5).

@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-20 — A comment only: every peer gets 409 FEDERATED_SIGN_IN_AT_HOME from 4.9.0, not 4.8.0
+ *     (config/federation.ts PASSWORD_RELAY_REMOVED_IN).
  *   2026-12-16 — The password relay refuses a person of a node whose role in a network names its calls
  *     (403 CALLS_ONLY, network/role-calls.ts), as the attestation sign-in does: a session of their own
  *     would reach everything (change-prover run on federation phase D).
