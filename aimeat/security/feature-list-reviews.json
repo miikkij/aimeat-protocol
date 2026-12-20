@@ -363,7 +363,7 @@
       "digest": "sha256:1791a82171243990a5942d0b"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-19",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:4353ed5f067383ea1e1796e9"
+      "digest": "sha256:340b579fad463e5e3d632261"
     },
     "20. Security": {
       "reviewedOn": "2026-12-19",
@@ -1367,7 +1367,7 @@
       "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
       "aimeat/src/services/node-admin/backup-projection.ts": "2338232bd6e1130b",
       "aimeat/src/services/node-admin/event-targets/sender.ts": "e86a8e352433364a",
-      "aimeat/src/services/node-admin/event-targets/service.ts": "63345f481f3c934a",
+      "aimeat/src/services/node-admin/event-targets/service.ts": "be6dbbf15571185d",
       "aimeat/src/services/node-admin/event-targets/store.ts": "d0538743d7247427",
       "aimeat/src/services/node-admin/node-state-watch.ts": "52ce44baf2b30f5c",
       "aimeat/src/services/node-admin/ops-events.ts": "c2a0381d010a1b1d",
