@@ -17,6 +17,13 @@ What we do today:
   under 11 px), the size of controls at phone width (nothing under 40 px), page width, and
   animations under the reduced motion setting. See
   [the frontend verification skill](.claude/skills/aimeat-frontend-verify/SKILL.md).
+- **An accessibility sweep of every page.** `pnpm a11y:sweep` opens every page of a node in Chromium,
+  signed out and signed in, and checks it with axe-core against the WCAG 2.2 A and AA rules. It also
+  checks that the first Tab stop is a "Skip to content" link, that the page has one main region and
+  one top-level heading, and that it says its language. It runs when someone starts it. It is not
+  part of the checks that run on every change.
+- **Keyboard.** Every page of the web app starts with a "Skip to content" link. The sign-in box
+  takes the keyboard focus when it opens, keeps it inside until it closes, and then gives it back.
 - **The app kit does the wiring.** ATELIER, the kit that apps on a node are built from, gives form
   fields their labels and hints, writes errors in words, moves focus to the first problem, and
   gives tables real table structure. It follows the reduced motion setting of the operating system
@@ -52,22 +59,35 @@ comes from a part of the kit, report it here.
 
 ## Known limitations
 
-We checked the node's main pages with a keyboard in Chromium on 2026-12-20: 22 pages, signed out
-and signed in. On those pages every control had a name, every image had a text alternative, and
-keyboard focus was visible. These are the barriers we found, and the gaps in how we check:
+On 2026-12-20 we checked the node's pages with a keyboard by hand, and with `pnpm a11y:sweep` on a
+test node: 149 pages in Chromium, signed out and signed in as the node's operator. These are the
+barriers we found, and the gaps in how we check:
 
-1. **The sign-in box does not take the keyboard focus.** When it opens, focus stays on the page
-   behind it, and screen readers are not told that a dialog is open. With the Tab key you reach the
-   fields only after the links at the bottom of the page.
-2. **No "skip to content" link.** On every page the keyboard passes the top menu first.
-3. **The API reference at `/v1/docs`** comes from a third-party library, and its schema buttons do
-   not show keyboard focus.
-4. **No automated accessibility test.** A machine checks contrast only. The rest is the manual
-   browser check above, and no test with a screen reader has been made.
-5. **The desktop app and the documentation have no accessibility check.** The desktop app is in
-   English and Finnish only.
-6. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, but
-   nothing checks a finished app except the contrast of its look.
+1. **Many pages have no top-level heading.** The sweep found 62 such pages, among them Home, Chat
+   and the operator's pages. Each operator page has the same browser title, "AIMEAT".
+2. **The pages outside the web app have no "Skip to content" link.** This applies to the Connect
+   page, the API reference at `/v1/docs` and the external chat page.
+3. **Some controls are smaller than 24 by 24 pixels.** This applies to the dot in the account button
+   at the top right of every signed-in page, and to the group buttons of the operator's menu.
+4. **Some items of the Settings & Controls menu hold a control inside another control.** A screen
+   reader can announce them wrongly.
+5. **Some text has too little contrast.** This applies to the language links and the address line
+   of the Connect page, faded rows in some lists, some quiet lines, and the operator's Themes page
+   and design lab.
+6. **Smaller items the sweep found:** some links inside text differ from the text by colour only;
+   on a few buttons the name a screen reader hears differs from the visible words; the frames of the
+   operator's design lab have no titles; one field on the Themes page has no label; two pages
+   (How an app gets built, AI transparency) have a scrolling box that the keyboard cannot reach.
+7. **The API reference at `/v1/docs`** comes from a third-party library. Its schema buttons do not
+   show keyboard focus, and its server choice has no name.
+8. **At 320 px width** (the width that 400 % zoom gives on a laptop), three parts of the Messages
+   page go past the right edge.
+9. **The accessibility checks do not run on every change.** A machine checks contrast on every
+   change. The sweep runs when someone starts it, and no test with a screen reader has been made.
+10. **The desktop app and the documentation have no accessibility check.** The desktop app is in
+    English and Finnish only.
+11. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, but
+    nothing checks a finished app except the contrast of its look.
 
 ## Report a barrier
 
