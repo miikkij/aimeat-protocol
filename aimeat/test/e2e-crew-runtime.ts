@@ -26,6 +26,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=crew-runtime
  * @version-history
+ *   v1.3.0 -- 2026-12-20 -- An ecosystem app of the owner reads whether a crew runtime runs an agent,
+ *     never which computer: the connector list refuses it, and crew_runtime.computer is null for it
+ *     (change-prover run, proven on the sandbox).
  *   v1.2.0 -- 2026-12-20 -- On the shared harness (helpers/harness.ts, registerOwner, makeAgent,
  *     openSession and callTool), and every refusal held by expectRefusal (check:suite-hygiene).
  *   v1.1.0 -- 2026-12-20 -- A new agent crewaimeat runs but has not started (no definition yet) is
@@ -186,7 +189,41 @@ await test('the CLI handler, run as itself, is refused the same way', async () =
     assert(cliCrew?.data?.valid === true, `CLI handler for crew-seat: ${JSON.stringify(cliCrew).slice(0, 300)}`);
 });
 
-// ── 5. Another owner ──────────────────────────────────────────────────────────
+// ── 5. An ecosystem app of the same owner: whether, never where ───────────────
+/** A GEAI token for owner a: hello, the owner's approval, the token. */
+async function ecoToken(app: string, scopes: string[]): Promise<string> {
+    const hello = await json('/v1/ecosystem-apps/hello', {
+        method: 'POST', body: JSON.stringify({ owner: a.name, app, public_key: Buffer.from(`key-${app}`).toString('base64') }),
+    });
+    assert(hello.status === 200, `hello ${hello.status}: ${JSON.stringify(hello.body?.error)}`);
+    const approve = await json(`/v1/ecosystem-apps/${hello.body.data.user_code}/approve`, {
+        method: 'POST', headers: authA, body: JSON.stringify({ action: 'approve', scopes }),
+    });
+    assert(approve.status === 200, `approve ${approve.status}: ${JSON.stringify(approve.body?.error)}`);
+    const tok = await json('/v1/ecosystem-apps/token', {
+        method: 'POST', body: JSON.stringify({ device_code: hello.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
+    });
+    assert(!!tok.body?.access_token, `eco token ${tok.status}: ${JSON.stringify(tok.body)}`);
+    return tok.body.access_token as string;
+}
+
+await test('an ecosystem app reads whether a crew runtime runs an agent, never which computer', async () => {
+    const eco = { Authorization: `Bearer ${await ecoToken(`crt-eco-${stamp}`, ['agent:read', 'memory:read', 'memory:write'])}` };
+    // The connector list is not its to read, so neither is the computer behind crew_runtime.
+    expectRefusal(await json('/v1/agents/v2/connectors', { headers: eco }), 403, 'ACCESS_DENIED');
+    const row = ((await json(`/v1/agents?owner=${a.name}`, { headers: eco })).body?.data?.agents as any[] ?? []).find(x => x.name === 'crew-seat');
+    assert(row?.crew_runtime?.present === true && row.crew_runtime.computer === null, `list row: ${JSON.stringify(row?.crew_runtime)}`);
+    const read = await crewRead('crew-seat', eco);
+    assert(read.status === 200 && read.body.data.crew_runtime?.present === true && read.body.data.crew_runtime.computer === null,
+        `crew read: ${read.status} ${JSON.stringify(read.body?.data?.crew_runtime ?? read.body?.error)}`);
+    const v = await post('plain-seat', 'validate', { doc: defFor('plain-seat') }, eco);
+    expectRefusal(v, 409, 'CREW_RUNTIME_ABSENT');
+    assert(!JSON.stringify(v.body).includes('Plain laptop') && !JSON.stringify(v.body).includes('inst-plain-laptop'), `the refusal names no computer: ${JSON.stringify(v.body?.error)}`);
+    // The owner still reads the computer: nothing changed for the connector list's audience.
+    assert((await rowOf('crew-seat'))?.crew_runtime?.computer?.name === 'Crew server', 'the owner reads the computer');
+});
+
+// ── 6. Another owner ──────────────────────────────────────────────────────────
 await test('another owner reads none of it', async () => {
     // The name is read in the caller's own account, where there is no such agent.
     const r = await crewRead('crew-seat', authB);

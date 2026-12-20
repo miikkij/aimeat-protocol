@@ -26,6 +26,8 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-20 — `crew_runtime` and the refusals name the computer only to the connector list's
+ *     audience: an app grant and an ecosystem app get the view without it (callerSeesComputers).
  *   2026-12-20 — CREW_RUNTIME_MISSING for an agent with no definition yet says that crewaimeat does
  *     not start such an agent and how a first one is checked; it told the person to update a runtime
  *     that was current (seen on a fresh crewaimeat install in WSL).
@@ -66,7 +68,9 @@ import { logger } from '../../utils/logger.js';
 import { crewDefWarnings, type CrewDefWarning } from './def-warnings.js';
 import { isStopped } from '../agent/stop-rules.js';
 import { emitChange } from '../event-bus.js';
-import { crewRuntimeOf, crewRuntimesFor, crewRuntimeAbsentRefusal, type CrewRuntimeView } from './runtime-presence.js';
+import {
+  crewRuntimeOf, crewRuntimesFor, crewRuntimeAbsentRefusal, callerSeesComputers, viewForReader, type CrewRuntimeView,
+} from './runtime-presence.js';
 
 /** The live domain told to the agent's owner when a trial run of its crew ends (done or failed). */
 export const CREW_TRY_DOMAIN = 'crew-try';
@@ -169,11 +173,12 @@ type Tunnel = NonNullable<ReturnType<typeof nodeContext>['tunnel']>;
  * and the refusal says what would (CREW_RUNTIME_ABSENT); when one does but the agent is not on the
  * tunnel, its runtime is only stopped (AGENT_OFFLINE).
  */
-async function reachRuntime(deps: CrewDeps, agent: AgentRecord, what: string): Promise<{ ok: true; mgr: Tunnel } | CrewRefusal> {
-  const view = await crewRuntimeOf(deps, agent);
-  if (!view.present) return crewRuntimeAbsentRefusal(agent, view);
+async function reachRuntime(deps: CrewDeps, agent: AgentRecord, what: string, seesComputers: boolean): Promise<{ ok: true; mgr: Tunnel } | CrewRefusal> {
+  const seen = await crewRuntimeOf(deps, agent);
+  if (!seen.present) return crewRuntimeAbsentRefusal(agent, seen, seesComputers);
   const mgr = nodeContext().tunnel;
   if (mgr && mgr.isConnected(agent.gaii)) return { ok: true, mgr };
+  const view = viewForReader(seen, seesComputers);
   return {
     ok: false, status: 409, code: 'AGENT_OFFLINE',
     message: `${agent.name} is not connected right now, so it cannot ${what}. Start crewaimeat on ${view.computer?.name ? `the computer "${view.computer.name}"` : 'its computer'} and try again.`,
@@ -183,11 +188,14 @@ async function reachRuntime(deps: CrewDeps, agent: AgentRecord, what: string): P
 /**
  * Ask the agent's runtime to run `capability` and wait for the answer. Every way this can fail is
  * named for the person: not connected, connected but no runtime collecting calls, too slow.
+ * `seesComputers` is the reader's (callerSeesComputers): a refusal names the computer only to the
+ * connector list's audience.
  */
 export async function askCrew(
   deps: CrewDeps, agent: AgentRecord, capability: string, input: unknown, caller: string, timeoutMs: number,
+  seesComputers = true,
 ): Promise<AskOutcome> {
-  const reach = await reachRuntime(deps, agent, 'check this definition');
+  const reach = await reachRuntime(deps, agent, 'check this definition', seesComputers);
   if (!reach.ok) return reach;
   const { mgr } = reach;
   try {
@@ -260,7 +268,7 @@ export async function crewState(deps: CrewDeps, caller: CrewCaller, identifier: 
     key: crewKeysFor(agent.name).base,
     online: !!mgr && mgr.isConnected(agent.gaii),
     // Whether a crew runtime runs the agent at all; `online` says only whether it is on the tunnel now.
-    crew_runtime: crewRuntime,
+    crew_runtime: viewForReader(crewRuntime, callerSeesComputers(caller.roles)),
     ...state,
     version_window: CREW_VERSION_WINDOW,
     try_timeout_ms: deps.config.crewTryTimeoutMs,
@@ -275,7 +283,7 @@ export async function crewValidate(deps: CrewDeps, caller: CrewCaller, identifie
   if (!target.ok) return target;
   const app = refuseAppRun(caller);
   if (app) return app;
-  const asked = await askCrew(deps, target.agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
+  const asked = await askCrew(deps, target.agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs, callerSeesComputers(caller.roles));
   if (!asked.ok) return asked;
   const errors = errorsOf(asked.result);
   if (!errors) return unreadableVerdict(target.agent, asked.result);
@@ -296,12 +304,12 @@ export async function crewTryStart(deps: CrewDeps, caller: CrewCaller, identifie
     return { ok: false, status: 409, code: 'AGENT_STOPPED', message: `${agent.displayName ?? agent.name} is stopped, so it does not run a trial. Start the agent, then try again.` };
   }
   // Refused before the trial is started: a 202 for a trial no crew runtime can run would only fail later.
-  const reach = await reachRuntime(deps, agent, 'run a trial');
+  const reach = await reachRuntime(deps, agent, 'run a trial', callerSeesComputers(caller.roles));
   if (!reach.ok) return reach;
   sweepTries();
   const run: TryRun = { id: randomUUID(), agentGaii: agent.gaii, status: 'running', result: null, error: null, startedAt: new Date().toISOString(), finishedAt: null };
   tries.set(run.id, run);
-  void askCrew(deps, agent, 'crew.try', { doc, prompt }, caller.principal, deps.config.crewTryTimeoutMs).then(asked => {
+  void askCrew(deps, agent, 'crew.try', { doc, prompt }, caller.principal, deps.config.crewTryTimeoutMs, callerSeesComputers(caller.roles)).then(asked => {
     run.finishedAt = new Date().toISOString();
     if (asked.ok) { run.status = 'done'; run.result = asked.result; }
     else { run.status = 'failed'; run.error = { code: asked.code, message: asked.message }; run.result = asked.details ?? null; }
@@ -385,7 +393,7 @@ async function validateThenPublish(deps: CrewDeps, caller: CrewCaller, agent: Ag
 > {
   const sitesRefusal = await browserListRefusal(deps, caller, agent, doc);
   if (sitesRefusal) return sitesRefusal;
-  const asked = await askCrew(deps, agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
+  const asked = await askCrew(deps, agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs, callerSeesComputers(caller.roles));
   if (!asked.ok) return asked;
   const errors = errorsOf(asked.result);
   if (!errors) return unreadableVerdict(agent, asked.result);
@@ -455,7 +463,7 @@ export async function crewSeed(
   const chosen = await chooseSeedValidator(deps, caller, agent, validateWith);
   if (!chosen.ok) return chosen;
 
-  const asked = await askCrew(deps, chosen.validator, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
+  const asked = await askCrew(deps, chosen.validator, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs, callerSeesComputers(caller.roles));
   if (!asked.ok) return asked;
   const errors = errorsOf(asked.result);
   if (!errors) return unreadableVerdict(chosen.validator, asked.result);

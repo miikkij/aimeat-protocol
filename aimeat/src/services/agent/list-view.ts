@@ -16,7 +16,8 @@
  *   v1.1.0 — 2026-12-20 — A row carries `crew_runtime`: whether a crew runtime (crewaimeat) runs the
  *     agent, why, and on which computer (services/crews/runtime-presence.ts), so the page offers the
  *     Crew tab and an AI offers a crew definition only where one can run
- *     (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
+ *     (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia). Its computer goes only to a
+ *     reader who manages the agents (`access`), as install_id does on GET /v1/agents.
  *   v1.0.0 — 2026-12-16 — Moved unchanged out of routes/agents/profile-metadata.ts and mcp/core.ts.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -29,7 +30,7 @@ import { readAvatarsOrEmpty } from './avatar.js';
 import { agentAccessFields, type OwnerAgentAccess } from './refusals.js';
 import { operatorServiceMarks } from '../operator-services/marks.js';
 import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../sso/ema/marks.js';
-import { crewRuntimesFor } from '../crews/runtime-presence.js';
+import { crewRuntimesFor, viewForReader } from '../crews/runtime-presence.js';
 
 /**
  * Read once what every row needs, and answer the function that maps one agent to its row. `owner` is
@@ -79,8 +80,9 @@ export async function agentListRows(
     run_mode: a.runMode ?? null,
     // Whether a crew runtime (crewaimeat) runs the agent, so a JSON crew definition can be checked,
     // tried and run: { present, reason, computer }. Read from what the agent's computer declared;
-    // an agent in a chat client has none (services/crews/runtime-presence.ts).
-    crew_runtime: crewRuntimeOf(a),
+    // an agent in a chat client has none (services/crews/runtime-presence.ts). The computer goes only to
+    // a reader who manages these agents (`access`), the audience install_id has; others get null.
+    crew_runtime: viewForReader(crewRuntimeOf(a), access !== null),
     // The operator service that set this agent up for the person, from the service's ledger; null for
     // every other agent. The person can turn it off on DELETE /v1/operator-services/{id}/me.
     set_by_operator: setByOperator.get(a.gaii) ?? null,

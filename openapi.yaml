@@ -788,7 +788,9 @@ components:
         computer:
           type: object
           nullable: true
-          description: The computer the answer is about; null when there is none
+          description: >-
+            The computer the answer is about; null when there is none, and for a reader the connector
+            list refuses (an app grant, an ecosystem app), which reads `present` and `reason` only
           properties:
             id:
               type: string

@@ -68,6 +68,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { askCrew, resolveCrewAgent, type CrewCaller, type CrewRefusal } from './ops.js';
+import { callerSeesComputers } from './runtime-presence.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { logger } from '../../utils/logger.js';
 import { loadPolicyDecision } from '../ai/policy-gate.js';
@@ -378,7 +379,7 @@ export async function crewMenu(deps: Deps, caller: CrewCaller, identifier: strin
   ]);
 
   const asked = await askCrew(
-    deps, target.agent, 'crew.menu', {}, caller.principal, deps.config.connectTunnelRequestTimeoutMs,
+    deps, target.agent, 'crew.menu', {}, caller.principal, deps.config.connectTunnelRequestTimeoutMs, callerSeesComputers(caller.roles),
   );
   if (asked.ok) {
     const r = (asked.result ?? {}) as { tools?: unknown; features?: unknown; llm?: { profiles?: unknown; models?: unknown } };

@@ -29,12 +29,18 @@
  *   READ, NEVER STORED. An agent can move to another computer, and a computer can be updated; the
  *   answer is derived at every read from the registry record and the tunnel roster, so it cannot go
  *   stale.
+ *   WHO SEES THE COMPUTER. `present` and `reason` go to everyone who reads the agent; the computer's
+ *   name and id go only to the connector list's audience (callerSeesComputers), as the agent list's
+ *   `install_id` does.
  * @structure CREW_DEF_FEATURE · runsCrews(features) · CrewRuntimeView · crewRuntimesFor() ·
- *   crewRuntimeOf() · crewRuntimeAbsentRefusal()
+ *   callerSeesComputers() · viewForReader() · crewRuntimeOf() · crewRuntimeAbsentRefusal()
  * @usage
  *   const of = await crewRuntimesFor({ config, storage }, owner);
  *   const view = of(agent);   // { present, reason, computer }
  * @version-history
+ *   v1.1.0 -- 2026-12-20 -- The computer is left out for an app grant and an ecosystem app, which the
+ *     connector list refuses (callerSeesComputers, viewForReader); an ecosystem app read the owner's
+ *     computer names and install ids through `crew_runtime.computer` (change-prover run).
  *   v1.0.0 -- 2026-12-20 -- Initial (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  */
 import type { AgentRecord } from '../../storage/interface.js';
@@ -113,6 +119,21 @@ export async function crewRuntimesFor(ctx: RegistryContext, owner: string): Prom
   };
 }
 
+/**
+ * Whether a caller may read which computer holds an agent: the audience of the connector list
+ * (GET /v1/agents/v2/connectors), the owner and the owner's own agents. How an account's computers
+ * are set up is not an app grant's or an ecosystem app's to read, so for them the view keeps
+ * `present` and `reason` and loses the computer.
+ */
+export function callerSeesComputers(roles: readonly string[]): boolean {
+  return !roles.some(r => r === 'app' || r === 'ecosystem');
+}
+
+/** The view as this reader may have it: without the computer for a reader who may not see computers. */
+export function viewForReader(view: CrewRuntimeView, seesComputers: boolean): CrewRuntimeView {
+  return seesComputers ? view : { ...view, computer: null };
+}
+
 /** One agent's view. */
 export async function crewRuntimeOf(ctx: RegistryContext, agent: AgentRecord): Promise<CrewRuntimeView> {
   return (await crewRuntimesFor(ctx, agent.owner))(agent);
@@ -122,7 +143,8 @@ export async function crewRuntimeOf(ctx: RegistryContext, agent: AgentRecord): P
  * The refusal for asking an agent's crew runtime when none runs the agent. It says what the person
  * can do: install crewaimeat on the computer, or move the agent to a computer that has it.
  */
-export function crewRuntimeAbsentRefusal(agent: AgentRecord, view: CrewRuntimeView) {
+export function crewRuntimeAbsentRefusal(agent: AgentRecord, seen: CrewRuntimeView, seesComputers = true) {
+  const view = viewForReader(seen, seesComputers);
   const who = agent.displayName ?? agent.name;
   const where = view.computer?.name ? `the computer "${view.computer.name}"` : 'its computer';
   const message = view.reason === 'no_computer'
