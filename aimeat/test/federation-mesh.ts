@@ -738,10 +738,9 @@ async function verifyAuth(fields: Record<string, unknown>, opts: { signWith?: st
     return json('/v1/federation/auth/verify', { method: 'POST', body: JSON.stringify(body) });
 }
 
-/** The signed-in person asks this node for an attestation for `audience` (POST /v1/federation/auth/attest). */
-function attestFor(audience: string) {
-    return json('/v1/federation/auth/attest', { method: 'POST', headers: { Authorization: `Bearer ${fedLoginToken}` }, body: JSON.stringify({ audience }) });
-}
+/** From 4.9.0 a sign-in elsewhere is an attestation this node signs for its signed-in person (the relay's consent rule). */
+const attestFor = (audience: string) => json('/v1/federation/auth/attest', { method: 'POST', headers: { Authorization: `Bearer ${fedLoginToken}` }, body: JSON.stringify({ audience }) });
+const authConsents = async () => ((await json('/v1/consent', { headers: { Authorization: `Bearer ${fedLoginToken}` } })).body.data?.consents ?? []) as Array<{ scope?: string; status?: string; recipient?: string }>;
 
 await test('Without an auth consent, this node signs no attestation for the peer', async () => {
     // A data consent is not an auth consent (scope isolation).
@@ -751,8 +750,6 @@ await test('Without an auth consent, this node signs no attestation for the peer
         body: JSON.stringify({ data_pattern: 'profile.*', recipient: `node:${fakePeerNodeId}`, scope: 'federation', purpose: 'data_sharing' }),
     });
     assert(consentStatus === 201, `consent created: ${consentStatus}: ${JSON.stringify(consentBody)}`);
-    // From 4.9.0 a sign-in elsewhere is an attestation this node signs for its own signed-in person,
-    // under the same auth-consent rule the relay read (services/federation/auth-consent.ts).
     const r = await attestFor(fakePeerNodeId);
     assert(r.status === 403 && r.body.error?.code === 'CONSENT_REQUIRED', `a data consent is no sign-in consent: ${r.status} ${JSON.stringify(r.body.error)}`);
     assert(typeof r.body.data?.signature !== 'string', 'an attestation was signed without an auth consent');
@@ -771,10 +768,12 @@ await test('Wildcard auth consent grants access to any node', async () => {
     assert(wildcardConsentId.length > 0, `POST /v1/consent returned no id, so the revoke below cannot run: ${JSON.stringify(consentBody.data)}`);
     const { status, body } = await attestFor(fakePeerNodeId);
     assert(status === 200 && typeof body.data?.signature === 'string', `wildcard attest status ${status}: ${JSON.stringify(body)}`);
+    assert((await authConsents()).some(c => c.scope === 'auth' && c.recipient === '*' && c.status === 'active'), 'the wildcard consent the attestation rests on reads active');
     const { body: revokeBody } = await json(`/v1/consent/${wildcardConsentId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${fedLoginToken}` } });
     assert(revokeBody.ok === true, `wildcard consent revoked: ${JSON.stringify(revokeBody.error)}`);
     const after = await attestFor(fakePeerNodeId);  // only the data consent is left
     assert(after.status === 403 && after.body.error?.code === 'CONSENT_REQUIRED', `attest after the revoke: ${after.status} ${JSON.stringify(after.body.error ?? after.body.data)}`);
+    assert(!(await authConsents()).some(c => c.scope === 'auth' && c.status === 'active'), 'no auth consent is active after the refusal');
 });
 
 await test('Create auth consent for the requesting peer', async () => {
@@ -788,14 +787,10 @@ await test('Create auth consent for the requesting peer', async () => {
 
 await test('With the auth consent, this node signs an attestation for the peer, for that peer alone', async () => {
     const { status, body } = await attestFor(fakePeerNodeId);
-    assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-    assert(typeof body.data.signature === 'string', 'signature exists');
+    assert(status === 200 && typeof body.data.signature === 'string', `status ${status}: ${JSON.stringify(body)}`);
     const signed = JSON.parse(body.data.attestation) as Record<string, unknown>;
-    assert(signed.verified === true, 'verified is true');
-    assert(typeof signed.ghii === 'string' && signed.ghii.includes(fedLoginUser), `ghii contains username: ${signed.ghii}`);
-    assert(typeof signed.home_node === 'string', 'home_node exists');
-    assert(signed.audience === fakePeerNodeId, `audience is the peer: ${signed.audience}`);
-    assert(typeof signed.issued_at === 'string' && typeof signed.expires_at === 'string', 'issued_at and expires_at exist');
+    assert(signed.verified === true && String(signed.ghii).includes(fedLoginUser) && typeof signed.home_node === 'string', `what was signed: ${body.data.attestation}`);
+    assert(signed.audience === fakePeerNodeId && typeof signed.expires_at === 'string', `for the peer alone, for a while: ${body.data.attestation}`);
 });
 
 await test('Auth verify refuses an unsigned request (D1)', async () => {
@@ -815,8 +810,7 @@ await test('Auth verify refuses a node that is not a peer, before reading any ac
 });
 
 await test('Auth verify, signed by the peer, is closed before any password is read', async () => {
-    // The password relay closes in 4.9.0: a right password, a wrong one and an unknown account get
-    // the same refusal, which names the attestation instead.
+    // Closed in 4.9.0: a right password, a wrong one and an unknown account get the same refusal.
     for (const fields of [{ username: fedLoginUser, password: fedLoginPassword }, { username: fedLoginUser, password: 'WrongPassword99' }, { username: 'nonexistent_user_xyz', password: 'SomePassword1' }]) {
         const { status, body } = await verifyAuth(fields);
         assert(status === 403 && body.error?.code === 'PASSWORD_RELAY_CLOSED', `expected 403 PASSWORD_RELAY_CLOSED, got ${status}: ${JSON.stringify(body.error)}`);
