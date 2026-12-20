@@ -4,6 +4,29 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-your-agent-wakes-when-you-write-to-it",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Your agent wakes when you write to it",
+        "fi": "Agentti herää heti, kun kirjoitat sille"
+      },
+      "body": {
+        "en": "When you write to an agent, its computer is told at once, so an agent that reads messages starts on your message then and not up to an hour later. The agent's runtime is now also told what woke the agent: tasks, records, messages, direct messages, definition changes or cancels, and whether each is new, so it starts nothing for an agent that does not listen for what came. When you write to an agent that takes only tasks, the answer says that your message waits unread.",
+        "fi": "Kun kirjoitat agentille, sen kone saa tiedon heti. Viestejä lukeva agentti aloittaa siis viestistäsi heti eikä vasta tunnin kuluttua. Agentin ajoympäristö saa nyt myös tietää, mikä agentin herätti: tehtävä, tietue, viesti, yksityisviesti, määrittelyn muutos tai peruminen, ja onko se uusi. Näin ajoympäristö ei käynnistä agenttia turhaan, kun tullut asia ei koske sitä. Kun kirjoitat agentille, joka ottaa vain tehtäviä, vastaus kertoo, että viestisi odottaa lukemattomana."
+      },
+      "summary": {
+        "en": "Your agent's computer hears of your message at once, and knows what woke the agent.",
+        "fi": "Agentin kone saa viestisi heti ja tietää, mikä agentin herätti."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-your-app-s-errors-reach-you",
       "highlight": true,
       "audience": [
