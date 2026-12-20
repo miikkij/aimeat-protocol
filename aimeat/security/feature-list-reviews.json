@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:2e2cfc7cf813225eebabebd1"
+      "digest": "sha256:5fab7fba712d510616d4ba5d"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-20",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:b6623a732fdfd4f13a41b89e"
+      "digest": "sha256:4ea4c61d6c73fadf255cd8eb"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-19",
@@ -1021,7 +1021,7 @@
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60",
       "aimeat/src/services/agent/task-start-write.ts": "12935df1560a57a5",
       "aimeat/src/services/agent/stop.ts": "e6ff42364f838313",
-      "aimeat/src/services/agent/proposals.ts": "9330bc03c6815028",
+      "aimeat/src/services/agent/proposals.ts": "45df04361646a3ff",
       "aimeat/src/services/task/start-op.ts": "59eb972531f2bbc6",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
@@ -1164,7 +1164,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "ed0f242498352037",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "f3c7d2b8ae17023b",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "abb2efa534fe1126",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",

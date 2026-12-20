@@ -23,6 +23,8 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.16.0 — 2026-12-20 — A waiting proposal whose crew definition no crew runtime checked
+ *     (`def_check.checked` not true, services/agent/proposal-def-check.ts) says so above the form.
  *   v1.15.1 — 2026-12-20 — A computer whose program runs no crew definitions (`runs_crews: false`)
  *     says so under its name in the computer choice, since nothing there would start the agent
  *     (machineHint; wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
@@ -606,6 +608,13 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         sub=${proposal
           ? n('fromProposal', 'Nothing has been made yet. Read the proposal, choose, and start it.')
           : n('fromDraft', 'Nothing has been made yet. Read it, change what you want, and start it.')} />
+
+      ${/* A definition no agent program checked is not a clean one: said before the press, so the
+            person does not approve an agent whose first run refuses it (crewfive recommendation 07). */''}
+      ${proposal?.crew_def && proposal.def_check?.checked !== true && html`
+        <${Note} kind="state" tone="attention">${proposal.def_check?.reason === 'runtime_failed'
+          ? n('defNoAnswer', 'The crew runtime asked to check this proposal\'s crew definition did not answer, so nothing checked it, and its first run may fail. To have it checked, make sure crewaimeat runs on that computer and ask your AI to propose this agent again.')
+          : n('defNotChecked', 'No crew runtime on your computers checked this proposal\'s crew definition, so its first run may fail. To have it checked, start crewaimeat on one of your computers and ask your AI to propose this agent again.')}<//>`}
 
       ${fromSentence && sentence.trim() && html`
         <${Note} kind="lead">${n('asked', 'You asked: "{sentence}"').replace('{sentence}', sentence.trim())}<//>`}

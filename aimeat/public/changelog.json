@@ -4,6 +4,28 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-your-agent-is-checked-before-you-approve-it",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Your agent is checked before you approve it",
+        "fi": "Agentti tarkistetaan ennen kuin hyväksyt sen"
+      },
+      "body": {
+        "en": "When your AI proposes an agent, a crew runtime on your computer checks its definition first. A definition that would fail is sent back to your AI with the reasons, and a proposal nothing could check says so on its page.",
+        "fi": "Kun tekoälysi ehdottaa agenttia, tietokoneesi crew-ajoympäristö tarkistaa sen määrittelyn ensin. Määrittely, joka kaatuisi, palaa tekoälyllesi syineen, ja ehdotuksen sivu kertoo, jos mikään ei voinut tarkistaa sitä."
+      },
+      "summary": {
+        "en": "A crew runtime on your computer checks a proposed agent before you approve it.",
+        "fi": "Tietokoneesi crew-ajoympäristö tarkistaa ehdotetun agentin ennen kuin hyväksyt sen."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-see-what-your-agent-s-runs-used",
       "highlight": false,
       "audience": [

@@ -32,6 +32,11 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-20 — A proposal's crew definition is checked by a connected crew runtime when it is
+ *     proposed (proposal-def-check.ts): problems refuse the proposal with 422 CREW_INVALID in the
+ *     runtime's words; with no runtime to ask it is written with `def_check.checked: false` and the
+ *     warning DEFINITION_NOT_CHECKED (crewfive recommendation 07). Proposing a waiting unchecked
+ *     proposal again checks it then (recheckWaiting), which its page tells the person to do.
  *   2026-12-20 — A proposal with a crew definition warns COMPUTER_RUNS_NO_CREWS when the computer it
  *     names never said it runs crew definitions, and NO_CREW_COMPUTER when none of the owner's
  *     computers did (wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
@@ -94,7 +99,8 @@ import { findConnector, listConnectors } from '../connector/registry.js';
 import { logger } from '../../utils/logger.js';
 import { crewDefWarnings, type CrewDefWarning } from '../crews/def-warnings.js';
 import { TASK_START_FLOOR } from './task-rules.js';
-import { offerSignalError } from './default-offer.js';
+import { offerSignalError, withDefaultOffer } from './default-offer.js';
+import { checkProposalDefinition, type ProposalDefCheck } from './proposal-def-check.js';
 import { browserDomainsError } from '../crews/browser-domains.js';
 import { withInvitesSentence } from './invites.js';
 import { isValidCron } from '../schedule/gate.js';
@@ -270,6 +276,12 @@ export interface AgentProposal {
   /** What it would BE. Optional: an owner may approve a proposal and seed it later. */
   crew_def: CrewDefDoc | null;
   /**
+   * Whether a connected crew runtime checked `crew_def` when it was proposed, and which agent's
+   * runtime did (proposal-def-check.ts). `checked: false` when none could be asked; absent on a
+   * proposal with no definition and on one stored before 2026-12-20, which nothing checked either.
+   */
+  def_check?: ProposalDefCheck | null;
+  /**
    * When it would work on a clock, as a five-field cron in the owner's time zone ("0 7 * * *" every
    * morning at 7, "0 7 * * 1-5" on weekdays). The proposal's page starts with this time chosen, and
    * the owner's one press creates the agent and its schedule together. Absent or null: no clock.
@@ -411,7 +423,7 @@ export async function proposeAgent(
   // shape as `already_asked` on the basic-agents request, for the same reason.
   const waitingAll = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
   const waiting = waitingAll.find(p => p.name === name);
-  if (waiting) return { ok: true, proposal: waiting, alreadyWaiting: true };
+  if (waiting) return recheckWaiting(ctx, principal, waiting);
   // A BOUNDED QUEUE. Each waiting proposal is a record and a line on the owner's open items, and the
   // owner decides each one in person, so more than MAX_WAITING_PROPOSALS is not a queue they work.
   if (waitingAll.length >= MAX_WAITING_PROPOSALS) {
@@ -527,6 +539,44 @@ export async function proposeAgent(
     }
   }
 
+  // THE RUNTIME HAS THE SAY ON THE DEFINITION, asked now rather than at the first run: the approval
+  // writes it without asking anyone (crewSeedAuthored), so a tool the runtime does not have was
+  // approved and the agent's first run refused to load it. The document checked is the one the
+  // approval writes, completed with its offer. Refused here, nothing is written; unchecked, the
+  // proposal says so to the proposer and on the owner's page (proposal-def-check.ts).
+  const displayName = String(input.display_name ?? '').trim() || name;
+  let defCheck: ProposalDefCheck | null = null;
+  if (input.crew_def) {
+    const written = withDefaultOffer(input.crew_def as unknown as Record<string, unknown>, { name, displayName, purpose });
+    const checked = await checkProposalDefinition(ctx, owner, principal, written);
+    if (!checked.ok) {
+      return fail(422, 'CREW_INVALID',
+        `${checked.byName}'s crew runtime found ${checked.errors.length} problem${checked.errors.length === 1 ? '' : 's'} `
+        + `in the definition, so nothing was proposed: ${checked.errors.map((e, i) => `${i + 1}) ${e}`).join(' ')} `
+        + 'Fix the definition and propose again.');
+    }
+    defCheck = checked.check;
+    // The check is a tunnel round trip, so the same name may have been proposed meanwhile: read the
+    // waiting list again, so two proposals sent together still make one (ALREADY WAITING above).
+    const waitingNow = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
+    const arrived = waitingNow.find(p => p.name === name);
+    if (arrived) return { ok: true, proposal: arrived, alreadyWaiting: true };
+    if (waitingNow.length >= MAX_WAITING_PROPOSALS) {
+      return fail(429, 'TOO_MANY_WAITING_PROPOSALS',
+        `${waitingNow.length} proposed agents already wait for the owner's decision. The owner approves or declines them `
+        + `on the Agents page (${config.baseUrl}/v1/profile?tab=agents), and then a new one can be proposed.`);
+    }
+    if (!defCheck.checked) {
+      computerWarnings.push({
+        code: 'DEFINITION_NOT_CHECKED',
+        message: (defCheck.reason === 'no_runtime'
+          ? 'No computer that runs crew definitions was connected, so nothing checked this definition.'
+          : 'The computer asked to check this definition did not answer, so nothing checked it.')
+          + ' The owner sees that before approving, and the first run may refuse it. Propose the same agent again once crewaimeat runs on one of the owner\'s computers, and the waiting proposal is checked then.',
+      });
+    }
+  }
+
   // A run mode nobody connected here can run is corrected now, so the owner approves what will run.
   const runMode = proposalRunModeFor(owner, input.run_mode, installId);
 
@@ -534,7 +584,7 @@ export async function proposeAgent(
   const proposal: AgentProposal = {
     id: randomUUID(),
     name,
-    display_name: String(input.display_name ?? '').trim() || name,
+    display_name: displayName,
     purpose,
     scopes,
     mode: String(input.mode ?? 'task-runner'),
@@ -543,6 +593,7 @@ export async function proposeAgent(
     install_id: installId,
     connector_name: connectorName,
     crew_def: input.crew_def ?? null,
+    ...(defCheck ? { def_check: defCheck } : {}),
     ...(schedule ? { schedule } : {}),
     warnings: [...crewDefWarnings(input.crew_def), ...heldTaskWarnings(scopes), ...computerWarnings],
     ...(stated?.sourceApp ? { source_app: stated.sourceApp } : {}),
@@ -583,6 +634,40 @@ export async function proposeAgent(
     event: 'agent_v2.proposed', owner, name, by: principal.sub, item: proposal.item_id,
   });
   return { ok: true, proposal };
+}
+
+/**
+ * The standing proposal, for a proposer who asks again. A proposal whose definition nothing checked
+ * is checked now when a crew runtime of the owner can be asked, which is what the proposal's page
+ * tells the person to do: start crewaimeat and ask their AI again. Found problems are refused in the
+ * runtime's words, and the waiting proposal stays for the owner to decline; a clean check is written
+ * to the proposal on its version and its DEFINITION_NOT_CHECKED warning goes.
+ */
+async function recheckWaiting(
+  ctx: ProposalContext, principal: ProposerPrincipal, waiting: AgentProposal,
+): Promise<{ ok: true; proposal: AgentProposal; alreadyWaiting: true } | Fail> {
+  if (!waiting.crew_def || waiting.def_check?.checked === true) return { ok: true, proposal: waiting, alreadyWaiting: true };
+  const written = withDefaultOffer(waiting.crew_def as unknown as Record<string, unknown>, {
+    name: waiting.name, displayName: waiting.display_name, purpose: waiting.purpose,
+  });
+  const checked = await checkProposalDefinition(ctx, principal.owner, principal, written);
+  if (!checked.ok) {
+    return fail(422, 'CREW_INVALID',
+      `${checked.byName}'s crew runtime found ${checked.errors.length} problem${checked.errors.length === 1 ? '' : 's'} `
+      + `in the definition of the proposal that waits: ${checked.errors.map((e, i) => `${i + 1}) ${e}`).join(' ')} `
+      + `The owner declines it on its page (${proposalApprovalUrl(ctx.config.baseUrl, waiting.id)}), and then a fixed one can be proposed.`);
+  }
+  if (!checked.check.checked) return { ok: true, proposal: waiting, alreadyWaiting: true };
+  const check = checked.check;
+  const next = await updateRecord<AgentProposal | null>(
+    ctx.storage, `${principal.owner}@${ctx.config.nodeId}`, proposalKey(waiting.id),
+    v => (v && typeof v === 'object' ? v as AgentProposal : null),
+    cur => (cur && cur.state === 'proposed'
+      ? { ...cur, def_check: check, warnings: (cur.warnings ?? []).filter(w => w.code !== 'DEFINITION_NOT_CHECKED') }
+      : UNCHANGED),
+    { tag: 'agent-proposal', visibility: 'owner' },
+  );
+  return { ok: true, proposal: next ?? waiting, alreadyWaiting: true };
 }
 
 /** Every proposal on this account, newest first. */

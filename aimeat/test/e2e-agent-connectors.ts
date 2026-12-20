@@ -22,6 +22,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connectors
  * @version-history
+ *   2026-12-20 — The "no warning" checks leave out DEFINITION_NOT_CHECKED: nothing checks definitions
+ *     here, and the warning is proven by e2e-proposal-def-check.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.4.0 — 2026-12-13 — The kinds are gone (decision on the agent's identities and capability test,
  *     ruling 2): every worker carries run_mode, used_by_app, introduced and capability, and no kind.
@@ -733,10 +735,10 @@ async function run() {
         const able = await propose('hears-and-answers', {
             crew_def: { ...DEF, listen_for: ['tasks', 'dms'], agents: [{ ...DEF.agents[0], tools: ['memory', 'dm'] }] },
         });
-        assert(able.status === 201 && (able.body.data.proposal.warnings as any[]).length === 0,
-            `a member with the dm tool leaves nothing to warn about, got ${JSON.stringify(able.body?.data?.proposal?.warnings)}`);
+        const aboutDefinition = (p: any) => (p.body.data.proposal.warnings as any[]).filter(w => w.code !== 'DEFINITION_NOT_CHECKED'); // no runtime checks here
+        assert(able.status === 201 && aboutDefinition(able).length === 0, `a member with the dm tool leaves nothing to warn about, got ${JSON.stringify(able.body?.data?.proposal?.warnings)}`);
         const quiet = await propose('tasks-only', {});
-        assert((quiet.body.data.proposal.warnings as any[]).length === 0, 'a definition that listens for tasks only has no warning');
+        assert(aboutDefinition(quiet).length === 0, 'a definition that listens for tasks only has no warning');
         for (const p of [deaf, able, quiet]) {
             await json(`/v1/agents/v2/agent-proposals/${p.body.data.proposal.id}/decline`, { method: 'POST', headers: authA, body: '{}' });
         }

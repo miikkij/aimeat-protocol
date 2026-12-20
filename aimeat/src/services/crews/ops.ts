@@ -516,8 +516,16 @@ export async function crewSeed(
  *   `crewSeed` above is the sibling-validated door for a definition somebody ELSE wrote; it keeps a
  *   validator because its document did not come from us. This one has no caller to distrust.
  *
- * NOT EXPOSED ON ANY ROUTE. Server-side only, called by the basic-agents button. A door with no
- * validator that anything could reach would be the weakening this comment exists to prevent.
+ * A SECOND CALLER, WITH ITS OWN CHECK (2026-12-20). The approval of an agent proposal writes the
+ * proposer's definition here, and point 1 does not hold for it: a proposer wrote that document. It
+ * is checked before it gets here instead: proposeAgent asks a connected crew runtime of the owner
+ * when the proposal is made (services/agent/proposal-def-check.ts), refuses what it finds wrong, and
+ * marks the proposal unchecked when no runtime could be asked, which the owner sees before approving.
+ * Points 2 and 3 hold for it as for the button.
+ *
+ * NOT EXPOSED ON ANY ROUTE. Server-side only, called by the basic-agents button and the proposal
+ * approval (routes/agents-v2/agent-proposals.ts). A door with no validator that anything could reach
+ * would be the weakening this comment exists to prevent.
  */
 export async function crewSeedAuthored(
   deps: CrewDeps, caller: CrewCaller, agent: AgentRecord, doc: Doc,

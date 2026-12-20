@@ -22408,6 +22408,8 @@
       "goneSub": "It was approved or declined already. Your agents are on your home.",
       "fromDraft": "Nothing has been made yet. Read it, change what you want, and start it.",
       "fromProposal": "Nothing has been made yet. Read the proposal, choose, and start it.",
+      "defNotChecked": "No crew runtime on your computers checked this proposal's crew definition, so its first run may fail. To have it checked, start crewaimeat on one of your computers and ask your AI to propose this agent again.",
+      "defNoAnswer": "The crew runtime asked to check this proposal's crew definition did not answer, so nothing checked it, and its first run may fail. To have it checked, make sure crewaimeat runs on that computer and ask your AI to propose this agent again.",
       "displayName": "Name",
       "displayNamePlaceholder": "Morning news",
       "name": "Short name",

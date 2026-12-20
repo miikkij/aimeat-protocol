@@ -402,7 +402,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:8f932655a14e33a372c54667"
+      "digest": "sha256:3f2068c0010e56aa4cd3f9aa"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -781,7 +781,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:1d0d25608f003ed7ced1c12d",
+      "digest": "sha256:6bb05466e8ffb2eb20f6cd5c",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -808,7 +808,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:6c4ea6315b1fe1eb5cf43f08",
+      "digest": "sha256:45d4d071ab30c683276c39b7",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -951,7 +951,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "3ec0204738a7e836",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "ed0f242498352037"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "f3c7d2b8ae17023b"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1216,7 +1216,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "13d7b43dbbf4c3fd"
+      "aimeat/test/run-e2e-ci.ts": "b3c14a396a2be645"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "9c8e27949d061db2"
@@ -1224,7 +1224,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "dca6628b8b6954c9",
-      "aimeat/test/run-e2e-ci.ts": "13d7b43dbbf4c3fd"
+      "aimeat/test/run-e2e-ci.ts": "b3c14a396a2be645"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

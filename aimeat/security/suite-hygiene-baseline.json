@@ -148,9 +148,6 @@
   "test/e2e-agent-console-url.ts": {
    "ownHarness": 1
   },
-  "test/e2e-agent-crew.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-agent-delete-by-sibling.ts": {
    "ownHarness": 1,
    "deviceFlow": 1
@@ -1166,7 +1163,7 @@
    "looseRefusal": 2
   },
   "test/e2e-federated-session.ts": {
-   "lines": 1010
+   "lines": 981
   },
   "test/e2e-federated-visitor-names.ts": {
    "ownHarness": 1
@@ -2387,7 +2384,7 @@
   },
   "test/federation-mesh.ts": {
    "ownHarness": 1,
-   "lines": 893,
+   "lines": 892,
    "lintErrors": 1
   },
   "test/federation-messages.ts": {
@@ -2395,7 +2392,7 @@
   },
   "test/federation-multinode.ts": {
    "ownHarness": 1,
-   "lines": 977
+   "lines": 973
   },
   "test/federation-support.ts": {
    "ownHarness": 1

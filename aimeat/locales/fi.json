@@ -23325,6 +23325,8 @@
       "goneSub": "Se on jo hyväksytty tai hylätty. Agenttisi näkyvät kodissasi.",
       "fromDraft": "Mitään ei ole vielä tehty. Lue ehdotus, muuta mitä haluat ja käynnistä.",
       "fromProposal": "Mitään ei ole vielä tehty. Lue ehdotus, valitse ja käynnistä.",
+      "defNotChecked": "Mikään tietokoneidesi crew-ajoympäristö ei tarkistanut tämän ehdotuksen crew-määrittelyä, joten agentin ensimmäinen ajo voi epäonnistua. Käynnistä crewaimeat jollakin tietokoneellasi ja pyydä tekoälyäsi ehdottamaan tätä agenttia uudelleen, niin määrittely tarkistetaan.",
+      "defNoAnswer": "Tämän ehdotuksen crew-määrittelyä ei tarkistettu, koska crew-ajoympäristö ei vastannut, joten agentin ensimmäinen ajo voi epäonnistua. Varmista, että crewaimeat on käynnissä sillä tietokoneella, ja pyydä tekoälyäsi ehdottamaan tätä agenttia uudelleen, niin määrittely tarkistetaan.",
       "displayName": "Nimi",
       "displayNamePlaceholder": "Aamun uutiset",
       "name": "Lyhyt nimi",

@@ -1291,6 +1291,7 @@ const ALL_SUITES = [
     'test/e2e-agent-push-registrant.ts',
     'test/e2e-agent-import-trust.ts',      // an imported agent starts with a trust score of at most 50
     'test/e2e-agent-propose-mcp.ts',       // an agent proposed over MCP: refused to the agent and another owner, created by the owner's approval
+    'test/e2e-proposal-def-check.ts',      // a proposed definition checked by a connected crew runtime: refused in its words, or marked unchecked
     // The programs a computer may start for its agents: reported by each agent, asked of the owner,
     // allowed and stopped on REST and MCP, and the decision delivered over the tunnel. Opens real tunnels.
     'test/e2e-connector-programs.ts',

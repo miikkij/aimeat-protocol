@@ -23322,6 +23322,8 @@
       "goneSub": "Ya fue aprobada o rechazada. Tus agentes están en tu hogar.",
       "fromDraft": "Todavía no se ha creado nada. Léelo, cambia lo que quieras y ponlo en marcha.",
       "fromProposal": "Todavía no se ha creado nada. Lee la propuesta, elige y ponla en marcha.",
+      "defNotChecked": "Ningún entorno de crew de tus computadoras revisó la definición del crew de esta propuesta, así que su primera ejecución puede fallar. Para que se revise, inicia crewaimeat en una de tus computadoras y pide a tu IA que proponga este agente otra vez.",
+      "defNoAnswer": "Nadie revisó la definición del crew de esta propuesta, porque el entorno de crew al que se le pidió no respondió, así que su primera ejecución puede fallar. Para que se revise, comprueba que crewaimeat esté en marcha en esa computadora y pide a tu IA que proponga este agente otra vez.",
       "displayName": "Nombre",
       "displayNamePlaceholder": "Noticias de la mañana",
       "name": "Nombre corto",

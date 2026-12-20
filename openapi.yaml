@@ -14627,6 +14627,16 @@ paths:
         endpoint itself validates nothing and cannot, so a definition that could not work is refused
         here rather than written down and refused later by the runtime.
 
+        Past that, the definition the approval would write (the proposer's, completed with its
+        default offer) is checked by a connected crew runtime of the owner, the first connected
+        agent a crew runtime runs, by GAII: what it finds is refused 422 CREW_INVALID in the
+        runtime's own words and nothing is written. With no crew runtime to ask, or one that does
+        not answer, the proposal is written with `def_check.checked: false` and the warning
+        `DEFINITION_NOT_CHECKED`, and its page tells the owner. Proposing the same name again while
+        that proposal waits checks its definition then: a clean check is written to it and the
+        warning goes; problems answer 422 CREW_INVALID and the proposal stays for the owner to
+        decline. Since 2026-12-20.
+
         Device authorization is untouched. An agent that brings its own runtime still connects from
         its own machine and the owner approves it in the browser with the scopes they pick.
       tags: [Identity]
@@ -14697,10 +14707,13 @@ paths:
             are set when the proposal named a connector. `source_app` (`app_id`, `agent_name`,
             `definition_hash`) is set by the node when the proposal was made from an agent an app
             bundles, and is never taken from this request. Its `warnings` (each `{ code, message }`)
-            say what the definition would do that its author very likely did not intend; today one
-            code, `DM_WITHOUT_REPLY_TOOL`: the definition listens for `dms` and no member has the
-            `dm` tool, so the agent reads a direct message and cannot answer. A warning refuses
-            nothing.
+            say what the definition would do that its author very likely did not intend; among them
+            `DM_WITHOUT_REPLY_TOOL`: the definition listens for `dms` and no member has the
+            `dm` tool, so the agent reads a direct message and cannot answer; and
+            `DEFINITION_NOT_CHECKED`: no crew runtime checked the definition. A warning refuses
+            nothing. `def_check` says whether a crew runtime checked the definition: `{ checked:
+            true, by: <GAII>, at }`, or `{ checked: false, reason: no_runtime | runtime_failed, at }`;
+            absent when there is no definition.
           content:
             application/json:
               schema:
@@ -14724,6 +14737,7 @@ paths:
         '403': { description: "Another owner, an app or ecosystem principal, the shared anonymous principal or a visitor from another node (ACCESS_DENIED: nobody could approve what they propose), or more scope than the proposer holds; or OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists" }
         '409': { description: An agent of that name already exists on this account }
         '413': { description: 'QUOTA_EXCEEDED: the proposal record is over the memory write limits (the value size, the key count or the owner''s byte budget). Nothing is written. Since 2026-12-16.' }
+        '422': { description: 'CREW_INVALID: a connected crew runtime of the owner found problems in the crew definition; the message lists them in the runtime''s words. Nothing is written. Since 2026-12-20.' }
         '429': { description: 'TOO_MANY_WAITING_PROPOSALS: 50 proposals already wait for the owner''s decision on this account; the owner approves or declines them first. Since 2026-12-16.' }
     get:
       operationId: listAgentProposals
