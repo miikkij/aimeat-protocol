@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-20: check:invariants in AUDIT_CHECKS is marked slow, and pnpm ready's check:fast modes (--before-push, --slow-only, --only=) run AUDIT_CHECKS, so the five compiler gates CI runs are run before a push too.
  *  - 2026-12-17: check:page-scan-patterns, no regular expression on the app publish and serve code paths reads past a tag from every unclosed `<meta`/`<script` or runs lazily to a closing literal; bounded ones in security/page-scan-patterns-baseline.json.
  *  - 2026-12-16: check:locale-keys-used, every literal t() key under public/ is in locales/en.json; check:jwt-session-row, a token minted with a session id writes its session row in the same function; check:test-types (slow, githubOnly), so CI runs the test typecheck that only `pnpm gate` ran before.
  *  - 2026-12-16: check:json-text-compare, no test under test/ compares two values as JSON text when an object can be on either side (PostgreSQL reorders a JSONB value's keys); sameJson in test/helpers/same-json.ts instead.
@@ -255,6 +256,8 @@ export const FAST_CHECKS = [
     { script: 'check:silent-catch -- --strict', label: 'A caught error leaves a trace: no file holds more silent handlers or exemptions than before, src/static included, and every exemption gives its reason', slow: true },
 ];
 
-// The five compiler invariants share one program and run together, outside the fast pool.
+// The five compiler invariants share one program and run together, outside the fast pool. Marked slow:
+// a plain check:fast skips them, and pnpm ready's run (check:fast --before-push or --slow-only) takes
+// them, about 12 s (2026-12-20, after check:open-writes turned CI red on main past a green ready run).
 export const AUDIT_CHECKS = [...FAST_CHECKS,
-    { script: 'check:invariants', label: 'Five compiler invariants (one shared TypeScript program)' }];
+    { script: 'check:invariants', label: 'Five compiler invariants (one shared TypeScript program)', slow: true }];

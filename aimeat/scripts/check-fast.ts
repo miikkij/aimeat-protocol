@@ -27,6 +27,9 @@
  *   cd aimeat && pnpm check:fast --slow-only    # the slow checks but CodeQL (pnpm ready, tree already green)
  *   cd aimeat && pnpm check:fast --only=check:deps,check:locales   # those checks alone (pnpm ready's second look)
  * @version-history
+ *   v1.5.0 — 2026-12-20 — `--before-push`, `--slow-only` and `--only=` (pnpm ready) also run
+ *     check:invariants, the five compiler gates CI runs in its checks job; check:open-writes among them
+ *     had turned CI red on main after a green ready run.
  *   v1.4.0 — 2026-11-29 — A plain run green on a clean tree is recorded, and `--slow-only` runs what it
  *     skipped: pnpm ready no longer runs the whole set again for a tree the session checked. `--only=`
  *     runs the named checks alone, for what was red.
@@ -44,7 +47,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
-import { FAST_CHECKS } from './lib/check-registry.mjs';
+import { AUDIT_CHECKS, FAST_CHECKS } from './lib/check-registry.mjs';
 import { acquireMachineLock, releaseMachineLock } from './lib/machine-lock.js';
 
 interface Check {
@@ -73,8 +76,12 @@ const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.le
 const skip = (c: Check): boolean => ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
     : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow);
 const PLAIN = !ONLY && !ALL && !BEFORE_PUSH && !SLOW_ONLY;
-const SKIPPED: Check[] = FAST_CHECKS.filter(c => skip(c as Check));
-const CHECKS: Check[] = FAST_CHECKS.filter(c => !skip(c as Check));
+// pnpm ready's modes take the five compiler invariants too (AUDIT_CHECKS, marked slow): CI runs them
+// in its checks job, and before 2026-12-20 nothing local but `pnpm gate` did, so a new open write
+// passed ready and turned CI red on main. A plain run and CI (ALL) keep FAST_CHECKS.
+const POOL = (BEFORE_PUSH || SLOW_ONLY || ONLY) ? AUDIT_CHECKS : FAST_CHECKS;
+const SKIPPED: Check[] = POOL.filter(c => skip(c as Check));
+const CHECKS: Check[] = POOL.filter(c => !skip(c as Check));
 
 interface Outcome { check: Check; code: number; out: string; ms: number }
 
