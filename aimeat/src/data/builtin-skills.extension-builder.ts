@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-20 — Section 4: ctx.caller.app, and how an action only the extension's own page may take
+ *     refuses another app of the same owner (audit finding F-ba3dfaa0e2).
  *   2026-12-18 — Section 4: an action an app tool sells refuses a visitor (401) and an app's registered
  *     person (PARTY_CANNOT_PAY). Section 10: a person signed in from another node installs nothing here.
  *     Read against crud.ts (lean list, the one install rule) and instances.ts (the manager's reading of
@@ -290,6 +292,14 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
   \`party:<owner>/ap-…@<node>\`, \`ctx.caller.member\` is their row on the app's roster, and
   \`isAppOwner\` is false. Memory writes work; the capabilities that act for an account are absent,
   and a priced action refuses them. Decide on \`ctx.caller.member.role\` as for everybody else.
+- Every app the owner allowed \`ext:invoke\` can call an action with role \`app\`, and \`isAppOwner\`
+  is true for each of them. \`ctx.caller.app\` names the app the call came from, \`owner/file.html\`,
+  read by the node from the app grant, never from the request; it is null for every caller that is
+  not an app (the owner in person, an agent, a token, a visitor, a party, a run inside another run).
+  An action only the extension's own page may take (approve a reply, send, pay out) compares it with
+  \`ctx.config.app\`, both written \`owner/file.html\`, and refuses another app:
+  \`if (ctx.caller.roles.includes('app') && ctx.caller.app !== ctx.config.app) throw new Error('OTHER_APP_DENIED: another app called')\`
+  (a code ending in \`_DENIED\` answers 403).
 
 ## 5. What an extension cannot do
 

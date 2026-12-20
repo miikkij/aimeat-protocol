@@ -27,6 +27,10 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-20 — ctx.caller.app: the hosted app of an app grant's call, read from the grant record by
+ *     the session's grant id, so an extension can allow an action only for its own page (`config.app`).
+ *     Null for every caller that is not an app grant and for a run inside another run (audit finding
+ *     F-ba3dfaa0e2: an extension could not tell its own page from another app holding ext:invoke).
  *   2026-12-17 — ctx.email uses the node's mail service (nodeContext().email) when the surface passes
  *     none, so an action that mails sends over MCP, a person's approved decision and an AI function's
  *     body as over REST; it answered false there (security review portion 27, C1).
@@ -150,6 +154,7 @@ import { purchasesForCall } from '../../commerce/product-sale.js';
 import { extensionFnBuilder } from './ai-fn-hook.js';
 import { appFilesWriteAsk } from './files-write-keep.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
+import { allowanceAppId } from '../app/scope-allowance-store.js';
 
 /**
  * What kind of principal runs the action: the caller object's kind (services/caller-context.ts), or
@@ -263,6 +268,26 @@ function withFunctionCall(
 ): ExtensionCtx['ai'] {
   const build = extensionFnBuilder();
   return ai && build ? { ...ai, fn: build(args) } : ai;
+}
+
+/**
+ * The hosted app a call came from, as `owner/file.html` (the owner a bare account name), for
+ * ctx.caller.app. Read from the app grant's record by the id the verified session carries
+ * (`req.auth.app_grant`), never from anything the request sends. Null unless the caller is an app
+ * grant: a run inside another run is the seller's, not the app's, and a grant that is gone, revoked,
+ * another account's or unreadable names no app. The session check refuses a revoked grant before
+ * this (auth/credential-revoked.ts); the read here is what makes the value the grant's own.
+ */
+async function callingAppOf(
+  storage: Storage, caller: ExtensionInvokeCaller, admission: ExtensionInvokeArgs['admission'],
+): Promise<string | null> {
+  if (admission === 'inherited' || caller.kind !== 'app' || !caller.appGrantId) return null;
+  const grant = await storage.getAppGrant(caller.appGrantId).catch((err: unknown) => {
+    logger.warn('extension invoke: the app grant could not be read, so ctx.caller.app is null', { grant: caller.appGrantId, error: String(err) });
+    return null;
+  });
+  if (!grant || grant.revoked || grant.owner.toLowerCase() !== caller.owner.toLowerCase()) return null;
+  return allowanceAppId(grant.app);
 }
 
 /** The one answer a party gets for an extension that is not its app's member check, or does not exist. */
@@ -455,6 +480,8 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
       purchases: purchases.map(p => ({ purchase: p.purchase, product: p.product, refs: p.refs, uses: p.uses, valid_until: p.valid_until, test: p.test })),
       // A person registered to the app: who it is, never the owner and never anonymous.
       ...(party ? { party: { ref: party.ref, name: party.name, displayName: party.displayName, app: party.appId } } : {}),
+      // The hosted app behind an app grant, from the grant record; null for every other caller.
+      app: await callingAppOf(storage, caller, args.admission),
     };
     // A visitor's run reads the extension's memory and may fetch. Everything that acts for a person
     // (their wallet, files, data packages, workspace, notifications, mail, purchases, AI jobs billed

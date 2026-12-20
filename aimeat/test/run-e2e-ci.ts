@@ -286,6 +286,7 @@
  *   2026-11-20 -- e2e-ai-standing.ts joins the list (not the guard tier): the owner's "Allow always" setting
  *     (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  *   2026-11-19 -- `--retry-red`: a red suite runs once more, alone; one that passes alone is read as timing and printed with the [e2e-flaky] mark (test/run-e2e-retry.ts). pnpm ready's sweep passes it, the nightly does not.
+ *   2026-12-20 -- test/e2e-extension-caller-app.ts joins ALL_SUITES (not the guard tier): ctx.caller.app, the app an app grant's call came from.
  *   2026-12-17 -- test/e2e-usage-watch.ts and test/e2e-usage-watch-export.ts join ALL_SUITES (not the guard tier): the usage watch's simulated attacks, investigation and export.
  *   2026-12-15 -- test/e2e-memory-read-back-as-owner.ts joins ALL_SUITES (not the guard tier): an agent reads back the person's memory it wrote, or is told it lacks memory:read-as-owner.
  *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
@@ -1084,6 +1085,7 @@ const ALL_SUITES = [
     'test/e2e-app-grants.ts',
     'test/e2e-app-grants-tasks.ts',
     'test/e2e-app-members.ts',
+    'test/e2e-extension-caller-app.ts',
     'test/e2e-members-only-payments.ts',
     'test/e2e-commerce-own-tools.ts',
     'test/e2e-app-tool-money-prices.ts',

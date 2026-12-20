@@ -18,6 +18,8 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-20 — ADDITIVE: ctx.caller.app, and how an action only the extension's own page may take
+ *     refuses another app (audit finding F-ba3dfaa0e2).
  *   2026-12-18 — ADDITIVE: ctx.files.write of new bytes for a file that is public already answers
  *     `held: true` with `publishRequest` when the publish gate asks the owner (security review portion 26, FY3).
  *   2026-12-14 — ADDITIVE: ctx.files.write takes `visibility: 'owner'`, readable by the owner's own agents and apps.
@@ -205,6 +207,7 @@ function sandboxSection(): string {
     '| `ctx.caller.scopes` | The scopes the calling credential has. Empty for an owner at their own screen (owners bypass scopes) and on an unattended run, so read `roles` first |',
     '| `ctx.caller.member` | Their standing in the app this extension gates, or null |',
     '| `ctx.caller.isAppOwner` | True when the caller owns that app |',
+    '| `ctx.caller.app` | The hosted app the call came from, `owner/file.html`, when an app calls through its app grant (role `app`); the node reads it from the grant, never from the request. Null for the owner in person, an agent, a token, a visitor, a party and a run inside another run |',
     '| `ctx.extension` | `{name, owner}` of THIS extension, from the node\'s own record. An owner-only action compares `ctx.extension.owner` with `ctx.caller.owner` and refuses everyone else |',
     '| `ctx.config` | Your manifest `config:` values, secrets already decrypted. A secret nobody set is `undefined` |',
     '| `ctx.instance` | `{id, config}` when the action runs against a named instance |',
@@ -387,6 +390,13 @@ function sandboxSection(): string {
     'three are things an extension can do for itself. Keep the CAPABILITY vocabulary here (which role',
     'may do what) and read the role from ctx.caller. A role belongs to the PERSON, so a member calling',
     'through their agent resolves to the same row without a second entry.',
+    '',
+    'ONLY YOUR OWN PAGE: every app the owner allowed `ext:invoke` can call your actions with role `app`,',
+    'and `isAppOwner` is true for each of them. An action only your own page may take (approve, send,',
+    'pay out) also compares `ctx.caller.app` with `ctx.config.app`, both written `owner/file.html`, and',
+    'refuses a role-`app` caller whose app is another: `if (ctx.caller.roles.includes(\'app\') &&',
+    'ctx.caller.app !== ctx.config.app) throw new Error(\'OTHER_APP_DENIED: another app called\')`',
+    '(a code ending in `_DENIED` answers 403).',
     '',
   ].join('\n');
 }

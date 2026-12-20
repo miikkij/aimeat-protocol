@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-20 — The member gate names ctx.caller.app: an action only the app's own page may take
+ *     refuses another app of the same owner (audit finding F-ba3dfaa0e2).
  *   2026-12-20 — The Cortex line says new code ships with aimeat_cortex_install update: true (PUT
  *     /v1/cortex/:name) and that activate on an active cortex is a no-op, as the pitfall
  *     cortex-register-reactivate says; it offered deactivate then activate, which brings no new code.
@@ -503,6 +505,9 @@ their own member model before this existed and disagreed six ways, so the split 
   and the node gives your script \`ctx.caller.member\` and \`ctx.caller.isAppOwner\`, resolved before the
   sandbox starts. Do NOT keep your own roster in \`ctx.memory\`. \`aimeat_iam_define\` generates such a
   gate from your role design: install the extension it returns, then \`init({ app, ext })\`.
+  Every app the owner allowed \`ext:invoke\` calls with role \`app\` and \`isAppOwner\` true, so an action
+  only your own page may take compares \`ctx.caller.app\` (the calling app as \`owner/file.html\`, from
+  its app grant; null for every caller that is not an app) with \`ctx.config.app\` and refuses another.
 - **The LIBRARY owns the surface.** \`/v1/libs/aimeat-iam.js\`:
   \`init({ app, roles: { member: ['use'], admin: ['use', 'manage'] } })\` (each role and what it may
   do), \`me()\`, \`gate()\`, \`guard()\`, \`MemberAdmin({ target })\` for the owner's panel (one click on

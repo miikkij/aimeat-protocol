@@ -13,6 +13,8 @@
  * @structure MemoryWriteResult · ExtensionCtx · EXT_HASH_REFERENCE_JS · ExtensionLimits
  * @usage import type { ExtensionCtx } from './runtime.js';  // unchanged
  * @version-history
+ *   2026-12-20 — ctx.caller.app: the hosted app an app grant's call came from (`owner/file.html`),
+ *     read from the grant record; null for every other caller (audit finding F-ba3dfaa0e2).
  *   2026-12-14 — `workspace.createWorkspace` and `workspace.addSpace`, as the caller, with manifest
  *     `workspace.structure` (services/extension/workspace.ts).
  *   2026-12-12 — `ai.fn(ref, input, opts)`: an AI function by name, as the installer (AI functions phase 2).
@@ -394,6 +396,16 @@ export interface ExtensionCtx {
        * roster row, `isAppOwner` is false, and the capabilities that act for an account are absent.
        */
       party?: { ref: string; name: string; displayName: string; app: string };
+      /**
+       * The hosted app the call came from, as `<owner>/<file>.html` with the owner as a bare account
+       * name: set only when the caller is an app grant (role `app`), and read by the node from that
+       * grant's record, never from the input, a header or the query. An extension that allows an
+       * action only for its own page compares it with its `config.app`. Null for every other caller:
+       * the owner's own session, an agent, an access token, a visitor, a party, an ecosystem app, a
+       * run inside another run (ctx.buy's seller action), an AI function's body, and a
+       * `decision: person` action the node runs after the person approved it.
+       */
+      app?: string | null;
     };
     config: Record<string, unknown>;
     /**
