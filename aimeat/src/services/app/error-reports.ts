@@ -20,12 +20,16 @@
  *   digits. No IP address is kept. A forged report can at most add counts to an app that exists, and
  *   the record is capped (MAX_KINDS distinct errors, the least recent dropped).
  *
- *   ONE RECORD, CHANGED ON ITS VERSION: concurrent reports of many visitors go through updateRecord
- *   (record-cas.ts), so no count is lost and no report writes over another.
- * @structure appErrorsKey · redact · cleanReport · signatureOf · recordAppError · ownAppErrors ·
- *   readAppErrors · clearAppErrors
+ *   ONE RECORD, CHANGED ON ITS VERSION: the reports of one app that arrive while its record is being
+ *   written wait and go in together in the next write (writeWaiting), and that write goes through
+ *   updateRecord (record-cas.ts), so a burst of visitors loses no count and no report writes over
+ *   another.
+ * @structure appErrorsKey · redact · cleanReport · signatureOf · writeWaiting · recordAppError ·
+ *   ownAppErrors · readAppErrors · clearAppErrors
  * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report: body });
  * @version-history
+ *   v1.1.0 — 2026-12-20 — Reports of one app that arrive at the same time are written together, one
+ *     write in flight per app: twelve at once lost one count to updateRecord's ten attempts.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
  */
 import { createHash } from 'node:crypto';
@@ -141,59 +145,111 @@ function errorsUrl(config: Pick<AimeatConfig, 'baseUrl'>, ownerGhii: string, fil
   return `${config.baseUrl.replace(/\/+$/, '')}/v1/appcat?app=${encodeURIComponent(`${localAccountName(ownerGhii)}/${filename}`)}&section=errors`;
 }
 
+/** One report waiting for its app's next write, and the caller waiting for its answer. */
+interface PendingReport {
+  report: AppErrorReport;
+  sig: string;
+  version: string;
+  at: string;
+  done: (answer: { isNew: boolean; told: boolean }) => void;
+  fail: (err: unknown) => void;
+}
+
+/**
+ * The reports of one app waiting for a write, keyed by owner and filename. A page that breaks for many
+ * visitors at once sends many reports in the same moment; one version-checked write each would give up
+ * after updateRecord's ten attempts and lose counts. So the reports that arrive while the app's record
+ * is being written wait here and go in together, in one write: one write in flight per app on this
+ * process, whatever the number of visitors.
+ */
+const waiting = new Map<string, { list: PendingReport[]; writing: boolean }>();
+
+/** Count the waiting reports of one app into its record, a batch at a time, until none wait. */
+async function writeWaiting(deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, filename: string, key: string): Promise<void> {
+  const { storage, config } = deps;
+  const q = waiting.get(key);
+  if (!q) return;
+  q.writing = true;
+  while (q.list.length) {
+    const batch = q.list.splice(0, q.list.length);
+    const answers = batch.map(() => ({ isNew: false, told: false }));
+    try {
+      await updateRecord(storage, ownerGhii, appErrorsKey(filename), parseRecord(filename), (cur) => {
+        const items = cur.items.map(i => ({ ...i, versions: { ...i.versions } }));
+        let notifiedAt = cur.notified_at;
+        batch.forEach((p, n) => {
+          answers[n] = { isNew: false, told: false };
+          const found = items.find(i => i.sig === p.sig);
+          if (found) {
+            found.count += 1;
+            found.last_seen = p.at;
+            found.versions[p.version] = (found.versions[p.version] ?? 0) + 1;
+            const kept = Object.keys(found.versions).sort((a, b) => Number(b) - Number(a)).slice(0, MAX_VERSIONS);
+            found.versions = Object.fromEntries(kept.map(k => [k, found.versions[k]]));
+            return;
+          }
+          items.push({ ...p.report, sig: p.sig, count: 1, first_seen: p.at, last_seen: p.at, versions: { [p.version]: 1 } });
+          if (items.length > MAX_KINDS) {
+            items.sort((a, b) => (a.last_seen < b.last_seen ? 1 : -1));
+            items.length = MAX_KINDS;
+          }
+          const told = !notifiedAt || Date.parse(p.at) - Date.parse(notifiedAt) >= NOTICE_EVERY_MS;
+          if (told) notifiedAt = p.at;
+          answers[n] = { isNew: true, told };
+        });
+        return { v: 1 as const, app: filename, total: cur.total + batch.length, items, notified_at: notifiedAt };
+      }, { tag: 'app-errors', visibility: 'owner' });
+
+      // The owner was erased while the reports were in flight: take the record back out.
+      if (!(await storage.getOwner(localAccountName(ownerGhii)))) {
+        await storage.deleteMemorySubtree(ownerGhii, appErrorsKey(filename)).catch(e => logger.warn('app-errors: a record of an erased owner was not removed', { error: String(e) }));
+        batch.forEach((p, n) => p.done({ isNew: answers[n].isNew, told: false }));
+        continue;
+      }
+      emitChange('signals', ownerGhii, [appErrorsKey(filename)]);
+      const toldAt = answers.findIndex(a => a.told);
+      if (toldAt >= 0) {
+        const message = batch[toldAt].report.message.slice(0, 160);
+        await notify(storage, ownerGhii, {
+          type: 'app_error',
+          title: `${filename}: a new error in the app`,
+          body: message,
+          link: errorsUrl(config, ownerGhii, filename),
+          i18n: { key: 'app_error', vars: { app: filename, message } },
+        });
+      }
+      batch.forEach((p, n) => p.done(answers[n]));
+    } catch (err) {
+      batch.forEach(p => p.fail(err));
+    }
+  }
+  waiting.delete(key);
+}
+
 /**
  * Count one report into the app's record. A new distinct error tells the owner, once a day at most.
- * The caller has checked that the app exists and is the owner's. Answers whether the error was new.
+ * The caller has checked that the app exists and is the owner's. Answers whether the error was new,
+ * once the write that holds the report is done.
  */
-export async function recordAppError(
+export function recordAppError(
   deps: { storage: Storage; config: AimeatConfig },
   input: { ownerGhii: string; filename: string; version?: number | null; report: AppErrorReport },
 ): Promise<{ isNew: boolean; told: boolean }> {
-  const { storage, config } = deps;
   const { ownerGhii, filename, report } = input;
-  const sig = signatureOf(report);
-  const at = new Date().toISOString();
-  const version = input.version == null ? '?' : String(input.version);
-  let isNew = false;
-  let told = false;
-  await updateRecord(storage, ownerGhii, appErrorsKey(filename), parseRecord(filename), (cur) => {
-    isNew = false; told = false;
-    const items = cur.items.map(i => ({ ...i, versions: { ...i.versions } }));
-    const found = items.find(i => i.sig === sig);
-    if (found) {
-      found.count += 1;
-      found.last_seen = at;
-      found.versions[version] = (found.versions[version] ?? 0) + 1;
-      const kept = Object.keys(found.versions).sort((a, b) => Number(b) - Number(a)).slice(0, MAX_VERSIONS);
-      found.versions = Object.fromEntries(kept.map(k => [k, found.versions[k]]));
-    } else {
-      isNew = true;
-      items.push({ ...report, sig, count: 1, first_seen: at, last_seen: at, versions: { [version]: 1 } });
-      if (items.length > MAX_KINDS) {
-        items.sort((a, b) => (a.last_seen < b.last_seen ? 1 : -1));
-        items.length = MAX_KINDS;
-      }
-    }
-    told = isNew && (!cur.notified_at || Date.parse(at) - Date.parse(cur.notified_at) >= NOTICE_EVERY_MS);
-    return { v: 1 as const, app: filename, total: cur.total + 1, items, notified_at: told ? at : cur.notified_at };
-  }, { tag: 'app-errors', visibility: 'owner' });
-
-  // The owner was erased while the report was in flight: take the record back out.
-  if (!(await storage.getOwner(localAccountName(ownerGhii)))) {
-    await storage.deleteMemorySubtree(ownerGhii, appErrorsKey(filename)).catch(e => logger.warn('app-errors: a record of an erased owner was not removed', { error: String(e) }));
-    return { isNew, told: false };
-  }
-  emitChange('signals', ownerGhii, [appErrorsKey(filename)]);
-  if (told) {
-    await notify(storage, ownerGhii, {
-      type: 'app_error',
-      title: `${filename}: a new error in the app`,
-      body: report.message.slice(0, 160),
-      link: errorsUrl(config, ownerGhii, filename),
-      i18n: { key: 'app_error', vars: { app: filename, message: report.message.slice(0, 160) } },
+  const key = `${ownerGhii}\n${filename}`;
+  return new Promise((done, fail) => {
+    let q = waiting.get(key);
+    if (!q) { q = { list: [], writing: false }; waiting.set(key, q); }
+    q.list.push({
+      report,
+      sig: signatureOf(report),
+      version: input.version == null ? '?' : String(input.version),
+      at: new Date().toISOString(),
+      done,
+      fail,
     });
-  }
-  return { isNew, told };
+    if (!q.writing) void writeWaiting(deps, ownerGhii, filename, key);
+  });
 }
 
 /**
