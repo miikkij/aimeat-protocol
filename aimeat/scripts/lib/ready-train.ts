@@ -38,6 +38,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.8.0 — 2026-12-20 — The push runs with AIMEAT_READY_GREEN=1: a red CI that only other sessions'
+ *     commits made does not stop a batch whose stages were green (scripts/ci-state.mjs).
  *   v1.7.1 — 2026-11-29 — capSuites: a suite whose own file changed always runs, and the rest rank by the
  *     words of the changed files' names and folders; a run dropped the changed e2e-app-join for two
  *     suites picked by name.
@@ -494,7 +496,9 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 }
             }
             const from = logSize(cfg);
-            const status = await timed(cfg, 'the push to main', () => runLogged(cfg, 'the push to main', 'git', ['-C', root, 'push', 'origin', 'HEAD:main'], { cwd: root }), s => s === 0);
+            // Every stage was green: a red CI that only other sessions' commits made does not stop the
+            // push (scripts/ci-state.mjs, AIMEAT_READY_GREEN).
+            const status = await timed(cfg, 'the push to main', () => runLogged(cfg, 'the push to main', 'git', ['-C', root, 'push', 'origin', 'HEAD:main'], { cwd: root, env: { AIMEAT_READY_GREEN: '1' } }), s => s === 0);
             if (status !== 0) return { ok: false, reason: `every stage was green, and the push to main was refused (the pre-push hook or the remote):\n${logTail(cfg, from)}` };
             return { ok: true, main: git('rev-parse', 'HEAD') };
         },

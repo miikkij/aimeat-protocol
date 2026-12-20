@@ -24,6 +24,8 @@
  *     `bash` on PATH, which from PowerShell is WSL's; the tests skip with a reason when none is
  *     found. The ritual must name `pnpm test:env:init --force`.
  *   v1.3.0 -- 2026-11-21 -- The WorktreeCreate hook prints the drive letter in the caller's case.
+ *   v1.4.0 -- 2026-12-20 -- A green pnpm ready run (AIMEAT_READY_GREEN) goes on over a red only other
+ *     sessions made; the same push outside ready, a red of its own and a nameless commit are refused.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -247,6 +249,54 @@ describe('a push on top of a red CI needs a named reason', { timeout: 90_000 }, 
             expect(r.status).toBe(0);
             expect(r.stderr).not.toContain('refused');
         }
+    });
+});
+
+describe('a green pnpm ready run goes on over a red other sessions made', { timeout: 90_000 }, () => {
+    const dir = join(scratch, 'ready-red');
+    const git = gitRepo(dir);
+    git('commit', '--allow-empty', '-qm', 'green base\n\nSession: cc-carol-old');
+    const greenSha = git('rev-parse', 'HEAD');
+    git('commit', '--allow-empty', '-qm', 'turns CI red\n\nSession: cc-bob-work');
+    const redSha = git('rev-parse', 'HEAD');
+    git('branch', 'onmain');
+    git('commit', '--allow-empty', '-qm', 'alice work\n\nSession: cc-alice-work');
+    const redByBob = fixture('red-by-bob', {
+        [`/repos/${SLUG}/actions/workflows/ci.yml/runs`]: { workflow_runs: [
+            run(12, 'failure', redSha, '2026-12-20T10:00:00Z'),
+            run(11, 'success', greenSha, '2026-12-20T09:00:00Z'),
+        ] },
+        [`/repos/${SLUG}/actions/runs/12/jobs`]: { jobs: [{ name: 'checks', conclusion: 'failure' }] },
+        [`/repos/${SLUG}/actions/workflows/e2e-full.yml/runs`]: { workflow_runs: [] },
+    });
+    const push = (extra: Record<string, string>, range = 'onmain..HEAD') =>
+        spawnSync(process.execPath, [CI_STATE, '--push-check', `--range=${range}`], { cwd: dir, env: env(redByBob, { CLAUDECODE: '1', ...extra }), encoding: 'utf8' });
+
+    it('lets the push of a green ready run go when only another session made the red, and names it', () => {
+        const r = push({ AIMEAT_READY_GREEN: '1' });
+        expect(r.status, r.stderr).toBe(0);
+        expect(r.stderr).toContain('red from commits this push did not make (cc-bob-work)');
+    });
+
+    it('still refuses the same push outside pnpm ready', () => {
+        const r = push({});
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain('refused: CI on main is red');
+    });
+
+    it('still refuses when the pushing session made the red itself', () => {
+        git('checkout', '-q', '-b', 'bob-again', 'onmain');
+        git('commit', '--allow-empty', '-qm', 'bob more work\n\nSession: cc-bob-work');
+        const r = push({ AIMEAT_READY_GREEN: '1' });
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain('refused: CI on main is red');
+    });
+
+    it('still refuses a pushed commit with no session name', () => {
+        git('checkout', '-q', '-b', 'nameless', 'onmain');
+        git('commit', '--allow-empty', '-qm', 'no session trailer');
+        const r = push({ AIMEAT_READY_GREEN: '1' });
+        expect(r.status).toBe(1);
     });
 });
 

@@ -232,7 +232,8 @@ them. `check:imports-tracked` and the `pre-push` checks apply to every commit.
   pushed commit that names a private term (`check-private-terms.mjs --push`); fetches and refuses
   a push from behind `origin/main` (rebase first); refuses a push on top of a red CI on main
   without a named reason (`ci-state.mjs --push-check`: a `Red-CI:` trailer or
-  `AIMEAT_RED_CI_REASON`; an agent session is refused, a person's push gets a warning);
+  `AIMEAT_RED_CI_REASON`; an agent session is refused, a person's push gets a warning, and a
+  push from a green `pnpm ready` run goes on when only other sessions' commits made the red);
   lists, for a session, the commits about to go that have no `Session:` trailer; and runs
   `pnpm boot:smoke`, which imports the modules on the server's boot path and refuses when one
   throws at load.

@@ -25,6 +25,8 @@
  *   describeState() · runsForCommit()
  * @usage import { readCiState, describeState } from './lib/ci-runs.mjs';
  * @version-history
+ *   v1.2.0 -- 2026-12-20 -- summarise names greenSha, the last green run before a red streak, so a
+ *     push can tell whose commits turned CI red (ci-state.mjs --push-check).
  *   v1.1.0 -- 2026-11-11 -- githubToken: the `gh` CLI's token when the environment has none, after the
  *     unauthenticated limit of 60 an hour refused a release check with 403.
  *   v1.0.0 -- 2026-10-16 -- Initial (QA audit W07: P2-01, P4-01, P8-01, P2-03; W08: P2-02, P6-01, S9-04).
@@ -135,6 +137,8 @@ export function summarise(runs) {
         // The oldest red run of the streak; when the streak reaches the end of the page it is "at least".
         redSince: red ? done[streak - 1].created_at : undefined,
         redAtLeast: red && streak === done.length,
+        // The commit of the last green run before the streak: the red commits are greenSha..sha.
+        greenSha: red && streak < done.length ? done[streak].head_sha : undefined,
         running: running ? { sha: running.head_sha, url: running.html_url } : undefined,
         failedJobs: /** @type {string[]} */ ([]),
     };
