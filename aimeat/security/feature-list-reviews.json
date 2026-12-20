@@ -130,7 +130,7 @@
       "digest": "sha256:bc0b5b0a0fdaa5e3a28a1264"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:7624b558e2fcd7fd8ebe5f87"
+      "digest": "sha256:ca597564ed752c10f07d724c"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-20",
@@ -1030,7 +1030,7 @@
       "aimeat/src/routes/agent-tasks/create-read.ts": "9b93a71165022a42",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "fdc24188cc4e207e",
       "aimeat/src/routes/agent-tasks/helpers.ts": "35249671c346cead",
-      "aimeat/src/routes/agent-tasks/lifecycle.ts": "682fa1100dd2b9de",
+      "aimeat/src/routes/agent-tasks/lifecycle.ts": "89544c62c7d1e6e4",
       "aimeat/src/routes/agents/stop-start.ts": "d9c17e5b1bf8b183",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "0eb0cd9fcb83a099",
       "aimeat/src/routes/agent-webhook.ts": "6c027f100ce63fd1",
