@@ -11,9 +11,13 @@
  *   call these.
  *
  *   The document store itself is services/app/design-spec.ts.
- * @structure readDesignSpecFor · writeDesignSpecFor · writeCriteriaFor · clearDesignSpecFor
+ * @structure readDesignSpecFor · writeDesignSpecFor · readDesignSpecHistoryFor · writeCriteriaFor · clearDesignSpecFor
  * @usage const out = await writeDesignSpecFor(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-20 — writeDesignSpecFor refuses with 409 REVISION_REQUIRED a text that would replace a
+ *     spec without expected_revision, answers `removed_lines` (what the replaced revision held that the
+ *     text does not), and readDesignSpecHistoryFor reads the kept earlier revisions
+ *     (wish-spec-set-kirjoitus-olemassa-olevan-specin-p-lle-vaatii-expec).
  *   2026-12-17 — writeCriteriaFor refuses a builder of another account a list that removes a line in
  *     any status, an evidenced or waived one too, with the 403 FORBIDDEN of the other owner-only acts
  *     here; the owner and the owner's agents remove lines as before (decision e of security review
@@ -47,8 +51,8 @@ import { emitChange } from '../event-bus.js';
 import { recordAppAudit } from './audit.js';
 import { buildTargetFor } from './dev-grant.js';
 import {
-  APP_DESIGN_SPEC_TEMPLATE, checkDesignSpecMarkdown, deleteAppDesignSpec, designSpecMeaning, designSpecStamp,
-  isDesignSpecStale, readAppDesignSpec, writeAppSpecParts, writeAppDesignSpec,
+  APP_DESIGN_SPEC_TEMPLATE, SPEC_HISTORY_KEEP, checkDesignSpecMarkdown, deleteAppDesignSpec, designSpecMeaning, designSpecStamp,
+  isDesignSpecStale, readAppDesignSpec, readAppDesignSpecHistory, removedSpecLines, writeAppSpecParts, writeAppDesignSpec,
 } from './design-spec.js';
 import { acceptanceOf, checkCriteria, confirmCriteria, criteriaCounts, openCriteriaIds } from './acceptance-criteria.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
@@ -113,7 +117,20 @@ export async function writeDesignSpecFor(
   if (!checked.ok) return refuse(400, 'INVALID_INPUT', checked.message);
   const expected = body.expected_revision;
   if (expected !== undefined && expected !== null && (!Number.isInteger(expected) || (expected as number) < 0)) {
-    return refuse(400, 'INVALID_INPUT', 'expected_revision is the revision you read, a whole number; omit it to replace whatever is there.');
+    return refuse(400, 'INVALID_INPUT', 'expected_revision is the revision you read, a whole number.');
+  }
+  // A write over a spec that is there names the revision it replaces. Without it, an old copy sent by
+  // one builder removed what another builder had written since, and nobody saw it. The same text
+  // again (a confirmation) and a first spec need no revision.
+  if (typeof expected !== 'number') {
+    const stored = await readAppDesignSpec(storage, found.appId);
+    if (stored && stored.markdown !== checked.markdown) {
+      return refuse(409, 'REVISION_REQUIRED',
+        `This app already has a design spec, at revision ${stored.revision} (written by ${stored.updatedBy} on ${stored.updatedAt.slice(0, 10)}). ` +
+        `A write without expected_revision would replace it unseen. Read it (it is in design_spec here), keep every line that is still true, ` +
+        `and write with expected_revision ${stored.revision}.`,
+        { design_spec: stored });
+    }
   }
   const principal = resolveIdentity(caller, config.nodeId);
   const out = await writeAppDesignSpec(storage, {
@@ -129,9 +146,11 @@ export async function writeDesignSpecFor(
   // The manifest's stamp follows every write, so a listing says when the spec was last written
   // without waiting for the next publish to copy it.
   await storage.updateAppMeta(found.app.ownerGaii, found.app.filename, { designSpec: designSpecStamp(out.spec) });
+  // The lines of the replaced revision this text no longer holds, so the writer sees what it removed.
+  const removed = out.unchanged ? { count: 0, lines: [] } : removedSpecLines(out.replacedMarkdown, out.spec.markdown);
   await recordAppAudit(storage, {
     ownerGhii: found.app.ownerGaii, filename: found.app.filename, by: principal, action: 'design_spec.set',
-    detail: { revision: out.spec.revision, version: out.spec.version, bytes: Buffer.byteLength(out.spec.markdown, 'utf8'), unchanged: out.unchanged },
+    detail: { revision: out.spec.revision, version: out.spec.version, bytes: Buffer.byteLength(out.spec.markdown, 'utf8'), unchanged: out.unchanged, removed_lines: removed.count },
   });
   emitChange('apps');
   return done({
@@ -141,10 +160,49 @@ export async function writeDesignSpecFor(
     stale: false,
     replaced_revision: out.replacedRevision,
     unchanged: out.unchanged,
+    ...(removed.count ? { removed_lines: removed } : {}),
     meaning: out.unchanged
       ? `The text is the one that was there; the spec is now marked current for version ${out.spec.version}.`
+      : removed.count
+      ? `${designSpecMeaning(out.spec, found.app.versionNumber)} This write removed ${removed.count} line(s) that revision ${out.replacedRevision} held (removed_lines). ` +
+        `If another builder wrote them, put them back: spec_history with revision ${out.replacedRevision} gives that text.`
       : designSpecMeaning(out.spec, found.app.versionNumber),
   }, out.replacedRevision === null ? 201 : 200);
+}
+
+/**
+ * GET .../design-spec/history: the earlier revisions of the spec, newest first, without their text;
+ * `?revision=N` gives that one with its text. Everybody inside the build reads it, as they read the spec.
+ */
+export async function readDesignSpecHistoryFor(
+  storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: SpecRef, query: { revision?: unknown },
+): Promise<AppOpOutcome> {
+  const found = await specTarget(storage, config, caller, ref);
+  if (!found.ok) return found;
+  let revision: number | undefined;
+  if (query.revision !== undefined && query.revision !== null && query.revision !== '') {
+    revision = Number(query.revision);
+    if (!Number.isInteger(revision) || revision < 1) return refuse(400, 'INVALID_INPUT', 'revision is a whole number from 1, as the history lists it.');
+  }
+  const history = await readAppDesignSpecHistory(storage, found.appId, revision === undefined ? {} : { revision });
+  if (!history) return refuse(404, 'NO_DESIGN_SPEC', 'This app has no design spec, so it has no earlier revisions.');
+  if (revision !== undefined && !history.revisions.length) {
+    return refuse(404, 'NOT_FOUND', revision === history.current
+      ? `Revision ${revision} is the spec that is there now: read it with spec.`
+      : `Revision ${revision} is not kept. The kept ones: read the history without revision.`);
+  }
+  return done({
+    app: found.appId,
+    current_revision: history.current,
+    kept: history.kept,
+    keep_at_most: SPEC_HISTORY_KEEP,
+    revisions: history.revisions,
+    meaning: revision !== undefined
+      ? `The text of revision ${revision}. To bring lines of it back, add them to the spec that is there now and write it with expected_revision ${history.current}.`
+      : history.kept
+      ? `${history.kept} earlier revision(s) are kept, newest first. Read one with its revision number to get its text.`
+      : 'No earlier revision is kept: the spec has not been replaced since revisions began to be kept.',
+  });
 }
 
 /**

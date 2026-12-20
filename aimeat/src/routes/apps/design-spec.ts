@@ -14,18 +14,22 @@
  *   take away what the other builders read. Nobody outside the build sees it: it names data keys,
  *   decisions and open questions, which are the builders' conversation rather than a shop window.
  *
- *   A WRITE MAY NAME THE REVISION IT EXPECTS. Two builders' AIs can be working on one app, and a
- *   write that does not say what it read would overwrite the other one's edit unseen. With
- *   `expected_revision` the node answers 409 and the document that is there, so the caller reads
- *   again and writes from that. Without it the write replaces whatever is there, for the person
- *   editing in the page who just looked at it.
+ *   A WRITE OVER A SPEC NAMES THE REVISION IT REPLACES. Two builders' AIs can be working on one app,
+ *   and a write that does not say what it read would overwrite the other one's edit unseen. With
+ *   `expected_revision` the node answers 409 REVISION_MISMATCH and the document that is there, so the
+ *   caller reads again and writes from that. Without it, a text that would replace a spec is refused
+ *   with 409 REVISION_REQUIRED and the document; a first spec and the same text again need none. The
+ *   answer of a write names the lines it removed, and GET .../design-spec/history gives the kept
+ *   earlier revisions back.
  *
  *   The handlers are the route's gate and one call of services/app/design-spec-ops.ts, which the
- *   aimeat_app_manage MCP tool (spec, spec_set, spec_clear) calls too.
+ *   aimeat_app_manage MCP tool (spec, spec_set, spec_history, spec_clear) calls too.
  * @structure registerDesignSpecRoutes(router, config, storage) —
- *   GET /design-spec · PUT /design-spec · DELETE /design-spec
+ *   GET /design-spec · GET /design-spec/history · PUT /design-spec · DELETE /design-spec
  * @usage registerDesignSpecRoutes(router, config, storage);
  * @version-history
+ *   v1.6.0 — 2026-12-20 — GET .../design-spec/history; a PUT that would replace a spec without
+ *     expected_revision is refused (wish-spec-set-kirjoitus-olemassa-olevan-specin-p-lle-vaatii-expec).
  *   v1.5.0 — 2026-11-28 — PUT .../design-spec/scenarios is gone with the node's playtest (Jouni, 2026-11-28).
  *   v1.4.0 — 2026-11-28 — PUT .../design-spec/criteria takes `still_hold` in place of `criteria`.
  *   v1.3.0 — 2026-11-26 — PUT .../design-spec/scenarios: the playtest scenarios (services/app/scenarios.ts).
@@ -41,7 +45,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { z } from 'zod';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
-import { readDesignSpecFor, writeDesignSpecFor, writeCriteriaFor, clearDesignSpecFor } from '../../services/app/design-spec-ops.js';
+import { readDesignSpecFor, writeDesignSpecFor, readDesignSpecHistoryFor, writeCriteriaFor, clearDesignSpecFor } from '../../services/app/design-spec-ops.js';
 import { CRITERIA_MAX, CRITERION_CHECKS, CRITERION_STATUSES } from '../../services/app/acceptance-criteria.js';
 import { validateBody } from '../../models/schemas.js';
 import { safeText } from '../../models/input-limits.js';
@@ -72,6 +76,10 @@ export function registerDesignSpecRoutes(router: Router, config: AimeatConfig, s
     // token could read a builder's document whatever single scope its owner ticked.
     router.get('/v1/apps/:owner/:filename/design-spec', requireAuth(), requireScope('app:write'), async (req, res) =>
         sendAppOp(res, config.nodeId, await readDesignSpecFor(storage, config, req.auth!, refOf(req))));
+
+    // ── GET .../design-spec/history — the kept earlier revisions; ?revision=N gives one with its text ──
+    router.get('/v1/apps/:owner/:filename/design-spec/history', requireAuth(), requireScope('app:write'), async (req, res) =>
+        sendAppOp(res, config.nodeId, await readDesignSpecHistoryFor(storage, config, req.auth!, refOf(req), { revision: req.query.revision })));
 
     // ── PUT .../design-spec — write the whole document ──
     router.put('/v1/apps/:owner/:filename/design-spec', requireAuth(), requireScope('app:write'), async (req, res) =>

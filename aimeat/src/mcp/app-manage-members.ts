@@ -16,6 +16,7 @@
  * @structure appManageMemberAction(storage, config, caller, action, args, publishingApp?) → ToolAnswer | null
  * @usage const out = await appManageMemberAction(storage, config, caller, action, args, publishingApp); if (out) return out;
  * @version-history
+ *   2026-12-20 — spec_history calls readDesignSpecHistoryFor, as GET .../design-spec/history does.
  *   2026-12-16 — move calls services/app/move-ops.ts moveAppFor, as POST /v1/apps/:owner/:filename/move does.
  *   v1.13.0 — 2026-12-07 — structure_clear: the owner removes an app's plan (clearPlanFor).
  *   v1.12.1 — 2026-12-03 — spec_set passes `confirm` to writeDesignSpecFor; it was dropped, so
@@ -53,7 +54,7 @@ import { setCarryPlan, setMember, removeRosterMember } from '../services/app/ros
 import { readProductsOp, setProductsOp, readSalesOp, readSaleCheckOp } from '../services/app/product-ops.js';
 import { readAppComplianceOp, readOwnComplianceOp } from '../services/app/compliance-ops.js';
 import { listAppBuilders, setAppBuilder, removeAppBuilder } from '../services/app/dev-grant-ops.js';
-import { readDesignSpecFor, writeDesignSpecFor, writeCriteriaFor, clearDesignSpecFor } from '../services/app/design-spec-ops.js';
+import { readDesignSpecFor, writeDesignSpecFor, readDesignSpecHistoryFor, writeCriteriaFor, clearDesignSpecFor } from '../services/app/design-spec-ops.js';
 import { rollbackAppFor } from '../services/app/rollback-ops.js';
 import { moveAppFor } from '../services/app/move-ops.js';
 import { appFreshnessFor } from '../services/app/freshness.js';
@@ -167,6 +168,8 @@ export async function appManageMemberAction(
       return opAnswer(await readDesignSpecFor(storage, config, caller, ref));
     case 'spec_set':
       return opAnswer(await writeDesignSpecFor(storage, config, caller, ref, pick(args, ['markdown', 'confirm', 'expected_revision'])));
+    case 'spec_history':
+      return opAnswer(await readDesignSpecHistoryFor(storage, config, caller, ref, pick(args, ['revision'])));
     case 'spec_clear':
       return opAnswer(await clearDesignSpecFor(storage, config, caller, ref));
     case 'criteria_set':

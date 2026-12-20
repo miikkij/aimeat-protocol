@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-20 — app_builder_records names app_design_spec_history, the kept earlier spec revisions.
  *   2026-12-16 — publications, a person's publications and follows (federation phase E).
  *   2026-12-16 — external_mark, the outsider mark (services/account/external.ts, federation phase D.1).
  *   2026-12-16 — mcp_grants, the permissions the person wrote on remote MCP servers (security review portion 21).
@@ -83,7 +84,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   app_domains: { sections: ['app_domains'] },
   compliance_docs: { sections: ['app_compliance_docs'] },
   app_membership: { sections: ['app_roster'] },
-  app_builder_records: { sections: ['app_design_specs', 'app_roadmaps', 'app_plans', 'app_products', 'app_product_purchases', 'app_feedback_received'] },
+  app_builder_records: { sections: ['app_design_specs', 'app_design_spec_history', 'app_roadmaps', 'app_plans', 'app_products', 'app_product_purchases', 'app_feedback_received'] },
   app_feedback_given: { sections: ['app_feedback_given'] },
   external_mark: { sections: ['outsider_mark'] },
   publications: { sections: ['publications'] },

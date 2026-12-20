@@ -11,6 +11,8 @@
  *   that a stale spec is told on every app and never refused.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-design-spec
  * @version-history
+ *   2026-12-20 — A different text without a revision is refused (REVISION_REQUIRED); the history
+ *     gives the replaced revision back over REST and spec_history.
  *   2026-12-15 — Rule 2b: the new holder's first spec reads back on GET design-spec.
  *   v1.2.0 — 2026-11-27 — `confirm: true` marks the spec current without its text; refused when
  *     there is no spec, and for a stranger.
@@ -258,6 +260,28 @@ await test('a write naming the revision it read replaces it and makes the spec c
     assert(again.body.data.stale === false, 'no longer stale');
 });
 
+await test('a different text without a revision is refused with the document, and nothing is written', async () => {
+    const r = await json(spec(), { method: 'PUT', headers: auth(builder.token), body: JSON.stringify({ markdown: SPEC_V1 }) });
+    assert(r.status === 409 && r.body.error?.code === 'REVISION_REQUIRED', `expected 409 REVISION_REQUIRED, got ${r.status} ${r.body.error?.code}`);
+    assert(String(r.body.error?.message).includes('expected_revision 2'), `the refusal names the revision to write against: ${r.body.error?.message}`);
+    assert(JSON.stringify(r.body).includes('"revision":2'), 'and the current document travels with it');
+    const check = await json(spec(), { headers: auth(owner.token) });
+    assert(check.body.data.design_spec.revision === 2 && check.body.data.design_spec.markdown === SPEC_V2, 'the spec is the one that was there');
+});
+
+await test('the history gives the replaced revision back, to the builders only', async () => {
+    const list = await json(`${spec()}/history`, { headers: auth(builder.token) });
+    assert(list.status === 200, `expected 200, got ${list.status}: ${JSON.stringify(list.body?.error)}`);
+    assert(list.body.data.current_revision === 2 && list.body.data.revisions.map((x: { revision: number }) => x.revision).join() === '1',
+        `revision 1 is kept: ${JSON.stringify(list.body.data)}`);
+    assert(list.body.data.revisions[0].markdown === undefined, 'the list carries no text');
+    const one = await json(`${spec()}/history?revision=1`, { headers: auth(owner.token) });
+    assert(one.status === 200 && String(one.body.data.revisions[0]?.markdown).includes(SPEC_V1.trim().slice(0, 40)), `revision 1 with its text: ${one.status}`);
+    const outsider = await json(`/v1/apps/${owner.name}/${APP}/design-spec/history`, { headers: auth(stranger.token) });
+    assert(outsider.status === 403 || outsider.status === 404, `a stranger does not read it: ${outsider.status}`);
+    assert(!JSON.stringify(outsider.body).includes(SPEC_V1.trim().slice(0, 40)), 'and gets no text of it');
+});
+
 // ── Through aimeat_app_manage ─────────────────────────────────────────────────────────────────────
 
 let builderAgent: McpSession;
@@ -270,12 +294,22 @@ await test('the builder\'s agent reads the spec with action "spec", naming the o
     assert(!r.isError, `spec refused: ${r.text}`);
     assert(r.data.design_spec?.revision === 2, `revision 2 (got ${JSON.stringify(r.data).slice(0, 200)})`);
     assert(typeof r.data.meaning === 'string', 'with the meaning line');
+    const rest = await json(spec(), { headers: auth(owner.token) });
+    assert(rest.body.data.design_spec.revision === r.data.design_spec?.revision, 'the same revision the owner reads over REST');
 });
 
 await test('and confirms it with action "spec_set" and the same text', async () => {
     const r = await callTool(builderAgent, 'aimeat_app_manage', { action: 'spec_set', owner: owner.name, filename: APP, markdown: SPEC_V2, expected_revision: 2 });
     assert(!r.isError, `spec_set refused: ${r.text}`);
     assert(r.data.unchanged === true, 'the text was the one there');
+    const back = await json(spec(), { headers: auth(owner.token) });
+    assert(back.body.data.design_spec.revision === 2 && back.body.data.design_spec.markdown === SPEC_V2, 'the owner reads the same revision and text back');
+});
+
+await test('and reads an earlier revision with action "spec_history"', async () => {
+    const r = await callTool(builderAgent, 'aimeat_app_manage', { action: 'spec_history', owner: owner.name, filename: APP, revision: 1 });
+    assert(!r.isError, `spec_history refused: ${r.text}`);
+    assert(String(r.data.revisions?.[0]?.markdown).includes(SPEC_V1.trim().slice(0, 40)), `revision 1 with its text (got ${JSON.stringify(r.data).slice(0, 200)})`);
 });
 
 await test('an agent without app:write can neither read nor write it', async () => {

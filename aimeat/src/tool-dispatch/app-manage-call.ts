@@ -17,6 +17,7 @@
  *   2026-12-15 -- seo with no field reads GET /v1/apps/me/:filename/seo, the status the node MCP tool answers;
  *     it sent an empty PATCH, which the route refuses.
  *   2026-12-12 -- marks forwards `feedback`.
+ *   2026-12-20 -- spec_history reaches GET /v1/apps/:owner/:filename/design-spec/history, `revision` as ?revision=.
  *   2026-12-07 -- structure_clear reaches DELETE /v1/apps/:owner/:filename/structure.
  *   2026-12-03 -- face_set reaches PUT /v1/apps/me/:filename/agent-face, which writes the face in the
  *     app owner's record; POST /v1/memory wrote an agent's own copy, which the address does not serve.
@@ -277,6 +278,8 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.get(`/v1/apps/${enc(ownerName)}/${file}/design-spec`);
         case 'spec_set':
             return client.put(`/v1/apps/${enc(ownerName)}/${file}/design-spec`, pick(input, ['markdown', 'confirm', 'expected_revision']));
+        case 'spec_history':
+            return client.get(`/v1/apps/${enc(ownerName)}/${file}/design-spec/history${typeof input.revision === 'number' ? `?revision=${input.revision}` : ''}`);
         case 'spec_clear':
             return client.delete(`/v1/apps/${enc(ownerName)}/${file}/design-spec`);
         case 'criteria_set':

@@ -28,16 +28,28 @@
  *   WHO READS IT. The owner and everybody holding a development right (services/app/dev-grant.ts,
  *   any rung). It is a builder's document: it names data keys, decisions and open questions, which
  *   are not a shop window. Opening it to readers outside the build is a later decision.
+ *
+ *   EARLIER REVISIONS ARE KEPT. A write replaces the whole text, so a builder who sends an old copy
+ *   removes what another builder wrote since. The record is trackable: storage keeps the version
+ *   each write replaces (memory_history), the newest SPEC_HISTORY_KEEP of them, and
+ *   readAppDesignSpecHistory gives them back, so removed text can be found and written back. Only
+ *   the rows of the spec that is there now are answered (same createdAt), never an earlier holder's
+ *   or a removed spec's. The erasure deletes them with the record (record-keys.ts), and the export
+ *   carries them (appDesignSpecHistoryOf).
  * @structure
  *   - AppDesignSpec / AppDesignSpecStamp / APP_DESIGN_SPEC_SPEC / APP_DESIGN_SPEC_MAX_BYTES — the record
  *   - APP_DESIGN_SPEC_TEMPLATE — the outline a first spec starts from
  *   - appDesignSpecKey / readAppDesignSpec / writeAppDesignSpec / deleteAppDesignSpec — storage
- *   - checkDesignSpecMarkdown — what a write accepts
+ *   - SPEC_HISTORY_KEEP / readAppDesignSpecHistory / appDesignSpecHistoryOf — earlier revisions
+ *   - checkDesignSpecMarkdown / removedSpecLines — what a write accepts, and what it removes
  *   - designSpecStamp / isDesignSpecStale / designSpecHint / designSpecMeaning — what a reader is told
  * @usage
  *   const spec = await readAppDesignSpec(storage, 'alice/paja.html');
  *   const out = await writeAppDesignSpec(storage, { appId, markdown, by, principal, appVersion });
  * @version-history
+ *   2026-12-20 — The record is trackable and keeps its newest SPEC_HISTORY_KEEP replaced versions;
+ *     readAppDesignSpecHistory, appDesignSpecHistoryOf and removedSpecLines. writeAppDesignSpec
+ *     answers the text it replaced (wish-spec-set-kirjoitus-olemassa-olevan-specin-p-lle-vaatii-expec).
  *   2026-12-13 — appDesignSpecRecordsOf: what eraseAppDesignSpecsOf deletes, for the account's data export.
  *   2026-11-28 — `scenarios` and `scenarioRun` are gone with the node's playtest (Jouni, 2026-11-28,
  *     after secaudit2026nov26); a record that still holds them is read and written without them.
@@ -63,6 +75,9 @@ export const APP_DESIGN_SPEC_MAX_BYTES = 65536;
 
 /** The platform's own namespace, so the record is not writable through the memory API. */
 const NS_SPEC = 'app-design-spec';
+
+/** Replaced versions of one spec that storage keeps; older ones are pruned after each write. */
+export const SPEC_HISTORY_KEEP = 50;
 
 export interface AppDesignSpec {
   spec: typeof APP_DESIGN_SPEC_SPEC;
@@ -157,7 +172,7 @@ export function checkDesignSpecMarkdown(input: unknown): { ok: true; markdown: s
 export async function writeAppDesignSpec(
   storage: Storage,
   input: { appId: string; markdown: string; by: string; principal: string; appVersion: number; expectedRevision?: number },
-): Promise<{ spec: AppDesignSpec; replacedRevision: number | null; unchanged: boolean } | { conflict: AppDesignSpec }> {
+): Promise<{ spec: AppDesignSpec; replacedRevision: number | null; replacedMarkdown: string | null; unchanged: boolean } | { conflict: AppDesignSpec }> {
   for (let attempt = 0; attempt < 40; attempt++) {
     const existing = await readAuthorAppRecord(storage, NS_SPEC, appDesignSpecKey(input.appId), input.appId);
     const current = existing?.value as AppDesignSpec | undefined;
@@ -184,11 +199,15 @@ export async function writeAppDesignSpec(
       key: appDesignSpecKey(input.appId), ownerGaii: NS_SPEC, value: spec,
       visibility: 'private' as const, tags: ['app-design-spec'], ttlHours: null,
       version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
+      trackable: true,
     };
     const saved = existing
       ? await storage.setMemoryIfVersion(record, existing.version)
       : await storage.createMemoryIfAbsent(record);
-    if (saved) return { spec, replacedRevision: live?.revision ?? null, unchanged };
+    if (saved) {
+      if (existing) await storage.pruneMemoryHistory(NS_SPEC, record.key, SPEC_HISTORY_KEEP);
+      return { spec, replacedRevision: live?.revision ?? null, replacedMarkdown: live?.markdown ?? null, unchanged };
+    }
   }
   throw new Error('The design spec changed repeatedly. Retry this write.');
 }
@@ -212,8 +231,11 @@ export async function writeAppSpecParts(
       ...withoutRetiredParts(current), ...input.parts, updatedBy: input.by, updatedByPrincipal: input.principal,
       updatedAt: now, revision: current.revision + 1,
     };
-    const saved = await storage.setMemoryIfVersion({ ...existing, value: spec, version: existing.version + 1, updatedAt: now }, existing.version);
-    if (saved) return { spec };
+    const saved = await storage.setMemoryIfVersion({ ...existing, value: spec, version: existing.version + 1, updatedAt: now, trackable: true }, existing.version);
+    if (saved) {
+      await storage.pruneMemoryHistory(NS_SPEC, existing.key, SPEC_HISTORY_KEEP);
+      return { spec };
+    }
   }
   throw new Error('The design spec changed repeatedly. Retry this write.');
 }
@@ -251,6 +273,83 @@ export async function eraseAppDesignSpecsOf(storage: Storage, account: string): 
 /** The records eraseAppDesignSpecsOf deletes, read by the same rule, for the account's data export. */
 export async function appDesignSpecRecordsOf(storage: Storage, account: string): Promise<MemoryRecord[]> {
   return appRecordsOfAuthor(storage, NS_SPEC, 'appdesignspec.', account);
+}
+
+/** One earlier revision of a spec, as readAppDesignSpecHistory lists it. */
+export interface AppDesignSpecRevision {
+  revision: number;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  updatedByPrincipal: string;
+  bytes: number;
+  markdown?: string;
+}
+
+/** The kept versions of one spec record that belong to `live` (same app, same createdAt), newest first. */
+async function revisionsOf(storage: Storage, key: string, live: AppDesignSpec): Promise<AppDesignSpec[]> {
+  const rows = await storage.listMemoryHistory(NS_SPEC, key, { limit: SPEC_HISTORY_KEEP + 1 });
+  const seen = new Set<number>([live.revision]);
+  const out: AppDesignSpec[] = [];
+  for (const row of rows) {
+    const v = row.value as AppDesignSpec | undefined;
+    // An earlier holder's or a removed spec's rows have another createdAt: never answered.
+    if (!v || v.spec !== APP_DESIGN_SPEC_SPEC || !equalAppId(v.appId, live.appId) || v.createdAt !== live.createdAt) continue;
+    // A confirmation keeps the revision; the newest row of each revision stands for it.
+    if (seen.has(v.revision)) continue;
+    seen.add(v.revision);
+    out.push(v);
+  }
+  return out;
+}
+
+/**
+ * The earlier revisions of this app's spec, newest first, without their text; with `revision`, that
+ * one revision with its text. Null when the app has no spec. The revision that is there now is the
+ * spec itself (readAppDesignSpec), not part of this list.
+ */
+export async function readAppDesignSpecHistory(
+  storage: Storage, appId: string, opts: { revision?: number } = {},
+): Promise<{ current: number; kept: number; revisions: AppDesignSpecRevision[] } | null> {
+  const live = await readAppDesignSpec(storage, appId);
+  if (!live) return null;
+  const all = await revisionsOf(storage, appDesignSpecKey(appId), live);
+  const shown = typeof opts.revision === 'number' ? all.filter(v => v.revision === opts.revision) : all;
+  return {
+    current: live.revision,
+    kept: all.length,
+    revisions: shown.map(v => ({
+      revision: v.revision, version: v.version, updatedAt: v.updatedAt, updatedBy: v.updatedBy,
+      updatedByPrincipal: v.updatedByPrincipal, bytes: Buffer.byteLength(v.markdown, 'utf8'),
+      ...(typeof opts.revision === 'number' ? { markdown: v.markdown } : {}),
+    })),
+  };
+}
+
+/** The kept earlier revisions of every spec `account` authored, with their text, for the data export. */
+export async function appDesignSpecHistoryOf(storage: Storage, account: string): Promise<AppDesignSpec[]> {
+  const out: AppDesignSpec[] = [];
+  for (const rec of await appDesignSpecRecordsOf(storage, account)) {
+    const live = rec.value as AppDesignSpec | undefined;
+    if (!live || live.spec !== APP_DESIGN_SPEC_SPEC) continue;
+    out.push(...(await revisionsOf(storage, rec.key, live)).map(withoutRetiredParts));
+  }
+  return out;
+}
+
+/** Lines of `previous` a write of `next` would remove, at most this many answered. */
+const REMOVED_LINES_SHOWN = 20;
+
+/**
+ * The lines of the text being replaced that the new text no longer holds. A line counts as kept when
+ * the new text holds its first 60 characters, so a line made longer is not reported, while a line
+ * reworded at its start is: the writer then sees what reads differently.
+ */
+export function removedSpecLines(previous: string | null, next: string): { count: number; lines: string[] } {
+  if (!previous) return { count: 0, lines: [] };
+  const removed = previous.split('\n').map(l => l.trim())
+    .filter(l => l.length > 0 && !next.includes(l.slice(0, 60)));
+  return { count: removed.length, lines: removed.slice(0, REMOVED_LINES_SHOWN).map(l => (l.length > 200 ? `${l.slice(0, 200)}…` : l)) };
 }
 
 function emptySpec(appId: string): AppDesignSpec {

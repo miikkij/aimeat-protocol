@@ -4,6 +4,28 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-a-design-spec-keeps-its-earlier-revisions",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "A design spec keeps its earlier revisions",
+        "fi": "Suunnitteludokumentin aiemmat versiot säilyvät"
+      },
+      "body": {
+        "en": "When you write a new version of an app's design spec, say which version you write over. Otherwise the write is refused, so another builder's text is not lost unseen. The answer lists the lines the write removed, and the newest 50 replaced versions can be read back.",
+        "fi": "Kun kirjoitat sovelluksen suunnitteludokumentin uuden version, kerro, minkä version päälle kirjoitat. Muuten kirjoitus torjutaan, jotta toisen kehittäjän teksti ei katoa huomaamatta. Vastaus luettelee rivit, jotka kirjoitus poisti, ja 50 viimeisintä korvattua versiota saa luettua takaisin."
+      },
+      "summary": {
+        "en": "A design spec write names the version it replaces, and the replaced versions can be read back.",
+        "fi": "Suunnitteludokumentin kirjoitus kertoo korvattavan version, ja korvatut versiot saa luettua takaisin."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-roles-in-the-central-services-your-app-calls",
       "highlight": false,
       "audience": [

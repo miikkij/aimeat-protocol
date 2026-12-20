@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-20 — spec_history and the `revision` field; spec_set names expected_revision over a spec
+ *     that is there (wish-spec-set-kirjoitus-olemassa-olevan-specin-p-lle-vaatii-expec).
  *   2026-12-20 — settings.name and the structure_set filename say what the app does in plain words, never a
  *     coined brand word, a picture, a trademark or all capitals (services/app/new-app-name.ts).
  *   2026-12-20 — marks takes `errorReports` (the app's error reporter, absent = on); errors answers
@@ -257,7 +259,8 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
             waived_reason: z.string().max(400).optional(),
         })).max(50),
     },
-    expected_revision: { type: 'number', description: 'For spec_set and criteria_set: the revision you read (spec answers it). For structure_set: plan.revision from structure. When the stored revision differs the write is refused with REVISION_MISMATCH and what is stored, so read again and write from that. Omit it to write over whatever is there.', zod: z.number().int().min(0) },
+    expected_revision: { type: 'number', description: 'For spec_set and criteria_set: the revision you read (spec answers it). For structure_set: plan.revision from structure. When the stored revision differs the write is refused with REVISION_MISMATCH and what is stored, so read again, keep what the stored text holds, and write from that. spec_set needs it whenever a spec is already there and the text differs (refused with REVISION_REQUIRED otherwise); criteria_set and structure_set write over whatever is there without it.', zod: z.number().int().min(0) },
+    revision: { type: 'number', description: 'For spec_history: the earlier revision whose text you want, as the history lists it. Omit it for the list.', zod: z.number().int().min(1) },
     // the app's structure and plan (routes/apps/structure.ts)
     purpose: { type: 'string', description: 'For structure_set: who the app is for and the one job it does for them, in the person\'s words, at most 800 characters. An empty string clears it.', zod: z.string().max(800) },
     data: { type: 'object', description: 'For structure_set: the data in short, before the data map can be written: { "summary": "what the app keeps and whose it is", "personalData": "yes" | "no" | "unstated" }. Write it once the person has confirmed the data map questions.', zod: z.object({ summary: z.string().max(800), personalData: z.enum(['yes', 'no', 'unstated']).optional() }) },
@@ -359,7 +362,9 @@ const SPEC_ACTION_SPECS: Record<string, AppManageAction> = {
     spec: { fields: F(['filename'], ['owner']), scope: 'app:write',
         summary: 'read the app\'s design spec: the document that says what the app is for, its screens, where its data is stored, what was decided and what is open. Read it BEFORE you change an app somebody else owns or shares. The answer says whether the app has moved past the version the spec was written against (stale), and gives an outline to start from when nobody has written one. The owner and everybody who may build the app' },
     spec_set: { fields: F(['filename'], ['markdown', 'confirm', 'owner', 'expected_revision']), scope: 'app:write',
-        summary: 'write the whole design spec with markdown (read it first with spec), or with confirm: true say that the one there still describes the app. Keep what is still true, change what is not, and write it back after every publish with what changed; the publish answer says when it has fallen behind. confirm: true marks it current for the app\'s version without the text. The owner and everybody who may build the app' },
+        summary: 'write the whole design spec with markdown (read it first with spec), or with confirm: true say that the one there still describes the app. Keep what is still true, change what is not, and write it back after every publish with what changed; the publish answer says when it has fallen behind. confirm: true marks it current for the app\'s version without the text. A text that replaces a spec names expected_revision, the revision you read; the answer\'s removed_lines lists what the replaced revision held that the text does not. The owner and everybody who may build the app' },
+    spec_history: { fields: F(['filename'], ['revision', 'owner']), scope: 'app:write',
+        summary: 'the kept earlier revisions of the design spec, newest first, who wrote each and when; with revision, that one with its text, to bring back lines a later write removed. The owner and everybody who may build the app' },
     freshness: { fields: F(['filename'], ['owner']), scope: 'app:write',
         summary: 'what beside the app has fallen behind it, in one answer: the design spec (written against an older version), the acceptance criteria (open, or evidenced at an older version), the data map (missing), and each bound skill whose calls the app\'s tools now refuse. Each item behind says what to do. Read it before you change an app and after you publish one. The owner and everybody who may build the app' },
     criteria_set: { fields: F(['filename'], ['criteria', 'still_hold', 'owner', 'expected_revision']), scope: 'app:write',

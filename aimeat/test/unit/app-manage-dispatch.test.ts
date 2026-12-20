@@ -6,6 +6,7 @@
  *   end by test/e2e-app-manage.ts.
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
+ *   2026-12-20 — spec_history reaches GET .../design-spec/history with ?revision=.
  *   2026-12-20 — errors and errors_clear reach GET and DELETE /v1/apps/errors.
  *   2026-12-12 — marks carries feedback.
  *   2026-12-07 — structure_clear reaches DELETE .../structure.
@@ -90,7 +91,7 @@ const VALUE: Record<string, unknown> = {
     access: 'members-only', roster_visibility: 'members',
     email: 'zqx@example.com', locale: 'fi', q: 'zqxq', offset: 11, before: '2026-09-01T00:00:00Z', invite_id: 'zqxinv',
     manage_roles: ['zqxmgr'], sale: { zqxrole: { amount: 4900000, currency: 'EUR', renews: true, stripePrices: ['price_zqx'] } }, year: '2026', keep: '12345', dev_level: 'publisher',
-    markdown: '# zqxspec', confirm: true, expected_revision: 4, words: ['zqxword'],
+    markdown: '# zqxspec', confirm: true, expected_revision: 4, revision: 7, words: ['zqxword'],
     criteria: [{ id: 'zqxline', text: 'zqxtext', check: 'person', status: 'open' }],
     still_hold: ['zqxheld'],
     purpose: 'zqxpurpose', data: { summary: 'zqxdata', personalData: 'no' }, choices: { look: { value: 'zqxlook' } }, now: 'zqxnow',
@@ -160,6 +161,7 @@ const EXPECT: Record<string, [string, string]> = {
     // The design spec takes an owner: a builder reads and writes it on somebody else's app.
     spec: ['GET', '/v1/apps/alice/shop.html/design-spec'],
     spec_set: ['PUT', '/v1/apps/alice/shop.html/design-spec'],
+    spec_history: ['GET', '/v1/apps/alice/shop.html/design-spec/history?revision=7'],
     spec_clear: ['DELETE', '/v1/apps/alice/shop.html/design-spec'],
     rollback: ['POST', '/v1/apps/alice/shop.html/rollback'],
     // A move has no owner field: only the owner moves an app, so the caller's own.
@@ -184,7 +186,7 @@ const EXPECT: Record<string, [string, string]> = {
 
 /** A field that travels in the path or query, or shapes the request rather than appearing in it. */
 const IN_PATH = new Set(['filename', 'owner', 'bundled_agent', 'subdomain', 'limit', 'days', 'detail', 'runner_agent',
-    'q', 'offset', 'before', 'invite_id', 'year', 'words', 'party_name']);
+    'q', 'offset', 'before', 'invite_id', 'year', 'words', 'party_name', 'revision']);
 
 function fullInput(action: string): Record<string, unknown> {
     const input: Record<string, unknown> = { action };

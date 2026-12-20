@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-20 — The design spec paragraph: a replacing spec_set names expected_revision, removed_lines,
+ *     spec_history.
  *   2026-12-20 — The structure-page paragraph names the display name rule (DISPLAY_NAME_GUIDANCE): plain
  *     words that say what the app does, never a coined brand word, a picture, a trademark or all capitals.
  *   2026-12-20 — A person's roles in a Central service the app calls: aimeat_app_msc_roles.
@@ -587,8 +589,10 @@ somebody else owns or shares, read it: \`aimeat_app_manage\` \`spec\` with \`fil
 The answer says whether the app has moved past the version the spec was written against, and gives an
 outline when nobody has written one. After every publish, write it back with what changed:
 \`spec_set\` with \`markdown\` (the whole document; pass the \`expected_revision\` you read, and a
-refusal means somebody else wrote in between). The same text again marks it current for the new
-version. The publish answer contains \`design_spec_hint\` when the spec is missing on a shared app or
+refusal means somebody else wrote in between). A text that replaces a spec without
+\`expected_revision\` is refused, and the answer of a write lists in \`removed_lines\` what the replaced
+revision held that the text does not; \`spec_history\` gives the earlier revisions back. The same text
+again marks it current for the new version. The publish answer contains \`design_spec_hint\` when the spec is missing on a shared app or
 has fallen behind. Only the owner removes it (\`spec_clear\`). The owner sees and edits it on the app's
 own page in the App Catalog, in its Design spec section, beside the Roadmap and Who else may build
 this sections.

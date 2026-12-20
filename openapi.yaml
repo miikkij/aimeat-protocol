@@ -13295,7 +13295,8 @@ paths:
 
         Since 2026-12-13 it holds every store an account erasure deletes as the person's own
         (services/owner-export/erasure-map.ts names each erasure step's section, or why it stays out):
-        `app_design_specs`, `app_roadmaps`, `app_plans`, `app_products`, `app_product_purchases`,
+        `app_design_specs`, `app_design_spec_history` (their kept earlier revisions),
+        `app_roadmaps`, `app_plans`, `app_products`, `app_product_purchases`,
         `app_feedback_received`, `app_feedback_given`, `app_roster`, `app_compliance_docs`,
         `app_domains`, `own_file_stores` (never the sealed key), `exchange_contracts`,
         `package_records`, `operator_service_lines`, `classification_exceptions`,
@@ -54491,6 +54492,34 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /v1/apps/{owner}/{filename}/design-spec/history:
+    get:
+      operationId: appDesignSpecHistory
+      summary: The kept earlier revisions of the app's design spec
+      description: >
+        The revisions writes replaced, newest first, at most the newest 50 writes: `{ app,
+        current_revision, kept, keep_at_most, revisions, meaning }`, each revision `{ revision,
+        version, updatedAt, updatedBy, updatedByPrincipal, bytes }`. With `?revision=N` the list
+        holds that one revision with its `markdown`, to bring back lines a later write removed.
+        Only revisions of the spec that is there now are answered. 404 `NO_DESIGN_SPEC` when the
+        app has none, 404 `NOT_FOUND` for a revision not kept (or the current one, which GET
+        .../design-spec reads). For the same readers as the spec; needs `app:write`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: revision, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/apps/{owner}/{filename}/design-spec:
     get:
       operationId: appDesignSpecGet
@@ -54530,8 +54559,13 @@ paths:
         back (400 when there is no spec yet). Sending the same text again does the same. With
         `expected_revision` the write is refused (409 `REVISION_MISMATCH`, with the current document
         in `details`) when the stored revision differs, so two builders' AIs cannot overwrite each
-        other unseen. The manifest's `designSpec` stamp follows every write. Needs `app:write` and
-        the owner, one of the owner's agents, or a development right.
+        other unseen. A text that would replace a spec is refused without `expected_revision`
+        (409 `REVISION_REQUIRED`, with the current document in `details`); a first spec and the
+        same text again need none. When the text no longer holds lines of the revision it replaced,
+        the answer's `removed_lines` is `{ count, lines }` (at most 20 lines), and
+        GET .../design-spec/history gives that revision back. The manifest's `designSpec` stamp
+        follows every write. Needs `app:write` and the owner, one of the owner's agents, or a
+        development right.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -54550,7 +54584,7 @@ paths:
                 expected_revision: { type: integer, minimum: 0 }
       responses:
         '200':
-          description: Replaced, or confirmed. Returns `{ design_spec, stale, replaced_revision, unchanged, meaning }`.
+          description: Replaced, or confirmed. Returns `{ design_spec, stale, replaced_revision, unchanged, removed_lines?, meaning }`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -54564,8 +54598,10 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: >
-            `REVISION_MISMATCH`: the caller named a revision that is not the stored one. `details.design_spec`
-            is the document as it stands; read it and write from that.
+            `REVISION_MISMATCH`: the caller named a revision that is not the stored one.
+            `REVISION_REQUIRED`: the text would replace a spec and named no revision.
+            `details.design_spec` is the document as it stands; read it, keep what it holds, and
+            write from that with its revision.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

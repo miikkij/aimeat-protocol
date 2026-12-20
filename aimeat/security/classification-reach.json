@@ -1,6 +1,12 @@
 {
   "about": "Every file under src/ that calls a storage method loading content (memory, files, workspace rows), how many calls of each, and why. The reads either pass the classification reader (services/classification/, TARGET-082) or are the node's own. pnpm check:classification-reach fails on a new file, a count that grew, and a line that is stale; --shrink lowers the counts that fell. Reasoning: aimeat/scripts/check-classification-reach.ts.",
   "files": {
+    "src/services/app/design-spec.ts": {
+      "reads": {
+        "listMemoryHistory": 1
+      },
+      "why": "Reviewed 2026-12-20 (design spec revisions), the node's own read: the replaced versions of an app's design spec record in the platform namespace app-design-spec, which only the spec's own writes put there, read for the people inside the app's build after specTarget checked their right, and for the author's own data export. It holds the builders' markdown about the app, no workspace or file content."
+    },
     "src/services/app/error-reports.ts": {
       "reads": {
         "getMemory": 1

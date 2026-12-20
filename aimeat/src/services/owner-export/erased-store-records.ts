@@ -28,6 +28,8 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-20 — app_design_spec_history: the kept earlier revisions of their apps' design specs, which
+ *     the erasure deletes with the spec (record-keys.ts eraseAppRecordsOfAuthor).
  *   2026-12-16 — publications: the person's publications and follows (federation phase E).
  *   2026-12-16 — outsider_mark: the end of an outsider's stay and the organisms it was for
  *     (services/account/external.ts, federation phase D.1).
@@ -41,7 +43,7 @@ import type { AimeatConfig } from '../../config.js';
 import { remoteLogOf, storedHomeLog } from '../identity/person-store.js';
 import { readBook } from '../mandate/book.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { appDesignSpecRecordsOf } from '../app/design-spec.js';
+import { appDesignSpecRecordsOf, appDesignSpecHistoryOf } from '../app/design-spec.js';
 import { appRoadmapRecordsOf } from '../app/roadmap.js';
 import { appPlanRecordsOf } from '../app/plan.js';
 import { appProductRecordsOf } from '../app/products.js';
@@ -135,6 +137,7 @@ export async function* recordSections(
 
   // The person's apps: what they keep for each, and what was bought of them.
   yield ['app_design_specs', kept(await appDesignSpecRecordsOf(storage, who.name), mine)];
+  yield ['app_design_spec_history', (await appDesignSpecHistoryOf(storage, who.name)).map(v => othersHidden(v, mine))];
   yield ['app_roadmaps', kept(await appRoadmapRecordsOf(storage, who.name), mine)];
   yield ['app_plans', kept(await appPlanRecordsOf(storage, who.name), mine)];
   yield ['app_products', kept(await appProductRecordsOf(storage, who.name), mine)];
