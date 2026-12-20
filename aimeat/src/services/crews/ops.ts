@@ -26,6 +26,12 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-20 — Whether a crew runtime runs the agent (runtime-presence.ts) is read before the runtime
+ *     is asked: crewState answers it as `crew_runtime`, and an agent that no crew runtime runs is
+ *     refused CREW_RUNTIME_ABSENT where it read AGENT_OFFLINE, which sent a chat agent to start a
+ *     connector that would not help. askCrew takes the deps for it. A seed's sibling validator is an
+ *     agent a crew runtime runs, so a Claude Code agent on a plain connector is no longer asked
+ *     (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  *   2026-12-16 — resolveCrewAgent calls agentGaiiFromIdentifier (utils/gaii.ts) instead of a copy of
  *     its expression (coherence remark 2), and WHO MAY names the ecosystem app of the account, which
  *     the owner question admits (remark 12); no behaviour changed. Security review portion 20.
@@ -57,6 +63,7 @@ import { logger } from '../../utils/logger.js';
 import { crewDefWarnings, type CrewDefWarning } from './def-warnings.js';
 import { isStopped } from '../agent/stop-rules.js';
 import { emitChange } from '../event-bus.js';
+import { crewRuntimeOf, crewRuntimesFor, crewRuntimeAbsentRefusal, type CrewRuntimeView } from './runtime-presence.js';
 
 /** The live domain told to the agent's owner when a trial run of its crew ends (done or failed). */
 export const CREW_TRY_DOMAIN = 'crew-try';
@@ -151,21 +158,35 @@ function refuseAppRun(caller: CrewCaller): CrewRefusal | null {
 }
 
 type AskOutcome = { ok: true; result: unknown } | CrewRefusal;
+type Tunnel = NonNullable<ReturnType<typeof nodeContext>['tunnel']>;
+
+/**
+ * The tunnel to the agent's crew runtime, or why it cannot be asked now. Read before anything is
+ * asked or started: when no crew runtime runs the agent at all, starting something would not help,
+ * and the refusal says what would (CREW_RUNTIME_ABSENT); when one does but the agent is not on the
+ * tunnel, its runtime is only stopped (AGENT_OFFLINE).
+ */
+async function reachRuntime(deps: CrewDeps, agent: AgentRecord, what: string): Promise<{ ok: true; mgr: Tunnel } | CrewRefusal> {
+  const view = await crewRuntimeOf(deps, agent);
+  if (!view.present) return crewRuntimeAbsentRefusal(agent, view);
+  const mgr = nodeContext().tunnel;
+  if (mgr && mgr.isConnected(agent.gaii)) return { ok: true, mgr };
+  return {
+    ok: false, status: 409, code: 'AGENT_OFFLINE',
+    message: `${agent.name} is not connected right now, so it cannot ${what}. Start crewaimeat on ${view.computer?.name ? `the computer "${view.computer.name}"` : 'its computer'} and try again.`,
+  };
+}
 
 /**
  * Ask the agent's runtime to run `capability` and wait for the answer. Every way this can fail is
  * named for the person: not connected, connected but no runtime collecting calls, too slow.
  */
 export async function askCrew(
-  config: AimeatConfig, agent: AgentRecord, capability: string, input: unknown, caller: string, timeoutMs: number,
+  deps: CrewDeps, agent: AgentRecord, capability: string, input: unknown, caller: string, timeoutMs: number,
 ): Promise<AskOutcome> {
-  const mgr = nodeContext().tunnel;
-  if (!mgr || !mgr.isConnected(agent.gaii)) {
-    return {
-      ok: false, status: 409, code: 'AGENT_OFFLINE',
-      message: `${agent.name} is not connected right now, so it cannot check this definition. Start its runtime (aimeat connect serve) and try again.`,
-    };
-  }
+  const reach = await reachRuntime(deps, agent, 'check this definition');
+  if (!reach.ok) return reach;
+  const { mgr } = reach;
   try {
     const reply = await mgr.invokeOnPrincipal(agent.gaii, { capability, input, caller }, timeoutMs);
     if (reply.ok) return { ok: true, result: reply.result };
@@ -216,13 +237,13 @@ function unreadableVerdict(agent: AgentRecord, result: unknown): CrewRefusal {
 
 /** Everything the Crew tab shows, in one read, plus whether the agent is on the tunnel now. */
 export async function crewState(deps: CrewDeps, caller: CrewCaller, identifier: string): Promise<
-  | ({ ok: true; agent: string; gaii: string; key: string; online: boolean; version_window: number; try_timeout_ms: number } & CrewState)
+  | ({ ok: true; agent: string; gaii: string; key: string; online: boolean; crew_runtime: CrewRuntimeView; version_window: number; try_timeout_ms: number } & CrewState)
   | CrewRefusal
 > {
   const target = await resolveCrewAgent(deps, caller, identifier);
   if (!target.ok) return target;
   const { agent } = target;
-  const state = await readCrewState(deps.storage, agent);
+  const [state, crewRuntime] = await Promise.all([readCrewState(deps.storage, agent), crewRuntimeOf(deps, agent)]);
   const mgr = nodeContext().tunnel;
   return {
     ok: true,
@@ -230,6 +251,8 @@ export async function crewState(deps: CrewDeps, caller: CrewCaller, identifier: 
     gaii: agent.gaii,
     key: crewKeysFor(agent.name).base,
     online: !!mgr && mgr.isConnected(agent.gaii),
+    // Whether a crew runtime runs the agent at all; `online` says only whether it is on the tunnel now.
+    crew_runtime: crewRuntime,
     ...state,
     version_window: CREW_VERSION_WINDOW,
     try_timeout_ms: deps.config.crewTryTimeoutMs,
@@ -244,7 +267,7 @@ export async function crewValidate(deps: CrewDeps, caller: CrewCaller, identifie
   if (!target.ok) return target;
   const app = refuseAppRun(caller);
   if (app) return app;
-  const asked = await askCrew(deps.config, target.agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
+  const asked = await askCrew(deps, target.agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
   if (!asked.ok) return asked;
   const errors = errorsOf(asked.result);
   if (!errors) return unreadableVerdict(target.agent, asked.result);
@@ -264,14 +287,13 @@ export async function crewTryStart(deps: CrewDeps, caller: CrewCaller, identifie
   if (isStopped(agent)) {
     return { ok: false, status: 409, code: 'AGENT_STOPPED', message: `${agent.displayName ?? agent.name} is stopped, so it does not run a trial. Start the agent, then try again.` };
   }
-  const mgr = nodeContext().tunnel;
-  if (!mgr || !mgr.isConnected(agent.gaii)) {
-    return { ok: false, status: 409, code: 'AGENT_OFFLINE', message: `${agent.name} is not connected right now, so it cannot run a trial. Start its runtime (aimeat connect serve) and try again.` };
-  }
+  // Refused before the trial is started: a 202 for a trial no crew runtime can run would only fail later.
+  const reach = await reachRuntime(deps, agent, 'run a trial');
+  if (!reach.ok) return reach;
   sweepTries();
   const run: TryRun = { id: randomUUID(), agentGaii: agent.gaii, status: 'running', result: null, error: null, startedAt: new Date().toISOString(), finishedAt: null };
   tries.set(run.id, run);
-  void askCrew(deps.config, agent, 'crew.try', { doc, prompt }, caller.principal, deps.config.crewTryTimeoutMs).then(asked => {
+  void askCrew(deps, agent, 'crew.try', { doc, prompt }, caller.principal, deps.config.crewTryTimeoutMs).then(asked => {
     run.finishedAt = new Date().toISOString();
     if (asked.ok) { run.status = 'done'; run.result = asked.result; }
     else { run.status = 'failed'; run.error = { code: asked.code, message: asked.message }; run.result = asked.details ?? null; }
@@ -355,7 +377,7 @@ async function validateThenPublish(deps: CrewDeps, caller: CrewCaller, agent: Ag
 > {
   const sitesRefusal = await browserListRefusal(deps, caller, agent, doc);
   if (sitesRefusal) return sitesRefusal;
-  const asked = await askCrew(deps.config, agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
+  const asked = await askCrew(deps, agent, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
   if (!asked.ok) return asked;
   const errors = errorsOf(asked.result);
   if (!errors) return unreadableVerdict(agent, asked.result);
@@ -425,7 +447,7 @@ export async function crewSeed(
   const chosen = await chooseSeedValidator(deps, caller, agent, validateWith);
   if (!chosen.ok) return chosen;
 
-  const asked = await askCrew(deps.config, chosen.validator, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
+  const asked = await askCrew(deps, chosen.validator, 'crew.validate', { doc }, caller.principal, deps.config.connectTunnelRequestTimeoutMs);
   if (!asked.ok) return asked;
   const errors = errorsOf(asked.result);
   if (!errors) return unreadableVerdict(chosen.validator, asked.result);
@@ -487,7 +509,9 @@ async function chooseSeedValidator(
   deps: CrewDeps, caller: CrewCaller, agent: AgentRecord, validateWith?: string,
 ): Promise<{ ok: true; validator: AgentRecord } | CrewRefusal> {
   const mgr = nodeContext().tunnel;
-  if (mgr?.isConnected(agent.gaii)) return { ok: true, validator: agent };
+  // Only an agent a crew runtime runs can validate; a connected one on a plain connector cannot.
+  const runtimeOf = await crewRuntimesFor(deps, caller.owner);
+  if (mgr?.isConnected(agent.gaii) && runtimeOf(agent).present) return { ok: true, validator: agent };
 
   if (validateWith) {
     const named = await resolveCrewAgent(deps, caller, validateWith);
@@ -502,15 +526,17 @@ async function chooseSeedValidator(
   }
 
   // Sorted, so a retry asks the same runtime and two attempts cannot disagree for a reason nobody
-  // can see. The target is excluded: it was already tried above and is not connected.
+  // can see. The target is excluded: it was already tried above and is not connected. A sibling no
+  // crew runtime runs (an agent a plain connector holds for Claude Code) cannot validate, so it is
+  // not chosen.
   const siblings = (await deps.storage.getAgentsByOwner(caller.owner))
-    .filter(a => a.gaii !== agent.gaii && !!mgr?.isConnected(a.gaii))
+    .filter(a => a.gaii !== agent.gaii && !!mgr?.isConnected(a.gaii) && runtimeOf(a).present)
     .sort((x, y) => x.gaii.localeCompare(y.gaii));
   const validator = siblings[0];
   if (!validator) {
     return {
       ok: false, status: 409, code: 'NO_VALIDATOR',
-      message: `${agent.name} has no runtime yet and none of your other agents is connected to check its first definition. Start your connector (aimeat connect serve) and try again.`,
+      message: `${agent.name} has no runtime yet, and none of your other agents that crewaimeat runs is connected to check its first definition. Start crewaimeat on one of your computers and try again.`,
     };
   }
   return { ok: true, validator };

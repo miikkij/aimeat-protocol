@@ -8,6 +8,9 @@
  *   re-assembled in order by definitions.ts. The descriptions are the canonical text every surface
  *   shows (descriptionFor()).
  * @version-history
+ *   2026-12-20 — aimeat_crew_get names `crew_runtime` and says not to offer a crew definition for an
+ *     agent no crew runtime runs; validate, try and publish name CREW_RUNTIME_ABSENT; seed's sibling is
+ *     one a crew runtime runs (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  *   2026-10-15 — aimeat_crew_llm_set's description names the `warning` in its answer (feature-list audit #82).
  *   2026-10-13 — aimeat_crew_menu's description says what `task_scope` and `browser_domains` in `features` mean.
  *   2026-10-12 — aimeat_crew_menu's description names `features` and what `record_spaces` in it means.
@@ -32,7 +35,7 @@ const DOC = { type: 'object' as const, description: 'The crew definition (crewai
 export const crewTools = [
     {
         name: 'aimeat_crew_get',
-        description: "Read an agent's crew definition state in one call: the LIVE definition (envelope with revision, publishedAt, publishedBy, doc), the saved draft, the kept revisions, what the agent's runtime last reported loading (crews.runtime.<agent>: loadedAt, revision, ok, errors), and whether the agent is connected right now (`online`). Start here before proposing a change: edit `published.doc` (or `draft.doc`), then aimeat_crew_validate → aimeat_crew_try → aimeat_crew_publish. `online: false` means validate, try and publish cannot run until the agent's runtime is up. Never write crews.registry.<agent> with aimeat_memory_write: it would be written to YOUR namespace, where the tab and the runtime do not look; publish through aimeat_crew_publish.",
+        description: "Read an agent's crew definition state in one call: the LIVE definition (envelope with revision, publishedAt, publishedBy, doc), the saved draft, the kept revisions, what the agent's runtime last reported loading (crews.runtime.<agent>: loadedAt, revision, ok, errors), whether the agent is connected right now (`online`), and whether a crew runtime runs it at all (`crew_runtime`: {present, reason, computer}). Start here before proposing a change: edit `published.doc` (or `draft.doc`), then aimeat_crew_validate → aimeat_crew_try → aimeat_crew_publish. `crew_runtime.present: false` means no crew runtime (crewaimeat) runs this agent: it works in a chat client, or on a computer that never said it runs crew definitions, so do not offer the person a crew definition for it; tell them a crew definition needs an agent on a computer that runs crewaimeat. `online: false` with `present: true` means validate, try and publish wait until crewaimeat is started on that computer. Never write crews.registry.<agent> with aimeat_memory_write: it would be written to YOUR namespace, where the tab and the runtime do not look; publish through aimeat_crew_publish.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read Crew Definition', readOnlyHint: true },
@@ -50,7 +53,7 @@ export const crewTools = [
     },
     {
         name: 'aimeat_crew_validate',
-        description: "Ask the agent's OWN runtime whether a crew definition is valid (crewaimeat validate_crew_doc — the node holds no validator of its own, so what comes back is what would run). Returns {valid, errors[]} with the runtime's messages verbatim, field-anchored like `agents[0] (writer): unknown tool 'x'` or `tasks[1] (edit): agent 'nobody' does not match any defined agent`; show them to the person unchanged. Nothing is stored. Refused with AGENT_OFFLINE when the agent is not connected and CREW_RUNTIME_MISSING when it is connected but its runtime does not answer this call (it needs aimeat-crewai 0.22+ with on_invoke).",
+        description: "Ask the agent's OWN runtime whether a crew definition is valid (crewaimeat validate_crew_doc — the node holds no validator of its own, so what comes back is what would run). Returns {valid, errors[]} with the runtime's messages verbatim, field-anchored like `agents[0] (writer): unknown tool 'x'` or `tasks[1] (edit): agent 'nobody' does not match any defined agent`; show them to the person unchanged. Nothing is stored. Refused with CREW_RUNTIME_ABSENT when no crew runtime runs the agent (see `crew_runtime` in aimeat_crew_get), AGENT_OFFLINE when one does but the agent is not connected, and CREW_RUNTIME_MISSING when it is connected but its runtime does not answer this call (it needs aimeat-crewai 0.22+ with on_invoke).",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Validate Crew Definition', readOnlyHint: true, openWorldHint: false },
@@ -60,7 +63,7 @@ export const crewTools = [
     },
     {
         name: 'aimeat_crew_try',
-        description: "Run a crew definition ONCE on the agent's own runtime with a prompt, and get the output back. A trial leaves nothing behind: no task, no memory record, no offer; the node keeps the result in memory for 15 minutes and never stores it. Pass doc + prompt to start; the call waits up to wait_seconds (default 50) and returns {status: done, result.output} or {status: running, try_id} — call again with try_id to keep waiting (a real run with a model can take minutes). Validate first: a definition the runtime refuses fails the trial with its error list. Refused with AGENT_OFFLINE when the agent is not connected.",
+        description: "Run a crew definition ONCE on the agent's own runtime with a prompt, and get the output back. A trial leaves nothing behind: no task, no memory record, no offer; the node keeps the result in memory for 15 minutes and never stores it. Pass doc + prompt to start; the call waits up to wait_seconds (default 50) and returns {status: done, result.output} or {status: running, try_id} — call again with try_id to keep waiting (a real run with a model can take minutes). Validate first: a definition the runtime refuses fails the trial with its error list. Refused with CREW_RUNTIME_ABSENT when no crew runtime runs the agent, and AGENT_OFFLINE when one does but the agent is not connected.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Try Crew Definition Once', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -86,7 +89,7 @@ export const crewTools = [
     },
     {
         name: 'aimeat_crew_publish',
-        description: "Make a crew definition the LIVE one the agent's runtime reloads within seconds. The runtime validates it first; on problems nothing is written and the verdict comes back as CREW_INVALID with the messages verbatim. On success the definition becomes revision N+1 at crews.registry.<agent> in the AGENT'S namespace (a full copy is kept at .version.N+1, the last 10 stay restorable, the draft is consumed, and the runtime is woken with crew.def_updated). Pass `revision` instead of doc to restore a kept revision through the same check. Needs memory:write, and the agent must be connected. This is the ONLY correct way to write crews.registry.<agent> from here.",
+        description: "Make a crew definition the LIVE one the agent's runtime reloads within seconds. The runtime validates it first; on problems nothing is written and the verdict comes back as CREW_INVALID with the messages verbatim. On success the definition becomes revision N+1 at crews.registry.<agent> in the AGENT'S namespace (a full copy is kept at .version.N+1, the last 10 stay restorable, the draft is consumed, and the runtime is woken with crew.def_updated). Pass `revision` instead of doc to restore a kept revision through the same check. Needs memory:write, and the agent must be connected; refused with CREW_RUNTIME_ABSENT when no crew runtime runs it. This is the ONLY correct way to write crews.registry.<agent> from here.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Crew Definition', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -125,7 +128,7 @@ export const crewTools = [
     },
     {
         name: 'aimeat_crew_seed',
-        description: "Give an agent its FIRST crew definition when it has no runtime yet to check one. Use this after creating an agent (the basic-agents button, or your own device-authorized registration): the agent has nothing to load, so aimeat_crew_publish would answer AGENT_OFFLINE forever and the agent could never be given anything to be. REFUSED if the agent already has a definition — change that one with aimeat_crew_publish, where the agent's own runtime has the say. Validation still happens on a REAL runtime: the agent itself if it is connected, otherwise the same-owner agent you name in validate_with, otherwise any connected agent of the owner. Whoever it was is recorded on the published definition as validatedBy, so nobody later reads a sibling's verdict as the agent's own. Needs memory:write. Refused with NO_VALIDATOR when nothing of the owner's is connected at all.",
+        description: "Give an agent its FIRST crew definition when it has no runtime yet to check one. Use this after creating an agent (the basic-agents button, or your own device-authorized registration): the agent has nothing to load, so aimeat_crew_publish would answer AGENT_OFFLINE forever and the agent could never be given anything to be. REFUSED if the agent already has a definition — change that one with aimeat_crew_publish, where the agent's own runtime has the say. Validation still happens on a REAL runtime: the agent itself if it is connected, otherwise the same-owner agent you name in validate_with, otherwise any connected agent of the owner that a crew runtime runs. Whoever it was is recorded on the published definition as validatedBy, so nobody later reads a sibling's verdict as the agent's own. Needs memory:write. Refused with NO_VALIDATOR when nothing of the owner's is connected at all.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Seed a First Crew Definition', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

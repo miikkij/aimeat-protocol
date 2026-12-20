@@ -37,6 +37,8 @@
  * @structure CrewMenu · crewMenu() · readLlmChoice() · ownerDefaultIsNode() · effectiveLlmChoice() · checkLlmChoice() · writeLlmChoice()
  * @usage const menu = await crewMenu(deps, caller, 'news-watcher');
  * @version-history
+ *   2026-12-20 — askCrew takes the deps (ops.ts), so its refusal can say whether a crew runtime runs
+ *     the agent at all; the menu's fallback is unchanged.
  *   v1.8.0 — 2026-10-25 — writeLlmChoice: an app grant sets a choice again; a model choice that names
  *     its own address, set by an app, waits for the owner's approval and answers `approval_request`
  *     (services/crew-model-ask.ts; secaudit2026oct22, lead 228 reworked).
@@ -376,7 +378,7 @@ export async function crewMenu(deps: Deps, caller: CrewCaller, identifier: strin
   ]);
 
   const asked = await askCrew(
-    deps.config, target.agent, 'crew.menu', {}, caller.principal, deps.config.connectTunnelRequestTimeoutMs,
+    deps, target.agent, 'crew.menu', {}, caller.principal, deps.config.connectTunnelRequestTimeoutMs,
   );
   if (asked.ok) {
     const r = (asked.result ?? {}) as { tools?: unknown; features?: unknown; llm?: { profiles?: unknown; models?: unknown } };

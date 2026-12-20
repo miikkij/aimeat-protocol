@@ -5,6 +5,11 @@
  * @description Agent card component with collapsed/expanded states,
  *   Two-Zone Header (identity + state-dependent status), and tab bar.
  * @version-history
+ *   v2.37.0 -- 2026-12-20 -- The Crew tab is shown only where a crew runtime (crewaimeat) runs the
+ *     agent (`crew_runtime` of GET /v1/agents). An agent none runs shows it only when it already holds a
+ *     definition, and the tab then opens read-only (tab-crew.js); an agent in a chat client no longer
+ *     reads an editor that could never check or run anything
+ *     (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  *   v2.36.0 -- 2026-12-05 -- An agent the person's organisation manages wears "Managed by your organisation"
  *     (renderManagedBadge) in the closed row and in the open card's marks.
  *   v2.36.0 -- 2026-12-05 -- The open card's Mandates line (agent-card-mandates.js): the agent's
@@ -312,9 +317,26 @@ export default function AgentCard({ agent, onboarding, expanded, onToggle, sessi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, agent.name]);
 
+  // THE CREW TAB. Shown where a crew runtime runs the agent. An agent none runs (one in a chat client,
+  // or on a computer that never said it runs crew definitions) has it only when it already holds a
+  // definition, which is the person's own and stays readable; that is asked once the card opens.
+  // A row without `crew_runtime` (a caller that does not carry it) keeps the tab as before.
+  const crewRuns = agent.crew_runtime?.present !== false;
+  const [holdsCrewDef, setHoldsCrewDef] = useState(false);
+  useEffect(() => {
+    if (!expanded || crewRuns) return;
+    let cancelled = false;
+    apiGet(`/v1/agents/${encodeURIComponent(agent.name)}/crew`)
+      .then(resp => { if (!cancelled) setHoldsCrewDef(!!(resp?.data?.published || resp?.data?.draft)); })
+      .catch(err => { swallowed('agent-card: crew definition', err); });
+    return () => { cancelled = true; };
+  }, [expanded, crewRuns, agent.name]);
+  const showCrew = crewRuns || holdsCrewDef;
+
   const hasReadme = typeof readme === 'string' && readme.trim().length > 0;
   // When a README exists it is the first tab; otherwise the bar is unchanged.
-  const tabs = hasReadme ? [readmeTab, ...TABS] : TABS;
+  const baseTabs = showCrew ? TABS : TABS.filter(x => x.id !== 'crew');
+  const tabs = hasReadme ? [readmeTab, ...baseTabs] : baseTabs;
 
   useEffect(() => {
     if (!expanded || userPickedTab.current) return;

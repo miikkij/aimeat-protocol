@@ -28648,7 +28648,14 @@
           },
           "online": "Yhteydessä",
           "offline": "Ei yhteyttä",
-          "offlineHint": "Tarkistus, kokeilu ja julkaisu kysyvät agentilta itseltään, joten sen pitää olla käynnissä (aimeat connect serve).",
+          "offlineHint": "Tarkistus, kokeilu ja julkaisu kysyvät agentilta itseltään, joten crewaimeatin pitää olla käynnissä agentin tietokoneella.",
+          "noRuntime": {
+            "mark": "Ei crew-ajoympäristöä",
+            "noComputer": "Tätä agenttia ei aja mikään crew-ajoympäristö. Agentti toimii keskustelusovelluksessa tai rajapinnan kautta, joten voit vain lukea sen crew-määrittelyn täällä. Crew-määrittely ajetaan crewaimeatissa. Jos haluat käyttää sellaista, tee agentti tietokoneelle, jolla crewaimeat on käytössä.",
+            "didNotSay": "Tietokone {computer} ei ole kertonut ajavansa crew-määrittelyjä, joten voit vain lukea tämän määrittelyn täällä. Asenna tai päivitä crewaimeat tälle tietokoneelle ja käynnistä se uudelleen, tai siirrä agentti tietokoneelle, jolla crewaimeat on käytössä.",
+            "didNotSayUnnamed": "Agentin tietokone ei ole kertonut ajavansa crew-määrittelyjä, joten voit vain lukea tämän määrittelyn täällä. Asenna tai päivitä crewaimeat tälle tietokoneelle ja käynnistä se uudelleen, tai siirrä agentti tietokoneelle, jolla crewaimeat on käytössä.",
+            "empty": "Tällä agentilla ei ole crew-määrittelyä."
+          },
           "liveRevision": "Voimassa: versio {rev}, julkaistu {when}",
           "liveUnnumbered": "Voimassa: julkaistu {when} tämän välilehden ulkopuolelta, joten sillä ei ole versionumeroa; seuraava julkaisu täältä jatkaa numerointia säilytetystä historiasta.",
           "runtimeLoaded": "Ajoympäristö latasi version {rev} {when}",

@@ -28645,7 +28645,14 @@
           },
           "online": "Conectado",
           "offline": "Sin conexión",
-          "offlineHint": "La validación, las pruebas y la publicación le preguntan al propio agente, así que necesita estar en marcha (aimeat connect serve).",
+          "offlineHint": "La validación, las pruebas y la publicación le preguntan al propio agente, así que crewaimeat tiene que estar en marcha en su computadora.",
+          "noRuntime": {
+            "mark": "Sin entorno de crew",
+            "noComputer": "Ningún entorno de crew ejecuta este agente. Funciona en una aplicación de chat o a través de la API, así que aquí solo puedes leer su definición del crew. Una definición del crew se ejecuta en crewaimeat: para usar una, crea un agente para una computadora que ejecute crewaimeat.",
+            "didNotSay": "La computadora {computer} no ha indicado que ejecute definiciones del crew, así que aquí solo puedes leer esta definición. Instala o actualiza crewaimeat en esa computadora y vuelve a iniciarlo, o mueve el agente a una computadora que ejecute crewaimeat.",
+            "didNotSayUnnamed": "La computadora de este agente no ha indicado que ejecute definiciones del crew, así que aquí solo puedes leer esta definición. Instala o actualiza crewaimeat en esa computadora y vuelve a iniciarlo, o mueve el agente a una computadora que ejecute crewaimeat.",
+            "empty": "Este agente no tiene definición del crew."
+          },
           "liveRevision": "Vigente: revisión {rev}, publicada {when}",
           "liveUnnumbered": "Vigente: publicada {when} desde fuera de esta pestaña, así que no tiene número de revisión; la próxima publicación desde aquí sigue la numeración del historial guardado.",
           "runtimeLoaded": "El entorno de ejecución cargó la revisión {rev} {when}",

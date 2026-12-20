@@ -27727,7 +27727,14 @@
           },
           "online": "Connected",
           "offline": "Not connected",
-          "offlineHint": "Validation, trial runs and publishing ask the agent itself, so they need it running (aimeat connect serve).",
+          "offlineHint": "Validation, trial runs and publishing ask the agent itself, so crewaimeat has to be running on its computer.",
+          "noRuntime": {
+            "mark": "No crew runtime",
+            "noComputer": "No crew runtime runs this agent. It works in a chat client or over the API, so you can only read its crew definition here. A crew definition runs in crewaimeat: to use one, make an agent for a computer that runs crewaimeat.",
+            "didNotSay": "The computer {computer} has not said that it runs crew definitions, so you can only read this definition here. Install or update crewaimeat on that computer and start it again, or move the agent to a computer that runs crewaimeat.",
+            "didNotSayUnnamed": "This agent's computer has not said that it runs crew definitions, so you can only read this definition here. Install or update crewaimeat on that computer and start it again, or move the agent to a computer that runs crewaimeat.",
+            "empty": "This agent has no crew definition."
+          },
           "liveRevision": "Live: revision {rev}, published {when}",
           "liveUnnumbered": "Live: published {when} from outside this tab, so it has no revision number; the next publish here numbers on from the kept history.",
           "runtimeLoaded": "Runtime loaded revision {rev} {when}",

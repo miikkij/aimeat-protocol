@@ -18,6 +18,10 @@
  *   - TabCrew — load, actions (validate / try / publish / draft / restore), the header and the
  *     form-or-JSON body; sections live in ./crew-editor.js, templates in ./crew-templates.js
  * @version-history
+ *   v1.21.0 -- 2026-12-20 -- An agent that no crew runtime runs (`crew_runtime.present: false` of GET
+ *     .../crew) gets the tab read-only (CrewReadOnly): its definition as JSON, the live revision, and
+ *     why nothing can be checked or run, with what would change that. The offline hint says to start
+ *     crewaimeat on the agent's computer (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  *   v1.20.0 -- 2026-11-19 -- The trial's result is read when the live stream says `crew-try`, and
  *     once at the trial's deadline; it was asked every 2 s for up to five minutes (feature audit
  *     2026-11-19, 4.6).
@@ -329,6 +333,13 @@ export default function TabCrew({ agentName, showToast }) {
     edit({ agent_name: agentName, agents: [], tasks: [] });
   };
 
+  // NO CREW RUNTIME RUNS THE AGENT (`crew_runtime` of GET .../crew): nothing here can be checked,
+  // tried or published, so the tab shows the definition the person already holds, read-only, and
+  // says what would make it run.
+  if (state?.crew_runtime?.present === false) {
+    return html`<div onClick=${(e) => e.stopPropagation()}><${CrewReadOnly} state=${state} runtime=${state.crew_runtime} /></div>`;
+  }
+
   // The wrapper keeps a press inside the tab from reaching the agent card around it.
   return html`
     <div onClick=${(e) => e.stopPropagation()}>
@@ -442,6 +453,39 @@ export default function TabCrew({ agentName, showToast }) {
         `}
       <//>
     </div>
+  `;
+}
+
+/**
+ * The tab for an agent that no crew runtime runs: the live definition (or the draft) as JSON to read,
+ * and why nothing can be done with it here. The reason and the computer come from the node
+ * (services/crews/runtime-presence.ts).
+ */
+function CrewReadOnly({ state, runtime }) {
+  const doc = state?.published?.doc ?? state?.draft?.doc ?? null;
+  const published = state?.published ?? null;
+  const name = runtime?.computer?.name;
+  const why = runtime?.reason === 'no_computer'
+    ? t(`${K}.noRuntime.noComputer`)
+    : name ? t(`${K}.noRuntime.didNotSay`, { computer: name }) : t(`${K}.noRuntime.didNotSayUnnamed`);
+  return html`
+    <${Stack} gap="large">
+      <${Line} justify="between" align="start" wrap gap="large">
+        <div><${SubHeading} desc=${t(`${K}.intro`)}>${t(`${K}.title`)}<//></div>
+        <${Mark} kind="status" tone="off">${t(`${K}.noRuntime.mark`)}<//>
+      <//>
+      <${Note} kind="aside" size="small">${why}<//>
+      ${published && html`
+        <${Card} tone="section">
+          ${published.revision > 0
+            ? t(`${K}.liveRevision`, { rev: published.revision, when: timeAgo(published.publishedAt) })
+            : t(`${K}.liveUnnumbered`, { when: timeAgo(published.publishedAt) })}
+        <//>
+      `}
+      ${doc
+        ? html`<${Code} block scroll="large">${JSON.stringify(doc, null, 2)}<//>`
+        : html`<${Note}>${t(`${K}.noRuntime.empty`)}<//>`}
+    <//>
   `;
 }
 

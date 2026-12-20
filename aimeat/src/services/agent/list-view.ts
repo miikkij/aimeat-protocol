@@ -13,6 +13,10 @@
  *   const rowOf = await agentListRows({ storage, config }, owner, agents, { access, where: 'GET /v1/agents' });
  *   res.json(success(nodeId, { agents: agents.map(a => ({ ...rowOf(a), health: health[a.gaii] })) }));
  * @version-history
+ *   v1.1.0 — 2026-12-20 — A row carries `crew_runtime`: whether a crew runtime (crewaimeat) runs the
+ *     agent, why, and on which computer (services/crews/runtime-presence.ts), so the page offers the
+ *     Crew tab and an AI offers a crew definition only where one can run
+ *     (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  *   v1.0.0 — 2026-12-16 — Moved unchanged out of routes/agents/profile-metadata.ts and mcp/core.ts.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -25,6 +29,7 @@ import { readAvatarsOrEmpty } from './avatar.js';
 import { agentAccessFields, type OwnerAgentAccess } from './refusals.js';
 import { operatorServiceMarks } from '../operator-services/marks.js';
 import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../sso/ema/marks.js';
+import { crewRuntimesFor } from '../crews/runtime-presence.js';
 
 /**
  * Read once what every row needs, and answer the function that maps one agent to its row. `owner` is
@@ -47,6 +52,8 @@ export async function agentListRows(
   const setByOperator = await operatorServiceMarks(storage, config, owner, agents);
   // The agents an organisation's identity provider connected for this person (services/sso/ema/marks.ts).
   const managedBy = await managedMarks(storage, config, agents);
+  // Whether a crew runtime runs each agent, from the owner's computers in one read.
+  const crewRuntimeOf = await crewRuntimesFor({ config, storage }, owner);
   const { access } = opts;
   return (a) => ({
     gaii: a.gaii,
@@ -70,6 +77,10 @@ export async function agentListRows(
     // runtime filtering for what it should serve has to be able to tell those apart. Recorded here and
     // honoured by the runtime; the node never enforces it.
     run_mode: a.runMode ?? null,
+    // Whether a crew runtime (crewaimeat) runs the agent, so a JSON crew definition can be checked,
+    // tried and run: { present, reason, computer }. Read from what the agent's computer declared;
+    // an agent in a chat client has none (services/crews/runtime-presence.ts).
+    crew_runtime: crewRuntimeOf(a),
     // The operator service that set this agent up for the person, from the service's ledger; null for
     // every other agent. The person can turn it off on DELETE /v1/operator-services/{id}/me.
     set_by_operator: setByOperator.get(a.gaii) ?? null,

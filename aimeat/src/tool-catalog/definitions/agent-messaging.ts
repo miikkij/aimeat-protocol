@@ -5,6 +5,7 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-20 — aimeat_agents_list's description names `crew_runtime` (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  *   2026-12-17 — aimeat_connector_program_set's description: agents that report one hash are decided
  *     together, and the person is told every agent and command under it (decision 2026-12-17, F-9a22ea9dc4).
  *   2026-12-13 — aimeat_handbook_get's `tier` names "tours" and "tours/<id>", the guided tours of the
@@ -836,7 +837,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_agents_list',
-        description: "List the calling owner's agents on the node (name, mode, capabilities, tags, last_seen, etc.). Use this to discover which agents you can delegate to via aimeat_task_create. Each agent also has its permissions (default_scopes), what it asked for at its last approval (scope_request), and `refusals`: calls the node refused it for a missing permission that is still missing. A refusal is often why an agent's tasks do not move; tell the owner which permission to grant. `invites_people` is true when the agent's permissions cover organism:invite: it may invite people into the owner's organisms, and an invitation can create a new account; say so when you describe the agent.",
+        description: "List the calling owner's agents on the node (name, mode, capabilities, tags, last_seen, etc.). Use this to discover which agents you can delegate to via aimeat_task_create. Each agent also has its permissions (default_scopes), what it asked for at its last approval (scope_request), and `refusals`: calls the node refused it for a missing permission that is still missing. A refusal is often why an agent's tasks do not move; tell the owner which permission to grant. `invites_people` is true when the agent's permissions cover organism:invite: it may invite people into the owner's organisms, and an invitation can create a new account; say so when you describe the agent. `crew_runtime.present` says whether a crew runtime (crewaimeat) runs the agent, so a JSON crew definition can be checked, tried and run for it (aimeat_crew_*); offer one only when it is true.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List My Agents', readOnlyHint: true },

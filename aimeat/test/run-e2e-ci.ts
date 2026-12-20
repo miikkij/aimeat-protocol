@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-20 -- e2e-crew-runtime.ts joins the list (not the guard tier): an agent no crew runtime runs
+ *     is refused CREW_RUNTIME_ABSENT and offered no crew definition.
  *   2026-12-20 -- e2e-app-errors.ts joins the list (not the guard tier): an app's uncaught page errors,
  *     counted for its owner, read on REST, MCP and the CLI handler, refused to another owner.
  *   2026-12-18 -- e2e-oauth-resource-metadata.ts joins the list (not the guard tier): every MCP address's
@@ -1268,6 +1270,9 @@ const ALL_SUITES = [
     // The owner's connectors as named, remembered machines: listed, renamed and forgotten, a proposal
     // that names one, and an agent that waits for the machine it was ordered to. Opens real tunnels.
     'test/e2e-agent-connectors.ts',
+    // Whether a crew runtime runs an agent: the list, the Crew tab's read and the crew calls, on a
+    // computer that says crew_def, one that says nothing, and none. Opens real tunnels.
+    'test/e2e-crew-runtime.ts',
     // A move ends the agent's open MCP stream, and the key the connector made connects again
     // (coherence C4). Opens real tunnels.
     'test/e2e-agent-connector-move-stream.ts',
