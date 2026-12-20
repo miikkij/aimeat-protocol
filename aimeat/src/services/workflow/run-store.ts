@@ -171,12 +171,12 @@ function memoryRecordOf(ownerGhii: string, run: WorkflowRun, prior: MemoryRecord
 
 /**
  * Write a run whose id names one fact (the refused start of one definition version, cost-guards.ts) only
- * when no run has that id yet, in the table or as a memory key. True when this call wrote it, false when
- * another writer was first: two processes asking at once write it once.
+ * when no run has that id yet. True when this call wrote it, false when another writer was first: two
+ * processes asking at once write it once. Such an id was never a memory key (runs moved to the table before
+ * it existed), so only the place this storage writes new runs is asked.
  */
 export async function createRunOnce(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<boolean> {
   const now = new Date().toISOString();
-  if (await storage.getMemory(ownerGhii, runKey(run.workflowId, run.runId))) return false;
   if (!hasRunTable(storage)) return (await storage.createMemoryIfAbsent(memoryRecordOf(ownerGhii, run, null, now))) !== null;
   return storage.putWorkflowRun(runRow(ownerGhii, run, 1, now, now), 0);
 }
