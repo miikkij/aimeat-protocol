@@ -3,6 +3,58 @@
   "entries": [
     {
       "date": "2026-12-21",
+      "kind": "fix",
+      "id": "2026-12-21-a-downloaded-file-gets-the-right-extension",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "A downloaded file gets the right extension",
+        "fi": "Ladattu tiedosto saa oikean päätteen"
+      },
+      "body": {
+        "en": "A stored file is saved under the last part of its address unless the app names it. When that part has no extension, the file is now saved with the one its type implies, so a PDF stored as cv.file.resume-pdf is saved as cv.file.resume-pdf.pdf and opens as a PDF. A name the app gives with ?filename=, and an address that already ends in an extension, are kept as they are.",
+        "fi": "Tallennettu tiedosto tallentuu koneelle osoitteensa viimeisellä osalla, ellei sovellus anna sille nimeä. Kun siitä puuttuu pääte, tiedosto saa nyt tyyppinsä mukaisen päätteen. Esimerkiksi PDF, jonka osoite on cv.file.resume-pdf, tallentuu nimellä cv.file.resume-pdf.pdf ja aukeaa PDF:nä. Sovelluksen ?filename=-parametrilla antama nimi ja osoite, jossa on jo pääte, säilyvät ennallaan."
+      },
+      "summary": {
+        "en": "A file whose address has no extension is saved with the one its type implies, so a PDF opens as a PDF.",
+        "fi": "Tiedosto, jonka osoitteesta puuttuu pääte, saa tyyppinsä mukaisen päätteen, joten PDF aukeaa PDF:nä."
+      },
+      "impact": {
+        "en": "Downloads of such files now open in the right program; nothing to do.",
+        "fi": "Tällaiset tiedostot aukeavat nyt oikeassa ohjelmassa. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "fix",
+      "id": "2026-12-21-an-extensions-refusal-carries-the-right-status",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "An extension's refusal carries the right status",
+        "fi": "Laajennuksen kielto kertoo syynsä oikealla tilakoodilla"
+      },
+      "body": {
+        "en": "A refusal an extension names because something is not the caller's (such as CLAIM_NOT_YOURS) now answers 403, and one because something is closed, expired, taken or already done (such as INCIDENT_CLOSED) answers 409. Both answered 500, which reads as a fault in the server. One manifest now installs both inline and as a ZIP: a leading scripts/ or ./ in a script's name no longer breaks either.",
+        "fi": "Kun laajennus kieltää jotain, koska asia ei ole kutsujan (esimerkiksi CLAIM_NOT_YOURS), vastaus on nyt 403. Kun asia on suljettu, vanhentunut, varattu tai jo tehty (esimerkiksi INCIDENT_CLOSED), vastaus on 409. Ennen molemmat palauttivat 500, joka näyttää palvelimen viralta. Sama manifesti asentuu nyt sekä suoraan että ZIP-tiedostona: skriptin nimen alussa oleva scripts/ tai ./ ei enää riko kumpaakaan."
+      },
+      "summary": {
+        "en": "An extension's \"not yours\" and \"already closed\" refusals answer 403 and 409, not 500.",
+        "fi": "Laajennuksen \"ei sinun\"- ja \"jo suljettu\" -kiellot palauttavat 403 ja 409 eivätkä 500."
+      },
+      "impact": {
+        "en": "A caller that branched on 500 for these refusals now sees 403 or 409; the code stays EXTENSION_REFUSED with the same reason.",
+        "fi": "Kutsuja, joka luki näistä kielloista tilan 500, saa nyt 403 tai 409. Koodi on yhä EXTENSION_REFUSED ja syy sama."
+      }
+    },
+    {
+      "date": "2026-12-21",
       "kind": "feature",
       "id": "2026-12-21-company-mail-through-microsoft-365-without-a-password",
       "highlight": true,
