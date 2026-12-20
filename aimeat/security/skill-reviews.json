@@ -373,13 +373,13 @@
       "digest": "sha256:ac375af4fb29457f95272fa8"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:3bd20cb141244c1f9fa02236"
+      "digest": "sha256:00f5234ec558aa0e5c82bf99"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-13",
@@ -939,7 +939,7 @@
     },
     "node:aimeat-node-guide": {
       "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
-      "aimeat/src/routes/ghii/register-login.ts": "b230875fffbffa29",
+      "aimeat/src/routes/ghii/register-login.ts": "76cc9fbd4f4487a8",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
     "node:ai-transparency": {
