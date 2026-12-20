@@ -29001,7 +29001,19 @@
           "placeholder": "Escribe / para ver los comandos, o un mensaje...",
           "hint": "Escribe / para ver los comandos disponibles",
           "sendError": "No se pudo enviar el mensaje",
-          "command": "comando"
+          "command": "comando",
+          "notRead": {
+            "text": "Este agente no lee mensajes. Solo se inicia cuando recibe {what}. Tu mensaje se guarda y espera sin leer.",
+            "give": "Darlo como tarea",
+            "given": "El agente tiene ahora tu mensaje como tarea. Su resultado llega a la pestaña Tareas.",
+            "giveError": "No se pudo crear la tarea",
+            "or": "o",
+            "kinds": {
+              "tasks": "una tarea",
+              "records": "un registro nuevo en un espacio de trabajo",
+              "dms": "un mensaje en la página Mensajes"
+            }
+          }
         },
         "contracts": {
           "offersTitle": "Contratos ofrecidos",

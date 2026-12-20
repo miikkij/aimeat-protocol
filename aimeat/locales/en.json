@@ -28083,7 +28083,19 @@
           "placeholder": "Type / for commands or a message...",
           "hint": "Type / to see available commands",
           "sendError": "Failed to send message",
-          "command": "command"
+          "command": "command",
+          "notRead": {
+            "text": "This agent does not read messages. It starts only when it gets {what}. Your message is kept and waits unread.",
+            "give": "Give it as a task",
+            "given": "The agent has your message as a task. Its result comes to the Tasks tab.",
+            "giveError": "The task could not be created",
+            "or": "or",
+            "kinds": {
+              "tasks": "a task",
+              "records": "a new record in a workspace",
+              "dms": "a message on the Messages page"
+            }
+          }
         },
         "contracts": {
           "offersTitle": "Offered contracts",

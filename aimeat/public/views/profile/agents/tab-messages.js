@@ -5,6 +5,9 @@
  * @description Messages tab with command palette, "/" autocomplete, and chat area.
  *   Wraps the existing messages subtab and adds command discovery.
  * @version-history
+ *   v1.22.0 -- 2026-12-20 -- After a send, when the node answers that the agent reads no messages
+ *     (agent_reads_messages false), a small aside above the field says so, names what starts the agent,
+ *     and gives the message to it as a task with one press (wish-viestit-n-kym-kertoo-kun-agentti-ei-lue-viestej).
  *   v1.21.0 -- 2026-09-26 -- onto the components: the commands are a FoldRow (→/↓ in place of main's
  *     ▶/▼, an accepted unification) over a List with a Group per category; the threads are
  *     ConversationRows (each with its tooltip again) with a More line; a message is the Message in a
@@ -63,6 +66,7 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 import { t } from '/js/i18n.js';
 import { timeAgo } from '/js/utils.js';
 import { sendMessage, listMessages, listThreads, getMessagesOverview } from '/js/services/agent-messages.js';
+import { createTask } from '/js/services/agent-tasks.js';
 import { getAgentCommands } from '/js/services/agent-integration.js';
 import { AiLabel } from '/components/ai-label.js';
 import { Message, Thread } from '/components/Message.js';
@@ -71,7 +75,7 @@ import { Choices } from '/components/Suggestion.js';
 import { ConversationList, ConversationRow } from '/components/ConversationList.js';
 import { FoldRow } from '/components/Folds.js';
 import { List, Row, Name, Desc, Doors, Group, More } from '/components/List.js';
-import { Action } from '/components/Action.js';
+import { Action, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Space, Stack } from '/components/Layout.js';
 import { swallowed } from '/js/swallowed.js';
@@ -90,6 +94,16 @@ function threadLabel(thread) {
   const last = (thread.lastMessage || '').replace(/\s+/g, ' ').trim();
   if (last) return last.length > 28 ? last.slice(0, 28) + '…' : last;
   return t('profile.agents.messages.threadFallback');
+}
+
+/**
+ * What starts the agent, in words, from its runtime's `listen_for` (services/agent/message-listening.ts):
+ * "a task or a new record in a workspace". Unknown words are left out; none known gives "a task".
+ */
+function listenWords(listenFor) {
+  const known = ['tasks', 'records', 'dms'].filter((k) => (listenFor || []).includes(k));
+  const words = (known.length ? known : ['tasks']).map((k) => t(`profile.agents.detail.messages.notRead.kinds.${k}`));
+  return words.join(` ${t('profile.agents.detail.messages.notRead.or')} `);
 }
 
 function CommandPalette({ commands, onSend }) {
@@ -158,6 +172,8 @@ export default function TabMessages({ agent, agentName, showToast }) {
   // When the owner clicks "Other" on an option-prompt, stage it here so the next
   // free-text send attaches a prompt_answer correlated to that prompt.
   const [pendingPrompt, setPendingPrompt] = useState(null); // { promptId, threadId } | null
+  // The node's answer to the last send when the agent reads no messages: { text, listenFor, given }.
+  const [notRead, setNotRead] = useState(null);
   const historyRef = useRef(null);
   const inputRef = useRef(null);
   // The [activeThread] effect below also fires on mount; skip its first run so the mount composite is the
@@ -251,7 +267,11 @@ export default function TabMessages({ agent, agentName, showToast }) {
         });
         setPendingPrompt(null);
       } else {
-        await sendMessage(agentName, msg, activeThread);
+        const sent = await sendMessage(agentName, msg, activeThread);
+        // The node says when it knows the agent reads no messages (agent_reads_messages false):
+        // the message is kept, and the owner can give it to the agent as a task instead.
+        const d = sent?.data;
+        setNotRead(d?.agent_reads_messages === false ? { text: msg, listenFor: d.agent_listen_for || [], given: false } : null);
       }
       setDraft('');
       setShowAutocomplete(false);
@@ -260,6 +280,17 @@ export default function TabMessages({ agent, agentName, showToast }) {
       showToast(err.message || t('profile.agents.detail.messages.sendError'), true);
     }
     setSending(false);
+  }
+
+  // The message the agent will not read becomes a task, which it does read.
+  async function giveAsTask() {
+    if (!notRead || notRead.given) return;
+    try {
+      await createTask(agentName, { title: notRead.text.slice(0, 80), description: notRead.text });
+      setNotRead({ ...notRead, given: true });
+    } catch (err) {
+      showToast(err.message || t('profile.agents.detail.messages.notRead.giveError'), true);
+    }
   }
 
   // Owner clicked one of the agent's listed options -> reply immediately with the
@@ -442,6 +473,18 @@ export default function TabMessages({ agent, agentName, showToast }) {
         <//>
       `}
 
+      ${notRead ? html`
+        <${Space} above="medium">
+          <${Note} kind="aside" size="small" role="status">
+            ${notRead.given
+              ? html`<div>${t('profile.agents.detail.messages.notRead.given')}</div>`
+              : html`
+                <div>${t('profile.agents.detail.messages.notRead.text', { what: listenWords(notRead.listenFor) })}</div>
+                <${Actions}>
+                  <${Action} small onClick=${giveAsTask}>${t('profile.agents.detail.messages.notRead.give')}<//>
+                <//>`}
+          <//>
+        <//>` : null}
       <${Space} above="medium">
         <${Composer}
           value=${draft}

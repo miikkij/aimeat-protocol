@@ -29004,7 +29004,19 @@
           "placeholder": "Kirjoita / komennoille tai viesti...",
           "hint": "Kirjoita /, niin näet saatavilla olevat komennot",
           "sendError": "Viestin lähetys epäonnistui",
-          "command": "komento"
+          "command": "komento",
+          "notRead": {
+            "text": "Tämä agentti ei lue viestejä. Se käynnistyy vain, kun se saa {what}. Viestisi säilyy ja odottaa lukemattomana.",
+            "give": "Anna tehtävänä",
+            "given": "Agentilla on nyt viestisi tehtävänä. Tulos tulee Tehtävät-välilehdelle.",
+            "giveError": "Tehtävää ei voitu luoda",
+            "or": "tai",
+            "kinds": {
+              "tasks": "tehtävän",
+              "records": "uuden tietueen työtilasta",
+              "dms": "viestin Viestit-sivulla"
+            }
+          }
         },
         "contracts": {
           "offersTitle": "Tarjotut sopimukset",
