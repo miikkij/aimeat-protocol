@@ -14,6 +14,7 @@
  *   server and reads the claim that arrived.
  * @usage cd aimeat && pnpm exec vitest run test/unit/msc-roles-claim.test.ts
  * @version-history
+ *   2026-12-20 — An agent made again after the grant carries none of it.
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -65,7 +66,7 @@ let central = 'http://localhost:1';
 let memberships: Map<string, { status: string; joinedAt: string }>;
 let grants: Array<{ service: string; role: string; subject: { kind: string; id: string }; by: string; at: string }>;
 let organismId: string | null;
-const agents = new Set(['helper#bob@node-1', 'helper#carol@node-1']);
+const agents = new Map<string, string>([['helper#bob@node-1', BEFORE], ['helper#carol@node-1', BEFORE]]);
 
 const storage = {
     getAppIdentityByApp: async (ownerGhii: string, filename: string) =>
@@ -79,7 +80,7 @@ const storage = {
     },
     getExtension: async (name: string) => (name === 'ledger'
         ? { name, installedBy: 'alice', config: { app: 'alice/ledger.html', MSC_HOST: new URL(central).host, MSC_SCHEME: 'http' } } : null),
-    getAgent: async (gaii: string) => (agents.has(gaii) ? { gaii } : null),
+    getAgent: async (gaii: string) => (agents.has(gaii) ? { gaii, createdAt: agents.get(gaii) } : null),
     getMemory: async (owner: string, key: string) => (owner === MSC_ROLES_NS && key === `roles.${APP_ID}`
         ? { key, ownerGaii: owner, version: 1, value: {
             spec: 'aimeat.app-msc-roles/v1', appId: APP_ID, updatedAt: GRANTED_AT,
@@ -165,6 +166,12 @@ describe('whose roles: mscClaimAccess', () => {
         expect(await ask(agentOf('bob'), 'agent', 'bob@node-1')).toEqual({ org: 'org-1', roles: ['books:bookkeeper'] });
         // carol's agent holds no grant of its own: carol's group role does not pass to it.
         expect(await ask(agentOf('carol'), 'agent', 'carol@node-1')).toEqual({ org: 'org-1' });
+    });
+
+    it('an agent deleted and made again under the same name holds none of the grants made before it', async () => {
+        agents.set('helper#bob@node-1', AFTER);
+        expect(await ask(agentOf('bob'), 'agent', 'bob@node-1')).toEqual({ org: 'org-1' });
+        agents.set('helper#bob@node-1', BEFORE);
     });
 
     it("a grant to the agent that its person does not hold gives nothing", async () => {

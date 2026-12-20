@@ -24,6 +24,8 @@
  * @structure MscRefusal · mscRolesStatus · linkMscService · unlinkMscService · grantMscRole · revokeMscRole
  * @usage const out = await grantMscRole({ storage, config }, { caller, appId, service, role, subject });
  * @version-history
+ *   2026-12-20 — A grant asks for the link again on the record it writes, and drops a lapsed grant by
+ *     its key and time, so a grant overlapping an unlink or a re-grant changes neither (change-prover run).
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -67,10 +69,17 @@ async function managed(deps: Deps, ask: Ask): Promise<{ app: AppIdentityRow; peo
 
 const isRefusal = (v: unknown): v is MscRefusal => !!v && typeof v === 'object' && (v as MscRefusal).ok === false;
 
-/** The keys of the grants that no longer stand, for the drop on write. */
+/**
+ * One grant as it was written: its key and its time. The drop on write compares this, never the key
+ * alone, because the lapsed set is read before the compare-and-set: a grant given again in between has
+ * the key of the lapsed one and must stay.
+ */
+const grantId = (g: MscRoleGrant) => `${grantKey(g)}\u0000${g.at}`;
+
+/** The grants that no longer stand, by grantId, for the drop on write. */
 async function lapsedKeys(deps: Deps, people: AppPeople, rec: MscRolesRecord | null): Promise<Set<string>> {
   const out = new Set<string>();
-  for (const g of rec?.grants ?? []) if (await lapseOf(deps, people, g, deps.config.nodeId)) out.add(grantKey(g));
+  for (const g of rec?.grants ?? []) if (await lapseOf(deps, people, g, deps.config.nodeId)) out.add(grantId(g));
   return out;
 }
 
@@ -141,7 +150,7 @@ export async function linkMscService(deps: Deps, ask: Ask & { service: unknown; 
     const others = cur.services.filter(l => l.service !== service);
     if (others.length >= MSC_SERVICES_MAX) { full = true; return UNCHANGED; }
     const link = { service, extension, ...(address ? { address } : {}), linkedBy: ask.caller.principal, linkedAt: now };
-    return { ...cur, services: [...others, link], grants: cur.grants.filter(g => !lapsed.has(grantKey(g))) };
+    return { ...cur, services: [...others, link], grants: cur.grants.filter(g => !lapsed.has(grantId(g))) };
   });
   if (full) return refuse(409, 'TOO_MANY_SERVICES', `An app links at most ${MSC_SERVICES_MAX} Central services.`);
   await recordAppAudit(deps.storage, {
@@ -248,13 +257,19 @@ export async function grantMscRole(deps: Deps, ask: GrantAsk) {
   const key = grantKey(grant);
   let already = false;
   let full = false;
+  let unlinked = false;
   await updateMscRoles(deps.storage, g.app.appId, cur => {
-    const kept = cur.grants.filter(x => !lapsed.has(grantKey(x)));
+    // Asked again on the record the write lands on: an unlink that landed while Central was read
+    // took the service and its grants away, and a grant must not bring its role back.
+    unlinked = !cur.services.some(l => l.service === g.service);
+    if (unlinked) return UNCHANGED;
+    const kept = cur.grants.filter(x => !lapsed.has(grantId(x)));
     already = kept.some(x => grantKey(x) === key);
     if (already) return kept.length === cur.grants.length ? UNCHANGED : { ...cur, grants: kept };
     if (kept.length >= MSC_GRANTS_MAX) { full = true; return UNCHANGED; }
     return { ...cur, grants: [...kept, grant] };
   });
+  if (unlinked) return refuse(404, 'NOT_LINKED', `The service ${g.service} was unlinked while the role was being given; nothing was given.`);
   if (full) return refuse(409, 'TOO_MANY_GRANTS', `An app keeps at most ${MSC_GRANTS_MAX} role grants. Give roles to a group instead of to each person.`);
   if (!already) {
     await recordAppAudit(deps.storage, {

@@ -12,12 +12,14 @@
  *   - a personal app: the app's owner only.
  *   - a group: the group's members now (services/organism/groups.ts answers only active members), so
  *     a person leaving the group loses its roles at once.
- *   - an agent: while its owner stands as above, under the same date rule, and the agent exists.
+ *   - an agent: while its owner stands as above, under the same date rule, and the agent exists and
+ *     was made before the grant (an agent deleted and made again under the same name holds none).
  *   A grant that no longer stands gives nothing in a claim, is shown with its reason in the status,
  *   and the next change of the record drops it.
- * @structure AppPeople · PersonStanding · appPeopleOf · personStanding · standsFor · lapseOf · groupMembers
+ * @structure AppPeople · PersonStanding · appPeopleOf · personStanding · madeBefore · standsFor · lapseOf · groupMembers
  * @usage const people = await appPeopleOf(storage, app); const s = await personStanding(storage, people, 'bob');
  * @version-history
+ *   2026-12-20 — An agent made again after a grant holds none of it (madeBefore; change-prover run).
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -55,13 +57,20 @@ export async function personStanding(storage: Storage, people: AppPeople, accoun
   return m?.status === 'active' ? { stands: true, since: m.joinedAt ?? null } : { stands: false, reason: 'not_member' };
 }
 
+/**
+ * Whether something that began at `since` (a membership, an agent) began before the grant made at
+ * `at`. An unreadable time does not take a grant away.
+ */
+export function madeBefore(since: string | null | undefined, at: string): boolean {
+  if (!since) return true;
+  const s = Date.parse(since);
+  const made = Date.parse(at);
+  return !Number.isFinite(s) || !Number.isFinite(made) || s <= made;
+}
+
 /** Whether a grant made at `at` is covered by the standing: it stands, and the membership began before the grant. */
 export function standsFor(s: PersonStanding, at: string): boolean {
-  if (!s.stands) return false;
-  if (!s.since) return true;
-  const since = Date.parse(s.since);
-  const made = Date.parse(at);
-  return !Number.isFinite(since) || !Number.isFinite(made) || since <= made;
+  return s.stands && madeBefore(s.since, at);
 }
 
 /**
@@ -77,7 +86,9 @@ export async function lapseOf(deps: Deps, people: AppPeople, g: MscRoleGrant, no
   if (g.subject.kind === 'agent') {
     const owner = parseGAII(g.subject.id)?.node === nodeId ? localAccountOf(g.subject.id) : null;
     if (!owner) return 'not an agent of this node';
-    if (!(await deps.storage.getAgent(g.subject.id))) return 'the agent is gone';
+    const agent = await deps.storage.getAgent(g.subject.id);
+    if (!agent) return 'the agent is gone';
+    if (!madeBefore(agent.createdAt, g.at)) return 'the agent was made again after the grant';
     account = owner;
   }
   const s = await personStanding(deps.storage, people, account);

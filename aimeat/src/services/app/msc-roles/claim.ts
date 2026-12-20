@@ -24,6 +24,7 @@
  * @structure MscClaimAccess · mscClaimAccess · callerAccessFor
  * @usage const access = await callerAccessFor({ storage, config, caller, extension }, claimedApp, url);
  * @version-history
+ *   2026-12-20 — An agent made again after a grant carries none of it (change-prover run).
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -34,7 +35,7 @@ import { parseGAII, localAccountOf } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { subjectOfCaller } from '../../extension/caller-attestation.js';
 import { readMscRoles, MSC_ROLE_RE, MSC_SERVICE_RE, type MscRoleGrant } from './records.js';
-import { appPeopleOf, personStanding, standsFor, groupMembers } from './standing.js';
+import { appPeopleOf, personStanding, standsFor, groupMembers, madeBefore } from './standing.js';
 import { centralOf, callGoesTo } from './central.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -108,8 +109,10 @@ export async function mscClaimAccess(deps: Deps, input: MscClaimInput): Promise<
     // Only what both may use: the person's roles that were also given to this very agent.
     const agentOwner = parseGAII(input.caller.gaii) ? localAccountOf(input.caller.gaii) : null;
     if (!agentOwner || agentOwner.toLowerCase() !== account) return out;
+    // An agent deleted and made again under the same name holds none of the grants made before it.
+    const madeAt = (await deps.storage.getAgent(input.caller.gaii))?.createdAt;
     const agentRoles = new Set(grants
-      .filter(g => g.subject.kind === 'agent' && g.subject.id === input.caller.gaii && standsFor(standing, g.at))
+      .filter(g => g.subject.kind === 'agent' && g.subject.id === input.caller.gaii && standsFor(standing, g.at) && madeBefore(madeAt, g.at))
       .map(roleName));
     roles = new Set([...personRoles].filter(r => agentRoles.has(r)));
   }
