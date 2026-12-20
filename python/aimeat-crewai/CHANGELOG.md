@@ -3,7 +3,9 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
-## Unreleased
+## 0.45.2 - 2026-12-21
+
+Works with the nodes 0.45.1 worked with.
 
 - **Your AIMEAT's ledger sees every model call of your crew.** A model call that answered with tool
   calls was never reported, so an agent that works through tools showed only a part of its calls and

@@ -51,7 +51,7 @@ Changelog:
     records that call's usage itself, with the model that ran and the key that paid; the package's
     row was a second ledger row, named after the placeholder model and read as the owner's own spend.
     Calls on the crew's own provider are reported as before.
-  unreleased -- 2026-12-20 -- A model call that answered with tool calls is reported. crewai emits it
+  0.45.2 -- 2026-12-21 -- A model call that answered with tool calls is reported. crewai emits it
     as call_type "tool_call" with the call's usage, and the handler skipped every "tool_call", so the
     ledger missed most calls of an agent that works through tools (one agent, 2026-12-12..20: 52 calls
     in the ledger, 133 in the runtime's own count). The "tool_call" crewai emits after running a

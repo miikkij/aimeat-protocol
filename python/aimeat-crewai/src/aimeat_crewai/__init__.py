@@ -26,6 +26,8 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  0.45.2 -- 2026-12-21 -- A model call that answered with tool calls is reported to the node's
+    ledger with its tokens and cost; before, the ledger missed most calls of a crew that uses tools.
   0.45.1 -- 2026-12-20 -- A `run_crew_daemon(one_shot=True, on_invoke=...)` returns when its work
     is done, not 30 s later, and a handler still answering when the cycle ends posts its answer first.
   0.45.0 -- 2026-12-20 -- `run_crew_daemon` loads the liaison when a run first needs it, not at
@@ -298,7 +300,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.45.1"
+__version__ = "0.45.2"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",

@@ -11,8 +11,8 @@
  *   `agents.<agent>.statistics.custom.runs` after every run (crewaimeat run_stats.py: `recent`, its last
  *   ten runs with `tokens_total` and `llm_requests`). It counts every model call the run made. The
  *   ledger counts only the calls reported to it. aimeat-crewai up to 0.45.1 left out every call whose
- *   answer was a tool call (usage_telemetry.py skipped crewai's `tool_call` events; reported since the
- *   release after 0.45.1), so an agent that works through tools on such a runtime has most of its
+ *   answer was a tool call (usage_telemetry.py skipped crewai's `tool_call` events; reported since
+ *   0.45.2), so an agent that works through tools on such a runtime has most of its
  *   calls missing there: measured 2026-12-12..20 on one agent, 52 calls in the ledger against 133 in
  *   run_stats. Tokens and calls therefore come from the agent's key, and the price from the ledger,
  *   which is the only place a price is kept.
