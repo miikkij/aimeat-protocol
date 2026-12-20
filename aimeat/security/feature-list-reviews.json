@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:ca597564ed752c10f07d724c"
+      "digest": "sha256:cc705788c436429768c36ee8"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-20",
@@ -237,7 +237,7 @@
       "digest": "sha256:e2fb28fb6d618051f06420e0"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:d29e7968bd4289b7ca339808"
+      "digest": "sha256:b6623a732fdfd4f13a41b89e"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-19",
@@ -1025,7 +1025,7 @@
       "aimeat/src/services/task/start-op.ts": "59eb972531f2bbc6",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
-      "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
+      "aimeat/src/tool-catalog/definitions/crew.ts": "9e7481555d48a76f",
       "aimeat/src/routes/agent-tasks/completion.ts": "02998bcb50a287ce",
       "aimeat/src/routes/agent-tasks/create-read.ts": "9b93a71165022a42",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "fdc24188cc4e207e",
@@ -1164,7 +1164,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "9da8f295e44f65e0",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "ed0f242498352037",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "abb2efa534fe1126",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",
