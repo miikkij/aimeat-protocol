@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-21 -- Add e2e-extension-script-paths.ts: one manifest through both install routes, a named refusal's status.
  *   2026-12-20 -- Add e2e-app-version-retention.ts: apps.version_keep, the publish that removes old versions;
  *     and e2e-company-smtp-entra.ts: a company's mail server signed in with an Entra app registration.
  *   2026-12-20 -- vitest-machine-lock.ts is on NOT_SUITES: a file on no list stopped every shard of the
@@ -1010,6 +1011,8 @@ const ALL_SUITES = [
     'test/e2e-app-version-retention.ts',
     // A company's own mail server signed in with an Entra app registration (2026-12-20).
     'test/e2e-company-smtp-entra.ts',
+    // One manifest through both extension install routes, and a named refusal's status (2026-12-21).
+    'test/e2e-extension-script-paths.ts',
     // The acceptance criteria inside the design spec, held at publish on the finest level (2026-11-26).
     'test/e2e-app-criteria.ts',
     // One answer to what beside an app has fallen behind it (2026-11-26).

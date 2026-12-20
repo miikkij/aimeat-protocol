@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-21 — A named refusal's status: _CLOSED, _EXPIRED, _TAKEN and ALREADY_ answer 409, _NOT_YOURS,
+ *     _NOT_OWNER and _NOT_ALLOWED 403 (services/extension-access/script-refusal.ts).
  *   2026-12-20 — Section 11: a person's roles in the service, given per app with aimeat_app_msc_roles
  *     and carried in the signed claim (services/app/msc-roles/).
  *   2026-12-20 — Section 4: ctx.caller.app, and how an action only the extension's own page may take
@@ -225,8 +227,8 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
 - **Name a refusal, so the caller can act on it:** \`throw new Error('ORDER_NOT_FOUND: no order
   1234')\`. An error that starts with an UPPER_SNAKE code and a colon reaches the caller as the
   node's code EXTENSION_REFUSED, with your code in \`error.details.reason\` and in the message. Your
-  code sets the status: one ending in CONFLICT answers 409, NOT_FOUND 404, FORBIDDEN, DENIED or
-  READ_ONLY 403, INVALID or _REQUIRED 400, and any other code 500. Any other error is
+  code sets the status: CONFLICT, _CLOSED, _EXPIRED, _TAKEN or ALREADY_ 409; NOT_FOUND 404; FORBIDDEN,
+  DENIED, READ_ONLY, _NOT_YOURS, _NOT_OWNER or _NOT_ALLOWED 403; INVALID or _REQUIRED 400; else 500. Any other error is
   EXTENSION_ERROR 500, the shape of a fault. The response code is always the node's, so a caller
   who reads it knows the node answered, and a caller who reads \`reason\` knows your script did.
 - **On a schedule, a workflow step or an \`on_done\` callback, a normal return is a success** whatever

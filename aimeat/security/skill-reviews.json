@@ -506,7 +506,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:a5979d69673e47b9ac6454d2"
+      "digest": "sha256:2d5649841345b507943e5ec8"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-20",
@@ -723,7 +723,7 @@
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:f5942ce310af2e47862eabaf"
+      "digest": "sha256:c7bd9eda5c3a5ec5739c00d9"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-11",
@@ -781,7 +781,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:eb5d5da9370ee11f910ffb2b",
+      "digest": "sha256:0d6e5a4d5b39aae56d36e7d5",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -808,7 +808,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:dff6f1520266b8a146a0374c",
+      "digest": "sha256:90a076f8f8d167c32def6bb4",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1024,7 +1024,7 @@
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "abf70204f71bf553",
       ".githooks/pre-commit": "60ffdf31d52edf96",
-      "aimeat/src/services/builder/extension-prompt.ts": "805080febc239395"
+      "aimeat/src/services/builder/extension-prompt.ts": "0296a1cc98b9c90d"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
@@ -1095,9 +1095,9 @@
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60"
     },
     "node:aimeat-extension-builder": {
-      "aimeat/src/services/builder/extension-prompt.ts": "805080febc239395",
+      "aimeat/src/services/builder/extension-prompt.ts": "0296a1cc98b9c90d",
       "aimeat/src/services/extension/ctx-contract.ts": "d2782b3945230ea1",
-      "aimeat/src/services/extension/manifest.ts": "7933deb42324b639",
+      "aimeat/src/services/extension/manifest.ts": "1c7eddbfb2e172a9",
       "aimeat/src/services/extension-access/paywall.ts": "1bf49aa5f2a857ed",
       "aimeat/src/routes/extensions/crud.ts": "45493887f21b8aff",
       "aimeat/src/routes/extensions/instances.ts": "1bec7450fa8d4a23",
@@ -1216,7 +1216,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "8b8f51222ab33dee"
+      "aimeat/test/run-e2e-ci.ts": "babc86aad1e14212"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "9c8e27949d061db2"
@@ -1224,7 +1224,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "dca6628b8b6954c9",
-      "aimeat/test/run-e2e-ci.ts": "8b8f51222ab33dee"
+      "aimeat/test/run-e2e-ci.ts": "babc86aad1e14212"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

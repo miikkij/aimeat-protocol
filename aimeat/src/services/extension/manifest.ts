@@ -5,6 +5,9 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — A script path has one spelling on both install routes (script-paths.ts: no leading ./
+ *     or scripts/), for the scripts' keys and every action's `script` alike; a manifest that names
+ *     scripts/x.js installs inline and from a ZIP (wish-extension-refusals-carry-status, part 3).
  *   2026-12-18 — A manifest past EXT_MAX_ACTIONS actions, with a repeated action id, or whose actions store
  *     more code together than the ceiling is refused, and `schedules` is validated and meets the schedule
  *     interval and count limits before anything is stored (manifest-bounds.ts; F-fe6c3338f1, F-e713dd366c).
@@ -87,6 +90,7 @@ import { NETWORK_HOST_FIELDS_KEY, hostRefusal, parseNetworkDeclaration } from '.
 import { USES_SECRETS_KEY, parseUsesSecrets } from './secret-uses.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { actionsBoundRefusal, manifestSchedulesRefusal } from './manifest-bounds.js';
+import { normalizeScriptPaths } from './script-paths.js';
 import { PERSON_DECISION, actionDecisionRefusal } from './decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
@@ -585,6 +589,13 @@ export function buildExtensionRecordFromManifest(
   // Type-check before ANY field is read as a string — see validateManifestShape.
   const shapeErr = validateManifestShape(metadata, actions);
   if (shapeErr) return shapeErr;
+
+  // One spelling of a script path on both install routes: the ZIP install keys a file by its path
+  // under scripts/, the inline install by whatever the caller wrote, so `script: scripts/x.js`
+  // installed one way and was refused MISSING_SCRIPT the other way.
+  const normalized = normalizeScriptPaths(scripts, actions);
+  if ('refusal' in normalized) return { ok: false, ...normalized.refusal };
+  scripts = normalized.scripts;
 
   for (const action of actions) {
     if (!scripts[action.script as string]) {

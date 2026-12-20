@@ -28,6 +28,9 @@
  *   const named = scriptRefusal(message);
  *   if (named) return { kind: 'refused', status: named.status, code: EXTENSION_REFUSED, reason: named.reason, message, keepMessage: true };
  * @version-history
+ *   v2.1.0 — 2026-12-21 — Two more families of a request's problem get their 4xx: a thing that is
+ *     closed, expired, taken or already done is 409 (INCIDENT_CLOSED), one that is not the caller's
+ *     is 403 (CLAIM_NOT_YOURS). They answered 500 like a fault (wish-extension-refusals-carry-status).
  *   v2.0.0 — 2026-11-08 — The code is always EXTENSION_REFUSED and the script's code is `reason`; the
  *     reserved-prefix list is gone (instruction audit re-check, round 2).
  *   v1.0.0 — 2026-11-08 — Initial.
@@ -48,9 +51,9 @@ const NAMED = /^([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+):\s/;
 export function scriptRefusal(message: string): { reason: string; status: number } | null {
     const reason = NAMED.exec(message)?.[1];
     if (!reason || reason.length > 48) return null;
-    const status = /CONFLICT$/.test(reason) ? 409
+    const status = /(?:CONFLICT|_CLOSED|_EXPIRED|_TAKEN|^ALREADY_[A-Z0-9_]+|_ALREADY_[A-Z0-9_]+)$/.test(reason) ? 409
         : /NOT_FOUND$/.test(reason) ? 404
-        : /(?:FORBIDDEN|DENIED|READ_ONLY)$/.test(reason) ? 403
+        : /(?:FORBIDDEN|DENIED|READ_ONLY|_NOT_YOURS|_NOT_OWNER|_NOT_ALLOWED)$/.test(reason) ? 403
         : /(?:^INVALID|_INVALID|_REQUIRED|^MISSING|^NO_INPUT$)/.test(reason) ? 400
         : 500;
     return { reason, status };

@@ -7,6 +7,7 @@
  *   node's 948 codes passing the first version's reserved-prefix list.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-script-refusal.test.ts
  * @version-history
+ *   v2.1.0 — 2026-12-21 — Not the caller's (403) and closed, expired, taken or already done (409).
  *   v2.0.0 — 2026-11-08 — The script's code is a reason; the reserved-prefix test is replaced by one
  *     that a node code a script names stays a reason.
  *   v1.0.0 — 2026-11-08 — Initial.
@@ -21,6 +22,17 @@ describe('scriptRefusal', () => {
         expect(scriptRefusal('CLAIM_FORBIDDEN: not your session')).toEqual({ reason: 'CLAIM_FORBIDDEN', status: 403 });
         expect(scriptRefusal('INVALID_INPUT: area is required')).toEqual({ reason: 'INVALID_INPUT', status: 400 });
         expect(scriptRefusal('VISITOR_READ_ONLY: a visitor cannot write')).toEqual({ reason: 'VISITOR_READ_ONLY', status: 403 });
+    });
+
+    it('answers a thing not the caller\'s with 403 and one closed, expired, taken or done with 409', () => {
+        // The cases the Coding Central extension found answering 500 like a fault (2026-09-05).
+        expect(scriptRefusal('CLAIM_NOT_YOURS: another session holds it')).toEqual({ reason: 'CLAIM_NOT_YOURS', status: 403 });
+        expect(scriptRefusal('INCIDENT_CLOSED: closed on 2026-12-01')).toEqual({ reason: 'INCIDENT_CLOSED', status: 409 });
+        expect(scriptRefusal('INVALID_PORT: the port is outside the range')).toEqual({ reason: 'INVALID_PORT', status: 400 });
+        expect(scriptRefusal('OFFER_EXPIRED: the offer ended')).toEqual({ reason: 'OFFER_EXPIRED', status: 409 });
+        expect(scriptRefusal('SLOT_TAKEN: somebody booked it')).toEqual({ reason: 'SLOT_TAKEN', status: 409 });
+        expect(scriptRefusal('WISH_ALREADY_DONE: closed earlier')).toEqual({ reason: 'WISH_ALREADY_DONE', status: 409 });
+        expect(scriptRefusal('ROW_NOT_OWNER: the row is somebody else\'s')).toEqual({ reason: 'ROW_NOT_OWNER', status: 403 });
     });
 
     it('keeps the 500 for a reason that is not the caller\'s doing, and only names it', () => {

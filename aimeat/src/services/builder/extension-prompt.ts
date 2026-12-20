@@ -18,6 +18,8 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-21 — ADDITIVE: the manifest example says a leading scripts/ or ./ in `script:` is dropped on
+ *     both install routes (services/extension/script-paths.ts).
  *   2026-12-20 — ADDITIVE: ctx.caller.app, and how an action only the extension's own page may take
  *     refuses another app (audit finding F-ba3dfaa0e2).
  *   2026-12-18 — ADDITIVE: ctx.files.write of new bytes for a file that is public already answers
@@ -427,7 +429,7 @@ function manifestSection(owner: string): string {
     '  - id: lookup',
     '    method: POST',
     '    path: /lookup',
-    '    script: lookup.js          # must be a key in the scripts map',
+    '    script: lookup.js          # a key in the scripts map; a leading scripts/ or ./ is dropped on both install routes',
     '    description: Look one thing up',
     '    input:                     # JSON Schema. Published to callers and the market; not enforced',
     '      type: object',
