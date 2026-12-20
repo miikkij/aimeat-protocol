@@ -19,6 +19,8 @@
  *   is about a destination and nothing short of a listening socket proves it.
  * @usage cd aimeat && pnpm test -- app-artifact-lint
  * @version-history
+ *   2026-12-20 — cdn-libs-blocked is quiet for a CDN package or a Google font the node serves, and
+ *     still names another package on the same host.
  *   v1.8.1 — 2026-11-19 — The shipped-shells check reads every app shell in the registry; the three Classic ones are retired.
  *   v1.8.0 — 2026-10-31 — A page that calls AIMEAT.atelier with no kit script is refused
  *     (atelier-kit-not-loaded); a loaded or guarded call is not (v28 #13).
@@ -135,6 +137,15 @@ describe('lintAppArtifact — asset URLs', () => {
     expect(ids).toContain('cdn-libs-blocked');
     // app-csp.ts allows https: scripts today; the finding used to claim the opposite (2026-09-13).
     expect(messages.join(' ')).not.toContain('allows this node only');
+  });
+
+  it('stays quiet for a CDN package or a Google font the node serves, which the hand-rolled hint names with its path', async () => {
+    const served = CLEAN.replace('</head>', '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>'
+      + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter&display=swap"></head>');
+    expect((await findings(served)).ids).not.toContain('cdn-libs-blocked');
+    // Another package from the same host is still named by this hint.
+    const both = served.replace('</head>', '<script src="https://cdn.jsdelivr.net/npm/lodash@4/lodash.min.js"></script></head>');
+    expect((await findings(both)).messages.join(' ')).toContain('loads assets from cdn.jsdelivr.net');
   });
 
   it('warns about a relative path — a published app has no siblings', async () => {

@@ -29,10 +29,12 @@
  *   EVERY PATTERN IS LINEAR. A page is someone's upload, read on every publish: each pattern is either
  *   anchored on a literal with bounded classes, or a scan by indexOf (hand-rolled.ts has the history of
  *   three that were not).
- * @structure OUTSIDE_PACKAGES · moreFindings(page) · outsideFindings(html) · wordListPair(code) ·
- *   readThenSet(code)
+ * @structure OUTSIDE_PACKAGES · moreFindings(page) · outsideFindings(html) · servedHere(address) ·
+ *   wordListPair(code) · readThenSet(code)
  * @usage const said = moreFindings({ html, code, bare, loaded, byHand });
  * @version-history
+ *   v1.1.0 — 2026-12-20 — servedHere(address): the addresses outsideFindings names, so the artifact
+ *     lint's general cdn-libs-blocked hint stays quiet for them and a page gets one warning each.
  *   v1.0.1 — 2026-12-20 — The version rule names a record read and saved back (readThenSet), not every
  *     save: a correct app of the publish gate suite saves a count blind, which the build specification
  *     teaches, and was named. On the 283 public apps the rule fell from 121 apps to 22.
@@ -84,6 +86,23 @@ const CDN_URL = /https?:\/\/(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.co
 
 /** How many outside addresses one finding names before it says how many more there are. */
 const OUTSIDE_SHOWN = 3;
+
+/** One CDN address in full, for servedHere: the host and the path, anchored. */
+const ONE_CDN_URL = /^https?:\/\/(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|esm\.sh|cdn\.skypack\.dev|ga\.jspm\.io|cdn\.tailwindcss\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)(\/[^\s"'`<>)]{0,300})?/i;
+
+/**
+ * Whether outsideFindings names this one address with the node's own copy: a package the node serves
+ * from a CDN host, or a Google font. The artifact lint's general CDN hint stays quiet for such an
+ * address, so a page gets one warning for it, the one that says what to load instead.
+ */
+export function servedHere(address: string): boolean {
+  const m = ONE_CDN_URL.exec(address.startsWith('//') ? `https:${address}` : address);
+  if (!m) return false;
+  const host = m[1].toLowerCase();
+  if (host === 'fonts.googleapis.com' || host === 'fonts.gstatic.com' || host === 'cdn.tailwindcss.com') return true;
+  const path = m[2] ?? '';
+  return OUTSIDE_PACKAGES.some(p => p.test.test(path));
+}
 
 /**
  * Code and fonts the page takes from an outside address that the node serves itself. Each address is

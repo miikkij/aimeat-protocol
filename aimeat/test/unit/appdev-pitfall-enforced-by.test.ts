@@ -12,6 +12,7 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   2026-12-20 — The cdn-libs-blocked fixture loads a package the node does not serve.
  *   v1.2.1 — 2026-12-10 — The recheck test measures each entry against getSoftwareVersion() instead of
  *     naming 4.3.1 as fresh, which the 4.6.0 bump made false; naming the reader also puts this file
  *     in release:bump's VERSION_READERS. The count is held to every curated entry, not to the capped
@@ -122,7 +123,8 @@ describe('a publish finding carries the curated pitfall it enforces', () => {
   const FIXTURES: Record<string, string> = {
     'inline-js-does-not-parse': APP('<script>const a = = 1;</script>'),
     'atelier-kit-not-loaded': APP('<script>AIMEAT.atelier.app({});</script>'),
-    'cdn-libs-blocked': APP('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>'),
+    // A package the node does not serve: one it serves is named by the hand-rolled hint instead.
+    'cdn-libs-blocked': APP('<script src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js"></script>'),
     // Put together at run time, so the source holds no whole key (push protection reads it).
     'key-in-page-source': APP(`<script>const KEY = "${'sk-proj-' + '4fQ9xT2LmZ7bW1cV8nR3kJ6h'}";</script>`),
     'html-built-from-values': APP('<script>AIMEAT.data.get("notes").then(n => { document.getElementById("o").innerHTML = `<p>${n.text}</p>`; });</script>'),

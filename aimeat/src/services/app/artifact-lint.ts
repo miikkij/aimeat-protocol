@@ -47,6 +47,9 @@
  *   const { blocking, warnings } = await lintAppArtifact(html, config);
  *   if (blocking.length) return refusal;
  * @version-history
+ *   2026-12-20 — cdn-libs-blocked stays quiet for an address the hand-rolled hint names with the
+ *     node's own copy (hand-rolled-more.ts servedHere): a CDN package the node serves, or a Google
+ *     font. Another address on the same host still gets it.
  *   2026-12-16 — Every read of the page is linear in its size (secaudit 2026-12, F-a421ae1501 and
  *     portion 23, C1): the `<style>` bodies through elementBodies, the head's declarations through
  *     metaTagsNamed / metaMatchAfterName and tagAttributes, and the daisyUI link per stretch between
@@ -139,6 +142,7 @@ import { elementBodies } from '../../utils/html-blocks.js';
 import { kitCalledButNotLoaded, KIT_NOT_LOADED_MESSAGE } from './lint-kit-loaded.js';
 import { pageCodeFindings } from './page-code-lint.js';
 import { generatedCodeFindings } from './generated-code-lint.js';
+import { servedHere } from './hand-rolled-more.js';
 
 /** The most of one cortex lib the scope check reads; a larger one is not read (its calls are not seen). */
 const LIB_READ_MAX_BYTES = 2 * 1024 * 1024;
@@ -592,6 +596,9 @@ function collectAssetRefs(html: string, config: AimeatConfig): AssetRefs {
         addPath(url.pathname + url.search);
         continue;
       }
+      // A package or a font the node serves itself: the hand-rolled hint names this address with
+      // the node's own path, so this general sentence would only repeat it.
+      if (servedHere(value)) continue;
       if (!seenExternal.has(host)) {
         seenExternal.add(host);
         // The app CSP allows https: scripts and styles today (utils/app-csp.ts). The sentence said
