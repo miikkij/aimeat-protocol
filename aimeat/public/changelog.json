@@ -4,6 +4,27 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-your-agent-tells-you-when-it-does-not-read-your-message",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Your agent tells you when it does not read your message",
+        "fi": "Agentti kertoo, kun se ei lue viestiäsi"
+      },
+      "body": {
+        "en": "When you write to an agent that takes only tasks, the agent's chat now says so under your message: the agent starts only on a task, and your message is kept and waits unread. One press gives your message to the agent as a task, and its result comes to the Tasks tab.",
+        "fi": "Kun kirjoitat agentille, joka ottaa vain tehtäviä, agentin keskustelu kertoo sen nyt viestisi alla: agentti käynnistyy vain tehtävästä, ja viestisi säilyy ja odottaa lukemattomana. Yhdellä painalluksella viestisi menee agentille tehtävänä, ja sen tulos tulee Tehtävät-välilehdelle."
+      },
+      "summary": {
+        "en": "When you write to an agent that takes only tasks, the chat says so and gives your message to it as a task with one press.",
+        "fi": "Kun kirjoitat agentille, joka ottaa vain tehtäviä, keskustelu kertoo sen ja antaa viestisi agentille tehtävänä yhdellä painalluksella."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-faster-steadier-test-runs-before-a-change-reaches-main",
       "highlight": false,
       "audience": [
