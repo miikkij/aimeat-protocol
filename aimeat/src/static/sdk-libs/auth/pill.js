@@ -14,6 +14,8 @@
  *   container replaces the first.
  * @usage import { mountPill } from './pill.js';  (auth.mountLoginButton delegates here)
  * @version-history
+ *   v2.3.2 — 2026-12-20 — The compact account button's name starts with the initials it shows
+ *     ("JM, Account"); it said only "Account".
  *   v2.3.1 — 2026-12-14 — A page load on an app origin asks whether the node answers once, not twice:
  *     the settle after the bridge reads the probe the restore started.
  *   v2.3.0 — 2026-12-12 — An updated app that asks for a new permission: the signed-out button says
@@ -206,8 +208,10 @@ export function mountPill(auth, selector, opts = {}) {
       if (useCompact) {
         var ini = pillInitials(stored.displayName || stored.ghii || stored.owner);
         container.innerHTML = '<div class="aimeat-auth-wrap">'
+          // The name starts with the initials the button shows, so a voice-control user who says what
+          // they see reaches it (label-content-name-mismatch); then what it opens.
           + '<button class="aimeat-auth-compact" id="aimeat-auth-compact" aria-haspopup="true" aria-expanded="false" '
-          + 'aria-label="' + escHtml(i.account || 'Account') + '">'
+          + 'aria-label="' + escHtml(ini ? ini + ', ' + (i.account || 'Account') : (i.account || 'Account')) + '">'
           + '<span class="cdot' + aiDotClass(ai) + '" aria-hidden="true"></span><span class="cini">' + escHtml(ini) + '</span>'
           + aiCompactHtml(ai)
           + '<span class="ccar" aria-hidden="true">▾</span></button>'

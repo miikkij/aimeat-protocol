@@ -7,11 +7,14 @@
  *   main's .adm-pt-move and .adm-pt-move--menu (views/admin-portal.css).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.1.0 — 2026-12-20 — Each arrow is a 24 px place to press (WCAG 2.5.8); the arrows were 16 px.
  *   v1.0.0 — 2026-09-27 — Initial (admin group G2).
  */
 
 .move-buttons { display: inline-flex; flex-direction: column; gap: 1px; padding-top: 1px; vertical-align: middle; }
 .move-buttons--across { flex-direction: row; gap: 8px; padding-top: 0; }
-.move-buttons button { padding: 0; border: 0; background: none; line-height: 0; color: var(--text); cursor: pointer; }
+/* Each arrow is pressed in a place of at least 24 px (WCAG 2.5.8); the 16 px arrow sits in its middle. */
+.move-buttons button { padding: 0; border: 0; background: none; line-height: 0; color: var(--text); cursor: pointer;
+  min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
 .move-buttons button:disabled { color: var(--border); cursor: default; }
 .move-buttons svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: square; }

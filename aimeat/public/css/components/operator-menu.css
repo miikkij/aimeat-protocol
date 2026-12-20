@@ -11,6 +11,7 @@
  *   the paper Settings menu is how the operator's side is known at once.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.2.1 — 2026-12-20 — A group's toggle is at least 24 px tall, a place to press under WCAG 2.5.8.
  *   v1.2.0 — 2026-12-10 — A group that closes: its name as a button with a chevron, and the group's
  *     page count beside it while it is closed.
  *   v1.1.0 — 2026-09-27 — A thin scroll bar in the menu's grey, in a lane of its own beside the
@@ -78,6 +79,8 @@
   align-items: center;
   gap: 8px;
   width: 100%;
+  /* A place to press of at least 24 px (WCAG 2.5.8); the small capital word stays as it was. */
+  min-height: 24px;
   border: none;
   background: none;
   text-align: left;

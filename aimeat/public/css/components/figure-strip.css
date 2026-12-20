@@ -10,6 +10,8 @@
  *   Drawn by components/FigureStrip.js.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.8.1 — 2026-12-20 — "Of how many" and a dim figure fade the strip's own colour (opacity .72) in
+ *     place of the paper's grey, which read at 2.67:1 on a strip drawn on ink.
  *   v1.8.0 — 2026-12-06 — .og-strip--narrow: the two-to-a-row layout for a strip whose own box is too
  *     narrow for its figures in a wide window (FigureStrip measures it).
  *   v1.7.1 — 2026-11-01 — A figure's line wraps instead of ending in an ellipsis (WP10e B17).
@@ -52,8 +54,10 @@
 .og-strip b.og-strip-warn { color: var(--warn-fg); }
 .og-strip b.og-strip-fine { color: var(--success-fg); }
 .og-strip b.og-strip-danger { color: var(--danger-fg); }
-/* "Of how many": the part of a figure after the slash, smaller and grey (formerly knowledge-poster.css .kp-of). */
-.og-strip b .og-strip-of { font-size: 1.1rem; color: var(--text-dim); }
+/* "Of how many": the part of a figure after the slash, smaller (formerly knowledge-poster.css .kp-of).
+   It and a dim figure fade the strip's own colour instead of taking the paper's grey: on
+   a strip drawn on ink the grey read at 2.67:1 (WCAG asks 3:1 for large text, 4.5:1 for small). */
+.og-strip b .og-strip-of { font-size: 1.1rem; opacity: .72; }
 .og-strip span { font-weight: 800; font-size: .9rem; }
 /* The line under a figure wraps rather than cutting its last words to an ellipsis ("päivitetty 23
    minuuttia sitt…" on the data product page, WP10e). */
@@ -61,7 +65,7 @@
 /* A number in coral, at the figure's size: the one to look at. A figure not there yet, in grey. A long
    word (an address) in a smaller cut that breaks where it must. */
 .og-strip b.og-strip-notice { color: var(--accent); }
-.og-strip b.og-strip-dim { color: var(--text-dim); }
+.og-strip b.og-strip-dim { opacity: .72; }
 .og-strip b.og-strip-long { font-size: 1.35rem; overflow-wrap: anywhere; }
 /* The lines under the figures read whole. */
 .og-strip--wrap small { white-space: normal; overflow: visible; }

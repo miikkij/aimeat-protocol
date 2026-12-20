@@ -10,6 +10,9 @@
  *   that draws the kit writes them. Corners, frames, shadows and letter case read the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.10.2 — 2026-12-20 — A contents rail link is at least 24 px tall, a place to press under WCAG 2.5.8,
+ *     and does not shrink: in a long rail (Config) the flex column squeezed every link to 6 px and drew
+ *     the words over each other; now the rail scrolls, as its overflow-y already allowed.
  *   v1.10.1 — 2026-11-26 — A list group's title the contents rail lists shows the rail's number too
  *     (.list-group-title[data-rail-n], the Settings overview's "Waiting for you").
  *   v1.10.0 — 2026-11-25 — A headline the contents rail lists shows the rail's number before its
@@ -53,7 +56,7 @@
 .list-group-title[data-rail-n]::before { content: attr(data-rail-n); margin-right: .6rem; font-family: var(--font-mono); font-size: 1em; font-weight: var(--weight-medium); letter-spacing: 0; color: var(--accent); }
 .og-rail { position: sticky; top: 1rem; max-height: calc(100vh - 6rem); overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; padding: 1rem 1.1rem; background: var(--ink-ground); color: var(--on-ink-ground); border: var(--shape-frame-heavy) solid var(--shape-frame-colour); border-radius: var(--shape-corner); box-shadow: var(--shape-shadow-raised); }
 .og-rail-label { font-family: var(--font-poster); font-weight: var(--font-poster-weight); text-transform: var(--shape-case-heading); font-size: .75rem; letter-spacing: calc(var(--shape-tracking-label) * .6); color: var(--sun); margin-bottom: .25rem; }
-.og-rail-link { display: flex; align-items: baseline; gap: .6rem; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font-family: var(--font-showroom-body); font-size: .8rem; font-weight: 800; line-height: 1.4; color: var(--on-ink-ground); text-decoration: none; opacity: .65; }
+.og-rail-link { display: flex; flex-shrink: 0; align-items: baseline; gap: .6rem; width: 100%; min-height: 24px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font-family: var(--font-showroom-body); font-size: .8rem; font-weight: 800; line-height: 1.4; color: var(--on-ink-ground); text-decoration: none; opacity: .65; }
 .og-rail-link:hover, .og-rail-link.on { opacity: 1; }
 .og-rail-link i { flex: 0 0 auto; min-width: 18px; font-family: var(--font-mono); font-size: .7rem; font-style: normal; color: var(--sun); }
 .og-rail-link em { margin-left: auto; font-family: var(--font-mono); font-size: .7rem; font-style: normal; color: var(--sun); }

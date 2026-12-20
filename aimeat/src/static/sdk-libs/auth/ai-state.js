@@ -23,6 +23,8 @@
  *   pillHtml += aiStatusHtml(st, i, 'led') + name + aiStatusHtml(st, i, 'bolt');
  *   wireAiState(container);
  * @version-history
+ *   v1.1.3 — 2026-12-20 — The AI light is pressed in a 24 px place around its 9 px dot (padding,
+ *     negative margin, background-clip): the target was 9 px, under WCAG 2.5.8's 24.
  *   v1.1.2 — 2026-12-13 — A visitor from another server (session `federated`) has no account email
  *     here, so it is not read: GET /v1/ghii/me only refused it.
  *   v1.1.1 — 2026-12-02 — The account email is read through own-profile.js, so it shares one
@@ -385,7 +387,10 @@ function aiStateCss(ink, paper, frame) {
   var on = 'var(--aimeat-pill-ok,var(--success-fg,#047857))';
   var off = 'var(--aimeat-pill-bad,var(--danger-fg,#C8322A))';
   return [
-    '.aimeat-ai-led{appearance:none;border:0;padding:0;margin:0;cursor:pointer}',
+    /* The light is 9 px, the place to press it 24 px (WCAG 2.5.8): padding outside the painted
+       content box, mostly taken back by a negative margin. Sideways it gives back 6 px of the 7.5,
+       because the pill's next part covered the last 1.5 px of the place (measured 22.5 px). */
+    '.aimeat-ai-led{appearance:none;border:0;padding:7.5px;margin:-7.5px -6px;box-sizing:content-box;background-clip:content-box;cursor:pointer}',
     /* Before the answer arrives the light says nothing: neither green nor off. */
     '.aimeat-ai-led:not(.is-on):not(.is-off){background:color-mix(in oklab,' + ink + ' 18%,transparent);cursor:default}',
     '.aimeat-ai-led.is-off,.aimeat-auth-compact .cdot.is-off{background:color-mix(in oklab,' + ink + ' 38%,transparent)}',

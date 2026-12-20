@@ -8,6 +8,8 @@
  *   that draws the kit writes them. Corners, frames, shadows and letter case read the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.4.1 — 2026-12-20 — A crumb link inside running text is underlined: it differed from the text by
+ *     colour only (link-in-text-block).
  *   v1.4.0 — 2026-11-01 — The path wraps, and a long step breaks inside itself, instead of running past
  *     a phone's screen (WP10e B6).
  *   v1.3.1 — 2026-09-27 — The inline word's literal corner 0 goes (nothing under it draws a corner, so
@@ -28,6 +30,9 @@
 .og-crumb > * { min-width: 0; overflow-wrap: anywhere; }
 .og-crumb-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--accent); }
 .og-crumb-link:hover { color: var(--text); }
+/* A link inside running text is told apart by more than its colour (WCAG 1.4.1): an underline. In
+   the crumb path the links stand alone and keep their look. */
+:is(p, .og-desc, .poster-quiet, .poster-hint, .text-meta-sm) > .og-crumb-link:not(.og-crumb-link--dashed) { text-decoration: underline; text-underline-offset: 2px; }
 /* The dashed word (Action tone 'dashed', appcat): a door inside running text, a dashed coral line
    under it that turns solid under the pointer; the word stays coral (the old catalogue's .cat-dashed). */
 .og-crumb-link.og-crumb-link--dashed { border-bottom: var(--shape-frame) dashed var(--accent); margin: 0; }

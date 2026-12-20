@@ -15,6 +15,7 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.19.1 — 2026-12-20 — A faded row's parts at opacity .62 (was .6), at 4.5:1 on white.
  *   v1.19.0 — 2026-12-13 — A stacked row's labels stand in a column of their own at the left, and each
  *     value starts at the same place beside its label. Before, the label ran inline before its value,
  *     so a value that is a block (the level choice, a time with its count) dropped under it and every
@@ -200,8 +201,12 @@ span.list-flag:not(.list-before) { display: inline-block; }
    .flt-row:hover .flt-name). */
 .list-row--hover:hover > .listing-name .list-name-link { color: var(--accent); }
 .listing-row.is-selected > div:not(.listing-open) { background: var(--bg-dim); }
-/* A thing that is past: .6 (outdated to-dos, revoked ecosystem apps; a retired contract drew .72). */
-.listing-row.is-faded > div:not(.listing-open) { opacity: .6; }
+/* A thing that is past: .62 (outdated to-dos, revoked ecosystem apps; a retired contract drew .72).
+   Not .6: the faded name read at 4.48:1 on white, under the 4.5 small text needs. */
+.listing-row.is-faded > div:not(.listing-open) { opacity: .62; }
+/* The line under a faded name starts from the text colour, so the fade leaves it near 4.9:1; from the
+   dim grey it fell to 2.74:1. */
+.listing-row.is-faded .listing-name small { color: var(--text); }
 .listing-row.is-fine > div { color: var(--success-fg, var(--text)); }
 /* A rail at the row's start: a draft or a request that waits (warn), or the colour a person gave. */
 .list-colour--red { --list-colour: var(--danger); }

@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.0.1 — 2026-12-20 — The machine links lose their extra fade (opacity .75), which put them at 3.48:1.
  *   v1.0.0 — 2026-09-24 — Moved unchanged from css/theme.css (lines 1632-1651, 1658-1685), so theme.css
  *     holds tokens only (UI consolidation, a move).
  */
@@ -58,5 +59,6 @@
 /* The machine row is the same five documents the static .agent-footer carries. One step
    quieter than the row above it: a person looking for the OpenAPI contract knows to look
    down here, and everyone else should read past it. */
-.site-footer-machine { font-size: 0.78rem; opacity: 0.75; }
+/* No extra fade: the grey of the links already sets them back, and faded they read at 3.48:1 (4.5 asked). */
+.site-footer-machine { font-size: 0.78rem; }
 
