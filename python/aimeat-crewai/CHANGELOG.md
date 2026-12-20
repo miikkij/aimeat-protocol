@@ -3,6 +3,13 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## Unreleased
+
+- **Your AIMEAT's ledger sees every model call of your crew.** A model call that answered with tool
+  calls was never reported, so an agent that works through tools showed only a part of its calls and
+  their cost in the ledger: one agent showed 52 of its 133 calls. Each such call is now reported with
+  its tokens and its cost. Your usage figures grow to what the crew really used.
+
 ## 0.45.1 - 2026-12-20
 
 Works with the nodes 0.45.0 worked with.

@@ -26,6 +26,10 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=crew-runtime
  * @version-history
+ *   v1.5.0 -- 2026-12-20 -- What the last runs used: the Crew read and aimeat_crew_get carry the
+ *     runtime's tokens and calls, their median, the ledger's price as exact, a floor or unknown, and a
+ *     published run_budget as written; a runtime that never declared run_budget is not offered it; a
+ *     sibling without wallet:read gets no price (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  *   v1.4.0 -- 2026-12-20 -- The computer list says runs_crews; a crew agent proposed for a computer
  *     that runs no crews (or with none that does) is warned; a computer whose agent lacks agent:write
  *     is named as the reason on approval (COMPUTER_SCOPE_MISSING), not "update your connector".
@@ -42,6 +46,7 @@
 import { WebSocket } from 'ws';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
@@ -95,6 +100,10 @@ const fresh = await makeAgent(BASE, a, ['*'], 'fresh-crew');
 // A crewaimeat computer whose agent was approved at the Standard level: no agent:write.
 const STANDARD = ['memory:read', 'memory:write', 'storage:read', 'storage:write', 'catalogue:read', 'social:read', 'messages:send', 'work:request', 'work:read', 'organism:read', 'organism:write', 'agent:read'];
 const narrow = await makeAgent(BASE, a, STANDARD, 'narrow-seat');
+// A crewaimeat computer whose program says it stops a run at the definition's run_budget.
+const budgetSeat = await makeAgent(BASE, a, ['*'], 'budget-seat');
+// A sibling that may read definitions and not the wallet: it gets the usage without prices.
+const reader = await makeAgent(BASE, a, ['memory:read'], 'usage-reader');
 
 /** The connector's side of an enrolment offer: submit as the agent it holds, and pass a refusal on as it does. */
 const enrolAs = (token: string) => async (capability: string, input: any): Promise<Answer> => {
@@ -110,6 +119,7 @@ const daemons = [
     // so the socket is held and nothing answers.
     await openDaemon(fresh.token, 'inst-fresh-crew', 'Fresh crew computer', 'crew_def', null),
     await openDaemon(narrow.token, 'inst-narrow', 'Narrow computer', 'crew_def', enrolAs(narrow.token)),
+    await openDaemon(budgetSeat.token, 'inst-budget', 'Budget computer', 'crew_def,run_budget', crewaimeat),
 ];
 
 const rowOf = async (name: string) => ((await json(`/v1/agents?owner=${a.name}`, { headers: authA })).body?.data?.agents as any[] ?? [])
@@ -230,11 +240,14 @@ await test('an ecosystem app reads whether a crew runtime runs an agent, never w
     const read = await crewRead('crew-seat', eco);
     assert(read.status === 200 && read.body.data.crew_runtime?.present === true && read.body.data.crew_runtime.computer === null,
         `crew read: ${read.status} ${JSON.stringify(read.body?.data?.crew_runtime ?? read.body?.error)}`);
+    // What the computer's program declared is part of how the computer is set up: not its to read either.
+    assert(sameJson(row.crew_runtime.features, []) && sameJson(read.body.data.crew_runtime.features, []), `features hidden: ${JSON.stringify(read.body.data.crew_runtime)}`);
     const v = await post('plain-seat', 'validate', { doc: defFor('plain-seat') }, eco);
     expectRefusal(v, 409, 'CREW_RUNTIME_ABSENT');
     assert(!JSON.stringify(v.body).includes('Plain laptop') && !JSON.stringify(v.body).includes('inst-plain-laptop'), `the refusal names no computer: ${JSON.stringify(v.body?.error)}`);
     // The owner still reads the computer: nothing changed for the connector list's audience.
     assert((await rowOf('crew-seat'))?.crew_runtime?.computer?.name === 'Crew server', 'the owner reads the computer');
+    assert(sameJson((await rowOf('crew-seat'))?.crew_runtime?.features, ['crew_def', 'record_spaces']), 'the owner reads the features');
 });
 
 // ── 6. Making an agent for a computer ─────────────────────────────────────────
@@ -292,6 +305,79 @@ await test('another owner reads none of it', async () => {
     expectRefusal(await post('crew-seat', 'validate', { doc: defFor('crew-seat') }, authB), 404, 'AGENT_NOT_FOUND');
     // And by its full identity, the other owner is refused outright.
     expectRefusal(await crewRead(encodeURIComponent(crew.gaii), authB), 403, 'ACCESS_DENIED');
+});
+
+// ── 8. What the last runs used, and the run limit ───────────────────────────
+// The runtime writes its own rollup (crewaimeat run_stats.rollup) to its key, and reports some of its
+// calls to the ledger by task id: here run t-new with all 3 calls priced, run t-mid with 2 of its 5,
+// and run t-old with none.
+const authBudget = { Authorization: `Bearer ${budgetSeat.token}` };
+const rollup = {
+    window_days: 30, updated: '2026-12-20T05:07:00+00:00', runs: 3,
+    recent: [
+        { at: '2026-12-18T05:00:00+00:00', task: `t-old-${stamp}`, path: 'model', duration_s: 50, llm_requests: 9, tokens_total: 90000, outcome: 'ok' },
+        { at: '2026-12-19T05:00:00+00:00', task: `t-mid-${stamp}`, path: 'model', duration_s: 60, llm_requests: 5, tokens_total: 500000, outcome: 'error' },
+        { at: '2026-12-20T05:00:00+00:00', task: `t-new-${stamp}`, path: 'model', duration_s: 40, llm_requests: 3, tokens_total: 30000, outcome: 'budget' },
+    ],
+};
+const report = (task: string, cost: number) => json('/v1/agents/budget-seat/telemetry', {
+    method: 'POST', headers: authBudget,
+    body: JSON.stringify({ type: 'llm_call', task_id: task, data: { model: 'test/model-a', provider: 'openrouter', prompt_tokens: 9000, completion_tokens: 1000, cost_usd: cost, run_id: task } }),
+});
+
+await test('the Crew read gives the last runs: the runtime\'s tokens and calls, the median, and the ledger\'s price as exact, a floor or unknown', async () => {
+    const w = await json('/v1/memory', { method: 'POST', headers: authBudget, body: JSON.stringify({ key: 'agents.budget-seat.statistics.custom.runs', value: rollup, visibility: 'owner' }) });
+    assert(w.status === 201 || w.status === 200, `rollup write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    for (let i = 0; i < 3; i++) assert((await report(`t-new-${stamp}`, 0.01)).status < 300, 'telemetry t-new');
+    for (let i = 0; i < 2; i++) assert((await report(`t-mid-${stamp}`, 0.02)).status < 300, 'telemetry t-mid');
+    const r = await crewRead('budget-seat');
+    assert(r.status === 200, `read: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const c = r.body.data.consumption;
+    assert(c && c.price_visible === true && c.runs.length === 3, `consumption: ${JSON.stringify(c)}`);
+    const [n, m, o] = c.runs;
+    assert(n.task === `t-new-${stamp}` && n.tokens === 30000 && n.model_calls === 3 && n.outcome === 'budget', `newest first: ${JSON.stringify(n)}`);
+    assert(n.cost?.complete === true && Math.abs(n.cost.usd - 0.03) < 1e-9 && n.cost.priced_calls === 3, `exact price: ${JSON.stringify(n.cost)}`);
+    assert(m.cost?.complete === false && Math.abs(m.cost.usd - 0.04) < 1e-9 && m.cost.priced_calls === 2, `floor: ${JSON.stringify(m.cost)}`);
+    assert(o.cost === null, `unknown, never zero: ${JSON.stringify(o.cost)}`);
+    assert(c.median.tokens === 90000 && c.median.model_calls === 5 && Math.abs(c.median.usd - 0.03) < 1e-9, `median: ${JSON.stringify(c.median)}`);
+    assert(c.largest.tokens === 500000 && c.largest.model_calls === 9, `largest: ${JSON.stringify(c.largest)}`);
+    assert(c.budget === null, `no limit yet: ${JSON.stringify(c.budget)}`);
+    assert(r.body.data.crew_runtime.features.includes('run_budget'), `features: ${JSON.stringify(r.body.data.crew_runtime)}`);
+});
+
+await test('a published run_budget is stored as written and read back beside the usage', async () => {
+    const doc = { ...defFor('budget-seat'), run_budget: { tokens: 300000, model_calls: 30 } };
+    const pub = await post('budget-seat', 'publish', { doc });
+    assert(pub.status === 200, `publish: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+    const r = await crewRead('budget-seat');
+    assert(sameJson(r.body.data.published.doc.run_budget, { tokens: 300000, model_calls: 30 }), `stored: ${JSON.stringify(r.body.data.published.doc.run_budget)}`);
+    assert(sameJson(r.body.data.consumption.budget, { tokens: 300000, model_calls: 30 }), `beside the usage: ${JSON.stringify(r.body.data.consumption.budget)}`);
+    // Over MCP, as the agent itself: the same numbers.
+    const session = await openSession(BASE, budgetSeat.token);
+    const got = await callTool(session, 'aimeat_crew_get', { target_agent_name: 'budget-seat' });
+    assert(got.data?.consumption?.runs?.[0]?.task === `t-new-${stamp}` && got.data.consumption.budget?.tokens === 300000, `aimeat_crew_get: ${got.text.slice(0, 300)}`);
+    // The CLI handler, run as itself against this node.
+    const cli = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_crew_get');
+    assert(!!cli, 'aimeat_crew_get is in the CLI dispatch table');
+    const out = await cli!.handler({ client: new AimeatClient(BASE, budgetSeat.token), config: {} as never, agentPath: 'e2e' },
+        { target_agent_name: 'budget-seat' }) as any;
+    assert(out?.data?.consumption?.median?.tokens === 90000 && out.data.consumption.budget?.model_calls === 30, `CLI handler: ${JSON.stringify(out).slice(0, 300)}`);
+});
+
+await test('a runtime that never said run_budget is not offered it, and an agent without a rollup reads no usage', async () => {
+    const r = await crewRead('crew-seat');
+    assert(r.status === 200 && !r.body.data.crew_runtime.features.includes('run_budget'), `features: ${JSON.stringify(r.body.data.crew_runtime)}`);
+    assert(r.body.data.consumption === null, `nothing known is not zero: ${JSON.stringify(r.body.data.consumption)}`);
+});
+
+await test('a caller without wallet:read gets the tokens and calls and no price', async () => {
+    const r = await crewRead('budget-seat', { Authorization: `Bearer ${reader.token}` });
+    assert(r.status === 200, `read: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const c = r.body.data.consumption;
+    assert(c.price_visible === false && c.runs[0].tokens === 30000, `usage without price: ${JSON.stringify(c).slice(0, 300)}`);
+    assert(c.runs.every((x: any) => !('cost' in x)) && !('usd' in c.median), `no price anywhere: ${JSON.stringify(c)}`);
+    // The ledger route refuses the same caller, so the Crew read gives nothing the ledger would not.
+    expectRefusal(await json('/v1/ledger/usage/runs', { headers: { Authorization: `Bearer ${reader.token}` } }), 403);
 });
 
 for (const d of daemons) d.close();

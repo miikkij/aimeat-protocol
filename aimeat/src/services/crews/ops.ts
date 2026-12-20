@@ -26,6 +26,9 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-20 — crewState answers `consumption`: the last runs' tokens, model calls, median and the
+ *     ledger's price for a caller with wallet:read, and the live definition's `run_budget` beside them
+ *     (consumption.ts; wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  *   2026-12-20 — `crew_runtime` and the refusals name the computer only to the connector list's
  *     audience: an app grant and an ecosystem app get the view without it (callerSeesComputers).
  *   2026-12-20 — CREW_RUNTIME_MISSING for an agent with no definition yet says that crewaimeat does
@@ -58,6 +61,9 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { agentGaiiFromIdentifier, isOwnerInPerson } from '../../utils/gaii.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { readCrewConsumption, type CrewConsumption } from './consumption.js';
+import { readerForCaller } from '../classification/reader.js';
 import { browserDomainsError } from './browser-domains.js';
 import { nodeContext } from '../node/context.js';
 import {
@@ -253,13 +259,19 @@ function unreadableVerdict(agent: AgentRecord, result: unknown): CrewRefusal {
 
 /** Everything the Crew tab shows, in one read, plus whether the agent is on the tunnel now. */
 export async function crewState(deps: CrewDeps, caller: CrewCaller, identifier: string): Promise<
-  | ({ ok: true; agent: string; gaii: string; key: string; online: boolean; crew_runtime: CrewRuntimeView; version_window: number; try_timeout_ms: number } & CrewState)
+  | ({ ok: true; agent: string; gaii: string; key: string; online: boolean; crew_runtime: CrewRuntimeView; consumption: CrewConsumption | null; version_window: number; try_timeout_ms: number } & CrewState)
   | CrewRefusal
 > {
   const target = await resolveCrewAgent(deps, caller, identifier);
   if (!target.ok) return target;
   const { agent } = target;
   const [state, crewRuntime] = await Promise.all([readCrewState(deps.storage, agent), crewRuntimeOf(deps, agent)]);
+  // The price comes from the usage ledger, which is read with wallet:read (routes/ledger.ts).
+  const priceVisible = isOwnerInPerson({ roles: caller.roles }) || scopeIsCovered(caller.scopes, 'wallet:read');
+  const consumption = await readCrewConsumption(deps.storage, agent, {
+    nodeId: deps.config.nodeId, priceVisible, budget: state.published?.doc?.run_budget,
+    reader: readerForCaller(deps, { gaii: caller.principal, owner: caller.owner, roles: caller.roles, scopes: caller.scopes }),
+  });
   const mgr = nodeContext().tunnel;
   return {
     ok: true,
@@ -269,6 +281,8 @@ export async function crewState(deps: CrewDeps, caller: CrewCaller, identifier: 
     online: !!mgr && mgr.isConnected(agent.gaii),
     // Whether a crew runtime runs the agent at all; `online` says only whether it is on the tunnel now.
     crew_runtime: viewForReader(crewRuntime, callerSeesComputers(caller.roles)),
+    // What the last runs used, as the runtime reported them, and the price where the ledger has it.
+    consumption,
     ...state,
     version_window: CREW_VERSION_WINDOW,
     try_timeout_ms: deps.config.crewTryTimeoutMs,

@@ -4,6 +4,28 @@
     {
       "date": "2026-12-20",
       "kind": "feature",
+      "id": "2026-12-20-see-what-your-agent-s-runs-used",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "See what your agent's runs used",
+        "fi": "Näe, mitä agenttisi ajot käyttivät"
+      },
+      "body": {
+        "en": "The Crew tab shows each recent run's tokens, LLM calls and price beside the definition, with the median. You can set a run limit when the agent's runtime supports it.",
+        "fi": "Crew-välilehti näyttää määrittelyn vieressä viimeisten ajojen tokenit, LLM-kutsut ja hinnan sekä niiden mediaanin. Voit asettaa ajolle rajan, kun agentin ajoympäristö tukee sitä."
+      },
+      "summary": {
+        "en": "The Crew tab shows each recent run's tokens, LLM calls and price, and a run limit you set.",
+        "fi": "Crew-välilehti näyttää ajojen tokenit, LLM-kutsut ja hinnan sekä asettamasi ajon rajan."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "feature",
       "id": "2026-12-20-a-design-spec-keeps-its-earlier-revisions",
       "highlight": false,
       "audience": [

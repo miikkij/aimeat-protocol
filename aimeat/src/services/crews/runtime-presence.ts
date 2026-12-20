@@ -38,6 +38,10 @@
  *   const of = await crewRuntimesFor({ config, storage }, owner);
  *   const view = of(agent);   // { present, reason, computer }
  * @version-history
+ *   v1.4.0 -- 2026-12-20 -- The view carries `features`, what the runtime's program declared, so the
+ *     Crew tab offers the run budget only to a runtime that says `run_budget`; an app grant and an
+ *     ecosystem app get it empty, as they get no computer (change-prover run)
+ *     (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  *   v1.3.0 -- 2026-12-20 -- runsCrews and CREW_DEF_FEATURE moved unchanged to crew-features.ts, which
  *     the connector registry reads too; re-exported here.
  *   v1.2.0 -- 2026-12-20 -- A live connection that names no computer is read by the features it
@@ -71,9 +75,16 @@ export interface CrewRuntimeView {
   reason: CrewRuntimeReason;
   /** The computer the answer is about, by its id and the owner's name for it; null when there is none. */
   computer: { id: string; name: string | null } | null;
+  /**
+   * The feature names the program on that computer declared (X-AIMEAT-Features), verbatim; empty when
+   * it declared none or there is no computer. A page offers a field the runtime acts on only when its
+   * name is here (`run_budget`: the definition's run budget, crews/consumption.ts).
+   */
+  features: string[];
 }
 
 const computerOf = (c: ConnectorView) => ({ id: c.id, name: c.name });
+const featuresOf = (f: readonly string[] | null | undefined): string[] => (Array.isArray(f) ? f.filter((x): x is string => typeof x === 'string') : []);
 
 /** No key yet: the agent has never enrolled on a computer. */
 const keyless = (a: AgentRecord) => !a.enrolledAt && !a.publicKey;
@@ -103,19 +114,20 @@ export async function crewRuntimesFor(ctx: RegistryContext, owner: string): Prom
     const c = holder.get(agent.name);
     if (c) {
       return runsCrews(c.features)
-        ? { present: true, reason: 'computer_runs_crews', computer: computerOf(c) }
-        : { present: false, reason: 'computer_did_not_say', computer: computerOf(c) };
+        ? { present: true, reason: 'computer_runs_crews', computer: computerOf(c), features: featuresOf(c.features) }
+        : { present: false, reason: 'computer_did_not_say', computer: computerOf(c), features: featuresOf(c.features) };
     }
     if (keyless(agent) && crewComputer) {
-      return { present: true, reason: 'computer_waiting', computer: computerOf(crewComputer) };
+      return { present: true, reason: 'computer_waiting', computer: computerOf(crewComputer), features: featuresOf(crewComputer.features) };
     }
     // On the tunnel through a connector that names no computer: read what that connection said.
     if (tunnel?.isConnected(agent.gaii)) {
-      return runsCrews(unnamedFeatures.get(agent.gaii))
-        ? { present: true, reason: 'computer_runs_crews', computer: null }
-        : { present: false, reason: 'computer_did_not_say', computer: null };
+      const said = unnamedFeatures.get(agent.gaii);
+      return runsCrews(said)
+        ? { present: true, reason: 'computer_runs_crews', computer: null, features: featuresOf(said) }
+        : { present: false, reason: 'computer_did_not_say', computer: null, features: featuresOf(said) };
     }
-    return { present: false, reason: 'no_computer', computer: null };
+    return { present: false, reason: 'no_computer', computer: null, features: [] };
   };
 }
 
@@ -129,9 +141,12 @@ export function callerSeesComputers(roles: readonly string[]): boolean {
   return !roles.some(r => r === 'app' || r === 'ecosystem');
 }
 
-/** The view as this reader may have it: without the computer for a reader who may not see computers. */
+/**
+ * The view as this reader may have it: without the computer, and without what the computer's program
+ * declared (the connector list carries the same `features`), for a reader who may not see computers.
+ */
 export function viewForReader(view: CrewRuntimeView, seesComputers: boolean): CrewRuntimeView {
-  return seesComputers ? view : { ...view, computer: null };
+  return seesComputers ? view : { ...view, computer: null, features: [] };
 }
 
 /** One agent's view. */

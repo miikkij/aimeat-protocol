@@ -139,10 +139,32 @@ def test_handler_falls_back_to_default_agent_for_direct_kickoffs() -> None:
     assert "task_id" not in payload  # no run id when outside usage_run
 
 
-def test_handler_skips_tool_calls() -> None:
+def test_handler_reports_a_model_call_that_answered_with_a_tool_call() -> None:
+    # crewai emits the model call whose answer was a tool call as call_type "tool_call", with the
+    # call's usage. Skipping it left every such call out of the ledger (one agent, 2026-12-12..20:
+    # 52 calls in the ledger, 133 in the runtime's own count).
     got, sink = _collect()
     handler = _make_handler(sink)
-    handler(None, _Event("tool_call", "gpt-4o", {"prompt_tokens": 1, "completion_tokens": 1}))
+    with usage_run("task-7", "agent-a"):
+        handler(None, _Event("tool_call", "openrouter/qwen/qwen4-35b-a3b", {"prompt_tokens": 70000, "completion_tokens": 300, "cost": 0.0014}))
+    assert len(got) == 1
+    agent, payload = got[0]
+    assert agent == "agent-a"
+    assert payload["task_id"] == "task-7"
+    assert payload["data"] == {
+        "model": "qwen/qwen4-35b-a3b", "prompt_tokens": 70000, "completion_tokens": 300,
+        "provider": "openrouter", "cost_usd": 0.0014, "run_id": "task-7",
+    }
+
+
+def test_handler_skips_a_tool_result_event_with_no_tokens() -> None:
+    # crewai also emits "tool_call" after it ran a function itself; that event is the function's
+    # result, carries no usage, and is not a model call.
+    got, sink = _collect()
+    handler = _make_handler(sink)
+    handler(None, _Event("tool_call", "gpt-4o", None))
+    handler(None, _Event("tool_call", "gpt-4o", {}))
+    handler(None, _Event("tool_call", "gpt-4o", {"prompt_tokens": 0, "completion_tokens": 0}))
     assert got == []
 
 

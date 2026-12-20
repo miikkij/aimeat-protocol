@@ -742,7 +742,9 @@ components:
       description: >-
         A crewaimeat crew definition (crew_def.py shape): agent_name, agents[], tasks[], an optional
         model profile, process, listen_for, tags, capabilities, skills, offers and signals. The node
-        checks only that it is an object; the rules are the runtime's validator.
+        checks only that it is an object; the rules are the runtime's validator. Fields the runtime
+        acts on, such as `required_outcome` and `run_budget` {tokens, model_calls} (the most one run
+        may use, set by the owner, no default), are stored as written.
       additionalProperties: true
     CrewDefEnvelope:
       type: object
@@ -797,6 +799,112 @@ components:
             name:
               type: string
               nullable: true
+        features:
+          type: array
+          items:
+            type: string
+          description: >-
+            The feature names the program on that computer declared (X-AIMEAT-Features), verbatim;
+            empty when it declared none, when there is no computer, and for a reader the connector
+            list refuses (an app grant, an ecosystem app). `run_budget` means the runtime stops
+            a run at the definition's `run_budget`, so a page offers that field only then.
+    CrewRunCost:
+      type: object
+      description: >-
+        One run's price as the usage ledger knows it. The ledger counts only the calls reported to it,
+        so it can hold fewer calls than the run made: then `usd` is a floor and `complete` is false.
+      required: [usd, complete, priced_calls]
+      properties:
+        usd:
+          type: number
+          description: The sum of the priced ledger calls of this run, in US dollars
+        complete:
+          type: boolean
+          description: True when the ledger priced every call the run made
+        priced_calls:
+          type: integer
+    CrewConsumption:
+      type: object
+      description: >-
+        What the agent's last runs used, from the rollup its runtime writes to
+        `agents.<agent>.statistics.custom.runs` (crewaimeat run_stats: `recent`, `tokens_total`,
+        `llm_requests`), with the price from the usage ledger by the run's task id. Tokens and calls
+        come from the runtime because it counts every model call; the ledger is the only place a price
+        is kept. `cost` and `median.usd` are present only for a caller with `wallet:read`.
+      properties:
+        updated:
+          type: string
+          nullable: true
+          description: When the runtime last wrote its rollup, as it wrote it
+        window_days:
+          type: integer
+          nullable: true
+        runs:
+          type: array
+          description: The last runs (at most 10), newest first
+          items:
+            type: object
+            properties:
+              at:
+                type: string
+                nullable: true
+              task:
+                type: string
+                nullable: true
+                description: The task the run did; the ledger's run id
+              path:
+                type: string
+                nullable: true
+                description: '`model` (a crew ran) or `deterministic` (code answered)'
+              outcome:
+                type: string
+                nullable: true
+                description: As the runtime wrote it; `budget` is a run the run budget stopped
+              duration_s:
+                type: number
+                nullable: true
+              tokens:
+                type: integer
+                nullable: true
+              model_calls:
+                type: integer
+                nullable: true
+              cost:
+                nullable: true
+                description: Only with wallet:read; null when the ledger holds no call of this run
+                allOf:
+                  - $ref: '#/components/schemas/CrewRunCost'
+        median:
+          type: object
+          properties:
+            tokens:
+              type: number
+              nullable: true
+            model_calls:
+              type: number
+              nullable: true
+            usd:
+              type: number
+              nullable: true
+              description: Median price of the fully priced runs; only with wallet:read
+        largest:
+          type: object
+          description: The largest run of `runs`, a reference for whoever sets a run budget
+          properties:
+            tokens:
+              type: integer
+              nullable: true
+            model_calls:
+              type: integer
+              nullable: true
+        budget:
+          nullable: true
+          description: >-
+            The live definition's `run_budget`, verbatim ({tokens, model_calls}: the most one run may
+            use). The node stores it as written and acts on nothing in it; the runtime stops the run.
+        price_visible:
+          type: boolean
+          description: Whether `cost` and `median.usd` were read for this caller
     AgentCrewState:
       type: object
       properties:
@@ -812,6 +920,11 @@ components:
           description: Whether the agent holds a connector tunnel right now
         crew_runtime:
           $ref: '#/components/schemas/CrewRuntime'
+        consumption:
+          nullable: true
+          description: What the last runs used; null when the runtime has written no rollup yet
+          allOf:
+            - $ref: '#/components/schemas/CrewConsumption'
         published:
           nullable: true
           allOf:
@@ -90283,6 +90396,8 @@ paths:
         (envelope with `revision`, `publishedAt`, `publishedBy`, `agent_name`, `doc`), the owner's
         unpublished draft, the kept revisions, what the runtime last reported loading
         (`crews.runtime.<agent>`), and whether the agent is on the connector tunnel right now.
+        `consumption` gives what the last runs used (tokens, model calls, their median, and the
+        ledger's price for a caller with `wallet:read`) beside the definition's `run_budget`.
         An owner session for any of their agents, or an agent session for itself or a same-owner
         sibling (a chat session over MCP is one). The same call is `aimeat_crew_get` over MCP.
       tags: [Agent Crew]

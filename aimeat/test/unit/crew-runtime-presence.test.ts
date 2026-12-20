@@ -16,6 +16,8 @@
  *   declared nothing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/crew-runtime-presence.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-20 -- The view carries the declared `features`, verbatim, and [] where none
+ *     were declared (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  *   v1.0.0 -- 2026-12-20 -- Initial (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
@@ -77,10 +79,10 @@ describe('one agent at a time', () => {
   it('names the computer and the reason for every kind of agent', async () => {
     const of = await crewRuntimesFor(deps, OWNER);
     const view = async (name: string) => of((await deps.storage.getAgent(gaii(name)))!);
-    expect(await view('crewbot')).toEqual({ present: true, reason: 'computer_runs_crews', computer: { id: 'inst-crew', name: 'server' } });
-    expect(await view('oldbot')).toEqual({ present: true, reason: 'computer_runs_crews', computer: { id: 'inst-older', name: 'laptop' } });
-    expect(await view('codebot')).toEqual({ present: false, reason: 'computer_did_not_say', computer: { id: 'inst-plain', name: 'workstation' } });
-    expect(await view('chatbot')).toEqual({ present: false, reason: 'no_computer', computer: null });
+    expect(await view('crewbot')).toEqual({ present: true, reason: 'computer_runs_crews', computer: { id: 'inst-crew', name: 'server' }, features: ['crew_def', 'record_spaces'] });
+    expect(await view('oldbot')).toEqual({ present: true, reason: 'computer_runs_crews', computer: { id: 'inst-older', name: 'laptop' }, features: ['record_spaces', 'task_scope'] });
+    expect(await view('codebot')).toEqual({ present: false, reason: 'computer_did_not_say', computer: { id: 'inst-plain', name: 'workstation' }, features: [] });
+    expect(await view('chatbot')).toEqual({ present: false, reason: 'no_computer', computer: null, features: [] });
     expect((await view('newbot')).present).toBe(true);
     expect((await view('newbot')).reason).toBe('computer_waiting');
   });
@@ -108,7 +110,7 @@ describe('the crew operations ask it before the runtime', () => {
   it('the tab\'s read carries crew_runtime', async () => {
     const out = await crewState(deps, owner, 'chatbot');
     expect(out.ok).toBe(true);
-    expect((out as { crew_runtime: unknown }).crew_runtime).toEqual({ present: false, reason: 'no_computer', computer: null });
+    expect((out as { crew_runtime: unknown }).crew_runtime).toEqual({ present: false, reason: 'no_computer', computer: null, features: [] });
   });
 });
 

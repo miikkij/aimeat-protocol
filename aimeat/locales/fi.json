@@ -21731,7 +21731,7 @@
     "cfgDesc_visibility_merchant_feed": "Omistaja voi julkaista dollarihintaiset tuotteensa Microsoft Merchant Center -syötteenä (Copilot Checkoutia varten) ja viedä ne omaan Stripeensä agenttien kassaa varten. Jokainen omistaja kytkee oman syötteensä päälle, ja se menee hänen omille Merchant Center- ja Stripe-tileilleen. Pois päältä täällä vastaa jokaiseen syötteeseen 404.",
     "cfgDesc_visibility_agent_experience": "Laskee jokaiselle omistajalle kutsut, joita ulkopuoliset tekoälyagentit tekevät hänen työkaluihinsa (lopputuloksen ja syyn mukaan), sekä agenttien kassakäynnit vaiheittain, ja kertoo omistajalle yhdellä rivillä, mihin agentit pysähtyvät. Luvut lasketaan tekoälyperheittäin; yksittäistä agenttia ei nimetä. Pois päältä täällä ei laske mitään näistä.",
     "cfgDesc_visibility_app_errors": "Pieni skripti jokaisen omistajan sovelluksissa lähettää sivun kaatavan virheen (viestin, sivun osoitteen, rivin ja pinon jäljen) tälle palvelimelle. Sovelluksen omistaja lukee virheen ja saa uudesta virheestä ilmoituksen kerran päivässä. Sähköpostiosoitteet, pitkät numerot ja avaimet poistetaan ennen tallennusta, eikä kävijän tunnistetta lähetetä. Jokainen omistaja voi kytkeä keräyksen pois sovelluskohtaisesti. Kun kytket sen pois tästä, skripti poistuu kaikista sovelluksista eikä yhtään ilmoitusta tallenneta.",
-    "cfgDesc_visibility_behaviour":"Pieni skripti jokaisen omistajan sovelluksissa laskee näytön koon mukaan, mihin klikkaukset osuvat, kuinka pitkälle sivua vieritetään, klikkaukset, jotka eivät muuttaneet mitään, ja toistuvat klikkaukset. Pelkkiä lukumääriä: ei osoitetta, evästettä, kävijätunnistetta, näppäilyjä, sivun tekstiä eikä tallennetta. Omistaja voi kytkeä laskennan pois sovelluskohtaisesti ja ottaa käyttöön viikoittaisen korjausagentin, joka kirjoittaa korjatun luonnoksen omistajan omalla tekoälyllä eikä julkaise koskaan. Pois päältä täällä poistaa skriptin ja korjausagentin kaikilta.",
+    "cfgDesc_visibility_behaviour": "Pieni skripti jokaisen omistajan sovelluksissa laskee näytön koon mukaan, mihin klikkaukset osuvat, kuinka pitkälle sivua vieritetään, klikkaukset, jotka eivät muuttaneet mitään, ja toistuvat klikkaukset. Pelkkiä lukumääriä: ei osoitetta, evästettä, kävijätunnistetta, näppäilyjä, sivun tekstiä eikä tallennetta. Omistaja voi kytkeä laskennan pois sovelluskohtaisesti ja ottaa käyttöön viikoittaisen korjausagentin, joka kirjoittaa korjatun luonnoksen omistajan omalla tekoälyllä eikä julkaise koskaan. Pois päältä täällä poistaa skriptin ja korjausagentin kaikilta.",
     "cfgDesc_visibility_app_internet_opening": "Vain kun sisältö näytetään vain kirjautuneille: miten yksi sovellus ja sen käyttämät lomakkeet avataan kaikille internetissä, kun kaikki muu tässä AIMEATissa pysyy suljettuna. Esimerkki on kampanjasivu ja sen suostumuslomake. operator: omistaja pyytää avausta ja kertoo syyn, ja operaattori hyväksyy tai hylkää sen. Operaattorin nimeämät omistajat saavat avata itse. self: omistaja avaa ja kertoo syyn, ja operaattorit saavat tiedon. off: kukaan ei avaa sovellusta. Jokaisesta avauksesta kirjataan, kuka sen avasi, miksi ja milloin. Avaus sulkeutuu itse päättymispäivänään, ja se näkyy Auki internetiin -sivulla.",
     "cfgDesc_visibility_app_internet_opening_max_days": "Pisin aika päivinä, jonka sovellus on auki internetiin ennen kuin se sulkeutuu itse. Omistaja saa muistutuksen 7 päivää ennen päättymistä ja voi jatkaa avausta uudella syyllä.",
     "cfgDesc_docsign_enabled": "Ihmiset ja agentit voivat allekirjoittaa asiakirjoja täällä, ja kuka tahansa voi tarkistaa allekirjoitetun PDF:n tai tiedoston allekirjoitukset. Pois päältä jokainen allekirjoitus- ja tarkistusreitti ja -työkalu vastaa 404.",
@@ -28683,6 +28683,26 @@
           "title": "Crew-määrittely",
           "intro": "Mistä tämä agentti koostuu: jäsenet, niiden tehtävät ja työkalut, joita ne saavat käyttää. Agentin oma ajoympäristö tarkistaa määrittelyn ja ajaa sen, joten se, mikä menee täällä läpi, on se, mikä ajetaan.",
           "limitNote": "Määrittely käyttää vain tämän valikon työkaluja. Agentti, joka tarvitsee oman työkalun, on Python-crew eikä määrittely.",
+          "consumption": {
+            "title": "Viimeisten ajojen kulutus",
+            "intro": "Mitä tämän määrittelyn kukin ajo käytti: tokenit, LLM-kutsut ja hinta, kun se tiedetään.",
+            "empty": "Agentin ajoympäristö ei ole vielä ilmoittanut yhtään ajoa. Kulutus näkyy tässä ensimmäisen ajon jälkeen.",
+            "medianTokens": "tokenia, {n} ajon mediaani",
+            "medianCalls": "LLM-kutsua, {n} ajon mediaani",
+            "medianCost": "hinta, kokonaan hinnoiteltujen ajojen mediaani",
+            "tokensLc": "tokenia",
+            "callsLc": "LLM-kutsua",
+            "atLeast": "vähintään {usd} ({priced}/{calls} kutsua hinnoiteltu)",
+            "limitLine": "Ajon raja määrittelyssä: {limit}.",
+            "limitNotHonoured": "Agentin ajoympäristö ei ole ilmoittanut pysäyttävänsä ajoa rajaan, joten mikään ei vielä pysäytä ajoa.",
+            "outcome": {
+              "ok": "Valmis",
+              "failed": "Epäonnistui",
+              "budget": "Pysähtyi ajon rajaan"
+            },
+            "sources": "Tokenit ja LLM-kutsut ovat agentin ajoympäristön ilmoittamia. Hinta tulee AIMEATisi kirjanpidosta. Vanhempi ajoympäristö ei ilmoita sinne jokaista kutsua, joten hinta, jonka kirjanpito näki vain osittain, näkyy muodossa \"vähintään\".",
+            "sourcesNoPrice": "Tokenit ja LLM-kutsut ovat agentin ajoympäristön ilmoittamia. Hinnan näkeminen vaatii oikeuden lukea lompakkoasi."
+          },
           "state": {
             "empty": "Ei vielä määrittelyä",
             "draft": "Luonnos",
@@ -28787,6 +28807,10 @@
             "listenDms": "Suorat viestit",
             "memory": "Säilyttää muistin ajojen välillä",
             "discover": "Löytää muita agentteja",
+            "runLimitTokens": "Ajon raja: tokenit",
+            "runLimitCalls": "Ajon raja: LLM-kutsut",
+            "runLimitHint": "Viimeisistä ajoista suurin käytti {tokens} tokenia ja {calls} LLM-kutsua.",
+            "runLimitNoRuns": "Agentti ei ole vielä ilmoittanut yhtään ajoa, joten rajaa ei voi verrata mihinkään.",
             "offers": "Tarjoukset (JSON)",
             "offersHint": "Mitä tämä agentti myy Exchangessa: lista tarjousolioita, joilla on id.",
             "signals": "Signaalit (JSON)",
@@ -37621,6 +37645,19 @@
         "ex1": "Päällä: crew vastaa asiakkaille. Se muistaa, että asiakas kysyi samasta tilauksesta viime viikolla.",
         "ex2": "Pois: crew kirjoittaa joka aamu uuden uutiskoosteen. Vanhat ajot toisivat siihen vain vanhentunutta sisältöä.",
         "tip": "Kytke tämä päälle, kun myöhemmät ajot hyötyvät aiemmista. Tiedot, joiden pitää olla oikein ja yhteisiä, kuuluvat AIMEATisi muistiin, jossa voit lukea ja muuttaa niitä."
+      },
+      "run_budget": {
+        "title": "Ajon raja",
+        "short": "Kuinka paljon tämän agentin yksi ajo saa enintään käyttää tokeneita ja LLM-kutsuja. Kun raja tulee vastaan, ajo päättyy ja tehtävä kertoo syyn.",
+        "what": "Virheellinen ajo voi jäädä kiertämään: työkalun vastaus jää keskusteluun, ja jokainen seuraava kutsu lukee sen uudelleen. Ajon raja pysäyttää tällaisen ajon. Agentin ajoympäristö laskee ajon tokenit (mitä malli lukee ja kirjoittaa yhteensä) ja LLM-kutsut jokaisen kutsun jälkeen. Kun jompikumpi luku saavuttaa rajansa, ajoympäristö ei tee enää uutta kutsua. Käynnissä oleva kutsu viedään loppuun, joten ajo voi ylittää rajan yhden kutsun verran. Se, mitä ajo on jo kirjoittanut, jää voimaan, ja valmiiden tehtävien vastaukset säilyvät. Tehtävä päättyy epäonnistuneena syyllä RUN_BUDGET_REACHED ja luvuilla, eikä sitä ajeta uudelleen. AIMEATisi tallentaa rajan sellaisenaan, ja ajoympäristö pysäyttää ajon.",
+        "range": "Positiivisia kokonaislukuja, toinen tai molemmat. Oletusta ei ole: kun kumpikin kenttä on tyhjä, ajolla ei ole rajaa.",
+        "lowLabel": "Pienempi",
+        "low": "Karannut ajo pysähtyy aikaisin ja maksaa vähemmän. Jos raja on pienempi kuin työ tarvitsee, myös onnistuvat ajot pysähtyvät.",
+        "highLabel": "Suurempi",
+        "high": "Tavallinen ajo ei saavuta rajaa, ja karannut ajo pysähtyy silti ennen kuin se maksaa paljon.",
+        "ex1": "Agentin ajo käyttää noin 60 000 tokenia. 300 000 tokenin raja pysäyttää kiertämään jääneen ajon, eikä tavallinen ajo saavuta sitä.",
+        "ex2": "Agentti hakee verkosta. 30 LLM-kutsun raja pysäyttää ajon, joka ei lopeta hakemista.",
+        "tip": "Katso tältä välilehdeltä viimeisten ajojen kulutus ja aseta raja selvästi suurimman tavallisen ajon yläpuolelle. Raja ei tee ajosta halvempaa: jos ajot ovat liian suuria, muuta määrittelyä."
       }
     },
     "schedule": {

@@ -420,7 +420,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:79fbf67769dd2ef35115263c"
+      "digest": "sha256:7cbcc3121cf25e7cb73755ce"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-19",
@@ -959,7 +959,7 @@
     "node:add-a-crew-agent": {
       "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
-      "aimeat/src/tool-catalog/definitions/crew.ts": "9e7481555d48a76f",
+      "aimeat/src/tool-catalog/definitions/crew.ts": "90d04bd5dc7cb12d",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "71a81661f25a0cbb",
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },

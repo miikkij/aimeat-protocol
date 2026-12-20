@@ -18,6 +18,9 @@
  *   - TabCrew — load, actions (validate / try / publish / draft / restore), the header and the
  *     form-or-JSON body; sections live in ./crew-editor.js, templates in ./crew-templates.js
  * @version-history
+ *   v1.22.0 -- 2026-12-20 -- The usage of the last runs under the live line (crew-consumption.js, from
+ *     `consumption` of GET .../crew), and the run limit in the Run part when the runtime declares
+ *     `run_budget` (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  *   v1.21.0 -- 2026-12-20 -- An agent that no crew runtime runs (`crew_runtime.present: false` of GET
  *     .../crew) gets the tab read-only (CrewReadOnly): its definition as JSON, the live revision, and
  *     why nothing can be checked or run, with what would change that. The offline hint says to start
@@ -89,6 +92,7 @@ import { List, Row, Name, Doors } from '/components/List.js';
 import { CREW_TEMPLATES, buildTemplate } from './crew-templates.js';
 import CrewLlmPicker from './crew-llm-picker.js';
 import { anchorErrors, ErrorLines, IdentitySection, CrewSection, RunSection, ContractSection } from './crew-editor.js';
+import { CrewConsumption } from './crew-consumption.js';
 
 const html = htm.bind(h);
 const K = 'profile.agents.detail.crew';
@@ -191,6 +195,8 @@ export default function TabCrew({ agentName, showToast }) {
   const errors = anchorErrors(status === 'invalid' ? validation.errors : []);
   const published = state?.published || null;
   const runtime = state?.runtime || null;
+  // Only the runtime stops a run at its limit, so the field is offered when the runtime says it does.
+  const limitOffered = Array.isArray(state?.crew_runtime?.features) && state.crew_runtime.features.includes('run_budget');
 
   const edit = (next) => {
     setDoc(next);
@@ -363,6 +369,9 @@ export default function TabCrew({ agentName, showToast }) {
         `}
         ${!online && html`<${Note} kind="aside" size="small">${t(`${K}.offlineHint`)}<//>`}
 
+        ${/* What the last runs used, beside the definition that made them. */''}
+        <${CrewConsumption} consumption=${state?.consumption || null} runtimeHonoursLimit=${limitOffered} />
+
         ${/* Which model this agent thinks with. Above the definition because it is one line and it
               decides how everything below it will actually be carried out. */''}
         <${CrewLlmPicker} agentName=${agentName} menu=${menu} showToast=${showToast} onSaved=${loadMenu} />
@@ -412,7 +421,7 @@ export default function TabCrew({ agentName, showToast }) {
           ` : html`
             <${IdentitySection} doc=${doc} onChange=${edit} errors=${errors} />
             <${CrewSection} doc=${doc} onChange=${edit} errors=${errors} runtimeTools=${menu?.tools} decideTools=${decideTools} />
-            <${RunSection} doc=${doc} onChange=${edit} errors=${errors} />
+            <${RunSection} doc=${doc} onChange=${edit} errors=${errors} limitOffered=${limitOffered} largest=${state?.consumption?.largest || null} />
             <${ContractSection} doc=${doc} onChange=${edit} errors=${errors} />
           `}<//>
 

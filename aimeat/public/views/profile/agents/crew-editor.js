@@ -14,6 +14,10 @@
  *     bundle, and its verbs behind a "pick verbs" toggle
  *   - IdentitySection · CrewSection · RunSection · ContractSection
  * @version-history
+ *   v1.19.0 -- 2026-12-20 -- The Run part offers the run limit (`run_budget` tokens and LLM calls, with
+ *     its question mark crew.run_budget) when the agent's runtime declares the feature; the hint names
+ *     the largest recent run and fills in nothing; the validator's run_budget lines anchor to Run
+ *     (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  *   v1.18.1 -- 2026-11-27 -- The exchange refine fold draws the Chevron (down while open, right while closed) instead of ▾ ▸.
  *   v1.18.0 -- 2026-10-02 -- The question marks that explain the crew settings: crew.process, crew.llm_profile and
  *     ai.temperature on their fields, crew.delegation, crew.async and crew.memory on their Checks (components/HelpTip.js);
@@ -57,6 +61,7 @@ import { h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
+import { num } from '/js/format.js';
 import { CORE_TOOLS, EXCHANGE_BUNDLE, EXCHANGE_VERBS, toolLabelKey } from './crew-tools.js';
 import { emptyMember, emptyTask } from './crew-templates.js';
 import { TaskGraph } from '/components/TaskGraph.js';
@@ -76,7 +81,7 @@ const html = htm.bind(h);
 const K = 'profile.agents.detail.crew';
 
 const IDENTITY_FIELDS = new Set(['agent_name', 'tags', 'capabilities', 'readme_md', 'skills']);
-const RUN_FIELDS = new Set(['llm_profile', 'temperature', 'process', 'listen_for', 'memory', 'discover']);
+const RUN_FIELDS = new Set(['llm_profile', 'temperature', 'process', 'listen_for', 'memory', 'discover', 'run_budget']);
 const CONTRACT_FIELDS = new Set(['offers', 'signals']);
 
 /**
@@ -370,7 +375,7 @@ export function CrewSection({ doc, onChange, errors, runtimeTools, decideTools }
 const LISTEN = ['tasks', 'messages', 'records', 'dms'];
 const LISTEN_KEY = { tasks: 'listenTasks', messages: 'listenMessages', records: 'listenRecords', dms: 'listenDms' };
 
-export function RunSection({ doc, onChange, errors }) {
+export function RunSection({ doc, onChange, errors, limitOffered = false, largest = null }) {
   const set = (patch) => onChange({ ...doc, ...patch });
   const listen = new Set(Array.isArray(doc.listen_for) ? doc.listen_for : []);
   const toggleListen = (k) => {
@@ -397,8 +402,37 @@ export function RunSection({ doc, onChange, errors }) {
         <//>
         <${Check} checked=${!!doc.memory} help="crew.memory" onChange=${on => set({ memory: on })}>${t(`${K}.fields.memory`)}<//>
         <${Check} checked=${!!doc.discover} onChange=${on => set({ discover: on })}>${t(`${K}.fields.discover`)}<//>
+        ${limitOffered && html`<${RunLimitFields} doc=${doc} set=${set} largest=${largest} />`}
       <//>
     <//>
+  `;
+}
+
+/**
+ * The run limit (`run_budget` {tokens, model_calls}): the most one run may use. Offered only when the
+ * agent's runtime declares the feature `run_budget` (crew_runtime.features), because only the runtime
+ * stops a run; the node stores the field as written. No value is filled in for the person: the hint
+ * names the largest of the recent runs, and the choice is theirs. Both fields empty removes the field.
+ */
+function RunLimitFields({ doc, set, largest }) {
+  const cur = doc.run_budget && typeof doc.run_budget === 'object' && !Array.isArray(doc.run_budget) ? doc.run_budget : {};
+  const put = (key, raw) => {
+    const n = raw === '' ? undefined : Math.floor(Number(raw));
+    const next = { ...cur, [key]: Number.isFinite(n) && n > 0 ? n : undefined };
+    if (next[key] === undefined) delete next[key];
+    set({ run_budget: Object.keys(next).length ? next : undefined });
+  };
+  const hint = largest && (largest.tokens !== null || largest.model_calls !== null)
+    ? t(`${K}.fields.runLimitHint`, { tokens: largest.tokens === null ? '—' : num(largest.tokens), calls: largest.model_calls === null ? '—' : num(largest.model_calls) })
+    : t(`${K}.fields.runLimitNoRuns`);
+  return html`
+    <${Fields} cols=${2}>
+      <${TextField} id="crew-limit-tokens" label=${t(`${K}.fields.runLimitTokens`)} help="crew.run_budget" type="number" min="1" step="1"
+        value=${cur.tokens ?? ''} onInput=${v => put('tokens', v)} />
+      <${TextField} id="crew-limit-calls" label=${t(`${K}.fields.runLimitCalls`)} help="crew.run_budget" type="number" min="1" step="1"
+        value=${cur.model_calls ?? ''} onInput=${v => put('model_calls', v)} />
+    <//>
+    <${Note}>${hint}<//>
   `;
 }
 

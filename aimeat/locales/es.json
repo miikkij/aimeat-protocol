@@ -21728,7 +21728,7 @@
     "cfgDesc_visibility_merchant_feed": "Un propietario puede publicar sus productos con precio en dólares como un listado de productos de Microsoft Merchant Center (para Copilot Checkout) y enviarlos a su propio Stripe para el pago de agentes. Cada propietario enciende su propio listado, que llega a sus propias cuentas de Merchant Center y Stripe. Apagado aquí responde 404 a todos los listados.",
     "cfgDesc_visibility_agent_experience": "Cuenta, para cada propietario, las llamadas que los agentes de IA externos hacen a sus herramientas (por resultado y motivo) y los pagos de los agentes por etapa, y le dice al propietario en una línea dónde se detienen los agentes. Se cuenta por familia de IA; no se nombra a ningún agente. Apagado aquí no cuenta nada de esto.",
     "cfgDesc_visibility_app_errors": "Un pequeño script en las aplicaciones de cada propietario envía a este servidor un error que rompe una página (su mensaje, la dirección de la página, la línea y la pila). El propietario de la aplicación lo lee y recibe un aviso al día de un error nuevo. Las direcciones de correo, los números largos y las claves se quitan antes de guardarlo, y no se envía ningún identificador del visitante. Cada propietario puede desactivarlo por aplicación. Desactivado aquí, el script desaparece de todas las aplicaciones y no se guarda ningún informe.",
-    "cfgDesc_visibility_behaviour":"Un pequeño script en las aplicaciones de cada propietario cuenta, según el tamaño de pantalla, dónde caen los clics, hasta dónde se desplaza la página, los clics que no cambiaron nada y los clics repetidos. Solo conteos: sin dirección, cookie, identificador de visitante, teclas, texto de la página ni grabación. Cada propietario puede apagarlo por aplicación y puede encender un agente semanal que escribe un borrador corregido con su propia IA y nunca publica. Apagado aquí quita el script y el agente para todos.",
+    "cfgDesc_visibility_behaviour": "Un pequeño script en las aplicaciones de cada propietario cuenta, según el tamaño de pantalla, dónde caen los clics, hasta dónde se desplaza la página, los clics que no cambiaron nada y los clics repetidos. Solo conteos: sin dirección, cookie, identificador de visitante, teclas, texto de la página ni grabación. Cada propietario puede apagarlo por aplicación y puede encender un agente semanal que escribe un borrador corregido con su propia IA y nunca publica. Apagado aquí quita el script y el agente para todos.",
     "cfgDesc_visibility_app_internet_opening": "Solo cuando el contenido se muestra solo a cuentas con sesión iniciada: cómo una aplicación y los formularios que usa se abren a todo el mundo en internet mientras todo lo demás en este AIMEAT sigue cerrado, por ejemplo una página de campaña con un formulario de consentimiento. operator: el propietario lo pide con un motivo y un operador aprueba o rechaza; los propietarios que el operador nombra pueden abrir por su cuenta. self: el propietario la abre con un motivo y los operadores reciben un aviso. off: nadie abre una aplicación. Cada apertura registra quién la abrió, por qué y cuándo, se cierra sola en su fecha de fin y aparece en la página Abiertas a internet.",
     "cfgDesc_visibility_app_internet_opening_max_days": "El tiempo más largo, en días, que una aplicación sigue abierta a internet antes de cerrarse sola. El propietario recibe un recordatorio 7 días antes del fin y puede ampliarla con un motivo nuevo.",
     "cfgDesc_docsign_enabled": "Las personas y los agentes pueden firmar documentos aquí, y cualquiera puede verificar las firmas de un PDF o archivo firmado. Apagado responde 404 en todas las rutas y herramientas de firma y verificación.",
@@ -28680,6 +28680,26 @@
           "title": "Definición del crew",
           "intro": "De qué está hecho este agente: sus miembros, sus tareas y las herramientas que pueden usar. El propio entorno de ejecución del agente revisa la definición y la ejecuta, así que lo que pasa aquí es lo que se ejecuta.",
           "limitNote": "Una definición usa solo las herramientas de este menú. Un agente que necesita una herramienta propia es un crew de Python, no una definición.",
+          "consumption": {
+            "title": "Uso de las últimas ejecuciones",
+            "intro": "Lo que usó cada ejecución de esta definición: tokens, llamadas al LLM y, cuando se conoce, el precio.",
+            "empty": "El entorno de ejecución de este agente todavía no ha informado de ninguna ejecución. El uso aparece aquí después de la primera.",
+            "medianTokens": "tokens, mediana de {n} ejecuciones",
+            "medianCalls": "llamadas al LLM, mediana de {n} ejecuciones",
+            "medianCost": "precio, mediana de las ejecuciones con precio completo",
+            "tokensLc": "tokens",
+            "callsLc": "llamadas al LLM",
+            "atLeast": "al menos {usd} ({priced} de {calls} llamadas con precio)",
+            "limitLine": "Límite por ejecución en la definición: {limit}.",
+            "limitNotHonoured": "El entorno de ejecución de este agente no ha dicho que detenga la ejecución en el límite, así que todavía nada la detiene.",
+            "outcome": {
+              "ok": "Hecha",
+              "failed": "Fallida",
+              "budget": "Detenida en el límite"
+            },
+            "sources": "Los tokens y las llamadas al LLM son los que informó el entorno de ejecución del agente. El precio viene del libro mayor de tu AIMEAT. Un entorno de ejecución antiguo no le informa de todas las llamadas; por eso, un precio que vio solo en parte aparece como \"al menos\".",
+            "sourcesNoPrice": "Los tokens y las llamadas al LLM son los que informó el entorno de ejecución del agente. Para ver los precios hace falta el permiso de leer tu monedero."
+          },
           "state": {
             "empty": "Todavía sin definición",
             "draft": "Borrador",
@@ -28784,6 +28804,10 @@
             "listenDms": "Mensajes directos",
             "memory": "Conserva la memoria entre ejecuciones",
             "discover": "Descubre otros agentes",
+            "runLimitTokens": "Límite por ejecución: tokens",
+            "runLimitCalls": "Límite por ejecución: llamadas al LLM",
+            "runLimitHint": "La mayor de las últimas ejecuciones usó {tokens} tokens y {calls} llamadas al LLM.",
+            "runLimitNoRuns": "Este agente todavía no ha informado de ninguna ejecución, así que no hay nada con qué comparar un límite.",
             "offers": "Ofertas (JSON)",
             "offersHint": "Lo que este agente vende en Exchange, como una lista de objetos de oferta con un id.",
             "signals": "Señales (JSON)",
@@ -37618,6 +37642,19 @@
         "ex1": "Activado: un crew que atiende a clientes. Recuerda que un cliente preguntó por el mismo pedido la semana pasada.",
         "ex2": "Desactivado: un crew que escribe cada mañana un resumen de noticias nuevo. Las ejecuciones viejas solo agregarían contenido pasado.",
         "tip": "Actívalo cuando las ejecuciones siguientes ganen con las anteriores. Los datos que deben ser correctos y compartidos van en la memoria de tu AIMEAT, donde puedes leerlos y cambiarlos."
+      },
+      "run_budget": {
+        "title": "Límite por ejecución",
+        "short": "Lo máximo que puede usar una ejecución de este agente, en tokens y llamadas al LLM. Al llegar, la ejecución se detiene y la tarea dice por qué.",
+        "what": "Una ejecución que sale mal puede quedarse en bucle: la respuesta de una herramienta se queda en la conversación y cada llamada siguiente la vuelve a leer. El límite por ejecución detiene esa ejecución. El entorno de ejecución del agente cuenta los tokens de la ejecución (lo que el modelo lee y escribe, en total) y sus llamadas al LLM después de cada llamada. Cuando una de las dos cifras llega a su límite, no hace ninguna llamada más. La llamada que ya está en curso termina, así que una ejecución puede pasarse del límite en una llamada. Lo que la ejecución ya escribió se queda, y se guardan las respuestas de las tareas que terminó. La tarea termina como fallida, con el motivo RUN_BUDGET_REACHED y las cifras, y no se vuelve a ejecutar. Tu AIMEAT guarda el límite tal como lo escribes, y el entorno de ejecución detiene la ejecución.",
+        "range": "Números enteros mayores que cero, uno o los dos. No hay valor por defecto: con los dos campos vacíos, la ejecución no tiene límite.",
+        "lowLabel": "Más bajo",
+        "low": "Una ejecución desbocada se detiene pronto y cuesta menos. Un límite por debajo de lo que necesita el trabajo detiene también las ejecuciones buenas.",
+        "highLabel": "Más alto",
+        "high": "Las ejecuciones normales nunca llegan a él, y una desbocada se detiene igualmente antes de costar mucho.",
+        "ex1": "Un agente cuyas ejecuciones usan unos 60 000 tokens: un límite de 300 000 tokens detiene una ejecución en bucle, y las normales nunca llegan a él.",
+        "ex2": "Un agente que busca en la web: un límite de 30 llamadas al LLM detiene una ejecución que no deja de buscar.",
+        "tip": "Mira en esta pestaña el uso de las últimas ejecuciones y pon el límite muy por encima de la ejecución normal más grande. El límite no abarata la ejecución: si las ejecuciones son demasiado grandes, cambia la definición."
       }
     },
     "schedule": {

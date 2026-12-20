@@ -12,6 +12,9 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-20 -- Section 3: aimeat_crew_get's `consumption` (what the last runs used, with the ledger's
+ *     price) and the definition's `run_budget`, proposed only to a runtime that declares it
+ *     (services/crews/consumption.ts).
  *   2026-12-20 -- Section 4: the connector list's `runs_crews`, the proposal warnings
  *     COMPUTER_RUNS_NO_CREWS and NO_CREW_COMPUTER, and the approval's COMPUTER_SCOPE_MISSING with
  *     the agent that lacks agent:write (services/agent/proposals.ts, enrolment-offer.ts).
@@ -354,7 +357,14 @@ definition.
 is online, and \`crew_runtime\`: whether a crew runtime (crewaimeat) runs it at all. An agent with
 \`crew_runtime.present: false\` works in a chat client, or on a computer that never said it runs crew
 definitions: do not offer it a definition, and its validate, try and publish answer
-\`CREW_RUNTIME_ABSENT\` with what would help. Edit the document, then \`aimeat_crew_validate\` (the agent's own runtime answers, and
+\`CREW_RUNTIME_ABSENT\` with what would help. Its \`consumption\` says what the last runs used: per
+run the tokens and model calls the runtime reported, their median and the largest, and the price
+where the usage ledger has it (\`cost.complete: false\` is a floor, null is unknown). When the owner
+asks why an agent costs what it does, start there. A definition may carry \`run_budget\` {tokens,
+model_calls}, the most one run may use: the owner chooses it, there is no default, and only a runtime
+whose \`crew_runtime.features\` names \`run_budget\` stops a run at it, so propose one only then, well
+above \`consumption.largest\`. A run the limit stopped reads outcome \`budget\`. A limit stops a runaway
+run; a run that is too big every time needs its definition changed. Edit the document, then \`aimeat_crew_validate\` (the agent's own runtime answers, and
 its messages go to the owner unchanged), \`aimeat_crew_try\` (one run with a prompt, nothing
 stored), \`aimeat_crew_publish\` (live within seconds, the last ten revisions stay restorable).
 \`aimeat_crew_draft\` keeps half-finished edits. A try proves one run; a stored eval set proves the

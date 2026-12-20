@@ -27762,6 +27762,26 @@
           "title": "Crew definition",
           "intro": "What this agent is made of: its members, their tasks and the tools they may use. The agent's own runtime checks the definition and runs it, so what passes here is what runs.",
           "limitNote": "A definition uses only the tools in this menu. An agent that needs a tool of its own is a Python crew, not a definition.",
+          "consumption": {
+            "title": "Usage of the last runs",
+            "intro": "What each run of this definition used: tokens, LLM calls and, when known, the price.",
+            "empty": "This agent's runtime has not reported any runs yet. The usage shows here after the first run.",
+            "medianTokens": "tokens, median of {n} runs",
+            "medianCalls": "LLM calls, median of {n} runs",
+            "medianCost": "price, median of the fully priced runs",
+            "tokensLc": "tokens",
+            "callsLc": "LLM calls",
+            "atLeast": "at least {usd} ({priced} of {calls} calls priced)",
+            "limitLine": "Run limit in the definition: {limit}.",
+            "limitNotHonoured": "This agent's runtime has not said that it stops a run at the limit, so nothing stops a run yet.",
+            "outcome": {
+              "ok": "Done",
+              "failed": "Failed",
+              "budget": "Stopped at the run limit"
+            },
+            "sources": "Tokens and LLM calls are what the agent's runtime reported. The price comes from your AIMEAT's ledger. An older runtime does not report every call to it, so a price it saw only in part reads \"at least\".",
+            "sourcesNoPrice": "Tokens and LLM calls are what the agent's runtime reported. Prices need the permission to read your wallet."
+          },
           "state": {
             "empty": "No definition yet",
             "draft": "Draft",
@@ -27866,6 +27886,10 @@
             "listenDms": "Direct messages",
             "memory": "Keeps memory between runs",
             "discover": "Discovers other agents",
+            "runLimitTokens": "Run limit: tokens",
+            "runLimitCalls": "Run limit: LLM calls",
+            "runLimitHint": "The largest of the last runs used {tokens} tokens and {calls} LLM calls.",
+            "runLimitNoRuns": "This agent has reported no runs yet, so there is nothing to compare a limit with.",
             "offers": "Offers (JSON)",
             "offersHint": "What this agent sells on the Exchange, as a list of offer objects with an id.",
             "signals": "Signals (JSON)",
@@ -36698,6 +36722,19 @@
         "ex1": "On: a crew that answers customers. It remembers that a customer asked about the same order last week.",
         "ex2": "Off: a crew that writes a new news summary every morning. Old runs would only add old content.",
         "tip": "Turn it on when later runs gain from earlier ones. Facts that must be correct and shared belong in your AIMEAT memory, where you can read and change them."
+      },
+      "run_budget": {
+        "title": "Run limit",
+        "short": "The most one run of this agent may use, in tokens and LLM calls. When it is reached, the run stops and the task says why.",
+        "what": "A run that goes wrong can loop: a tool's answer stays in the conversation, and every further call reads it again. The run limit stops such a run. The agent's runtime counts the run's tokens (what the model reads and writes, together) and its LLM calls after every call. When either count reaches its limit, the runtime makes no further call. A call that is already running is finished, so a run can go over the limit by one call. What the run already wrote stays, and the answers of the tasks it finished are kept. The task then ends as failed, with the reason RUN_BUDGET_REACHED and the numbers, and it is not run again. Your AIMEAT stores the limit as you write it, and the runtime stops the run.",
+        "range": "Whole numbers above zero, one or both. There is no default: with both fields empty, a run has no limit.",
+        "lowLabel": "Lower",
+        "low": "A runaway run stops early and costs less. A limit below what the work needs stops good runs too.",
+        "highLabel": "Higher",
+        "high": "Normal runs never reach it, and a runaway run still stops before it costs much.",
+        "ex1": "An agent whose runs use about 60,000 tokens: a limit of 300,000 tokens stops a run that loops, and normal runs never reach it.",
+        "ex2": "An agent that searches the web: a limit of 30 LLM calls stops a run that keeps searching.",
+        "tip": "Look at the usage of the last runs on this tab and set the limit well above the largest normal run. The limit does not make a run cheaper: when runs are too big, change the definition."
       }
     },
     "schedule": {

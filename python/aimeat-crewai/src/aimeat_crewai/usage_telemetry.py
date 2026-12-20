@@ -51,6 +51,11 @@ Changelog:
     records that call's usage itself, with the model that ran and the key that paid; the package's
     row was a second ledger row, named after the placeholder model and read as the owner's own spend.
     Calls on the crew's own provider are reported as before.
+  unreleased -- 2026-12-20 -- A model call that answered with tool calls is reported. crewai emits it
+    as call_type "tool_call" with the call's usage, and the handler skipped every "tool_call", so the
+    ledger missed most calls of an agent that works through tools (one agent, 2026-12-12..20: 52 calls
+    in the ledger, 133 in the runtime's own count). The "tool_call" crewai emits after running a
+    function itself carries no usage and is still skipped.
 """
 from __future__ import annotations
 
@@ -175,22 +180,30 @@ def _make_handler(
     whose crew emitted the call), falling back to `default_agent` (the install-time agent) for
     direct kickoffs outside run_crew_daemon. NB the event's own agent_role/agent_id are the
     in-crew role, not the AIMEAT agent, so they can't drive attribution -- the ContextVar can.
-    Filters out tool calls, model-less events and calls the node meters itself (a `node_llm()`
-    call: the node's own row names the model that ran and who paid); never raises."""
+    Reports a model call whether it answered with text or with tool calls; filters out the
+    function-result events (crewai's "tool_call" with no usage), model-less events and calls the node
+    meters itself (a `node_llm()` call: the node's own row names the model that ran and who paid);
+    never raises."""
 
     def _on_llm_completed(source: Any, event: Any) -> None:
         try:
             call_type = getattr(event, "call_type", None)
-            # LLMCallType.LLM_CALL.value == "llm_call"; compare by value to stay robust to
-            # enum identity / crewai version drift. Skip TOOL_CALL and anything else.
-            if getattr(call_type, "value", call_type) != "llm_call":
+            # Compare by value to stay robust to enum identity / crewai version drift.
+            # "llm_call" is a model call that answered with text. "tool_call" is either a model call
+            # that answered with tool calls (it carries that call's usage) or, after crewai ran a
+            # function itself, the function's result (no usage); only the first is a model call.
+            kind = getattr(call_type, "value", call_type)
+            usage = getattr(event, "usage", None) or {}
+            if kind == "tool_call":
+                if not isinstance(usage, dict) or (_int(usage.get("prompt_tokens")) + _int(usage.get("completion_tokens"))) <= 0:
+                    return
+            elif kind != "llm_call":
                 return
             model = (getattr(event, "model", None) or "").strip()
             if not model:
                 return  # no model -> the node can't price it; don't record a ledger row
             if _node_metered(source, model):
                 return  # the node wrote this call's ledger row itself; a second one counts it twice
-            usage = getattr(event, "usage", None) or {}
             agent_name = _current_agent_name.get() or default_agent
             enqueue(agent_name, build_llm_call_payload(model, usage, _current_run_id.get()))
         except Exception:  # noqa: BLE001, S110 -- a malformed event must never break the crew's own LLM call
