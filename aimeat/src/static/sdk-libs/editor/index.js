@@ -11,6 +11,12 @@
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script><script src="/v1/libs/aimeat-editor.js"></script>
  *   const { adapter } = AIMEAT.editor.split(host, { value: md, onChange: t => dirty = true });
  * @version-history
+ *   v1.2.0 — 2026-12-20 — toolbar(adapter, opts): the words in English, Finnish and Spanish from the
+ *     page's language or opts.lang (toolbar-words.js), each button with an aria-label; opts.pickPage
+ *     adds a page-link button that writes [[target]] or [[target|label]], and opts.pickKey makes the
+ *     live-data button ask the app for a key and write its aimeat-memory block (toolbar-pickers.js).
+ *     The adapter has insert(text). Without the options the toolbar is as before
+ *     (wish-aimeat-markdown-and-aimeat-editor-serve-their-libraries-from).
  *   v1.1.0 — 2026-12-19 — CodeMirror loads from this node (/lib/codemirror-md@1.min.js, one file of
  *     25 packages at exact versions) instead of three modules from esm.sh. An app with an editor
  *     makes no request to an outside host, and every package in the editor is the one that was built.
@@ -20,6 +26,8 @@
  */
 import { attach } from '../_core/namespace.js';
 import { NODE_URL } from '../_core/config.js';
+import { toolbarWords, BUTTON_ORDER } from './toolbar-words.js';
+import { pageLinkText, liveDataBlock, runPicker, pickerButton } from './toolbar-pickers.js';
 
 var BT = String.fromCharCode(96); // backtick
 var FENCE = BT + BT + BT;
@@ -83,6 +91,12 @@ function wrapSelTa(ta, before, after, placeholder) {
   ta.focus(); ta.selectionStart = s + before.length; ta.selectionEnd = s + before.length + sel.length;
   ta.dispatchEvent(new Event('input'));
 }
+function insertTa(ta, text) {
+  var s = ta.selectionStart, e = ta.selectionEnd, val = ta.value;
+  ta.value = val.slice(0, s) + text + val.slice(e);
+  ta.focus(); ta.selectionStart = ta.selectionEnd = s + text.length;
+  ta.dispatchEvent(new Event('input'));
+}
 function linePrefixTa(ta, prefix) {
   var s = ta.selectionStart, val = ta.value;
   var ls = val.lastIndexOf('\n', s - 1) + 1;
@@ -124,6 +138,16 @@ function mount(host, opts) {
         });
         this.cm.focus();
       } else if (this.ta) wrapSelTa(this.ta, before, after, ph);
+    },
+    // Write text at the cursor, in place of the selection when there is one; the cursor ends after it.
+    insert: function (text) {
+      text = text == null ? '' : String(text);
+      if (this.cm) {
+        var sel = this.cm.state.selection.main;
+        this.cm.dispatch({ changes: { from: sel.from, to: sel.to, insert: text }, selection: { anchor: sel.from + text.length } });
+        this.cm.focus();
+      } else if (this.ta) insertTa(this.ta, text);
+      else this._initial += text;
     },
     prefixLine: function (prefix) {
       if (this.cm) {
@@ -168,37 +192,68 @@ function mount(host, opts) {
   return A;
 }
 
-function toolbar(A) {
+/**
+ * @typedef {object} ToolbarOptions
+ * @property {string} [lang]  'en', 'fi' or 'es'; left out, the page's language (toolbar-words.js)
+ * @property {() => Promise<{ target: string, label?: string }|null>} [pickPage]  shows the page-link
+ *   button; its answer is written as [[target]] or [[target|label]] at the cursor
+ * @property {() => Promise<string|null>} [pickKey]  the live-data button asks this for a memory key
+ *   and writes the aimeat-memory block for it, instead of the template with a placeholder key
+ */
+
+/**
+ * The formatting toolbar for an adapter from mount() or split().
+ * @param {any} A  the adapter
+ * @param {ToolbarOptions} [opts]
+ * @returns {HTMLDivElement}
+ */
+function toolbar(A, opts) {
+  opts = opts || {};
   injectCss();
-  function b(label, title, fn) {
+  var w = toolbarWords(opts.lang);
+  function b(key, fn) {
     var btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'aimeat-ed-tb'; btn.textContent = label; btn.title = title;
+    btn.type = 'button'; btn.className = 'aimeat-ed-tb'; btn.textContent = w[key].label; btn.title = w[key].title;
+    btn.setAttribute('aria-label', w[key].title);
     btn.addEventListener('click', function (ev) { ev.preventDefault(); fn(); });
     return btn;
   }
   function sep() { var s = document.createElement('span'); s.className = 'aimeat-ed-sep'; return s; }
+  function insert(text) { A.insert(text); }
+  /** @type {Record<string, () => (HTMLElement|null)>} */
+  var make = {
+    bold: function () { return b('bold', function () { A.wrap('**', '**', 'bold'); }); },
+    italic: function () { return b('italic', function () { A.wrap('*', '*', 'italic'); }); },
+    strike: function () { return b('strike', function () { A.wrap('~~', '~~', 'text'); }); },
+    h1: function () { return b('h1', function () { A.prefixLine('# '); }); },
+    h2: function () { return b('h2', function () { A.prefixLine('## '); }); },
+    h3: function () { return b('h3', function () { A.prefixLine('### '); }); },
+    bullet: function () { return b('bullet', function () { A.prefixLine('- '); }); },
+    numbered: function () { return b('numbered', function () { A.prefixLine('1. '); }); },
+    todo: function () { return b('todo', function () { A.prefixLine('- [ ] '); }); },
+    quote: function () { return b('quote', function () { A.prefixLine('> '); }); },
+    code: function () { return b('code', function () { A.wrap('\n' + FENCE + '\n', '\n' + FENCE + '\n', 'code'); }); },
+    mermaid: function () { return b('mermaid', function () { A.wrap('\n' + FENCE + 'mermaid\n', '\n' + FENCE + '\n', 'graph TD\n  A[Start] --> B[End]'); }); },
+    liveData: function () {
+      // With the app's key picker the button asks for the key; without it, the template as before.
+      if (typeof opts.pickKey === 'function') {
+        return pickerButton(w.liveDataPick, function () { return runPicker(opts.pickKey, liveDataBlock, insert); });
+      }
+      return b('liveData', function () { A.wrap('\n' + FENCE + 'aimeat-memory\nkey: ', '\n' + FENCE + '\n', 'livedata.my-table'); });
+    },
+    pageLink: function () {
+      if (typeof opts.pickPage !== 'function') return null;
+      return pickerButton(w.pageLink, function () { return runPicker(opts.pickPage, pageLinkText, insert); });
+    },
+    link: function () { return b('link', function () { A.wrap('[', '](https://)', 'link text'); }); },
+    divider: function () { return b('divider', function () { A.prefixLine('\n---\n'); }); },
+  };
   var bar = document.createElement('div');
   bar.className = 'aimeat-ed-toolbar';
-  [
-    b('B', 'Bold', function () { A.wrap('**', '**', 'bold'); }),
-    b('I', 'Italic', function () { A.wrap('*', '*', 'italic'); }),
-    b('S̶', 'Strikethrough', function () { A.wrap('~~', '~~', 'text'); }),
-    sep(),
-    b('H1', 'Heading 1', function () { A.prefixLine('# '); }),
-    b('H2', 'Heading 2', function () { A.prefixLine('## '); }),
-    b('H3', 'Heading 3', function () { A.prefixLine('### '); }),
-    sep(),
-    b('•', 'Bullet list', function () { A.prefixLine('- '); }),
-    b('1.', 'Numbered list', function () { A.prefixLine('1. '); }),
-    b('☐', 'Todo', function () { A.prefixLine('- [ ] '); }),
-    b('❝', 'Quote', function () { A.prefixLine('> '); }),
-    sep(),
-    b('</>', 'Code block', function () { A.wrap('\n' + FENCE + '\n', '\n' + FENCE + '\n', 'code'); }),
-    b('🧜', 'Mermaid diagram', function () { A.wrap('\n' + FENCE + 'mermaid\n', '\n' + FENCE + '\n', 'graph TD\n  A[Start] --> B[End]'); }),
-    b('🧩', 'Live data (aimeat-memory block)', function () { A.wrap('\n' + FENCE + 'aimeat-memory\nkey: ', '\n' + FENCE + '\n', 'livedata.my-table'); }),
-    b('🔗', 'Link', function () { A.wrap('[', '](https://)', 'link text'); }),
-    b('―', 'Divider', function () { A.prefixLine('\n---\n'); }),
-  ].forEach(function (n) { bar.appendChild(n); });
+  BUTTON_ORDER.forEach(function (key) {
+    var n = key === '|' ? sep() : make[key]();
+    if (n) bar.appendChild(n);
+  });
   return bar;
 }
 

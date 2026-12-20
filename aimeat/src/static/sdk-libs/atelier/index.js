@@ -57,6 +57,9 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.76.0 — 2026-12-20 — router (router.js): a hash address per view, so a link opens the view, a
+ *     reload stays on it and the back button works; first match wins, a view may return a cleanup,
+ *     focus moves to the new view's heading (wish-atelier-kittiin-n-kymien-reititys-osoite-joka-n-kym-lle-ja-t).
  *   v0.75.0 — 2026-12-19 — Three things an app built beside the kit to get: the app shell's `title`,
  *     `tagline` and `footer` take a function read again on a language change (shell.js); list takes
  *     `as: 'ul' | 'ol'` for a real HTML list of <li> rows (list.js); form takes `submitId`, and a
@@ -540,6 +543,7 @@ import { fx, fxPlay } from './effects.js';
 import { scrollEdge } from './scroll-edge.js';
 import { ask, propose, handoff } from './moments.js';
 import { requires } from './requires.js';
+import { router } from './router.js';
 import { PARTS } from './describe-data.js';
 
 const atelier = {
@@ -548,7 +552,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.75.0',
+  version: '0.76.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -588,8 +592,8 @@ const atelier = {
     return Object.keys(all).filter(function (id) { return (all[id].use || []).indexOf(String(use)) >= 0; }).sort();
   },
 
-  // ── Shell and navigation ──
-  app, section, tabs, bottomNav,
+  // ── Shell and navigation (router: an address per view, router.js) ──
+  app, section, tabs, bottomNav, router,
 
   // ── The workbench: the pieces of a tool somebody works in every day ──
   sideNav, statusBand, checkGrid, choiceCards, settingsGroup, progressFigure, callout,

@@ -23262,6 +23262,19 @@ paths:
             application/javascript:
               schema: { type: string }
 
+  /v1/libs/aimeat-picture.js:
+    get:
+      operationId: getPictureLibrary
+      summary: Picture capture, resize and storage browser library
+      description: Public JavaScript exposing AIMEAT.picture, which lets a person pick a picture or take one with the phone camera, makes it smaller (long side and file size held to a limit, a phone photo stood upright), re-encodes it so the location data and all other metadata of the file are dropped, and stores it through aimeat-storage, answering its key and address. Requires aimeat-auth and aimeat-storage on the page.
+      tags: [Discovery]
+      responses:
+        '200':
+          description: Self-contained picture JavaScript bundle
+          content:
+            application/javascript:
+              schema: { type: string }
+
   /v1/app-templates:
     get:
       operationId: listAppTemplates

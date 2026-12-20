@@ -22,6 +22,8 @@
  * @structure APP_BUILDER_COMMON · PUBLISH_CHECKS_SECTION · AFTER_PUBLISH_SECTION · VERIFY_SECTION · DATES_NUMBERS_SECTION
  * @usage import { APP_BUILDER_COMMON } from './builtin-skills.app-builder-common.js';  // inside a skillMd
  * @version-history
+ *   v1.3.2 — 2026-12-20 — DATES_NUMBERS_SECTION: AIMEAT.fmt is on every page an AIMEAT library loads,
+ *     so the section no longer asks the builder to install aimeat-i18n first.
  *   v1.3.1 — 2026-12-14 — VERIFY_SECTION: the sandbox runs at aimeat.localhost, where an app signs
  *     itself in; only a node at bare localhost keeps its apps on another site.
  *   v1.3.0 — 2026-11-28 — VERIFY_SECTION starts with the builder's own browser on the published
@@ -197,8 +199,9 @@ whether a date is 9/12/2026 or 12.9.2026, and it does not decide which clock the
 Those are two more settings of their own, and people mix all three: Finnish words with an American
 date format is a real preference, and so is English words with a Helsinki clock.
 
-Install \`aimeat-i18n\` and write everything through \`AIMEAT.fmt\`, which reads the signed-in
-person's own settings from their profile:
+Write everything through \`AIMEAT.fmt\`, which reads the signed-in person's own settings from their
+profile. Every AIMEAT library puts it on the page, so there is nothing to install; the
+\`aimeat-i18n\` pack, when an app has it, replaces it with the same calls:
 
 \`\`\`javascript
 await AIMEAT.fmt.useProfile();            // once, after sign-in; signed out, the browser answers

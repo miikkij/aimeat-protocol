@@ -12,7 +12,7 @@
  * @structure GuideOpening · GUIDE_OPENINGS: pack id → opening
  * @usage import { GUIDE_OPENINGS } from './guide-openings.js';
  * @version-history
- *   2026-12-20 — aimeat-datafile's opening.
+ *   2026-12-20 — aimeat-datafile's and aimeat-picture's openings.
  *   v1.0.0 — 2026-12-19 — Initial: the 63 AIMEAT-made libraries, each read against its guide and its source.
  */
 
@@ -121,6 +121,13 @@ export const GUIDE_OPENINGS: Record<string, GuideOpening> = {
     notWhen: 'the table is published on the node with an address and versions: use aimeat-datapackage. A picture to download is a canvas toBlob, and a printed page or a PDF is aimeat-print.',
     example: 'AIMEAT.datafile.saveCsv(expenses, { name: \'expenses\' }); const r = await AIMEAT.datafile.pick({ columns: { amount: \'number\' }, required: [\'amount\'] }); if (r) AIMEAT.datafile.preview(\'#import\', r, { onSave: (rows) => saveAll(rows) }); // a CSV Excel opens right, and a checked import',
     triggers: ['export', 'import', 'csv', 'excel', 'backup', 'vienti', 'tuonti', 'varmuuskopio'],
+  },
+  'aimeat-picture': {
+    need: 'take or upload a photo and store it smaller',
+    useWhen: 'a person picks a picture or takes one with the phone camera, and the app stores it: it is made smaller, stood upright, and its location data dropped before it is stored, and the call answers its address.',
+    notWhen: 'the file is not a picture, or must be kept exactly as it is: use aimeat-storage. A game\'s sprites and sounds are aimeat-assets.',
+    example: 'button.onclick = async () => { const p = await AIMEAT.picture.take({ camera: true, maxSide: 1200 }); if (p) entry.photo = p.key; }; // a small photo with no location data, stored under p.key',
+    triggers: ['photo', 'camera', 'resize', 'kuva', 'valokuva', 'kamera'],
   },
   'aimeat-ai': {
     need: 'have AI write, summarise, draw or transcribe in the app',

@@ -21,9 +21,13 @@
  *   A DATE IS NOT ALWAYS A MOMENT. A calendar square — a chart's day column, a heat map, the day a
  *   row was counted into — must not be re-read in the reader's zone, or it labels itself the day
  *   before for anyone west of the node. `calendar()` pins those.
- * @structure fmt() · num · money · duration · relative · date · time · dateTime · calendar
+ * @structure fmt() · num · money · duration · relative · date · time · dateTime · calendar · coreFmt
  * @usage import { num, dateTime } from '../_core/format.js';
  * @version-history
+ *   v1.3.0 — 2026-12-20 — coreFmt: these functions as one object, which _core/namespace.js puts on
+ *     the page as AIMEAT.fmt when no aimeat-i18n pack is there, so every app writes a date in the
+ *     person's format without installing the pack (97 of 283 public apps wrote dates by hand, 5 used
+ *     AIMEAT.fmt). fmt() does not ask that object back (wish-aimeat-fmt-ja-aimeat-id-jokaisen-kirjaston-mukaan-ja-sanoill).
  *   v1.2.0 — 2026-11-05 — Without AIMEAT.fmt, a date, a time and a number follow the signed-in
  *     person's own region and clock (AIMEAT.auth.displayPrefs()) before the browser; a clock the
  *     caller names (calendar()'s UTC) is kept. Codebase analysis 2026-11-03, decision 10b of
@@ -43,7 +47,9 @@
  */
 function fmt() {
   const ns = typeof window !== 'undefined' ? window.AIMEAT : null;
-  return ns && ns.fmt ? ns.fmt : null;
+  // The formatter _core/namespace.js puts on the page is THIS file (coreFmt below), so it is not
+  // asked: asking it would call back into itself.
+  return ns && ns.fmt && !ns.fmt.core ? ns.fmt : null;
 }
 
 /**
@@ -57,11 +63,18 @@ function fmt() {
  * @returns {{ region: string|null, timezone: string|null }}
  */
 function person() {
+  if (chosen) return chosen;
   const ns = typeof window !== 'undefined' ? window.AIMEAT : null;
   const auth = ns && ns.auth;
   const p = auth && typeof auth.displayPrefs === 'function' ? auth.displayPrefs() : null;
   return { region: (p && p.region) || null, timezone: (p && p.timezone) || null };
 }
+
+/**
+ * The settings an app set with AIMEAT.fmt.use(), which win over the profile; null until then.
+ * @type {{ region: string|null, timezone: string|null } | null}
+ */
+let chosen = null;
 
 /** The settings the browser refused, already reported once, so a page of dates logs one line. */
 let refusedReported = '';
@@ -255,3 +268,62 @@ export function calendar(v, opts) {
   if (f && typeof f.date === 'function') return f.date(at, withUtc);
   try { return asPerson((tag, o) => at.toLocaleDateString(tag, o), withUtc, true); } catch { return String(v); }
 }
+
+/** The currency codes a morsel goes by, which money() refuses: a morsel paces agent work and buys nothing. */
+const MORSEL_CODES = new Set(['MORSEL', 'MORSELS', 'MRSL']);
+
+/**
+ * THE FORMATTER EVERY APP HAS: AIMEAT.fmt as _core/namespace.js puts it on the page when no other
+ * is there. The same names as the aimeat-i18n cortex pack's AIMEAT.fmt (number and num, date, time,
+ * dateTime, relative, duration, money, morsels, use, useProfile, region, timezone), plus calendar
+ * for a day that no zone may move; the pack, when an app installs it, replaces this one. Each call
+ * follows the region and clock set with use(), else the signed-in person's own, then the browser,
+ * and never the language.
+ * `core: true` marks it, so the functions above do not ask it back.
+ */
+export const coreFmt = Object.freeze({
+  core: true,
+  num,
+  number: num,
+  date,
+  time,
+  dateTime,
+  relative,
+  duration,
+  calendar,
+  /**
+   * @param {number} n
+   * @param {string} [currency]  an ISO 4217 code, default USD
+   * @param {Intl.NumberFormatOptions} [opts]
+   */
+  money(n, currency, opts) {
+    if (MORSEL_CODES.has(String(currency || '').toUpperCase())) {
+      throw new TypeError('AIMEAT.fmt.money does not write morsels: a morsel paces agent work and is not money. Use AIMEAT.fmt.morsels(n).');
+    }
+    return money(n, currency, opts);
+  },
+  /**
+   * @param {number} n
+   * @param {string} [word]  the unit word, default "morsels"
+   */
+  morsels(n, word) { return num(n) + ' ' + (word || 'morsels'); },
+  /**
+   * Set the region and the time zone every call writes with, over the profile's.
+   * @param {{ region?: string|null, timezone?: string|null }} [o]
+   * @returns {{ region: string|null, timezone: string|null }}
+   */
+  use(o) {
+    chosen = { region: (o && o.region) || null, timezone: (o && o.timezone) || null };
+    return chosen;
+  },
+  /**
+   * The signed-in person's region and time zone, which aimeat-auth reads from their profile and
+   * every call follows already; kept so an app written for the aimeat-i18n pack runs unchanged.
+   * @returns {Promise<{ region: string|null, timezone: string|null }>}
+   */
+  useProfile() { chosen = null; return Promise.resolve(person()); },
+  /** @returns {string|null} the region in force, or null while the browser decides */
+  region() { return person().region; },
+  /** @returns {string|null} the time zone in force, or null while the browser decides */
+  timezone() { return person().timezone; },
+});

@@ -13,6 +13,12 @@
  *   renderToString/renderRich; the loaders of the rich pipeline's scripts; live memory embeds; attach('md', …).
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script>  AIMEAT.md.render(md, '#out')
  * @version-history
+ *   v1.4.0 — 2026-12-20 — render(text, target, opts), renderToString(text, opts) and
+ *     renderRich(text, target, opts) take { wikiLinks: resolve }: each [[Page]] and [[Page|Label]]
+ *     becomes a link to the href the app's synchronous resolver gives, or stays as its label when the
+ *     resolver answers null (markdown/wiki-links.js; code spans and fences are left as they are).
+ *     AIMEAT.md.wikiLinks(text, resolve) is the same rewrite on its own. Without the option nothing
+ *     changes (wish-aimeat-markdown-and-aimeat-editor-serve-their-libraries-from).
  *   v1.3.0 — 2026-12-19 — The rich pipeline loads markdown-it, its two plugins, DOMPurify and
  *     highlight.js from this node's /lib/ instead of cdn.jsdelivr.net: the same versions and the
  *     same bytes (each vendored file was checked against the sha384 its jsDelivr address carried).
@@ -46,6 +52,7 @@
 import { NODE_URL } from '../_core/config.js';
 import { publicFetch } from '../_core/public-fetch.js';
 import { attach } from '../_core/namespace.js';
+import { wikiLinks } from './wiki-links.js';
 
 var BT = String.fromCharCode(96); // backtick
 var SAFE = /^(https?:|mailto:)/i;
@@ -248,8 +255,35 @@ function parseBlocks(src) {
   return blocks;
 }
 
-function render(text, target) {
-  var div = el('div', { 'class': 'md-body' }, parseBlocks(typeof text === 'string' ? text : ''));
+/**
+ * @typedef {object} RenderOptions
+ * @property {((target: string) => (string|null|undefined)) | { resolve: (target: string) => (string|null|undefined), mark?: (target: string, label: string) => string }} [wikiLinks]
+ *   the page-link resolver: synchronous, the href for a target or null (markdown/wiki-links.js)
+ */
+
+/**
+ * The text after the options' rewrites, before it is parsed: today the page links.
+ * @param {string} text
+ * @param {RenderOptions} [opts]
+ * @returns {string}
+ */
+function prepare(text, opts) {
+  var w = opts && opts.wikiLinks;
+  if (!w) return text;
+  var o = typeof w === 'function' ? { resolve: w } : w;
+  if (!o || typeof o.resolve !== 'function') return text;
+  return wikiLinks(text, { resolve: o.resolve, mark: o.mark, sanitize: sanitizeHref });
+}
+
+/**
+ * The safe-subset render.
+ * @param {string} text
+ * @param {string|Element|null} [target]
+ * @param {RenderOptions} [opts]
+ * @returns {HTMLElement}
+ */
+function render(text, target, opts) {
+  var div = el('div', { 'class': 'md-body' }, parseBlocks(prepare(typeof text === 'string' ? text : '', opts)));
   if (target) {
     var t = typeof target === 'string' ? document.querySelector(target) : target;
     if (t) { t.innerHTML = ''; t.appendChild(div); }   // div content is built with createElement — safe
@@ -257,7 +291,12 @@ function render(text, target) {
   return div;
 }
 // String form of the safe-subset renderer, for callers that must assign to innerHTML.
-function renderToString(text) { return render(text).outerHTML; }
+/**
+ * @param {string} text
+ * @param {RenderOptions} [opts]
+ * @returns {string}
+ */
+function renderToString(text, opts) { return render(text, null, opts).outerHTML; }
 
 // ── rich pipeline (markdown-it + DOMPurify + hljs + mermaid), lazy-loaded on first use ──
 var RICH_CSS = '.md-body li.task-list-item{list-style:none;margin-left:-1.2rem;}' +
@@ -510,8 +549,15 @@ function getMdIt() {
 }
 // Full pipeline render. Resolves to the div.md-body element (also mounted into target when given).
 // Any failure to load the CDN deps falls back to the dependency-free safe-subset render().
-async function renderRich(text, target) {
-  text = typeof text === 'string' ? text : '';
+// opts.wikiLinks rewrites the page links before either path parses the text.
+/**
+ * @param {string} text
+ * @param {string|Element|null} [target]
+ * @param {RenderOptions} [opts]
+ * @returns {Promise<HTMLElement>}
+ */
+async function renderRich(text, target, opts) {
+  text = prepare(typeof text === 'string' ? text : '', opts);
   var div;
   try {
     await ensureRich();
@@ -611,4 +657,12 @@ function citations(text, opts) {
   return { body: body, sources: out };
 }
 
-attach('md', { render: render, renderToString: renderToString, renderRich: renderRich, sanitizeHref: sanitizeHref, sanitizeImgSrc: sanitizeImgSrc, citations: citations });
+/**
+ * The page-link rewrite on its own, with this library's scheme rule.
+ * @param {string} text
+ * @param {RenderOptions['wikiLinks']} resolve
+ * @returns {string}
+ */
+function wikiLinksMd(text, resolve) { return prepare(typeof text === 'string' ? text : '', { wikiLinks: resolve }); }
+
+attach('md', { render: render, renderToString: renderToString, renderRich: renderRich, sanitizeHref: sanitizeHref, sanitizeImgSrc: sanitizeImgSrc, citations: citations, wikiLinks: wikiLinksMd });

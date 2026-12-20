@@ -28,6 +28,8 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.58.0 — 2026-12-20 — ADDITIVE: the platform paragraph names the one home of an app's words on
+ *     the kit (AIMEAT.atelier.i18n) and says AIMEAT.fmt and AIMEAT.id() are on the page already.
  *   v1.57.0 — 2026-12-19 — ADDITIVE: the section "What this node already does: find the need
  *     before you design" after "The Atelier track", in part `start`: one line per need a person
  *     says, with the library that does it (buildNeedTable, from the registry). The library list was
@@ -837,7 +839,9 @@ function composeBody(config: AimeatConfig): string {
     + 'app uses in `<meta name="aimeat-scopes">`. EVERY FUNCTION OF THE TWO, with the login button\'s '
     + 'options and the fields of the session (`displayName`, `owner`), is the platform section '
     + '`lib-auth` and `lib-data` (`aimeat_handbook_get { tier: "build-app-atelier/lib-auth" }`; '
-    + '`lib-i18n` and `lib-fmt` for words and formats): read those, never the libraries\' source.\n\n';
+    + '`lib-i18n` and `lib-fmt` for words and formats): read those, never the libraries\' source. '
+    + 'On the kit an app\'s words have ONE home, `AIMEAT.atelier.i18n` (`use({ en: {…}, fi: {…} }, { kit: false })`, `t(key)`, `onChange(repaint)`), never a word list of your own; '
+    + '`AIMEAT.fmt` (dates, numbers, money) and `AIMEAT.id()` (a record\'s id) are on the page already, with nothing to install.\n\n';
   body += ATELIER_DATA_MAP_STEER + ATELIER_INTRODUCTION_SECTION;
   body += ATELIER_AI_PATH_SECTION;
 

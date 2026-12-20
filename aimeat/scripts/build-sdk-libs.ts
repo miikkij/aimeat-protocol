@@ -19,6 +19,8 @@
  *     minifyWhitespace and minifySyntax; names are kept): the largest fell from 1452 kB to 999 kB, and
  *     from 316 kB to 268 kB as a browser receives it. The readable code is the source under
  *     src/static/sdk-libs/<name>/; a test that reads a bundle never asserts on spacing.
+ *   v1.21.0 - 2026-12-20 - Register aimeat-picture (AIMEAT.picture: pick or take a picture, shrink it
+ *     with its location data dropped, store it).
  *   v1.20.0 - 2026-12-20 - Register aimeat-datafile (AIMEAT.datafile: a person's data out as JSON or
  *     CSV, and a file back in, checked and shown before it is saved).
  *   v1.19.0 - 2026-12-15 - Register aimeat-embed (AIMEAT.embed: the host side of the host bridge msc-host/1).
@@ -87,6 +89,7 @@ export const SDK_LIBS: SdkLib[] = [
   { name: 'labels', entry: 'labels/index.js' },
   { name: 'validate', entry: 'validate/index.js' },
   { name: 'datafile', entry: 'datafile/index.js' },
+  { name: 'picture', entry: 'picture/index.js' },
   { name: 'capabilities', entry: 'capabilities/index.js' },
   { name: 'agents', entry: 'agents/index.js' },
   { name: 'agentface', entry: 'agentface/index.js' },

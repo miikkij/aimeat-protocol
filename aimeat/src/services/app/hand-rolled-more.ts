@@ -33,6 +33,11 @@
  *   wordListPair(code) · readThenSet(code)
  * @usage const said = moreFindings({ html, code, bare, loaded, byHand });
  * @version-history
+ *   v1.3.0 — 2026-12-20 — A picked picture made smaller in code points to aimeat-picture, and routing
+ *     of its own beside the kit to the kit's router; both are counted on the Libraries page.
+ *   v1.2.0 — 2026-12-20 — Dates point to AIMEAT.fmt with nothing to install, and record ids made with
+ *     Math.random point to AIMEAT.id(): both are on every page now (_core/namespace.js), so neither
+ *     finding is counted under a library on the Libraries page.
  *   v1.1.0 — 2026-12-20 — servedHere(address): the addresses outsideFindings names, so the artifact
  *     lint's general cdn-libs-blocked hint stays quiet for them and a page gets one warning each.
  *   v1.0.1 — 2026-12-20 — The version rule names a record read and saved back (readThenSet), not every
@@ -217,6 +222,21 @@ export function moreFindings(page: PageText): string[] {
     found.push('a file export or import of its own (a JSON or CSV download built from a Blob, or a file read with FileReader): `aimeat-datafile` writes a CSV that Excel opens right (a byte-order mark, the separator of the person\'s region, formula-safe text) and a JSON backup the app reads back, and reads a file in with every problem named per row and a preview before anything is saved');
   }
 
+  // A picture the person picked, made smaller in code: drawn to a canvas and encoded again. Measured
+  // 2026-12-19: 40 of 283 apps, 15 of them storing it after.
+  const pickedFile = /<input\b[^>]{0,200}type\s*=\s*["']file["']/i.test(html) || /\bnew\s+FileReader\s*\(|\.files\s*\[|\bcreateImageBitmap\s*\(/.test(bare);
+  if (!loaded('aimeat-picture') && pickedFile && /\.drawImage\s*\(/.test(bare) && /\.(?:toBlob|toDataURL)\s*\(/.test(bare)) {
+    byHand?.add('aimeat-picture');
+    found.push('a picture the person picked, made smaller in code (drawn to a canvas and encoded again): `aimeat-picture` does it with `AIMEAT.picture.take({ camera: true })`, stands a phone photo upright, drops the location data in the file and stores it, answering its address');
+  }
+
+  // Routing of its own beside the kit. Measured 2026-12-19: 41 apps, 30 of them with the kit loaded.
+  if (loaded('aimeat-atelier') && /\baddEventListener\s*\(\s*["'](?:hashchange|popstate)["']|\bonhashchange\s*=|\bonpopstate\s*=|\bhistory\s*\.\s*pushState\s*\(/.test(code)
+    && !/\.\s*router\s*\(/.test(bare)) {
+    byHand?.add('aimeat-atelier');
+    found.push('routing of its own (`hashchange`, `popstate` or `pushState`) while the kit is loaded: `AIMEAT.atelier.router({ routes, target })` gives each view an address, so a link opens it, a reload stays on it and the back button works');
+  }
+
   // A record read, changed and saved back with no version check.
   // The keys are read from the code with its strings; the call itself must be code, not a label.
   const rewritten = /\bAIMEAT\s*\.\s*data\s*\.\s*set\s*\(/.test(bare) ? readThenSet(code) : null;
@@ -225,15 +245,21 @@ export function moreFindings(page: PageText): string[] {
     found.push(`a record is read and saved back with \`AIMEAT.data.set\` and no version check (\`${rewritten}\`), so a second device or tab overwrites what the first saved: read it with \`AIMEAT.data.getEntry(key)\` and save with \`set(key, value, { expectedVersion: entry.version })\`, or change some fields with \`patch(key, fields, { ifVersion })\`; the node then refuses a save over a newer version, and the page reads again and asks`);
   }
 
-  // Dates written by hand.
+  // Dates written by hand. AIMEAT.fmt is on every page an AIMEAT library loads (_core/namespace.js),
+  // so the finding names no library to load and is not counted on the Libraries page.
   if (/\.toLocale(?:Date|Time)String\s*\(|\bIntl\s*\.\s*DateTimeFormat\b/.test(bare)
-    && !/\bfmt\s*\.\s*(?:date|time|dateTime|relative)\s*\(/.test(bare) && !loaded('aimeat-i18n')) {
-    byHand?.add('aimeat-i18n');
+    && !/\bfmt\s*\.\s*(?:date|time|dateTime|relative|calendar)\s*\(/.test(bare)) {
     const fixed = /\.toLocale(?:Date|Time)?String\s*\(\s*["']([a-z]{2}(?:-[A-Z]{2})?)["']|DateTimeFormat\s*\(\s*["']([a-z]{2}(?:-[A-Z]{2})?)["']/.exec(code);
     const tag = fixed ? (fixed[1] ?? fixed[2]) : '';
     found.push('dates written by hand (`toLocaleDateString`, `Intl.DateTimeFormat`)'
       + (tag ? `, with the format fixed to \`'${tag}'\` in the code, so a reader in another region reads it wrong` : '')
-      + ': `AIMEAT.fmt.date(value)` and `fmt.dateTime(value)` (cortex `aimeat-i18n`) write it in the reader\'s own region and time zone, read from their profile');
+      + ': `AIMEAT.fmt.date(value)`, `fmt.dateTime(value)` and `fmt.calendar(day)` write it in the reader\'s own region and time zone, read from their profile, and every AIMEAT library puts `AIMEAT.fmt` on the page');
+  }
+
+  // Record ids made with Math.random. AIMEAT.id() is on every page too, so nothing is counted.
+  if (/\bMath\s*\.\s*random\s*\(\s*\)\s*\.\s*toString\s*\(\s*36\s*\)/.test(bare)
+    && !/\bcrypto\s*\.\s*randomUUID\s*\(|\bAIMEAT\s*\.\s*id\s*\(/.test(bare)) {
+    found.push('record ids made with `Math.random().toString(36)`, which two devices can repeat and which sort in no order: `AIMEAT.id()` gives a unique id that sorts by when it was made, and every AIMEAT library puts it on the page');
   }
 
   // A word list of its own in two languages.

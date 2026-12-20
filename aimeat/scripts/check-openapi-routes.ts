@@ -25,7 +25,7 @@
  * @structure norm · contractPairs · codePairs · NOT_API · DECLARED_ELSEWHERE · main
  * @usage pnpm check:openapi-routes   (add --list to print every pair the code declares)
  * @version-history
- *   2026-12-20 — GET /v1/libs/aimeat-datafile.js answered by the libs family route.
+ *   2026-12-20 — GET /v1/libs/aimeat-datafile.js and aimeat-picture.js answered by the libs family route.
  *   2026-12-12 — GET /v1/feedback/{}/{}: an app's feedback page.
  *   v1.0.13 — 2026-12-05 — POST /v1/public/companies/{}/a2a is declared in routes/company/public.ts with router.use.
  *   v1.0.12 — 2026-12-05 — GET and POST /v1/scim/v2/{}/Groups declared by the same SCIM sub-router as /Users.
@@ -131,6 +131,7 @@ const DECLARED_ELSEWHERE: Record<string, string> = {
     'GET /v1/libs/aimeat-print.js': 'The same family route.',
     'GET /v1/libs/aimeat-validate.js': 'The same family route.',
     'GET /v1/libs/aimeat-datafile.js': 'The same family route.',
+    'GET /v1/libs/aimeat-picture.js': 'The same family route.',
 };
 
 function filesUnder(dir: string): string[] {

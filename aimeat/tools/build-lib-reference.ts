@@ -28,6 +28,8 @@
  * @usage cd aimeat && pnpm exec tsx tools/build-lib-reference.ts [--check]
  *   (or: pnpm build:lib-reference / pnpm check:lib-reference)
  * @version-history
+ *   v1.1.0 — 2026-12-20 — fmt says it is on every page an AIMEAT library loads, with AIMEAT.id beside
+ *     it; i18n says it is for a page without the kit, whose words have one home in the kit's i18n.
  *   v1.0.0 — 2026-11-28 — Initial (wish-kirjautumis-data-ja-kielikirjaston-funktioiden-ohje-yhdell-k).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -66,12 +68,12 @@ export const LIBS: LibSpec[] = [
   },
   {
     id: 'i18n', global: 'AIMEAT.i18n', script: '/v1/cortex/aimeat-i18n/libs/aimeat-i18n.js',
-    what: 'The words: translations, the language in use and its switch.',
+    what: 'The words of a page WITHOUT the Atelier kit: translations, the language in use and its switch. On the kit, an app\'s words have one home, AIMEAT.atelier.i18n: use({ en: {...}, fi: {...} }, { kit: false }) its word list and t(key) its keys there, never in both.',
     where: [{ shape: 'map', file: 'public/cortex-bundled/aimeat-i18n.js', map: 'AIMEAT.i18n' }],
   },
   {
-    id: 'fmt', global: 'AIMEAT.fmt', script: '/v1/cortex/aimeat-i18n/libs/aimeat-i18n.js',
-    what: 'How things are written: dates, times, numbers, money and durations in the person\'s own format and clock.',
+    id: 'fmt', global: 'AIMEAT.fmt', script: '/v1/libs/aimeat-auth.js',
+    what: 'How things are written: dates, times, numbers, money and durations in the person\'s own format and clock. Every AIMEAT library puts it on the page (the script above is the one every app loads), with these calls and calendar(day); the aimeat-i18n pack, when installed, replaces it with the same calls. Beside it, AIMEAT.id() gives a new record a unique id that sorts by when it was made.',
     where: [{ shape: 'map', file: 'public/cortex-bundled/aimeat-i18n.js', map: 'AIMEAT.fmt' }],
   },
 ];

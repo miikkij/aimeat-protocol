@@ -11,6 +11,8 @@
  *   uploaded.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-hand-rolled-more.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-20 — Dates point to AIMEAT.fmt on every page and count nothing; a Math.random id
+ *     points to AIMEAT.id().
  *   v1.0.0 — 2026-12-20 — Initial (wish-julkaisutarkistukseen-kuusi-s-nt-versioton-tallennus-p-iv-m-).
  */
 import { existsSync } from 'node:fs';
@@ -69,16 +71,52 @@ describe('a record read and saved back with no version check', () => {
 });
 
 describe('dates written by hand', () => {
-  it('toLocaleDateString names AIMEAT.fmt, and says the format fixed in the code', () => {
+  it('toLocaleDateString names AIMEAT.fmt on the page already, and says the format fixed in the code', () => {
     const s = said(page([], 'cell.textContent = d.toLocaleDateString("fi-FI");'));
     expect(s).toContain('`AIMEAT.fmt.date(value)`');
+    expect(s).toContain('every AIMEAT library puts `AIMEAT.fmt` on the page');
     expect(s).toContain("fixed to `'fi-FI'`");
-    expect(handRolledLibraries(page([], 'new Intl.DateTimeFormat(undefined).format(d)'))).toContain('aimeat-i18n');
+    // AIMEAT.fmt is no library to load, so the Libraries page counts nothing for it.
+    expect(handRolledLibraries(page([], 'new Intl.DateTimeFormat(undefined).format(d)'))).toEqual([]);
   });
-  it('quiet when the page writes them with AIMEAT.fmt, or loads aimeat-i18n', () => {
+  it('quiet when the page writes them with AIMEAT.fmt', () => {
     expect(said(page([], 'a = d.toLocaleDateString(); b = AIMEAT.fmt.date(d);'))).not.toContain('AIMEAT.fmt.date');
-    const cortex = '<script src="/v1/cortex/aimeat-i18n/libs/aimeat-i18n.js"></' + 'script>';
-    expect(said(page([], 'x = d.toLocaleDateString();', cortex))).not.toContain('AIMEAT.fmt.date');
+    expect(said(page([], 'a = d.toLocaleDateString(); b = AIMEAT.fmt.calendar(day);'))).not.toContain('AIMEAT.fmt.date');
+  });
+});
+
+describe('a picked picture made smaller in code', () => {
+  const resize = 'input.onchange = async function () { var b = await createImageBitmap(input.files[0]); ctx.drawImage(b, 0, 0, w, h); canvas.toBlob(save, "image/jpeg", 0.8); };';
+  it('names aimeat-picture and counts it', () => {
+    expect(said(page([], resize, '<input type="file" id="i">'))).toContain('`AIMEAT.picture.take({ camera: true })`');
+    expect(handRolledLibraries(page([], resize))).toContain('aimeat-picture');
+  });
+  it('quiet when the page loads aimeat-picture, and for a canvas game that saves a screenshot', () => {
+    expect(said(page(['aimeat-picture'], resize))).not.toContain('aimeat-picture');
+    expect(said(page([], 'ctx.drawImage(sprite, x, y); link.href = canvas.toDataURL();'))).not.toContain('aimeat-picture');
+  });
+});
+
+describe('routing of its own beside the kit', () => {
+  const routing = 'window.addEventListener("hashchange", function () { show(location.hash.slice(1)); });';
+  it('names the kit\'s router and counts the kit', () => {
+    expect(said(page(['aimeat-atelier'], routing))).toContain('`AIMEAT.atelier.router({ routes, target })`');
+    expect(handRolledLibraries(page(['aimeat-atelier'], routing))).toContain('aimeat-atelier');
+  });
+  it('quiet without the kit, and when the page uses the kit\'s router', () => {
+    expect(said(page([], routing))).not.toContain('router');
+    expect(said(page(['aimeat-atelier'], routing + ' AIMEAT.atelier.router({ routes: {} });'))).not.toContain('routing of its own');
+  });
+});
+
+describe('record ids made with Math.random', () => {
+  it('names AIMEAT.id()', () => {
+    expect(said(page([], 'item.id = Date.now() + Math.random().toString(36).slice(2);'))).toContain('`AIMEAT.id()`');
+  });
+  it('quiet when the page uses AIMEAT.id or crypto.randomUUID, and for a random number in a game', () => {
+    expect(said(page([], 'a = Math.random().toString(36); b = AIMEAT.id();'))).not.toContain('AIMEAT.id()');
+    expect(said(page([], 'a = Math.random().toString(36); b = crypto.randomUUID();'))).not.toContain('AIMEAT.id()');
+    expect(said(page([], 'var x = Math.random() * width;'))).not.toContain('AIMEAT.id()');
   });
 });
 
