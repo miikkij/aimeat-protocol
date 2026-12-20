@@ -13,7 +13,7 @@
  *   page, by any of its ways out, focus goes back to the control that opened it, if that control is
  *   still on the page and nothing else has taken the focus. The role and the name of the dialog are
  *   in its markup (modal.js, buildModalInner), because a redraw replaces everything inside `modal`.
- * @structure focusables(root) · firstTarget(root) · holdFocus(modal)
+ * @structure holds(root, el) · focusOn(el) · focusables(root) · firstTarget(root) · holdFocus(modal)
  * @usage
  *   document.body.appendChild(modal);
  *   render(true);
@@ -25,9 +25,23 @@
 var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),'
   + 'textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
+// The dialog is also drawn on the minimal page of the unit tests, whose elements have no contains(),
+// no layout and no focus(); there these helpers answer as if the element were not on the page.
+/** Whether `el` is `root` or inside it. */
+function holds(root, el) {
+  return !!el && !!root && typeof root.contains === 'function' && root.contains(el);
+}
+
+/** Move the focus to `el` when it can take it. */
+function focusOn(el) {
+  if (el && typeof el.focus === 'function') el.focus();
+}
+
 /** The controls a person can reach with Tab inside `root`, in document order, visible ones only. */
 function focusables(root) {
+  if (typeof root.querySelectorAll !== 'function') return [];
   return Array.prototype.filter.call(root.querySelectorAll(FOCUSABLE), function (/** @type {HTMLElement} */ el) {
+    if (typeof el.getClientRects !== 'function' || typeof getComputedStyle !== 'function') return false;
     return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   });
 }
@@ -52,20 +66,19 @@ export function holdFocus(modal) {
   // The dialog's opening animation does not move the fields, so the focus goes now; a timeout lets
   // a caller that opens a step of its own straight after the first drawing focus that step instead.
   setTimeout(function () {
-    if (!document.body.contains(modal) || modal.contains(document.activeElement)) return;
-    var target = firstTarget(modal);
-    if (target) target.focus();
+    if (!holds(document.body, modal) || holds(modal, document.activeElement)) return;
+    focusOn(firstTarget(modal));
   }, 30);
 
   function onKey(/** @type {KeyboardEvent} */ e) {
-    if (!document.body.contains(modal)) { document.removeEventListener('keydown', onKey, true); return; }
+    if (!holds(document.body, modal)) { document.removeEventListener('keydown', onKey, true); return; }
     if (e.key !== 'Tab') return;
     var all = focusables(modal);
     if (!all.length) return;
     var first = all[0], last = all[all.length - 1], active = document.activeElement;
-    if (!modal.contains(active)) { e.preventDefault(); first.focus(); return; }
-    if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); return; }
-    if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    if (!holds(modal, active)) { e.preventDefault(); focusOn(first); return; }
+    if (e.shiftKey && active === first) { e.preventDefault(); focusOn(last); return; }
+    if (!e.shiftKey && active === last) { e.preventDefault(); focusOn(first); }
   }
   document.addEventListener('keydown', onKey, true);
 
@@ -74,10 +87,7 @@ export function holdFocus(modal) {
   // with it. When a drawing leaves the focus nowhere, it goes to the first field of the new drawing.
   var redraws = typeof MutationObserver === 'function' ? new MutationObserver(function () {
     var active = document.activeElement;
-    if (!active || active === document.body) {
-      var target = firstTarget(modal);
-      if (target) target.focus();
-    }
+    if (!active || active === document.body) focusOn(firstTarget(modal));
   }) : null;
   if (redraws) redraws.observe(modal, { childList: true });
 
@@ -85,11 +95,11 @@ export function holdFocus(modal) {
   // a newer dialog), so that is where the focus is given back.
   var removeBefore = modal.remove.bind(modal);
   modal.remove = function () {
-    var hadFocus = modal.contains(document.activeElement);
+    var hadFocus = holds(modal, document.activeElement);
     removeBefore();
     document.removeEventListener('keydown', onKey, true);
     if (redraws) redraws.disconnect();
     var free = hadFocus || !document.activeElement || document.activeElement === document.body;
-    if (opener && free && document.body.contains(opener)) opener.focus();
+    if (opener && free && holds(document.body, opener)) focusOn(opener);
   };
 }
