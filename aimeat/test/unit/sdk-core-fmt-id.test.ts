@@ -50,8 +50,9 @@ describe('AIMEAT.fmt writes in the person\'s region, never the language', () => 
   it('follows the region aimeat-auth read from the profile, and does not call itself back', () => {
     const ns = namespace();
     ns.auth = { displayPrefs: () => ({ region: 'fi-FI', timezone: 'Europe/Helsinki' }) };
-    expect(ns.fmt.number(1234.5)).toBe((1234.5).toLocaleString('fi-FI'));
-    expect(ns.fmt.date('2026-12-31T10:00:00Z')).toBe(new Date('2026-12-31T10:00:00Z').toLocaleDateString('fi-FI', { timeZone: 'Europe/Helsinki' }));
+    // Finnish groups thousands with a no-break space and writes a decimal comma; the date is day.month.year.
+    expect(ns.fmt.number(1234.5).replace(/\s/g, ' ')).toBe('1 234,5');
+    expect(ns.fmt.date('2026-12-31T10:00:00Z')).toBe('31.12.2026');
     expect(ns.fmt.calendar('2026-12-31')).toBe('31.12.2026');
     ns.auth = { displayPrefs: () => ({ region: 'en-US', timezone: null }) };
     expect(ns.fmt.calendar('2026-12-31')).toBe('12/31/2026');

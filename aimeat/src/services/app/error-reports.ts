@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description An app's uncaught page errors, counted for its owner. The node adds a small script to
  *   every served app page (error-report-script.ts); it sends each new error once per page load to
- *   `POST /v1/signals/errors` (routes/app-errors.ts), and this file keeps ONE record per app under its
+ *   `POST /v1/signals/errors` (routes/apps/errors.ts), and this file keeps ONE record per app under its
  *   owner: each distinct error once, with how many times it happened, when first and last, and in which
  *   app versions. The owner reads it on the App Catalog page and through `aimeat_app_manage` action
  *   `errors`, and hears of a new error with one notice a day at most, never one per error.

@@ -40,7 +40,7 @@
  *   r.go('items/7', { replace: true });
  * @parts router link
  * @use router navigate
- * @fork router Listen to hashchange yourself; you give up the pattern match, the view cleanup, the kit's view swap, the focus move to the new view's heading and the fallback for an unknown address.
+ * @fork router Handle hashchange yourself; you give up the pattern match, the view cleanup, the kit's view swap, the focus move to the new view's heading and the fallback for an unknown address.
  * @version-history
  *   v1.0.0 — 2026-12-20 — Initial (wish-atelier-kittiin-n-kymien-reititys-osoite-joka-n-kym-lle-ja-t).
  */

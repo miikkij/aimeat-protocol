@@ -22,7 +22,7 @@
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
  *   2026-12-20 — errors and errors_clear: the app's uncaught page errors, counted for its owner
- *     (services/app/error-reports.ts, routes/app-errors.ts).
+ *     (services/app/error-reports.ts, routes/apps/errors.ts).
  *   2026-12-17 — dev_level: full names what it changes (how the app is offered) and what stays the
  *     owner's to write; it said "works on it as on their own app" (decision a of security review portion 23).
  *   2026-12-16 — move (filename, to): the app's addresses forward for good to another of the owner's apps and

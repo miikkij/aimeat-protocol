@@ -329,7 +329,7 @@ export function registerAppManageTool(
                 }));
             case 'errors':
             case 'errors_clear': {
-                // The same service the REST route calls (routes/app-errors.ts), on the caller's own app.
+                // The same service the REST route calls (routes/apps/errors.ts), on the caller's own app.
                 const out = await ownAppErrors(storage, ownerGhii, filename, action === 'errors_clear' ? 'clear' : 'read');
                 return 'refusal' in out ? toolError(out.refusal.code, out.refusal.message) : answer(out.answer);
             }

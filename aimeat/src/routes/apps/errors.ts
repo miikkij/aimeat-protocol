@@ -1,5 +1,5 @@
 /**
- * @file src/routes/app-errors.ts
+ * @file src/routes/apps/errors.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An app's uncaught page errors, counted for its owner (services/app/error-reports.ts).
@@ -20,16 +20,16 @@
  */
 import express, { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import type { AimeatConfig } from '../config-types.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope } from '../auth/middleware.js';
-import { success, error } from '../middleware/envelope.js';
-import { callerOf } from '../middleware/caller.js';
-import { rateLimit } from '../middleware/rate-limit.js';
-import { logger } from '../utils/logger.js';
-import { resolveAppFilename } from '../services/app/app-ref.js';
-import { cleanReport, ownAppErrors, recordAppError } from '../services/app/error-reports.js';
-import { localAccountName } from '../utils/gaii.js';
+import type { AimeatConfig } from '../../config-types.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf } from '../../middleware/caller.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+import { logger } from '../../utils/logger.js';
+import { resolveAppFilename } from '../../services/app/app-ref.js';
+import { cleanReport, ownAppErrors, recordAppError } from '../../services/app/error-reports.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** What the script sends; every field is cut again by cleanReport. */
 const ReportSchema = z.object({
@@ -100,7 +100,7 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
       return;
     }
     res.json(success(config.nodeId, out.answer, action === 'read' ? [
-      { description: 'Empty the list once the errors are fixed', method: 'DELETE', url: `/v1/apps/errors?filename=${encodeURIComponent(file)}` },
+      { description: 'Empty the list once the errors are fixed', method: 'DELETE', url: `/v1/apps/errors?${new URLSearchParams({ filename: file })}` },
     ] : []));
   }
 

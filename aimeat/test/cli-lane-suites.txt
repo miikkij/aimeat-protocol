@@ -22,6 +22,7 @@ e2e-app-ai-path
 e2e-app-audience-gates
 e2e-app-code-guesses
 e2e-app-compliance
+e2e-app-errors
 e2e-app-feedback
 e2e-app-icon-upload
 e2e-app-lineage-nodes

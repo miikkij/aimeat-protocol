@@ -396,7 +396,7 @@ export const PARTS = {
     variants: [],
     tokens: [],
     use: ["navigate"],
-    fork: "Listen to hashchange yourself; you give up the pattern match, the view cleanup, the kit's view swap, the focus move to the new view's heading and the fallback for an unknown address.",
+    fork: "Handle hashchange yourself; you give up the pattern match, the view cleanup, the kit's view swap, the focus move to the new view's heading and the fallback for an unknown address.",
     file: "router.js",
   },
   "searchBar": {

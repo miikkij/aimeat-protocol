@@ -25,7 +25,7 @@
       "digest": "sha256:f07cc4599bafa8602b39d9b0"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/storage/storage-factory.ts",
@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:dc184b548415bb2c228e9033"
+      "digest": "sha256:2352a44160c64161d1ad80ba"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -173,7 +173,7 @@
       "digest": "sha256:a6e0316802deb2ba240d3862"
     },
     "08-threat-model.md": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "docs/security/threat-model.md",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -184,7 +184,7 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:ec685332802adcf7da8398ef"
+      "digest": "sha256:514f2635b36cda9b1cb6dd51"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-15",
@@ -274,7 +274,7 @@
       "digest": "sha256:77c6ae46bc5ec76540d42074"
     },
     "16-known-limitations.md": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "docs/known_gaps.md",
         "docs/security/threat-model.md",
@@ -289,7 +289,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:00079495036a339843f214e4"
+      "digest": "sha256:e0410bfb3927609f8dae26a3"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-17",
@@ -436,7 +436,7 @@
       "aimeat/src/services/mandate/check.ts": "233fe2f13e2b0b95",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
-      "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
+      "aimeat/src/services/visibility/analytics-tags.ts": "ba7e0c57ad9755a7",
       "aimeat/src/config/visibility.ts": "43c069405c3d7a85",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "14c4881b38687511",
       "aimeat/src/services/job-seeding.ts": "d0f85dca6298dcc5",
@@ -558,7 +558,7 @@
       "aimeat/src/services/content/risk-read.ts": "a54497e0a2a57e61",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
-      "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
+      "aimeat/src/services/visibility/analytics-tags.ts": "ba7e0c57ad9755a7",
       "aimeat/src/services/connect-tunnel/recheck.ts": "9a3d123222bbb3a0"
     },
     "09-hardening-guide.md": {
@@ -644,7 +644,7 @@
       "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
-      "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
+      "aimeat/src/services/visibility/analytics-tags.ts": "ba7e0c57ad9755a7",
       "aimeat/src/config/visibility.ts": "43c069405c3d7a85",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "14c4881b38687511",
       "aimeat/src/services/job-seeding.ts": "d0f85dca6298dcc5"
