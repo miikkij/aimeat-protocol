@@ -7,6 +7,8 @@
  *   the agents as a table that opens into a card), the ink rail, the device-auth approvals, the
  *   scope modal.
  * @version-history
+ *   v4.31.2 -- 2026-12-20 -- The connector's second command is `npx aimeat connect serve --http`: without
+ *     --http it is a stdio MCP server, and the computer never connected (seen on a Linux computer).
  *   v4.31.1 -- 2026-12-07 -- An agent opened from an address (?agent=, with section=mandates) is
  *     scrolled to when its card is drawn, after the list loads, and to its open Mandates part: the
  *     fixed half-second wait ran before a long list had loaded, and the card opened out of sight.
@@ -811,7 +813,7 @@ export default function AgentsTab({ session, showToast, onStats }) {
                     <${Actions}><${Loud} copy=${`npx aimeat connect --url ${getNodeUrl()} --owner ${session.owner}`}>${t('profile.agents.copyCommand')}<//><//>
 
                     <${SubHeading}>${t('profile.agents.cliServe')}<//>
-                    <${Code} block>npx aimeat connect serve<//>
+                    <${Code} block>npx aimeat connect serve --http<//>
 
                     <${Note}>${t('profile.agents.cliDesc')}<//>`}
 

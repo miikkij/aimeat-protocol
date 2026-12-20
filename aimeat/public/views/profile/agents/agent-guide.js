@@ -24,6 +24,8 @@
  *   NoComputersHere({ session }) · nodeTakesComputers() · NoAgentsYet({ onPick })
  * @usage <${AgentGuide} session=${session} onConnect=${openConnect} onNew=${openNew} first />
  * @version-history
+ *   v1.3.2 — 2026-12-20 — ConnectorSteps' second command is `npx aimeat connect serve --http`: without
+ *     --http it is a stdio MCP server for one AI client, and the computer never connected.
  *   v1.3.1 — 2026-12-04 — "Get apps →" opens Get apps on the Apps page (/v1/appcat?view=get), where
  *     an app with its own agent is installed now; it opened the Packages page.
  *   v1.3.0 — 2026-11-24 — AgentGuide takes `num`: the Agents page numbers it 02.1, a part of its
@@ -107,8 +109,8 @@ export function ConnectorSteps({ session, accepting }) {
   const install = `npx aimeat connect --url ${getNodeUrl()} --owner ${session?.owner ?? ''}`;
   return html`
     <${Code} block>${install}<//>
-    <${Code} block>npx aimeat connect serve<//>
-    <${Actions}><${Loud} copy=${`${install}\nnpx aimeat connect serve`}>${t('profile.agents.copyCommand')}<//><//>
+    <${Code} block>npx aimeat connect serve --http<//>
+    <${Actions}><${Loud} copy=${`${install}\nnpx aimeat connect serve --http`}>${t('profile.agents.copyCommand')}<//><//>
   `;
 }
 

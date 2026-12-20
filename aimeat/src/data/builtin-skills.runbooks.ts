@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-20 -- manage-my-agents names `npx aimeat connect serve --http` for a worker's computer;
+ *     without --http the computer never connects.
  *   2026-12-17 -- manage-my-agents: agents that report one program hash share one decision, so
  *     the person is told every agent and command under it (decision 2026-12-17, F-9a22ea9dc4).
  *   2026-12-16 -- node-operations: aimeat_admin_agents answers the permissions each agent's owner approved,
@@ -319,7 +321,8 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
 - **Work while they are away:** a worker. Ask where it should run.
   - On their computer: it needs the connector, a small program that keeps one connection open to
     this AIMEAT (\`npx aimeat connect --url <this node> --owner <them>\`, then
-    \`npx aimeat connect serve\`), and the computer stays on while it works. Read the organisms and
+    \`npx aimeat connect serve --http\`; without \`--http\` it is a stdio MCP server for one AI client and
+    the computer never connects), and the computer stays on while it works. Read the organisms and
     workspaces it will work on first (\`aimeat_workspace_list\`), then propose the agent with
     \`aimeat_agent_propose\` (a name, its purpose naming that data, a crew definition, and
     \`schedule\` when it works on a schedule); the owner approves it at the \`approval_url\` the answer

@@ -44426,7 +44426,7 @@
   "agentsHub.list.addPc": "Add a computer",
   "agentsHub.task.waitsPc": "Waits for its computer",
   "agentsHub.problem.step1": "Switch on the computer {pc}.",
-  "agentsHub.problem.step2": "Open the AIMEAT Agency app on it, or on a server run \"npx aimeat connect serve\".",
+  "agentsHub.problem.step2": "Open the AIMEAT Agency app on it, or on a server run \"npx aimeat connect serve --http\".",
   "agentsHub.problem.step3": "This view updates by itself when the computer connects, and the agent goes on with the task it was given.",
   "agentsHub.problem.waitingFor": "Waiting for {pc} to connect…",
   "agentsHub.problem.other": "The computer is no longer in use? Other ways",

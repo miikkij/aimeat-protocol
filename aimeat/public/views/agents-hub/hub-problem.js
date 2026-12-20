@@ -18,6 +18,7 @@
  * @usage const problem = problemOf(item, record, work.tasks, failing, hub.connectors);
  *   html`<${HubProblem} item=${item} record=${record} problem=${problem} connectors=${hub.connectors} onChanged=${reload} />`
  * @version-history
+ *   v1.3.1 — 2026-12-20 — The server step names `npx aimeat connect serve --http`, which connects the computer.
  *   v1.3.0 — 2026-12-13 — An agent with no computer whose webhook URL is on is not told it needs a
  *     computer: the program behind the webhook gets its work
  *     (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
@@ -155,7 +156,7 @@ export function HubProblem({ item, record, problem, connectors, onChanged, onAdd
           <${Note} kind="lead">${problem.text}<//>
           <${StepList} steps=${[
             w('problem.step1', 'Switch on the computer {pc}.').replace('{pc}', problem.pc),
-            w('problem.step2', 'Open the AIMEAT Agency app on it, or on a server run "npx aimeat connect serve".'),
+            w('problem.step2', 'Open the AIMEAT Agency app on it, or on a server run "npx aimeat connect serve --http".'),
             w('problem.step3', 'This view updates by itself when the computer connects, and the agent goes on with the task it was given.'),
           ]} />
           <${Note} kind="state" tone="attention">${w('problem.waitingFor', 'Waiting for {pc} to connect…').replace('{pc}', problem.pc)}<//>

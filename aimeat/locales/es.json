@@ -45347,7 +45347,7 @@
   "agentsHub.list.addPc": "Agregar una computadora",
   "agentsHub.task.waitsPc": "Espera a su computadora",
   "agentsHub.problem.step1": "Enciende la computadora {pc}.",
-  "agentsHub.problem.step2": "Abre en ella la app AIMEAT Agency; en un servidor, ejecuta \"npx aimeat connect serve\".",
+  "agentsHub.problem.step2": "Abre en ella la app AIMEAT Agency; en un servidor, ejecuta \"npx aimeat connect serve --http\".",
   "agentsHub.problem.step3": "Esta vista se actualiza sola cuando la computadora se conecta, y el agente sigue con la tarea que se le dio.",
   "agentsHub.problem.waitingFor": "Esperando a que {pc} se conecte…",
   "agentsHub.problem.other": "¿La computadora ya no se usa? Otras opciones",

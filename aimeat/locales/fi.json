@@ -45350,7 +45350,7 @@
   "agentsHub.list.addPc": "Lisää tietokone",
   "agentsHub.task.waitsPc": "Odottaa tietokonetta",
   "agentsHub.problem.step1": "Käynnistä tietokone {pc}.",
-  "agentsHub.problem.step2": "Avaa siinä AIMEAT Agency -sovellus. Palvelimella aja komento \"npx aimeat connect serve\".",
+  "agentsHub.problem.step2": "Avaa siinä AIMEAT Agency -sovellus. Palvelimella aja komento \"npx aimeat connect serve --http\".",
   "agentsHub.problem.step3": "Tämä näkymä päivittyy itsestään, kun tietokone on yhteydessä, ja agentti jatkaa sille annettua tehtävää.",
   "agentsHub.problem.waitingFor": "Odotetaan yhteyttä tietokoneelta {pc}…",
   "agentsHub.problem.other": "Tietokone ei ole enää käytössä? Muut vaihtoehdot",

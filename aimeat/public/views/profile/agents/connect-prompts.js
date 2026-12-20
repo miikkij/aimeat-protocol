@@ -7,6 +7,7 @@
  *   max-file-lines. The Hello Integration instruction is NOT here: the Agents tab fetches it
  *   from GET /v1/prompts/hello-integration, which serves the CLI's own text.
  * @version-history
+ *   v1.4.1 — 2026-12-20 — The EC2 steps keep the computer connected with `npx aimeat connect serve --http`.
  *   v1.4.0 — 2026-12-13 — buildAgentPrompt step 5 names the agent's other identities, and a new step 6 is
  *     the capability test (POST /v1/agents/{name}/hello-test). The task-runner flow has 9 steps. Additive.
  *   v1.3.3 — 2026-11-07 — buildAgentPrompt describes AIMEAT with the story's one line (docs/AIMEAT-Story.md), not "an agent coordination platform".
@@ -273,7 +274,7 @@ export const PLATFORMS = {
 <ol><li>Launch an EC2 instance (t3.micro is fine)</li>
 <li>SSH in and install Node.js 24 or newer</li>
 <li>Run: <code>npx aimeat connect</code></li>
-<li>Then: <code>npx aimeat connect serve</code> for persistent MCP server</li></ol>`,
+<li>Then: <code>npx aimeat connect serve --http</code> to keep the computer connected</li></ol>`,
 };
 export const PLATFORM_KEYS = ['windows','mac','linux','wsl2','android','aws'];
 export const PLATFORM_LABELS = { windows:'profile.platforms.windows', mac:'profile.platforms.mac', linux:'profile.platforms.linux', wsl2:'profile.platforms.wsl2', android:'profile.platforms.android', aws:'profile.platforms.aws' };
