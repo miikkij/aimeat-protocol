@@ -13,9 +13,18 @@
  *      own, and holding a long-lived pooled connection per company would leak both file
  *      descriptors and the fact of who sent when.
  *
- * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · sendAsCompany
+ *   3. With authMethod 'entra' there is no mailbox password at all: an Entra ID app registration
+ *      proves itself with its client secret (sealed like the password), the node fetches an app-only
+ *      token for Exchange Online (services/email/entra-app-token.ts, scope ENTRA_SMTP_SCOPE) and signs
+ *      in with XOAUTH2. The token is kept per company until shortly before it expires.
+ *
+ * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-20 — authMethod 'entra' (wish-yrityksen-oma-smtp-ilman-salasanaa-exchange-online-basic-aut):
+ *     tenant id, client id and client secret instead of a password, XOAUTH2 at send. Changing the method
+ *     drops the stored secret unless a new one comes with it, so a password is never sent as a client
+ *     secret or the other way round. A token refusal is told in fixed words naming the company's field.
  *   2026-10-25 — The SMTP host passes the outbound address rules at save and before each send
  *     (smtp-host-check.ts): a private-network host only when the operator lists it in
  *     email.company_smtp_private_hosts, loopback on a local node as before. The send connects to the
@@ -32,11 +41,12 @@
  *   v1.0.0 — 2026-08-07 — Per-company sending identity for the outbound door.
  */
 import { createTransport } from 'nodemailer';
+import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { checkSmtpHost } from './smtp-host-check.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { CompanySmtpRecord, CompanySmtpPublic } from '../../models/company-smtp-schemas.js';
+import type { CompanySmtpRecord, CompanySmtpPublic, CompanySmtpAuthMethod } from '../../models/company-smtp-schemas.js';
 import { toPublicSmtp } from '../../models/company-smtp-schemas.js';
 import type { EmailAttachment } from '../email.js';
 import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
@@ -44,14 +54,26 @@ import { logger } from '../../utils/logger.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { CompanyError, requireOwnCompany } from './company-service.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
+import { entraTokenSource, type EntraTokenSource } from '../email/entra-app-token.js';
+import { isValidClientId, isValidTenantId } from '../../config/smtp.js';
+
+/** The API an Exchange Online SMTP token is for (Microsoft: "Authenticate an SMTP connection using OAuth"). */
+export const ENTRA_SMTP_SCOPE = 'https://outlook.office365.com/.default';
 
 export interface CompanySmtpInput {
   host: string;
   port?: number;
   secure?: boolean;
   username?: string | null;
-  /** Plaintext on the way in only; stored encrypted. Omit on an update to keep the stored one. */
+  /**
+   * Plaintext on the way in only; stored encrypted. Omit on an update to keep the stored one. With
+   * authMethod 'entra' this is the app registration's client secret.
+   */
   password?: string | null;
+  /** 'password' when omitted on a new identity; omitted on an update keeps the stored method. */
+  authMethod?: CompanySmtpAuthMethod;
+  entraTenantId?: string | null;
+  entraClientId?: string | null;
   fromAddress: string;
   fromName?: string | null;
   replyTo?: string | null;
@@ -78,23 +100,52 @@ export async function setCompanySmtp(
   }
 
   const existing = await storage.getCompanySmtp(companyId);
-  let passwordEnc = existing?.passwordEnc ?? null;
-  if (input.password !== undefined && input.password !== null && input.password !== '') {
+  const authMethod: CompanySmtpAuthMethod = input.authMethod ?? existing?.authMethod ?? 'password';
+  const newSecret = input.password !== undefined && input.password !== null && input.password !== '';
+  // A stored secret belongs to the method it was given for: a mailbox password is never sent to
+  // Entra as a client secret, nor a client secret to the mail server as a password.
+  let passwordEnc = existing && existing.authMethod === authMethod ? existing.passwordEnc : null;
+  if (newSecret) {
     const key = getEncryptionKey(config);
     if (!key) {
       // Refusing beats storing a credential in the clear, and saying so beats a silent downgrade.
       throw new CompanyError('NO_ENCRYPTION_KEY', 503,
-        'This node cannot store an SMTP password: AIMEAT_ENCRYPTION_KEY is unset');
+        `This node cannot store an SMTP ${authMethod === 'entra' ? 'client secret' : 'password'}: AIMEAT_ENCRYPTION_KEY is unset`);
     }
-    passwordEnc = encrypt(input.password, key);
+    passwordEnc = encrypt(input.password!, key);
+  }
+
+  let entraTenantId: string | null = null;
+  let entraClientId: string | null = null;
+  const username = input.username?.trim() || null;
+  if (authMethod === 'entra') {
+    entraTenantId = (input.entraTenantId === undefined ? existing?.entraTenantId : input.entraTenantId)?.trim() || null;
+    entraClientId = (input.entraClientId === undefined ? existing?.entraClientId : input.entraClientId)?.trim().toLowerCase() || null;
+    if (!isValidTenantId(entraTenantId)) {
+      throw new CompanyError('INVALID_SMTP', 400,
+        'entra_tenant_id must be the directory (tenant) id of the organisation that owns the mailbox, or one of its domains; "common" and "organizations" cannot issue an app-only token');
+    }
+    if (!isValidClientId(entraClientId)) {
+      throw new CompanyError('INVALID_SMTP', 400, 'entra_client_id must be the application (client) id of the app registration, a GUID');
+    }
+    if (!passwordEnc) {
+      throw new CompanyError('INVALID_SMTP', 400,
+        existing && existing.authMethod !== 'entra'
+          ? 'client_secret is required when the sign-in changes to entra: the stored password is not kept'
+          : 'client_secret is required: the app registration proves itself with it');
+    }
+    if (username && !isValidEmail(username)) {
+      throw new CompanyError('INVALID_SMTP', 400, 'username must be the mailbox address the token signs in as');
+    }
   }
 
   const now = new Date().toISOString();
   const row: CompanySmtpRecord = {
     companyId, ownerGhii, host, port,
     secure: input.secure ?? (port === 465),
-    username: input.username?.trim() || null,
+    username: authMethod === 'entra' && username ? username.toLowerCase() : username,
     passwordEnc,
+    authMethod, entraTenantId, entraClientId,
     fromAddress,
     fromName: input.fromName?.trim() || null,
     replyTo: input.replyTo?.trim().toLowerCase() || null,
@@ -115,6 +166,8 @@ export async function getCompanySmtpPublic(storage: Storage, ownerGhii: string, 
 export async function deleteCompanySmtp(storage: Storage, ownerGhii: string, companyId: string): Promise<void> {
   await requireOwnCompany(storage, ownerGhii, companyId);
   await storage.deleteCompanySmtp(companyId);
+  // The token fetched with the removed client secret goes too.
+  forgetCompanyToken(companyId);
 }
 
 export interface CompanySender {
@@ -122,6 +175,8 @@ export interface CompanySender {
   password: string | null;
   /** The operator's list of private mail servers a company may use (config.companySmtpPrivateHosts). */
   privateHosts: readonly string[];
+  /** Entra ID's sign-in host for an 'entra' identity: the node's own (email.entra_authority), the public cloud by default. */
+  entraAuthority?: string;
 }
 
 /**
@@ -147,7 +202,65 @@ export async function resolveCompanySender(
     }
     password = decrypt(smtp.passwordEnc, key);
   }
-  return { smtp, password, privateHosts: config.companySmtpPrivateHosts };
+  return { smtp, password, privateHosts: config.companySmtpPrivateHosts, entraAuthority: config.entraAuthority };
+}
+
+/** Token sources kept per company and credential, so a send reuses a token until it nears expiry. */
+// process-local: a second process fetches its own token from Entra ID once; nothing is lost.
+const TOKEN_SOURCES = new Map<string, EntraTokenSource>();
+const TOKEN_SOURCES_MAX = 500;
+
+function tokenSourceKey(smtp: CompanySmtpRecord, secret: string): string {
+  // The secret is in the key only as a hash, so a new secret gets a new source and the old token goes.
+  const h = createHash('sha256').update(secret).digest('base64url');
+  return `${smtp.companyId}|${smtp.entraTenantId}|${smtp.entraClientId}|${h}`;
+}
+
+/**
+ * The access token the company's app registration gets for Exchange Online. Throws the token
+ * source's MailTransportError; sendAsCompany turns it into fixed words.
+ */
+export async function companyToken(
+  smtp: CompanySmtpRecord, secret: string, authority?: string,
+  deps: Parameters<typeof entraTokenSource>[2] = {},
+): Promise<string> {
+  const key = `${tokenSourceKey(smtp, secret)}|${authority ?? ''}`;
+  let source = TOKEN_SOURCES.get(key);
+  if (!source) {
+    source = entraTokenSource(
+      { tenantId: smtp.entraTenantId ?? '', clientId: smtp.entraClientId ?? '', clientSecret: secret, ...(authority ? { authority } : {}) },
+      ENTRA_SMTP_SCOPE, deps);
+    for (const k of TOKEN_SOURCES.keys()) {
+      if (k.startsWith(`${smtp.companyId}|`)) TOKEN_SOURCES.delete(k);
+    }
+    if (TOKEN_SOURCES.size >= TOKEN_SOURCES_MAX) TOKEN_SOURCES.delete(TOKEN_SOURCES.keys().next().value!);
+    TOKEN_SOURCES.set(key, source);
+  }
+  return source.getToken();
+}
+
+/** Forget a company's kept token, so the next send asks Entra ID again (after a refused sign-in). */
+function forgetCompanyToken(companyId: string): void {
+  for (const k of TOKEN_SOURCES.keys()) {
+    if (k.startsWith(`${companyId}|`)) TOKEN_SOURCES.delete(k);
+  }
+}
+
+/**
+ * A refused token request in fixed words that name the company's own fields. The token source's
+ * own sentences name the node's own Entra settings (AIMEAT_EMAIL_ENTRA_CLIENT_ID and the others), which
+ * are not what a company's owner set.
+ */
+function tokenFailureText(err: unknown): string {
+  const code = typeof (err as { code?: unknown })?.code === 'string' ? (err as { code: string }).code : 'ENTRA_TOKEN_UNAVAILABLE';
+  switch (code) {
+    case 'ENTRA_SECRET_EXPIRED': return `The client secret of the company's app registration has expired. Make a new one in Entra ID and save it on the company's sending identity (${code}).`;
+    case 'ENTRA_CREDENTIAL_REJECTED': return `Entra ID refused the company's app registration. Check the client id and the client secret: the secret's value, not its id (${code}).`;
+    case 'ENTRA_TENANT_UNKNOWN': return `Entra ID did not find the company's tenant. Check the tenant id (${code}).`;
+    case 'ENTRA_SCOPE_REJECTED': return `Entra ID issued no token for Exchange Online. Give the app registration the Office 365 Exchange Online permission SMTP.SendAsApp and grant admin consent (${code}).`;
+    case 'ENTRA_UNREACHABLE': return `Entra ID (login.microsoftonline.com) could not be reached. Outbound HTTPS to it must be open (${code}).`;
+    default: return `Entra ID issued no token for the company's app registration (${code}).`;
+  }
 }
 
 /**
@@ -155,13 +268,15 @@ export async function resolveCompanySender(
  * what the remote end said (nodemailer puts a refused greeting's first line in it), and that is
  * never passed back: it read the first line of whatever service a host and port pointed at.
  */
-function sendFailureText(err: unknown, host: string, port: number): string {
+function sendFailureText(err: unknown, host: string, port: number, authMethod: CompanySmtpAuthMethod = 'password'): string {
   const e = (err ?? {}) as { code?: unknown; originalCode?: unknown; responseCode?: unknown };
   const code = typeof e.code === 'string' ? e.code : 'ERROR';
   const sys = typeof e.originalCode === 'string' ? ` ${e.originalCode}` : '';
   const smtp = typeof e.responseCode === 'number' ? `, SMTP ${e.responseCode}` : '';
   switch (code) {
-    case 'EAUTH': return `The company's mail server refused the sign-in (${code}${smtp}).`;
+    case 'EAUTH': return authMethod === 'entra'
+      ? `The company's mail server refused the app registration's token (${code}${smtp}). In Exchange Online the app's service principal must be registered and given access to the mailbox, and SMTP AUTH must be on for that mailbox.`
+      : `The company's mail server refused the sign-in (${code}${smtp}).`;
     case 'EENVELOPE': return `The company's mail server refused the sender or the recipient (${code}${smtp}).`;
     case 'EMESSAGE': return `The company's mail server did not take the message (${code}${smtp}).`;
     default: return `The company's mail server ${host}:${port} did not accept the connection as a mail server (${code}${sys}${smtp}).`;
@@ -188,12 +303,24 @@ export async function sendAsCompany(
   if (checked.address === null) {
     return { ok: false, error: `The company's mail server ${smtp.host} could not be found (DNS).` };
   }
+  let auth: { user: string; pass: string } | { type: 'OAuth2'; user: string; accessToken: string } | undefined;
+  if (smtp.authMethod === 'entra') {
+    if (!password) return { ok: false, error: 'The company\'s app registration has no client secret stored. Save one on the company\'s sending identity.' };
+    try {
+      auth = { type: 'OAuth2', user: smtp.username ?? smtp.fromAddress, accessToken: await companyToken(smtp, password, sender.entraAuthority) };
+    } catch (err) {
+      logger.error(`Company SMTP token refused: ${subject}`, { code: (err as { code?: string }).code });
+      return { ok: false, error: tokenFailureText(err) };
+    }
+  } else if (smtp.username) {
+    auth = { user: smtp.username, pass: password ?? '' };
+  }
   const transporter = createTransport({
     host: checked.address,
     port: smtp.port,
     secure: smtp.secure,
     ...(isIP(smtp.host.replace(/^\[|\]$/g, '')) ? {} : { servername: smtp.host }),
-    auth: smtp.username ? { user: smtp.username, pass: password ?? '' } : undefined,
+    auth,
   });
   try {
     const from = smtp.fromName ? `"${smtp.fromName.replaceAll('"', "'")}" <${smtp.fromAddress}>` : smtp.fromAddress;
@@ -208,7 +335,8 @@ export async function sendAsCompany(
     return { ok: true };
   } catch (err) {
     logger.error(`Company SMTP send failed: ${subject}`, { error: (err as Error).message });
-    return { ok: false, error: sendFailureText(err, smtp.host, smtp.port) };
+    if (smtp.authMethod === 'entra' && (err as { code?: unknown })?.code === 'EAUTH') forgetCompanyToken(smtp.companyId);
+    return { ok: false, error: sendFailureText(err, smtp.host, smtp.port, smtp.authMethod) };
   } finally {
     transporter.close();
   }

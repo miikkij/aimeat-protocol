@@ -267,7 +267,9 @@ describe('members, roles named with the app\'s roleLabels', () => {
       i18n.setLang('en');
       document.body.removeChild(host);
       delete (window as any).AIMEAT.atelier;
-      delete (window as any).AIMEAT.iam.audit;
+      // The screen can still draw its history once after the test (its own refresh); an empty
+      // audit answers it instead of a missing function.
+      (window as any).AIMEAT.iam.audit = async () => [];
     }
   });
 });

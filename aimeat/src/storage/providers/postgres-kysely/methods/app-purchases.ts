@@ -6,6 +6,7 @@
  *   purchase receipt a buyer holds for a paid app, plus the license-validity check the fork/download gate
  *   uses. Translated 1:1 from the SQLite/Prisma implementations — appManifest is a jsonb column.
  * @version-history
+ *   2026-12-20 — listSingleLicenseVersions: the versions bought with a single licence, without the content.
  *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
  *   2026-10-15 — hasValidLicense takes the version being served: a single licence covers it only when bought at that version or later (feature-list audit #110).
  *   v1.1.0 — 2026-10-11 — A morsel is pacing, never a price: the columns priceMorsels /
@@ -80,5 +81,12 @@ export const appPurchaseMethods = {
       return !!single;
     }
     return false;
+  },
+  async listSingleLicenseVersions(this: PostgresKyselyStorage, sellerGaii: string, filename: string, purchasedUntil?: string): Promise<number[]> {
+    let q = this.db.selectFrom('AppPurchase').select('appVersionNumber').distinct()
+      .where('sellerGaii', '=', sellerGaii).where('appFilename', '=', filename).where('licenseType', '=', 'single');
+    if (purchasedUntil) q = q.where('purchasedAt', '<=', new Date(purchasedUntil));
+    const rows = await q.execute();
+    return rows.map(r => Number(r.appVersionNumber));
   },
 };

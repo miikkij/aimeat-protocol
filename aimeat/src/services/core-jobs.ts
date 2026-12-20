@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-20 — app-version-retention: the published versions of every app past the operator's keep
+ *     count or age limit are removed (services/app/version-retention.ts).
  *   2026-12-15 — federation-work-outbox and federation-work-settlement: moves of work between two servers sent again, and the
  *     daily settlement with each other server (federation phase 5.4).
  *   2026-12-15 — The dispute timeout leaves a copy of another server's dispute to that server, and resolves a
@@ -409,6 +411,12 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('held-label-release', async () => {
     const { sweepHeldAppLabels } = await import('./held-app-labels.js');
     await sweepHeldAppLabels(storage, config);
+  });
+  // The published versions of every app past apps.version_keep or apps.version_max_age_days
+  // (services/app/version-retention.ts).
+  scheduler.registerCoreHandler('app-version-retention', async () => {
+    const { sweepAppVersions } = await import('./app/version-retention.js');
+    await sweepAppVersions(storage, config);
   });
   // The legal hold forgets a record when its retention ends, and the operators are reminded of the
   // apps in operator custody (services/app/transfer/sweeps.ts, app space phase 3).

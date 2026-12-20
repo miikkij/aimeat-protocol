@@ -14,6 +14,7 @@
     "listAppPurchasesByBuyer": "DEBT: AppMarketplaceRepository.listAppPurchasesByBuyer(buyerGaii) returns every match for its scope, with no limit or cursor",
     "listAppPurchasesBySeller": "DEBT: AppMarketplaceRepository.listAppPurchasesBySeller(sellerGaii) returns every match for its scope, with no limit or cursor",
     "listAppVersions": "DEBT: AppRepository.listAppVersions(ownerGaii, filename) returns every match for its scope, with no limit or cursor",
+    "listSingleLicenseVersions": "Cannot grow past the app's own version line: it answers distinct version numbers of one app, one number each, and the version retention keeps that line at apps.version_keep plus the versions it always keeps (services/app/version-retention.ts, 2026-12-20).",
     "listAppVersionSizes": "DEBT: AppRepository.listAppVersionSizes(ownerGaii, filename) returns every match for its scope, with no limit or cursor",
     "listAppVersionSummaries": "DEBT: AppRepository.listAppVersionSummaries(ownerGaii, filename) returns every version of one app, with no limit or cursor. Five named columns and no content (about 100 bytes a row), in place of listAppVersions on GET .../versions (codebase analysis 2026-11-03, item A1); no version pruning exists, so it grows with every publish",
     "listAutomationRecipesByOwner": "DEBT: EcosystemAppRepository.listAutomationRecipesByOwner(owner) returns every match for its scope, with no limit or cursor",

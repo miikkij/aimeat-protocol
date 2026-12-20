@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-20 — After a publish, the versions past the operator's keep count or age limit are removed
+ *     (services/app/version-retention.ts).
  *   2026-12-17 — The row read at the write is getAppForWrite, which on PostgreSQL holds the app's write
  *     lock to the commit, so a settings change, a delete or a transfer cannot commit between that read
  *     and the new version row and then miss the row (F-34f87f51fd, the PostgreSQL half).
@@ -181,6 +183,7 @@ import { accountOf } from './members.js';
 import { effectiveDevLevel, mayAct, isSharedApp } from './dev-grant.js';
 import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
 import { stampPendingFixes } from './feedback-ops.js';
+import { pruneAppVersions } from './version-retention.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
 import { owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './owed-gate.js';
 import { randomBytes } from 'node:crypto';
@@ -705,6 +708,10 @@ export async function publishApp(
   // Feedback marked fixed for the next version learns this version, and the person who gave it is
   // told (services/app/feedback-ops.ts). Best-effort and silent: it never throws into the publish.
   await stampPendingFixes(storage, config, { ownerGaii: ownerGhii, ownerName, filename, versionNumber: newVersion, manifest });
+  // The versions past apps.version_keep or apps.version_max_age_days go now, so the line never grows
+  // past the limit between the daily runs (services/app/version-retention.ts). Best-effort.
+  await pruneAppVersions(storage, config, { ownerGaii: ownerGhii, ownerName, filename })
+    .catch(err => logger.warn('publishApp: old versions not removed; the daily run tries again', { filename, error: String(err) }));
 
   const downloadUrl = `/v1/apps/${encodeURIComponent(ownerName)}/${encodeURIComponent(filename)}`;
   const now = new Date().toISOString();

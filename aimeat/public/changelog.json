@@ -2,6 +2,76 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-21",
+      "kind": "feature",
+      "id": "2026-12-21-company-mail-through-microsoft-365-without-a-password",
+      "highlight": true,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Company mail through Microsoft 365 without a password",
+        "fi": "Yrityksen posti Microsoft 365:n kautta ilman salasanaa"
+      },
+      "body": {
+        "en": "A company that sends from its own Exchange Online mailbox can now sign in with an app registration in its Microsoft Entra ID instead of the mailbox password. Choose Microsoft 365 app registration under Sign-in in the company's sending identity and give the tenant id, the application id and the client secret. The server fetches the access token and renews it by itself, and the client secret is stored encrypted and never shown again. Mail keeps going after Microsoft turns off password sign-in for SMTP at the end of December 2026.",
+        "fi": "Yritys, joka lähettää postia omasta Exchange Online -postilaatikostaan, voi nyt kirjautua Microsoft Entra ID:n sovellusrekisteröinnillä postilaatikon salasanan sijaan. Valitse yrityksen lähettäjätiedoissa kohdasta Kirjautuminen Microsoft 365 -sovellusrekisteröinti ja anna vuokraajan tunnus, sovelluksen tunnus ja asiakassalaisuus. Palvelin hakee käyttöoikeustunnuksen ja uusii sen itse. Asiakassalaisuus tallennetaan salattuna, eikä sitä näytetä enää. Posti kulkee myös sen jälkeen, kun Microsoft poistaa SMTP:n salasanakirjautumisen joulukuun 2026 lopussa."
+      },
+      "summary": {
+        "en": "A company's own Exchange Online mail signs in with a Microsoft 365 app registration, no password.",
+        "fi": "Yrityksen oma Exchange Online -posti kirjautuu Microsoft 365 -sovellusrekisteröinnillä ilman salasanaa."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
+      "id": "2026-12-21-app-version-history-has-a-limit",
+      "highlight": false,
+      "audience": [
+        "operator",
+        "developer"
+      ],
+      "title": {
+        "en": "App version history has a limit",
+        "fi": "Sovellusten versiohistorialla on raja"
+      },
+      "body": {
+        "en": "Every publish stores the whole app again, so a busy app grew without end. The server now keeps the newest 50 versions of each app and removes older ones after the next publish and once a day. The operator changes the number, and can add an age limit in days, on the Config tab, through chat or in the environment. The live version, the first one, the one kept for the Design Book and every version somebody bought with a single licence always stay.",
+        "fi": "Jokainen julkaisu tallentaa koko sovelluksen uudelleen, joten vilkas sovellus kasvoi loputtomasti. Palvelin säilyttää nyt jokaisesta sovelluksesta 50 uusinta versiota ja poistaa vanhemmat seuraavan julkaisun jälkeen ja kerran päivässä. Ylläpitäjä voi muuttaa määrän ja lisätä ikärajan päivinä Config-sivulla, chatin kautta tai ympäristömuuttujalla. Käytössä oleva versio, ensimmäinen versio, Design Bookiin talletettu versio ja jokainen kertalisenssillä ostettu versio säilyvät aina."
+      },
+      "summary": {
+        "en": "The server keeps each app's newest 50 versions; the operator can change it and add an age limit.",
+        "fi": "Palvelin säilyttää jokaisesta sovelluksesta 50 uusinta versiota. Ylläpitäjä voi muuttaa määrän ja lisätä ikärajan."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "fix",
+      "id": "2026-12-21-atelier-kit-tour-card-and-role-names",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "user"
+      ],
+      "title": {
+        "en": "Atelier kit: tour card and role names",
+        "fi": "Atelier-kitti: opastuskortti ja roolien nimet"
+      },
+      "body": {
+        "en": "An app's guided tour no longer covers a place as tall as the window: the card stands beside it. An app can give its roles a name to show in each language, so a Finnish price row says Asiakas instead of customer; a role without a name keeps its stored one.",
+        "fi": "Sovelluksen opastus ei enää peitä ikkunan korkuista kohtaa, vaan kortti asettuu sen viereen. Sovellus voi antaa rooleilleen näkyvän nimen joka kielellä, joten suomenkielisellä hintarivillä lukee Asiakas eikä customer. Rooli, jolle ei ole annettu nimeä, näyttää tallennetun nimensä."
+      },
+      "summary": {
+        "en": "The tour card stands beside a tall place, and an app can name its roles in each language.",
+        "fi": "Opastuskortti asettuu korkean kohdan viereen, ja sovellus voi nimetä roolinsa joka kielellä."
+      },
+      "impact": {
+        "en": "Apps built on the kit get the tour fix at their next load; role names need nothing unless an app wants its own words.",
+        "fi": "Kitillä tehdyt sovellukset saavat opastuksen korjauksen seuraavalla latauksella. Roolien nimet eivät vaadi mitään, ellei sovellus halua omia sanojaan."
+      }
+    },
+    {
       "date": "2026-12-20",
       "kind": "feature",
       "id": "2026-12-20-your-agent-is-checked-before-you-approve-it",

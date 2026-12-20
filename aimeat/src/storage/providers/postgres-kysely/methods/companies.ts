@@ -8,6 +8,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-20 — CompanySmtp carries authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get; migration 0146): its key
  *     is ciphertext, kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
@@ -92,6 +93,8 @@ function toSmtp(r: Selectable<CompanySmtpRow>): CompanySmtpRecord {
   return {
     companyId: r.companyId, ownerGhii: r.ownerGhii, host: r.host, port: r.port, secure: r.secure,
     username: r.username ?? null, passwordEnc: r.passwordEnc ?? null,
+    authMethod: r.authMethod === 'entra' ? 'entra' : 'password',
+    entraTenantId: r.entraTenantId ?? null, entraClientId: r.entraClientId ?? null,
     fromAddress: r.fromAddress, fromName: r.fromName ?? null, replyTo: r.replyTo ?? null,
     createdAt: r.createdAt, updatedAt: r.updatedAt,
   };
@@ -172,7 +175,10 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
   async setCompanySmtp(this: PostgresKyselyStorage, row: CompanySmtpRecord): Promise<void> {
     const fields = {
       ownerGhii: row.ownerGhii, host: row.host, port: row.port, secure: row.secure,
-      username: row.username, passwordEnc: row.passwordEnc, fromAddress: row.fromAddress,
+      username: row.username, passwordEnc: row.passwordEnc,
+      authMethod: row.authMethod === 'entra' ? 'entra' : null,
+      entraTenantId: row.entraTenantId, entraClientId: row.entraClientId,
+      fromAddress: row.fromAddress,
       fromName: row.fromName, replyTo: row.replyTo, updatedAt: row.updatedAt,
     };
     await this.db.insertInto('CompanySmtp')

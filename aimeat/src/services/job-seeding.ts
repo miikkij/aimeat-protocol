@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-20 — Seed core:app-version-retention (daily 04:23; wish-sovellusten-versiohistorian-s-ilytys).
  *   2026-12-15 — Seed core:federation-work-outbox (every minute) and core:federation-work-settlement (daily, 02:35) (federation phase 5.4).
  *   2026-12-11 — Seed core:publish-history-prune (nightly, 03:25): finished publish attempts past their retention.
  *   2026-12-08 — Seed core:app-space-unused (Sundays 04:29): the app spaces nobody read in 12 months.
@@ -171,6 +172,8 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
   jobs.push({ id: 'core:file-store-sweep', name: 'File Store Sweep', coreHandler: 'file-store-sweep', cron: '37 3 * * *' });
   // The own addresses of removed apps, held and then released (held-app-labels.ts). Daily at 05:41.
   jobs.push({ id: 'core:held-label-release', name: 'Held App Address Release', coreHandler: 'held-label-release', cron: '41 5 * * *' });
+  // The published versions of every app past apps.version_keep or apps.version_max_age_days (app/version-retention.ts). Daily at 04:23.
+  jobs.push({ id: 'core:app-version-retention', name: 'App Version Retention', coreHandler: 'app-version-retention', cron: '23 4 * * *' });
   // The legal hold's records past their retention (app/transfer/sweeps.ts). Daily at 05:47.
   jobs.push({ id: 'core:legal-hold-sweep', name: 'Legal Hold Sweep', coreHandler: 'legal-hold-sweep', cron: '47 5 * * *' });
   // The apps in operator custody, named to every operator (app/transfer/sweeps.ts). Mondays at 08:13.

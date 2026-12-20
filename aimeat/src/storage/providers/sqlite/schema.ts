@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-20 — company_smtp.authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — agent_v2_push_configs.registeredBy and registeredCredentialIssuedAt (migration 0169).
  *   2026-12-15 — oauth_refresh_tokens.grantId, indexed (migration 0168).
  *   2026-12-14 — One debit row per outbound settlement: settleOutOncePerTrackingCode (migration 0166).
@@ -192,6 +193,11 @@ export function initializeSchema(db: Database.Database): void {
   // services/agent/credential-cut.ts).
   safeAddColumn('agent_v2_push_configs', 'registeredBy', 'TEXT');
   safeAddColumn('agent_v2_push_configs', 'registeredCredentialIssuedAt', 'TEXT');
+  // A company's sending identity signed in with an Entra app registration (XOAUTH2); NULL authMethod
+  // is the password, as on every older row (0170; services/company/company-smtp.ts).
+  safeAddColumn('company_smtp', 'authMethod', 'TEXT');
+  safeAddColumn('company_smtp', 'entraTenantId', 'TEXT');
+  safeAddColumn('company_smtp', 'entraClientId', 'TEXT');
 
   // Owner session refresh tokens — add columns to existing sessions tables, then
   // index the lookup columns (must run AFTER the ALTERs so the columns exist).

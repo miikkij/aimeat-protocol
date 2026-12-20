@@ -9,6 +9,8 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-20 — apps.version_keep (50) and apps.version_max_age_days (0): how long an app's published
+ *     versions are kept (services/app/version-retention.ts).
  *   2026-12-14 — storage.export_turn_minutes: one export job's time limit while another job waits.
  *   2026-12-11 — realtime.echat_max_rooms counts every echat room: an account of the node now joins
  *     one with its sign-in, into a room made the same way as an anonymous one.
@@ -59,6 +61,12 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
   { key: 'appHeldLabelsPerOwner', dotPath: 'apps.held_labels_per_owner', envVar: 'AIMEAT_APP_HELD_LABELS_PER_OWNER', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most held addresses of removed apps one owner keeps; past it the one held longest is released first. 0 = no limit',
     range: '0-10000' },
+  { key: 'appVersionKeep', dotPath: 'apps.version_keep', envVar: 'AIMEAT_APP_VERSION_KEEP', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'The newest published versions of each app that are kept. Older ones are removed after the next publish and by the daily job at 04:23. The live version, the first version, the version its owner kept for the Design Book and every version bought with a single licence always stay. 0 keeps every version',
+    range: '0-100000' },
+  { key: 'appVersionMaxAgeDays', dotPath: 'apps.version_max_age_days', envVar: 'AIMEAT_APP_VERSION_MAX_AGE_DAYS', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'Days a published version of an app is kept. Older versions are removed by the daily job at 04:23 and after a publish; the live, the first, the Design Book kept version and every single-licence version always stay. 0 = no age limit',
+    range: '0-36500' },
   { key: 'federationIntroductionsPerHour', dotPath: 'federation.introductions_per_hour', envVar: 'AIMEAT_FEDERATION_INTRODUCTIONS_PER_HOUR', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'Peering requests one address may leave for the operator per hour through an introduction. A node that introduces itself again with the same key keeps one waiting request. Past the limit the node is told when to try again. 0 = no limit',
     range: '0-100000' },

@@ -8,6 +8,7 @@
  * @structure appPurchaseMethods
  * @usage Object.assign(SqliteStorage.prototype, appPurchaseMethods) in ../index.ts
  * @version-history
+ *   2026-12-20 — listSingleLicenseVersions: the versions bought with a single licence, without the content.
  *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
  *   2026-10-15 — hasValidLicense takes the version being served: a single licence covers it only when bought at that version or later (feature-list audit #110).
  *   v1.1.0 — 2026-10-11 — A morsel is pacing, never a price: the columns priceMorsels /
@@ -72,6 +73,13 @@ export const appPurchaseMethods = {
       return !!single;
     }
     return false;
+  },
+
+  async listSingleLicenseVersions(this: SqliteStorage, sellerGaii: string, filename: string, purchasedUntil?: string): Promise<number[]> {
+    const until = purchasedUntil ? ' AND purchasedAt <= ?' : '';
+    const rows = this.db.prepare(`SELECT DISTINCT appVersionNumber FROM app_purchases WHERE sellerGaii = ? AND appFilename = ? AND licenseType = ?${until}`)
+      .all(sellerGaii, filename, 'single', ...(purchasedUntil ? [purchasedUntil] : [])) as Array<{ appVersionNumber: number }>;
+    return rows.map(r => Number(r.appVersionNumber));
   },
 
   deserializeAppPurchase(this: SqliteStorage, row: Record<string, unknown>): AppPurchaseRecord {

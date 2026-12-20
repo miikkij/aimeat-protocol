@@ -168,7 +168,7 @@ Detail on [05 Data protection](05-data-protection.md) and [14 Compliance mapping
 - A node addressed by a private IP and left without `AIMEAT_SECURITY_PROFILE` runs the local profile and logs none of the public-profile security warnings, only test switches such as dev mode (`aimeat/src/config/private-host.ts`, `aimeat/src/config/posture.ts`).
 - Google sign-in has no tenant or domain allowlist in the node (`aimeat/src/services/oidc-providers.ts`).
 - The node does not DKIM-sign its own mail; deliverability depends on the SMTP relay, or on Exchange Online's DKIM for the mailbox's domain when the transport is Graph.
-- A company's own SMTP setting (`PUT /v1/companies/:id/smtp`) takes a username and a password only, so it stops working against Exchange Online when Microsoft turns off Basic authentication for SMTP AUTH (`aimeat/src/services/company/company-smtp.ts`).
+- A company's own SMTP setting (`PUT /v1/companies/:id/smtp`) signs in with a username and a password, or with an Entra ID app registration and a client secret over XOAUTH2 (`auth_method: entra`). Against Exchange Online only the second keeps working once Microsoft turns off Basic authentication for SMTP AUTH; a company that saved a password must change its sign-in. The app registration takes a client secret only, not a certificate, and SMTP AUTH must stay on for the mailbox (`aimeat/src/services/company/company-smtp.ts`).
 - The setup code is kept in process memory only; a restart before setup issues a new one (`aimeat/src/services/setup-code.ts`).
 - The OpenRouter region fallback defaults to `us`, so an EU region choice is not a guarantee until the fallback is set to `off` ([where AI calls are processed](../operations/openrouter-region.md#the-four-settings)).
 

@@ -11,6 +11,9 @@
  * @structure renderCompany · secFacts · secFront · secActors · secEvents · smtpFold · chatFold
  * @usage import { renderCompany } from './companies/company.js';
  * @version-history
+ *   2026-12-20 -- The sending identity asks how the server signs in: username and password, or a
+ *     Microsoft 365 app registration (tenant id, client id, client secret, mailbox), with help
+ *     company.smtpAuth. A stored secret shows as kept only under the sign-in it was given for.
  *   v1.21.0 -- 2026-12-05 -- Section 13, the company's AI Act status (../company-ai-act.js), the page's last (NextGen 2026-12 #3).
  *   v1.20.0 -- 2026-12-05 -- Two sections after the events: 08 Verification (verification-section.js)
  *     and 09 Signatories (signatories-section.js); the e-invoice address is 10 and the two folds are
@@ -267,20 +270,32 @@ function smtpFold(ctx) {
   const f = ctx.smtpForm;
   const field = (key, label, extra = {}) => html`
     <${TextField} key=${key} label=${label} value=${f[key]} ...${extra} onInput=${(v) => ctx.setSmtpField(key, v)} />`;
+  const entra = f.auth_method === 'entra';
+  // The stored secret is kept only while the sign-in stays the one it was given for.
+  const kept = ctx.smtp?.passwordSet && (ctx.smtp.authMethod === 'entra') === entra ? t('profile.companies.smtp.passwordKept') : '';
   return html`
     <${Hint}>${ctx.smtp ? c('smtpOwnHint', { host: ctx.smtp.host }) : c('smtpSharedHint')}<//>
+    <${Choice} label=${t('profile.companies.smtp.auth')} help="company.smtpAuth" value=${f.auth_method}
+      options=${[['password', t('profile.companies.smtp.authPassword')], ['entra', t('profile.companies.smtp.authEntra')]]}
+      onChange=${(v) => ctx.setSmtpField('auth_method', v)} />
+    ${entra ? html`<${Hint}>${t('profile.companies.smtp.entraHint')}<//>` : null}
     <${Fields} cols=${2}>
       ${field('host', t('profile.companies.smtp.host'), { placeholder: 'smtp.example.com' })}
       ${field('port', t('profile.companies.smtp.port'), { inputMode: 'numeric' })}
-      ${field('username', t('profile.companies.smtp.username'), { autoComplete: 'off' })}
-      ${field('password', t('profile.companies.smtp.password'), { type: 'password', autoComplete: 'new-password', placeholder: ctx.smtp?.passwordSet ? t('profile.companies.smtp.passwordKept') : '' })}
+      ${entra ? html`
+        ${field('entra_tenant_id', t('profile.companies.smtp.tenantId'), { autoComplete: 'off', placeholder: 'yritys.onmicrosoft.com' })}
+        ${field('entra_client_id', t('profile.companies.smtp.clientId'), { autoComplete: 'off', placeholder: '00000000-0000-0000-0000-000000000000' })}
+        ${field('username', t('profile.companies.smtp.mailbox'), { autoComplete: 'off' })}
+        ${field('password', t('profile.companies.smtp.clientSecret'), { type: 'password', autoComplete: 'new-password', placeholder: kept })}` : html`
+        ${field('username', t('profile.companies.smtp.username'), { autoComplete: 'off' })}
+        ${field('password', t('profile.companies.smtp.password'), { type: 'password', autoComplete: 'new-password', placeholder: kept })}`}
       ${field('from_address', t('profile.companies.smtp.fromAddress'), { placeholder: 'laskutus@yritys.fi' })}
       ${field('from_name', t('profile.companies.smtp.fromName'))}
       ${field('reply_to', t('profile.companies.smtp.replyTo'))}
       <${Check} help="company.smtpTls" checked=${f.secure} onChange=${(on) => ctx.setSmtpField('secure', on)}>${t('profile.companies.smtp.secure')}<//>
     <//>
     <${FormActions}>
-      <${Loud} control disabled=${ctx.busy || !f.host.trim() || !f.from_address.trim()} onClick=${() => ctx.saveSmtp()}>${t('profile.companies.smtpSave')}<//>
+      <${Loud} control disabled=${ctx.busy || !f.host.trim() || !f.from_address.trim() || (entra && (!f.entra_tenant_id.trim() || !f.entra_client_id.trim() || (!kept && !f.password)))} onClick=${() => ctx.saveSmtp()}>${t('profile.companies.smtpSave')}<//>
       ${ctx.smtp ? html`<${Action} small soft disabled=${ctx.busy} onClick=${() => ctx.removeSmtp()}>${t('profile.companies.smtpRemove')}<//>` : null}
     <//>`;
 }

@@ -13,6 +13,8 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-20 — appVersionKeep (50) and appVersionMaxAgeDays (0, no age limit): how long an app's
+ *     published versions are kept (services/app/version-retention.ts, wish-sovellusten-versiohistorian-s-ilytys).
  *   2026-12-14 — exportTurnMinutes: one export job's time limit in the node's export queue, after which
  *     it yields to a waiting job (decision of 2026-12-14 on the M4 security review's fair queue).
  *   2026-12-04 — realtimeVisitorRooms and realtimeVisitorJoinsPerMinute: a room its creator opened to
@@ -76,6 +78,17 @@ export interface NodeLimitsConfig {
    * AIMEAT_APP_HELD_LABELS_PER_OWNER, default 20; 0 is no limit.
    */
   appHeldLabelsPerOwner: number;
+  /**
+   * The newest published versions of each app the node keeps; older ones are removed after a publish
+   * and by the daily core job app-version-retention (services/app/version-retention.ts). The live, the
+   * first, the Design Book kept version and every single-licence version always stay. AIMEAT_APP_VERSION_KEEP, default 50; 0 keeps all.
+   */
+  appVersionKeep: number;
+  /**
+   * Days a published version of an app is kept; older ones are removed the same way, with the same
+   * versions always kept. AIMEAT_APP_VERSION_MAX_AGE_DAYS, default 0, which is no age limit.
+   */
+  appVersionMaxAgeDays: number;
   /**
    * Introductions that end in a pending peering request, per network address and hour
    * (POST /v1/federation/peer/introduce takes no sign-in). AIMEAT_FEDERATION_INTRODUCTIONS_PER_HOUR,
@@ -233,6 +246,8 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     companySmtpPrivateHosts: (env.AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS ?? '').split(',').map(s => s.trim()).filter(Boolean),
     appHeldLabelDays: wholeOr(env.AIMEAT_APP_HELD_LABEL_DAYS, 90),
     appHeldLabelsPerOwner: wholeOr(env.AIMEAT_APP_HELD_LABELS_PER_OWNER, 20),
+    appVersionKeep: wholeOr(env.AIMEAT_APP_VERSION_KEEP, 50),
+    appVersionMaxAgeDays: wholeOr(env.AIMEAT_APP_VERSION_MAX_AGE_DAYS, 0),
     federationIntroductionsPerHour: wholeOr(env.AIMEAT_FEDERATION_INTRODUCTIONS_PER_HOUR, 30),
     federationPeeringRequestDays: wholeOr(env.AIMEAT_FEDERATION_PEERING_REQUEST_DAYS, 30),
     federationResolveMaxPeers: wholeOr(env.AIMEAT_FEDERATION_RESOLVE_MAX_PEERS, 500),

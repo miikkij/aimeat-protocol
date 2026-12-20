@@ -26,6 +26,9 @@
  *     Absorbs companies-front-page.js.
  *   v1.2.0 — 2026-08-08 — Front page extracted to companies-front-page.js (adds the
  *     portfolio kind); the identity section gained its AI hand-off prompt.
+ *   2026-12-20 — The sending identity's sign-in: auth_method, the Entra tenant and client ids, and the
+ *     client secret sent as client_secret; picking the app registration fills in smtp.office365.com:587
+ *     when no server was typed.
  *   v1.1.0 — 2026-08-07 — SmtpSection: the company's own sending identity (write-only password).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
  */
@@ -44,7 +47,7 @@ import { renderCover } from './companies/cover.js';
 import { renderCompany } from './companies/company.js';
 import { refusalMessage } from '/js/refusal-words.js';
 
-const EMPTY_SMTP = { host: '', port: '587', secure: false, username: '', password: '', from_address: '', from_name: '', reply_to: '' };
+const EMPTY_SMTP = { host: '', port: '587', secure: false, username: '', password: '', from_address: '', from_name: '', reply_to: '', auth_method: 'password', entra_tenant_id: '', entra_client_id: '' };
 
 export default function CompaniesTab({ showToast, session }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -140,7 +143,7 @@ export default function CompaniesTab({ showToast, session }) {
     setFront({ kind: co.frontPage?.kind || 'none', target: co.frontPage?.target || '', html: '' });
     const rec = extras[id]?.smtpRec || null;
     setSmtp(rec);
-    setSmtpForm(rec ? { host: rec.host ?? '', port: String(rec.port ?? 587), secure: !!rec.secure, username: rec.username ?? '', password: '', from_address: rec.fromAddress ?? '', from_name: rec.fromName ?? '', reply_to: rec.replyTo ?? '' } : EMPTY_SMTP);
+    setSmtpForm(rec ? { host: rec.host ?? '', port: String(rec.port ?? 587), secure: !!rec.secure, username: rec.username ?? '', password: '', from_address: rec.fromAddress ?? '', from_name: rec.fromName ?? '', reply_to: rec.replyTo ?? '', auth_method: rec.authMethod === 'entra' ? 'entra' : 'password', entra_tenant_id: rec.entraTenantId ?? '', entra_client_id: rec.entraClientId ?? '' } : EMPTY_SMTP);
     setPortfolio(null);
     if ((co.frontPage?.kind || 'none') === 'portfolio') {
       api.getPortfolio(id).then(setPortfolio, (err) => swallowed('companies-tab: portfolio', err));
@@ -269,19 +272,32 @@ export default function CompaniesTab({ showToast, session }) {
 
   /* ── the sending identity ── */
 
-  const setSmtpField = (key, v) => setSmtpForm((prev) => ({ ...prev, [key]: v }));
+  const setSmtpField = (key, v) => setSmtpForm((prev) => {
+    const next = { ...prev, [key]: v };
+    // Exchange Online's SMTP address and port, filled in only where nothing was typed yet.
+    if (key === 'auth_method' && v === 'entra' && !prev.host.trim()) Object.assign(next, { host: 'smtp.office365.com', port: '587', secure: false });
+    // A secret belongs to its sign-in: one typed for the other method is not sent.
+    if (key === 'auth_method') next.password = '';
+    return next;
+  });
   async function saveSmtp() {
     setBusy(true);
     try {
       const f = smtpForm;
+      const entra = f.auth_method === 'entra';
       const body = {
         host: f.host.trim(), port: parseInt(f.port, 10) || 587, secure: !!f.secure,
         username: f.username.trim() || null,
         from_address: f.from_address.trim(),
         from_name: f.from_name.trim() || null,
         reply_to: f.reply_to.trim() || null,
+        auth_method: entra ? 'entra' : 'password',
       };
-      if (f.password) body.password = f.password;
+      if (entra) {
+        body.entra_tenant_id = f.entra_tenant_id.trim();
+        body.entra_client_id = f.entra_client_id.trim();
+        if (f.password) body.client_secret = f.password;
+      } else if (f.password) body.password = f.password;
       const rec = await api.saveSmtp(company.id, body);
       setSmtp(rec);
       setSmtpForm((prev) => ({ ...prev, password: '' }));

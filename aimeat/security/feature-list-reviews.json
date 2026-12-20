@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:e2fb28fb6d618051f06420e0"
+      "digest": "sha256:4b7fb81a591fe30c4f498144"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-20",
@@ -296,7 +296,7 @@
       "digest": "sha256:eed84af7fe70d6d8dd27242e"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-20",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:9dcff7246658408dde261cdf"
+      "digest": "sha256:9c2428461ce837b23e1b6c3a"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-13",
@@ -1144,7 +1144,7 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "b9177d8d2f8c5459",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "831999ff364564f4",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
@@ -1237,7 +1237,7 @@
       "aimeat/src/tool-catalog/definitions/companies.ts": "434a32b07ad73651",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
-      "aimeat/src/routes/companies.ts": "39621ed841e8e7b5",
+      "aimeat/src/routes/companies.ts": "beaa478241430c79",
       "aimeat/src/routes/dataproducts.ts": "2ce11cca5df59748",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f",

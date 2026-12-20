@@ -7,6 +7,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-20 — company_smtp carries authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get): its key is ciphertext,
  *     kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
@@ -161,16 +162,20 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
   async setCompanySmtp(this: SqliteStorage, row: CompanySmtpRecord): Promise<void> {
     this.db.prepare(`
       INSERT INTO company_smtp (companyId, ownerGhii, host, port, secure, username, passwordEnc,
+                                authMethod, entraTenantId, entraClientId,
                                 fromAddress, fromName, replyTo, createdAt, updatedAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(companyId) DO UPDATE SET
         ownerGhii = excluded.ownerGhii, host = excluded.host, port = excluded.port,
         secure = excluded.secure, username = excluded.username, passwordEnc = excluded.passwordEnc,
+        authMethod = excluded.authMethod, entraTenantId = excluded.entraTenantId,
+        entraClientId = excluded.entraClientId,
         fromAddress = excluded.fromAddress, fromName = excluded.fromName,
         replyTo = excluded.replyTo, updatedAt = excluded.updatedAt
     `).run(
       row.companyId, row.ownerGhii, row.host, row.port, row.secure ? 1 : 0,
-      row.username, row.passwordEnc, row.fromAddress, row.fromName, row.replyTo,
+      row.username, row.passwordEnc, row.authMethod === 'entra' ? 'entra' : null,
+      row.entraTenantId, row.entraClientId, row.fromAddress, row.fromName, row.replyTo,
       row.createdAt, row.updatedAt,
     );
   },
@@ -183,6 +188,9 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
       host: r.host as string, port: Number(r.port), secure: Number(r.secure) === 1,
       username: (r.username as string | null) ?? null,
       passwordEnc: (r.passwordEnc as string | null) ?? null,
+      authMethod: r.authMethod === 'entra' ? 'entra' : 'password',
+      entraTenantId: (r.entraTenantId as string | null) ?? null,
+      entraClientId: (r.entraClientId as string | null) ?? null,
       fromAddress: r.fromAddress as string,
       fromName: (r.fromName as string | null) ?? null,
       replyTo: (r.replyTo as string | null) ?? null,

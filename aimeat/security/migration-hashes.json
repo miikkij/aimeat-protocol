@@ -170,6 +170,7 @@
     "0166_settlement_out_code_once.sql": "1a226ee343e4160b3cf7a201cce1da3be46a3b482eab1f2fb191b998e6085c04",
     "0167_work_federation.sql": "73083a8981a4efafc5b10e1ca089bb85c49df20592ef0714fa55088037a83b06",
     "0168_oauth_refresh_grant.sql": "5041c0566aaef5fc546431d6a4c183d40da357ff6857036d631b8bcfe0c38bdd",
-    "0169_agent_v2_push_registrant.sql": "3e0e6347f046d3adc5fd3eea52a7e64f8945a0264e609e6026a74c1eccc4b9b2"
+    "0169_agent_v2_push_registrant.sql": "3e0e6347f046d3adc5fd3eea52a7e64f8945a0264e609e6026a74c1eccc4b9b2",
+    "0170_company_smtp_entra.sql": "42a0357d253c83c1c796dfb208cc4aa80f255cd86a75a96aa9a09ad03f7206cf"
   }
 }

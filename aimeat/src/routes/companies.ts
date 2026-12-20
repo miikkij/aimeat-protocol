@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-20 — PUT /v1/companies/:id/smtp takes auth_method, entra_tenant_id, entra_client_id and
+ *     client_secret: an Entra app registration signs in with XOAUTH2 instead of a password.
  *   2026-12-16 — The limit of POST /v1/companies is named ('companies.create'), so aimeat_company_create
  *     counts in it over MCP (security review portion 17, F-9a84c76d70).
  *   2026-12-15 — A node that serves no company addresses gives out none: `address` is null on every read,
@@ -142,6 +144,12 @@ const SmtpSchema = z.object({
   username: z.string().max(200).nullish(),
   /** Plaintext on the way in only — stored encrypted, never returned by any read. */
   password: z.string().max(400).nullish(),
+  /** 'entra': an Entra ID app registration signs in with XOAUTH2 (services/company/company-smtp.ts). */
+  auth_method: z.enum(['password', 'entra']).optional(),
+  entra_tenant_id: z.string().max(253).nullish(),
+  entra_client_id: z.string().max(64).nullish(),
+  /** The app registration's client secret; plaintext on the way in only, like the password. */
+  client_secret: z.string().max(400).nullish(),
   from_address: z.string().email().max(200),
   from_name: z.string().max(140).nullish(),
   reply_to: z.string().email().max(200).nullish(),
@@ -494,9 +502,9 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       const company = await requireOwnCompany(storage, resolve(req), req.params.id as string);
       await removeCompanyPublicData(storage, company);
       // Then what is kept beside the company row under its id and has no foreign key to it: its own
-      // sending identity (host, user name and encrypted password), the page its address served and
-      // the record of who may change that page.
-      await storage.deleteCompanySmtp(company.id);
+      // sending identity (host, user name and encrypted password or client secret, and the token kept
+      // in memory for it), the page its address served and the record of who may change that page.
+      await deleteCompanySmtp(storage, resolve(req), company.id);
       await deleteCompanyPortfolio(storage, resolve(req), company.id);
       await storage.deleteMemory(company.ownerGhii, `${COMPANY_PAGE_WRITERS_PREFIX}${company.id}`);
       await deleteCompany(storage, resolve(req), company.id);
@@ -526,9 +534,20 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
         return;
       }
       const b = parsed.data;
+      // One field per secret: a password with the entra method, or a client secret with the password
+      // method, is refused rather than stored under the other meaning.
+      if ((b.auth_method === 'entra' && b.password) || (b.auth_method !== 'entra' && b.client_secret)) {
+        res.status(400).json(error(config.nodeId, 'INVALID_SMTP', b.auth_method === 'entra'
+          ? 'With auth_method entra, send the app registration\'s secret as client_secret; there is no password'
+          : 'client_secret goes with auth_method entra; with a password sign-in send password'));
+        return;
+      }
       const smtp = await setCompanySmtp(config, storage, resolve(req), req.params.id as string, {
         host: b.host, port: b.port, secure: b.secure,
-        username: b.username ?? null, password: b.password ?? undefined,
+        username: b.username ?? null, password: (b.auth_method === 'entra' ? b.client_secret : b.password) ?? undefined,
+        // A password sent without a method means the password sign-in, never a client secret.
+        authMethod: b.auth_method ?? (b.password ? 'password' : undefined),
+        entraTenantId: b.entra_tenant_id, entraClientId: b.entra_client_id,
         fromAddress: b.from_address, fromName: b.from_name ?? null, replyTo: b.reply_to ?? null,
       });
       emitChange('companies', resolve(req));

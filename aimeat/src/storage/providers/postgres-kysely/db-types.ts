@@ -1270,8 +1270,11 @@ export interface Company {
 
 /** A company's own sending identity; passwordEnc is AES-256-GCM ciphertext, never plaintext. */
 export interface CompanySmtp {
+  authMethod: string | null;
   companyId: string;
   createdAt: string;
+  entraClientId: string | null;
+  entraTenantId: string | null;
   fromAddress: string;
   fromName: string | null;
   host: string;
