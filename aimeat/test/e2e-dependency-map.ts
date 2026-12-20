@@ -263,9 +263,11 @@ await test('?app= without a slash → 400', async () => {
 await test('deleting the app and the cortex removes their edges', async () => {
     const del = await json(`/v1/apps/${APP}`, auth(tokenA, { method: 'DELETE' }));
     assert(del.status === 200, `delete app ${del.status}`);
-    const cdel = await json(`/v1/cortex/${CORTEX}`, auth(tokenA, { method: 'DELETE' }));
-    assert(cdel.status === 200, `delete cortex ${cdel.status}`);
+    // The other owner's app goes first: a cortex a published app still loads is refused
+    // (409 CORTEX_IN_USE, services/cortex/lifecycle.ts).
     await json(`/v1/apps/${PARKED_APP}`, auth(tokenB, { method: 'DELETE' }));
+    const cdel = await json(`/v1/cortex/${CORTEX}`, auth(tokenA, { method: 'DELETE' }));
+    assert(cdel.status === 200, `delete cortex ${cdel.status} ${JSON.stringify(cdel.body?.error)}`);
     const { body } = await json(`/v1/dependencies?extension=${EXT}`, auth(tokenA));
     assert(body.data.used_by.apps_total === 0 && body.data.used_by.cortexes.length === 0, `edges survived deletion: ${JSON.stringify(body.data.used_by)}`);
 });

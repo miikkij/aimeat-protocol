@@ -4942,7 +4942,7 @@
   },
   {
     "id": "POST /v1/federation/auth/verify :: signed now",
-    "status": 401,
+    "status": 403,
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
@@ -4953,13 +4953,13 @@
       "timestamp": "<masked>",
       "request_id": "<masked>",
       "error": {
-        "code": "FEDERATION_AUTH_FAILED",
-        "message": "Sign-in failed. Check the password, and that your home server lets this server sign you in."
+        "code": "PASSWORD_RELAY_CLOSED",
+        "message": "node-cs2 no longer checks passwords another node sends. Send the person to sign in on node-cs2; it gives them an attestation signed for you (POST /v1/federation/auth/attest)."
       },
       "hints": {
         "next_actions": [
           {
-            "description": "The two servers could not agree on who you are. Whoever runs them can fix it.",
+            "description": "This one is not available. Whoever owns it can tell you more.",
             "method": "GET",
             "url": "/v1/docs"
           },

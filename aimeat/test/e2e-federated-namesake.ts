@@ -75,6 +75,7 @@ import { readFileSync } from 'node:fs';
 import * as ed from '@noble/ed25519';
 import { parse as parseYaml } from 'yaml';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { homeSignIn } from './helpers/home-sign-in.js';
 import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -157,6 +158,11 @@ function startHomeNode(): Promise<{ server: Server; url: string }> {
     });
 }
 
+/** A visitor's sign-in: the home node signs the attestation (the password relay closes in 4.9.0). */
+function visitorLogin(name: string): Promise<{ status: number; body: any }> {
+    return homeSignIn(BASE, { name, homeNodeId, homeUrl, privateKey: homeKeys.privateKey, audience: NODE_ID });
+}
+
 async function registerOwner(name: string): Promise<{ ghii: string; token: string }> {
     const owner = await registerWithPassword(BASE, name);
     return { ghii: `${name}@${NODE_ID}`, token: owner.token };
@@ -200,7 +206,7 @@ async function run() {
     await test('The visitor signs in from the home node as a visitor: its home GHII, no local role', async () => {
         // Until 2026-09-24 the session carried the LOCAL name (the bare local part) and roles
         // ['owner'], which is the whole of this suite's subject. It is named by its home node now.
-        const r = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `${namesake}@${homeNodeId}`, password: 'the-home-node-decides' }) });
+        const r = await visitorLogin(namesake);
         assert(r.status === 200, `federated login: ${r.status} ${JSON.stringify(r.body)}`);
         fedToken = r.body.data.token;
         const c = claims(fedToken);
@@ -408,7 +414,7 @@ async function run() {
     // a visitor with a fresh name gets.
     await test('EVERY GET DOOR: the visitor named like the local account gets a stranger\'s answer, never hers', async () => {
         const strangerName = `fednsstranger${stamp}`;
-        const login = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `${strangerName}@${homeNodeId}`, password: 'the-home-node-decides' }) });
+        const login = await visitorLogin(strangerName);
         assert(login.status === 200, `the control visitor's login: ${login.status} ${JSON.stringify(login.body?.error)}`);
         const strangerToken = login.body.data.token as string;
 
@@ -668,9 +674,7 @@ async function run() {
             method: 'PUT', body: JSON.stringify({ federation_auth_scopes: ['memory:read', 'catalogue:read', 'work:read'] }),
         }));
         assert(scoped.status === 200, `granting the peer work:read: ${scoped.status} ${JSON.stringify(scoped.body?.error)}`);
-        const relogin = await json('/v1/ghii/login', {
-            method: 'POST', body: JSON.stringify({ username: `${namesake}@${homeNodeId}`, password: 'the-home-node-decides' }),
-        });
+        const relogin = await visitorLogin(namesake);
         assert(relogin.status === 200, `federated re-login: ${relogin.status}`);
         const workToken = relogin.body.data.token as string;
 
@@ -727,9 +731,7 @@ spec:
             method: 'PUT', body: JSON.stringify({ federation_auth_scopes: ['memory:read', 'catalogue:read', 'cortex:write'] }),
         }));
         assert(scoped.status === 200, `granting the peer cortex:write: ${scoped.status} ${JSON.stringify(scoped.body?.error)}`);
-        const relogin = await json('/v1/ghii/login', {
-            method: 'POST', body: JSON.stringify({ username: `${namesake}@${homeNodeId}`, password: 'the-home-node-decides' }),
-        });
+        const relogin = await visitorLogin(namesake);
         assert(relogin.status === 200, `federated re-login: ${relogin.status}`);
         const cortexToken = relogin.body.data.token as string;
 
@@ -792,9 +794,7 @@ spec:
             method: 'PUT', body: JSON.stringify({ federation_auth_scopes: ['memory:read', 'catalogue:read', 'storage:read'] }),
         }));
         assert(scoped.status === 200, `granting the peer storage:read: ${scoped.status}`);
-        const relogin = await json('/v1/ghii/login', {
-            method: 'POST', body: JSON.stringify({ username: `${namesake}@${homeNodeId}`, password: 'the-home-node-decides' }),
-        });
+        const relogin = await visitorLogin(namesake);
         assert(relogin.status === 200, `federated re-login: ${relogin.status}`);
 
         const r = await json('/v1/memory/files?count=true', as(relogin.body.data.token as string));

@@ -31,6 +31,7 @@ import type { AddressInfo } from 'node:net';
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
+import { homeSignIn } from './helpers/home-sign-in.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -106,9 +107,15 @@ console.log('\n=== A data package shared with a person on another AIMEAT node ==
 let op = { token: '' }, alice = { name: '', token: '' }, localBob = { token: '' };
 let visitorOne = '', visitorTwo = '', shareId = '';
 
+/** Each stand-in home node's address and key, so it can sign its person's attestation. */
+const homeByNode = new Map<string, { url: string; privateKey: string }>();
+
 async function loginVisitor(account: string): Promise<string> {
-    const r = await call('/v1/ghii/login', { body: { username: account, password: 'the-home-node-decides' } });
-    assert(r.status === 200, `federated login ${account}: ${show(r)}`);
+    // The home node signs the attestation; the password relay closes in 4.9.0.
+    const [name, homeNodeId] = account.split('@') as [string, string];
+    const home = homeByNode.get(homeNodeId)!;
+    const r = await homeSignIn(BASE, { name, homeNodeId, homeUrl: home.url, privateKey: home.privateKey, audience: NODE_ID });
+    assert(r.status === 200, `federated login ${account}: ${r.status} ${JSON.stringify(r.body).slice(0, 400)}`);
     const token = r.body.data.token as string;
     const c = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()) as Body;
     assert(c.federated === true && c.owner === account, `a visitor session: ${JSON.stringify({ federated: c.federated, owner: c.owner, roles: c.roles })}`);
@@ -123,6 +130,7 @@ async function main() {
         for (const id of [H1, H2]) {
             const h = await startHome(id);
             homes.push(h.server);
+            homeByNode.set(id, { url: h.url, privateKey: h.keys.privateKey });
             const reg = await call('/v1/federation/peers', { token: op.token, body: { node_id: id, url: h.url, public_key: h.keys.publicKey } });
             assert(reg.status === 201, `peer ${id}: ${show(reg)}`);
             const act = await call(`/v1/federation/peers/${id}`, { token: op.token, method: 'PUT', body: { status: 'active' } });

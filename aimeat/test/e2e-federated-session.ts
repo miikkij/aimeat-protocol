@@ -41,6 +41,10 @@
  *   500, the verified:false pin, per-peer scopes) · 9 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-session
  * @version-history
+ *   2026-12-20 — The password relay closes in 4.9.0: the visitor signs in with the home node's signed
+ *     attestation (POST /v1/ghii/login/federated, helpers/home-sign-in.ts), the refusals are those of
+ *     that route, the password sign-in answers 409 FEDERATED_SIGN_IN_AT_HOME with nothing sent home,
+ *     and the consent end-time cases ask POST /v1/federation/auth/attest.
  *   2026-12-15 — The ended-consent test starts clear of the consent expiry job's ten-minute mark
  *     (core:consent-expiry, every tenth minute; nowClearOfCronMark), which marked the row expired
  *     inside the test's wait in the nightly sweep of 2026-12-15.
@@ -83,7 +87,7 @@ import { AddressInfo } from 'node:net';
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
-import { audienceProof } from '../src/services/signed-node-request.js';
+import { homeAttestation } from './helpers/home-sign-in.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath } from './helpers/server-db.js';
 import { BASE, test, assert, json, finish, nowClearOfCronMark } from './helpers/harness.js';
@@ -91,11 +95,6 @@ import { BASE, test, assert, json, finish, nowClearOfCronMark } from './helpers/
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-async function signMsg(privateKeyB64: string, message: string): Promise<string> {
-    const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privateKeyB64, 'base64'));
-    return Buffer.from(sig).toString('base64');
-}
 
 async function newKeyPair(): Promise<{ publicKey: string; privateKey: string }> {
     const priv = ed.utils.randomSecretKey();
@@ -118,7 +117,7 @@ function claims(token: string): Record<string, any> {
 // and every request is recorded so the suite can hold the OUTBOUND body to what the code claims to
 // send rather than to what it says about itself.
 
-type VerifyMode = 'ok' | 'unsigned' | 'wrong_key' | 'no_ghii' | 'broken' | 'unverified' | 'redirect';
+type VerifyMode = 'ok' | 'unsigned' | 'wrong_key' | 'no_ghii' | 'unverified' | 'redirect';
 type DoorMode = 'ok' | 'fail' | 'empty' | 'refuse_replica';
 
 let verifyMode: VerifyMode = 'ok';
@@ -166,27 +165,6 @@ function send(res: ServerResponse, status: number, payload: unknown): void {
     res.end(JSON.stringify(payload));
 }
 
-/**
- * The attestation, signed the way register-login.ts:472-476 verifies it: the reply object with the
- * `signature` field removed, re-serialised in ITS OWN key order. `Object.entries` preserves the
- * insertion order of the parsed JSON, so the bytes signed here are the bytes the node rebuilds only
- * as long as `signature` goes on last.
- */
-async function attestationFor(mode: VerifyMode): Promise<Record<string, unknown>> {
-    const redirect = mode === 'redirect';
-    const payload = {
-        verified: mode !== 'unverified',
-        ghii: `${visitor}@${homeNodeId}`,
-        display_name: 'Visitor from the fake home node',
-        home_node: redirect ? deadNodeId : homeNodeId,
-        home_url: redirect ? DEAD_URL : homeUrl,
-        scopes: ['memory:read'],
-    };
-    if (mode === 'unsigned') return payload;
-    const key = mode === 'wrong_key' ? strangerKeys.privateKey : homeKeys.privateKey;
-    return { ...payload, signature: await signMsg(key, JSON.stringify(payload)) };
-}
-
 function startHomeNode(): Promise<{ server: Server; url: string }> {
     const server = createServer((req, res) => {
         void (async () => {
@@ -194,16 +172,9 @@ function startHomeNode(): Promise<{ server: Server; url: string }> {
 
             if (req.method === 'POST' && path === '/v1/federation/auth/verify') {
                 const raw = await readBody(req);
+                // The relay is closed from 4.9.0: a call here means a password left the node.
                 try { verifyBodies.push(JSON.parse(raw)); } catch { verifyBodies.push({ _unparsed: raw }); }
-                if (verifyMode === 'broken') {
-                    send(res, 500, { ok: false, error: { code: 'HOME_NODE_BROKEN', message: 'the home node fell over' } });
-                    return;
-                }
-                if (verifyMode === 'no_ghii') {
-                    send(res, 200, { ok: true, data: { verified: true, display_name: 'nameless' } });
-                    return;
-                }
-                send(res, 200, { ok: true, data: await attestationFor(verifyMode) });
+                send(res, 410, { ok: false, error: { code: 'PASSWORD_RELAY_CLOSED' } });
                 return;
             }
 
@@ -260,12 +231,25 @@ function startHomeNode(): Promise<{ server: Server; url: string }> {
     });
 }
 
-/** Sign in as the visitor whose account lives on the fake home node. */
-function federatedLogin(suffix: string) {
-    return json('/v1/ghii/login', {
-        method: 'POST',
-        body: JSON.stringify({ username: `${visitor}@${suffix}`, password: 'the-home-node-decides' }),
+/**
+ * Sign in as the visitor whose account lives on the fake home node, as production does from 4.9.0:
+ * the home node's signed attestation goes to POST /v1/ghii/login/federated (the password relay is
+ * closed, config/federation.ts PASSWORD_RELAY_REMOVED_IN). `verifyMode` shapes the attestation the
+ * way it shaped the relay's answer: unsigned, signed by the wrong key, naming nobody, saying
+ * verified:false, or naming another home node.
+ */
+async function federatedLogin(suffix: string): Promise<{ status: number; body: any }> {
+    const mode = verifyMode;
+    const over: Record<string, unknown> = {};
+    if (mode === 'unverified') over.verified = false;
+    if (mode === 'no_ghii') over.ghii = undefined;
+    if (mode === 'redirect') { over.home_node = deadNodeId; over.home_url = DEAD_URL; }
+    const signed = await homeAttestation({
+        name: visitor, homeNodeId: suffix, homeUrl, audience: NODE_ID, displayName: 'Visitor from the fake home node',
+        privateKey: mode === 'wrong_key' ? strangerKeys.privateKey : homeKeys.privateKey, over,
     });
+    const body = mode === 'unsigned' ? { attestation: signed.attestation } : signed;
+    return json('/v1/ghii/login/federated', { method: 'POST', body: JSON.stringify(body) });
 }
 
 async function cleanup(): Promise<void> {
@@ -314,8 +298,8 @@ async function run() {
         const { status, body } = await federatedLogin(homeNodeId);
         assert(status === 400, `status ${status}: ${JSON.stringify(body)}`);
         assert(body.error?.code === 'FEDERATION_UNREACHABLE', `code: ${body.error?.code}`);
-        assert(String(body.error?.message).includes('No federation peers configured'),
-            `this is the peers-empty branch, not the no-route one: ${body.error?.message}`);
+        assert(String(body.error?.message).includes('has no active link'),
+            `the sign-in names the missing link: ${body.error?.message}`);
         assert(verifyBodies.length === 0, `nothing may be dialled, got ${verifyBodies.length} request(s) at the home node`);
     });
 
@@ -333,8 +317,8 @@ async function run() {
         const { status, body } = await federatedLogin(homeNodeId);
         assert(status === 400, `status ${status}: ${JSON.stringify(body)}`);
         assert(body.error?.code === 'FEDERATION_UNREACHABLE', `code: ${body.error?.code}`);
-        assert(String(body.error?.message).includes('No active peer route'),
-            `a pending peer must fail on the route, not on the table: ${body.error?.message}`);
+        assert(String(body.error?.message).includes('has no active link'),
+            `a pending peer is no link: ${body.error?.message}`);
         assert(verifyBodies.length === 0, `still nothing dialled, got ${verifyBodies.length}`);
     });
 
@@ -379,13 +363,13 @@ async function run() {
         fedToken = body.data.token;
     });
 
-    await test('…and the request that arrived at the home node is the one the node claims to send', async () => {
-        assert(verifyBodies.length === 1, `the verify door should have been called exactly once, got ${verifyBodies.length}`);
-        const sent = verifyBodies[0];
-        assert(sent.username === visitor, `username must be the LOCAL name, not the whole GHII: ${JSON.stringify(sent.username)}`);
-        assert(sent.password === 'the-home-node-decides', 'the password is forwarded to the home node, which is the only party that can judge it');
-        assert(sent.requesting_node === NODE_ID, `requesting_node: ${JSON.stringify(sent.requesting_node)}`);
-        assert(typeof sent.timestamp === 'string' && sent.timestamp.length > 0, `timestamp: ${JSON.stringify(sent.timestamp)}`);
+    await test('…and the password relay is closed: a password sign-in is sent home, and no password reaches the home node', async () => {
+        const r = await json('/v1/ghii/login', {
+            method: 'POST', body: JSON.stringify({ username: `${visitor}@${homeNodeId}`, password: 'the-home-node-decides' }),
+        });
+        assert(r.status === 409 && r.body.error?.code === 'FEDERATED_SIGN_IN_AT_HOME', `relay: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(String(r.body.error?.details?.start_url ?? '').includes(encodeURIComponent(homeNodeId)), `start_url: ${JSON.stringify(r.body.error?.details)}`);
+        assert(verifyBodies.length === 0, `the verify endpoint was called ${verifyBodies.length} time(s): a password left this node`);
     });
 
     await test('the minted JWT is a federated session, scoped by THIS node and capped at an hour', async () => {
@@ -836,15 +820,15 @@ async function run() {
         const { status, body } = await federatedLogin(`aimeat-nobody-${stamp}`);
         assert(status === 400, `status ${status}: ${JSON.stringify(body)}`);
         assert(body.error?.code === 'FEDERATION_UNREACHABLE', `code: ${body.error?.code}`);
-        assert(String(body.error?.message).includes('No active peer route'), `message: ${body.error?.message}`);
+        assert(String(body.error?.message).includes('has no active link'), `message: ${body.error?.message}`);
     });
 
-    await test('an UNSIGNED attestation is refused, and says which end has to act', async () => {
+    await test('an UNSIGNED attestation is refused, and says the signature is missing', async () => {
         verifyMode = 'unsigned';
         const { status, body } = await federatedLogin(homeNodeId);
-        assert(status === 401, `status ${status}: ${JSON.stringify(body)}`);
-        assert(body.error?.code === 'ATTESTATION_UNSIGNED', `code: ${body.error?.code}`);
         verifyMode = 'ok';
+        assert(status === 400, `status ${status}: ${JSON.stringify(body)}`);
+        assert(body.error?.code === 'VALIDATION_ERROR' && JSON.stringify(body.error).includes('signature'), `code: ${JSON.stringify(body.error)}`);
     });
 
     await test('an attestation signed by the WRONG key is refused', async () => {
@@ -856,21 +840,14 @@ async function run() {
         verifyMode = 'ok';
     });
 
-    await test('an attestation naming nobody is a bad gateway, not a sign-in', async () => {
+    await test('an attestation naming nobody is refused, not a sign-in', async () => {
         verifyMode = 'no_ghii';
         const { status, body } = await federatedLogin(homeNodeId);
-        assert(status === 502, `status ${status}: ${JSON.stringify(body)}`);
-        assert(body.error?.code === 'FEDERATION_AUTH_FAILED', `code: ${body.error?.code}`);
         verifyMode = 'ok';
+        assert(status === 401, `status ${status}: ${JSON.stringify(body)}`);
+        assert(body.error?.code === 'INVALID_ATTESTATION', `code: ${body.error?.code}`);
     });
 
-    await test('a home node that answers 500 refuses the sign-in and relays its words', async () => {
-        verifyMode = 'broken';
-        const { status, body } = await federatedLogin(homeNodeId);
-        assert(status === 401, `a non-403 from home is a 401 here, got ${status}: ${JSON.stringify(body)}`);
-        assert(body.error?.code === 'HOME_NODE_BROKEN', `the home node's own code is relayed: ${body.error?.code}`);
-        verifyMode = 'ok';
-    });
 
     await test('a signed attestation saying verified:false is a refusal, not a session', async () => {
         // Asserted as a hole first, 2026-09-08: register-login.ts read the attestation for `ghii`
@@ -879,8 +856,9 @@ async function run() {
         // says what they answered, and both have to hold.
         verifyMode = 'unverified';
         const { status, body } = await federatedLogin(homeNodeId);
+        verifyMode = 'ok';
         assert(status === 401, `verified:false must refuse, got ${status}: ${JSON.stringify(body)}`);
-        assert(body.error?.code === 'FEDERATION_AUTH_FAILED', `code: ${JSON.stringify(body.error)}`);
+        assert(body.error?.code === 'INVALID_ATTESTATION', `code: ${JSON.stringify(body.error)}`);
         verifyMode = 'ok';
     });
 
@@ -906,17 +884,14 @@ async function run() {
     console.log('Phase 8b — The verify endpoint and an ended sign-in consent');
 
     const localPerson = await registerOwner(BASE, `fedv43${stamp}`);
-    /** Ask this node, as the fake home node (an active peer), to vouch for `localPerson`. */
-    const verifyAsPeer = async () => {
-        const timestamp = new Date().toISOString();
-        const signed = JSON.stringify({ purpose: 'federation-auth-verify', username: localPerson.name, requesting_node: homeNodeId, timestamp });
-        const signature = await signMsg(homeKeys.privateKey, signed);
-        const proof = await audienceProof(homeKeys.privateKey, signed, NODE_ID);
-        return json('/v1/federation/auth/verify', {
-            method: 'POST',
-            body: JSON.stringify({ username: localPerson.name, password: localPerson.password, requesting_node: homeNodeId, timestamp, signature, ...proof }),
-        });
-    };
+    /**
+     * `localPerson`, signed in here, asks this node for an attestation for the fake home node (an
+     * active peer): the way a person of this node signs in there now that the relay is closed. The
+     * consent predicate is the one the relay's verify read (services/federation/auth-consent.ts).
+     */
+    const verifyAsPeer = async () => json('/v1/federation/auth/attest', {
+        method: 'POST', headers: { Authorization: `Bearer ${localPerson.token}` }, body: JSON.stringify({ audience: homeNodeId }),
+    });
     const grantAuthConsent = async (expires: string) => {
         const r = await json('/v1/consent', {
             method: 'POST',
@@ -927,7 +902,7 @@ async function run() {
         return r.body.data?.id ?? r.body.data?.consent?.id;
     };
 
-    await test('a sign-in consent past its end time is no consent: verify answers 401 FEDERATION_AUTH_FAILED', async () => {
+    await test('a sign-in consent past its end time is no consent: attest answers 403 CONSENT_REQUIRED', async () => {
         await grantAuthConsent(new Date(await nowClearOfCronMark(600_000) + 1500).toISOString());
         await new Promise(r => setTimeout(r, 2500));
         const listed = await json('/v1/consent', { headers: { Authorization: `Bearer ${localPerson.token}` } });
@@ -935,7 +910,7 @@ async function run() {
         assert(Array.isArray(rows) && rows.some(c => c.scope === 'auth' && c.status === 'active'),
             `the row must still read active, so this is the window before the expiry job: ${JSON.stringify(listed.body.data).slice(0, 300)}`);
         const r = await verifyAsPeer();
-        assert(r.status === 401 && r.body.error?.code === 'FEDERATION_AUTH_FAILED',
+        assert(r.status === 403 && r.body.error?.code === 'CONSENT_REQUIRED',
             `an ended consent must not sign anybody in: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
     });
 
@@ -953,7 +928,7 @@ async function run() {
             status: 'active', grantedAt: new Date().toISOString(), revokedAt: null,
         });
         const r = await verifyAsPeer();
-        assert(r.status === 200 && r.body.data?.verified === true,
+        assert(r.status === 200 && typeof r.body.data?.signature === 'string' && typeof r.body.data?.attestation === 'string',
             `an end time nobody can read is no end: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
         await storage.updateConsent(`fedv15-${stamp}`, { status: 'revoked', revokedAt: new Date().toISOString() });
     });
@@ -961,7 +936,7 @@ async function run() {
     await test('a sign-in consent that ends in the future still signs the person in (positive control)', async () => {
         await grantAuthConsent(new Date(Date.now() + 3600_000).toISOString());
         const r = await verifyAsPeer();
-        assert(r.status === 200 && r.body.data?.verified === true,
+        assert(r.status === 200 && typeof r.body.data?.signature === 'string' && typeof r.body.data?.attestation === 'string',
             `a live consent and the right password: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
     });
 

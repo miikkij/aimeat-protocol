@@ -265,7 +265,11 @@ await test('Nobody at all may throw one away without a session', async () => {
 });
 
 await test('The operator removes it for good, and the listing no longer has it', async () => {
-    const res = await json(`/v1/cortex/${encodeURIComponent(CX)}`, { method: 'DELETE', headers: auth(operatorToken) });
+    // A published app still loads it, so the delete is refused until the operator confirms with
+    // force (409 CORTEX_IN_USE, services/cortex/lifecycle.ts).
+    const held = await json(`/v1/cortex/${encodeURIComponent(CX)}`, { method: 'DELETE', headers: auth(operatorToken) });
+    assert(held.status === 409 && held.body.error?.code === 'CORTEX_IN_USE', `delete without force: ${held.status} ${JSON.stringify(held.body.error)}`);
+    const res = await json(`/v1/cortex/${encodeURIComponent(CX)}?force=true`, { method: 'DELETE', headers: auth(operatorToken) });
     assert(res.status === 200, `delete: ${res.status} ${JSON.stringify(res.body.error)}`);
     const { body } = await json('/v1/cortex', { headers: auth(operatorToken) });
     assert(!cortexOf(body), 'gone, which is why this one sits behind a typed name on the page');

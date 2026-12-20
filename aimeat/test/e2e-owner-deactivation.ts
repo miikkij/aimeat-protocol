@@ -58,7 +58,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { ownerKeySignInOn, OWNER_KEY_LOGIN_REMOVED_IN } from './helpers/owner-key-sign-in.js';
-import { audienceProof } from '../src/services/signed-node-request.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, message: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -337,17 +336,14 @@ async function run() {
         assert(typeof r.body.data?.token !== 'string', 'a deactivated account got a token');
     });
     await test('the federation attestation refuses: deactivation holds on other nodes', async () => {
-        const timestamp = new Date().toISOString();
-        const signed = JSON.stringify({ purpose: 'federation-auth-verify', username: victim.owner, requesting_node: fedPeerId, timestamp });
-        const signature = await sign(Buffer.from(fedSecret).toString('base64'), signed);
-        // The audience proof a peer of this version sends (required from 4.0.0), so the refusal comes
-        // from the deactivation and not from a missing proof.
-        const proof = await audienceProof(Buffer.from(fedSecret).toString('base64'), signed, NODE_ID);
-        const r = await json('/v1/federation/auth/verify', {
-            method: 'POST',
-            body: JSON.stringify({ username: victim.owner, password: PASSWORD, requesting_node: fedPeerId, timestamp, signature, ...proof }),
+        // From 4.9.0 another node learns of a person only from an attestation this node signs for a
+        // person signed in here (the password relay is closed). The deactivated person's last session
+        // gets none, so no other node signs them in.
+        const r = await json('/v1/federation/auth/attest', {
+            method: 'POST', headers: { Authorization: `Bearer ${victim.ownerToken}` }, body: JSON.stringify({ audience: fedPeerId }),
         });
-        assert(r.status === 403 && r.body.error?.code === 'ACCOUNT_DISABLED', `expected 403 ACCOUNT_DISABLED, got ${r.status} ${r.body.error?.code}`);
+        assert(r.status === 401 || r.status === 403, `expected a refusal, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(typeof r.body?.data?.signature !== 'string', 'a deactivated person got an attestation');
     });
 
     // ── Isolation: the bystander is untouched ──

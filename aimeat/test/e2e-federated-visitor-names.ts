@@ -41,6 +41,7 @@ import { AddressInfo } from 'node:net';
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { homeSignIn } from './helpers/home-sign-in.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -135,7 +136,8 @@ async function registerOwner(name: string): Promise<{ ghii: string; token: strin
 }
 
 async function visitorLogin(name: string): Promise<string> {
-    const r = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `${name}@${homeNodeId}`, password: 'the-home-node-decides' }) });
+    // The home node signs the attestation; the password relay closes in 4.9.0.
+    const r = await homeSignIn(BASE, { name, homeNodeId, homeUrl, privateKey: homeKeys.privateKey, audience: NODE_ID });
     assert(r.status === 200, `federated login of ${name}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     return r.body.data.token as string;
 }

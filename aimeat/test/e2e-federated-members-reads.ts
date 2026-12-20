@@ -23,6 +23,7 @@ import { AddressInfo } from 'node:net';
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { homeSignIn } from './helpers/home-sign-in.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -141,7 +142,8 @@ async function run() {
             method: 'PUT', body: JSON.stringify({ status: 'active', federation_auth_scopes: ['memory:read', 'catalogue:read', 'storage:read', 'ext:invoke'] }),
         }));
         assert(act2.status === 200, `peer activate: ${act2.status} ${JSON.stringify(act2.body)}`);
-        const login = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: visitorGhii, password: 'the-home-node-decides' }) });
+        // The home node signs the attestation; the password relay closes in 4.9.0.
+        const login = await homeSignIn(BASE, { name: visitorName, homeNodeId, homeUrl, privateKey: homeKeys.privateKey, audience: NODE_ID });
         assert(login.status === 200, `federated login: ${login.status} ${JSON.stringify(login.body)}`);
         fedToken = login.body.data.token;
         const claims = JSON.parse(Buffer.from(fedToken.split('.')[1], 'base64url').toString());

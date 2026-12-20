@@ -20,6 +20,9 @@
  *   - four cases: signed · badly signed · no pinned key · no signature field
  * @usage cd aimeat && pnpm exec vitest run test/unit/federated-login-verifies-unconditionally.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-20 — The login path is the attestation sign-in (POST /v1/ghii/login/federated):
+ *     the password relay these cases drove closes in 4.9.0. The same four cases, the same refusals,
+ *     and an attestation without a signature is refused as invalid input before anything is read.
  *   v1.0.1 — 2026-10-05 — The node under test has its node key in storage, which it now signs the
  *     verify request with (secaudit 2026-10, D1). Setup only; every case asserts what it did.
  *   v1.0.0 — 2026-09-01 — Initial, with the fix.
@@ -28,7 +31,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import { Router } from 'express';
-import { registerRegisterLoginRoutes } from '../../src/routes/ghii/register-login.js';
+import { registerFederatedLoginRoutes } from '../../src/routes/ghii/login-federated.js';
+import { HOME_ATTESTATION_KIND } from '../../src/services/federation/home-attestation.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
@@ -67,25 +71,28 @@ describe('federated login verifies the home node\'s attestation unconditionally'
         });
     }
 
-    /** The attestation a well-behaved home node returns, signed the way this node checks it. */
+    /**
+     * The attestation a well-behaved home node hands over (services/federation/home-attestation.ts),
+     * signed with `homeSigner`, or with no signature field when there is none.
+     */
     async function signedAttestation(extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-        const payload = {
-            verified: true, ghii: `${USER}@${HOME_NODE}`, display_name: 'Fed Visitor',
-            home_node: HOME_NODE, home_url: homeUrl, scopes: ['memory:read'], ...extra,
-        };
-        if (!homeSigner) return payload;
-        // The node verifies over the attestation MINUS its own signature field, serialised as JSON
-        // in insertion order — so the stub must build the same bytes the route will rebuild.
-        const signature = await sign(homeSigner.privateKey, JSON.stringify(payload));
-        return { ...payload, signature };
+        const now = Date.now();
+        const attestation = JSON.stringify({
+            kind: HOME_ATTESTATION_KIND, verified: true, ghii: `${USER}@${HOME_NODE}`, owner: USER, display_name: 'Fed Visitor',
+            home_node: HOME_NODE, home_url: homeUrl, audience: NODE_ID,
+            issued_at: new Date(now).toISOString(), expires_at: new Date(now + 300_000).toISOString(), ...extra,
+        });
+        if (!homeSigner) return { attestation };
+        return { attestation, signature: await sign(homeSigner.privateKey, attestation) };
     }
 
     interface LoginBody { ok?: boolean; data?: { token?: string; federated?: boolean }; error?: { code?: string; message?: string } }
+    /** The visitor presents what the home node handed over (POST /v1/ghii/login/federated). */
     async function login(): Promise<{ status: number; body: LoginBody }> {
-        const res = await fetch(`${base}/v1/ghii/login`, {
+        const res = await fetch(`${base}/v1/ghii/login/federated`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: `${USER}@${HOME_NODE}`, password: 'FedVisitorPass12345' }),
+            body: JSON.stringify(homeReply),
         });
         return { status: res.status, body: await res.json() as LoginBody };
     }
@@ -114,7 +121,7 @@ describe('federated login verifies the home node\'s attestation unconditionally'
         const app = express();
         app.use(express.json());
         const router = Router();
-        registerRegisterLoginRoutes(router, config, storage, undefined, peers, (_q, _s, n) => n());
+        registerFederatedLoginRoutes(router, config, storage, peers);
         app.use(router);
         server = http.createServer(app);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -175,14 +182,15 @@ describe('federated login verifies the home node\'s attestation unconditionally'
         expect(homeReply.signature).toBeUndefined();
 
         const { status, body } = await login();
-        expect(status).toBe(401);
-        expect(body.error?.code).toBe('ATTESTATION_UNSIGNED');
+        expect(status).toBe(400);
+        expect(body.error?.code).toBe('VALIDATION_ERROR');
+        expect(body.error?.message).toContain('signature');
     });
 
     it('and neither refusal is the generic one, so an operator can tell them apart', async () => {
         // Three distinct codes for three distinct causes. Collapsing them would send each operator
         // looking at the wrong end of the link.
-        const codes = new Set(['PEER_KEY_MISSING', 'ATTESTATION_UNSIGNED', 'INVALID_ATTESTATION']);
+        const codes = new Set(['PEER_KEY_MISSING', 'VALIDATION_ERROR', 'INVALID_ATTESTATION']);
         expect(codes.size).toBe(3);
     });
 });

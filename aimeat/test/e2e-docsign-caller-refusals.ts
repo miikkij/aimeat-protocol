@@ -43,6 +43,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner } from './helpers/owner-login.js';
+import { homeSignIn } from './helpers/home-sign-in.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -232,7 +233,8 @@ async function run(): Promise<void> {
         assert(reg.status === 201, `peer register: ${reg.status} ${JSON.stringify(reg.body)}`);
         const act = await call('PUT', `/v1/federation/peers/${homeNodeId}`, operator.token, { status: 'active', federation_auth_scopes: ['memory:read', 'memory:write'] });
         assert(act.status === 200, `peer activate: ${act.status} ${JSON.stringify(act.body)}`);
-        const login = await call('POST', '/v1/ghii/login', null, { username: `dcrvisitor${stamp}@${homeNodeId}`, password: 'the-home-node-decides' });
+        // The home node signs the attestation; the password relay closes in 4.9.0.
+        const login = await homeSignIn(BASE, { name: `dcrvisitor${stamp}`, homeNodeId, homeUrl, privateKey: homeKeys.privateKey, audience: NODE_ID });
         assert(login.status === 200, `federated login: ${login.status} ${JSON.stringify(login.body)}`);
         visitor = login.body.data.token;
         const c = claims(visitor);

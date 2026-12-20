@@ -51,7 +51,7 @@ import { sign } from '../src/auth/keypair.js';
 import { audienceProof, deliveryProof } from '../src/services/signed-node-request.js';
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
-import { registerOwner, ownerSignIn, type RegisteredOwner } from './helpers/owner-login.js';
+import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { expectRefusal } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -193,17 +193,26 @@ try {
     // ── 2. The uses, with the consent ──
     console.log('\nPhase 2 — the uses, with the consent');
 
-    await test('the person gives A the sign-in consent and signs in on A with the home password', async () => {
+    await test('the person gives A the sign-in consent and signs in on A through home', async () => {
         aliceConsentId = await grantSignIn(alice, `node:${A_ID}`);
-        // Core FED-16: with the consent but without B's operator permission for A, B checks no sign-in for A.
+        // Signed in at home (B), the person asks B for an attestation for A, and A mints the visitor
+        // session from it: the sign-in from 4.9.0, when the password relay is closed.
+        const attest = () => B.json('/v1/federation/auth/attest', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ audience: A_ID }) });
+        // Core FED-16: with the consent but without B's operator permission for A, B signs no sign-in for A.
         const off = await B.json(`/v1/federation/peers/${A_ID}`, { method: 'PUT', headers: auth(B.ownerToken), body: JSON.stringify({ allow_federated_auth: false }) });
         assert(off.status === 200, `take the permission away: ${off.status} ${JSON.stringify(off.body)}`);
-        expectRefusal(await ownerSignIn(A.baseUrl, `${alice.name}@${B_ID}`, alice.password), 403, 'FEDERATION_AUTH_NOT_ALLOWED');
+        const refused = await attest();
         const on = await B.json(`/v1/federation/peers/${A_ID}`, { method: 'PUT', headers: auth(B.ownerToken), body: JSON.stringify({ allow_federated_auth: true }) });
         assert(on.status === 200, `give it back: ${on.status} ${JSON.stringify(on.body)}`);
-        const r = await ownerSignIn(A.baseUrl, `${alice.name}@${B_ID}`, alice.password);
+        expectRefusal(refused, 403, 'FEDERATION_AUTH_NOT_ALLOWED');
+        const signed = await attest();
+        assert(signed.status === 200 && typeof signed.body.data?.signature === 'string', `attest: ${signed.status} ${JSON.stringify(signed.body?.error)}`);
+        const r = await A.json('/v1/ghii/login/federated', { method: 'POST', body: JSON.stringify({ attestation: signed.body.data.attestation, signature: signed.body.data.signature }) });
         assert(r.status === 200 && r.body.data?.federated === true, `federated sign-in: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
         visitorToken = r.body.data.token;
+        // Read back as the visitor: A knows them as the person of B, whose profile is read at home.
+        const back = await A.json('/v1/ghii/me', { headers: auth(visitorToken) });
+        assert(back.status === 404 && String(back.body.error?.message).includes(B_ID), `who A says the visitor is: ${back.status} ${JSON.stringify(back.body?.error ?? back.body?.data).slice(0, 300)}`);
     });
 
     await test('list-home: on A, the visitor lists their own records at home, the private one included', async () => {
