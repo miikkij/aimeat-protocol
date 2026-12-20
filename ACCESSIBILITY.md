@@ -62,13 +62,11 @@ keyboard focus was visible. These are the barriers we found, and the gaps in how
 2. **No "skip to content" link.** On every page the keyboard passes the top menu first.
 3. **The API reference at `/v1/docs`** comes from a third-party library, and its schema buttons do
    not show keyboard focus.
-4. **At 320 px width** (the width that 400 % zoom gives on a laptop), three parts of the Messages
-   page go past the right edge.
-5. **No automated accessibility test.** A machine checks contrast only. The rest is the manual
+4. **No automated accessibility test.** A machine checks contrast only. The rest is the manual
    browser check above, and no test with a screen reader has been made.
-6. **The desktop app and the documentation have no accessibility check.** The desktop app is in
+5. **The desktop app and the documentation have no accessibility check.** The desktop app is in
    English and Finnish only.
-7. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, but
+6. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, but
    nothing checks a finished app except the contrast of its look.
 
 ## Report a barrier

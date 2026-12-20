@@ -9,6 +9,8 @@
  *   an ink rule, and the pages (broadcast, tracked, results) with the head the mast already carries
  *   removed. Tokens only. NOTE: this file must be linked in spa.html after inbox.css.
  * @version-history
+ *   v1.20.0 -- 2026-12-20 -- On a phone the four filters stand two by two in two columns, where one row
+ *     that scrolled sideways hid the last two at 320 and 390px.
  *   v1.19.0 -- 2026-12-09 -- On a phone (≤760px) the messenger's head is one row: the title, its question
  *     mark and More. The crumb, the Settings menu button and the folded start leave the page (☰ reaches
  *     the other settings pages; More opens the start), the list's tool row shows only while selecting,
@@ -91,9 +93,13 @@
   .og-ib .conversation-list { padding-bottom: 72px; }
   /* Select is in More; its row comes back while a selection is being made. */
   .og-ib .conversation-list:not(.conversation-list--selecting) .conversation-tools { display: none; }
-  /* The filters keep one line and scroll sideways; the last one shows cut at the edge, so the row
-     says there is more. On a wide screen they wrap in the list's column, every one in sight. */
-  .og-ib .conversation-list > .tab-row--filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  /* The four filters stand two by two in two columns, every one and its count in sight with no
+     sideways scroll (Jouni, 2026-12-20). As one scrolling row the last two were out of sight at
+     320 and 390 px. The columns are equal unless a word is wider than half the row (Finnish
+     "Vastattavana" at 320 px): that column then takes the width the word needs, and nothing passes
+     the edge. On a wide screen they wrap in the list's column. */
+  .og-ib .conversation-list > .tab-row--filter { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .og-ib .conversation-list > .tab-row--filter > .poster-tab { justify-content: center; }
 }
 
 /* ── The pages under the same crumb: broadcast, tracked responses, results, list rules ── */

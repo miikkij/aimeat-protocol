@@ -26,6 +26,56 @@
     {
       "date": "2026-12-20",
       "kind": "fix",
+      "id": "2026-12-20-messages-filters-fit-a-phone-screen",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "The Messages filters fit a phone screen",
+        "fi": "Viestien suodattimet mahtuvat puhelimen näytölle"
+      },
+      "summary": {
+        "en": "On a phone the four Messages filters stand two by two, and you see each one and its count.",
+        "fi": "Puhelimessa Viestien neljä suodatinta ovat kaksi kertaa kaksi, ja näet jokaisen ja sen luvun."
+      },
+      "body": {
+        "en": "On a narrow screen the Messages filters All, To answer, Unread and Archive were one row that scrolled sideways, and the last two were out of sight. They now stand in two rows of two, so every filter and the number of conversations it holds is in sight without scrolling. This also holds at 400 % zoom on a laptop. On a wide screen nothing changes.",
+        "fi": "Kapealla näytöllä Viestien suodattimet Kaikki, Vastattavana, Lukematta ja Arkisto olivat yksi sivuttain vierivä rivi, ja kaksi viimeistä jäivät näkymättä. Nyt ne ovat kahdessa kahden painikkeen rivissä, joten näet jokaisen suodattimen ja sen keskustelujen määrän vierittämättä. Sama pätee, kun kannettavan näyttöä suurennetaan 400 prosenttiin. Leveällä näytöllä mikään ei muutu."
+      },
+      "impact": {
+        "en": "The filters work as before, and you need to do nothing.",
+        "fi": "Suodattimet toimivat kuten ennen, eikä sinun tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "fix",
+      "id": "2026-12-20-the-browser-tab-names-the-open-settings-page",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "The browser tab names the open settings page",
+        "fi": "Selaimen välilehti kertoo, mikä asetussivu on auki"
+      },
+      "summary": {
+        "en": "A Settings & Controls tab now names the open page, for example 'Wallet · Settings & Controls'.",
+        "fi": "Asetukset ja hallinta -välilehden nimessä on nyt auki oleva sivu, esim. 'Lompakko · Asetukset ja hallinta'."
+      },
+      "body": {
+        "en": "Every Settings & Controls tab was named 'Settings & Controls — AIMEAT', whichever page was open. The tab now puts the open page's name first, for example 'Wallet · Settings & Controls — AIMEAT', in the language you use, and changes when you go to another page. You can tell two open tabs apart, and a screen reader says which page it is.",
+        "fi": "Jokaisen Asetukset ja hallinta -välilehden nimi oli 'Asetukset ja hallinta — AIMEAT', oli auki mikä sivu tahansa. Nyt välilehden nimi alkaa auki olevan sivun nimellä, esimerkiksi 'Lompakko · Asetukset ja hallinta — AIMEAT', käyttämälläsi kielellä, ja nimi vaihtuu, kun siirryt toiselle sivulle. Kaksi avointa välilehteä erottaa toisistaan, ja ruudunlukija kertoo sivun nimen."
+      },
+      "impact": {
+        "en": "Nothing changes in how you use the pages, and you need to do nothing.",
+        "fi": "Sivujen käyttö ei muutu, eikä sinun tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "kind": "fix",
       "id": "2026-12-20-every-page-has-a-heading-and-a-name-for-screen-readers",
       "highlight": false,
       "audience": [
