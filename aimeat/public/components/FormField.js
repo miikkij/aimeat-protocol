@@ -12,6 +12,7 @@
  *   - FormField({ label, hint, error, children, className }): renders the labeled group
  *
  * @version-history
+ *   v1.1.2 — 2026-12-20 — A single child control without an id gets one, so the label names it too.
  *   v1.1.1 — 2026-12-20 — The label names its control (`for`) when the single child control has an
  *     id: a field drawn this way had a label a screen reader did not tie to it (WCAG 1.3.1, 4.1.2).
  *   v1.1.0 — 2026-10-27 — `error`: the field's refusal under the control (Note kind message, error),
@@ -30,13 +31,18 @@ const html = htm.bind(h);
  * @param {{ label: string, hint?: string, error?: string, children: any, className?: string }} props
  */
 export function FormField({ label, hint, error, children, className = '' }) {
-  const msgId = `fe${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const control = error && isValidElement(children)
-    ? cloneElement(children, { 'aria-invalid': 'true', 'aria-describedby': msgId })
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const msgId = `fe${uid}`;
+  // A single child control is named by the label: it keeps its own id or gets one, and the label
+  // points at it, so a screen reader reads the label when the field takes the focus.
+  const single = isValidElement(children);
+  const controlId = single ? (/** @type {any} */ (children).props.id || `ff${uid}`) : undefined;
+  const control = single
+    ? cloneElement(children, { id: controlId, ...(error ? { 'aria-invalid': 'true', 'aria-describedby': msgId } : {}) })
     : children;
   return html`
     <div class="form-group ${className}">
-      <label class="form-label" for=${isValidElement(children) && children.props?.id ? children.props.id : undefined}>${label}</label>
+      <label class="form-label" for=${controlId}>${label}</label>
       ${control}
       ${hint && html`<span class="form-hint">${hint}</span>`}
       ${error ? html`<${Note} kind="message" id=${msgId} error>${error}<//>` : null}
