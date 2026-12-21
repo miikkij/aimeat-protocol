@@ -7,6 +7,7 @@
  *   XOAUTH2, never with a password. A local token endpoint and a local SMTP listener stand in for
  *   Entra ID and Exchange Online, so the whole send runs on loopback.
  * @version-history
+ *   2026-12-21 — A newly saved client secret gets a new token (the kept token is found by the ciphertext).
  *   2026-12-20 — Initial (wish-yrityksen-oma-smtp-ilman-salasanaa-exchange-online-basic-aut).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -120,6 +121,17 @@ describe('company SMTP with an Entra app registration', () => {
     const before = tokenRequests.length;
     expect(await sendAsCompany(sender('co-entra-1'), 'bob@example.com', 'Lasku 2', '<p>x</p>', 'x')).toEqual({ ok: true });
     expect(tokenRequests.length).toBe(before);
+  });
+
+  it('a newly saved client secret gets a new token, and the old token is not used again', async () => {
+    tokenAnswer = { status: 200, body: { access_token: 'token-new', expires_in: 3600 } };
+    const before = tokenRequests.length;
+    const renewed = { ...sender('co-entra-1', { passwordEnc: 'sealed-again' }), password: 'app-secret-renewed' };
+    expect(await sendAsCompany(renewed, 'bob@example.com', 'Lasku 2b', '<p>x</p>', 'x')).toEqual({ ok: true });
+    expect(tokenRequests.length).toBe(before + 1);
+    expect(tokenRequests.at(-1)!.get('client_secret')).toBe('app-secret-renewed');
+    const decoded = Buffer.from(authLines.at(-1)!.slice('AUTH XOAUTH2 '.length), 'base64').toString('utf8');
+    expect(decoded).toBe('user=laskutus@contoso.example\x01auth=Bearer token-new\x01\x01');
   });
 
   it('signs in as the from address when no mailbox is named', async () => {

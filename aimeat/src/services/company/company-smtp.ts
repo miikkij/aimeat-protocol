@@ -21,6 +21,9 @@
  * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-21 — The kept token is found by the stored ciphertext of the client secret, not by a
+ *     SHA-256 of the secret itself: a fast hash of a credential is what CodeQL js/insufficient-password-hash
+ *     names, and the ciphertext changes with every saved secret just the same.
  *   2026-12-20 — authMethod 'entra' (wish-yrityksen-oma-smtp-ilman-salasanaa-exchange-online-basic-aut):
  *     tenant id, client id and client secret instead of a password, XOAUTH2 at send. Changing the method
  *     drops the stored secret unless a new one comes with it, so a password is never sent as a client
@@ -41,7 +44,6 @@
  *   v1.0.0 — 2026-08-07 — Per-company sending identity for the outbound door.
  */
 import { createTransport } from 'nodemailer';
-import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { checkSmtpHost } from './smtp-host-check.js';
 import type { AimeatConfig } from '../../config.js';
@@ -210,10 +212,10 @@ export async function resolveCompanySender(
 const TOKEN_SOURCES = new Map<string, EntraTokenSource>();
 const TOKEN_SOURCES_MAX = 500;
 
-function tokenSourceKey(smtp: CompanySmtpRecord, secret: string): string {
-  // The secret is in the key only as a hash, so a new secret gets a new source and the old token goes.
-  const h = createHash('sha256').update(secret).digest('base64url');
-  return `${smtp.companyId}|${smtp.entraTenantId}|${smtp.entraClientId}|${h}`;
+function tokenSourceKey(smtp: CompanySmtpRecord): string {
+  // The stored ciphertext names the secret: every save seals it again with a fresh IV, so a new secret
+  // gets a new source and the old token goes. The secret itself is never hashed into the key.
+  return `${smtp.companyId}|${smtp.entraTenantId}|${smtp.entraClientId}|${smtp.passwordEnc ?? ''}`;
 }
 
 /**
@@ -224,7 +226,7 @@ export async function companyToken(
   smtp: CompanySmtpRecord, secret: string, authority?: string,
   deps: Parameters<typeof entraTokenSource>[2] = {},
 ): Promise<string> {
-  const key = `${tokenSourceKey(smtp, secret)}|${authority ?? ''}`;
+  const key = `${tokenSourceKey(smtp)}|${authority ?? ''}`;
   let source = TOKEN_SOURCES.get(key);
   if (!source) {
     source = entraTokenSource(
