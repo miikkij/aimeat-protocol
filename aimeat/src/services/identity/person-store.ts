@@ -85,6 +85,9 @@ export async function homeLogOf(storage: Storage, config: Pick<AimeatConfig, 'no
   const account = await storage.getGHII(ghii);
   if (!account || madeBefore(log, config.nodeId, account.createdAt)) {
     await forgetHomeLog(storage, ghii, log.id);
+    // By this log's own id too: the sweep after the erasure may have forgotten the home record between
+    // the two writes above, and the identifier is found only through it (owner/erasure.ts; cc-joumii-a11y).
+    await storage.deleteMemory(PERSON_GAII, ID_PREFIX + log.id);
     throw new PersonStoreError(404, 'NOT_FOUND', `No account ${ghii} on this node.`);
   }
   return log;
@@ -103,15 +106,19 @@ function madeBefore(log: PersonLog, nodeId: string, createdAt: string): boolean 
 /**
  * Forget the home log of `ghii` at the person's erasure: a new person who registers the freed name
  * gets a new identifier, so the member accounts the former person has on other nodes never open
- * for them. With `onlyId`, only the log of that identifier, on the version read: a log written in
- * between is kept. Answers whether one was forgotten.
+ * for them. With `only`, only a log it accepts (an identifier, or a test of the log), deleted on the
+ * version read: a log written in between is kept. Answers whether one was forgotten.
  */
-export async function forgetHomeLog(storage: Storage, ghii: string, onlyId?: string): Promise<boolean> {
+export async function forgetHomeLog(storage: Storage, ghii: string, only?: string | ((log: PersonLog) => Promise<boolean>)): Promise<boolean> {
   const record = await storage.getMemory(PERSON_GAII, HOME_PREFIX + ghii);
   const held = parseHome(record?.value);
-  if (!record || !held || (onlyId && held.log.id !== onlyId)) return false;
-  if (onlyId ? !(await storage.deleteMemoryIfVersion(PERSON_GAII, HOME_PREFIX + ghii, record.version)) : !(await storage.deleteMemory(PERSON_GAII, HOME_PREFIX + ghii))) return false;
-  if (await storage.getMemory(PERSON_GAII, ID_PREFIX + held.log.id)) await storage.deleteMemory(PERSON_GAII, ID_PREFIX + held.log.id);
+  if (!record || !held) return false;
+  if (typeof only === 'string' ? held.log.id !== only : only && !(await only(held.log))) return false;
+  const deleted = only === undefined
+    ? await storage.deleteMemory(PERSON_GAII, HOME_PREFIX + ghii)
+    : await storage.deleteMemoryIfVersion(PERSON_GAII, HOME_PREFIX + ghii, record.version);
+  if (!deleted) return false;
+  await storage.deleteMemory(PERSON_GAII, ID_PREFIX + held.log.id);
   return true;
 }
 
@@ -121,11 +128,10 @@ export async function forgetHomeLog(storage: Storage, ghii: string, onlyId?: str
  * erased person's. Answers whether one was forgotten.
  */
 export async function forgetEarlierHomeLog(storage: Storage, nodeId: string, ghii: string): Promise<boolean> {
-  const held = parseHome((await storage.getMemory(PERSON_GAII, HOME_PREFIX + ghii))?.value);
-  if (!held) return false;
-  const account = await storage.getGHII(ghii);
-  if (account && !madeBefore(held.log, nodeId, account.createdAt)) return false;
-  return forgetHomeLog(storage, ghii, held.log.id);
+  return forgetHomeLog(storage, ghii, async (log) => {
+    const account = await storage.getGHII(ghii);
+    return !account || madeBefore(log, nodeId, account.createdAt);
+  });
 }
 
 /**

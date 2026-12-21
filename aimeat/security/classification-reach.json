@@ -1,53 +1,11 @@
 {
   "about": "Every file under src/ that calls a storage method loading content (memory, files, workspace rows), how many calls of each, and why. The reads either pass the classification reader (services/classification/, TARGET-082) or are the node's own. pnpm check:classification-reach fails on a new file, a count that grew, and a line that is stale; --shrink lowers the counts that fell. Reasoning: aimeat/scripts/check-classification-reach.ts.",
   "files": {
-    "src/services/app/design-spec.ts": {
-      "reads": {
-        "listMemoryHistory": 1
-      },
-      "why": "Reviewed 2026-12-20 (design spec revisions), the node's own read: the replaced versions of an app's design spec record in the platform namespace app-design-spec, which only the spec's own writes put there, read for the people inside the app's build after specTarget checked their right, and for the author's own data export. It holds the builders' markdown about the app, no workspace or file content."
-    },
-    "src/services/app/error-reports.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-20 (app error reports), the node's own read: the owner's error record for one of their own apps (signals.errors.app.*), read for that owner alone after ownAppErrors checked the app is theirs. It holds error messages, page addresses and counts the node itself wrote, redacted of e-mail addresses, long numbers and tokens. No workspace or file content."
-    },
     "src/commerce/agent-order-intake.ts": {
       "reads": {
         "getMemory": 2
       },
       "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the seller's order record (commerce.order.*) to stay idempotent and the sealed selling key (commerce.psp) for the seller's own Stripe call. No content."
-    },
-    "src/services/agent/message-listening.ts": {
-      "reads": {
-        "getMemory": 2
-      },
-      "why": "Reviewed 2026-12-20 (recommendation 01, the sender learns when the agent reads no messages), the node's own read: the agent's crew runtime record (crews.runtime.<agent>) and its published definition (crews.registry.<agent>), from which only the listen_for list is taken to answer whether the agent reads messages. No content reaches a caller or a model."
-    },
-    "src/services/usage-watch/findings-store.ts": {
-      "reads": {
-        "getMemory": 3
-      },
-      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the watch's day records of findings and its corrections count (security.watch.*) under the node's security account. No person's content: a finding holds rule names, codes, counts, actors and networks."
-    },
-    "src/services/node-admin/event-targets/store.ts": {
-      "reads": {
-        "getMemory": 2
-      },
-      "why": "Reviewed 2026-12-19 (event targets), the node's own read: the operator's list of event targets (security.event-targets) under the node's security account: names, addresses, kinds and sealed secrets. No person's content."
-    },
-    "src/services/notifications/operator-alerts.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-19 (operator alerts), the node's own read: the operator alerts record (security.operator-alerts) under the node's security account: a channel per alert, the further addresses and the alerts waiting for the daily email. No person's content."
-    },
-    "src/services/usage-watch/steps-store.ts": {
-      "reads": {
-        "getMemory": 2
-      },
-      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the steps record (security.watch.steps) under the node's security account. No person's content."
     },
     "src/commerce/agent-purchase-limit.ts": {
       "reads": {
@@ -726,19 +684,11 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's payout address."
     },
-    "src/services/federation/publications/follower.ts": {
+    "src/services/account/event-task-keep.ts": {
       "reads": {
-        "getMemory": 1,
-        "listMemory": 2
+        "getMemory": 1
       },
-      "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: the follow records under the node's own namespace __publications__ (the credential, the publisher's keys and the local copy a person asked the node to keep), read for that person or to match a publisher's signed notice; what reaches a person is their own follow."
-    },
-    "src/services/federation/publications/store.ts": {
-      "reads": {
-        "getMemory": 4,
-        "listMemory": 3
-      },
-      "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: a publication's record, change stream, feedback and followers under the node's own namespace __publications__, keyed by the owner's account; the publisher reads its own, a holder gets only its audience's changes and its own feedback through holder-ops.ts, and the export and erasure read the person's own."
+      "why": "Reviewed 2026-10-22 (secaudit 2026-10, v88 and v89), the node's own read: the once-only step's own record under system@<node>, which lists the app grants that keep task titles; no content is shown to anyone from here."
     },
     "src/services/account/external-round.ts": {
       "reads": {
@@ -751,12 +701,6 @@
         "getMemory": 2
       },
       "why": "Reviewed 2026-12-16 (federation phase D.1), the node's own read: one outsider mark (account name and end date) under the node's own namespace, read to decide what the account may list and create, and read once more by the erasure to know whether there is one to remove."
-    },
-    "src/services/account/event-task-keep.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-10-22 (secaudit 2026-10, v88 and v89), the node's own read: the once-only step's own record under system@<node>, which lists the app grants that keep task titles; no content is shown to anyone from here."
     },
     "src/services/adult-assurance.ts": {
       "reads": {
@@ -781,6 +725,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-19: an agent's own picture at agent.avatar, public by design like its description (the agent's face on every listing), so it is profile metadata rather than classified content. The value is read only as one emoji or one SVG and served as an image; no other key is read."
+    },
+    "src/services/agent/message-listening.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-20 (recommendation 01, the sender learns when the agent reads no messages), the node's own read: the agent's crew runtime record (crews.runtime.<agent>) and its published definition (crews.registry.<agent>), from which only the listen_for list is taken to answer whether the agent reads messages. No content reaches a caller or a model."
     },
     "src/services/agent/offers-write.ts": {
       "reads": {
@@ -1170,12 +1120,24 @@
       },
       "why": "Written 2026-11-19, the node's own read: the app delete finds the keys of the records only the deleted app used, and reads a legacy record's appId to decide whether it is this app's, in order to delete them. Since 2026-11-28 it also lists the app owner's files to delete the pictures the removed playtest left under playtest/<app file>/. Since 2026-12-16 (security review portion 23, F-824f202dd5) the AI settings step lists only the AI settings records (the role bindings and the model provider settings) whose value names the app's filename, to drop their entries for the deleted app. No value is shown to anyone or sent to a model."
     },
+    "src/services/app/design-spec.ts": {
+      "reads": {
+        "listMemoryHistory": 1
+      },
+      "why": "Reviewed 2026-12-20 (design spec revisions), the node's own read: the replaced versions of an app's design spec record in the platform namespace app-design-spec, which only the spec's own writes put there, read for the people inside the app's build after specTarget checked their right, and for the author's own data export. It holds the builders' markdown about the app, no workspace or file content."
+    },
     "src/services/app/dev-grant.ts": {
       "reads": {
         "getMemory": 2,
         "listAllMemoryByKeyShape": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App-dev grant records in a system namespace. Since 2026-12-16 (security review portion 23, F-96b2ac347a) listRightsHeldBy lists the caller's own app roster rows (appmember.*.<account>) and blanket build grants (appdevall.*.<account>), filtered in storage to the caller, to list the rights the caller holds; grant rows only, no content, shown only to the caller."
+    },
+    "src/services/app/error-reports.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-20 (app error reports), the node's own read: the owner's error record for one of their own apps (signals.errors.app.*), read for that owner alone after ownAppErrors checked the app is theirs. It holds error messages, page addresses and counts the node itself wrote, redacted of e-mail addresses, long numbers and tokens. No workspace or file content."
     },
     "src/services/app/legal.ts": {
       "reads": {
@@ -1218,10 +1180,17 @@
     "src/services/app/organism-binding/records.ts": {
       "reads": {
         "getMemory": 4,
-        "listAllMemory": 1,
-        "listMemoryKeysByPrefix": 1
+        "listMemoryKeysByPrefix": 1,
+        "listAllMemory": 1
       },
       "why": "Written 2026-12-08 (app space phase 3b). The requests to bind an app to an organism and the binding's builders, held under the platform namespace app-organism-binding: records about apps, not content, answered by service.ts only to the app's owner and the organism's members. 2026-12-17 (security review portion 24): the per-organism and per-owner request indexes in the same namespace, and one bounded listing that indexes requests stored before them."
+    },
+    "src/services/app/platform-records.ts": {
+      "reads": {
+        "listMemoryKeysByPrefix": 1,
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-17 (security review portion 25). The one list of an app's per-app platform record namespaces, which the transfer and the app delete share: it lists the keys of one app's records (current and older key format) and reads a legacy record's appId to decide whether it is this app's, in order to move or delete them. No value is shown to anyone or sent to a model."
     },
     "src/services/app/record-keys.ts": {
       "reads": {
@@ -1266,13 +1235,6 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Template proposal manifests, listed to and read by their owner."
-    },
-    "src/services/app/platform-records.ts": {
-      "reads": {
-        "listMemoryKeysByPrefix": 1,
-        "getMemory": 1
-      },
-      "why": "Written 2026-12-17 (security review portion 25). The one list of an app's per-app platform record namespaces, which the transfer and the app delete share: it lists the keys of one app's records (current and older key format) and reads a legacy record's appId to decide whether it is this app's, in order to move or delete them. No value is shown to anyone or sent to a model."
     },
     "src/services/app/tool-interfaces.ts": {
       "reads": {
@@ -2473,6 +2435,30 @@
       },
       "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the person's membership map (federation.memberships), which peer node each of their organisms is on, read to route a forwarded call; organism ids and names the peer sent, never content, and nothing of it is shown to another principal."
     },
+    "src/services/federation/member-act/money.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase A.3), the node's own read: the person's money limit (federation.work.budget), read to reserve a forwarded call's money room; the tally (federation.work.money.<day>) is read inside its compare-and-swap write. Amounts per currency; no content."
+    },
+    "src/services/federation/member-act/pacing.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the person's daily limit on use of other servers (federation.work.budget), read to size the hold a forwarded call carries; the work request reads it through the same function. No content."
+    },
+    "src/services/federation/member-act/use-counter.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the per-day counter of morsels forwarded calls paced between this server and others, in the system namespace federation-settlement. Node ids and numbers; no content."
+    },
+    "src/services/federation/member-act/use-from.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase A.4), the node's own read: the provider's own record of which servers its offerings were used from (federation.work.from.<month>), read for the provider's own overview. Node ids, network ids and counts; no content."
+    },
     "src/services/federation/network/agreement.ts": {
       "reads": {
         "getMemory": 1,
@@ -2536,6 +2522,20 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Rewrites replica records to expiring when a peer is removed (read-to-rewrite). Moved here from routes/federation-peer/lifecycle.ts on 2026-10-01 unchanged. From 2026-10-20 the listing is listAllMemory, paged by key prefix across every owner principal instead of a walk of the local agents table, because a replica sits under the SENDING node's principal and the walk converted none of them (secaudit 2026-10, replica retention). The value is read because the row is written back under the expiring key, and it goes nowhere else."
     },
+    "src/services/federation/publications/follower.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: the follow records under the node's own namespace __publications__ (the credential, the publisher's keys and the local copy a person asked the node to keep), read for that person or to match a publisher's signed notice; what reaches a person is their own follow."
+    },
+    "src/services/federation/publications/store.ts": {
+      "reads": {
+        "getMemory": 4,
+        "listMemory": 3
+      },
+      "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: a publication's record, change stream, feedback and followers under the node's own namespace __publications__, keyed by the owner's account; the publisher reads its own, a holder gets only its audience's changes and its own feedback through holder-ops.ts, and the export and erasure read the person's own."
+    },
     "src/services/federation/remote-templates.ts": {
       "reads": {
         "getMemory": 2
@@ -2547,30 +2547,6 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-12-11, the node's own read: the support upstream state record under the system identity __support_upstream__ (linked, waiting, declined, refused). No person's content."
-    },
-    "src/services/federation/member-act/money.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-16 (federation phase A.3), the node's own read: the person's money limit (federation.work.budget), read to reserve a forwarded call's money room; the tally (federation.work.money.<day>) is read inside its compare-and-swap write. Amounts per currency; no content."
-    },
-    "src/services/federation/member-act/pacing.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the person's daily limit on use of other servers (federation.work.budget), read to size the hold a forwarded call carries; the work request reads it through the same function. No content."
-    },
-    "src/services/federation/member-act/use-from.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-16 (federation phase A.4), the node's own read: the provider's own record of which servers its offerings were used from (federation.work.from.<month>), read for the provider's own overview. Node ids, network ids and counts; no content."
-    },
-    "src/services/federation/member-act/use-counter.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the per-day counter of morsels forwarded calls paced between this server and others, in the system namespace federation-settlement. Node ids and numbers; no content."
     },
     "src/services/federation/work/outbox.ts": {
       "reads": {
@@ -2754,7 +2730,7 @@
     },
     "src/services/identity/person-store.ts": {
       "reads": {
-        "getMemory": 7
+        "getMemory": 6
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.1), the node's own read: person logs under the system identity __person_identity__ (a home log, the identifier index, another node's copy). Signed entries naming an address, a home node and its key; no content of the account."
     },
@@ -3128,6 +3104,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's network policy record."
     },
+    "src/services/node-admin/event-targets/store.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-19 (event targets), the node's own read: the operator's list of event targets (security.event-targets) under the node's security account: names, addresses, kinds and sealed secrets. No person's content."
+    },
     "src/services/node-admin/teams-view.ts": {
       "reads": {
         "listAllMemory": 1
@@ -3151,6 +3133,12 @@
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index; content goes through collectWorkspaceSummary with the reader."
+    },
+    "src/services/notifications/operator-alerts.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-19 (operator alerts), the node's own read: the operator alerts record (security.operator-alerts) under the node's security account: a channel per alert, the further addresses and the alerts waiting for the daily email. No person's content."
     },
     "src/services/notifications/settings.ts": {
       "reads": {
@@ -3876,8 +3864,8 @@
     },
     "src/services/security-incident.ts": {
       "reads": {
-        "listAllMemory": 1,
-        "listAllMemoryPages": 1
+        "listAllMemoryPages": 1,
+        "listAllMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: System security-incident records. 2026-12-16 (security review portion 19): listAllMemoryPages reads every incident record under the security-system owner, for a lookup by id past the newest 1000 and for a step that rewrites its own incidents; the node's own records, no person's content."
     },
@@ -4082,6 +4070,18 @@
         "listMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The watched value passes leave (external, to the peer) before it goes into a reply; the contract records are the node's own. Reviewed 2026-10-14 (QA audit K2): the third getMemory is the watched key read from the contract owner's own namespace (readWatched); it passes the same leave before it reaches a reply."
+    },
+    "src/services/usage-watch/findings-store.ts": {
+      "reads": {
+        "getMemory": 3
+      },
+      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the watch's day records of findings and its corrections count (security.watch.*) under the node's security account. No person's content: a finding holds rule names, codes, counts, actors and networks."
+    },
+    "src/services/usage-watch/steps-store.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the steps record (security.watch.steps) under the node's security account. No person's content."
     },
     "src/services/value/measures.ts": {
       "reads": {
