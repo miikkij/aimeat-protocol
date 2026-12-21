@@ -10,6 +10,9 @@
  *   switched-off or deleted target is told to the usage watch; and the data key's re-encrypt job
  *   knows the record.
  * @version-history
+ *   v1.0.2 — 2026-12-21 — A dropped kept-alive connection is sent again at once. It made "two targets in
+ *     the same millisecond" fail in a whole-file run: the shared receiver closed an idle connection
+ *     five seconds after an earlier test, and the next send met it.
  *   v1.0.1 — 2026-12-20 — A CA certificate is checked in linear time (CodeQL js/polynomial-redos).
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
@@ -203,6 +206,30 @@ describe('the operator\'s list of event targets', () => {
         siemEmit('incident', { id: 'i1', type: 'zip', code: 'ZIP' });
         await flushSiem();
         expect(got).toHaveLength(2);
+    });
+
+    it('a connection the receiver drops under a send is sent again at once, and the target does not read as failing', async () => {
+        const ctx = { storage, config: cfg() };
+        // The first request meets a socket that closes, as a kept-alive connection does when the receiver ended it while idle.
+        let requests = 0;
+        const taken: string[] = [];
+        const dropping = createServer((req, res) => {
+            requests++;
+            if (requests === 1) { req.socket.destroy(); return; }
+            let body = ''; req.on('data', d => { body += d; }); req.on('end', () => { taken.push(body); res.end('{}'); });
+        });
+        await new Promise<void>(r => dropping.listen(0, '127.0.0.1', () => r()));
+        try {
+            ok(await setEventTarget(ctx, BY, { name: 'dropping', type: 'webhook', address: `http://127.0.0.1:${(dropping.address() as AddressInfo).port}/in`, kinds: ['incident'] }));
+            siemEmit('incident', { id: 'i1', type: 'zip', code: 'ZIP' });
+            await flushSiem();
+            expect(requests).toBe(2);
+            expect(taken).toHaveLength(1);
+            expect((await listEventTargets(ctx)).targets.find(t => t.name === 'dropping')!.status).toMatchObject({ queued: 0, sent: 1, fails: 0, last_error: null });
+        } finally {
+            dropping.closeAllConnections();
+            await new Promise<void>(r => dropping.close(() => r()));
+        }
     });
 
     it('a target that is switched off gets nothing more: what its queue held is dropped', async () => {

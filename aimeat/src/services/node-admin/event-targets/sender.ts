@@ -32,6 +32,9 @@
  * @structure SendTarget · TargetStatus · enqueue · sendNow · targetStatus · forgetTargetsExcept · quietTarget · onTargetFailure ·
  *   onTargetRecovered · flushTargets · parseSyslogAddress · QUEUE_MAX · RETRY_SECONDS
  * @version-history
+ *   v1.0.3 — 2026-12-21 — An HTTP send that meets a kept-alive connection the receiver closed while
+ *     idle (ECONNRESET, EPIPE, UND_ERR_SOCKET) is sent once more at once: it used to count as a failure,
+ *     tell the operator, and wait five seconds for a receiver that was fine.
  *   v1.0.2 — 2026-12-19 — quietTarget: a switched-off target loses its queue and keeps its counts.
  *   v1.0.1 — 2026-12-19 — An HTTP target's error names the system's own error (ECONNREFUSED, a
  *     certificate's) and not only "fetch failed".
@@ -288,6 +291,13 @@ async function sendStream(t: SendTarget, s: State, proto: 'tcp' | 'tls', host: s
 
 // ── OTLP and webhook ──
 
+/** The error of a pooled connection the receiver had closed: reset, or closed under the request. */
+function isStaleConnection(e: unknown): boolean {
+    const err = e as { code?: string; cause?: { code?: string } };
+    const code = err?.code ?? err?.cause?.code;
+    return code === 'ECONNRESET' || code === 'EPIPE' || code === 'UND_ERR_SOCKET';
+}
+
 async function sendHttp(t: SendTarget, events: SiemEvent[], node: string): Promise<void> {
     const origin = new URL(t.address).origin;
     let body: string;
@@ -305,7 +315,16 @@ async function sendHttp(t: SendTarget, events: SiemEvent[], node: string): Promi
     // The operator named this receiver; it is often on the organisation's own network, which the
     // SSRF rule refuses for every address nobody named. A redirect is not followed, so the secret
     // never reaches another server.
-    const res = await safeFetch(t.address, { method: 'POST', headers, body, allowOrigins: [origin], maxRedirects: 0, signal: AbortSignal.timeout(SEND_MS) });
+    const post = () => safeFetch(t.address, { method: 'POST', headers, body, allowOrigins: [origin], maxRedirects: 0, signal: AbortSignal.timeout(SEND_MS) });
+    let res: Response;
+    try {
+        res = await post();
+    } catch (err) {
+        if (!isStaleConnection(err)) throw err;
+        // A kept-alive connection the receiver closed while idle: the request never reached it. Sent
+        // again at once on a new connection, with the same delivery id, so the target does not read as failing.
+        res = await post();
+    }
     // The answer's body is never read: only whether the receiver took the batch.
     await res.body?.cancel().catch((err: unknown) => { logger.debug('siem: an answer body could not be dropped', { error: String(err) }); });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
