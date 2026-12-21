@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-21 — install_reservations stays out of the export: a short-lived install place, not the person's data.
  *   2026-12-20 — app_builder_records names app_design_spec_history, the kept earlier spec revisions.
  *   2026-12-16 — publications, a person's publications and follows (federation phase E).
  *   2026-12-16 — external_mark, the outsider mark (services/account/external.ts, federation phase D.1).
@@ -94,6 +95,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   code_invitation: { out: 'The organism\'s list of the keys it gave out is the organism\'s history.' },
   passkeys: { out: CREDENTIAL },
   extensions: { sections: ['extensions_installed'] },
+  install_reservations: { out: 'A reservation holds an install place for 120 seconds while an install runs; it is the node\'s count, and the installed extensions and cortexes are in their own sections.' },
   ext_instances: { sections: ['extension_instances'] },
   knowledge_links: { sections: ['knowledge_links'] },
   knowledge_reviews: { sections: ['knowledge_reviews'] },
