@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * v2.27.0 - 2026-12-21 - The aimeat-auth prelude says whether the node refuses sign-in from an app's own address (appSignInRefused, auth.app_origin_sign_in_refuse), which the library follows (auth/app-sign-in.js).
  * v2.26.0 - 2026-12-20 - aimeat-picture.js joins SDK_LIB_NAMES: a picture picked or taken, made smaller with its location data dropped, and stored (AIMEAT.picture).
  * v2.25.0 - 2026-12-20 - aimeat-datafile.js joins SDK_LIB_NAMES: a person's data out as JSON or CSV, and a file back in, checked before it is saved (AIMEAT.datafile).
  * v2.24.0 - 2026-12-19 - A served library answers Cache-Control: no-cache in place of no-store, so a browser keeps it and a repeat load is a 304 with no body.
@@ -357,6 +358,10 @@ export function libsRouter(config: AimeatConfig, _storage: Storage): Router {
       // Whether the usage watch runs (usage_watch.mode). The dialog then says so where an account is
       // made, with a link to the privacy notice's section about it, before anyone signs up (G1).
       usageWatch: config.usageWatchMode === 'shadow' || config.usageWatchMode === 'live',
+      // Whether this node refuses sign-in and registration from an app's own address
+      // (auth.app_origin_sign_in_refuse). The library then refuses the password calls on an app's page
+      // too and opens the node's own window instead of its in-page dialog (auth/app-sign-in.js).
+      appSignInRefused: config.appOriginSignInRefuse === true,
     })};
 `;
     sendJavascriptLibrary(res, configPrelude(config) + authCfg + readSdkBundle('auth'));

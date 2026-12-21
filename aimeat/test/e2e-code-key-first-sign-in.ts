@@ -33,6 +33,11 @@
  *   behind the server's back (helpers/seed-password.ts seedSignInLink).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-code-key-first-sign-in
  * @version-history
+ *   v1.4.0 — 2026-12-21 — A code under 20 characters does not sign in alone and still signs in with the
+ *     username; the mint answers key_alone. The key-alone codes are 20 characters or more.
+ *   v1.3.0 — 2026-12-21 — The key alone (POST /v1/ghii/login with `key`) signs the key's account in, answers
+ *     the new details, and stops after that first sign-in; a key that names no account answers as a
+ *     wrong password, and a key with a username is refused.
  *   v1.2.0 — 2026-12-15 — The first sign-in closes the open MCP stream of an agent key from before it,
  *     and the holder's new agent key opens one that stays (coherence C4).
  *   v1.1.1 — 2026-12-01 — openLink presses Sign in after the GET, which no longer spends the link.
@@ -136,6 +141,68 @@ await test('kept: a key\'s first password sign-in answers the new password, and 
     assert((await login(holder, code)).status === 401, 'the code still signs in');
     const later = await openLink(holder);
     assert(!/auth_step=key_credentials/.test(later.location), `a link after the first sign-in is a plain sign-in: ${later.location}`);
+});
+
+// decision-a-code-key-signs-in-in-the-node-s-own-window (2026-12-21): the holder types the key alone in
+// the node's window, which posts it as `key` (services/owner/code-key-lookup.ts).
+await test('the code key alone signs in, answers the new details, and stops after that first sign-in', async () => {
+    const holder = `ckkey${STAMP}`, code = `KeyAlone-${STAMP}-abcdefgh`;
+    const keyLogin = (body: Record<string, unknown>) => json('/v1/ghii/login', { method: 'POST', body: JSON.stringify(body) });
+    const minted = await json(`/v1/organisms/${aliceOrg}/invitations/code`, { method: 'POST', headers: auth(alice.token),
+        body: JSON.stringify({ email: `${holder}@example.test`, username: holder, code, display_name: holder }) });
+    assert(minted.status === 201 && minted.body.data.key_alone === true, `the mint says a long code signs in alone: ${minted.status} ${minted.body.data?.key_alone}`);
+    const wrong = await keyLogin({ key: `Not-the-key-${STAMP}` });
+    assert(wrong.status === 401 && wrong.body.error?.message === 'Invalid username or password', `a key that names no account answers as a wrong password: ${wrong.status} ${JSON.stringify(wrong.body.error)}`);
+    const both = await keyLogin({ key: code, username: holder, password: code });
+    assert(both.status === 400 && both.body.error?.code === 'VALIDATION_ERROR', `a key with a username is refused: ${both.status} ${both.body.error?.code}`);
+    const first = await keyLogin({ key: code });
+    const kc = first.body.data?.key_credentials;
+    assert(first.status === 200 && typeof first.body.data?.token === 'string' && kc?.username === holder && typeof kc?.password === 'string',
+        `the key alone signs in and answers the details: ${first.status} ${JSON.stringify(kc ?? first.body.error)}`);
+    const me = await json('/v1/ghii/me', { headers: auth(first.body.data.token) });
+    assert(me.status === 200 && JSON.stringify(me.body.data ?? {}).includes(holder), `the session is the key's account: ${me.status}`);
+    assert((await login(holder, kc.password)).status === 200, 'the new password signs in');
+    const again = await keyLogin({ key: code });
+    assert(again.status === 401, `the key no longer signs in after the first sign-in: ${again.status}`);
+});
+
+// Two owners can choose the same code for two keys. The key alone then names no single account, so it
+// signs nobody in, and each holder still signs in with the username and the code (change-prover run
+// of 2026-12-21: the key alone signed Bob's holder in to Alice's holder's account).
+await test('a code two keys share signs in nobody by itself, and each holder still signs in with the username', async () => {
+    const shared = `Shared-${STAMP}-code-long-enough`, aliceHolder = `ckdupa${STAMP}`, bobHolder = `ckdupb${STAMP}`;
+    const keyLogin = (body: Record<string, unknown>) => json('/v1/ghii/login', { method: 'POST', body: JSON.stringify(body) });
+    await mintKey(alice.token, aliceOrg, aliceHolder, shared);
+    await mintKey(bob.token, bobOrg, bobHolder, shared);
+    const alone = await keyLogin({ key: shared });
+    assert(alone.status === 401, `the shared code alone signs in as ${alone.body.data?.key_credentials?.username ?? '?'}: ${alone.status}`);
+    const bobIn = await login(bobHolder, shared);
+    assert(bobIn.status === 200 && bobIn.body.data?.key_credentials?.username === bobHolder,
+        `Bob's holder signs in to their own account with the username: ${bobIn.status} ${JSON.stringify(bobIn.body.data?.key_credentials?.username ?? bobIn.body.error)}`);
+    const bobMe = await json('/v1/ghii/me', { headers: auth(bobIn.body.data.token) });
+    assert(bobMe.status === 200 && JSON.stringify(bobMe.body.data ?? {}).includes(bobHolder), `Bob's holder's session is their own account: ${bobMe.status}`);
+    const aliceIn = await login(aliceHolder, shared);
+    assert(aliceIn.status === 200 && aliceIn.body.data?.key_credentials?.username === aliceHolder,
+        `Alice's holder's account was left alone: ${aliceIn.status} ${JSON.stringify(aliceIn.body.data?.key_credentials?.username ?? aliceIn.body.error)}`);
+    const aliceMe = await json('/v1/ghii/me', { headers: auth(aliceIn.body.data.token) });
+    assert(aliceMe.status === 200 && JSON.stringify(aliceMe.body.data ?? {}).includes(aliceHolder), `Alice's holder's session is their own account: ${aliceMe.status}`);
+});
+
+// Without the username a guess may hit any pending key on the node, so only a code of 20 characters or
+// more signs in alone (decision of 2026-12-21). A shorter code still signs in with the username.
+await test('a code under 20 characters does not sign in alone, and its holder signs in with the username', async () => {
+    const holder = `ckshort${STAMP}`, code = `Short-${STAMP}`.slice(0, 19);
+    const keyLogin = (body: Record<string, unknown>) => json('/v1/ghii/login', { method: 'POST', body: JSON.stringify(body) });
+    const r = await json(`/v1/organisms/${aliceOrg}/invitations/code`, { method: 'POST', headers: auth(alice.token),
+        body: JSON.stringify({ email: `${holder}@example.test`, username: holder, code, display_name: holder }) });
+    assert(r.status === 201 && r.body.data.key_alone === false, `the mint says the short code needs the username: ${r.status} ${r.body.data?.key_alone}`);
+    const alone = await keyLogin({ key: code });
+    assert(alone.status === 401, `the short code alone signs in as ${alone.body.data?.key_credentials?.username ?? '?'}: ${alone.status}`);
+    const withName = await login(holder, code);
+    assert(withName.status === 200 && withName.body.data?.key_credentials?.username === holder,
+        `the holder signs in with the username and the code: ${withName.status} ${JSON.stringify(withName.body.data?.key_credentials?.username ?? withName.body.error)}`);
+    const me = await json('/v1/ghii/me', { headers: auth(withName.body.data.token) });
+    assert(me.status === 200 && JSON.stringify(me.body.data ?? {}).includes(holder), `the session is the holder's account: ${me.status}`);
 });
 
 await test('a key whose account was erased leaves the next account of the name alone when it is cancelled', async () => {

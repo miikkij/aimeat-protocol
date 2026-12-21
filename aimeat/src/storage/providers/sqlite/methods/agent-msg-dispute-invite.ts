@@ -9,6 +9,7 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
+ *   2026-12-21 — listInvitationsByHash: every invitation of one hash, oldest first, at most the limit.
  *   2026-12-16 — listMessages and listThreads pass withoutPendingInbound (repos/agent-message.ts).
  *   v1.1.0 — 2026-10-25 — transitionDisputeStatus: one conditional UPDATE on the status, so a dispute
  *     is resolved once under concurrent calls (secaudit2026oct22).
@@ -207,6 +208,12 @@ export const invitationMethods = {
   async getInvitationByHash(this: SqliteStorage, tokenHash: string): Promise<import('../../../../storage/repositories/invitation.repository.js').InvitationRecord | null> {
     const row = this.db.prepare('SELECT * FROM invitations WHERE tokenHash = ? LIMIT 1').get(tokenHash) as Record<string, unknown> | undefined;
     return row ? this.mapInvitationRow(row) : null;
+  },
+
+  async listInvitationsByHash(this: SqliteStorage, tokenHash: string, limit: number): Promise<import('../../../../storage/repositories/invitation.repository.js').InvitationRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM invitations WHERE tokenHash = ? ORDER BY createdAt ASC LIMIT ?')
+      .all(tokenHash, Math.max(1, Math.min(100, Math.floor(limit)))) as Record<string, unknown>[];
+    return rows.map(row => this.mapInvitationRow(row));
   },
 
   async getInvitation(this: SqliteStorage, id: string): Promise<import('../../../../storage/repositories/invitation.repository.js').InvitationRecord | null> {

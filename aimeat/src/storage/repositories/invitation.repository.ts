@@ -25,6 +25,7 @@
  *     invitee lands back in the inviting app (e.g. the Experience Center) already signed in after accept.
  *   v1.4.0 — 2026-10-01 — type 'app': the sign-up link of an app invitation. The column is plain
  *     text on both backends, so no migration.
+ *   v1.5.0 — 2026-12-21 — listInvitationsByHash: every invitation of one hash, for the code key lookup.
  */
 
 /** One selected workspace + the role the invitee should receive there. */
@@ -79,6 +80,11 @@ export interface InvitationRepository {
   createInvitation(rec: InvitationRecord): Promise<void>;
   /** Look up an invitation by its token's SHA-256 hash (used on read/accept). */
   getInvitationByHash(tokenHash: string): Promise<InvitationRecord | null>;
+  /**
+   * Every invitation that keeps this hash, at most `limit` of them. A code key's hash comes from the code
+   * its minter chose, so two keys can share one, and the caller must see both (services/owner/code-key-lookup.ts).
+   */
+  listInvitationsByHash(tokenHash: string, limit: number): Promise<InvitationRecord[]>;
   /** Look up an invitation by its public id (used on cancel). */
   getInvitation(id: string): Promise<InvitationRecord | null>;
   /** List an organism's invitations, optionally filtered by status. Never returns the token. */

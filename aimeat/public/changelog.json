@@ -3,6 +3,33 @@
   "entries": [
     {
       "date": "2026-12-21",
+      "kind": "security",
+      "id": "2026-12-21-an-app-no-longer-handles-your-password",
+      "highlight": true,
+      "audience": [
+        "user",
+        "developer",
+        "operator"
+      ],
+      "title": {
+        "en": "An app no longer handles your password",
+        "fi": "Sovellus ei enää käsittele salasanaasi"
+      },
+      "body": {
+        "en": "When the node refuses sign-in from an app's own address, the app opens the node's own sign-in window, and you type your password or invitation code there, never in the app. In that window an invitation code of 20 characters or more signs you in by itself. With a shorter code, the invitation mail also gives your username, and you sign in with both.",
+        "fi": "Kun palvelin ei hyväksy kirjautumista sovelluksen omasta osoitteesta, sovellus avaa palvelimen oman kirjautumisikkunan. Kirjoitat salasanasi tai kutsukoodisi siihen ikkunaan etkä koskaan sovellukseen. Ikkunassa vähintään 20 merkin kutsukoodi kirjaa sinut sisään yksinään. Jos koodi on lyhyempi, kutsuviestissä on myös käyttäjätunnuksesi, ja kirjaudut niillä molemmilla."
+      },
+      "summary": {
+        "en": "You sign in in the node's own window, so an app never sees your password or invitation code.",
+        "fi": "Kirjaudut palvelimen omassa ikkunassa, joten sovellus ei näe salasanaasi eikä kutsukoodiasi."
+      },
+      "impact": {
+        "en": "An app with its own password form opens the node's window instead; a short invitation code needs the username from its mail.",
+        "fi": "Sovellus, jossa on oma salasanalomake, avaa palvelimen ikkunan. Lyhyt kutsukoodi tarvitsee kutsuviestin käyttäjätunnuksen."
+      }
+    },
+    {
+      "date": "2026-12-21",
       "kind": "feature",
       "id": "2026-12-21-a-proposed-agent-s-permissions-come-from-your-crew-runtime",
       "highlight": false,

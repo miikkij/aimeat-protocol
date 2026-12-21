@@ -8,6 +8,7 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
+ *   2026-12-21 — listInvitationsByHash: every invitation of one hash, oldest first, at most the limit.
  *   2026-12-16 — listMessages and listThreads take withoutPendingInbound: a stopped agent's own read
  *     leaves the messages that wait for it out (security review portion 19, coherence C5).
  *   v1.2.0 — 2026-10-25 — transitionDisputeStatus: one conditional UPDATE on the status, so a dispute
@@ -227,6 +228,11 @@ export const invitationMethods = {
   async getInvitationByHash(this: PostgresKyselyStorage, tokenHash: string): Promise<InvitationRecord | null> {
     const r = await this.db.selectFrom('Invitation').selectAll().where('tokenHash', '=', tokenHash).executeTakeFirst();
     return r ? toInvitation(r) : null;
+  },
+  async listInvitationsByHash(this: PostgresKyselyStorage, tokenHash: string, limit: number): Promise<InvitationRecord[]> {
+    const rows = await this.db.selectFrom('Invitation').selectAll().where('tokenHash', '=', tokenHash)
+      .orderBy('createdAt', 'asc').limit(Math.max(1, Math.min(100, Math.floor(limit)))).execute();
+    return rows.map(toInvitation);
   },
   async getInvitation(this: PostgresKyselyStorage, id: string): Promise<InvitationRecord | null> {
     const r = await this.db.selectFrom('Invitation').selectAll().where('id', '=', id).executeTakeFirst();

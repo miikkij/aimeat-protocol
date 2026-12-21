@@ -82,6 +82,8 @@
  *   v1.11.0 — 2026-11-30 — The sign-in dialog opens where the node opens it (the auth lib's LINK_FIRST:
  *     the emailed link on a store-bought node, the password elsewhere). It forced the link on every
  *     node, so on aimeat.io a person with a password went through Create account and back.
+ *   v1.12.0 — 2026-12-21 — An app that asked for the code key field (prompt=key, signIn({ key: true }))
+ *     gets the dialog open on it: the holder types the key here, never in the app.
  */
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -136,14 +138,16 @@ export default function AppGrant() {
     // which the node refuses for an app the account holds no grant for yet, so a first-time buyer
     // landed signed out (v27 P1). An app that asked for the create-account form (prompt=create) gets
     // the dialog open on it (v1.7.0).
-    let register = false;
+    let prompt = '';
     try {
       const res = await api(`/v1/app-grants/request/${encodeURIComponent(requestId)}`);
-      register = res.data?.prompt === 'create';
+      prompt = res.data?.prompt || '';
     } catch (err) { swallowed('app-grant: the request before sign-in', err); }
-    // The page's own strings go with it, so the dialog's first paint is not English (v1.10.1).
+    // The page's own strings go with it, so the dialog's first paint is not English (v1.10.1). An app
+    // that asked for the code key field (prompt=key) gets the dialog open on it (v1.12.0).
     const i18n = tPrefix('modal.');
-    if (!showLoginModal(register ? { tab: 'register', i18n } : { i18n })) window.location.href = '/v1/profile';
+    const tab = prompt === 'create' ? 'register' : prompt === 'key' ? 'key' : '';
+    if (!showLoginModal(tab ? { tab, i18n } : { i18n })) window.location.href = '/v1/profile';
   }
 
   // The mailed link opens in another tab and signs the person in there. That tab stores the session,

@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — POST /v1/ghii/login takes a code key alone as `key`: the account the key made signs in
+ *     with the key as its password, every rule of a password sign-in included (services/owner/code-key-lookup.ts).
  *   2026-12-20 — A comment only: every peer gets 409 FEDERATED_SIGN_IN_AT_HOME from 4.9.0, not 4.8.0
  *     (config/federation.ts PASSWORD_RELAY_REMOVED_IN).
  *   2026-12-16 — The password relay refuses a person of a node whose role in a network names its calls
@@ -118,6 +120,7 @@ import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { logger } from '../../utils/logger.js';
 import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { GhiiRegistrationSchema, GhiiLoginSchema, validateBody } from '../../models/schemas.js';
+import { findCodeKeyInvitation } from '../../services/owner/code-key-lookup.js';
 import { resolveOwnerByVerifiedEmail } from '../../services/contacts.js';
 import { parseLoginIdentifier } from '../../utils/login-identifier.js';
 import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
@@ -403,12 +406,24 @@ export function registerRegisterLoginRoutes(
     // (request_owner_key) or the owner has no key yet; otherwise reuses the
     // existing key so other devices keep their refresh capability.
     router.post('/v1/ghii/login', loginTarpit(config), rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs })), validateBody(GhiiLoginSchema, config.nodeId), async (req, res) => {
-        const { username, password, totp_code, backup_code } = req.body ?? {};
+        const { totp_code, backup_code } = req.body ?? {};
+        let { username, password } = req.body ?? {};
         // Only mint a fresh owner signing key when the client has none locally.
         const wantsOwnerKey = req.body?.request_owner_key === true;
 
         // username and password are required non-empty strings by GhiiLoginSchema (validateBody
-        // above); the two guards that used to sit here could not fire.
+        // above), unless a code key comes alone: the account is the one the key made, and the key is
+        // checked below as its password, so every rule of a password sign-in holds for it. A key that
+        // names no account answers exactly as a wrong password does.
+        if (typeof req.body?.key === 'string') {
+            const inv = await findCodeKeyInvitation(storage, config, req.body.key);
+            if (!inv) {
+                res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid username or password'));
+                return;
+            }
+            username = inv.provisionedOwner as string;
+            password = req.body.key.trim();
+        }
 
         // An email, a full GHII (local or federated), or a bare handle — see login-identifier.ts.
         // An email only SELECTS the account by its verified address; the password stays the sole

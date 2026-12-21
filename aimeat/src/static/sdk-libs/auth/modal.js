@@ -14,6 +14,9 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.37.0 — 2026-12-21 — The code key step (modal-code-key.js): opts.tab 'key' opens the dialog on a
+ *     field for a code key alone, which auth.loginWithKey signs in with; an app asks for it with
+ *     signIn({ key: true }), so the key is typed in the node's window, never in the app.
  *   v1.36.0 — 2026-12-20 — The dialog is a dialog for assistive technology (role, aria-modal, named by
  *     its headline) and holds the keyboard focus (modal-focus.js): focus on its first field when it
  *     opens, Tab kept inside, focus back to the opener when it closes. The focus stayed on the page.
@@ -160,6 +163,7 @@ import { EMAIL_RE, OWNER_NAME_RE, passwordRefusalText, foreignAddressText, opera
 import { captureInputs, restoreInputs, wireUsernameRules, wireEnterSubmits } from './modal-fields.js';
 import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
 import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
+import { codeKeyViewHtml, wireCodeKeyStep } from './modal-code-key.js';
 import { heldLoginLink, linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
 import { federatedStartViewHtml, wireFederatedStartStep } from './modal-federated.js';
 import { wireEmailStep } from './modal-email-step.js';
@@ -470,6 +474,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + twoStepViewHtml(i, field)
       // A code key's first sign-in: the new sign-in details (modal-key-credentials.js).
       + keyCredentialsViewHtml(i, field)
+      // A code key typed alone, when an app asked for it with signIn({ key: true }) (modal-code-key.js).
+      + codeKeyViewHtml(i, field)
       // Features footer — an argument FOR creating an account, so it rides with the Register tab.
       // A returning person signing in does not need to be sold the thing they already have. A
       // numbered index under an ink rule, the last line in bold.
@@ -563,10 +569,11 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       var ll = document.getElementById('aimeat-login-link-view'); if (ll) ll.style.display = view === 'login-link' ? '' : 'none';
       document.getElementById('aimeat-link-confirm-view').style.display = view === 'link-confirm' ? '' : 'none';
       document.getElementById('aimeat-fed-start-view').style.display = view === 'fed-start' ? '' : 'none';
+      document.getElementById('aimeat-code-key-view').style.display = view === 'code-key' ? '' : 'none';
       // The code step, the two-step enrolment, the sign-in details, the link's press, the federated
       // confirm and the two recovery views carry their own heading, so "Welcome back." and the tabs
       // leave while they are open.
-      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'link-confirm' || view === 'fed-start' || view === 'forgot-pw' || view === 'forgot-user';
+      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'code-key' || view === 'link-confirm' || view === 'fed-start' || view === 'forgot-pw' || view === 'forgot-user';
       modal.querySelectorAll('.aimeat-headline, .aimeat-line, .aimeat-tabs').forEach(function (el) { /** @type {any} */ (el).style.display = step ? 'none' : ''; });
     }
 
@@ -635,6 +642,10 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     }
     if (opts.twoStepSetup) { var setupToken = opts.twoStepSetup; opts.twoStepSetup = null; twoStep.open(setupToken); }
 
+    // The code key step (modal-code-key.js): the dialog opens on it when an app asked (tab 'key').
+    var codeKey = wireCodeKeyStep({ i: i, showView: showView, signInWithKey: function (k) { return auth.loginWithKey(k); }, onSuccess: finishLogin, twoStepAsked: twoStepAsked });
+    if (opts.tab === 'key' || opts.key) codeKey.open();
+
     // The complete-account step: an address to confirm before the first session (modal-email-step.js).
     // An optional address the node refused goes back to the Create account form, which still holds
     // everything typed, with the reason under it and the address field ready to change.
@@ -693,7 +704,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
 
     // The steps of this drawing, by view name, for the language switch (modal-view-keep.js).
     steps = {
-      key: keyStep, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, 'link-confirm': linkConfirm, 'fed-start': fedStart, email: emailStep,
+      key: keyStep, 'code-key': codeKey, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, 'link-confirm': linkConfirm, 'fed-start': fedStart, email: emailStep,
       'forgot-pw': recovery.forgotPw, 'forgot-user': recovery.forgotUser,
     };
 

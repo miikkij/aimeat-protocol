@@ -25,6 +25,8 @@
  *     trusted package source (I18)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-set-grants
  * @version-history
+ *   2026-12-21 — The served auth library's prelude says whether the node refuses sign-in from an app's
+ *     address, with the setting on and off (auth/app-sign-in.js).
  *   2026-12-15 — Rule 2b: a registration refused from the isolated frame or under a reserved name is read
  *     back as no account (its sign-in answers 401).
  *   v1.4.0 — 2026-12-13 — Phase 1: the owner's home state names the landing app as the package's start
@@ -311,6 +313,22 @@ await test('The authorize request marks a package-installed app package_app and 
     assert(pending.body.data.app_owner === ACME && pending.body.data.origin_bound === true, 'the owner and the origin binding as before');
 });
 
+await test('The authorize request carries prompt=key, and an unknown prompt as none', async () => {
+    const requestWith = async (prompt: string) => {
+        const verifier = randomBytes(32).toString('base64url');
+        const q = new URLSearchParams({
+            app: appTarget, response_type: 'code', response_mode: 'web_message', scope: SCOPES, redirect_uri: `${appOrigin}/`,
+            code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', prompt,
+        });
+        const res = await fetch(`${BASE}/v1/app-grants/authorize?${q}`, { redirect: 'manual' });
+        const req = /req=([^&]+)/.exec(res.headers.get('location') ?? '')?.[1];
+        assert(res.status === 302 && !!req, `authorize ${prompt}: ${res.status} ${res.headers.get('location')}`);
+        return (await json(`/v1/app-grants/request/${req}`)).body.data;
+    };
+    assert((await requestWith('key')).prompt === 'key', 'prompt=key opens the code key field');
+    assert((await requestWith('consent')).prompt === null, 'an unknown prompt is none');
+});
+
 console.log('\nPhase 5 — No sign-in from an app');
 
 const login = (headers: Record<string, string>) => json('/v1/ghii/login', { method: 'POST', headers, body: JSON.stringify({ username: ACME, password: 'Wrong-pass-1234' }) });
@@ -354,6 +372,18 @@ await test('With the setting off, the same request from an app is let through (l
     try {
         const r = await login({ Origin: `http://shop.${APP_HOST}` });
         assert(reachedRoute(r), `reaches the password route: ${r.status} ${JSON.stringify(r.body.error)}`);
+    } finally { config.appOriginSignInRefuse = true; }
+});
+
+// The served library follows the node: it refuses the password calls on an app's page, and opens the
+// node's own window, only where the node refuses (auth/app-sign-in.js).
+await test('The auth library says whether this node refuses, on and off', async () => {
+    const lib = async () => (await fetch(`${BASE}/v1/libs/aimeat-auth.js`)).text();
+    const on = await lib();
+    assert(on.includes('"appSignInRefused":true') && on.includes('APP_ORIGIN_SIGN_IN'), 'with the setting on the prelude says so and the library carries the refusal');
+    config.appOriginSignInRefuse = false;
+    try {
+        assert((await lib()).includes('"appSignInRefused":false'), 'with the setting off the prelude says so');
     } finally { config.appOriginSignInRefuse = true; }
 });
 

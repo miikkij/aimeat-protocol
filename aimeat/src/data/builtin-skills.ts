@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-21 -- aimeat-node-guide: POST /v1/ghii/login also takes an invitation code alone as `key`.
  *   2026-12-17 -- use-app-bound-skills: a new bound skill of an app opened only to signed-in people or to
  *     one organism takes that audience's level (decision d of security review portion 23).
  *   2026-12-16 -- aimeat-node-guide: device-authorize answers 404 NO_ACCOUNT for an account name with no
@@ -441,7 +442,7 @@ Fetch these in order of depth; each is self-describing:
   address has an account: the account is made without it, no code goes out, and that address's own
   account gets a sign-in link instead. When the code never arrives, sign in to the existing account
   or give another address.
-- Log in (web/API): \`POST /v1/ghii/login\` with \`{ username, password }\` → a session JWT.
+- Log in (web/API): \`POST /v1/ghii/login\` with \`{ username, password }\` → a session JWT; or with \`{ key }\` alone, the invitation code an organism owner made, until its first sign-in (a code of 20 characters or more; a shorter one signs in with the username).
 - A person whose account is on another node (\`name@their-node\`) signs in at home and their home node
   vouches for them here; the password never comes here. Signed in at home, \`POST
   /v1/federation/auth/attest\` there with \`{ audience: "<this node's id>" }\` gives \`attestation\` and

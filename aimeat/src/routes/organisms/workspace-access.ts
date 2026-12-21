@@ -6,6 +6,10 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — A code key's invitation keeps the key's keyed hash as its token hash, so the holder signs
+ *     in with the key alone in the node's own window (services/owner/code-key-lookup.ts). Only a code of
+ *     20 characters or more does; the answer says which (`key_alone`), and the mail of a shorter code
+ *     names the username its holder signs in with.
  *   2026-12-16 — POST /v1/organisms/:id/invitations/email takes sign_in, home and external_days (federation phase D.1).
  *   2026-12-15 — POST /:id/workspace-access runs services/workspace/access-request.ts, the request
  *     aimeat_workspace_access runs too (the cut, the record, the consent, the notice), and its limit is
@@ -151,7 +155,8 @@ import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../../serv
 import { pendingEmailInvitationsFor } from '../../services/organism-read/manager.js';
 import { servedDomain } from '../../services/app-domains/registry.js';
 import { createEmailInvitation, previewEmailInvitation } from '../../services/invitation/email.js';
-import { cancelEmailInvitation, invitePublic, resolveInvitationReturnTarget, hashInviteToken, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
+import { codeKeyTokenHash, codeSignsInAlone } from '../../services/owner/code-key-lookup.js';
+import { cancelEmailInvitation, invitePublic, resolveInvitationReturnTarget, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
 import type { InvitationRecord, InvitationWorkspaceGrant } from '../../storage/repositories/invitation.repository.js';
 import type { OrganismHelpers } from './shared.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
@@ -715,13 +720,17 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // grants were authorized against the minter at the top of this handler.
     const grantedWs = await applyInvitationWorkspaceGrants(storage, config, { orgId: id, grants: wsGrants, grantee: uname, invitedBy: inviter });
 
-    // Record the invitation (type 'code'; the token is unused — the provisioned account is the artifact).
+    // Record the invitation (type 'code'; the provisioned account is the artifact). For a code of 20
+    // characters or more its token hash is the key's keyed hash, so the holder signs in in the node's
+    // own window with the key alone; a shorter code gets a random hash and signs in with the username
+    // (services/owner/code-key-lookup.ts). The accept route refuses type 'code', so it opens nothing else.
+    const keyAlone = codeSignsInAlone(code);
     // expiresAt is retained for the record but NOT auto-swept: a code key is reclaimed only by an
     // explicit cancel (see the expiry job, which skips type='code').
     const days = Number.isFinite(Number(expires_in_days)) ? Math.min(INVITE_MAX_EXPIRY_DAYS, Math.max(1, Math.floor(Number(expires_in_days)))) : INVITE_DEFAULT_EXPIRY_DAYS;
     const invitation: InvitationRecord = {
       id: uuidv4(),
-      tokenHash: hashInviteToken(uuidv4()),
+      tokenHash: codeKeyTokenHash(config, code),
       organismId: id,
       orgRole,
       type: 'code',
@@ -746,6 +755,9 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (emailSvc?.enabled && mailTurn?.ok) {
       emailSent = await sendMail(emailSvc, { kind: 'third-party', to: cleanEmail, count: { turn: mailTurn } }, { form: 'key-invite', args: {
         code,
+        // A code that does not sign in alone needs the username beside it, and the holder has no other
+        // place to learn it.
+        username: keyAlone ? null : uname,
         landingUrl,
         orgName: organism.name,
         inviterName: inviter,
@@ -754,7 +766,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     }
 
     emitChange('organisms');
-    res.status(201).json(success(config.nodeId, { invitation: invitePublic(invitation), email_sent: emailSent, workspaces: grantedWs }));
+    res.status(201).json(success(config.nodeId, { invitation: invitePublic(invitation), email_sent: emailSent, key_alone: keyAlone, workspaces: grantedWs }));
   });
 
   /* GET /v1/organisms/:id/invitations/code — the caller's own keys (creator/admin may pass ?all=1). */

@@ -19,6 +19,7 @@
  *   silentGrant(app, scope, opts) · consentWindow(app, scope, manage, redirectUri, onBlocked)
  * @usage import { silentGrant, consentWindow, frameSecret, bootName, fromFrame, FRAME_BOOT } from './app-frame-core.js';
  * @version-history
+ *   v1.3.0 — 2026-12-21 — consentWindow passes `prompt` 'key' (the code key field) as it passes 'create'.
  *   v1.2.1 — 2026-11-22 — Comment only: the preview that uses this is appcat's viewer.js; the old
  *     catalogue's preview-host.js is removed.
  *   v1.2.0 — 2026-10-05 — frameSecret, bootName, fromFrame and FRAME_BOOT: the page admits a message
@@ -129,7 +130,7 @@ export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt
     var state = b64url(crypto.getRandomValues(new Uint8Array(16)).buffer);
     var url = '/v1/app-grants/authorize?response_type=code&response_mode=web_message'
       + (manage ? '&manage=1' : '')
-      + (prompt === 'create' ? '&prompt=create' : '')
+      + (prompt === 'create' || prompt === 'key' ? '&prompt=' + prompt : '')
       + '&app=' + encodeURIComponent(app)
       + '&scope=' + encodeURIComponent(scope || '')
       + '&redirect_uri=' + encodeURIComponent(redirectUri)

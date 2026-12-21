@@ -20,6 +20,25 @@ describe('keyInviteEmailHtml escapes its link address', () => {
     });
 });
 
+// Only a code of 20 characters or more signs in alone (services/owner/code-key-lookup.ts): the route
+// passes the username for a shorter one, and the mail is then the holder's one place to read it.
+describe('keyInviteEmailHtml names the username only when given one', () => {
+    const base = { code: 'Key-1234-x', landingUrl: 'https://node.test/', orgName: 'Org', inviterName: 'alice' };
+    it('with a username, the mail gives it and says to sign in with both, in HTML and text', () => {
+        const { html, text } = keyInviteEmailHtml({ ...base, username: 'carol<b>' }, 'fi');
+        expect(text).toContain('Käyttäjätunnuksesi: carol<b>');
+        expect(text).toContain('Kirjaudu tällä käyttäjätunnuksella ja kutsukoodilla.');
+        expect(html).toContain('carol&lt;b&gt;');
+        expect(html).not.toContain('carol<b>');
+    });
+    it('without one, the mail names no username', () => {
+        const { html, text } = keyInviteEmailHtml({ ...base, username: null });
+        expect(text).not.toContain('Your username');
+        expect(html).not.toContain('Your username');
+        expect(text).toContain('Your invitation code: Key-1234-x');
+    });
+});
+
 describe('verificationEmailHtml', () => {
     it('produces HTML containing the verification code', () => {
         const { html, text } = verificationEmailHtml('123456');

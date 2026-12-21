@@ -10,6 +10,9 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.13.0 — 2026-12-21 — On a node that refuses sign-in from an app's address, the password,
+ *     registration and passkey calls refuse on an app's page and showLoginModal() opens signIn()
+ *     (auth/app-sign-in.js, guarded in auth.js).
  *   v1.12.2 — 2026-12-14 — The bundle version moves: the check whether the node answers is one HEAD
  *     request per page load (last-identity.js, pill.js), so an app page reaches network idle.
  *   v1.12.1 — 2026-12-13 — The bundle version moves: a checked emailed link closed unposted comes back
@@ -224,4 +227,4 @@ if (typeof document !== 'undefined' && document.readyState === 'loading' && docu
 }
 
 const ns = attach('auth', auth);
-ns.version = '2026-12-14-001';
+ns.version = '2026-12-21-001';

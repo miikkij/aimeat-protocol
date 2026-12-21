@@ -15,6 +15,7 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-21 — GhiiLoginSchema takes `key`, a code key alone, in place of username and password.
  *   2026-12-06 — validateBody takes an optional `refuse`: a route whose refusal is designed to look the
  *     same as another one (a one-time link's 404 LINK_NOT_VALID) answers its own response instead of the
  *     400 VALIDATION_ERROR.
@@ -567,14 +568,19 @@ export const GhiiWebRegistrationSchema = z.object({
 });
 
 export const GhiiLoginSchema = z.object({
-    username: z.string().min(1).max(128),
-    password: z.string().min(1).max(256),
+    username: z.string().min(1).max(128).optional(),
+    password: z.string().min(1).max(256).optional(),
+    // A code key alone, in place of username and password: the node finds the account the key made
+    // (services/owner/code-key-lookup.ts) and checks the key as its password.
+    key: z.string().min(8).max(256).optional(),
     totp_code: z.string().max(10).optional(),
     backup_code: z.string().max(32).optional(),
     // Set by clients that hold no owner signing key locally (a brand-new device),
     // asking the server to mint a fresh owner keypair. Omitted/false reuses the
     // existing key so other devices' signing keys stay valid. See ghii.ts login.
     request_owner_key: z.boolean().optional(),
+}).refine(b => (b.key ? !b.username && !b.password : !!b.username && !!b.password), {
+    message: 'Send username and password, or a code key alone as key',
 });
 
 // The two steps of a required two-step enrolment (routes/ghii/login-two-step.ts). The token is 43

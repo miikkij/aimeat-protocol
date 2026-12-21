@@ -41,6 +41,7 @@
  *   cd aimeat && pnpm exec node --import tsx test/e2e-email-delivery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-delivery
  * @version-history
+ *   2026-12-21 — The key mail says "invitation code", and a short code's mail gives the username.
  *   2026-12-15 — Rule 2b: the confirmed invitee address reads back verified on GET /v1/ghii/me.
  *   2026-12-11 — An access key's mail takes a turn of rate_limits.invite_email: past it the key is
  *     refused with 429 and no account is made (F-30ce4964ae). The setting changes go through putConfig.
@@ -673,12 +674,11 @@ async function run(): Promise<void> {
             method: 'POST', headers: bearer(opToken),
             body: JSON.stringify({ email: keyEmail, username: keyName, code: KEY_CODE, display_name: 'Key Holder' }),
         });
-        assert(mint.status === 201, `code mint ${mint.status}: ${short(mint.body)}`);
-        assert(mint.body.data.email_sent === true, 'the mint must report the key as sent');
+        assert(mint.status === 201 && mint.body.data.email_sent === true && mint.body.data.key_alone === false, `mint ${mint.status}: sent, and a short code needs the username: ${short(mint.body)}`);
 
         const mail = await smtp!.waitForMail(keyEmail, new RegExp(KEY_CODE));
-        assert(mail.subject === `Your access key to ${ORG_NAME} on AIMEAT`, `subject: ${mail.subject}`);
-        assert(mail.text.includes(KEY_CODE), 'the access code must be in the message');
+        assert(mail.subject === `Your invitation code to ${ORG_NAME} on AIMEAT`, `subject: ${mail.subject}`);
+        assert(mail.text.includes(KEY_CODE) && mail.text.includes(`Your username: ${keyName}`), `the short code and its username are in the message: ${mail.text.slice(0, 600)}`);
         // The key template is the one that carries the wordmark and its own footer.
         assert(/AIME/.test(mail.raw) && /Sent by AIMEAT/.test(mail.text), `the key template's brand and footer are missing: ${mail.text.slice(-300)}`);
     });

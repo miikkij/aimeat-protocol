@@ -373,13 +373,13 @@
       "digest": "sha256:ac375af4fb29457f95272fa8"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:00f5234ec558aa0e5c82bf99"
+      "digest": "sha256:44f3dbc888d627625902e29b"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-13",
@@ -509,7 +509,7 @@
       "digest": "sha256:2d5649841345b507943e5ec8"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -518,7 +518,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:db2128d4dbd8d686be39ed23"
+      "digest": "sha256:a6e74c5ccd4444553e781d6d"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-13",
@@ -941,7 +941,7 @@
     },
     "node:aimeat-node-guide": {
       "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
-      "aimeat/src/routes/ghii/register-login.ts": "76cc9fbd4f4487a8",
+      "aimeat/src/routes/ghii/register-login.ts": "2efc0636daec57b9",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
     "node:ai-transparency": {
@@ -1093,7 +1093,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/cli/connect/mcp/local-server.ts": "e8d73992139251a7",
       "aimeat/src/routes/organisms/workspace-ops.ts": "f4e4ca9a68cbbcf1",
-      "aimeat/src/routes/organisms/workspace-access.ts": "bb677826941d024a",
+      "aimeat/src/routes/organisms/workspace-access.ts": "4ad9f6b5ecfb5584",
       "aimeat/src/services/agent/profile-write.ts": "18612fb944200292",
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60"
     },

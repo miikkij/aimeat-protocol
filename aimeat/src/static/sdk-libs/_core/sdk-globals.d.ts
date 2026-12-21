@@ -10,6 +10,7 @@
  *   casts, and is shared by every lib (e.g. audio also needs webkitAudioContext).
  * @usage Picked up by tsconfig.sdk.json (its include globs the sdk-libs .d.ts files). No runtime effect.
  * @version-history
+ *   v1.8.0 — 2026-12-21 — __AIMEAT_AUTH_CFG__.appSignInRefused: the node refuses sign-in from an app's own address.
  *   v1.7.0 — 2026-12-14 — __AIMEAT_SDK_CFG__.signedInOnly: the node shows its content to its own accounts only.
  *   v1.6.1 — 2026-12-11 — The Atelier parts lazy-load Motion 15 and anime 5 (comment only).
  *   v1.6.0 — 2026-11-14 — __AIMEAT_HEADER_CFG__: what the served header needs from the node for its bar.
@@ -57,6 +58,8 @@ interface Window {
     operatorContact?: string;
     /** Whether the node runs the usage watch (usage_watch.mode shadow or live). */
     usageWatch?: boolean;
+    /** The node refuses sign-in from an app's own address (auth.app_origin_sign_in_refuse; auth/app-sign-in.js). */
+    appSignInRefused?: boolean;
   };
   /** aimeat-header's idempotency guard (mounts the canonical nav at most once). */
   __AIMEAT_HEADER_MOUNTED__?: boolean;

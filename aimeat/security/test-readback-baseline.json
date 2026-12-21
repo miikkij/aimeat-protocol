@@ -1026,9 +1026,8 @@
       "rows": {
         "refusal-no-read :: POST /v1/ghii/key-credentials": 2,
         "refusal-no-read :: POST /v1/organisms/{id}/invitations/code/{invId}/cancel": 1,
-        "write-no-readback :: POST /v1/auth/refresh": 1,
         "write-no-readback :: POST /v1/ghii/key-credentials": 1,
-        "write-no-readback :: POST /v1/ghii/login": 3,
+        "write-no-readback :: POST /v1/ghii/login": 2,
         "write-no-readback :: POST /v1/organisms/{id}/invitations/code/{invId}/cancel": 1
       }
     },

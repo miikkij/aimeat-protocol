@@ -28,6 +28,7 @@
  *   app-frame-core.js, shared with the App Catalog's preview.
  * @usage Served at /app-frame.js as a module; referenced by app-frame.html.
  * @version-history
+ *   v1.4.0 — 2026-12-21 — The consent request's `prompt` 'key' reaches the consent window as 'create' does.
  *   v1.3.1 — 2026-10-07 — The storage area is picked by a constant, not by the message's value (code
  *     scanning alert 1699). The areas were null-prototype objects already, so nothing changes in use.
  *   v1.3.0 — 2026-10-05 — Secaudit 2026-10, WEB-1 and WEB-2. A message counts only with the frame's
@@ -282,7 +283,7 @@ import { silentGrant, consentWindow, frameSecret, bootName as nameFor, fromFrame
     }
     if (d.type !== 'aimeat_frame_req' || typeof d.id !== 'string') return;
     if (d.op === 'login') silentGrant(app, String(d.scope || ''), opts).then(function (r) { reply(e, d.id, d.op, r); });
-    else if (d.op === 'consent') consent(String(d.scope || ''), !!d.manage, d.prompt === 'create' ? 'create' : '').then(function (r) { reply(e, d.id, d.op, r); });
+    else if (d.op === 'consent') consent(String(d.scope || ''), !!d.manage, d.prompt === 'create' || d.prompt === 'key' ? d.prompt : '').then(function (r) { reply(e, d.id, d.op, r); });
     else if (d.op === 'logout') signOut().then(function (r) { reply(e, d.id, d.op, r); });
     else reply(e, d.id, d.op, null);
   });

@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-21 — Authorize takes `prompt=key` and the request answers it, so the page opens the sign-in
+ *     on the code key field (signIn({ key: true }); services/owner/code-key-lookup.ts).
  *   2026-12-13 — POST /authorize-consent by a session on a personal access token records that token on
  *     the code and the code exchange writes it on the grant (`approvedByPat`), so revoking the token
  *     revokes the grant; a token revoked while either step writes answers 401 and takes back what it
@@ -248,7 +250,7 @@ interface PendingRequest {
   manage: boolean; // true → consent page always shows the management screen (gear); false → may auto-approve an existing grant
   originBound: boolean; // redirect_uri verified to be THE per-app subdomain mapped to this app → own-app auto-approve eligible
   packageApp: boolean;  // a package installed this app: somebody else's code under the owner's name, never "own"
-  prompt: '' | 'create'; // OIDC prompt=create: the app asked for the create-account form first
+  prompt: '' | 'create' | 'key'; // OIDC prompt=create: the create-account form first; 'key': the code key field
   publishedByOther: string; // who published the live version when it is another account than the app's owner, else ''
   expiresAt: number;
 }
@@ -465,7 +467,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       appIcon: appRecord.manifest?.icon || '', appDescription: appRecord.manifest?.description || '',
       appOrigin: rd.origin, scopes: withAllowance(requested, await appAllowanceWords(storage, app)), redirectUri, state, codeChallenge,
       codeChallengeMethod: method === 'plain' ? 'plain' : 'S256', responseMode, manage, originBound,
-      packageApp, prompt: String(req.query.prompt ?? '') === 'create' ? 'create' : '',
+      packageApp, prompt: String(req.query.prompt ?? '') === 'create' ? 'create' : String(req.query.prompt ?? '') === 'key' ? 'key' : '',
       // Another account published the live version: the consent page asks the owner for new words (services/own-app-consent.ts).
       // A version another author's app published through its grant names that app (services/app/published-by-app.ts).
       publishedByOther: typeof appRecord.manifest?.publishedBy === 'string' && accountOf(appRecord.manifest.publishedBy) !== accountOf(app.slice(0, slash))
@@ -505,7 +507,8 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // A package installed the app: the consent page shows the screen even to the app's owner.
       package_app: pending.packageApp,
       published_by_other: pending.publishedByOther || null,
-      // 'create' when the app asked for the create-account form (signIn({ register: true })).
+      // 'create' when the app asked for the create-account form (signIn({ register: true })), 'key' for
+      // the code key field (signIn({ key: true })).
       prompt: pending.prompt || null,
       scopes: pending.scopes.map(s => ({ scope: s, description: APP_GRANTABLE_SCOPES[s], description_keys: scopeDescriptionKeys(s) })),
     }));

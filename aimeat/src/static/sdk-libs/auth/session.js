@@ -640,7 +640,7 @@ export const auth = {
     if (currentSession) return Promise.resolve(currentSession);
     var stop = onLoginWhileOpen({ onLogin: o.onLogin, onSession: o.onSession });
     if (isAppOrigin()) {
-      return restoreSessionFromAppOrigin(true, (o.register || o.tab === 'register') ? 'create' : '').finally(stop);
+      return restoreSessionFromAppOrigin(true, (o.register || o.tab === 'register') ? 'create' : (o.key || o.tab === 'key') ? 'key' : '').finally(stop);
     }
     return new Promise(function (resolve) {
       // The third argument hears the dialog leave the page, however it leaves; a finished sign-in

@@ -38,6 +38,8 @@
  *   const cred = await issueFirstLoginKeyCredentials(storage, config, ghiiRecord); // null if N/A
  *   await sendHeldKeyCredentials(storage, config, ghii);                           // after the address is proven
  * @version-history
+ *   v1.3.2 — 2026-12-21 — The agent-key note calls the code an invitation code, the word the language
+ *     context settled on for the code that makes an account (an app's access code is another thing).
  *   v1.3.1 — 2026-12-15 — endPreSignInAgentKeys ends each key through the shared endAgentApproval
  *     (services/owner/pat-approvals.ts): the agent's open MCP sessions close with its tunnel, and the
  *     post-quantum key pinned with the old key is cleared. Both stayed (coherence C4).
@@ -116,7 +118,7 @@ const HELD_NOTE = 'The email with these sign-in details was not sent, because th
 const NOT_HELD_NOTE = 'The email with these sign-in details was not sent, because this account\'s email address is not verified yet. '
   + 'Keep the password shown here: this node cannot send it later.';
 
-const AGENT_KEYS_NOTE = 'Before this sign-in, an email address was confirmed with the access code, and an agent key for this account was given out then. '
+const AGENT_KEYS_NOTE = 'Before this sign-in, an email address was confirmed with the invitation code, and an agent key for this account was given out then. '
   + 'That key no longer works.';
 
 interface HeldRecord { sealed: string; invitationId: string; passwordHash: string }

@@ -12998,7 +12998,7 @@ paths:
         - { in: query, name: code_challenge, required: true, schema: { type: string } }
         - { in: query, name: code_challenge_method, required: true, schema: { type: string, enum: [S256, plain] } }
         - { in: query, name: response_mode, required: false, schema: { type: string, enum: [query, web_message] }, description: 'web_message → consent page postMessages the code to the popup-opener' }
-        - { in: query, name: prompt, required: false, schema: { type: string, enum: [create] }, description: 'The OIDC registration hint: a signed-out person meets the create-account form first (the SDK sends it for signIn({ register: true })).' }
+        - { in: query, name: prompt, required: false, schema: { type: string, enum: [create, key] }, description: 'The sign-in hint: with `create` a signed-out person meets the create-account form first (the SDK sends it for signIn({ register: true })); with `key` the invitation-code step (signIn({ key: true })). Any other value is read as none.' }
         - { in: query, name: lang, required: false, schema: { type: string, enum: [en, fi, es] }, description: 'The app page''s language. The consent page, its sign-in dialog and an emailed sign-in link asked from it use it.' }
       responses:
         '302': { description: Redirect to the apex consent page }
@@ -13025,7 +13025,7 @@ paths:
         published it, else null: the consent page then shows the screen to the owner
         for any scope the owner's grant lacks, as it does when the owner narrowed the grant by hand
         (`scopes_fixed_at` on GET /v1/app-grants). `prompt` is `create` when the app asked for the
-        create-account form, else null. Unguessable id; no auth.
+        create-account form, `key` when it asked for the invitation-code step, else null. Unguessable id; no auth.
       tags: [Auth]
       parameters:
         - { in: path, name: requestId, required: true, schema: { type: string } }
@@ -74245,6 +74245,9 @@ paths:
         On a node that sends mail, the key's mail takes a turn of the account's emailed-invitation
         allowance (rate_limits.invite_email, shared by the owner and their agents): past it the key is
         refused with 429 RATE_LIMITED before any account is made.
+        A code of 20 characters or more signs in alone (POST /v1/ghii/login with `key`, the node's
+        sign-in window); a shorter one signs in only with the username, and its mail then gives the
+        username too. The answer's `key_alone` says which.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -74260,7 +74263,7 @@ paths:
               properties:
                 email: { type: string, format: email, description: "Recipient email — the code + explanation are sent here, and kept on the account unverified" }
                 username: { type: string, description: Desired account username (must be free); the client owns the naming scheme }
-                code: { type: string, minLength: 8, description: The access code — also the account password (delivered once by email; never stored in plaintext) }
+                code: { type: string, minLength: 8, description: "The invitation code, also the account password (delivered once by email; never stored in plaintext). 20 characters or more for it to sign in without the username." }
                 display_name: { type: string, description: Optional display name for the provisioned account }
                 locale: { type: string, enum: [en, fi], description: Language of the invitation email }
                 message: { type: string, description: "Caller-composed, already-localized explanation shown in the email" }
@@ -103353,10 +103356,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [username, password]
+              description: Either `username` and `password`, or `key` alone.
               properties:
                 username: { type: string, description: "Bare owner name, full GHII (remote node = federated login), or the account's verified email address" }
                 password: { type: string }
+                key: { type: string, minLength: 8, maxLength: 256, description: "An invitation code an organism owner made (a code key; not an app's access code). It signs in to the account the code was made for, in place of `username` and `password`; send neither with it. Only a code of 20 characters or more signs in this way; a shorter one, or one two pending accounts share, signs in with `username` and the code as `password`. A code that opens no account answers 401 like a wrong password. The first sign-in answers `key_credentials` and the code stops working." }
                 totp_code: { type: string }
                 backup_code: { type: string }
                 request_owner_key: { type: boolean, description: Mint a fresh owner keypair (new device with no local key) }

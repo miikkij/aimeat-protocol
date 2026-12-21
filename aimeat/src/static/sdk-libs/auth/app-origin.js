@@ -15,6 +15,7 @@
  *   reportUngrantableScopes
  * @usage import { isAppOrigin, silentAppToken } from './app-origin.js';
  * @version-history
+ *   v1.5.0 — 2026-12-21 — requestConsentPopup passes `prompt` 'key' too: the window opens on the code key field.
  *   v1.4.0 — 2026-10-31 — requestConsentPopup sends the app's language as `lang`, which the authorize
  *     route carries to the consent page (v27 P1: an English store path got a Finnish sign-in mail).
  *   v1.3.0 — 2026-10-04 — requestConsentPopup takes `prompt` ('create'), sent as `prompt=create` to the
@@ -136,13 +137,15 @@ export function apexLogout() {
 
 // ── App-grant consent popup (H-2, PKCE code flow; b64url/pkce live in ./pkce.js) ──
 // `prompt` 'create' is the OIDC registration hint: the window opens on the create-account form, for a
-// new person the app knows is new (signIn({ register: true })).
+// new person the app knows is new (signIn({ register: true })). 'key' opens it on the code key field
+// (signIn({ key: true })): the holder types the key in the node's window, never in the app.
 export async function requestConsentPopup(app, scopeStr, manage, prompt) {
+  var hint = prompt === 'create' || prompt === 'key' ? prompt : '';
   // In the isolated frame the page around it opens the consent window and exchanges the code: a
   // window this frame opened could not hand the code back to an opaque origin. The page may take as
   // long as the person reads; it answers null when they close the window or say no.
   if (inIsolatedFrame()) {
-    return askFrameHost('consent', { scope: scopeStr || appDeclaredScopes(), manage: !!manage, prompt: prompt === 'create' ? 'create' : '' }, 15 * 60 * 1000);
+    return askFrameHost('consent', { scope: scopeStr || appDeclaredScopes(), manage: !!manage, prompt: hint }, 15 * 60 * 1000);
   }
   var apexOrigin;
   try { apexOrigin = new URL(APEX_URL).origin; } catch { return null; }
@@ -153,7 +156,7 @@ export async function requestConsentPopup(app, scopeStr, manage, prompt) {
   // manage=1 → the consent page always shows the management screen (the gear).
   var url = apexOrigin + '/v1/app-grants/authorize?response_type=code&response_mode=web_message'
     + (manage ? '&manage=1' : '')
-    + (prompt === 'create' ? '&prompt=create' : '')
+    + (hint ? '&prompt=' + hint : '')
     // The app's language, so the consent page, its sign-in dialog and a mailed link speak it (v27 P1).
     + '&lang=' + encodeURIComponent(String(readLang(['en', 'fi', 'es'])))
     + '&app=' + encodeURIComponent(app)

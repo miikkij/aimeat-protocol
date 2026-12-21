@@ -22,6 +22,7 @@
  * @structure keyCredentialsViewHtml(i, field) · wireKeyCredentialsStep(ctx) → { open(details), keep(), resume(state) }
  * @usage import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
  * @version-history
+ *   v1.2.1 -- 2026-12-21 -- The fallback texts call the code an invitation code, as the locales do.
  *   v1.2.0 -- 2026-11-08 -- keep() and resume(): the language switch draws the step again in the new
  *     language with the username, the password, the address step and the passkey line it showed
  *     (modal-view-keep.js; secaudit2026nov08b round 15b).
@@ -55,8 +56,8 @@ export function keyCredentialsViewHtml(i, field) {
   var copy = escHtml(i.keyCredCopy || 'Copy');
   return '<div id="aimeat-key-view" class="aimeat-body" style="display:none">'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.keyCredTitle || 'Your sign-in details') + '</h3>'
-    + '<p class="aimeat-sub-desc">' + escHtml(i.keyCredDesc || 'The access code you received no longer works. From now on, sign in with this username and password. Save the password now: it is shown only here.') + '</p>'
-    + '<p id="aimeat-kc-agents" class="aimeat-hint" style="display:none">' + escHtml(i.keyCredAgentKeys || 'Before this sign-in, an email address was confirmed with the access code, and an agent key for this account was given out then. That key no longer works.') + '</p>'
+    + '<p class="aimeat-sub-desc">' + escHtml(i.keyCredDesc || 'The invitation code you received no longer works. From now on, sign in with this username and password. Save the password now: it is shown only here.') + '</p>'
+    + '<p id="aimeat-kc-agents" class="aimeat-hint" style="display:none">' + escHtml(i.keyCredAgentKeys || 'Before this sign-in, an email address was confirmed with the invitation code, and an agent key for this account was given out then. That key no longer works.') + '</p>'
     + '<p class="aimeat-hint">' + escHtml(i.usernameLabel || 'Username') + ': <code id="aimeat-kc-user" class="aimeat-ts-secret"></code> '
     + '<button type="button" class="aimeat-cancel" data-kc-copy="aimeat-kc-user">' + copy + '</button></p>'
     + '<p class="aimeat-hint">' + escHtml(i.passwordLabel || 'Password') + ': <code id="aimeat-kc-pass" class="aimeat-ts-secret" style="font-size:16px"></code> '

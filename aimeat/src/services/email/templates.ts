@@ -9,6 +9,9 @@
  * @structure i18n string table + wrapHtml() layout + per-template builder functions.
  * @usage import { inviteEmailHtml, inviteEmailSubject } from './templates.js';
  * @version-history
+ *   2026-12-21 — The key mail calls its code an invitation code (kutsukoodi, código de invitación), the
+ *     word the sign-in window uses; Finnish "pääsyavain" is a passkey. A code too short to sign in alone
+ *     brings the username and one line saying to sign in with both (keyUsernameLabel, keyUsernameNote).
  *   2026-12-14 — An invitation has one first action: its button comes right after what the invitation
  *     is, before the inviter's message, and a message carrying a link gets a line saying the invitation
  *     goes first (inviteMessageLinkNote, en/fi/es). The plain text names the button's words beside the address.
@@ -101,18 +104,20 @@ const i18n: Record<string, Record<string, string>> = {
     inviteMessageLinkNote: 'Accept the invitation first. A link in the message works for you once you have joined.',
     contactInviteSubject: '{inviter} invited you to AIMEAT',
     contactInviteSentence: '{inviter} would like you to join them on AIMEAT. With an account you can message each other and work in the same organisms and workspaces.',
-    keySubject: 'Your access key to {org} on AIMEAT',
-    keyHeading: "You've received an access key",
-    keyCodeLabel: 'Your access code:',
+    keySubject: 'Your invitation code to {org} on AIMEAT',
+    keyHeading: "You've received an invitation code",
+    keyCodeLabel: 'Your invitation code:',
+    keyUsernameLabel: 'Your username:',
+    keyUsernameNote: 'Sign in with this username and the invitation code.',
     keyInstructions: 'The code is your password, keep it to yourself.',
     keyButton: 'Enter',
-    keyExpiryPrefix: 'This key expires on',
+    keyExpiryPrefix: 'This code expires on',
     keyFallback: 'Or copy and paste this address into your browser:',
-    keyIgnore: "If you weren't expecting this key, you can safely ignore this email.",
+    keyIgnore: "If you weren't expecting this code, you can safely ignore this email.",
     keyFooter: 'Sent by AIMEAT',
     credSubject: 'Your login to {org} on AIMEAT',
     credHeading: "You're in. Here is your login.",
-    credIntro: 'Your access code worked. These are your durable login details for AIMEAT. Use them to sign in again on any device, and to reach the linked apps in read only mode.',
+    credIntro: 'Your invitation code worked. These are your durable login details for AIMEAT. Use them to sign in again on any device, and to reach the linked apps in read only mode.',
     credUserLabel: 'Username',
     credPwLabel: 'Password',
     credInstructions: 'Sign in with these at the address below:',
@@ -171,18 +176,20 @@ const i18n: Record<string, Record<string, string>> = {
     inviteMessageLinkNote: 'Hyväksy ensin kutsu. Viestissä oleva linkki toimii sinulle, kun olet liittynyt.',
     contactInviteSubject: '{inviter} kutsui sinut AIMEATiin',
     contactInviteSentence: '{inviter} kutsui sinut mukaan AIMEATiin. Tilin kanssa voitte viestitellä keskenänne ja tehdä töitä samoissa organismeissa ja työtiloissa.',
-    keySubject: 'Pääsyavaimesi: {org} — AIMEAT',
-    keyHeading: 'Sait pääsyavaimen',
-    keyCodeLabel: 'Pääsykoodisi:',
+    keySubject: 'Kutsukoodisi: {org} (AIMEAT)',
+    keyHeading: 'Sait kutsukoodin',
+    keyCodeLabel: 'Kutsukoodisi:',
+    keyUsernameLabel: 'Käyttäjätunnuksesi:',
+    keyUsernameNote: 'Kirjaudu tällä käyttäjätunnuksella ja kutsukoodilla.',
     keyInstructions: 'Koodi on salasanasi, pidä se omanasi.',
     keyButton: 'Astu sisään',
-    keyExpiryPrefix: 'Tämä avain vanhenee',
+    keyExpiryPrefix: 'Tämä koodi vanhenee',
     keyFallback: 'Tai kopioi ja liitä tämä osoite selaimeesi:',
-    keyIgnore: 'Jos et odottanut tätä avainta, voit jättää viestin huomiotta.',
+    keyIgnore: 'Jos et odottanut tätä koodia, voit jättää viestin huomiotta.',
     keyFooter: 'Lähettäjä: AIMEAT',
     credSubject: 'Kirjautumistietosi: {org} (AIMEAT)',
     credHeading: 'Olet sisällä. Tässä kirjautumistietosi.',
-    credIntro: 'Pääsykoodisi toimi. Nämä ovat pysyvät AIMEAT-kirjautumistietosi. Käytä niitä kirjautuaksesi uudelleen millä tahansa laitteella ja päästäksesi liitettyihin appeihin lukutilassa.',
+    credIntro: 'Kutsukoodisi toimi. Nämä ovat pysyvät AIMEAT-kirjautumistietosi. Käytä niitä kirjautuaksesi uudelleen millä tahansa laitteella ja päästäksesi liitettyihin appeihin lukutilassa.',
     credUserLabel: 'Käyttäjätunnus',
     credPwLabel: 'Salasana',
     credInstructions: 'Kirjaudu näillä alla olevassa osoitteessa:',
@@ -241,18 +248,20 @@ const i18n: Record<string, Record<string, string>> = {
     inviteMessageLinkNote: 'Primero acepta la invitación. Un enlace del mensaje te sirve cuando ya te hayas unido.',
     contactInviteSubject: '{inviter} te invitó a AIMEAT',
     contactInviteSentence: '{inviter} quiere que te unas a AIMEAT. Con una cuenta pueden enviarse mensajes y trabajar en los mismos organismos y espacios de trabajo.',
-    keySubject: 'Tu clave de acceso a {org} en AIMEAT',
-    keyHeading: 'Recibiste una clave de acceso',
-    keyCodeLabel: 'Tu código de acceso:',
+    keySubject: 'Tu código de invitación a {org} en AIMEAT',
+    keyHeading: 'Recibiste un código de invitación',
+    keyCodeLabel: 'Tu código de invitación:',
+    keyUsernameLabel: 'Tu nombre de usuario:',
+    keyUsernameNote: 'Inicia sesión con este nombre de usuario y el código de invitación.',
     keyInstructions: 'El código es tu contraseña, no lo compartas con nadie.',
     keyButton: 'Iniciar sesión',
-    keyExpiryPrefix: 'Esta clave caduca el',
+    keyExpiryPrefix: 'Este código caduca el',
     keyFallback: 'O copia esta dirección en tu navegador:',
-    keyIgnore: 'Si no esperabas esta clave, puedes ignorar este correo sin problema.',
+    keyIgnore: 'Si no esperabas este código, puedes ignorar este correo sin problema.',
     keyFooter: 'Enviado por AIMEAT',
     credSubject: 'Tu acceso a {org} en AIMEAT',
     credHeading: 'Ya estás dentro. Estos son tus datos de acceso.',
-    credIntro: 'Tu código de acceso funcionó. Estos son tus datos de acceso permanentes a AIMEAT. Úsalos para iniciar sesión de nuevo desde cualquier dispositivo y para abrir las aplicaciones enlazadas en modo de solo lectura.',
+    credIntro: 'Tu código de invitación funcionó. Estos son tus datos de acceso permanentes a AIMEAT. Úsalos para iniciar sesión de nuevo desde cualquier dispositivo y para abrir las aplicaciones enlazadas en modo de solo lectura.',
     credUserLabel: 'Nombre de usuario',
     credPwLabel: 'Contraseña',
     credInstructions: 'Inicia sesión con estos datos en la dirección de abajo:',
@@ -633,7 +642,8 @@ export function registrationInviteEmail(
 }
 
 export interface KeyInviteEmailArgs {
-  code: string;          // the access code (also the account password) — displayed once, prominently
+  code: string;          // the invitation code (also the account password) — displayed once, prominently
+  username?: string | null; // shown when the code is too short to sign in alone (services/owner/code-key-lookup.ts)
   landingUrl: string;    // where the recipient enters the code
   orgName: string;
   inviterName: string;   // bare owner name of the inviter (available for future framing; body uses `message`)
@@ -655,6 +665,11 @@ export function keyInviteEmailHtml(args: KeyInviteEmailArgs, locale?: string): {
     : '';
   const codeHtml = `<p style="margin:8px 0 4px;color:#555;font-size:14px;">${t(locale, 'keyCodeLabel')}</p>
     <p style="text-align:center;font-family:'Courier New',monospace;font-size:22px;font-weight:bold;letter-spacing:2px;background:#111;color:#fff;border-radius:6px;padding:14px;">${esc(args.code)}</p>`;
+  const userHtml = args.username
+    ? `<p style="margin:8px 0 4px;color:#555;font-size:14px;">${t(locale, 'keyUsernameLabel')}</p>
+    <p style="text-align:center;font-family:'Courier New',monospace;font-size:18px;font-weight:bold;background:#f0f0f5;color:#111;border-radius:6px;padding:10px;">${esc(args.username)}</p>
+    <p>${t(locale, 'keyUsernameNote')}</p>`
+    : '';
   const expiryHtml = args.expiresLabel
     ? `<p style="font-size:13px;color:#999;">${t(locale, 'keyExpiryPrefix')} ${esc(args.expiresLabel)}.</p>`
     : '';
@@ -662,6 +677,7 @@ export function keyInviteEmailHtml(args: KeyInviteEmailArgs, locale?: string): {
   const html = wrapHtml(t(locale, 'keyHeading'), `
     ${messageHtml}
     ${codeHtml}
+    ${userHtml}
     <p>${t(locale, 'keyInstructions')}</p>
     <p style="text-align: center;">
       <a href="${esc(args.landingUrl)}" class="btn">${t(locale, 'keyButton')}</a>
@@ -678,6 +694,7 @@ export function keyInviteEmailHtml(args: KeyInviteEmailArgs, locale?: string): {
     ...(args.message ? [args.message, ''] : []),
     `${t(locale, 'keyCodeLabel')} ${args.code}`,
     '',
+    ...(args.username ? [`${t(locale, 'keyUsernameLabel')} ${args.username}`, t(locale, 'keyUsernameNote'), ''] : []),
     t(locale, 'keyInstructions'),
     '',
     args.landingUrl,
