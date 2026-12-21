@@ -22,7 +22,8 @@
  *   storeStatus · resetFindingsStoreForTest
  * @version-history
  *   v1.0.1 — 2026-12-21 — A flush keeps its batch in the queue until the day record is written, so a
- *     read during the write still finds them (the person's own findings came back empty on PostgreSQL).
+ *     read during the write still finds them (the person's own findings came back empty on PostgreSQL);
+ *     one flush runs at a time, so two side by side do not count a dropped finding twice.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -77,8 +78,23 @@ export function queueFinding(f: WatchFinding): void {
   pending.set(f.id, f);
 }
 
-/** Write every queued finding to its day. Never throws: a failure is counted and retried next time. */
+// process-local: the flush this process runs now, so its second flush waits instead of writing the same
+// batch; a second process flushes its own queue, and the day record merges by id on its version.
+let flushing: Promise<void> | null = null;
+
+/**
+ * Write every queued finding to its day. Never throws: a failure is counted and retried next time.
+ * One flush at a time: the batch stays queued while it is written, so two flushes side by side (the
+ * timer's and the one updateFinding asks for) took the same batch and counted a dropped finding twice.
+ * A second call waits for the running flush and then writes what is still queued.
+ */
 export async function flushFindings(): Promise<void> {
+  while (flushing) await flushing;
+  flushing = flushOnce().finally(() => { flushing = null; });
+  return flushing;
+}
+
+async function flushOnce(): Promise<void> {
   if (!bound || !pending.size) return;
   const { storage, nodeId, retentionDays } = bound;
   // The batch stays in the queue until its day record is written: emptied first, a finding was in
