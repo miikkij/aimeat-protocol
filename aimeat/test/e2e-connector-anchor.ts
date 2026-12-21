@@ -66,6 +66,12 @@ await test('with agents.operator_anchors off (the default), the operator cannot 
   expectRefusal(refused1, 403, 'OPERATOR_ANCHORS_OFF');
   const refused2 = await json(`/v1/admin/owners/${A.name}/agents/migrate`, { method: 'POST', headers: auth(OP.token), body: JSON.stringify({ agents: ['concierge'] }) });
   expectRefusal(refused2, 403, 'OPERATOR_ANCHORS_OFF');
+  // With the switch off an admin password is not compared at all: any one gets the same refusal.
+  const pwOff = { 'X-Admin-Password': `not-the-password-${stamp}` };
+  const refused3 = await json(`/v1/admin/owners/${A.name}/connector-anchor`, { method: 'POST', headers: pwOff, body: JSON.stringify({ public_key: 'A'.repeat(43) }) });
+  expectRefusal(refused3, 403, 'OPERATOR_ANCHORS_OFF');
+  const refused4 = await json(`/v1/admin/owners/${A.name}/agents/migrate`, { method: 'POST', headers: pwOff, body: JSON.stringify({ agents: ['concierge'] }) });
+  expectRefusal(refused4, 403, 'OPERATOR_ANCHORS_OFF');
   const all = await json('/v1/admin/agents?limit=500', { headers: auth(OP.token) });
   assert(all.status === 200, `the operator's agent list: ${all.status}`);
   assert(!((all.body?.data?.agents ?? []) as any[]).some((a) => String(a.gaii ?? '').includes(`#${A.name}@`)),

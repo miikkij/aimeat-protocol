@@ -28,14 +28,25 @@
  *   press: the agents keep their name, scopes, tags and history, and only how they prove who they are
  *   changes. Only named agents are moved, never "every stuck one", so the operator says which.
  *
+ *   WHO MAY CALL. The operator signed in (in person, or their agent holding operator:admin), or, while
+ *   the switch is on, whoever holds the node's admin password in X-Admin-Password, compared by the one
+ *   rate-limited check every admin-password route takes (services/node-admin/password.ts). The fleet
+ *   service calls these routes with the password: on a place bought from the store the node's operator
+ *   account IS the person, made with the setup code, and the fleet service holds only the admin password. While the
+ *   switch is off a password is not compared at all and the answer is 403 OPERATOR_ANCHORS_OFF. An act
+ *   by password is written under ADMIN_PASSWORD_ACTOR, a name no account can have, so the person's
+ *   history records it even when the person is the operator (recordOperatorAction skips an operator's
+ *   act in their own account) (Jouni, 2026-12-21).
+ *
  *   Not for a disabled account (409 ACCOUNT_DISABLED): nothing is added to an account its person or the
  *   operator closed. Not for the shared anonymous account (403 ANONYMOUS_ACCOUNT): it is no person.
- * @structure adminOwnerConnectorRouter(config, storage)
+ * @structure ADMIN_PASSWORD_ACTOR · adminOwnerConnectorRouter(config, storage)
  * @usage router.use(adminOwnerConnectorRouter(config, storage)); in routes/admin.ts
  * @version-history
+ *   2026-12-21 — Both routes also take the node's admin password while agents.operator_anchors is on.
  *   2026-12-21 — Initial (crewfive recommendation 09, phase B, option A).
  */
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -49,6 +60,14 @@ import { emitChange } from '../../services/event-bus.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { runMigration } from '../agents-v2/migrate.js';
 import { ANONYMOUS_ACCOUNT } from '../../auth/anonymous-principal.js';
+import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../../services/node-admin/password.js';
+
+/**
+ * Who an act by the node's admin password is recorded under, followed by `:<node id>`. The colon keeps
+ * it out of every account's name, so it is never the person's own GHII and never lands in a person's
+ * usage stream, as `dsp:` and `sso:` actors do.
+ */
+export const ADMIN_PASSWORD_ACTOR = 'admin-password';
 
 const AnchorBody = z.object({
   name: z.string().max(INPUT_LIMITS.name).optional(),
@@ -88,7 +107,47 @@ export function adminOwnerConnectorRouter(config: AimeatConfig, storage: Storage
     return name;
   }
 
-  router.post('/v1/admin/owners/:name/connector-anchor', requireAuth(), requireOperator(storage), validateBody(AnchorBody, config.nodeId), async (req, res) => {
+  /** Marks a request the admin password let in, for `actor`. */
+  const byPassword = new WeakSet<Request>();
+  type Gate = (req: Request, res: Response, next: NextFunction) => unknown;
+
+  /**
+   * The node's admin password in X-Admin-Password, or else the signed-in operator exactly as before
+   * (`signedIn`, then `operator`). A password is compared only while the switch is on.
+   */
+  const adminPasswordOr = (signedIn: Gate, operator: Gate) => async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const pw = req.headers['x-admin-password'];
+    if (typeof pw !== 'string' || !pw) {
+      void signedIn(req, res, (err?: unknown) => { if (err) next(err); else void operator(req, res, next); });
+      return;
+    }
+    if (!config.agentOperatorAnchors) {
+      res.status(403).json(error(config.nodeId, 'OPERATOR_ANCHORS_OFF',
+        'This node does not let its operator act on a person\'s connector (agents.operator_anchors is off), so the admin password opens nothing here.'));
+      return;
+    }
+    const check = await checkAdminPasswordOnNode(config, req.ip ?? '', pw);
+    if (check.kind === 'ok') { byPassword.add(req); next(); return; }
+    if (check.kind === 'limited') {
+      res.setHeader('Retry-After', String(check.retryAfterSec));
+      res.status(429).json(error(config.nodeId, 'RATE_LIMITED', adminPasswordLimitedMessage(check), undefined,
+        { setting: 'security.admin_auth_rate_limit_max', max_wrong: check.max, window_seconds: check.windowSec, retry_after_seconds: check.retryAfterSec }));
+      return;
+    }
+    res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'The admin password is not right.'));
+  };
+  const operatorOrAdminPassword = [adminPasswordOr(requireAuth(), requireOperator(storage))];
+
+  /** Who acted, for the person's history: the admin password, or the signed-in operator. */
+  function actor(req: Request): { operatorGhii: string; actorGaii: string } {
+    if (byPassword.has(req)) {
+      const who = `${ADMIN_PASSWORD_ACTOR}:${config.nodeId}`;
+      return { operatorGhii: who, actorGaii: who };
+    }
+    return { operatorGhii: `${req.auth!.owner}@${config.nodeId}`, actorGaii: resolveIdentity(req.auth!, config.nodeId) };
+  }
+
+  router.post('/v1/admin/owners/:name/connector-anchor', operatorOrAdminPassword, validateBody(AnchorBody, config.nodeId), async (req: Request, res: Response) => {
     const owner = await gate(req, res);
     if (!owner) return;
     const body = req.body as z.infer<typeof AnchorBody>;
@@ -99,7 +158,7 @@ export function adminOwnerConnectorRouter(config: AimeatConfig, storage: Storage
     }
     const { agent } = made;
     await recordOperatorAction(storage, config, {
-      operatorGhii: `${req.auth!.owner}@${config.nodeId}`, actorGaii: resolveIdentity(req.auth!, config.nodeId),
+      ...actor(req),
       ownerOf: `${owner}@${config.nodeId}`, area: 'connector', action: 'anchor', subject: agent.name,
       data: { agent: agent.gaii },
     });
@@ -112,7 +171,7 @@ export function adminOwnerConnectorRouter(config: AimeatConfig, storage: Storage
     ]));
   });
 
-  router.post('/v1/admin/owners/:name/agents/migrate', requireAuth(), requireOperator(storage), validateBody(MigrateBody, config.nodeId), async (req, res) => {
+  router.post('/v1/admin/owners/:name/agents/migrate', operatorOrAdminPassword, validateBody(MigrateBody, config.nodeId), async (req: Request, res: Response) => {
     const owner = await gate(req, res);
     if (!owner) return;
     const body = req.body as z.infer<typeof MigrateBody>;
@@ -122,7 +181,7 @@ export function adminOwnerConnectorRouter(config: AimeatConfig, storage: Storage
     const moved = r.status === 200 ? ((r.body as { data?: { moved?: string[] } }).data?.moved ?? []) : [];
     if (moved.length) {
       await recordOperatorAction(storage, config, {
-        operatorGhii: `${req.auth!.owner}@${config.nodeId}`, actorGaii: resolveIdentity(req.auth!, config.nodeId),
+        ...actor(req),
         ownerOf: `${owner}@${config.nodeId}`, area: 'connector', action: 'migrate', subject: moved.join(', '),
         data: { agents: moved.join(',') },
       });

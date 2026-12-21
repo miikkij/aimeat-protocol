@@ -61774,7 +61774,11 @@ paths:
         `agents.operator_anchors` (AIMEAT_AGENT_OPERATOR_ANCHORS, immutable, default false) is on. The act
         is written to the person's account history (`operator_acted`), the operator's usage stream and
         the SIEM export. The key's private half goes into the person's connector home with
-        `anchor: true` in its config. Since 2026-12-21.
+        `anchor: true` in its config. An operator JWT, or, while the setting is on, the node's admin
+        password in the `X-Admin-Password` header (rate-limited like the admin sign-in): the fleet
+        service calls these routes with it on a place whose operator account is the person. An act by the password is
+        recorded under the actor `admin-password:<node id>`, so it reaches the person's history even when
+        the person is the operator; with the setting off a password is not compared. Since 2026-12-21.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -61801,9 +61805,11 @@ paths:
       responses:
         '201': { description: 'The anchor is made for that account: data.agent {name, gaii, scopes, identity_version 2}.' }
         '400': { description: 'VALIDATION_ERROR or INVALID_INPUT: a body, a name or a public key that is not well formed. Nothing is made.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in, or an admin password that is not right.' }
         '403': { description: 'OPERATOR_ANCHORS_OFF (the setting is off), ACCESS_DENIED (not the operator), SCOPE_DENIED (an operator agent without operator:admin) or ANONYMOUS_ACCOUNT (the shared anonymous account).' }
         '404': { description: 'NOT_FOUND: no account of that name.' }
         '409': { description: 'ACCOUNT_DISABLED (a closed account) or NAME_TAKEN.' }
+        '429': { description: 'RATE_LIMITED: too many wrong admin passwords from this address; Retry-After says when.' }
 
   /v1/admin/owners/{name}/agents/migrate:
     post:
@@ -61815,7 +61821,8 @@ paths:
         connected connector, each agent gets its own key and card and keeps its name, permissions, tags
         and history. Off unless `agents.operator_anchors` is on, as above. A move that changed something
         is written to the person's account history (`operator_acted`). The answer is the person's own
-        route's answer (`moved`, `still_stuck`, `skipped`, `install_id`, `next_batch`). Since 2026-12-21.
+        route's answer (`moved`, `still_stuck`, `skipped`, `install_id`, `next_batch`). An operator JWT,
+        or, while the setting is on, the admin password in `X-Admin-Password`, as above. Since 2026-12-21.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -61845,9 +61852,11 @@ paths:
       responses:
         '200': { description: 'Moved: data.moved, still_stuck, skipped, install_id, next_batch, deferred, total_movable.' }
         '400': { description: 'VALIDATION_ERROR: no agent named.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in, or an admin password that is not right.' }
         '403': { description: 'OPERATOR_ANCHORS_OFF, ACCESS_DENIED, SCOPE_DENIED or ANONYMOUS_ACCOUNT, as above.' }
         '404': { description: 'NOT_FOUND: no account of that name.' }
         '409': { description: 'ACCOUNT_DISABLED, NOTHING_TO_MIGRATE (none of those agents needs moving) or NO_DAEMON (no connector of the person is connected).' }
+        '429': { description: 'RATE_LIMITED: too many wrong admin passwords from this address, as above.' }
         '502': { description: 'ENROL_FAILED or ENROL_REFUSED: the connector did not finish the move; nothing changed.' }
 
   /v1/admin/owners/{name}:

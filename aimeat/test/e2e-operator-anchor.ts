@@ -10,9 +10,12 @@
  *   person's agent onto its own key, with no session of the person. Each step read back as the person.
  *   Refused, and nothing made: a person who is not the operator, the operator's agent without
  *   operator:admin, an unknown account, the shared anonymous account, a closed account, an empty list to move. The switch off is
- *   proven in e2e-connector-anchor.ts on the shared node.
+ *   proven in e2e-connector-anchor.ts on the shared node. The fleet service's case beside it: the operator's own account is the
+ *   person, as on a place bought from the store, and the node's admin password makes that account's anchor and moves its
+ *   agent, each act in the account's own history; a wrong password is refused and makes nothing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=operator-anchor
  * @version-history
+ *   2026-12-21 — The admin password's acts on the operator's own account.
  *   2026-12-21 — Initial (crewfive recommendation 09, phase B, option A).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -74,6 +77,11 @@ try {
     const ANCHOR = `anc-${TAG}`;
     const WORKER = `conc-${TAG}`;
     const anchorKey = await generateAgentKey();
+    // The operator's own account as the person, reached with the admin password only.
+    const OP_ANCHOR = `anco-${TAG}`;
+    const OP_WORKER = `conco-${TAG}`;
+    const opAnchorKey = await generateAgentKey();
+    const pw = (): Record<string, string> => ({ 'X-Admin-Password': ADMIN_PW });
 
     await test('setup: the operator, a person, and the person\'s agent on a device credential in the connector\'s home', async () => {
         OP = await setupOperator(BASE, ADMIN_PW, `op${TAG}`);
@@ -83,6 +91,10 @@ try {
         mkdirSync(join(home, 'agents', B.name, WORKER), { recursive: true });
         writeFileSync(join(home, 'tokens', `${WORKER}@${B.name}.token`), dev.token, { mode: 0o600 });
         writeFileSync(join(home, 'agents', B.name, WORKER, 'config.yaml'), `node_url: ${BASE}\n`);
+        const opDev = await connectAgentByDevice(BASE, { owner: OP.name, ownerToken: OP.token, name: OP_WORKER, scopes: ['memory:read'] });
+        mkdirSync(join(home, 'agents', OP.name, OP_WORKER), { recursive: true });
+        writeFileSync(join(home, 'tokens', `${OP_WORKER}@${OP.name}.token`), opDev.token, { mode: 0o600 });
+        writeFileSync(join(home, 'agents', OP.name, OP_WORKER, 'config.yaml'), `node_url: ${BASE}\n`);
         const list = await json(`/v1/agents?owner=${B.name}`, { headers: auth(B.token) });
         const row = (list.body?.data?.agents ?? []).find((a: any) => a.name === WORKER);
         assert(row && (row.identity_version ?? 1) !== 2, `the agent is on a device credential: ${JSON.stringify(row?.identity_version)}`);
@@ -130,6 +142,27 @@ try {
         assert(events.status === 200 && acted.includes('operator_acted') && acted.includes(ANCHOR), `the person's history names the operator's act: ${events.status} ${acted.slice(0, 300)}`);
     });
 
+    await test('the admin password: a wrong one is refused and makes nothing; the right one makes the operator\'s own anchor, in the operator\'s own history', async () => {
+        const body = JSON.stringify({ name: OP_ANCHOR, public_key: opAnchorKey.publicKey });
+        const wrong = await json(`/v1/admin/owners/${OP.name}/connector-anchor`, { method: 'POST', headers: { 'X-Admin-Password': `${ADMIN_PW}x` }, body });
+        expectRefusal(wrong, 401, 'AUTH_REQUIRED');
+        const wrongMove = await json(`/v1/admin/owners/${OP.name}/agents/migrate`, { method: 'POST', headers: { 'X-Admin-Password': `${ADMIN_PW}x` }, body: JSON.stringify({ agents: [OP_WORKER] }) });
+        expectRefusal(wrongMove, 401, 'AUTH_REQUIRED');
+        const none = await json('/v1/admin/agents?limit=500', { headers: auth(OP.token) });
+        assert(!(none.body?.data?.agents ?? []).some((a: any) => String(a.name) === OP_ANCHOR), 'read back: the wrong password made no anchor');
+        const r = await json(`/v1/admin/owners/${OP.name}/connector-anchor`, { method: 'POST', headers: pw(), body });
+        assert(r.status === 201 && r.body?.data?.agent?.name === OP_ANCHOR, `anchor by password: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        const gaii = r.body.data.agent.gaii as string;
+        mkdirSync(join(home, 'agents', OP.name, OP_ANCHOR), { recursive: true });
+        writeFileSync(join(home, 'keys', `${OP_ANCHOR}@${OP.name}.key`), JSON.stringify({ ...opAnchorKey, gaii, nodeId: gaii.slice(gaii.lastIndexOf('@') + 1) }), { mode: 0o600 });
+        writeFileSync(join(home, 'agents', OP.name, OP_ANCHOR, 'config.yaml'), `node_url: ${BASE}\nanchor: true\n`);
+        // recordOperatorAction skips an operator's act in their own account; the password's act is not theirs.
+        const events = await json('/v1/account/events?limit=50', { headers: auth(OP.token) });
+        const acted = JSON.stringify(events.body?.data ?? {});
+        assert(events.status === 200 && acted.includes('operator_acted') && acted.includes(OP_ANCHOR) && acted.includes('admin-password:'),
+            `the operator's own history names the password's act: ${events.status} ${acted.slice(0, 300)}`);
+    });
+
     await test('the connector starts holding the anchor and the agent; the computer\'s row lists the anchor', async () => {
         daemon = spawn(process.execPath, [...nodeEntryArgs(), 'connect', 'serve', '--http'], { cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
         daemon.stdout?.on('data', (d) => { daemonOut += d; });
@@ -141,6 +174,13 @@ try {
             row = (c.body?.data?.connectors ?? []).find((x: any) => x.online && (x.anchors ?? []).includes(ANCHOR) && (x.agents ?? []).includes(WORKER)) ?? null;
         }
         assert(row, `no connector online holding ${ANCHOR} and ${WORKER}\n${daemonOut.slice(-1200)}`);
+        let opRow: any = null;
+        for (let i = 0; i < 200 && !opRow; i++) {
+            const c = await json('/v1/agents/v2/connectors', { headers: auth(OP.token) });
+            opRow = (c.body?.data?.connectors ?? []).find((x: any) => x.online && (x.anchors ?? []).includes(OP_ANCHOR) && (x.agents ?? []).includes(OP_WORKER)) ?? null;
+            if (!opRow) await sleep(150);
+        }
+        assert(opRow?.online === true && (opRow.anchors ?? []).includes(OP_ANCHOR), `no connector online holding ${OP_ANCHOR} and ${OP_WORKER} for the operator\n${daemonOut.slice(-1200)}`);
         const served = JSON.parse(readFileSync(join(home, 'serve.json'), 'utf-8'));
         assert((served.agents as any[]).find((a) => a.agent === ANCHOR)?.anchor === true, 'serve.json marks the anchor\'s row');
     });
@@ -160,6 +200,18 @@ try {
         const again = await json(`/v1/agents?owner=${B.name}`, { headers: auth(B.token) });
         const still = (again.body?.data?.agents ?? []).find((a: any) => a.name === WORKER);
         assert(still?.identity_version === 2, `read back after the refused second move: ${JSON.stringify(still?.identity_version)}`);
+    });
+
+    await test('the admin password moves the operator\'s own agent onto its own key; the operator reads identity_version 2 and the move in their history', async () => {
+        const r = await json(`/v1/admin/owners/${OP.name}/agents/migrate`, { method: 'POST', headers: pw(), body: JSON.stringify({ agents: [OP_WORKER] }) });
+        assert(r.status === 200 && (r.body?.data?.moved ?? []).includes(OP_WORKER), `migrate by password: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}\n${daemonOut.slice(-800)}`);
+        const list = await json(`/v1/agents?owner=${OP.name}`, { headers: auth(OP.token) });
+        const row = (list.body?.data?.agents ?? []).find((a: any) => a.name === OP_WORKER);
+        assert(row?.identity_version === 2, `read back as the operator: ${JSON.stringify(row?.identity_version)}`);
+        assert(existsSync(join(home, 'keys', `${OP_WORKER}@${OP.name}.key`)), 'the connector keeps the operator\'s agent\'s new key');
+        const events = await json('/v1/account/events?limit=50', { headers: auth(OP.token) });
+        const moved = (events.body?.data?.events ?? []).some((e: any) => e.kind === 'operator_acted' && e.data?.action === 'migrate' && String(e.subject ?? '').includes(OP_WORKER));
+        assert(moved === true, `the operator's own history names the move: ${JSON.stringify(events.body?.data ?? {}).slice(0, 300)}`);
     });
 } finally {
     await stop(daemon);
