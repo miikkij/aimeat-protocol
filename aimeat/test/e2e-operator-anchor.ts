@@ -36,7 +36,10 @@ const home = resolve(process.cwd(), `test/.tmp-operator-anchor-${TAG}`);
 
 // The shared harness, pointed at this suite's own node: its BASE is read from E2E_BASE when it loads.
 process.env.E2E_BASE = BASE;
-const { test, assert, json, expectRefusal, finish } = await import('./helpers/harness.js');
+const harness = await import('./helpers/harness.js');
+const { test, json, expectRefusal, finish } = harness;
+// An assertion function needs its type written out where it is declared (TS2775).
+const assert: (cond: unknown, msg: string) => asserts cond = harness.assert;
 const auth = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
