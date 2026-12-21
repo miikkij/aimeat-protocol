@@ -32,6 +32,9 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-21 — The second read of the waiting list and the write run under one lock per owner
+ *     (withKeyLock), for every proposal: two proposals of one name sent together made two on
+ *     PostgreSQL, where the awaits between the read and the write interleave (nightly sweep).
  *   2026-12-21 — `crew_file: true` proposes an agent that runs a crew file on the person's computer:
  *     no definition is stored or asked for, and crew_def with it is refused (crewfive recommendation 08).
  *   2026-12-20 — The runtime that checks a proposal's definition also counts its permissions from its
@@ -105,6 +108,7 @@ import { basicAgentsApprovalUrl, residentRunnable } from '../basic-agents.js';
 import { ownerDefaultIsNode } from '../crews/menu.js';
 import { findConnector, listConnectors } from '../connector/registry.js';
 import { logger } from '../../utils/logger.js';
+import { withKeyLock } from '../signals/signal-service.js';
 import { crewDefWarnings, type CrewDefWarning } from '../crews/def-warnings.js';
 import { TASK_START_FLOOR } from './task-rules.js';
 import { offerSignalError, withDefaultOffer } from './default-offer.js';
@@ -599,16 +603,6 @@ export async function proposeAgent(
     scopes = counted.scopes;
     scopeCheck = counted.check;
     computerWarnings.push(...scopeCheckWarnings(scopeCheck));
-    // The check is a tunnel round trip, so the same name may have been proposed meanwhile: read the
-    // waiting list again, so two proposals sent together still make one (ALREADY WAITING above).
-    const waitingNow = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
-    const arrived = waitingNow.find(p => p.name === name);
-    if (arrived) return { ok: true, proposal: arrived, alreadyWaiting: true };
-    if (waitingNow.length >= MAX_WAITING_PROPOSALS) {
-      return fail(429, 'TOO_MANY_WAITING_PROPOSALS',
-        `${waitingNow.length} proposed agents already wait for the owner's decision. The owner approves or declines them `
-        + `on the Agents page (${config.baseUrl}/v1/profile?tab=agents), and then a new one can be proposed.`);
-    }
     if (!defCheck.checked) {
       computerWarnings.push({
         code: 'DEFINITION_NOT_CHECKED',
@@ -650,35 +644,51 @@ export async function proposeAgent(
   };
 
   const ownerGhii = `${owner}@${config.nodeId}`;
-  // The record answers to the memory write limits (value size, key count, the owner's byte budget),
-  // refused before anything is written: it is stored below with setMemory, which asks none of them.
-  const ceilings = await memoryCeilings({ storage, config }, ownerGhii, [{ key: proposalKey(proposal.id), value: proposal }]);
-  if (!ceilings.ok) return fail(ceilings.refusal.status, ceilings.refusal.code, ceilings.refusal.message);
+  // ONE WRITER PER OWNER, from the second read of the waiting list to the write. The checks above
+  // await the store and, for a definition, a tunnel round trip, so the same name may have been
+  // proposed meanwhile; and a read that is not held to the write lets two requests sent together
+  // both find no proposal and both write one (two proposals for one name on PostgreSQL, where the
+  // awaits between the read and the write interleave). In this process; the node runs one.
+  return withKeyLock(`agent-proposal:${ownerGhii}`, async (): Promise<{ ok: true; proposal: AgentProposal; alreadyWaiting?: boolean } | Fail> => {
+    const waitingNow = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
+    const arrived = waitingNow.find(p => p.name === name);
+    if (arrived) return { ok: true, proposal: arrived, alreadyWaiting: true };
+    if (waitingNow.length >= MAX_WAITING_PROPOSALS) {
+      return fail(429, 'TOO_MANY_WAITING_PROPOSALS',
+        `${waitingNow.length} proposed agents already wait for the owner's decision. The owner approves or declines them `
+        + `on the Agents page (${config.baseUrl}/v1/profile?tab=agents), and then a new one can be proposed.`);
+    }
 
-  const item = await addItem(storage, ownerGhii, {
-    title: `Approve a new agent: ${proposal.display_name} — ${purpose.slice(0, 100)}`,
-    kind: 'decision',
-    origin: principal.sub,
-    by: principal.sub === owner ? 'person' : 'ai',
-  });
-  proposal.item_id = item?.id ?? null;
+    // The record answers to the memory write limits (value size, key count, the owner's byte budget),
+    // refused before anything is written: it is stored below with setMemory, which asks none of them.
+    const ceilings = await memoryCeilings({ storage, config }, ownerGhii, [{ key: proposalKey(proposal.id), value: proposal }]);
+    if (!ceilings.ok) return fail(ceilings.refusal.status, ceilings.refusal.code, ceilings.refusal.message);
 
-  await storage.setMemory({
-    key: proposalKey(proposal.id),
-    ownerGaii: ownerGhii,
-    value: proposal as unknown as Record<string, unknown>,
-    visibility: 'owner',
-    tags: ['agent-proposal'],
-    ttlHours: null,
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-  });
+    const item = await addItem(storage, ownerGhii, {
+      title: `Approve a new agent: ${proposal.display_name} — ${purpose.slice(0, 100)}`,
+      kind: 'decision',
+      origin: principal.sub,
+      by: principal.sub === owner ? 'person' : 'ai',
+    });
+    proposal.item_id = item?.id ?? null;
 
-  logger.info('Agent proposed', {
-    event: 'agent_v2.proposed', owner, name, by: principal.sub, item: proposal.item_id,
+    await storage.setMemory({
+      key: proposalKey(proposal.id),
+      ownerGaii: ownerGhii,
+      value: proposal as unknown as Record<string, unknown>,
+      visibility: 'owner',
+      tags: ['agent-proposal'],
+      ttlHours: null,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    logger.info('Agent proposed', {
+      event: 'agent_v2.proposed', owner, name, by: principal.sub, item: proposal.item_id,
+    });
+    return { ok: true, proposal };
   });
-  return { ok: true, proposal };
 }
 
 /**
