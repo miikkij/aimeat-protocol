@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-21 — The sweep after the commit also forgets the person's home log: a first homeLogOf in
+ *     flight wrote it after step person_log and before the commit, and it outlived the erasure.
  *   2026-12-20 — The sweep after the commit also takes the apps' error records (signals.errors.app), which
  *     a public report can write while the account is erased.
  *   2026-12-16 — step() moved to ./erasure-step.ts (the 800-line limit); the move changed nothing.
@@ -932,6 +934,12 @@ export async function eraseOwner(
     const book = await eraseMandateBook(storage, ghii)
       .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the mandate book was not swept after the commit', { name, error: String(err) }); return 0; });
     if (book) deletionLog.push('mandate_book_after_commit');
+    // The home log too: a first homeLogOf that read "no log" before step person_log writes it after,
+    // and still finds the account until the commit, so it keeps the log; a homeLogOf that writes after
+    // this sweep finds the account gone and forgets its own log (identity/person-store.ts).
+    const homeLog = await forgetHomeLog(storage, ghii)
+      .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the home log was not swept after the commit', { name, error: String(err) }); return false; });
+    if (homeLog) deletionLog.push('person_log_after_commit');
   }
   // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
   // now, unless someone registered it in between, which the reservation cannot undo.
