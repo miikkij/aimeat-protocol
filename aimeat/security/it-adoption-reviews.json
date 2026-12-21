@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:acfad81f8e6f707230af6905"
+      "digest": "sha256:242db0d493c82421e2e22671"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -421,7 +421,7 @@
       "aimeat/src/services/federation/network/member.ts": "ff9d4d75a804ee7d",
       "aimeat/src/storage/storage-factory.ts": "fd01b973fcdeec83",
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403",
-      "aimeat/Dockerfile": "fccac1355ab5d76d",
+      "aimeat/Dockerfile": "43e958540ec9fb9d",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "docs/operations/production-deployment.md": "9c9d3125d2b9ef88",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",

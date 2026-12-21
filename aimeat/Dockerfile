@@ -5,15 +5,15 @@
 #
 # Every stage pins the same node:24-alpine image by digest (OpenSSF Scorecard PinnedDependencies).
 # To move to a newer image, take the new digest from `docker buildx imagetools inspect node:24-alpine`
-# and change it on all three FROM lines together.
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS base
+# and change it on all three FROM lines together. The digest below is Node 24.24.0 (2026-12-16).
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS base
 RUN corepack enable && corepack prepare pnpm@10.30.3 --activate
 WORKDIR /app
 
 # Stands in for the `repo` build context. `--build-context repo=..` replaces this stage with the
 # repository root; without it this stage runs and stops the build at once with the command to use,
 # instead of a missing file deep in `pnpm run build`.
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS repo
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS repo
 RUN echo "ERROR: this build needs the repository root as the build context 'repo'." >&2 && \
     echo "From aimeat/ run: docker build --build-context repo=.. .   (docker compose up --build passes it already)" >&2 && \
     exit 1
@@ -46,7 +46,7 @@ RUN pnpm prune --prod
 
 # Production image. Carries the build stage's node_modules after the prune: the production
 # dependencies only (better-sqlite3 native bindings, the pg client for postgres-kysely and the rest).
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
