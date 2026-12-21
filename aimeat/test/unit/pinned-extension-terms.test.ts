@@ -13,7 +13,7 @@
  * @version-history
  *   2026-12-21 — Initial (security review portion 29, F-64b6aa5639, F-9bccd9df15).
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
@@ -23,6 +23,7 @@ import {
 import { invokeExtensionAction } from '../../src/services/extension/invoke.js';
 import { enforcePaywall } from '../../src/services/extension-access/paywall.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
+import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 
 const SQLITE_PATH = `./test/.pinned-terms-${process.pid}.db`;
 const NODE = 'node-1';
@@ -151,11 +152,16 @@ describe('a pinned call runs the kept code under the live terms', () => {
 });
 
 describe('the next free version of a long stored version', () => {
-    it('is found in linear time, and a pinnable version is at most 256 characters', async () => {
+    it('is found by a scan, not by the backtracking pattern, and a pinnable version is at most 256 characters', async () => {
         const long = `${'1'.repeat(40_000)}x1`;
-        const started = Date.now();
-        const next = await nextFreeVersion(storage, 'extension', `nover${Date.now().toString(36)}`, long);
-        expect(Date.now() - started).toBeLessThan(400);
+        // The pattern this replaced backtracked quadratically on this input; no regular expression
+        // reads the long version now (a scan from the end finds the last number).
+        const exec = vi.spyOn(RegExp.prototype, 'exec');
+        let next: string;
+        try {
+            next = await nextFreeVersion(storage, 'extension', `nover${Date.now().toString(36)}`, long);
+            expect(exec.mock.calls.filter(([s]) => typeof s === 'string' && s.length > 10_000).length).toBe(0);
+        } finally { exec.mockRestore(); }
         expect(next).toBe(`${'1'.repeat(40_000)}x2`);
         // Use kept: the ordinary bumps.
         for (const [from, to] of [['1.1.0', '1.1.1'], ['2', '3'], ['1.0.0-rc.1', '1.0.0-rc.2'], ['beta', 'beta.1'], ['1.9', '1.10'], ['1.0.0-rc', '1.0.1-rc']]) {
@@ -163,5 +169,15 @@ describe('the next free version of a long stored version', () => {
         }
         expect(isPinnableVersion('1'.repeat(256))).toBe(true);
         expect(isPinnableVersion('1'.repeat(257))).toBe(false);
+    });
+
+    it('an install refuses a manifest version past 256 characters, and takes one of 256', () => {
+        const manifest = (version: string) => `extension: "1.0"\nmetadata:\n  name: "verlen"\n  version: "${version}"\n  description: "length"\n  author: "alice"\nrequired_apis:\n  - memory\nactions:\n  - id: hello\n    method: POST\n    path: "/v1/ext/verlen/hello"\n    script: "actions/hello.js"\nlimits:\n  memory_mb: 16\n  timeout_ms: 2000\n  max_api_calls: 10\nfederation:\n  advertise: false\n`;
+        const scripts = { 'actions/hello.js': 'export default async function() { return 1; }' };
+        const long = buildExtensionRecordFromManifest(manifest(`1${'0'.repeat(256)}`), scripts, config, 'alice', new Date().toISOString(), false);
+        expect(long.ok).toBe(false);
+        expect(!long.ok && long.message).toContain('at most 256');
+        const fits = buildExtensionRecordFromManifest(manifest(`1${'0'.repeat(255)}`), scripts, config, 'alice', new Date().toISOString(), false);
+        expect(fits.ok, JSON.stringify(fits).slice(0, 200)).toBe(true);
     });
 });

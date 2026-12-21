@@ -506,7 +506,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:cc1cc3324ea37fb21d315f7a"
+      "digest": "sha256:9a0fc0337b56fa6fc2cd1237"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-21",
@@ -568,7 +568,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:f5a29ad74f84b196bc9a4048",
+      "digest": "sha256:1953d689ed9b1add28336f9e",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1100,9 +1100,9 @@
     "node:aimeat-extension-builder": {
       "aimeat/src/services/builder/extension-prompt.ts": "0296a1cc98b9c90d",
       "aimeat/src/services/extension/ctx-contract.ts": "d2782b3945230ea1",
-      "aimeat/src/services/extension/manifest.ts": "893497e4ef304472",
+      "aimeat/src/services/extension/manifest.ts": "b0cb2b2c458d9be2",
       "aimeat/src/services/extension-access/paywall.ts": "1bf49aa5f2a857ed",
-      "aimeat/src/routes/extensions/crud.ts": "a2fdca19d0f7a88f",
+      "aimeat/src/routes/extensions/crud.ts": "b3065522e70c4a66",
       "aimeat/src/routes/extensions/instances.ts": "1bec7450fa8d4a23",
       "aimeat/src/services/extension/schedules.ts": "7d3a35683cfcd0db"
     },
@@ -1112,7 +1112,7 @@
       "aimeat/src/services/memory/bin.ts": "594ac9494e6d9cf5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "26aed74869967c77",
+      "aimeat/src/services/owner/erasure.ts": "6dc375675137b4bc",
       "aimeat/src/services/owner/erasure-organisms.ts": "2d9214a4d94807c6",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
       "aimeat/src/mcp/organisms.ts": "8f0f4aa6dac06773"

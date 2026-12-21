@@ -252,8 +252,8 @@
       "why": "A customer node's signed request verified with its pinned key; a peer sharing no catalogue is heard only for what it holds an entitlement to. The second read hands back the key the signature verified with, only after that verification passed, so the repository serves only the grants bound to that same key (secaudit2026nov26)."
     },
     "src/services/packages/peer/package-pull.ts": {
-      "count": 5,
-      "why": "A pull goes to a peer sharing the catalogue, verified with its pinned key; an address given directly is read for its card through safeFetch (trust on first use, the caller's own decision). The refresh of an unpinned copy (an unverified ZIP import) reads the url and key of the federation peer its stored upstream names, through the same peer gate as a pull, never the archive's own source_url, and that key then pins the copy; a trust-on-first-use key never pins one (secaudit 2026-10-31 inv-26)."
+      "count": 6,
+      "why": "A pull goes to a peer sharing the catalogue, verified with its pinned key; an address given directly is read for its card through safeFetch (trust on first use, the caller's own decision). The refresh of an unpinned copy (an unverified ZIP import) reads the url and key of the federation peer its stored upstream names, through the same peer gate as a pull, never the archive's own source_url, and that key then pins the copy; a trust-on-first-use key never pins one (secaudit 2026-10-31 inv-26). The upstream check of such an unpinned copy (checkUpstream) reads only the url of the peer its upstream names, from this node's peers map, and sends the signed request there instead of to the archive's own source_url; the answer is not verified against that peer's key (signerChecked stays false), and with no such peer the request goes unsigned (security review portion 29, F-7ebfd4f5ed)."
     },
     "src/services/packages/sale/package-grant-key-migration.ts": {
       "count": 4,
