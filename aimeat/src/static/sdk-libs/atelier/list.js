@@ -33,6 +33,10 @@
  * @fork listDetail Do not fork the container: mark your detail's own heading .ak-listdetail__title and the picked row's words travel into it. Its `variant` and `parts` are the list's, handed to the master pane.
  * @use listDetail list · open
  * @version-history
+ *   v0.77.0 — 2026-12-21 — listDetail.set({ items }) keeps the open detail pane also when its item did
+ *     not change (compared by the new `detailKey(item)` or by the item's fields). An app that repaints
+ *     on every live event sent the same row again, and the pane was drawn anew: the reader lost their
+ *     place, a choice went back to its first value and pictures loaded again (Jouni, 2026-11-26).
  *   v0.75.0 — 2026-12-19 — `as: 'ul' | 'ol'` draws the list as a real HTML list with one <li> per
  *     row; a pickable <li> row is a tab stop that Enter and Space pick. An app whose markup needed
  *     list items built its own <ul> beside the kit and gave up the keyed rows and the empty state.
@@ -260,6 +264,29 @@ export function list(spec) {
 }
 
 /**
+ * What an item looks like, as one string two sets can compare: the app's `detailKey(item)` when it
+ * gives one, else the item's own fields (an element by its markup, a function by nothing). An item
+ * that cannot be written out answers null, which never matches, so its pane is drawn as before.
+ * @param {ListItem} item
+ * @param {((item: ListItem) => unknown) | undefined} detailKey
+ * @returns {string|null}
+ */
+function itemShape(item, detailKey) {
+  try {
+    if (typeof detailKey === 'function') return 'k:' + String(detailKey(item));
+    return 'f:' + JSON.stringify(item, function (_k, v) {
+      if (typeof v === 'function') return undefined;
+      if (typeof Node !== 'undefined' && v instanceof Node) return '<' + (/** @type {any} */ (v).outerHTML || v.textContent || '') + '>';
+      return v;
+    });
+  } catch (e) {
+    // A cyclic or unreadable item is not compared: null never matches, so its pane is drawn.
+    console.warn('[atelier] listDetail could not compare an item, so its detail is drawn again', e);
+    return null;
+  }
+}
+
+/**
  * The master–detail view: the keyed list beside a detail pane the host fills per selection.
  * @param {{
  *   target?: string|Element, items: ListItem[],
@@ -269,8 +296,11 @@ export function list(spec) {
  *   empty?: { title?: string, hint?: string },
  *   detailEmpty?: { title?: string, hint?: string },
  *   keepDetail?: 'typed'|'always'|false,
- * }} spec  set({ items }) keeps a detail pane the person typed in while its item is still there
- *   (`keepDetail: 'typed'`, the default); 'always' keeps it on every set, false draws it every time.
+ *   detailKey?: (item: ListItem) => unknown,
+ * }} spec  set({ items }) keeps the open detail pane while its item is still there and either did
+ *   not change (compared by `detailKey(item)` when given, else by its fields) or the person typed
+ *   in the pane (`keepDetail: 'typed'`, the default); 'always' keeps it on every set, false draws
+ *   it every time.
  * @returns {{ el: HTMLElement, set: (patch: { items: ListItem[] }) => void,
  *   select: (id: string|null) => void, destroy: () => void }}
  */
@@ -306,13 +336,18 @@ export function listDetail(spec) {
 
   let detailEmptyCard = null;
 
-  // TYPED TEXT IS KEPT. A person typing in the detail pane fires `input` (a value the app sets in
-  // code does not), and from then until the pane is drawn again for a pick, set({ items }) leaves
-  // the pane as it stands rather than drawing it over the text. `keepDetail: 'always'` keeps it on
-  // every set while the same item stays selected; `keepDetail: false` draws it on every set, as
-  // before 0.70.0. select(id) always draws.
+  // THE OPEN RECORD STAYS. set({ items }) leaves the detail pane as it stands while its item is still
+  // in the list and either the item did not change since the pane was drawn (an app that repaints
+  // on every live event sends the same row again, and drawing it anew reset the reader's place, the
+  // choices and the pictures) or the person typed in the pane (`input` and `change`, which a value
+  // set in code does not fire). The item is compared by `detailKey(item)` when the app gives one,
+  // else by its own fields. `keepDetail: 'always'` keeps the pane on every set while the same item
+  // stays selected; `keepDetail: false` draws it on every set, as before 0.70.0. select(id) always
+  // draws.
   const keepMode = spec.keepDetail === false ? 'never' : spec.keepDetail === 'always' ? 'always' : 'typed';
   let typed = false;
+  /** What the drawn item looked like, or null when nothing or an item that cannot be compared was drawn. */
+  let drawnAs = /** @type {string|null} */ (null);
   const markTyped = function () { typed = true; };
   detailBody.addEventListener('input', markTyped);
   detailBody.addEventListener('change', markTyped);
@@ -322,6 +357,7 @@ export function listDetail(spec) {
     if (detailEmptyCard) { detailEmptyCard.destroy(); detailEmptyCard = null; }
     clear(detailBody);
     const item = items.find(function (i) { return i.id === selected; }) || null;
+    drawnAs = item ? itemShape(item, spec.detailKey) : null;
     root.classList.toggle('ak-listdetail--open', !!item);
     if (!item) {
       const e = spec.detailEmpty || {};
@@ -416,10 +452,12 @@ export function listDetail(spec) {
       if (!patch || !patch.items) return;
       items = patch.items;
       master.set({ items: items });
-      const stays = selected != null && items.some(function (i) { return i.id === selected; });
+      const now = selected != null ? items.find(function (i) { return i.id === selected; }) : undefined;
+      const stays = !!now;
       if (!stays) selected = null;
+      const unchanged = stays && drawnAs !== null && itemShape(/** @type {ListItem} */ (now), spec.detailKey) === drawnAs;
       // The picked row is marked again (the list may have rebuilt it); the pane is left alone.
-      if (stays && (keepMode === 'always' || (keepMode === 'typed' && typed))) {
+      if (stays && (keepMode === 'always' || (keepMode === 'typed' && (typed || unchanged)))) {
         for (const row of root.querySelectorAll('.ak-list__row')) {
           const on = row.getAttribute('data-ak-id') === selected;
           row.classList.toggle('ak-list__row--selected', on);

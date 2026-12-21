@@ -9,6 +9,8 @@
  *   the provider choice, and a refusal in the kit's words for its code. Key parity across en, fi
  *   and es.
  * @version-history
+ *   v1.1.0 - 2026-12-21 - Inside an app the block reviews in the page and goes to the node page only
+ *     on OWN_DECISION (wish-decision-block-review-in-the-page-first-the-node-takes-the-o).
  *   v1.0.0 - 2026-10-01 - Initial.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -356,13 +358,30 @@ describe('decision', () => {
     expect(part(d.el, 'reviewLink')[0].attrs.href).toBe('https://node.test/v1/profile?tab=ai&open=decide-card');
   });
 
-  it('inside an app sends the review to the node page and reads the decision again on the way back', async () => {
+  // Reviews stay in the app (Jouni, 2026-10-03): the node takes a review from another principal than
+  // the one that asked, so inside an app the block draws Confirm and Override and goes to the node's
+  // page only when the node answers OWN_DECISION.
+  it('inside an app reviews in the page, records a review the node takes, and goes to the node page only on OWN_DECISION', async () => {
     const auth = (window as any).AIMEAT.auth;
     (window as any).AIMEAT.auth = { ...auth, isAppOrigin: () => true };
     try {
+      const taken = document.createElement('div');
+      const t = decMod.decision({ target: taken, appId: 'app1', questions: Q, thresholds: { topic: 0.7 }, state: 'x' });
+      await t.ask();
+      expect(part(t.el, 'reviewLink')).toEqual([]);
+      click(part(t.el, 'confirm')[0]);
+      await settle();
+      expect(calls.find((x) => x.op === 'review')!.args).toEqual({ id: 'dec_1', outcome: 'confirmed', extra: {} });
+      t.destroy();
+      calls.length = 0;
+      reviewAnswer = async () => { const err: any = new Error('The app asked for this decision itself.'); err.code = 'OWN_DECISION'; throw err; };
       const host = document.createElement('div');
       const d = decMod.decision({ target: host, appId: 'app1', questions: Q, thresholds: { topic: 0.7 }, state: 'x' });
       await d.ask();
+      expect(part(d.el, 'confirm').length).toBe(1);
+      expect(part(d.el, 'override').length).toBe(1);
+      click(part(d.el, 'confirm')[0]);
+      await settle();
       expect(part(d.el, 'confirm')).toEqual([]);
       expect(part(d.el, 'override')).toEqual([]);
       const link = part(d.el, 'reviewLink')[0];
@@ -378,7 +397,7 @@ describe('decision', () => {
       (window as any).dispatchEvent({ type: 'focus' });
       await settle();
       expect(calls.find((x) => x.op === 'decisions')!.args).toEqual({ id: 'dec_1' });
-      expect(calls.some((x) => x.op === 'review')).toBe(false);
+      expect(calls.filter((x) => x.op === 'review').length).toBe(1);
       d.destroy();
     } finally {
       (window as any).AIMEAT.auth = auth;

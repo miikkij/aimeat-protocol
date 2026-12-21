@@ -19,6 +19,8 @@
  *   is about a destination and nothing short of a listening socket proves it.
  * @usage cd aimeat && pnpm test -- app-artifact-lint
  * @version-history
+ *   2026-12-21 — A page that loads the Atelier kit and draws in --ak-* tokens is not warned
+ *     hardcoded-theme-colors for its hex fallbacks; without the kit it still is.
  *   2026-12-20 — cdn-libs-blocked is quiet for a CDN package or a Google font the node serves, and
  *     still names another package on the same host.
  *   v1.8.1 — 2026-11-19 — The shipped-shells check reads every app shell in the registry; the three Classic ones are retired.
@@ -199,6 +201,24 @@ describe('lintAppArtifact — hardcoded theme colours', () => {
   it('stays quiet when the app loads the platform theme', async () => {
     const { ids } = await findings(CLEAN);
     expect(ids).not.toContain('hardcoded-theme-colors');
+  });
+
+  // A page that loads the Atelier kit and draws in its --ak-* tokens follows the theme, also with no
+  // aimeat-track meta; its hex fallbacks and print colours are not chrome (AIMEAT Pages 2.0, 2026-10-23).
+  it('stays quiet for a page that loads the kit and draws in --ak-* tokens, with hex fallbacks and no track meta', async () => {
+    const body = `<meta name="aimeat-app" content="x.html"><meta name="aimeat-scopes" content="memory:read">
+      <meta name="aimeat-locales" content="en">
+      <link rel="stylesheet" href="/lib/aimeat-atelier.css">
+      <style>
+        .note{background:var(--ak-surface, #fffbe6);color:var(--ak-ink, #1a1a1a);border-color:var(--ak-line, #e0dccf)}
+        .note--a{background:var(--ak-accent, #ffd54a)} .note--b{background:var(--ak-ok, #8bd17c)}
+        @media print{body{color:#000000;background:#ffffff}}
+      </style></head><body><script>AIMEAT.data.set('k', 1);</script></body></html>`;
+    const withKit = await findings(`<!DOCTYPE html><html><head>${body}`);
+    expect(withKit.ids).not.toContain('hardcoded-theme-colors');
+    // The same colours without the kit loaded: the tokens resolve to nothing, so it still warns.
+    const noKit = await findings(`<!DOCTYPE html><html><head>${body.replace('<link rel="stylesheet" href="/lib/aimeat-atelier.css">', '')}`);
+    expect(noKit.ids).toContain('hardcoded-theme-colors');
   });
 });
 

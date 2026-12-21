@@ -47,6 +47,8 @@
  *   const { blocking, warnings } = await lintAppArtifact(html, config);
  *   if (blocking.length) return refusal;
  * @version-history
+ *   2026-12-21 — checkTheme: a page that loads the Atelier kit and draws in its --ak-* tokens uses the
+ *     theme whether or not it declares the track; its hex fallbacks no longer warn hardcoded-theme-colors.
  *   2026-12-20 — cdn-libs-blocked stays quiet for an address the hand-rolled hint names with the
  *     node's own copy (hand-rolled-more.ts servedHere): a CDN package the node serves, or a Google
  *     font. Another address on the same host still gets it.
@@ -773,8 +775,12 @@ function checkTheme(html: string): AppArtifactFinding[] {
   // An Atelier page draws in the kit's `--ak-*` tokens, and a genre that keeps its own colours says
   // so with `<meta name="aimeat-light" content="fixed">`, where the pill's light/dark control stands
   // down on purpose. Both are the track's own design; a straight genre fork was told to load the
-  // Classic theme stylesheet (a real build on aimeat.io, 2026-11-08).
-  if (atelier && (/var\(\s*--ak-/i.test(html) || metaMatchAfterName(head, 'aimeat-light', /content\s*=\s*["'](fixed|follows)["']/i))) return [];
+  // Classic theme stylesheet (a real build on aimeat.io, 2026-11-08). A page that loads the kit and
+  // draws in its tokens follows the theme too when it does not declare the track: the kit's tokens
+  // follow the person's light and palette, and its hex fallbacks and print colours are not chrome.
+  const akTokens = /var\(\s*--ak-/i.test(html);
+  if (akTokens && loadsAtelierKit(html)) return [];
+  if (atelier && (akTokens || metaMatchAfterName(head, 'aimeat-light', /content\s*=\s*["'](fixed|follows)["']/i))) return [];
   if (!ownColorScheme && ownHexes < 6) return [];
 
   return [finding('hardcoded-theme-colors', 'warn',

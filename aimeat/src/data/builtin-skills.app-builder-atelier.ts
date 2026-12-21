@@ -13,6 +13,7 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-21 -- Step 3 names the sign-in card's own Sign in button and signInWhy (kit 0.77.0).
  *   2026-12-20 -- Step 7 names the keyboard walk (the verify checklist's step 7, the specification's
  *     "The keyboard"). Additive.
  *   2026-12-20 — Step 1: the display name says what the app does in plain words, never a coined brand
@@ -423,8 +424,8 @@ changed after you fetched it says so.
    difference (a mail intake app, 2026-09-28: three rounds of corrections).
 3. **Build** — on the level \`fine\` (and on a page that states no level), start from a GENRE, never
    from the bare shell; a \`proto\` or \`plain\` page starts from the shell \`shell-atelier\` and skips
-   the genre and the register. The shell shows a signed-out visitor only "Log in to continue": an
-   app used without signing in passes \`requireLogin: false\` to \`app()\`. On \`fine\`: pick the register the page belongs
+   the genre and the register. A signed-out visitor sees only the sign-in card and its Sign in button (\`signInWhy\`
+   says why the app needs an account): an app used without signing in passes \`requireLogin: false\` to \`app()\`. On \`fine\`: pick the register the page belongs
    in from \`GET /v1/designbook?kind=genre\`, fork it from \`GET /v1/app-templates/genre-<id>\`,
    and keep its \`<meta name="aimeat-register">\` line (or name your own register with
    \`custom:<name>\`); the publish refuses an Atelier app that names none. Then compose screens

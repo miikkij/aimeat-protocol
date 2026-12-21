@@ -3,6 +3,28 @@
   "entries": [
     {
       "date": "2026-12-21",
+      "kind": "feature",
+      "id": "2026-12-21-atelier-apps-sign-in-card-has-its-own-button",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Atelier apps' sign-in card has its own button",
+        "fi": "Atelier-sovellusten kirjautumiskortissa on oma painike"
+      },
+      "body": {
+        "en": "The sign-in card has a Sign in button and the app's reason for the account, so you do not look for the account button in the corner. You confirm or override a decision in the app itself, and the open record stays in place when the list updates.",
+        "fi": "Kirjautumiskortissa on Kirjaudu sisään -painike ja sovelluksen kertoma syy tilille, joten sinun ei tarvitse etsiä yläkulman tilinappia. Vahvistat tai ohitat päätöksen itse sovelluksessa, ja avoin tietue pysyy paikallaan, kun lista päivittyy."
+      },
+      "summary": {
+        "en": "The sign-in card has its own button; decisions are reviewed in the app; the open record stays put.",
+        "fi": "Kirjautumiskortissa on oma painike, päätökset katselmoidaan sovelluksessa ja avoin tietue pysyy paikallaan."
+      }
+    },
+    {
+      "date": "2026-12-21",
       "kind": "security",
       "id": "2026-12-21-sign-in-from-an-app-s-address-is-refused-by-default",
       "highlight": false,

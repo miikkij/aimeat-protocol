@@ -56,6 +56,8 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.77.0 — 2026-12-21 — No style change: the sign-in card's button is the empty state's existing
+ *     primary action; the version moves with the kit's.
  *   v0.76.1 — 2026-12-20 — No style change: roleLabels and the tour card's placement need none; the
  *     version moves with the kit's.
  *   v0.76.0 — 2026-12-20 — No style change: the kit's router (atelier/router.js) needs none; the

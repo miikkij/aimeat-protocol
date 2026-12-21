@@ -15,6 +15,8 @@
  *   has that case too.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-kit-defaults.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-21 — listDetail.set() keeps the open pane when its row did not change, and
+ *     detailKey decides what counts as a change (atelier 0.77.0).
  *   v1.0.1 — 2026-11-23 — The timeline cases no longer read a dotted date as a time of day: on a
  *     machine whose locale is fi-FI the kit prints 3.3.1940, which the old pattern matched, so the
  *     whole unit suite was red there. The kit's output was right; the pattern is tested by itself now.
@@ -234,6 +236,33 @@ describe('listDetail.set() keeps a detail pane the person typed in', () => {
     b.field().dispatchEvent({ type: 'input', bubbles: true });
     b.ld.set({ items: ROWS.slice(1) });
     expect(b.ld.el.classList.contains('ak-listdetail--open')).toBe(false);
+  });
+
+  // An app that repaints on every live event sends the same rows again (Jouni, 2026-11-26): the open
+  // record stays as it is, and is drawn again only when its own row changed.
+  it('a set() with the open row unchanged keeps the pane; a changed row draws it again', () => {
+    const { ld, field, drawn } = make();
+    const f = field();
+    ld.set({ items: ROWS.map((r) => ({ ...r })) });
+    expect(field()).toBe(f);
+    expect(drawn()).toBe(1);
+    ld.set({ items: [{ id: 'r1', title: 'One' }, { id: 'r2', title: 'Two, changed' }] });
+    expect(field()).toBe(f);
+    expect(drawn()).toBe(1);
+    ld.set({ items: [{ id: 'r1', title: 'One, changed' }, ...ROWS.slice(1)] });
+    expect(field().value).toBe('One, changed');
+    expect(drawn()).toBe(2);
+  });
+
+  it('detailKey decides what counts as a change, and keepDetail: false still draws every time', () => {
+    const a = make({ detailKey: (item: any) => item.version ?? 0 });
+    a.ld.set({ items: [{ id: 'r1', title: 'One, new title, same version' }, ...ROWS.slice(1)] });
+    expect(a.drawn()).toBe(1);
+    a.ld.set({ items: [{ id: 'r1', title: 'One', version: 2 }, ...ROWS.slice(1)] });
+    expect(a.drawn()).toBe(2);
+    const b = make({ keepDetail: false });
+    b.ld.set({ items: ROWS.map((r) => ({ ...r })) });
+    expect(b.drawn()).toBe(2);
   });
 });
 

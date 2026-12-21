@@ -58,6 +58,10 @@
  *   d.ask(mail.body).then((r) => { if (r && r.outcome === 'act') file(mail); });
  *   AIMEAT.atelier.decision({ target: row, appId: 'mail-sorter', decisionId: item.decisionId });
  * @version-history
+ *   v0.77.0 — 2026-12-21 — The review stays in the page inside an app too (Jouni, 2026-10-03): Confirm
+ *     and Override are drawn, and only an OWN_DECISION refusal (the app asked itself) or `via: 'node'`
+ *     sends the person to the node's page. Before, every app session got the link, also for a decision
+ *     an agent asked, which the app may review.
  *   v0.63.0 — 2026-10-02 — Questions per run (ask(state, questions), set()), names, a chain of
  *     asks through onAnswered, the app's verdict(result), and a stored decision by decisionId with
  *     its record and the review. INSIDE AN APP the review happens on the node's own page (Jouni,
@@ -70,7 +74,7 @@
 import { el, clear, resolve, whileBusy, uid } from './dom.js';
 import { emptyState } from './state.js';
 import { td, hasWords } from './decision-i18n.js';
-import { isPlaceholder, sampleBadge, watch, refusal, day, appSession } from './members-shared.js';
+import { isPlaceholder, sampleBadge, watch, refusal, day } from './members-shared.js';
 import { removedLine } from '../decide/removed-line.js';
 import { drawAnswer, firstUnder, overrideChoices, fromRow, reviewedWords } from './decision-answer.js';
 
@@ -187,14 +191,15 @@ export function decision(spec) {
   let away = false;
 
   /**
-   * Whether the review happens on the node's own page. Inside an app (its own origin or the node's
-   * isolated frame) the app asked for the decision, and the node refuses a review by the principal
-   * that asked; `via: 'node'` forces it, and so does an OWN_DECISION refusal. It needs the decide
-   * library's settingsUrl(), the owner's AI settings at the decision card, where every recent
-   * decision has Confirm and Override.
+   * Whether the review happens on the node's own page. The review stays in the page, inside an app
+   * too (Jouni, 2026-10-03): the node takes a review from another principal than the one that asked,
+   * so an app reviews what an agent or a rule run asked. Only when the node answers OWN_DECISION (the
+   * app asked itself) does the block send the person to the node's page; `via: 'node'` forces it. It
+   * needs the decide library's settingsUrl(), the owner's AI settings at the decision card, where
+   * every recent decision has Confirm and Override.
    */
   function onNodePage() {
-    return !sample && !!settingsHref(decideOf()) && (forcedNode || s.via === 'node' || appSession());
+    return !sample && !!settingsHref(decideOf()) && (forcedNode || s.via === 'node');
   }
 
   /** The line and the link that send the person to review on the node's page, in a new tab. */

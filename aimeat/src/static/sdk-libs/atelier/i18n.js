@@ -18,6 +18,9 @@
  * @usage  AIMEAT.atelier.i18n.use({ fi: { addTask: 'Lisää tehtävä' }, en: { addTask: 'Add task' } });
  *         AIMEAT.atelier.i18n.t('addTask');
  * @version-history
+ *   v0.18.0 — 2026-12-21 — signInAction, consentAction and consentAskSeeFirst (en/fi/es): the sign-in
+ *     card's own button and its words; signInHint and consentAskHint, which sent the person to the
+ *     account button in the corner, are gone. English signIn says "Sign in", the word the button uses.
  *   v0.17.0 — 2026-12-12 — consentAsk and consentAskHint (en/fi/es): the shell's card when an updated
  *     app asks for a new permission, in place of the sign-in words.
  *   v0.16.1 — 2026-12-07 — promptNoJson says "no JSON" (en/fi/es): an array is accepted too now.
@@ -91,10 +94,11 @@ const BASE = {
     noResultsHint: 'Try a different word.',
     loadFailed: 'This did not load',
     loadFailedHint: 'Check your connection and try again.',
-    signIn: 'Log in to continue.',
-    signInHint: 'Use the account button in the top corner.',
+    signIn: 'Sign in to continue.',
+    signInAction: 'Sign in',
     consentAsk: 'This app was updated and asks for a new permission.',
-    consentAskHint: 'Allow it with the button in the top corner. You see first what it asks for.',
+    consentAskSeeFirst: 'You see first what it asks for.',
+    consentAction: 'Review and allow',
     required: 'Required',
     optional: 'Optional',
     fillFirst: 'Complete or correct these first: {fields}.',
@@ -240,9 +244,10 @@ const BASE = {
     loadFailed: 'Tämä ei latautunut',
     loadFailedHint: 'Tarkista yhteys ja yritä uudelleen.',
     signIn: 'Kirjaudu sisään jatkaaksesi.',
-    signInHint: 'Käytä yläkulman tilinappia.',
+    signInAction: 'Kirjaudu sisään',
     consentAsk: 'Sovellus on päivittynyt ja pyytää uuden oikeuden.',
-    consentAskHint: 'Hyväksy se yläkulman painikkeesta. Näet ensin, mitä se pyytää.',
+    consentAskSeeFirst: 'Näet ensin, mitä se pyytää.',
+    consentAction: 'Katso ja hyväksy',
     required: 'Pakollinen',
     optional: 'Valinnainen',
     fillFirst: 'Täydennä tai korjaa ensin: {fields}.',
@@ -388,9 +393,10 @@ const BASE = {
     loadFailed: 'Esto no se cargó',
     loadFailedHint: 'Revisa tu conexión e inténtalo otra vez.',
     signIn: 'Inicia sesión para continuar.',
-    signInHint: 'Usa el botón de cuenta en la esquina superior.',
+    signInAction: 'Iniciar sesión',
     consentAsk: 'Esta aplicación se actualizó y pide un permiso nuevo.',
-    consentAskHint: 'Acéptalo con el botón de la esquina superior. Antes verás qué pide.',
+    consentAskSeeFirst: 'Antes verás qué pide.',
+    consentAction: 'Revisar y aceptar',
     required: 'Obligatorio',
     optional: 'Opcional',
     fillFirst: 'Completa o corrige primero: {fields}.',

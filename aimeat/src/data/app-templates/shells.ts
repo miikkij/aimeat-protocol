@@ -7,6 +7,7 @@
  *   assembles the TEMPLATES registry.
  * @structure SHELL_ATELIER
  * @version-history
+ *   v2.0.1 — 2026-12-21 — The shell's comment names the sign-in card's own button and signInWhy (kit 0.77.0).
  *   v2.0.0 — 2026-11-19 — The three Classic shells (T1 pure-client, T2 cortex, T3 extension) are gone
  *     with the Classic track (decision-atelier-is-the-only-app-build-guide-classic-and-t1-t2-t3-are).
  *     The Atelier shell is unchanged.
@@ -85,8 +86,10 @@ entry: index.html
       look: 'vivid', // vivid | calm-card | editorial | sticker | neon-dense | poster | flat
       footer: '{{footer text}}',
       onReady: function (session) { render(session); },
-      // Sign-in is ON by default: a signed-out visitor sees only "Log in to continue". For an app
-      // anyone uses signed out, set requireLogin: false; onReady then runs with a null session.
+      // Sign-in is ON by default: a signed-out visitor sees only the sign-in card, "Sign in to
+      // continue" and its Sign in button. Say why the app needs an account with signInWhy. For an
+      // app anyone uses signed out, set requireLogin: false; onReady then runs with a null session.
+      // signInWhy: '{{why this app needs an account}}',
       // requireLogin: false,
     });
 

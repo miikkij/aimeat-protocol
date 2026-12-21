@@ -26,6 +26,10 @@
  * @usage  const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  *         a.main.appendChild(view);   // the main element is yours to fill
  * @version-history
+ *   v0.77.0 — 2026-12-21 — The sign-in card has its own button: Sign in (or Review and allow, for a
+ *     new permission), which opens the node's window with AIMEAT.auth.signIn(). `signInWhy` gives the
+ *     app's reason for the account in place of the general sentence. The card no longer sends the
+ *     person to the account button in the corner.
  *   v0.75.0 — 2026-12-19 — `title`, `tagline` and `footer` take a function as well as words, read
  *     again on every language change. An app in two languages had the bar's title stay in the
  *     first one: the shell re-set the same string, and nothing said to call set({ title }).
@@ -235,10 +239,14 @@ function ambientSpec(want) {
  *     group?: string, bottom?: boolean, onPick?: (item: any) => void }>,
  *   nav?: 'bottom'|'side', navValue?: string, navLabel?: string,
  *   frame?: 'pages'|'stage'|'reading', controls?: boolean|{ title?: string, open?: boolean },
- *   requireLogin?: boolean, ambient?: AmbientWish, motion?: boolean, margins?: string|false,
+ *   requireLogin?: boolean, signInWhy?: string|(() => string),
+ *   ambient?: AmbientWish, motion?: boolean, margins?: string|false,
  *   onReady?: (session: any) => void, onLogout?: () => void,
  *   onSession?: (session: any) => void, onOffline?: (who: { owner: string, ghii: string, displayName: string, at: string }) => void,
  * }} spec
+ *   `signInWhy` is one sentence on why the app needs an account ("Your lists are kept in your own
+ *   account."), shown on the sign-in card in place of the general "Sign in to continue."; the card
+ *   has its own Sign in button, which opens the node's sign-in window (AIMEAT.auth.signIn()).
  *   `title`, `tagline` and `footer` are words, or a function that returns the words in the
  *   language of the moment: `title: () => a.t('app.title')` (or AIMEAT.atelier.i18n.t). The
  *   function form is read again on every language change, so the bar and the footer follow the
@@ -538,21 +546,41 @@ export function app(spec) {
       // login exists. (The second AEB review met a bare system sentence on an empty page.)
       // An app that was updated and asks for a new permission is not a signed-out page: the person
       // is signed in on the node, so the card says what the app asks and where to allow it.
+      // The card carries its own button (signIn(), the node's window), so a first visitor does not
+      // hunt for the account button in the corner; `signInWhy` is the app's reason for the account.
       signin: {
         title: o.title || words(state.title),
         hint: o.hint != null ? o.hint
           : (spec.tagline ? words(spec.tagline) + ' ' : '') + (consentAsked()
-            ? t('consentAsk') + ' ' + t('consentAskHint')
-            : t('signIn') + ' ' + t('signInHint')),
+            ? t('consentAsk') + ' ' + t('consentAskSeeFirst')
+            : (spec.signInWhy ? words(spec.signInWhy) : t('signIn'))),
       },
     };
     const chosen = kinds[kind] || kinds.error;
+    const signInAction = kind === 'signin' && canSignIn()
+      ? { label: consentAsked() ? t('consentAction') : t('signInAction'), onClick: openSignIn }
+      : null;
     statusCard = emptyState({
       target: statusHost,
       tone: kind === 'error' ? 'error' : 'quiet',
       title: chosen.title,
       hint: chosen.hint,
-      action: kind === 'error' && o.onRetry ? { label: t('retry'), onClick: o.onRetry } : null,
+      action: kind === 'error' && o.onRetry ? { label: t('retry'), onClick: o.onRetry } : signInAction,
+    });
+  }
+
+  /** Whether the page's auth library can open the node's sign-in window. */
+  function canSignIn() {
+    const a = auth();
+    return !!(a && typeof a.signIn === 'function');
+  }
+
+  /** The card's button: the node's own sign-in window; the shell's poll then catches the session. */
+  function openSignIn() {
+    const a = auth();
+    if (!a || typeof a.signIn !== 'function') return;
+    Promise.resolve(a.signIn()).then(function () { tryBoot(); }, function (e) {
+      console.warn('[atelier] signIn did not open', e);
     });
   }
 

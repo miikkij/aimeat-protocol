@@ -57,6 +57,10 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.77.0 — 2026-12-21 — Four fixes apps worked around. decision(): the review stays in the page
+ *     inside an app, and only an OWN_DECISION refusal sends the person to the node's page.
+ *     listDetail: set({ items }) keeps the open record when its row did not change (detailKey).
+ *     app(): the sign-in card has its own Sign in button and takes signInWhy.
  *   v0.76.1 — 2026-12-20 — roleLabels on members, joinRequest and accessState (members*.js): every
  *     role a person reads (the price row, "You are a member, as …", the role selects, the raise
  *     question, invitations, history, the plan) shows the app's label in the page language, else the
@@ -557,7 +561,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.76.1',
+  version: '0.77.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's

@@ -2,6 +2,8 @@
  * @file test/unit/atelier-shell-auth.test.ts
  * @description Exercise the Atelier shell's public and private session transitions.
  * @version-history
+ *   v1.2.0 - 2026-12-21 - The sign-in card's own button opens signIn() and the card shows signInWhy;
+ *     a new permission reads Review and allow; no signIn() in the library, no button (atelier 0.77.0).
  *   v1.1.0 - 2026-12-03 - The sign-in state: the bottom bar sits on the gated root and the stylesheet
  *     hides it, and the card stands at the top on a narrow or low window (atelier 0.73.1).
  *   v1.0.0 - 2026-09-09 - Cover stale-session logout, explicit logout and private re-login.
@@ -99,6 +101,39 @@ describe('Atelier shell sign-in state: no navigation, the card at the top on a s
     expect(sheet('shell.css')).toMatch(/\n\.ak-app--gate > \.ak-bottomnav \{ display: none; \}/);
     // The side column stands inside the frame, which the gate hides whole.
     expect(sheet('workbench.css')).toMatch(/\n\.ak-app--gate \.ak-app__frame \{ display: none; \}/);
+  });
+
+  // The card's own button (atelier 0.77.0): a first visitor does not hunt for the account button in
+  // the corner, and the app says why it needs an account.
+  it('the card has its own Sign in button that opens signIn(), and shows the app\'s signInWhy', async () => {
+    const signIn = vi.fn(async () => { session = { jwt: 'from-window' }; return session; });
+    (window as any).AIMEAT.auth.signIn = signIn;
+    const onReady = vi.fn();
+    handle = app({ title: 'Lists', ambient: false, motion: false, signInWhy: 'Your lists are kept in your own account.', onReady });
+    vi.advanceTimersByTime(3000);
+    const card = handle.el.querySelector('.ak-app__status');
+    expect(card.textContent).toContain('Your lists are kept in your own account.');
+    expect(card.textContent).not.toContain('top corner');
+    const btn = card.querySelector('.ak-empty__actions button');
+    expect(btn.textContent).toBe('Sign in');
+    btn.dispatchEvent({ type: 'click' });
+    expect(signIn).toHaveBeenCalledTimes(1);
+    await Promise.resolve(); await Promise.resolve();
+    expect(onReady).toHaveBeenCalledWith(session);
+  });
+
+  it('a new permission gets Review and allow; without signIn() in the library the card has no button', () => {
+    (window as any).AIMEAT.auth.signIn = vi.fn(async () => null);
+    (window as any).AIMEAT.auth.pendingConsent = () => true;
+    handle = app({ title: 'Lists', ambient: false, motion: false });
+    vi.advanceTimersByTime(3000);
+    expect(handle.el.querySelector('.ak-app__status .ak-empty__actions button').textContent).toBe('Review and allow');
+    handle.destroy();
+    delete (window as any).AIMEAT.auth.signIn;
+    delete (window as any).AIMEAT.auth.pendingConsent;
+    handle = app({ title: 'Lists', ambient: false, motion: false });
+    vi.advanceTimersByTime(3000);
+    expect(handle.el.querySelector('.ak-app__status .ak-empty__actions').hidden).toBe(true);
   });
 
   it('centres the card on a large window and puts it at the top on a narrow or low one', () => {

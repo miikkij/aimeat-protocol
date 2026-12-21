@@ -28,6 +28,8 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.59.1 — 2026-12-21 — The app component's summary names the sign-in card's own button and
+ *     signInWhy (kit 0.77.0); the words it quoted changed.
  *   v1.59.0 — 2026-12-20 — ADDITIVE: Finishing gains "The keyboard", the keyboard walk before publish
  *     (focus order, a dialog that keeps and gives back the focus, names, one h1), in step with
  *     VERIFY_SECTION step 7 and skill aimeat-frontend-verify.
@@ -262,7 +264,7 @@ const SPEC_TOKEN_SLOT = '{{aimeat_spec_token}}';
 export const ATELIER_COMPONENTS: ReadonlyArray<{ id: string; summary: string; example: string }> = [
   {
     id: 'app',
-    summary: 'The shell that handles the whole boilerplate: login pill + boot, language re-render, designed loading/empty/error/sign-in states, the only scrolling region, the bottom chrome reserve, and the ambient layer behind the frame (the look decides; `ambient` names a preset, `{ preset, alpha, speed }`, or `false`). Fill handle.main; switch states with handle.status(). SIGN-IN IS ON BY DEFAULT: a signed-out visitor sees only "Log in to continue". An app used without signing in passes `requireLogin: false`, and onReady runs at once with a null session.',
+    summary: 'The shell that handles the whole boilerplate: login pill + boot, language re-render, designed loading/empty/error/sign-in states, the only scrolling region, the bottom chrome reserve, and the ambient layer behind the frame (the look decides; `ambient` names a preset, `{ preset, alpha, speed }`, or `false`). Fill handle.main; switch states with handle.status(). SIGN-IN IS ON BY DEFAULT: a signed-out visitor sees only the sign-in card, "Sign in to continue" with its own Sign in button; `signInWhy` gives the one sentence on why the app needs an account. An app used without signing in passes `requireLogin: false`, and onReady runs at once with a null session.',
     example: "var a = AIMEAT.atelier.app({ title: 'Errands', look: 'vivid', onReady: function (s) { render(a, s); } });   // add requireLogin: false for an app anyone uses signed out",
   },
   {
