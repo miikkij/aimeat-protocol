@@ -99,7 +99,10 @@ afterEach(() => {
 
 describe('the skip link a template page gets from aimeat-header.js', () => {
   let addSkipLink: (mount: any, label: string) => void;
-  beforeEach(async () => { ({ addSkipLink } = await import('../../src/static/sdk-libs/header/skip-link.js')); });
+  beforeEach(async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+    ({ addSkipLink } = await import('../../src/static/sdk-libs/header/skip-link.js'));
+  });
 
   it('is the first element of the body, and moves the focus to the first element after the bar', () => {
     const { body, head, mount } = page((b) => {
@@ -157,6 +160,7 @@ describe('the sign-in dialog follows the visual viewport', () => {
       removeEventListener: (t: string, f: Listener) => { vvListeners[t] = (vvListeners[t] || []).filter((g) => g !== f); },
     };
     (globalThis as any).window = { visualViewport: vv };
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { holdFocus } = await import('../../src/static/sdk-libs/auth/modal-focus.js');
     const modal = body.appendChild(new El('div'));
     const field = modal.appendChild(new El('input'));
