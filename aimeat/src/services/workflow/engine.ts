@@ -178,6 +178,9 @@
  *     after the parent's; a child nothing waits for is cancelled after the save (orphanChildren); cancelOpenRuns.
  *   2026-12-12 — startRun takes `pinned` and `fnChain` (AI functions phase 2): an AI function's workflow body runs the
  *     version the function is locked to, does not wait for another run in flight, and carries the chain of functions.
+ *   2026-12-21 — persist's body moved unchanged to engine-persist.ts persistRun (max-file-lines), which writes
+ *     nothing for a run that was read and deleted since (run-store.ts runIsGone): an erasure during a step's
+ *     success check no longer brings the run, its log or its finish notice back.
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -192,21 +195,22 @@ import { runAsNode } from '../../utils/gaii.js';
 import { buildEvalCtx } from './eval-context.js';
 import { holdForDoer, tellWaitingDoer, mayAnswer } from './team-doer.js';
 import { onStepAllowed } from './team-consent.js';
-import { journalRun, mirrorRunRow } from './team-run.js';
+import { journalRun } from './team-run.js';
 import { readTeamEntry } from './team-registry.js';
 import { evalSignal, recordProgress, evalRunSignals } from './engine-observe.js';
 import { validateWorkflow, listRuns, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
-import { readRun, saveRun } from './run-store.js';
+import { readRun } from './run-store.js';
+import { persistRun } from './engine-persist.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
-import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, reconcileActiveRun } from './lifecycle.js';
+import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns } from './lifecycle.js';
 import {
-  fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startWaiting, startOrphans, type TriggerDeps,
+  fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, type TriggerDeps,
 } from './engine-triggers.js';
 import { template, resolveRunVars } from './engine-util.js';
 import { isAgentStep } from './engine-reachability.js';
 import {
-  dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, onRunFinished, clearRunOutputs, type StepDeps,
+  dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, clearRunOutputs, type StepDeps,
 } from './engine-steps.js';
 import { writeResultFailure, settleAnswer, type ResultWrite } from './engine-answer.js';
 import { setFailure, checkFailure, noteAnswer, type AnswerInfo } from './step-outcome.js';
@@ -247,10 +251,10 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
 import type { RerunReset } from './engine-rerun.js';
 import { rerunRunStep, cancelOneRun, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
-import { startChild, settleChildren, afterPersist, orphanChildren } from './engine-child.js';
+import { startChild, settleChildren } from './engine-child.js';
 import { treeCostOf, treeAnswered, type RootRef } from './tree-ledger.js';
 import { admitPaid } from './call-bound.js';
-import { foldRuns, sweepExpiredLogs } from './run-retention.js';
+import { sweepExpiredLogs } from './run-retention.js';
 import { readWorkflow } from './def-versions.js';
 
 /** What rerunStep answers when it did not continue the run: engine-ops.ts, where rerunStep's body moved. */
@@ -954,28 +958,8 @@ export class WorkflowEngine {
     });
   }
 
+  /** The save of a run and what it sets off (engine-persist.ts): a run that was read and deleted since writes nothing. */
   private async persist(ownerGhii: string, run: WorkflowRun): Promise<void> {
-    // Terminal-run finish notification (owner opt-in) — mutates run.notifiedFinish so it's persisted
-    // below and fires exactly once across every terminal path (tick / cancelRun / sweep).
-    await onRunFinished(this.stepDeps(), ownerGhii, run);
-    // A workspace workflow's run: what changed since the last save becomes event lines (team-run.ts).
-    journalRun(run.journaled, run);
-    const orphans = orphanChildren(run); // child runs nothing waits for any more: marked now, cancelled after the save (engine-child.ts)
-    // Every run's log: what changed since the last save becomes hash-chained events (run-log.ts); never throws.
-    await appendRunLog({ storage: this.storage, config: this.config }, ownerGhii, run);
-    // Where the run is: its row in the run table, or the memory key of a run not moved yet (run-store.ts).
-    await saveRun(this.storage, ownerGhii, run);
-    await reconcileActiveRun(this.storage, this.config.nodeId, ownerGhii, run);
-    // ...and its row in the workspace is replaced, which is what the members read.
-    await mirrorRunRow({ storage: this.storage, config: this.config }, ownerGhii, run);
-    // A run or a check that just ended: the workflow's old runs fold into summary lines, a few at a
-    // time (run-retention.ts). Best effort: a failed fold is logged and the next ended run folds again.
-    if (run.status !== 'running' && run.status !== 'waiting-step') {
-      void foldRuns(this.storage, ownerGhii, run.workflowId, { auto: true })
-        .catch((e: unknown) => logger.warn(`workflow ${run.workflowId}: folding old runs failed: ${e instanceof Error ? e.message : String(e)}`));
-    }
-    // A live run that just ended: what waited for it (`coalesce`) starts one more run.
-    if (run.mode === 'full-live' && run.status !== 'running' && run.status !== 'waiting-step') startWaiting(this.triggerDeps(), ownerGhii, run.workflowId);
-    afterPersist(this.childHooks, run, orphans); // an ended child tells its parent; the orphans are cancelled (engine-child.ts)
+    await persistRun({ storage: this.storage, config: this.config, stepDeps: () => this.stepDeps(), triggerDeps: () => this.triggerDeps(), childHooks: this.childHooks }, ownerGhii, run);
   }
 }

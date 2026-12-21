@@ -15,6 +15,7 @@
  * @structure workflowRunMethods · toRun · toEvent · runColumns · listLimit · ACTIVE
  * @usage Object.assign(PostgresKyselyStorage.prototype, workflowRunMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-21 — deleteWorkflowRunsByOwner takes writtenUpTo (the erasure's sweep after the commit).
  *   v1.1.0 — 2026-12-08 — Run log lines are their holder's: every append, read and delete names ownerGhii
  *     (migration 0155; security review of L2, F1). getWorkflowRunHolder and listWorkflowRunsByStatus.
  *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset (check:unbounded-lists).
@@ -149,11 +150,16 @@ export const workflowRunMethods = {
     });
   },
 
-  async deleteWorkflowRunsByOwner(this: Db, ownerGhii: string): Promise<number> {
+  async deleteWorkflowRunsByOwner(this: Db, ownerGhii: string, writtenUpTo?: string): Promise<number> {
     return this.transaction(async () => {
       // Every line of the holder's logs, a run row or not (migration 0155 binds each line to its holder).
-      await this.db.deleteFrom('WorkflowRunEvent').where('ownerGhii', '=', ownerGhii).execute();
-      const res = await this.db.deleteFrom('WorkflowRun').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
+      // With a line, only what was made or last saved up to it; the times are ISO text, ordered as text.
+      let events = this.db.deleteFrom('WorkflowRunEvent').where('ownerGhii', '=', ownerGhii);
+      if (writtenUpTo) events = events.where('at', '<=', writtenUpTo);
+      await events.execute();
+      let runs = this.db.deleteFrom('WorkflowRun').where('ownerGhii', '=', ownerGhii);
+      if (writtenUpTo) runs = runs.where('updatedAt', '<=', writtenUpTo);
+      const res = await runs.executeTakeFirst();
       return Number(res.numDeletedRows);
     });
   },

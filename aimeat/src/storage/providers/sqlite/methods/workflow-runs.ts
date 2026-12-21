@@ -12,6 +12,7 @@
  * @structure workflowRunMethods · toRun · toEvent · runParams · listLimit · checksWhere
  * @usage Object.assign(SqliteStorage.prototype, workflowRunMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-21 — deleteWorkflowRunsByOwner takes writtenUpTo (the erasure's sweep after the commit).
  *   v1.1.0 — 2026-12-08 — Run log lines are their holder's: every append, read and delete names ownerGhii
  *     (security review of L2, F1).
  *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset (check:unbounded-lists).
@@ -164,9 +165,14 @@ export const workflowRunMethods = {
     return run();
   },
 
-  async deleteWorkflowRunsByOwner(this: Db, ownerGhii: string): Promise<number> {
+  async deleteWorkflowRunsByOwner(this: Db, ownerGhii: string, writtenUpTo?: string): Promise<number> {
     const run = this.db.transaction(() => {
-      // Every line of the holder's logs, a run row or not (each line names its holder).
+      // Every line of the holder's logs, a run row or not (each line names its holder). With a line, only
+      // what was made or last saved up to it; the times are ISO strings, so a text comparison orders them.
+      if (writtenUpTo) {
+        this.db.prepare('DELETE FROM workflow_run_events WHERE ownerGhii = ? AND at <= ?').run(ownerGhii, writtenUpTo);
+        return this.db.prepare('DELETE FROM workflow_runs WHERE ownerGhii = ? AND updatedAt <= ?').run(ownerGhii, writtenUpTo).changes;
+      }
       this.db.prepare('DELETE FROM workflow_run_events WHERE ownerGhii = ?').run(ownerGhii);
       return this.db.prepare('DELETE FROM workflow_runs WHERE ownerGhii = ?').run(ownerGhii).changes;
     });

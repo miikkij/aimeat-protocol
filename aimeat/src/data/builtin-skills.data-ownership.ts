@@ -27,6 +27,9 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-21 — Section 6: the sweep after the erasure also takes the person's workflow runs and their logs,
+ *     and a run that was worked on when the erasure removed it is not saved again and starts no further step
+ *     (workflow/run-store.ts, workflow/dispatch-authority.ts).
  *   2026-12-17 — Section 6: the terms an erased author sold packages on stay with a pseudonym and without the
  *     support addresses (services/packages/sale/package-erasure.ts; secaudit portion 28, F-88fbe66a7a).
  *   2026-12-21 — Section 6: the sweep after the erasure takes what was made before it ended and leaves
@@ -576,8 +579,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   is not an outsider. Their publications to partners go too, with their change streams, the feedback
   partners sent and who acknowledged what, and so do the publications they followed on other servers; a
   partner's credential then finds no publication. Their limits on what their agents may call on remote MCP servers go too. A record that a session of theirs wrote while the erasure ran goes too: after the
-  erasure the node deletes once more every record in their memory and their agents' memory that was made
-  before the erasure ended, and leaves alone what someone who took the name since then made. Their name becomes free for
+  erasure the node deletes once more every record in their memory and their agents' memory, and every workflow run of theirs with its log, that was saved
+  before the erasure ended, and leaves alone what someone who took the name since then made. A workflow run that was being worked on when the erasure removed it is not saved again and starts no further step. Their name becomes free for
   someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,
   and their name stays reserved until the step runs again and succeeds, so nobody who registers it gets
   what the step left; the operator runs it again from the Security page. If that person later publishes an app at one of their old app addresses, or a

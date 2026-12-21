@@ -27,6 +27,7 @@
  *   is TEXT on both backends, read and written whole. Times are ISO-8601 strings.
  * @structure WorkflowRunRow · WorkflowRunEventRow · WorkflowRunListOpts · WorkflowRunRepository
  * @version-history
+ *   v1.2.0 — 2026-12-21 — deleteWorkflowRunsByOwner takes writtenUpTo, for the erasure's sweep after the commit.
  *   v1.1.0 — 2026-12-08 — A run's log is its holder's: WorkflowRunEventRow.ownerGhii, in the key, and
  *     listWorkflowRunEvents / deleteWorkflowRunEvents take the holder (migration 0155; security review of L2, F1).
  *     getWorkflowRunHolder (whose run id is it) and listWorkflowRunsByStatus (the retention sweep, F4).
@@ -124,8 +125,12 @@ export interface WorkflowRunRepository {
   listChildWorkflowRuns(parentRunId: string, opts?: { limit?: number; offset?: number }): Promise<WorkflowRunRow[]>;
   /** Remove one run of this holder and its log, in one transaction. Whether there was one. */
   deleteWorkflowRun(ownerGhii: string, runId: string): Promise<boolean>;
-  /** Remove every run this holder has and their logs (account erasure). The number of runs removed. */
-  deleteWorkflowRunsByOwner(ownerGhii: string): Promise<number>;
+  /**
+   * Remove every run this holder has and their logs (account erasure). The number of runs removed. With
+   * `writtenUpTo` (an ISO time), only the runs last saved up to it and the log lines made up to it: the
+   * erasure's sweep after the commit, which spares what the name's next holder wrote.
+   */
+  deleteWorkflowRunsByOwner(ownerGhii: string, writtenUpTo?: string): Promise<number>;
 
   /**
    * Append one line to the log of `row.ownerGhii`'s run. False, and nothing written, when that holder's

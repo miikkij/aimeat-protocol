@@ -24,7 +24,7 @@
  *   writer wins, as the memory write always did), and a key the other process's start step moved and
  *   binned is not brought back: the next try finds its row and writes there.
  * @structure RUN_KEY_PREFIX · runKeyPrefix · runKey · StoredRun · hasRunTable · runRow · isLogOnly · readStoredRun ·
- *   readRun · createRunOnce · saveRun · listStoredRuns · ownerRunRecords · deleteRun · RunHead · readRunHead · keepLogOnly ·
+ *   readRun · wasRead · runIsGone · createRunOnce · saveRun · listStoredRuns · ownerRunRecords · deleteRun · RunHead · readRunHead · keepLogOnly ·
  *   LOG_ONLY · dropExpiredLogsEverywhere · dropExpiredLogs · runIdHeldByAnother · deleteRunsOf
  *
  *   A RUN KEY IN MEMORY. The `workflows.` prefix is reserved, and yet the account holder in person (and an
@@ -39,10 +39,22 @@
  *   kept (keepLogOnly). No reader of runs sees that row (readStoredRun, listStoredRuns); the log export
  *   reads it (readRunHead), and the next fold after its time removes it with its log (dropExpiredLogs).
  *   An erasure of the person removes it with every other row of theirs.
+ *
+ *   A RUN THAT WAS READ. The engine reads a run, works on it (a step's success check can be a model
+ *   call) and saves it. A run deleted in between, by the erasure of its holder or a delete of the run,
+ *   was written again as a new row, and a person who registered the erased name then listed the erased
+ *   person's run as theirs. So every run object a read here returns, and every one a save here wrote
+ *   (a run the engine started is saved before its first pass), is marked (wasRead), and saveRun writes
+ *   a new row or key only for a run that is not marked: a marked run that is gone stays gone, and
+ *   saveRun answers null. runIsGone asks the same before the engine dispatches a step
+ *   (dispatch-authority.ts waits), writes a run's log or tells its finish. A copy of a marked run (a
+ *   spread) is a new run, as a test fixture builds one.
  * @usage
  *   const run = await readRun(storage, ownerGhii, workflowId, runId);
  *   await saveRun(storage, ownerGhii, run);
  * @version-history
+ *   v1.6.0 — 2026-12-21 — A run that was read or saved, and deleted since, is not written again (wasRead,
+ *     runIsGone, saveRun answers null): an erasure during a step's success check no longer brings the run back.
  *   v1.5.0 — 2026-12-20 — createRunOnce: a run written only when no run has its id, for the refused start whose
  *     id names the definition version (two triggers at once on PostgreSQL wrote two refused runs).
  *   v1.4.1 — 2026-12-09 — saveRun keeps the tree's spend record the row holds (WorkflowRun.treeLedger), which only
@@ -103,13 +115,38 @@ export function runRow(ownerGhii: string, run: WorkflowRun, version: number, cre
   };
 }
 
+/**
+ * Every run object a read here returned (see A RUN THAT WAS READ above). A WeakSet, so it holds no
+ * object past its last use; a copy of the object (a spread, a JSON round trip) is not in it.
+ */
+const readFromStore = new WeakSet<object>();
+
+/** The run of a stored row or record, marked as read from the store. */
+function marked(run: WorkflowRun): WorkflowRun {
+  if (run && typeof run === 'object') readFromStore.add(run);
+  return run;
+}
+
 const fromRow = (row: WorkflowRunRow): StoredRun => ({
-  run: row.value as unknown as WorkflowRun, version: row.version, createdAt: row.createdAt, updatedAt: row.updatedAt, in: 'table',
+  run: marked(row.value as unknown as WorkflowRun), version: row.version, createdAt: row.createdAt, updatedAt: row.updatedAt, in: 'table',
 });
 
 const fromMemory = (rec: MemoryRecord): StoredRun => ({
-  run: rec.value as WorkflowRun, version: rec.version, createdAt: rec.createdAt, updatedAt: rec.updatedAt, in: 'memory',
+  run: marked(rec.value as WorkflowRun), version: rec.version, createdAt: rec.createdAt, updatedAt: rec.updatedAt, in: 'memory',
 });
+
+/** Whether this object came out of a read here, so a save of it is a save of a run that was stored. */
+export function wasRead(run: WorkflowRun): boolean {
+  return readFromStore.has(run);
+}
+
+/**
+ * A run that was read here and that neither the table nor the holder's memory has any more: it was
+ * deleted after the read (an erasure, a delete of the run or its workflow). Nothing may write it again.
+ */
+export async function runIsGone(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<boolean> {
+  return wasRead(run) && !(await readStoredRun(storage, ownerGhii, run.workflowId, run.runId));
+}
 
 /**
  * A row retention left behind for the run's log alone (keepLogOnly): no run any more, only what the log's
@@ -177,22 +214,29 @@ function memoryRecordOf(ownerGhii: string, run: WorkflowRun, prior: MemoryRecord
  */
 export async function createRunOnce(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<boolean> {
   const now = new Date().toISOString();
-  if (!hasRunTable(storage)) return (await storage.createMemoryIfAbsent(memoryRecordOf(ownerGhii, run, null, now))) !== null;
-  return storage.putWorkflowRun(runRow(ownerGhii, run, 1, now, now), 0);
+  const wrote = !hasRunTable(storage)
+    ? (await storage.createMemoryIfAbsent(memoryRecordOf(ownerGhii, run, null, now))) !== null
+    : await storage.putWorkflowRun(runRow(ownerGhii, run, 1, now, now), 0);
+  if (wrote) marked(run);
+  return wrote;
 }
 
 /**
  * Save a run where it is (see WHERE A RUN IS): its row on the version read, its memory key when it has
- * only that, a new row when it has neither. Every write is conditional on the version read, and a lost
- * write reads again (TWO PROCESSES, above), so the next try finds what the other writer left: a newer
- * version to write over, as the memory write always did, or the row a start step moved the key into.
- * Returns the version written.
+ * only that, a new row when it has neither and the run is new. Every write is conditional on the version
+ * read, and a lost write reads again (TWO PROCESSES, above), so the next try finds what the other writer
+ * left: a newer version to write over, as the memory write always did, or the row a start step moved the
+ * key into. Returns the version written, or null when the run was read here and has been deleted since
+ * (A RUN THAT WAS READ, above): then nothing is written.
  */
-export async function saveRun(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<number> {
+export async function saveRun(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<number | null> {
   const now = new Date().toISOString();
   if (!hasRunTable(storage)) {
-    const rec = memoryRecordOf(ownerGhii, run, await storage.getMemory(ownerGhii, runKey(run.workflowId, run.runId)), now);
+    const prior = await storage.getMemory(ownerGhii, runKey(run.workflowId, run.runId));
+    if (!prior && wasRead(run)) return null;
+    const rec = memoryRecordOf(ownerGhii, run, prior, now);
     await storage.setMemory(rec);
+    marked(run);
     return rec.version;
   }
   for (let i = 0; i < SAVE_TRIES; i++) {
@@ -201,7 +245,7 @@ export async function saveRun(storage: Storage, ownerGhii: string, run: Workflow
       // A tree's spend record on its root is written only by tree-ledger.ts: the save keeps the one the row holds.
       const ledger = (row.value as unknown as WorkflowRun).treeLedger;
       if (ledger) run.treeLedger = ledger; else delete run.treeLedger;
-      if (await storage.putWorkflowRun(runRow(ownerGhii, run, row.version + 1, row.createdAt, now), row.version)) return row.version + 1;
+      if (await storage.putWorkflowRun(runRow(ownerGhii, run, row.version + 1, row.createdAt, now), row.version)) { marked(run); return row.version + 1; }
       continue;
     }
     const prior = await storage.getMemory(ownerGhii, runKey(run.workflowId, run.runId));
@@ -209,10 +253,12 @@ export async function saveRun(storage: Storage, ownerGhii: string, run: Workflow
       // On the version read: a key another process's start step moved and binned meanwhile fails this
       // test on both providers (a binned row is not live), and the next try finds its row.
       const rec = memoryRecordOf(ownerGhii, run, prior, now);
-      if (await storage.setMemoryIfVersion(rec, prior.version)) return rec.version;
+      if (await storage.setMemoryIfVersion(rec, prior.version)) { marked(run); return rec.version; }
       continue;
     }
-    if (await storage.putWorkflowRun(runRow(ownerGhii, run, 1, now, now), 0)) return 1;
+    // Neither a row nor a key: a run read or saved here was deleted since, and stays deleted.
+    if (wasRead(run)) return null;
+    if (await storage.putWorkflowRun(runRow(ownerGhii, run, 1, now, now), 0)) { marked(run); return 1; }
   }
   throw new Error(`workflow ${run.workflowId} run ${run.runId}: the run could not be saved, another writer changed it ${SAVE_TRIES} times`);
 }

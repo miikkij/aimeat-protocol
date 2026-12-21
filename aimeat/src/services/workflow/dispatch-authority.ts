@@ -26,7 +26,8 @@
  *
  *   A run whose account is deactivated dispatches nothing (waits()): its steps stay as they are, the
  *   run is not ended, and a tick after reactivation dispatches them, as a schedule of that account
- *   waits (services/account/deactivated.ts).
+ *   waits (services/account/deactivated.ts). A run deleted since it was read or saved (its holder's
+ *   erasure) dispatches nothing either; this is asked before every dispatch, one run read each.
  * @structure runPrincipalAtStart(def, caller, ownerGhii) · runPrincipal(run) · dispatchGate(storage, run, ownerGhii)
  * @usage
  *   const gate = dispatchGate(storage, run, ownerGhii);
@@ -34,6 +35,8 @@
  *   if (await gate.refuses(step, now)) { ...stop the tick, persist the run... }
  *   await gate.tell(deps, ownerGhii);   // after the refused run is saved
  * @version-history
+ *   v1.4.0 — 2026-12-21 — waits(): a run deleted since it was read or saved dispatches no step (an erasure
+ *     during a step's success check no longer sends the next step to the erased account's agent).
  *   v1.3.0 — 2026-12-12 — A run of an AI function in its owner's name is asked again with the words the owner gave the function (AI functions phase 3).
  *   v1.2.0 — 2026-12-08 — The step that was not started records why, code REFUSED (WorkflowRunStep.failure;
  *     workflow pipelines plan, landing L2).
@@ -52,6 +55,7 @@ import { missingStepScopes, saverFromCaller, type WorkflowCaller } from './step-
 import { saverOfDef, saverAuthority, openInFlightRefusal, type SaverNow, type TriggerAuthorityDeps } from './trigger-authority.js';
 import type { WorkflowDef, WorkflowRun, WorkflowSaver, WorkflowStep } from '../../models/workflow-schemas.js';
 import { setFailure } from './step-outcome.js';
+import { runIsGone } from './run-store.js';
 
 /** The principal a run about to start answers to: whoever starts it, or for a trigger's run the saver. */
 export function runPrincipalAtStart(def: WorkflowDef, caller: WorkflowCaller | undefined, ownerGhii: string): WorkflowSaver {
@@ -108,8 +112,9 @@ export interface DispatchGate {
   /** After the refused run is saved: the refusal is opened and the owner told, once. A no-op otherwise. */
   tell(deps: TriggerAuthorityDeps, ownerGhii: string): Promise<void>;
   /**
-   * Is the run's account deactivated? True: no step is dispatched in this tick, the steps stay as
-   * they are, and the run dispatches again at a tick after reactivation (account-deactivated.ts).
+   * Is the run's account deactivated, or the run deleted since it was read or saved? True: no step is
+   * dispatched in this tick, the steps stay as they are, and the run dispatches again at a tick after
+   * reactivation (account-deactivated.ts); a deleted run is not saved again (run-store.ts).
    */
   waits(): Promise<boolean>;
 }
@@ -121,7 +126,7 @@ export function dispatchGate(storage: Storage, run: WorkflowRun, ownerGhii?: str
   let refused: { now: SaverNow; missing: string[]; stepId: string } | null = null;
   let paused: Promise<boolean> | null = null;
   return {
-    waits() {
+    async waits() {
       // Asked once per tick, before the first dispatch. A run in flight acts in the account's name
       // with no token, as a schedule fire does, so it waits while the account is deactivated
       // (secaudit2026oct26, dispatchGate:in-flight-run-ignores-deactivation). A failed owner read
@@ -133,7 +138,16 @@ export function dispatchGate(storage: Storage, run: WorkflowRun, ownerGhii?: str
         logger.warn('workflow dispatch: the account state could not be read', { runId: run.runId, error: String(err) });
         return false;
       });
-      return paused;
+      if (await paused) return true;
+      // Asked before every dispatch: a run deleted since it was read or saved (its holder's erasure, a
+      // step's success check being a model call) sends no step, so no task lands in the erased account
+      // or reaches whoever holds its name next (run-store.ts A RUN THAT WAS READ). The save that follows
+      // writes nothing either.
+      if (ownerGhii && await runIsGone(storage, ownerGhii, run)) {
+        logger.info(`workflow "${run.workflowId}" run ${run.runId}: no step dispatched, the run was deleted`);
+        return true;
+      }
+      return false;
     },
     async refuses(step, nowIso) {
       if (!principal || (principal.kind === 'owner' && !principal.scopes)) return false;
