@@ -23,10 +23,12 @@
  *   POST /v1/schedules meets (services/schedule/load-limits.ts): schedules.min_interval_seconds for its
  *   cron, and schedules.max_per_owner for the number in one manifest. Registration asks the owner's
  *   count again (schedules.ts), because that count includes the owner's other schedules.
- * @structure EXT_MAX_ACTIONS · EXT_MAX_STORED_CODE_FACTOR · actionsBoundRefusal(actions, scripts, config) ·
+ * @structure EXT_MAX_ACTIONS · EXT_MAX_STORED_CODE_FACTOR · EXT_VERSION_MAX_LENGTH · actionsBoundRefusal(actions, scripts, config) ·
  *   storedCodeRefusal(actions, config) · manifestSchedulesRefusal(schedules, actionIds, config)
  * @usage const bad = actionsBoundRefusal(actions, scripts, config) ?? manifestSchedulesRefusal(manifest.schedules, ids, config);
  * @version-history
+ *   2026-12-21 — EXT_VERSION_MAX_LENGTH: an extension's version is at most 256 characters, asked by
+ *     the manifest builder and the action PATCH (security review portion 29, F-9bccd9df15).
  *   2026-12-18 — Initial (security review portion 26: F-fe6c3338f1, F-e713dd366c).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -38,6 +40,13 @@ export const EXT_MAX_ACTIONS = 200;
 
 /** The code a manifest's actions store together, in multiples of the per-script limit. */
 export const EXT_MAX_STORED_CODE_FACTOR = 128;
+
+/**
+ * The longest version an extension carries, from its manifest or from an action PATCH: the limit
+ * node-semver puts on a version (256). An unbounded version was stored as given, and the next
+ * PATCH without a version raised its last number with a backtracking pattern (F-9bccd9df15).
+ */
+export const EXT_VERSION_MAX_LENGTH = 256;
 
 export interface ManifestBoundRefusal { ok: false; status: number; code: string; message: string }
 

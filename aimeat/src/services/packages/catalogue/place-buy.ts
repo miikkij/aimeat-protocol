@@ -26,6 +26,11 @@
  * @structure NS_PLACE_BUYS · PlaceBuy · sellerOf · placeOffers · openBuy · completeBuy · setAutoRenewAt ·
  *   placeBuyOf · forgetPlaceOffers
  * @version-history
+ *   2026-12-21 — A seller's offers answer is kept only for the group ids this node asked that seller
+ *     about: a row for a package another seller sells set that package's price and `held` in Get apps
+ *     (F-1ca0da9140). The open purchases of a package are bounded: the newest OPEN_PER_OPENER of each
+ *     person and the newest OPEN_MAX in all, so pressing Buy all day no longer grows the one shared
+ *     record (F-0f6d442735). Both security review portion 29.
  *   v1.2.0 — 2026-12-12 — A seller that refuses or does not answer gives its rows `state: 'unanswered'` and
  *     its refusal, where they were left out, so Get apps says why the package cannot be bought.
  *   v1.1.0 — 2026-12-12 — Automatic renewal: setAutoRenewAt stops it or turns it on again at the seller,
@@ -70,10 +75,29 @@ export interface PlaceBuy {
 }
 
 const OPEN_KEEP_MS = 24 * 3_600_000;
-/** The open purchases still within their day, with `add` among them. */
-function openWith(cur: PlaceBuy | null, add?: [string, OpenPurchase], now = Date.now()): Record<string, OpenPurchase> {
-    const kept = Object.entries(cur?.open ?? {}).filter(([, o]) => now - Date.parse(o.at) < OPEN_KEEP_MS);
-    return Object.fromEntries(add ? [...kept, add] : kept);
+/**
+ * How many open purchases one person keeps (two tabs, a retry or two) and how many the record keeps in
+ * all. The record is one per package and every account's Get apps reads it, so one person pressing Buy
+ * pushes out only their own oldest; a purchase dropped here is still finished by the seller's own
+ * payment notice (the file header).
+ */
+export const OPEN_PER_OPENER = 5;
+export const OPEN_MAX = 50;
+/** The open purchases still within their day, with `add` among them, newest kept within the bounds above. */
+export function openWith(cur: PlaceBuy | null, add?: [string, OpenPurchase], now = Date.now()): Record<string, OpenPurchase> {
+    const fresh = Object.entries(cur?.open ?? {}).filter(([, o]) => now - Date.parse(o.at) < OPEN_KEEP_MS);
+    const all = (add ? [...fresh.filter(([id]) => id !== add[0]), add] : fresh)
+        .sort(([, a], [, b]) => Date.parse(b.at) - Date.parse(a.at));
+    const perOpener = new Map<string, number>();
+    const kept: Array<[string, OpenPurchase]> = [];
+    for (const entry of all) {
+        const n = perOpener.get(entry[1].by) ?? 0;
+        if (n >= OPEN_PER_OPENER || kept.length >= OPEN_MAX) continue;
+        perOpener.set(entry[1].by, n + 1);
+        kept.push(entry);
+    }
+    // Oldest first, as the record listed them before.
+    return Object.fromEntries(kept.reverse());
 }
 
 /** The node a place buys this entry from: the first seller the repository names. */
@@ -123,14 +147,17 @@ export async function placeOffers(deps: Deps, repository: string, entries: Array
         const key = `${repository}|${seller.node_id}|${groups.sort().join(',')}`;
         const hit = offers.get(key);
         if (hit && !opts.fresh && Date.now() - hit.at < OFFERS_TTL_MS) { Object.assign(out, hit.rows); continue; }
-        const answer = await ask(deps, seller, '/v1/federation/package-place/offers', { repository, group_ids: groups.slice(0, 20) });
+        const asked = groups.slice(0, 20);
+        const answer = await ask(deps, seller, '/v1/federation/package-place/offers', { repository, group_ids: asked });
         if (!answer.ok) {
             for (const g of groups) out[g] = { group_id: g, state: 'unanswered', seller_node: seller.node_id, seller_error: { code: answer.code, message: answer.message.slice(0, 300) } };
             continue;
         }
+        // A seller answers for the packages it was asked about, which the repository names it the
+        // seller of; a row for any other group would set another seller's price (F-1ca0da9140).
         const rows: Record<string, Record<string, unknown>> = {};
         for (const r of (answer.data.offers as Array<Record<string, unknown>> | undefined) ?? []) {
-            if (typeof r.group_id === 'string') rows[r.group_id] = { ...r, seller_node: seller.node_id };
+            if (typeof r.group_id === 'string' && asked.includes(r.group_id)) rows[r.group_id] = { ...r, seller_node: seller.node_id };
         }
         offers.set(key, { at: Date.now(), rows });
         Object.assign(out, rows);

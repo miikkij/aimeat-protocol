@@ -23,6 +23,9 @@
  *   import { importParsedPackage } from './package-import.js';
  *   const out = await importParsedPackage({ storage, config }, caller, { parsed, via: 'zip' });
  * @version-history
+ *   2026-12-21 — The count and the total size are checkCeilings, the ceilings create asks: an import or
+ *     a pull whose components total more than packageMaxSizeMb is refused 413 SIZE_EXCEEDED before any
+ *     write, and listed among the problems on a dry run (security review portion 29, coherence C1).
  *   v1.4.0 — 2026-12-03 — A ZIP import runs the content checks the install runs (package-validate.ts)
  *     before the conflict, the quota and any write, and is refused 400 PACKAGE_INVALID with `problems`;
  *     `dryRun` writes nothing and lists every problem and refusal. A pull is not checked here
@@ -52,7 +55,7 @@ import type { PeerInfo } from '../../federation.js';
 import { verifyAttestation, verifyComponentDigests, verifyComponentMetadata, type AttestationDoc } from '../peer/package-attestation.js';
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import {
-    normalizeComponents, nextPackageVersion, checkAuthorQuota,
+    normalizeComponents, nextPackageVersion, checkAuthorQuota, checkCeilings,
     type PackageWriteResult, type PackageCreateCaller,
 } from './package-create.js';
 import { emitChange } from '../../event-bus.js';
@@ -141,10 +144,11 @@ export async function importParsedPackage(
         return null;
     };
 
-    const tooMany = refused(parsed.components.length > config.packageMaxComponents ? {
-        ok: false, status: 413, code: 'COMPONENT_LIMIT_EXCEEDED',
-        message: `Package has ${parsed.components.length} components, max is ${config.packageMaxComponents}`,
-    } : null);
+    // The node's one answer to the count and the total size, the one create asks (checkCeilings). The
+    // import asked only the count, so an archive could store about ten times the size create allows
+    // (security review portion 29, coherence C1). A package already stored stays as it is.
+    const normalized = normalizeComponents(parsed.components);
+    const tooMany = refused(checkCeilings(config, normalized));
     if (tooMany) return tooMany;
 
     // The content checks the install will run, before the conflict, the quota and any write
@@ -189,7 +193,7 @@ export async function importParsedPackage(
         tags: parsed.tags ?? [],
         visibility: 'private',
         status: 'published',
-        components: normalizeComponents(parsed.components),
+        components: normalized,
         // What the package needs the installing node to have, which the install checks (package-expects.ts).
         manifest: manifestOf(parsed.expects ?? { cortex: [], extensions: [], packs: [] }, parsed.catalog ?? null),
         ...(input.upstream ? { upstream: input.upstream } : {}),

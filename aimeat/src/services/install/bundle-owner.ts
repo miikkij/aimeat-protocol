@@ -28,6 +28,13 @@
  *   install of one of its packages that carries no set install, as it always counted one as present.
  * @structure bundleInstallOf() · installSetForOwner() · setInstallKeyOf()
  * @version-history
+ *   2026-12-21 — presentIn keeps an install only when it is the set's package (set-apply.ts
+ *     isSetPackageInstance): the owner's own package of the same name, or a copy of another author's,
+ *     is no longer `present`, adopted or stamped with the set install, so removing the set leaves it
+ *     (coherence review portion 29, C2). A bundle default for a host field of another author's package
+ *     is offered, not taken: the plan names it as a problem until `config` gives it (the open item on
+ *     package-config.ts:175). The finished install's state reads the records of its places' members,
+ *     not every record of the node (F-4dd7f187d2).
  *   v1.7.0 — 2026-12-14 — A package skill that asks for its organism is shared with that organism's
  *     members once the organism exists (set-skills.ts), and the plan names it (`skills_for_members`).
  *   v1.6.1 — 2026-12-07 — The plan's `places` says what the install will meet: `exists` for a place
@@ -63,12 +70,14 @@ import { checkWorkspaceManifest } from '../workspace/provision.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import {
-    reach, localGroupOf, appliedValue, appliedRecordKey, listAppliedSets,
+    reach, setGroupOnNode, setPackageInstances, appliedValue, appliedRecordKey,
     newAppliedRecord, createOrganisms, linkAppsToWorkspaces, sharedOrganismOf, unsharedSkills, type ApplyDeps, type AppliedRecord,
 } from './set-apply.js';
+import { splitBundleHostDefaults, openHostOffers, hostOfferProblem } from '../packages/compose/package-config.js';
+import type { PackageComponent } from '../../storage/interface.js';
 import { shareSetSkills, skillsForMembers, type SkillForMembers } from './set-skills.js';
 import { exampleRowProblems, placesOfBundle } from './set-examples.js';
-import { readSetState, setIdOf, type SetInstallState } from './set-view.js';
+import { readSetState, setIdOf, otherRecordsOf, type SetInstallState } from './set-view.js';
 import { NS_INSTALL_SETS } from './set-trust.js';
 import { emitChange } from '../event-bus.js';
 import { claimRun, finishRun } from './set-run.js';
@@ -99,14 +108,18 @@ export type SetInstallResult =
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** The bundle a package carries, for a caller who may read it; null when it is an ordinary package. */
-export async function bundleInstallOf(deps: ApplyDeps, groupId: string, owner: string): Promise<{ bundle: InstallBundle; remote: string | null } | { error: string } | null> {
+/**
+ * The bundle a package carries, for a caller who may read it; null when it is an ordinary package.
+ * `authorGroup` is the bundle's group at its author (the upstream group of a copy), whose author part
+ * says who wrote the bundle.
+ */
+export async function bundleInstallOf(deps: ApplyDeps, groupId: string, owner: string): Promise<{ bundle: InstallBundle; remote: string | null; authorGroup: string } | { error: string } | null> {
     const pkg = await getPackageFor(deps.storage, groupId, owner);
     if (!pkg) return null;
     const parsed = bundleOfComponents(pkg.components);
     if (!parsed) return null;
     if (!parsed.ok) return { error: parsed.message };
-    return { bundle: parsed.value, remote: pkg.upstream?.node ?? null };
+    return { bundle: parsed.value, remote: pkg.upstream?.node ?? null, authorGroup: pkg.upstream?.groupId ?? pkg.packageGroupId };
 }
 
 /**
@@ -122,10 +135,12 @@ export function setInstallKeyOf(owner: string, groupId: string, name: string | n
 
 /**
  * The owner's install of one package of the set that belongs to this set install: one carrying its key,
- * or for the owner's first install of the set, one carrying no set install at all (adopted below).
+ * or for the owner's first install of the set, one carrying no set install at all (adopted below). Only
+ * an install of the package the set names counts (set-apply.ts isSetPackageInstance): the owner's own
+ * package of the same name, or a copy of another author's, is never the set's (C2).
  */
-async function presentIn(storage: ApplyDeps['storage'], owner: string, local: string, key: string, first: boolean) {
-    const { instances } = await storage.listInstances({ owner, packageGroupId: local, status: 'installed', limit: 100, offset: 0 });
+async function presentIn(storage: ApplyDeps['storage'], owner: string, groupId: string, node: string | null, key: string, first: boolean) {
+    const instances = await setPackageInstances(storage, owner, groupId, node);
     return instances.find(i => i.setInstall === key) ?? (first ? instances.find(i => !i.setInstall) ?? null : null);
 }
 
@@ -164,7 +179,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
     const found = await bundleInstallOf(deps, input.groupId, caller.owner);
     if (!found) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${input.groupId}` };
     if ('error' in found) return { ok: false, status: 400, code: 'INVALID_BUNDLE', message: found.error };
-    const { bundle } = found;
+    const { bundle, authorGroup } = found;
     // A set pulled from the package repository the settings name takes its packages from there too
     // (set-apply.ts reach): a person who installs it from the Apps view needs no package federation.
     const repoNode = defaultRepository(deps.config)?.nodeId;
@@ -189,27 +204,40 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
             problems.push(...exampleRowProblems(org.key, ws));
         }
     }
-    const configOf = (groupId: string, defaults: Record<string, Record<string, unknown>>) => {
-        const out: Record<string, Record<string, unknown>> = {};
+    const givenOf = (groupId: string): Record<string, Record<string, unknown>> => {
         const given = isObj(setConfig[groupId]) ? setConfig[groupId] as Record<string, unknown> : {};
-        for (const layer of [defaults, given]) {
+        return Object.fromEntries(Object.entries(given).filter(([, v]) => isObj(v))) as Record<string, Record<string, unknown>>;
+    };
+    /**
+     * The bundle's defaults, then the caller's `config`. A host field the bundle sets for a package of
+     * another author is offered, never taken (package-config.ts splitBundleHostDefaults): each one the
+     * caller's config does not give is a problem of the plan that names the suggested value.
+     */
+    const configOf = (groupId: string, defaults: Record<string, Record<string, unknown>>, components: PackageComponent[]) => {
+        const split = splitBundleHostDefaults(components, defaults, { packageGroupId: groupId, bundleGroupId: authorGroup, config: deps.config, owner });
+        const given = givenOf(groupId);
+        const out: Record<string, Record<string, unknown>> = {};
+        for (const layer of [split.defaults, given]) {
             for (const [component, values] of Object.entries(layer)) if (isObj(values)) out[component] = { ...(out[component] ?? {}), ...values };
         }
-        return out;
+        return { config: out, problems: openHostOffers(split.offered, given).map(o => hostOfferProblem(groupId, o)) };
     };
     const key = setInstallKeyOf(owner, input.groupId, installName);
     /** Whether this owner already has this install of the set: installing again then continues it. */
     const appliedNow = appliedValue((await storage.getMemory(NS_INSTALL_SETS, key))?.value);
     const already = appliedNow !== null;
+    const node = remote?.nodeId ?? null;
     for (const pkg of bundle.packages) {
-        const local = localGroupOf(pkg.groupId, owner, !!remote);
-        if (await presentIn(storage, owner, local, key, first)) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'present' }); continue; }
+        const local = setGroupOnNode(pkg.groupId, owner, !!remote);
+        if (await presentIn(storage, owner, pkg.groupId, node, key, first)) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'present' }); continue; }
         // No `installSet`: the owner's pulls meet the package federation switch (secaudit 2026-10-10, I18).
         const got = await reach(deps, owner, remote, pkg.groupId, { preview: true, installSet: false });
         if (!got.ok) { problems.push(got.message); continue; }
         toMembers.push(...skillsForMembers(pkg.groupId, got.components, bundle, names));
+        const cfg = configOf(pkg.groupId, pkg.config, got.components);
+        problems.push(...cfg.problems);
         if (!got.local) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'would_pull' }); continue; }
-        const dry = await installPackage(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config), dryRun: true, setInstall: key });
+        const dry = await installPackage(deps, caller, { groupId: local, mode: pkg.mode, config: cfg.config, dryRun: true, setInstall: key });
         if (!dry.ok) problems.push(`${pkg.groupId}: ${dry.code}: ${dry.message}`);
         else if (dry.kind === 'dry-run') {
             for (const e of dry.preview.config) {
@@ -267,17 +295,18 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         // rather than making another.
         if (first) {
             for (const pkg of bundle.packages) {
-                const present = await presentIn(storage, owner, localGroupOf(pkg.groupId, owner, !!remote), key, true);
+                const present = await presentIn(storage, owner, pkg.groupId, node, key, true);
                 if (present && !present.setInstall) await storage.updateInstance(present.id, { setInstall: key });
             }
         }
         for (const pkg of bundle.packages) {
-            const local = localGroupOf(pkg.groupId, owner, !!remote);
-            const present = await presentIn(storage, owner, local, key, first);
+            const local = setGroupOnNode(pkg.groupId, owner, !!remote);
+            const present = await presentIn(storage, owner, pkg.groupId, node, key, first);
             if (present) { record.packages[pkg.groupId] = { group_id: pkg.groupId, local_group_id: local, instance_id: present.id, result: 'present', mode: present.mode ?? 'editable' }; continue; }
             const got = await reach(deps, owner, remote, pkg.groupId, { preview: false, installSet: false });
             if (!got.ok) throw new Error(got.message);
-            const out = await installOrRequest(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config), label: installName ?? bundle.name, grantApps: input.grantApps, setInstall: key });
+            // The plan refused an offered host the caller did not give, so only the bundle's own defaults remain.
+            const out = await installOrRequest(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config, got.components).config, label: installName ?? bundle.name, grantApps: input.grantApps, setInstall: key });
             if (!out.ok) throw new Error(`${pkg.groupId}: ${out.code}: ${out.message}`);
             if (out.kind === 'requested') { requests.push({ group_id: pkg.groupId, request_id: out.request.id }); continue; }
             if (out.kind !== 'installed') continue;
@@ -307,7 +336,6 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
     emitChange('organisms');
     emitChange('packages');
     // What the install made and how it stands, with what the person's AI does next (set-view.ts).
-    const others = (await listAppliedSets(storage)).filter(o => !(o.owner === record.owner && o.created_at === record.created_at && o.bundle.local_group_id === record.bundle.local_group_id && (o.install_name ?? '') === (record.install_name ?? '')));
-    const state = await readSetState(deps, key, record, others);
+    const state = await readSetState(deps, key, record, await otherRecordsOf(storage, record));
     return { ok: true, kind: 'set-installed', record, warnings, agents_proposed: proposed, state, continued: already };
 }

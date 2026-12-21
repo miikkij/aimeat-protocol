@@ -16,8 +16,12 @@
  *   WHERE IT IS READ. The apply's own pulls say so explicitly (package-pull.ts `installSet`); a later
  *   pull from the same repository, the daily update check among them, is allowed when an applied
  *   install set on this node names that repository (the records in the system namespace below).
- * @structure NS_INSTALL_SETS · installSetRepositories() · rememberClaimedRepository()
+ * @structure NS_INSTALL_SETS · installSetRepositories() · rememberClaimedRepository() ·
+ *   rememberStartupRecord() · startupRecordPointer()
  * @version-history
+ *   2026-12-21 — rememberStartupRecord and startupRecordPointer: the key of the first record the
+ *     start-up apply wrote, so the place name of a sold node is read from that one record instead of
+ *     from every install-set record of the node (security review portion 29, F-4dd7f187d2).
  *   v1.4.0 — 2026-10-18 — rememberClaimedRepository writes on the record's version (record-cas.ts).
  *   v1.3.0 — 2026-10-10 — The start-up apply's record is recognised by `via: 'startup'`, not by
  *     `applied_by`, which an owner account named "startup" could write (secaudit 2026-10-10, I18).
@@ -80,4 +84,31 @@ export async function rememberClaimedRepository(storage: Storage, nodeId: string
         (v) => ({ nodes: [...new Set(((v as { nodes?: string[] } | undefined)?.nodes) ?? [])] }),
         (cur) => (cur.nodes.includes(nodeId) ? UNCHANGED : { nodes: [...cur.nodes, nodeId] }),
         { tag: 'claimed-repositories' });
+}
+
+/** The record that names the start-up apply's first record (install/place-name.ts reads it). */
+const STARTUP_POINTER_KEY = 'startup-record';
+
+/** The pointer: `key` is the start-up apply's first record, null when a read found none yet. */
+export interface StartupPointer { key: string | null }
+
+const pointerOf = (v: unknown): StartupPointer | null => {
+    const key = (v as { key?: unknown } | undefined)?.key;
+    return v && typeof v === 'object' && (key === null || typeof key === 'string') ? { key: key as string | null } : null;
+};
+
+/**
+ * The start-up apply's first record, by its key. A pointer that names a record already is kept, so
+ * the earliest start-up record stays the one that names the place, as the scan it replaces chose.
+ * `key: null` (a read that found no start-up record) is replaced.
+ */
+export async function rememberStartupRecord(storage: Storage, key: string | null): Promise<void> {
+    await updateRecord(storage, NS_INSTALL_SETS, STARTUP_POINTER_KEY, pointerOf,
+        (cur) => (cur?.key ? UNCHANGED : (cur && cur.key === key ? UNCHANGED : { key })),
+        { tag: 'startup-record' });
+}
+
+/** The pointer to the start-up apply's first record, or null when none was written yet. */
+export async function startupRecordPointer(storage: Storage): Promise<StartupPointer | null> {
+    return pointerOf((await storage.getMemory(NS_INSTALL_SETS, STARTUP_POINTER_KEY))?.value);
 }

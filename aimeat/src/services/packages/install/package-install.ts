@@ -20,6 +20,10 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-21 — A part refused by an install ceiling (registrar.ts `refusal`) answers that ceiling's
+ *     status and code, as the direct extension or cortex install does (409 LIMIT_EXCEEDED, 429
+ *     EXTENSION_LIMIT, 413 QUOTA_EXCEEDED), after the rollback, not 500 INSTALL_FAILED (security
+ *     review portion 29, F-3a2878c7f4).
  *   2026-12-17 — Security review portion 28: an extension's schedules and @activate jobs run after every
  *     part is registered and the install is recorded, so an install a later part refused has run no
  *     package code (F-25b9afcdde); a label over 200 characters is 400 INVALID_INPUT, the rename's limit
@@ -675,6 +679,14 @@ export async function installPackage(
 
             const partialRollback = rollbackErrors.length > 0;
             await undoDependencies();
+            // A rule the direct install answers with its own status and code (an install ceiling,
+            // registrar.ts `refusal`) is answered the same here, not as a failed install.
+            if (result.refusal && !partialRollback) {
+                return {
+                    ok: false, status: result.refusal.status, code: result.refusal.code,
+                    message: `Component "${comp.id}" was not installed: ${result.refusal.message} Nothing of this package was kept.`,
+                };
+            }
             return {
                 ok: false, status: 500, code: 'INSTALL_FAILED',
                 message: `Component "${comp.id}" failed: ${result.error}. `

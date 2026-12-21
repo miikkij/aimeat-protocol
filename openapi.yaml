@@ -10665,6 +10665,9 @@ components:
               name: { type: string }
               exists: { type: boolean }
               shared: { type: boolean, description: Another set install names the same place. }
+              member: { type: boolean, description: "The person is an active member of the place now. A place they are not is not read: `exists` is false and nothing in it is removed." }
+              runs: { type: boolean, description: The person is the place's creator or an admin now. Only then a removal deletes workspaces or example rows in it. }
+              owns: { type: boolean, description: The person is one of the place's owners. Only then a removal deletes the place whole. }
               members: { type: integer }
               other_workspaces: { type: integer }
               open_path: { type: string }
@@ -10682,6 +10685,7 @@ components:
                     examples_left: { type: integer }
                     own_rows: { type: integer }
                     own_records: { type: integer }
+                    other_content: { type: integer, description: "Keys under the workspace that the install did not write and no declared space counts: comments, files, workspace skills, access records. Any of them keeps the workspace at a removal." }
                     readme_changed: { type: boolean }
                     open_path: { type: string }
                     spaces:
@@ -80209,7 +80213,7 @@ paths:
         '404':
           description: That node does not serve a package by that name that this caller may read
         '409':
-          description: A name conflict, the source is signing with a different key than the pinned one, or OWN_PACKAGE (the caller publishes a package of this name here themselves; install that one)
+          description: A name conflict (CONFLICT, also when the caller's copy of that name came from another node or is the copy of another author's package of the same name), the source is signing with a different key than the pinned one, or OWN_PACKAGE (the caller publishes a package of this name here themselves; install that one)
         '413':
           description: Over this node's package size or per-author limit
         '502':
@@ -81017,6 +81021,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Package not found
+        '409':
+          description: LIMIT_EXCEEDED. An extension part would pass the node's extension ceiling (extensions.max_installed), as a direct install would; nothing of the package is kept.
+        '413':
+          description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would; nothing of the package is kept.
+        '429':
+          description: EXTENSION_LIMIT. An extension part would pass the per-owner extension ceiling (extensions.max_per_owner), as a direct install would; nothing of the package is kept.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -81062,7 +81072,8 @@ paths:
         instance_id, set_installed (a set, which has no instance of its own, was installed),
         auto_update and update_available. After the public catalogue come the private packages the
         repository serves this AIMEAT (its signed listing, GET /v1/federation/packages there), each with
-        `distribution: { source: bought | distributed, updates_until }`; a failed read of those leaves
+        `distribution: { source: bought | distributed, updates_until }` and `picture_key`, which
+        GET /v1/package-catalogue/picture asks of a private entry as `k`; a failed read of those leaves
         the public catalogue and says why in `private_error`. Kept five minutes; `fresh=true` reads again.
         Install one: POST /v1/federation/packages/pull with repository true, then
         POST /v1/packages/{local_group_id}/install. A paid entry a selling node sells this AIMEAT carries
@@ -81097,12 +81108,15 @@ paths:
         repository this node's settings name. The node fetches the https address the catalogue names
         and serves the bytes from its own origin, so a page whose Content-Security-Policy allows
         images from this origin only can show it. Only PNG, JPEG, WebP, GIF and AVIF, at most 5 MB;
-        kept a day. Public, as the catalogue is.
+        kept a day. Public, as the catalogue is. A private entry the repository distributes to this
+        node answers only with `k`, the `picture_key` its entry carries in GET /v1/package-catalogue;
+        without it the answer is the 404 of an unknown entry.
       tags: [Packages]
       security: []
       parameters:
         - { name: group_id, in: query, required: true, schema: { type: string } }
         - { name: n, in: query, required: true, schema: { type: integer, minimum: 0, maximum: 99 } }
+        - { name: k, in: query, required: false, description: "A private entry's picture key (`picture_key`).", schema: { type: string, maxLength: 64 } }
       responses:
         '200':
           description: The picture.

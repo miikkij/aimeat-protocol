@@ -6,6 +6,8 @@
  *   src/storage/types/apps.ts, which had passed the 800-line limit; re-exported from
  *   src/storage/interface.ts like every other types file.
  * @version-history
+ *   2026-12-21 — UpstreamRef.via: how a pull trusted its source (security review portion 29,
+ *     F-e0c6806dad). The upstream is a JSON column on both providers, so nothing migrates.
  *   v1.5.0 — 2026-12-05 — PackageInstanceRecord.setInstall and dependencyInstances (migration 0145).
  *   v1.4.0 — 2026-10-17 — PackageRecord.visibility takes 'members' and 'organism:<id>' (plan
  *     doc-mvcn6c7e4e5q, V3.7). The column is TEXT on both providers, so nothing migrates.
@@ -114,6 +116,14 @@ export interface UpstreamRef {
   authorGhii: string;
   publicKey: string;
   verifiedAt: string | null;
+  /**
+   * How the source was trusted at the pull: a federation peer, the package repository the settings
+   * name, or a key an operator accepted at an address (`tofu`). A refresh of a copy pulled from a
+   * peer is refused once that node is no longer an active peer (package-pull.ts). Absent on a copy
+   * pulled before 2026-12-21 and on a ZIP import; the next refresh while the node is still a peer
+   * records `peer`. Travels in the JSON column, so nothing migrates.
+   */
+  via?: 'peer' | 'repository' | 'tofu';
 }
 
 /**

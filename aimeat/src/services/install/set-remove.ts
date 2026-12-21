@@ -24,6 +24,13 @@
  *   SetClearResult · clearSetExamples(deps, caller, setId)
  * @usage const out = await removeSetInstall({ storage, config }, caller, setId, { dryRun: true });
  * @version-history
+ *   2026-12-21 — A workspace goes through wipeWorkspaceStores (services/organism/delete-op.ts), the
+ *     removal steps of DELETE /v1/organisms/:id/workspace, so its installed workflows go too
+ *     (F-0b16de0f29). Nothing is deleted in a place the person no longer runs as its creator or an
+ *     admin, and a place goes whole only for one of its owners, as DELETE /v1/organisms/:id asks
+ *     (set-view.ts `runs`; F-6fa0a9aa5c); clearing examples skips such a place too. An organism is
+ *     deleted with the node's settings (deleteOrganismRecords' config). The other records are those
+ *     of the places' members (F-4dd7f187d2). All security review portion 29.
  *   v1.0.2 — 2026-12-06 — A removed workspace leaves every registry copy (removeWorkspaceRegistration):
  *     the install's workspaces are held by the organism, and the installer's copy listed none of them.
  *   v1.0.1 — 2026-12-06 — SetRemoveCaller.sub is the resolved principal (the route passes callerOf's).
@@ -32,15 +39,17 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { NS_INSTALL_SETS } from './set-trust.js';
-import { listAppliedSets, type AppliedRecord } from './set-apply.js';
-import { ownerSetRecords, readSetState, setIdOf, type RemovalPlan, type SetInstallState } from './set-view.js';
+import type { AppliedRecord } from './set-apply.js';
+import { ownerSetRecords, readSetState, setIdOf, otherRecordsOf, type RemovalPlan, type SetInstallState } from './set-view.js';
 import { rowHash } from './set-examples.js';
 import { removePackageInstance } from '../packages/install/package-remove.js';
 import { dependentsOf } from '../packages/install/package-dependencies.js';
 import { deleteOrganismRecords } from '../organism/lifecycle.js';
 import { retainedUntil } from '../kyc/store.js';
 import { teamDeleteGate } from '../team/action-gate.js';
-import { removeWorkspaceRegistration } from '../workspace/provision.js';
+import { wipeWorkspaceStores } from '../organism/delete-op.js';
+import { isOrganismOwner } from '../organism/ownership.js';
+import { memberRoleOf } from '../workspace/share.js';
 import { emitChange } from '../event-bus.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -66,16 +75,20 @@ type Deps = { storage: Storage; config: AimeatConfig };
 /** The words an agent needs to delete rows, a workspace or a place: what DELETE /v1/organisms/:id asks. */
 const DELETE_WORDS = ['organism:write', 'memory:purge'];
 
-/** Take one workspace out whole: its records, its schema locks, its rows and its registry entry. */
+/**
+ * Take one workspace out whole, by the removal steps of DELETE /v1/organisms/:id/workspace: its records,
+ * its schema locks, its rows, its installed workflows and its entry in every registry copy (an install
+ * provisions its workspaces under the organism, and the installer's own copy held none of them).
+ */
 async function deleteWorkspaceWhole(deps: Deps, orgId: string, wsId: string): Promise<void> {
-    const { storage } = deps;
-    const prefix = `organism.${orgId}.w.${wsId}.`;
-    await storage.deleteMemoryByPrefix(prefix);
-    for (const s of await storage.listSchemas(prefix)) await storage.deleteSchema(s.keyPattern);
-    await storage.deleteWorkspaceRowsOf(orgId, wsId);
-    // The registry entry, out of every copy that lists it: an install provisions its workspaces under
-    // the organism (services/workspace/provision.ts), and the installer's own copy held none of them.
-    await removeWorkspaceRegistration(storage, orgId, wsId);
+    await wipeWorkspaceStores(deps, orgId, wsId);
+}
+
+/** Whether `owner` runs the place now: an active creator or admin, as DELETE /v1/organisms/:id/workspace asks. */
+async function runsPlace(storage: Storage, owner: string, orgId: string): Promise<boolean> {
+    const organism = await storage.getOrganism(orgId);
+    const role = organism ? await memberRoleOf(storage, organism, orgId, { owner }) : null;
+    return role === 'creator' || role === 'admin';
 }
 
 /** Delete a workspace's example rows that are still as the install wrote them. Returns the count. */
@@ -119,7 +132,8 @@ export async function clearSetExamples(deps: Deps, caller: Pick<SetRemoveCaller,
     const { key, record } = found;
     let removed = 0;
     for (const [orgKey, made] of Object.entries(record.organisms ?? {})) {
-        if (!(await storage.getOrganism(made.id))) continue;
+        // A place gone, or one the person no longer runs: its rows are not theirs to delete (F-6fa0a9aa5c).
+        if (!(await runsPlace(storage, record.owner, made.id))) continue;
         for (const [wsKey, wsId] of Object.entries(made.workspaces ?? {})) removed += await deleteExamples(deps, record, orgKey, wsKey, made.id, wsId);
     }
     if (removed) emitChange('organisms');
@@ -140,9 +154,7 @@ export async function removeSetInstall(deps: Deps, caller: SetRemoveCaller, setI
     if (record.running) {
         return { ok: false, status: 409, code: 'SET_INSTALL_IN_PROGRESS', message: 'This set is being installed right now. Wait for that to end, then remove it.' };
     }
-    const all = await listAppliedSets(storage);
-    const others = all.filter(o => !(o.owner === record.owner && o.created_at === record.created_at && o.bundle.local_group_id === record.bundle.local_group_id && (o.install_name ?? '') === (record.install_name ?? '')));
-    const state: SetInstallState = await readSetState(deps, key, record, others);
+    const state: SetInstallState = await readSetState(deps, key, record, await otherRecordsOf(storage, record));
     const plan = state.removal;
     if (opts.dryRun) return { ok: true, dry_run: true, set_id: setId, name: state.install_name ?? state.name, removal: plan };
 
@@ -185,7 +197,9 @@ export async function removeSetInstall(deps: Deps, caller: SetRemoveCaller, setI
     const goWs = new Set(plan.workspaces.map(w => w.id));
     const goPlaces = new Set(plan.places.map(p => p.id));
     for (const place of state.places) {
-        if (!place.exists) continue;
+        // A place the person no longer runs keeps everything (set-view.ts removalOf), and is asked again
+        // here: the plan was read a moment before.
+        if (!place.exists || !place.runs || !(await runsPlace(storage, caller.owner, place.id))) continue;
         for (const ws of place.workspaces) {
             if (!ws.exists || ws.shared) continue;
             // A place that goes whole takes its rows with it; only a workspace that stays is cleaned row by row.
@@ -206,7 +220,15 @@ export async function removeSetInstall(deps: Deps, caller: SetRemoveCaller, setI
             plan.kept.push({ place: place.name, place_id: place.id, own_rows: 0, own_records: 0, why: 'own_content' });
             continue;
         }
-        await deleteOrganismRecords(storage, config.nodeId, place.id);
+        // The place goes whole only for one of its owners, as DELETE /v1/organisms/:id asks (the plan
+        // planned it only for one, set-view.ts `owns`); asked again, the plan was read a moment before.
+        const organism = await storage.getOrganism(place.id);
+        if (!organism || !isOrganismOwner(organism, caller.owner)) {
+            plan.places = plan.places.filter(p => p.id !== place.id);
+            plan.kept.push({ place: place.name, place_id: place.id, own_rows: 0, own_records: 0, why: 'other_members' });
+            continue;
+        }
+        await deleteOrganismRecords(storage, config.nodeId, place.id, config);
         removed.workspaces += place.workspaces.filter(w => w.exists && !w.shared).length;
         removed.places++;
     }

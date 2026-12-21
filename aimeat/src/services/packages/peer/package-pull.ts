@@ -24,6 +24,14 @@
  *   import { pullPackage } from './package-pull.js';
  *   const out = await pullPackage({ storage, config, peers }, caller, { groupId, nodeId });
  * @version-history
+ *   2026-12-21 — Security review portion 29. A pull over the caller's copy of another package of the
+ *     same name from the same node is refused (409 CONFLICT) before anything is fetched: the copy is
+ *     of the group it was pulled for (package-own-copy.ts isCopyFrom; F-de5c7a7be2). A pull records
+ *     how it trusted its source (UpstreamRef.via), and a refresh of a copy pulled from a peer passes
+ *     the peer gate once the operator removed the peer, so it is refused; a copy from before the
+ *     record learns `peer` at its next refresh while the node is a peer (F-e0c6806dad). checkUpstream
+ *     sends no signed request to the address an unpinned copy's archive named: it asks the peer
+ *     record's address when the node is a peer, else unsigned (F-7ebfd4f5ed).
  *   v1.10.0 — 2026-12-04 — A pull over a package the caller publishes here themselves is refused (409
  *     OWN_PACKAGE) before anything is fetched: it wrote a new version into their own group.
  *   v1.9.0 — 2026-12-03 — `repository: true` pulls from the package repository the node's settings name
@@ -88,6 +96,7 @@ import {
 } from './package-attestation.js';
 import { importParsedPackage } from '../compose/package-import.js';
 import { getPackageFor } from '../compose/package-read.js';
+import { ownCopyGroupId, isCopyFrom } from './package-own-copy.js';
 import { signedPackageHeaders } from './package-node-auth.js';
 import { defaultRepository } from '../catalogue/default-repository.js';
 import { logger } from '../../../utils/logger.js';
@@ -177,6 +186,16 @@ async function updatesEnded(res: Response): Promise<string | null> {
     return body?.error?.code === 'UPDATES_ENDED' ? (body.error.message ?? 'The repository no longer serves this node new versions.') : null;
 }
 
+/**
+ * Did the operator remove this peer? A removal (services/federation/peer-remove.ts, at once or when
+ * the de-peering grace ends) deletes the stored peer record, so no record is the evidence. A storage
+ * without the read (a unit test's double) answers no.
+ */
+async function peerRemoved(storage: Storage, nodeId: string): Promise<boolean> {
+    if (typeof storage.getFederationPeer !== 'function') return false;
+    return !(await storage.getFederationPeer(nodeId));
+}
+
 /** A node's own public key, from the address every AIMEAT node publishes it at. */
 async function tofuKeyOf(baseUrl: string, timeoutMs: number): Promise<ResolvedSource | null> {
     const res = await safeFetch(`${stripTrailingSlashes(baseUrl)}/.well-known/aimeat`, {
@@ -237,14 +256,17 @@ export async function pullPackage(
     let source: ResolvedSource;
     // True when source.publicKey is the federation peer record's key (not a pinned one, not tofu).
     let keyFromPeerRecord = false;
+    // How the source is trusted, recorded on the copy (UpstreamRef.via).
+    let via: UpstreamRef['via'];
     const repo = defaultRepository(config);
     if (input.repository) {
         if (!repo) {
             return { ok: false, status: 404, code: 'NO_REPOSITORY', message: 'This node names no package repository. An operator sets one with AIMEAT_PACKAGE_REPOSITORY_URL.' };
         }
         source = { nodeId: repo.nodeId, baseUrl: repo.url, publicKey: repo.publicKey };
+        via = 'repository';
     } else if (input.fromUpstream) {
-        const mine = await getPackageFor(storage, `${groupId.split('::')[0]}::${caller.owner}`, caller.owner);
+        const mine = await getPackageFor(storage, ownCopyGroupId(groupId, caller.owner), caller.owner);
         const up = mine?.upstream;
         // An unpinned copy (an unverified ZIP import) names a node but holds no key. When that node
         // is a peer here, the refresh pulls from it under the peer's federation key and at the peer
@@ -259,10 +281,31 @@ export async function pullPackage(
             if (!gate.ok) return { ok: false, status: gate.status, code: gate.code, message: gate.message };
             source = { nodeId: gate.peer.nodeId, baseUrl: gate.peer.url, publicKey: gate.peer.publicKey };
             keyFromPeerRecord = true;
+            via = 'peer';
         } else {
+            // A copy first pulled from a peer kept refreshing from the address and key pinned at the
+            // first pull once the operator removed that peer, because a removed node is in no map and
+            // only a peer in the map met the gate (F-e0c6806dad). It is refused when the peer record is
+            // gone from this node's storage, which is what a removal leaves; a peer that is only absent
+            // from the map a caller passed (a job reading its own) refreshes as before. The package
+            // repository the settings name is the operator's own choice and stays reachable through them.
+            const settingsRepository = !!repo && repo.nodeId === up.node && repo.publicKey === up.publicKey;
             if (peers.has(up.node)) {
                 const gate = gatePeer(peers, up.node, 'shareCatalogue');
                 if (!gate.ok) return { ok: false, status: gate.status, code: gate.code, message: gate.message };
+                via = 'peer';
+                // A copy pulled before the source was recorded learns it now, while the node is a peer,
+                // so a later removal of the peer stops its refreshes too.
+                if (!up.via && mine && !input.preview) {
+                    await storage.updatePackage(mine.id, { upstream: { ...up, via: 'peer' } });
+                }
+            } else if (up.via === 'peer' && !settingsRepository && await peerRemoved(storage, up.node)) {
+                return {
+                    ok: false, status: 403, code: 'FORBIDDEN',
+                    message: `Your copy of ${groupId} was pulled from ${up.node}, which is no longer a peer of this node, so it is not refreshed from there. An operator adds the node as a peer again to resume its updates.`,
+                };
+            } else {
+                via = up.via;
             }
             source = { nodeId: up.node, baseUrl: up.url, publicKey: up.publicKey };
         }
@@ -271,6 +314,7 @@ export async function pullPackage(
         if (!gate.ok) return { ok: false, status: gate.status, code: gate.code, message: gate.message };
         source = { nodeId: gate.peer.nodeId, baseUrl: gate.peer.url, publicKey: gate.peer.publicKey };
         keyFromPeerRecord = true;
+        via = 'peer';
     } else if (input.sourceUrl) {
         if (!caller.isOperator) {
             return {
@@ -295,6 +339,7 @@ export async function pullPackage(
             };
         }
         source = resolved;
+        via = 'tofu';
     } else {
         return {
             ok: false, status: 400, code: 'INVALID_INPUT',
@@ -309,7 +354,7 @@ export async function pullPackage(
     }
 
     // 4. What is already here, and whether this may be written at all — BEFORE the download.
-    const localGroupId = `${groupId.split('::')[0]}::${caller.owner}`;
+    const localGroupId = ownCopyGroupId(groupId, caller.owner);
     const existing = await getPackageFor(storage, localGroupId, caller.owner);
     // The caller publishes a package of this name here themselves: a pull would write a new version
     // into their own group and turn it into a copy. On a node that is its own repository that group is
@@ -324,6 +369,16 @@ export async function pullPackage(
         return {
             ok: false, status: 409, code: 'CONFLICT',
             message: `Your package "${existing.name}" was pulled from ${existing.upstream.node}, not from ${source.nodeId}.`,
+        };
+    }
+    // The same node serves two packages of one name by different authors (`shop::alice`, `shop::bob`),
+    // and both land in the caller's one group `shop::<caller>`. A pull of the second wrote a version of
+    // it into the copy of the first, and the install of the first took the second's apps under the
+    // grants approved for the first (F-de5c7a7be2). The copy is of the group it was pulled for.
+    if (existing?.upstream && !isCopyFrom(existing, groupId, source.nodeId)) {
+        return {
+            ok: false, status: 409, code: 'CONFLICT',
+            message: `Your package "${existing.name}" is your copy of ${existing.upstream.groupId}, not of ${groupId}, so nothing of ${groupId} is pulled over it. Remove that copy first to take ${groupId} in its place.`,
         };
     }
     // An unpinned copy (stored publicKey '', an unverified ZIP import) holds no pin to change. A pull
@@ -474,6 +529,7 @@ export async function pullPackage(
         authorGhii: doc.descriptor.author_ghii,
         publicKey: source.publicKey,
         verifiedAt: new Date().toISOString(),
+        ...(via ? { via } : {}),
     };
 
     // 9. Not-newer gate, on the instant inside the signature rather than on a version string. The
@@ -550,14 +606,23 @@ export async function checkUpstream(
     }
 
     const timeoutMs = config.federationTimeoutMs ?? 10000;
+    // A copy with no pinned key (an unverified ZIP import) names its address in the archive itself,
+    // which nobody checked. This node's signed package request is not sent there: the Ed25519 message
+    // does not cover the path, so whoever answers at that address could present it to the named node
+    // within its lifetime and be served the package this node is entitled to (F-7ebfd4f5ed). Such a
+    // copy is asked at the peer record's address when the node it names is a peer here, as a pull
+    // reaches it (pullPackage, fromUpstream), and otherwise without the signature: a public package
+    // still answers.
+    const peer = up.publicKey ? null : [...deps.peers.values()].find(p => p.nodeId === up.node) ?? null;
+    const signed = !!up.publicKey || !!peer;
     // A ZIP import stores the archive's own source_url here as is, so the strip must be linear.
-    const base = stripTrailingSlashes(up.url);
+    const base = stripTrailingSlashes(peer ? peer.url : up.url);
     const url = `${base}/v1/federation/packages/${encodeURIComponent(up.groupId)}/attestation`;
 
     let doc: AttestationDoc;
     try {
         const res = await safeFetch(url, {
-            headers: await signedPackageHeaders(deps.storage, config, up.groupId, up.node, url),
+            ...(signed ? { headers: await signedPackageHeaders(deps.storage, config, up.groupId, up.node, url) } : {}),
             signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) {

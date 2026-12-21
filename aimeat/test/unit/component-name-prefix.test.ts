@@ -12,6 +12,8 @@
  *   account taking back a prefixed bare name it released itself are not refused
  * @usage pnpm exec vitest run test/unit/component-name-prefix.test.ts
  * @version-history
+ *   2026-12-21 — The storage double answers getMemory and createMemoryIfAbsent, which the ceiling's name
+ *     reservation writes (install/quotas.ts; F-5b86eef8f8). No assertion changed.
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c).
  */
 import { describe, it, expect } from 'vitest';
@@ -47,6 +49,9 @@ function emptyStorage(released: { holder: string } | null = null) {
         setCortexLibFile: async (name: string, file: string) => { writes.push(`lib:${name}/${file}`); },
         saveComponentVersion: async () => {},
         replaceDependencyEdges: async () => {},
+        // The ceiling's name reservation (install/quotas.ts), which the install now writes.
+        getMemory: async () => null,
+        createMemoryIfAbsent: async () => true,
     } as unknown as Storage;
     return { storage, writes };
 }

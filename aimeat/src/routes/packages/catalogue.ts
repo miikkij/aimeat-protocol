@@ -21,6 +21,8 @@
  * @usage app.use(packageCatalogueRouter(config, storage)) — before packagesRouter, whose
  *   /v1/packages/:groupId would take "catalogue" for a group id.
  * @version-history
+ *   2026-12-21 — GET /v1/package-catalogue/picture takes `k`, the picture key a private entry's
+ *     listing gives; without it a private entry answers 404 (security review portion 29, F-3e097f08ec).
  *   2026-12-12 — POST /v1/package-catalogue/auto-renew stops a bought package's automatic renewal or turns it on again.
  *   2026-12-11 — GET /v1/packages/catalogue lists a private package on sale with its selling nodes (catalogue-listing.ts);
  *     POST /v1/package-catalogue/buy and /buy/complete buy one for this AIMEAT from its seller (catalogue-buy.ts).
@@ -148,7 +150,10 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, p
       res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'Name the entry with ?group_id= and the picture with ?n= (0 is the first).'));
       return;
     }
-    const pic = await cataloguePicture({ storage, config }, groupId, n);
+    // A private entry's pictures need the key the signed-in listing gave it (`picture_key`), sent as ?k=.
+    const key = typeof req.query.k === 'string' && req.query.k.length <= 64 ? req.query.k : undefined;
+    // This route is open, so it is the `keyed` caller (catalogue-pictures.ts).
+    const pic = await cataloguePicture({ storage, config }, groupId, n, { keyed: true, ...(key ? { key } : {}) });
     if (!pic.ok) {
       res.status(pic.status).json(error(config.nodeId, pic.code, pic.message));
       return;

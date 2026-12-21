@@ -29,6 +29,9 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-21 — A component the dry run finds over an install ceiling answers that ceiling's status
+ *     and code (registrar.ts `refusal`) in place of 400 INVALID_COMPONENT (security review portion 29,
+ *     F-3a2878c7f4).
  *   2026-12-17 — Security review portion 28: the target version is a published one the owner may see
  *     (its author may also take a draft or a beta), else 404 (F-8e652a7094); one migration of an install
  *     at a time (F-01db3e7c22); an approval an agent gave passes on only the app scopes it holds
@@ -494,6 +497,13 @@ async function migrateNow(
             packageContext,
         });
         if (!wouldRegister.success) {
+            // An install ceiling answers its own status and code, as the direct install does (registrar.ts `refusal`).
+            if (wouldRegister.refusal) {
+                return {
+                    ok: false, status: wouldRegister.refusal.status, code: wouldRegister.refusal.code,
+                    message: `Component "${compId}" was not applied: ${wouldRegister.refusal.message}`,
+                };
+            }
             return {
                 ok: false, status: 400, code: 'INVALID_COMPONENT',
                 message: `Component "${compId}" was not applied: ${wouldRegister.error ?? 'registration would fail'}`,

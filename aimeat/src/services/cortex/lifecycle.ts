@@ -44,6 +44,11 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-21 — removeCortex frees the place the install reserved (install/quotas.ts
+ *     releaseInstallReservation), so the node's last place is free at once after an uninstall.
+ *   2026-12-21 — installCortex asks the node's cortex ceiling again before the insert, with the name
+ *     reserved (install/quotas.ts `reserve`), so two installs at once cannot both take the last free
+ *     place (security review portion 29, F-5b86eef8f8).
  *   2026-12-20 — deleteCortex refuses 409 CORTEX_IN_USE while the dependency map records a published
  *     app that loads the cortex (stored name, owner alias or a pinned version), naming the apps the
  *     caller may see and counting the rest; `force: true` deletes anyway. The HTTP route and the MCP
@@ -115,7 +120,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, CortexActivationArtifacts } from '../../storage/interface.js';
 import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
-import { cortexInstallRefusal } from '../install/quotas.js';
+import { cortexInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
 import { emitChange } from '../event-bus.js';
 import { activateExtension, activationRefusal, deactivateExtension, type CortexActor } from './activation.js';
 import { refreshCortexDependencies, forgetDependencies, dependentsOf, visibleAppRefs, appRef } from '../dependency-map.js';
@@ -402,6 +407,10 @@ export async function installCortex(
     const ask = cortexPublishAsk(deps, input.publishGate, undefined, ext.visibility);
     if (ask?.kind === 'refused') return refuse(ask.status, ask.code, ask.message);
     if (ask) ext.visibility = 'private';
+    // The ceiling once more, now with the name reserved with the count: two installs at the same
+    // moment both passed the count above at the last free place (install/quotas.ts; F-5b86eef8f8).
+    const lastPlace = await cortexInstallRefusal({ storage, config }, true, { reserve: ext.name, owner: caller.ownerName });
+    if (lastPlace) return refuse(lastPlace.status, lastPlace.code, lastPlace.message);
 
     // Claim the name FIRST, then write the bytes. The read above cannot settle who holds a name that
     // is being written at the same moment, and the node writes several itself: seedBundledCortexes
@@ -661,6 +670,9 @@ export async function removeCortex(
     // A bare name stays its holder's: written down so only they install under it again
     // (services/component/address.ts). A namespaced name needs nothing.
     if (removed) await releaseBareName(storage, 'cortex', name, ext.installedBy);
+    // The place its install reserved is free at once (install/quotas.ts).
+    await releaseInstallReservation(storage, 'cortex', name)
+        .catch(err => logger.warn('removeCortex: install reservation not freed', { name, error: String(err) }));
     await forgetDependencies(storage, 'cortex', name)
         .catch(err => logger.warn('removeCortex: dependency map not cleared', { name, error: String(err) }));
     await forgetVersions(storage, 'cortex', name)

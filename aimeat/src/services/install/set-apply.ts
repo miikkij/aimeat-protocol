@@ -30,10 +30,23 @@
  *   set's `config`), merged into the extension config the install encrypts, and the record keeps only
  *   which fields were given.
  * @structure NS_INSTALL_SETS · ApplyDeps · ApplyInput · ApplyResult · applyInstallSet() ·
- *   listAppliedSets()
+ *   listAppliedSets() · ownerAppliedRecords() · appliedSetsOfPlaces() · setGroupOnNode() ·
+ *   isSetPackageInstance() · installedInstanceOf()
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-21 — An installed package is the set's package only when its group is the group the set
+ *     names, or its package record is a copy of that group from the set's node (isSetPackageInstance,
+ *     package-own-copy.ts). The local group was taken from the name alone, so the owner's own `notes`,
+ *     or a copy of another author's `notes`, was adopted as the set's `notes::bob`, and removing the set
+ *     removed it (coherence review portion 29, C2). localGroupOf is gone: package-dependencies.ts holds
+ *     the one function of that name, and the set's group on this node is setGroupOnNode.
+ *   2026-12-21 — sharedOrganismOf reads the records of the owner and of the members of the places the
+ *     owner runs (appliedSetsOfPlaces), not every record of the node; the start-up apply writes the
+ *     pointer to its record (set-trust.ts rememberStartupRecord). A set's bundle default for a host field
+ *     of a package by another author is offered, not taken (package-config.ts splitBundleHostDefaults):
+ *     the plan names it as a problem until the set's own config gives it (security review portion 29,
+ *     F-4dd7f187d2 and the open item on package-config.ts:175).
  *   2026-12-14 — A package skill that asks for its organism is shared with that organism's members once
  *     the organism exists (`skills_shared`, set-skills.ts), and the plan names it (`skills_for_members`).
  *   2026-12-07 — sharedOrganismOf is exported: the set plan (bundle-owner.ts) names the place an
@@ -105,7 +118,7 @@
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 4).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, PackageRecord, PackageComponent, InstalledComponent } from '../../storage/interface.js';
+import type { Storage, PackageRecord, PackageComponent, InstalledComponent, PackageInstanceRecord } from '../../storage/interface.js';
 import type { Scheduler } from '../scheduler.js';
 import type { PeerInfo } from '../federation.js';
 import { parseInstallSet, parseGroupConfig, bundleOfComponents, type InstallSet, type InstallBundle, type BundlePackage } from './set-spec.js';
@@ -113,9 +126,11 @@ import { registerSkillComponent } from '../packages/install/package-skill-compon
 import { checkOwner, ensureOwner, joinMember, ownerToWelcome, welcomeCreated, type MemberOutcome, type CreatedOrganisms } from './set-people.js';
 import { installPackage, type PackageInstallCaller, type PackageInstallPreview } from '../packages/install/package-install.js';
 import { pullPackage } from '../packages/peer/package-pull.js';
-import { RECORD_SPEC, appliedRecordKey } from './set-record-key.js';
+import { RECORD_SPEC, appliedRecordKey, ownerRecordPrefix } from './set-record-key.js';
 import { getPackageFor } from '../packages/compose/package-read.js';
-import { planPackageConfig, missingConfigMessage } from '../packages/compose/package-config.js';
+import { planPackageConfig, missingConfigMessage, splitBundleHostDefaults, openHostOffers, hostOfferProblem } from '../packages/compose/package-config.js';
+import { ownCopyGroupId, isCopyFrom } from '../packages/peer/package-own-copy.js';
+import { localAccountOf } from '../../utils/gaii.js';
 import { expectsMissingMessage, missingExpects, type PackageExpects } from '../packages/compose/package-expects.js';
 import { createOrganismRecord } from '../organism/lifecycle.js';
 import { provisionWorkspace, checkWorkspaceManifest, type ProvisionWorkspaceInput } from '../workspace/provision.js';
@@ -126,7 +141,7 @@ import { selfNodeIdMessage } from '../federation/peer-gate.js';
 import { proveNodeCard } from '../packages/peer/package-peer-register.js';
 import { recordPeerOrigin } from '../peer/origin.js';
 import { ed25519PublicKeyProblem } from '../../auth/keypair.js';
-import { NS_INSTALL_SETS } from './set-trust.js';
+import { NS_INSTALL_SETS, rememberStartupRecord } from './set-trust.js';
 import { claimRun, finishRun, releaseRun, type RunClaim } from './set-run.js';
 import { writeAppWorkspaceLinks, type AppWorkspaceLink } from '../app/workspaces.js';
 import { grantInstalledApps, landingPath, type AppGrantStep } from './set-grants.js';
@@ -228,7 +243,11 @@ const APPLY_IN_PROGRESS: ApplyResult = {
     message: 'This set is being applied by another request right now, and this request made nothing of it. Wait for that one to end, then read the applied sets or apply the set again.',
 };
 
-/** Every install set applied on this node, newest first. */
+/**
+ * Every install set applied on this node, newest first. A whole read of the namespace: the start-up
+ * place's first read on a node from before its pointer (place-name.ts) is its one caller. A reader of
+ * one person's sets reads ownerAppliedRecords or appliedSetsOfPlaces (F-4dd7f187d2).
+ */
 export async function listAppliedSets(storage: Storage): Promise<AppliedRecord[]> {
     const rows = await storage.listMemory(NS_INSTALL_SETS, { prefix: 'install-sets.' });
     return rows
@@ -237,25 +256,103 @@ export async function listAppliedSets(storage: Storage): Promise<AppliedRecord[]
         .sort((a, b) => b.applied_at.localeCompare(a.applied_at));
 }
 
+/** One owner's own set install records, newest first, each with its key (the prefix of appliedRecordKey). */
+export async function ownerAppliedRecords(storage: Storage, owner: string): Promise<Array<{ key: string; record: AppliedRecord }>> {
+    const prefix = ownerRecordPrefix(owner);
+    const rows = await storage.listMemory(NS_INSTALL_SETS, { prefix });
+    const out: Array<{ key: string; record: AppliedRecord }> = [];
+    for (const r of rows) {
+        const record = appliedValue(r.value);
+        // The prefix ends at the owner's dot, and the record names its owner: both must agree.
+        if (record && record.owner === owner && r.key.startsWith(prefix)) out.push({ key: r.key, record });
+    }
+    return out.sort((a, b) => b.record.applied_at.localeCompare(a.record.applied_at));
+}
+
+/**
+ * The set records that can name one of these places: those of `owner` and of every active member of
+ * each place, newest first. A set adds its workspaces to a place only for its creator or an admin
+ * (sharedOrganismOf), so a record that names a place is a member's. Read by key prefix, one person at a
+ * time: every record of the node was read here until 2026-12-21 (F-4dd7f187d2).
+ */
+export async function appliedSetsOfPlaces(storage: Storage, owner: string, placeIds: Iterable<string>): Promise<AppliedRecord[]> {
+    const people = new Set([owner]);
+    for (const id of new Set(placeIds)) {
+        for (const m of await storage.listMembers(id, { status: 'active' })) {
+            const name = localAccountOf(m.ghii);
+            if (name) people.add(name);
+        }
+    }
+    const out: AppliedRecord[] = [];
+    for (const name of people) out.push(...(await ownerAppliedRecords(storage, name)).map(r => r.record));
+    return out.sort((a, b) => b.applied_at.localeCompare(a.applied_at));
+}
+
+/** The places `owner` runs (an active creator or admin), by id. */
+async function placesRunBy(storage: Storage, owner: string): Promise<string[]> {
+    return (await storage.listMembershipsByGhii(owner))
+        .filter(m => m.status === 'active' && (m.role === 'creator' || m.role === 'admin'))
+        .map(m => m.organismId);
+}
+
 /** The bundle's defaults, then the set's values, then the secrets: the later one wins per field. */
-function mergedConfig(pkg: BundlePackage, set: InstallSet, secrets: ConfigBySet): Record<string, Record<string, unknown>> {
+function mergedConfig(defaults: BundlePackage['config'], groupId: string, set: InstallSet, secrets: ConfigBySet): Record<string, Record<string, unknown>> {
     const out: Record<string, Record<string, unknown>> = {};
-    for (const layer of [pkg.config, set.config[pkg.groupId] ?? {}, secrets[pkg.groupId] ?? {}]) {
+    for (const layer of [defaults, set.config[groupId] ?? {}, secrets[groupId] ?? {}]) {
         for (const [component, values] of Object.entries(layer)) out[component] = { ...(out[component] ?? {}), ...values };
     }
     return out;
+}
+
+/**
+ * The bundle's defaults for one of its packages as the install takes them, and what it only offers: a
+ * host field of a package another author wrote (package-config.ts splitBundleHostDefaults). Each offer
+ * the set's own config or secrets do not give is a problem of the plan, which names the value.
+ */
+function bundleDefaultsOf(
+    deps: ApplyDeps, owner: string, bundleGroupId: string, pkg: BundlePackage, components: PackageComponent[], set: InstallSet, secrets: ConfigBySet,
+): { defaults: BundlePackage['config']; problems: string[] } {
+    const split = splitBundleHostDefaults(components, pkg.config, { packageGroupId: pkg.groupId, bundleGroupId, config: deps.config, owner });
+    const given = mergedConfig({}, pkg.groupId, set, secrets);
+    return { defaults: split.defaults, problems: openHostOffers(split.offered, given).map(o => hostOfferProblem(pkg.groupId, o)) };
 }
 
 function ownerCaller(owner: string, config: AimeatConfig): PackageInstallCaller {
     return { owner, sub: owner, ownerGhii: `${owner}@${config.nodeId}`, roles: ['owner'], scopes: [] };
 }
 
-export const localGroupOf = (groupId: string, owner: string, remote: boolean): string =>
-    remote ? `${groupId.split('::')[0]}::${owner}` : groupId;
+/**
+ * The group on this node a set's package is installed from: the group the set names, or for a set from
+ * another node the owner's copy of it (package-own-copy.ts). Which installed package in that group is
+ * the set's own is isSetPackageInstance's to say: the group alone holds any package of the same name.
+ */
+export const setGroupOnNode = (groupId: string, owner: string, remote: boolean): string =>
+    remote ? ownCopyGroupId(groupId, owner) : groupId;
 
-export async function installedInstanceOf(storage: Storage, owner: string, groupId: string) {
-    const { instances } = await storage.listInstances({ owner, packageGroupId: groupId, status: 'installed', limit: 1, offset: 0 });
-    return instances[0] ?? null;
+/**
+ * Is this installed package the package `groupId` a set names: installed from that group itself, or
+ * from a copy of it (from `node`, the set's source, when the set came from another node)? The owner's
+ * own package of the same name has no upstream, and a copy of another author's package names another
+ * group, so neither is the set's (coherence review portion 29, C2; the rule of isCopyOf in
+ * package-dependencies.ts, with the node of package-own-copy.ts).
+ */
+export async function isSetPackageInstance(storage: Storage, inst: PackageInstanceRecord, groupId: string, node: string | null): Promise<boolean> {
+    if (inst.packageGroupId === groupId) return true;
+    const pkg = await storage.getPackage(inst.packageRecordId);
+    return !!pkg && (pkg.packageGroupId === groupId || isCopyFrom(pkg, groupId, node));
+}
+
+/** The owner's installs of the package a set names (isSetPackageInstance), newest first, from the first 100. */
+export async function setPackageInstances(storage: Storage, owner: string, groupId: string, node: string | null): Promise<PackageInstanceRecord[]> {
+    const { instances } = await storage.listInstances({ owner, packageGroupId: setGroupOnNode(groupId, owner, !!node), status: 'installed', limit: 100, offset: 0 });
+    const out: PackageInstanceRecord[] = [];
+    for (const inst of instances) if (await isSetPackageInstance(storage, inst, groupId, node)) out.push(inst);
+    return out;
+}
+
+/** The owner's first install of the package a set names, or null. */
+export async function installedInstanceOf(storage: Storage, owner: string, groupId: string, node: string | null) {
+    return (await setPackageInstances(storage, owner, groupId, node))[0] ?? null;
 }
 
 /**
@@ -272,7 +369,7 @@ export async function reach(
     opts: { preview: boolean; installSet: boolean; version?: string },
 ): Promise<{ ok: true; local: PackageRecord | null; components: PackageComponent[]; version: string; expects?: PackageExpects } | { ok: false; message: string }> {
     const { preview, installSet, version } = opts;
-    const localGroup = localGroupOf(groupId, owner, !!remote);
+    const localGroup = setGroupOnNode(groupId, owner, !!remote);
     if (remote) {
         // A set that came from the package repository the node's settings name takes its packages from
         // there the same way (`repository: true`): the address and key are the settings', and the
@@ -404,12 +501,15 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
         }
     }
     for (const pkg of bundle.packages) {
-        const localGroup = localGroupOf(pkg.groupId, ownerName, !!remote);
-        if (await installedInstanceOf(storage, ownerName, localGroup)) continue;
+        const localGroup = setGroupOnNode(pkg.groupId, ownerName, !!remote);
+        if (await installedInstanceOf(storage, ownerName, pkg.groupId, remote?.nodeId ?? null)) continue;
         const got = await reach(ctx, ownerName, remote, pkg.groupId, { preview, installSet: true });
         if (!got.ok) { problems.push(got.message); continue; }
         toMembers.push(...skillsForMembers(pkg.groupId, got.components, bundle, full.value.organismNames));
-        const merged = mergedConfig(pkg, full.value, secrets);
+        // A host field the bundle sets for another author's package is offered, not taken (package-config.ts).
+        const offer = bundleDefaultsOf(deps, ownerName, shape.value.bundle.groupId, pkg, got.components, full.value, secrets);
+        problems.push(...offer.problems);
+        const merged = mergedConfig(offer.defaults, pkg.groupId, full.value, secrets);
         if (got.local) {
             const dry = await installPackage({ storage, config, scheduler: deps.scheduler }, ownerCaller(ownerName, config), {
                 groupId: localGroup, mode: pkg.mode, config: merged, dryRun: true,
@@ -432,7 +532,7 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
         // The skills the install would leave out, by the check the install itself makes.
         warnings.push(...(await skillsLeftOut(deps, ownerName, localGroup, got.components)).map(w => `${pkg.groupId}: ${w}`));
     }
-    return { ok: true, set: full.value, bundle, bundleVersion: reached.version, bundleLocalGroup: localGroupOf(shape.value.bundle.groupId, ownerName, !!remote), remote: !!remote, secrets, ownerExists: owner.exists, problems, warnings, toMembers };
+    return { ok: true, set: full.value, bundle, bundleVersion: reached.version, bundleLocalGroup: setGroupOnNode(shape.value.bundle.groupId, ownerName, !!remote), remote: !!remote, secrets, ownerExists: owner.exists, problems, warnings, toMembers };
 }
 
 /** Apply (or with dryRun, plan) an install set. The caller has already been checked as the operator. */
@@ -500,6 +600,9 @@ export async function applyInstallSet(deps: ApplyDeps, input: ApplyInput): Promi
     record.bundle.version = bundleVersion;
     record.applied_by = input.appliedBy;
     if (input.startup === true) record.via = 'startup';
+    // The place name of a sold node is read from this record by its key (place-name.ts); the
+    // first start-up record stays the one named.
+    if (input.startup === true) await rememberStartupRecord(storage, key);
     record.applied_at = now;
     record.runs += 1;
     record.secrets_given = [...new Set([...record.secrets_given, ...Object.entries(secrets).flatMap(([g, comps]) =>
@@ -599,16 +702,20 @@ export function unsharedSkills(record: AppliedRecord): string[] {
 async function installPackages(deps: ApplyDeps, set: InstallSet, bundle: InstallBundle, remote: boolean, secrets: ConfigBySet, record: AppliedRecord): Promise<void> {
     const { storage, config } = deps;
     const owner = set.owner.name;
+    const node = remote ? set.bundle.nodeId ?? null : null;
     for (const pkg of bundle.packages) {
-        const local = localGroupOf(pkg.groupId, owner, remote);
-        const present = await installedInstanceOf(storage, owner, local);
+        const local = setGroupOnNode(pkg.groupId, owner, remote);
+        const present = await installedInstanceOf(storage, owner, pkg.groupId, node);
         if (present) {
             const before = record.packages[pkg.groupId]?.warnings;
             record.packages[pkg.groupId] = { group_id: pkg.groupId, local_group_id: local, instance_id: present.id, result: 'present', mode: present.mode ?? 'editable', ...(before?.length ? { warnings: before } : {}) };
             continue;
         }
+        // The plan refused an offered host the set did not give, so only the bundle's own defaults remain.
+        const components = (await getPackageFor(storage, local, owner))?.components ?? [];
+        const { defaults } = bundleDefaultsOf(deps, owner, set.bundle.groupId, pkg, components, set, secrets);
         const out = await installPackage({ storage, config, scheduler: deps.scheduler }, ownerCaller(owner, config), {
-            groupId: local, mode: pkg.mode, config: mergedConfig(pkg, set, secrets), label: bundle.name,
+            groupId: local, mode: pkg.mode, config: mergedConfig(defaults, pkg.groupId, set, secrets), label: bundle.name,
         });
         if (!out.ok) throw new Error(`${pkg.groupId}: ${out.code}: ${out.message}`);
         if (out.kind !== 'installed') continue;
@@ -626,7 +733,9 @@ async function installPackages(deps: ApplyDeps, set: InstallSet, bundle: Install
  * install does not add workspaces to a place somebody else runs.
  */
 export async function sharedOrganismOf(storage: Storage, owner: string, key: string, record: AppliedRecord): Promise<AppliedRecord['organisms'][string] | null> {
-    for (const other of await listAppliedSets(storage)) {
+    // Only a place the owner runs can be joined, so only the records of its members can name it: the
+    // owner's own and those of the members of each place the owner runs, never every record of the node.
+    for (const other of await appliedSetsOfPlaces(storage, owner, await placesRunBy(storage, owner))) {
         if (other === record || (other.owner === record.owner && other.bundle.local_group_id === record.bundle.local_group_id)) continue;
         const made = other.organisms?.[key];
         if (!made || !(await storage.getOrganism(made.id))) continue;

@@ -22,6 +22,8 @@
  *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · languagesOf(e, entries) · catalogueLine(e, entries) · forgetCatalogue()
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   2026-12-21 — A private entry carries `picture_key` (pictureKeyOf), which the open picture route
+ *     asks for its pictures (catalogue-pictures.ts; security review portion 29, F-3e097f08ec).
  *   v1.6.0 — 2026-12-20 — An AI's list line names the languages of each entry's own screens (languagesOf): what
  *     its catalogue fields say, else for a set the languages all its packages share
  *     (wish-app-catalogue-cards-show-the-app-s-languages; the browser's twin is public/views/appcat/get-state.js).
@@ -44,8 +46,10 @@
  *     older version that still lists one.
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B1, B3).
  */
+import { createHmac } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
+import { pseudonymKey } from '../../classification/pseudonymise.js';
 import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
 import { readNodeCard } from '../../node/card.js';
@@ -279,7 +283,23 @@ export interface CatalogueState {
  */
 export type PlaceSale = Record<string, unknown> & { bought?: { by: string; at: string } | null };
 
-export type CatalogueView = CatalogueEntry & { source: 'repository'; state: CatalogueState; distribution?: Distribution; place_sale?: PlaceSale };
+export type CatalogueView = CatalogueEntry & {
+    source: 'repository'; state: CatalogueState; distribution?: Distribution; place_sale?: PlaceSale;
+    /** A private entry's picture key: GET /v1/package-catalogue/picture serves its pictures with `&k=` (pictureKeyOf). */
+    picture_key?: string;
+};
+
+/**
+ * The key that opens the pictures of a private entry of the repository's signed listing, for one group:
+ * an HMAC under the node's own pseudonym key (classification/pseudonymise.ts), so only the signed-in
+ * view that lists the entry gives it. The picture route is open, as an <img> sends no session, and it
+ * answered a private group's pictures to anybody who named it, which told whether a private package was
+ * distributed to this node (security review portion 29, F-3e097f08ec).
+ */
+export async function pictureKeyOf(deps: Pick<Deps, 'storage' | 'config'>, groupId: string): Promise<string> {
+    const key = await pseudonymKey(deps.storage, deps.config.nodeId);
+    return createHmac('sha256', key).update(`catalogue-picture\u0000${groupId}`).digest('hex').slice(0, 32);
+}
 
 /**
  * The catalogue with each entry's state for `owner`: the repository's public catalogue, and after it the
@@ -351,6 +371,8 @@ async function repositoryEntries(
                 update_available: !updatesEnded && (!!inst || setInstalled) && ((!!sourceVersion && e.version > sourceVersion) || (!!inst && inst.packageVersion !== fromHere?.version)),
                 ...(updatesEnded ? { updates_ended: true } : {}),
             },
+            // A private entry's pictures open with this key, which only this signed-in view gives.
+            ...(listed.has(e.group_id) ? {} : { picture_key: await pictureKeyOf(deps, e.group_id) }),
         });
     }
     // A package a selling node sells this AIMEAT: the seller's price and details, and who here bought it.

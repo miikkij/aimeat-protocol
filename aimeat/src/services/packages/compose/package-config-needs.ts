@@ -20,6 +20,13 @@
  * @usage
  *   const out = await packageConfigNeeds(storage, config, { owner, isOperator }, groupId);
  * @version-history
+ *   2026-12-21 — A bundle's value for a host field of a package another author wrote is asked, required,
+ *     with the value as the question's `schema.default` (package-config.ts splitBundleHostDefaults): it
+ *     was taken as given and never asked (security review portion 29, the open item on
+ *     package-config.ts:175).
+ *   2026-12-21 — A set's member is read from the caller's copy only when that copy came from the same
+ *     repository (package-own-copy.ts isCopyFrom: group and node), as the repository view decides it
+ *     (security review portion 29, coherence C5).
  *   v1.4.0 — 2026-12-04 — A set pulled from the package repository the settings name reads its
  *     packages from the caller's copies or, as a preview, from the repository, and keys each question
  *     by the group id the set names: such a set listed every package as NOT_FOUND and asked nothing.
@@ -35,8 +42,9 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord, InstalledComponent } from '../../../storage/interface.js';
 import { bundleOfPackage } from '../../install/set-spec.js';
-import { planPackageConfig, configPreview } from './package-config.js';
+import { planPackageConfig, configPreview, splitBundleHostDefaults } from './package-config.js';
 import { packageVisibleTo } from './package-read.js';
+import { ownCopyGroupId, isCopyFrom } from '../peer/package-own-copy.js';
 import type { NetworkHostField } from '../../extension/network-hosts.js';
 import { pullPackage } from '../peer/package-pull.js';
 import { defaultRepository } from '../catalogue/default-repository.js';
@@ -61,12 +69,22 @@ export type ConfigNeedsResult =
 
 const notFound = (groupId: string): ConfigNeedsResult => ({ ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${groupId}` });
 
-/** The questions for one package, with `defaults` already given. Also read by services/packages/compose/package-sheet.ts. */
+/**
+ * The questions for one package, with `defaults` already given. Also read by services/packages/compose/package-sheet.ts.
+ * `bundle` names a bundle's defaults: the group the bundle lists the package by and the bundle's own
+ * group. A host field the bundle sets for a package another author wrote is not given then but asked,
+ * required, with the bundle's value as `schema.default` (package-config.ts splitBundleHostDefaults).
+ */
 export function questionsOf(
     pkg: PackageRecord, defaults: Record<string, Record<string, unknown>>, config: AimeatConfig,
+    bundle?: { listedAs: string; bundleGroupId: string },
 ): { ok: true; questions: ConfigQuestion[] } | { ok: false; problem: string } {
     const planned: InstalledComponent[] = pkg.components.map(c => ({ componentId: c.id, type: c.type, registeredAs: c.id, originalHash: '', customized: false }));
-    const plan = planPackageConfig(pkg.components, planned, defaults, { config, owner: pkg.author });
+    const split = bundle
+        ? splitBundleHostDefaults(pkg.components, defaults, { packageGroupId: bundle.listedAs, bundleGroupId: bundle.bundleGroupId, config, owner: pkg.author })
+        : { defaults, offered: [] };
+    const offered = new Map(split.offered.map(o => [`${o.component}|${o.field}`, o.value]));
+    const plan = planPackageConfig(pkg.components, planned, split.defaults, { config, owner: pkg.author });
     if (!plan.ok) return { ok: false, problem: `${pkg.packageGroupId}: ${plan.code}: ${plan.message}` };
     const questions: ConfigQuestion[] = [];
     for (const part of configPreview(plan)) {
@@ -91,9 +109,12 @@ export function questionsOf(
             // host field (manifest network.host_fields) says it: its answer is a host this install
             // may reach, which nobody but the customer knows.
             const host = hosts.has(field);
+            // A host another author's bundle suggests: asked, with its value offered, never taken.
+            const suggested = offered.get(`${component}|${field}`);
             questions.push({
                 package: pkg.packageGroupId, component, field, kind: 'extension',
-                required: secrets.has(field) || hosts.get(field) === true, secret: secrets.has(field), ...(host ? { host: true } : {}),
+                required: secrets.has(field) || hosts.get(field) === true || suggested !== undefined, secret: secrets.has(field), ...(host ? { host: true } : {}),
+                ...(suggested !== undefined ? { schema: { default: suggested, description: 'The set suggests this host; the extension may send requests there with this install\'s settings.' } } : {}),
             });
         }
     }
@@ -131,8 +152,9 @@ export async function packageConfigNeeds(
     const fromRepo = !!root.upstream && defaultRepository(config)?.nodeId === root.upstream.node;
     const fromRepository = async (g: string): Promise<PackageRecord | null> => {
         if (!fromRepo) return null;
-        const copy = await readable(`${g.split('::')[0]}::${caller.owner}`);
-        if (copy?.upstream?.groupId === g) return copy;
+        // The caller's copy of `g` from the same repository (package-own-copy.ts, coherence C5).
+        const copy = await readable(ownCopyGroupId(g, caller.owner));
+        if (isCopyFrom(copy, g, root.upstream?.node)) return copy;
         const out = await pullPackage({ storage, config, peers: new Map() }, { owner: caller.owner, isOperator: false }, { groupId: g, repository: true, preview: true });
         if (!out.ok || out.applied !== false || out.reason !== 'preview') return null;
         return { ...root, packageGroupId: g, version: out.upstream.version, components: out.parsed.components as PackageRecord['components'] };
@@ -146,7 +168,7 @@ export async function packageConfigNeeds(
         const pkg = m.groupId === groupId ? root : (await readable(m.groupId)) ?? await fromRepository(m.groupId);
         if (!pkg) { problems.push(`${m.groupId}: NOT_FOUND: this node holds no published version you may read.`); continue; }
         if (Object.keys(m.defaults).length) defaults[m.groupId] = m.defaults;
-        const out = questionsOf(pkg, m.defaults, config);
+        const out = questionsOf(pkg, m.defaults, config, bundle ? { listedAs: m.groupId, bundleGroupId: root.upstream?.groupId ?? root.packageGroupId } : undefined);
         if (!out.ok) { problems.push(out.problem); continue; }
         // A question is keyed by the group id the set names, which is the key the set's install reads
         // its `config` by, also when the parts were read from the caller's copy or the repository.

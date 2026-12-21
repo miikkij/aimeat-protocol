@@ -15,6 +15,11 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-21 — An extension part asks extensionInstallRefusal (node-wide and per-owner, with the
+ *     installer's operator standing) and a cortex part cortexInstallRefusal, the ceilings a direct
+ *     install asks, for a new name only, before the first write and on a dry run (security review
+ *     portion 29, F-3a2878c7f4). The real run reserves the name it writes (install/quotas.ts
+ *     `reserve`, F-5b86eef8f8), and a failed write or a rollback (deleteComponent) frees it.
  *   2026-12-19 — A cortex part whose manifest asks for the node's own shelf of libraries
  *     (`spec.shelf: node`) is refused to anyone but an operator, before the first write and on a dry
  *     run, as installCortex refuses it (services/cortex/library.ts).
@@ -123,6 +128,7 @@ import { releaseBareName } from './address.js';
 import { installRoleRefusal } from '../extension/install-role.js';
 import { EXTENSION_CODE_HOLD_KEY, askOperatorsForExtensionCode, requesterFromPrincipal } from '../extension/code-hold.js';
 import { csmVisibilityDefault } from '../content-defaults.js';
+import { extensionInstallRefusal, cortexInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -137,6 +143,29 @@ export interface ComponentRegistrationResult {
   skipped?: string;
   /** An extension stored switched off, its code waiting for an operator (extension-code-hold.ts). */
   awaitingOperator?: { extension: string; request_id: string | null };
+  /**
+   * A refusal the caller answers with its own status and code, as the direct install answers the
+   * same rule: an install ceiling (install/quotas.ts). Without it a ceiling read as a failed install
+   * (500 INSTALL_FAILED), which an agent retries.
+   */
+  refusal?: { status: number; code: string; message: string };
+}
+
+/** The setting an operator raises for each install ceiling (install/quotas.ts codes). */
+const CEILING_SETTING: Record<string, string> = {
+  LIMIT_EXCEEDED: 'extensions.max_installed (AIMEAT_EXT_MAX_INSTALLED)',
+  EXTENSION_LIMIT: 'extensions.max_per_owner (AIMEAT_MAX_EXTENSIONS_PER_OWNER)',
+  QUOTA_EXCEEDED: 'cortex.max_installed (AIMEAT_CORTEX_MAX_INSTALLED)',
+};
+
+/** The registration's answer for an install ceiling: its status and code, and the setting that raises it. */
+function ceilingRefused(
+  componentId: string, registeredAs: string, q: { status: number; code: string; message: string },
+): ComponentRegistrationResult {
+  const setting = CEILING_SETTING[q.code];
+  const message = `${q.message.endsWith('.') ? q.message.slice(0, -1) : q.message}. A package's extension and cortex parts count against this ceiling as a direct install does.`
+    + (setting ? ` An operator raises it with the setting ${setting}, or an extension or cortex is uninstalled first.` : '');
+  return { success: false, componentId, registeredAs, error: `${q.code}: ${message}`, refusal: { status: q.status, code: q.code, message } };
 }
 
 export interface ComponentRegistrationInput {
@@ -338,12 +367,26 @@ export async function registerComponent(
         const odps = odpsWriteRefusal(extensionOdpsKey(registeredAs), built.record, null);
         if (odps) return { success: false, componentId, registeredAs, error: `${odps.code}: ${odps.message}` };
 
+        // The node-wide and per-owner extension ceilings a direct install asks (install/quotas.ts),
+        // before the first write and on a dry run. Only a new name counts, as at the direct install:
+        // a migration's replacement of the owner's own component adds nothing. A package install
+        // created extensions past both ceilings, and the node's ceiling then refused every other
+        // account's ordinary install (security review portion 29, F-3a2878c7f4).
+        if (!(await storage.getExtension(registeredAs))) {
+          // The real run reserves the name it writes, so two installs at the last place cannot both
+          // take it (install/quotas.ts, F-5b86eef8f8); a dry run reserves nothing.
+          const overQuota = await extensionInstallRefusal({ storage, config }, owner, (input.lockCaller ?? ownerLockCaller(owner, ownerGaii)).isOperator,
+            input.dryRun ? {} : { reserve: registeredAs });
+          if (overQuota) return ceilingRefused(componentId, registeredAs, overQuota);
+        }
+
         if (input.dryRun) break;
         // Given config and, on an update, the owner's previous config; secrets encrypted and bound to
         // the stored name (package-config.ts). Always through the merge: without config values the
         // built record went to storage as it was, a manifest's secret default in the clear.
         const extConfig = mergeExtensionConfig(registeredAs, built.record.config ?? {}, input.configValues, input.previousConfig, config);
         if (extConfig === null) {
+          await releaseInstallReservation(storage, 'extension', registeredAs);
           return { success: false, componentId, registeredAs, error: 'ENCRYPTION_NOT_CONFIGURED: a secret config value needs AIMEAT_ENCRYPTION_KEY on this node' };
         }
         // The install role applies here as on every /v1/extensions door: an account that may not install
@@ -407,6 +450,11 @@ export async function registerComponent(
         // on the shelf by installing it as a package (change-prover run of 2026-12-19).
         const shelf = shelfRefusal(manifestStr, (input.lockCaller ?? ownerLockCaller(owner, ownerGaii)).isOperator);
         if (shelf) return { success: false, componentId, registeredAs, error: `${shelf.code}: ${shelf.message}` };
+        // The node's cortex ceiling a direct install asks (install/quotas.ts), for a new name only
+        // (security review portion 29, F-3a2878c7f4).
+        const cortexQuota = await cortexInstallRefusal({ storage, config }, !(await storage.getCortexExtension(registeredAs)),
+          input.dryRun ? {} : { reserve: registeredAs, owner });
+        if (cortexQuota) return ceilingRefused(componentId, registeredAs, cortexQuota);
 
         if (input.dryRun) break;
         await storage.createCortexExtension({
@@ -732,6 +780,10 @@ export async function registerComponent(
 
     return { success: true, componentId, registeredAs, originalShortName };
   } catch (err) {
+    // A write that failed after the ceiling reserved its name frees the place at once.
+    if (!input.dryRun && (type === 'extension' || type === 'cortex')) {
+      await releaseInstallReservation(storage, type, registeredAs).catch(e => logger.warn('component-registrar: the install reservation could not be freed', { name: registeredAs, error: String(e) }));
+    }
     return { success: false, componentId, registeredAs, error: err instanceof Error ? err.message : String(err) };
   }
 }
@@ -760,6 +812,8 @@ export async function deleteComponent(
         const holder = (await storage.getExtension(registeredAs))?.installedBy;
         const deleted = await storage.deleteExtension(registeredAs);
         if (deleted && holder) await releaseBareName(storage, 'extension', registeredAs, holder);
+        // A rolled-back install frees the place its name reserved (install/quotas.ts).
+        await releaseInstallReservation(storage, 'extension', registeredAs);
         return deleted;
       }
       case 'cortex': {
@@ -768,7 +822,11 @@ export async function deleteComponent(
         // before the record does. The calling endpoint has checked that the caller owns the package;
         // the actor is that owner, under the account name and the GHII the package code paths pass here.
         const ctx = await storage.getCortexExtension(registeredAs);
-        if (!ctx) return await storage.deleteCortexExtension(registeredAs);
+        // removeCortex frees the place the install reserved; with no record, it is freed here.
+        if (!ctx) {
+          await releaseInstallReservation(storage, 'cortex', registeredAs);
+          return await storage.deleteCortexExtension(registeredAs);
+        }
         return await removeCortex(storage, ctx, { gaii: ctx.installedBy, identity: ownerGaii });
       }
       case 'app': {

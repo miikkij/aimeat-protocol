@@ -17,6 +17,10 @@
  * @structure placeOrganism(storage) · placeName(storage) · placeNameFor(storage, config, auth)
  * @usage const name = await placeNameFor(storage, config, req.auth);   // null: not sold, no place, or not for this caller
  * @version-history
+ *   2026-12-21 — placeOrganism reads the start-up apply's first record by its key (set-trust.ts
+ *     startupRecordPointer). It listed every install-set record of the node on each read of the open
+ *     GET /v1/site/header-nav (security review portion 29, F-4dd7f187d2). A node whose start-up apply
+ *     ran before the pointer existed is scanned once, and the pointer is written then.
  *   v1.1.0 — 2026-12-13 — The name goes to a caller who is not a member only when the place is public;
  *     a private place names itself to its own members alone (Jouni, 2026-12-13).
  *   v1.0.0 — 2026-12-13 — Initial.
@@ -25,7 +29,24 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { isNodeAccount, isOrganismMember, type AudienceAuth } from '../audience.js';
-import { listAppliedSets } from './set-apply.js';
+import { listAppliedSets, appliedValue, type AppliedRecord } from './set-apply.js';
+import { NS_INSTALL_SETS, rememberStartupRecord, startupRecordPointer } from './set-trust.js';
+import { appliedRecordKey } from './set-record-key.js';
+
+/**
+ * The earliest start-up record. Read by the key the pointer holds (set-trust.ts); a node whose start-up
+ * apply ran before the pointer existed has none, so its records are scanned once and the pointer is
+ * written, `key: null` when there is no start-up record yet (the apply then writes it).
+ */
+async function startupRecord(storage: Storage): Promise<AppliedRecord | null> {
+  const pointer = await startupRecordPointer(storage);
+  if (pointer) return pointer.key ? appliedValue((await storage.getMemory(NS_INSTALL_SETS, pointer.key))?.value) : null;
+  const first = (await listAppliedSets(storage))
+    .filter(s => s.via === 'startup')
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
+  await rememberStartupRecord(storage, first ? appliedRecordKey(first.owner, first.bundle.local_group_id) : null);
+  return first;
+}
 
 /**
  * The first shared place the earliest start-up install made that still exists, is not archived and has
@@ -33,14 +54,10 @@ import { listAppliedSets } from './set-apply.js';
  * own and does not name it.
  */
 export async function placeOrganism(storage: Storage): Promise<OrganismRecord | null> {
-  const startup = (await listAppliedSets(storage))
-    .filter(s => s.via === 'startup')
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
-  for (const set of startup) {
-    for (const made of Object.values(set.organisms ?? {})) {
-      const org = await storage.getOrganism(made.id);
-      if (org && !org.archived && org.name.trim()) return org;
-    }
+  const set = await startupRecord(storage);
+  for (const made of Object.values(set?.organisms ?? {})) {
+    const org = await storage.getOrganism(made.id);
+    if (org && !org.archived && org.name.trim()) return org;
   }
   return null;
 }

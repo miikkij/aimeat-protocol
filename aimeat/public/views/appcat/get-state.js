@@ -34,6 +34,8 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-21 -- pictureOf sends a private entry's `picture_key` as `k`: the picture route answers a
+ *     private entry only with it (security review portion 29, F-3e097f08ec).
  *   2026-12-20 -- languagesOf, inReaderLanguage, languagesWord, languagesRow: the languages of an entry's own
  *     screens on its card and its page, a set's the ones its packages share, and a line when the reader's
  *     language is not among them (wish-app-catalogue-cards-show-the-app-s-languages).
@@ -151,7 +153,7 @@ export const signOf = (e) => appsOf(e).find((p) => p.app.icon)?.app.icon || name
  * The address of an entry's `n`th picture, on this server. The version is in it because the route
  * lets a browser keep a picture an hour: a new version whose pictures changed gets a new address.
  */
-export const pictureOf = (e, n) => `/v1/package-catalogue/picture?group_id=${encodeURIComponent(e.group_id)}&n=${n}&v=${encodeURIComponent(e.version || '')}`;
+export const pictureOf = (e, n) => `/v1/package-catalogue/picture?group_id=${encodeURIComponent(e.group_id)}&n=${n}&v=${encodeURIComponent(e.version || '')}${e.picture_key ? `&k=${encodeURIComponent(e.picture_key)}` : ''}`;
 
 /** The reader's own copy of an entry: the one the catalogue names, or the group the pull makes. */
 const localOf = (e, owner) => e.state?.local_group_id || `${String(e.group_id).split('::')[0]}::${owner}`;

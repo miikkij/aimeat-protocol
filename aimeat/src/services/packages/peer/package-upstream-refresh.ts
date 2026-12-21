@@ -25,6 +25,9 @@
  * @usage
  *   const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner }, { notify: false });
  * @version-history
+ *   2026-12-21 — The check reads every install the filter names, a page at a time
+ *     (package-withdrawals.ts installedPages), not the first 1000 of the node (security review
+ *     portion 29, F-1f2fccef5f).
  *   2026-12-05 — The update passes the peers on, so a package the new version names in expects.packages
  *     can be fetched (package-dependencies.ts).
  *   2026-12-04 — The end of updates of a package distributed to this AIMEAT (not bought) is told without
@@ -60,7 +63,7 @@ import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import { logger } from '../../../utils/logger.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { firstNoticeFor } from '../compose/package-notices.js';
-import { actOnWithdrawn } from '../compose/package-withdrawals.js';
+import { actOnWithdrawn, installedPages } from '../compose/package-withdrawals.js';
 import { nodeContext } from '../../node/context.js';
 import { distributionOf } from '../catalogue/default-repository.js';
 
@@ -92,7 +95,10 @@ export async function refreshInstalledPackages(
     deps: RefreshDeps, filter: { owner?: string }, opts: { notify: boolean },
 ): Promise<RefreshOutcome[]> {
     const { storage, config } = deps;
-    const { instances } = await storage.listInstances({ ...(filter.owner ? { owner: filter.owner } : {}), status: 'installed', limit: 1000 });
+    // Every install the filter names, a page at a time: the daily check read the first 1000 of the
+    // node, so the installs past them got no update and no withdrawal (F-1f2fccef5f).
+    const instances: PackageInstanceRecord[] = [];
+    for await (const inst of installedPages(storage, filter.owner ? { owner: filter.owner } : {})) instances.push(inst);
     const outcomes: RefreshOutcome[] = [];
     for (const inst of instances) {
         if (inst.forkedAt) continue;

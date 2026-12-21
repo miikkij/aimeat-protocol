@@ -14,6 +14,12 @@
  *   - buildZip(pkg) — PackageRecord → ZIP Buffer
  *   - parseZip(buffer, options) — ZIP Buffer → ParsedPackage (with validation)
  * @version-history
+ *   2026-12-21 — Security review portion 29. parseZip refuses a manifest whose components are no
+ *     list, list more than `maxComponents` (default maxFiles), name no file, or name one file twice,
+ *     before any file is decoded, so each archive file is decoded and hashed once (F-3060c48601).
+ *     buildZip writes a component whose id would make an unsafe entry name under a name from the
+ *     id's hash, and manifest.yaml names that file (F-4efd9717fd). The symlink check is safe-zip.ts
+ *     isSymlinkEntry (coherence remark 6). Every ZIP this node writes reads back as before.
  *   2026-12-14 — Entries are read through inflate-step.ts openEntryStream (1 MB inflate steps, not
  *     yauzl's 16 KB), and the ratio refusal destroys the entry's stream, which inflated on to the end
  *     of the entry after the refusal. The caps and the error are unchanged (doc-mxmqjs3ohnif).
@@ -44,7 +50,7 @@ import { ZipArchive } from 'archiver';
 import yauzl from 'yauzl';
 import YAML from 'yaml';
 import type { PackageRecord, PackageComponentType } from '../../../storage/interface.js';
-import { isUnsafeName } from '../../safe-zip.js';
+import { isUnsafeName, isSymlinkEntry } from '../../safe-zip.js';
 import { openEntryStream } from '../../compression/inflate-step.js';
 import { yamlErrorText } from '../../extension/manifest.js';
 import { expectsOf, hasExpects, type PackageExpects } from './package-expects.js';
@@ -78,6 +84,8 @@ export interface ZipOptions {
   maxDepth?: number;           // default 5
   maxFileSizeMb?: number;      // default 20
   decompressionRatio?: number; // default 10, over RATIO_FLOOR_BYTES only
+  /** The most components manifest.yaml may list (config.packageMaxComponents); default maxFiles. */
+  maxComponents?: number;
 }
 
 export interface ParsedComponent {
@@ -136,6 +144,20 @@ export const RATIO_FLOOR_BYTES = 32 * 1024 * 1024;
 // ---------------------------------------------------------------------------
 
 /**
+ * The archive entry a component's content is written under: `components/<id><ext>`. A component id
+ * is any non-empty string, so an id such as `../../x` made the entry name climb out of the folder an
+ * extraction writes to (security review portion 29, F-4efd9717fd). Such an id gets a name from its
+ * hash instead; manifest.yaml names the file, so the id itself travels unchanged and an import
+ * reads the component back under it. Every other id keeps the name it always had.
+ */
+function componentFileName(c: { id: string; type: PackageComponentType }): string {
+  const ext = COMPONENT_EXTENSIONS[c.type];
+  const plain = `components/${c.id}${ext}`;
+  if (!isUnsafeName(plain)) return plain;
+  return `components/id-${createHash('sha256').update(c.id).digest('hex').slice(0, 32)}${ext}`;
+}
+
+/**
  * Convert a PackageRecord into a ZIP buffer containing manifest.yaml
  * and all component files under components/.
  */
@@ -164,7 +186,7 @@ export async function buildZip(pkg: PackageRecord, attestation?: unknown): Promi
         id: c.id,
         type: c.type,
         label: c.label,
-        file: `components/${c.id}${COMPONENT_EXTENSIONS[c.type]}`,
+        file: componentFileName(c),
         dependencies: c.dependencies,
         // Only when there is something to say, so a package without metadata produces the same
         // manifest bytes it produced before this field existed.
@@ -190,8 +212,7 @@ export async function buildZip(pkg: PackageRecord, attestation?: unknown): Promi
 
     // Append each component file
     for (const comp of pkg.components) {
-      const ext = COMPONENT_EXTENSIONS[comp.type];
-      archive.append(comp.content, { name: `components/${comp.id}${ext}` });
+      archive.append(comp.content, { name: componentFileName(comp) });
     }
 
     archive.finalize();
@@ -236,10 +257,8 @@ function readAllEntries(
         return reject(new ZipValidationError('PATH_TRAVERSAL', `Dangerous path detected: ${fileName}`));
       }
 
-      // Symlink check (Unix external attributes, upper 16 bits)
-      const externalAttrs = entry.externalFileAttributes;
-      const unixMode = (externalAttrs >> 16) & 0xffff;
-      if ((unixMode & 0o170000) === 0o120000) {
+      // Symlink check (Unix external attributes, upper 16 bits): the shared one in safe-zip.ts.
+      if (isSymlinkEntry(entry)) {
         zipfile.close();
         return reject(new ZipValidationError('PATH_TRAVERSAL', `Symlink detected: ${fileName}`));
       }
@@ -377,7 +396,11 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
   }
 
   // 7. Component files exist + 8. Compute contentHash
-  const manifestComponents = (manifest.components ?? []) as Array<{
+  const listed = manifest.components ?? [];
+  if (!Array.isArray(listed)) {
+    throw new ZipValidationError('INVALID_MANIFEST', 'manifest.yaml components is a list of { id, type, label, file }');
+  }
+  const manifestComponents = listed as Array<{
     id: string;
     type: string;
     label: string;
@@ -385,6 +408,26 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
     dependencies?: string[];
     meta?: unknown;
   }>;
+  // Bounded before any file is decoded, and each archive file is named by one component at most: a
+  // manifest of a few hundred entries naming one large file decoded and hashed that file once per
+  // entry, hundreds of copies of it in memory from an archive of a few kilobytes (security review
+  // portion 29, F-3060c48601). buildZip names one file per component id, and ids are unique in a
+  // package, so no ZIP this node writes names a file twice.
+  const maxComponents = options.maxComponents ?? opts.maxFiles;
+  if (manifestComponents.length > maxComponents) {
+    throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml lists ${manifestComponents.length} components, and a package has at most ${maxComponents}`);
+  }
+  const named = new Set<string>();
+  for (const mc of manifestComponents) {
+    const file = mc && typeof mc === 'object' ? (mc as { file?: unknown }).file : undefined;
+    if (typeof file !== 'string') {
+      throw new ZipValidationError('INVALID_MANIFEST', 'Every component in manifest.yaml names its file as a string');
+    }
+    if (named.has(file)) {
+      throw new ZipValidationError('INVALID_MANIFEST', `Two components in manifest.yaml name the same file ${file}; each component has a file of its own`);
+    }
+    named.add(file);
+  }
 
   const components: ParsedComponent[] = [];
   for (const mc of manifestComponents) {

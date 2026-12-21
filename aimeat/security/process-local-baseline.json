@@ -2149,6 +2149,10 @@
       "count": 1,
       "reason": "The size of this process's picture copies, for the 64 MB ceiling. A second process counts its own copies."
     },
+    "src/services/packages/catalogue/catalogue-pictures.ts :: map :: inflight": {
+      "count": 1,
+      "reason": "The picture fetch running now per address, so misses at the same moment in this process wait for one fetch (security review portion 29, F-3dd10b9487). A second process runs its own fetch of the same picture."
+    },
     "src/services/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
     "src/services/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
     "src/services/usage-watch/findings-store.ts :: let :: bound": { "count": 1, "reason": "The storage this process writes findings to; every process binds the same at boot." },

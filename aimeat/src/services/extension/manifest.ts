@@ -5,6 +5,8 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — metadata.version past EXT_VERSION_MAX_LENGTH (256) characters is one of the shape
+ *     problems (security review portion 29, F-9bccd9df15).
  *   2026-12-21 — A script path has one spelling on both install routes (script-paths.ts: no leading ./
  *     or scripts/), for the scripts' keys and every action's `script` alike; a manifest that names
  *     scripts/x.js installs inline and from a ZIP (wish-extension-refusals-carry-status, part 3).
@@ -89,7 +91,7 @@ import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY, parseCapabilityDeclarati
 import { NETWORK_HOST_FIELDS_KEY, hostRefusal, parseNetworkDeclaration } from './network-hosts.js';
 import { USES_SECRETS_KEY, parseUsesSecrets } from './secret-uses.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { actionsBoundRefusal, manifestSchedulesRefusal } from './manifest-bounds.js';
+import { actionsBoundRefusal, manifestSchedulesRefusal, EXT_VERSION_MAX_LENGTH } from './manifest-bounds.js';
 import { normalizeScriptPaths } from './script-paths.js';
 import { PERSON_DECISION, actionDecisionRefusal } from './decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
@@ -214,6 +216,8 @@ function validateManifestShape(
   // Accept it and coerce at build time; refuse the shapes that cannot be a version at all.
   if (!isNonEmptyString(metadata.version) && typeof metadata.version !== 'number') {
     problems.push(`metadata.version must be a string (quote it, e.g. "1.0.0"), got ${describeYamlValue(metadata.version)}`);
+  } else if (String(metadata.version).length > EXT_VERSION_MAX_LENGTH) {
+    problems.push(`metadata.version is ${String(metadata.version).length} characters, and a version has at most ${EXT_VERSION_MAX_LENGTH} (like "1.2.0")`);
   }
 
   for (const [i, action] of actions.entries()) {

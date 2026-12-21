@@ -21,7 +21,7 @@
         "aimeat/src/tool-catalog/definitions/packages.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts"
       ],
-      "digest": "sha256:a0cd66df5ceccb2744875566"
+      "digest": "sha256:2a52631e77490c0f4ff94c9f"
     },
     "node:aimeat-ai-onboarding": {
       "reviewedOn": "2026-12-11",
@@ -496,7 +496,7 @@
       "digest": "sha256:855a4fea9e1017739b423a27"
     },
     "node:aimeat-extension-builder": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
@@ -506,7 +506,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:2d5649841345b507943e5ec8"
+      "digest": "sha256:cc1cc3324ea37fb21d315f7a"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-21",
@@ -1100,9 +1100,9 @@
     "node:aimeat-extension-builder": {
       "aimeat/src/services/builder/extension-prompt.ts": "0296a1cc98b9c90d",
       "aimeat/src/services/extension/ctx-contract.ts": "d2782b3945230ea1",
-      "aimeat/src/services/extension/manifest.ts": "1c7eddbfb2e172a9",
+      "aimeat/src/services/extension/manifest.ts": "893497e4ef304472",
       "aimeat/src/services/extension-access/paywall.ts": "1bf49aa5f2a857ed",
-      "aimeat/src/routes/extensions/crud.ts": "45493887f21b8aff",
+      "aimeat/src/routes/extensions/crud.ts": "a2fdca19d0f7a88f",
       "aimeat/src/routes/extensions/instances.ts": "1bec7450fa8d4a23",
       "aimeat/src/services/extension/schedules.ts": "7d3a35683cfcd0db"
     },
@@ -1283,9 +1283,9 @@
       "aimeat/src/tool-catalog/definitions/help.ts": "3da22946984d8eb7"
     },
     "node:aimeat-package-fill": {
-      "aimeat/src/services/install/set-view.ts": "970ae36ecd21b2e3",
+      "aimeat/src/services/install/set-view.ts": "495feccfc2626127",
       "aimeat/src/services/install/set-examples.ts": "172b48d4d8a69b5b",
-      "aimeat/src/services/install/set-remove.ts": "b2167436c65894f8",
+      "aimeat/src/services/install/set-remove.ts": "78f235c8be77a319",
       "aimeat/src/tool-catalog/definitions/packages.ts": "b4fdc5fc425ce562",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d"
     },

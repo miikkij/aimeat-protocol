@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-21 — The install_reservations step frees the install places the account reserved
+ *     (install/quotas.ts releaseOwnerReservations), which the storage cascade's cortex delete skipped.
  *   2026-12-17 — The package_records step counts the offers it pseudonymises (package-erasure.ts; secaudit
  *     portion 28, F-88fbe66a7a).
  *   2026-12-21 — The sweeps after the commit (counters, memory, mandate book) delete only rows last
@@ -280,6 +282,7 @@ import { eraseAppFeedbackOf, eraseFeedbackGivenBy } from '../app/feedback.js';
 import { revokeEntitlementsOfAccount } from '../entitlement/erasure.js';
 import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
+import { releaseOwnerReservations } from '../install/quotas.js';
 import { appendRequest, removeAppDocsOfOwner } from '../compliance/docs.js';
 import { eraseNameBoundGrants } from '../name-bound-grants-erasure.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
@@ -846,6 +849,14 @@ export async function eraseOwner(
       const mine = (await storage.listExtensions({ lean: true })).filter(e => installers.has(e.installedBy));
       for (const e of mine) await uninstallExtension({ storage }, e.name);
       return mine.length ? `extensions:${mine.length}` : null;
+    }, deletionLog, storage, failed);
+
+    // The install places this account reserved (install/quotas.ts): the storage cascade deletes its
+    // cortexes without the uninstall that frees one, and a name reused after the erasure must not
+    // meet the previous holder's reservations.
+    await step('install_reservations', async () => {
+      await releaseOwnerReservations(storage, name);
+      return null;
     }, deletionLog, storage, failed);
 
     await step('ext_instances', async () => {

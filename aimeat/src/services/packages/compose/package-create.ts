@@ -24,6 +24,10 @@
  *   const out = await createPackageGroup({ storage, config }, caller, { name, components });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-21 — Create and a new version hold the count and size ceilings before the content checks: a
+ *     real write over one is refused before any component is linted or probed, and a dry run lists the
+ *     ceiling without them (F-08c2ce89b0). updatePackageGroup writes every version of the group, a page
+ *     at a time; it wrote the newest 1000 (F-8ae9d5a119). Both security review portion 29.
  *   v1.9.0 — 2026-12-03 — Create and a new version run the content checks the install runs
  *     (package-validate.ts) before the ceilings, the quota and any write: problems refuse the write with
  *     400 PACKAGE_INVALID and `problems`. `dryRun` on either input writes nothing and answers the record
@@ -98,6 +102,8 @@ function manifestWithCatalog(base: string, raw: unknown, previousManifest: strin
 
 /** The per-author ceiling when config carries none. config.packageMaxPerAuthor normally wins. */
 const MAX_PACKAGES_PER_AUTHOR = 100;
+/** The versions updatePackageGroup reads in one page. */
+const VERSION_PAGE = 500;
 
 /**
  * The only statuses and visibilities a package may hold. One list, read by every door.
@@ -352,10 +358,18 @@ export async function createPackageGroup(
     if (refused) return refused;
 
     const packageGroupId = `${input.name}::${owner}`;
-    // The content checks the install will run, before the ceilings, the quota and any write
-    // (package-validate.ts). A real write with problems is refused; a dry run collects the refusals
-    // below as problems too, so one answer lists everything that would stop the write.
-    const problems = await validatePackageComponents(deps, input.components, { owner, packageName: input.name });
+    // The count and size ceilings first: they cost one pass over the list, and the content checks below
+    // lint, probe and walk every component (F-08c2ce89b0). Over a ceiling, a real write is refused here,
+    // and a dry run lists the ceiling and skips the content checks, whose work is the cost bounded.
+    // A malformed component is left out of the count here and named by the content checks.
+    const components = normalizeComponents(wellFormed(input.components));
+    const ceilingHit = checkCeilings(config, components);
+    if (ceilingHit && !ceilingHit.ok && !input.dryRun) return ceilingHit;
+    // The content checks the install will run, before the quota and any write (package-validate.ts).
+    // A real write with problems is refused; a dry run collects the refusals below as problems too, so
+    // one answer lists everything that would stop the write.
+    const problems = ceilingHit && !ceilingHit.ok ? [`${ceilingHit.code}: ${ceilingHit.message}`]
+        : await validatePackageComponents(deps, input.components, { owner, packageName: input.name });
     if (problems.length && !input.dryRun) return packageInvalidRefusal(problems);
     const orProblem = (r: PackageWriteResult | Extract<PackageWriteResult, { ok: false }> | null): PackageWriteResult | null => {
         if (!r || r.ok) return null;
@@ -363,12 +377,6 @@ export async function createPackageGroup(
         problems.push(`${r.code}: ${r.message}`);
         return null;
     };
-
-    // Only a dry run reaches here with a malformed component, and its problem is already listed.
-    const components = normalizeComponents(wellFormed(input.components));
-
-    const ceiling = orProblem(checkCeilings(config, components));
-    if (ceiling) return ceiling;
 
     const withCat = manifestWithCatalog(input.manifest ?? '', input.catalog, null);
     const catalogRefused = orProblem(withCat.ok ? null : withCat);
@@ -437,25 +445,25 @@ export async function addPackageVersion(
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: `status must be one of: ${VALID_STATUSES.join(', ')}` };
     }
 
-    // The content checks on the components handed in, before anything is written (package-validate.ts).
-    // Omitted components carry the stored ones, which this write does not change, so they are not checked.
-    const given: unknown = input.components;
-    const problems = given === undefined || given === null ? []
-        : Array.isArray(given) ? await validatePackageComponents(deps, given, { owner: anyVersion.author, packageName: anyVersion.name })
-            : ['components is a list of components, or omitted to keep the previous version\'s.'];
-    if (problems.length && !input.dryRun) return packageInvalidRefusal(problems);
-
     // Omitted components mean "the same parts, new version": the stored ones are already normalised,
     // so they pass through rather than being re-hashed.
+    const given: unknown = input.components;
     const components = given === undefined || given === null
         ? anyVersion.components
         : normalizeComponents(wellFormed(Array.isArray(given) ? given as RawComponentInput[] : []));
 
+    // The count and size ceilings before the content checks, as createPackageGroup does (F-08c2ce89b0):
+    // over one, a real write is refused here and a dry run lists it and skips the content checks.
     const ceiling = checkCeilings(config, components);
-    if (ceiling && !ceiling.ok) {
-        if (!input.dryRun) return ceiling;
-        problems.push(`${ceiling.code}: ${ceiling.message}`);
-    }
+    const over = !!ceiling && !ceiling.ok;
+    if (over && !input.dryRun) return ceiling;
+    // The content checks on the components handed in, before anything is written (package-validate.ts).
+    // Omitted components carry the stored ones, which this write does not change, so they are not checked.
+    const problems = over ? [`${ceiling.code}: ${ceiling.message}`]
+        : given === undefined || given === null ? []
+            : Array.isArray(given) ? await validatePackageComponents(deps, given, { owner: anyVersion.author, packageName: anyVersion.name })
+                : ['components is a list of components, or omitted to keep the previous version\'s.'];
+    if (problems.length && !input.dryRun) return packageInvalidRefusal(problems);
 
     const withCat = manifestWithCatalog(input.manifest ?? anyVersion.manifest, input.catalog, anyVersion.manifest);
     if (!withCat.ok) {
@@ -552,11 +560,11 @@ export async function updatePackageGroup(
 ): Promise<PackageWriteResult> {
     const { storage } = deps;
     const { groupId } = input;
-    const allVersions = await storage.listVersions(groupId, 1000, 0);
-    if (allVersions.versions.length === 0) {
+    const newest = await storage.listVersions(groupId, 1, 0);
+    if (newest.versions.length === 0) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package group not found: ${groupId}` };
     }
-    if (allVersions.versions[0].author !== caller.owner) {
+    if (newest.versions[0].author !== caller.owner) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the package author can update group metadata' };
     }
     // private, members, organism:<id> or public; an organism the author is not in is 400 before any write.
@@ -571,8 +579,12 @@ export async function updatePackageGroup(
     if (input.description !== undefined) updates.description = input.description as string;
     if (input.tags !== undefined) updates.tags = input.tags as string[];
     if (input.visibility !== undefined) updates.visibility = input.visibility as PackageVisibility;
-    for (const ver of allVersions.versions) {
-        await storage.updatePackage(ver.id, updates);
+    // Every version of the group, a page at a time: a visibility written to the newest 1000 only left the
+    // older ones readable under the old one (F-8ae9d5a119). The update leaves the version order as it is.
+    for (let offset = 0; ; offset += VERSION_PAGE) {
+        const page = await storage.listVersions(groupId, VERSION_PAGE, offset);
+        for (const ver of page.versions) await storage.updatePackage(ver.id, updates);
+        if (page.versions.length < VERSION_PAGE) break;
     }
     const updated = await storage.getLatestPublished(groupId)
         ?? (await storage.listVersions(groupId, 1, 0)).versions[0];

@@ -8,6 +8,8 @@
  * @structure nodeExtEscrowMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeExtEscrowMethods) in ../index.ts
  * @version-history
+ *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
+ *     matched with GLOB, with regard to case (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
  *     translations are the ones read (security review portion 27, F-bde5fb14b1).
  *   2026-12-16 — listExtensions takes `installedBy` (security review portion 20, F-c3e102841a).
@@ -27,6 +29,7 @@
 import type { ExtensionRecord, CortexExtensionRecord, ExtensionInstanceRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { stableStringify } from '../../../../utils/stable-json.js';
+import { globShape } from '../../../key-prefix.js';
 
 export const nodeExtEscrowMethods = {
 
@@ -64,12 +67,13 @@ export const nodeExtEscrowMethods = {
     return row ? this.deserializeExtension(row) : null;
   },
 
-  async listExtensions(this: SqliteStorage, opts?: { status?: string; lean?: boolean; installedBy?: string }): Promise<ExtensionRecord[]> {
+  async listExtensions(this: SqliteStorage, opts?: { status?: string; lean?: boolean; installedBy?: string; nameEndsWith?: string }): Promise<ExtensionRecord[]> {
     let sql = 'SELECT * FROM extensions';
     const where: string[] = [];
     const params: unknown[] = [];
     if (opts?.status) { where.push('status = ?'); params.push(opts.status); }
     if (opts?.installedBy) { where.push('installedBy = ?'); params.push(opts.installedBy); }
+    if (opts?.nameEndsWith) { where.push('name GLOB ?'); params.push(globShape('', opts.nameEndsWith)); }
     if (where.length) sql += ` WHERE ${where.join(' AND ')}`;
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     const records = rows.map(r => this.deserializeExtension(r));
@@ -186,9 +190,10 @@ export const nodeExtEscrowMethods = {
     return row ? this.deserializeCortexExtension(row) : null;
   },
 
-  async listCortexExtensions(this: SqliteStorage, opts?: { status?: string; namespace?: string; visibility?: string; installedBy?: string; lean?: boolean }): Promise<CortexExtensionRecord[]> {
+  async listCortexExtensions(this: SqliteStorage, opts?: { status?: string; namespace?: string; visibility?: string; installedBy?: string; lean?: boolean; nameEndsWith?: string }): Promise<CortexExtensionRecord[]> {
     let sql = 'SELECT * FROM cortex_extensions WHERE 1=1';
     const params: unknown[] = [];
+    if (opts?.nameEndsWith) { sql += ' AND name GLOB ?'; params.push(globShape('', opts.nameEndsWith)); }
     if (opts?.status) { sql += ' AND status = ?'; params.push(opts.status); }
     if (opts?.namespace) { sql += ' AND namespace = ?'; params.push(opts.namespace); }
     if (opts?.visibility) { sql += ' AND visibility = ?'; params.push(opts.visibility); }

@@ -40,6 +40,11 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-21 — uninstallExtension frees the place the install reserved (install/quotas.ts
+ *     releaseInstallReservation), so an owner at the last place installs another at once.
+ *   2026-12-21 — writeExtensionRecord reserves a new name with the ceilings' count (install/quotas.ts
+ *     `reserve`), so two installs at once cannot both take the last free place (security review
+ *     portion 29, F-5b86eef8f8).
  *   2026-12-17 — activateExtension collects the manifest schedules left out at schedules.max_per_owner
  *     (`refusedSchedules`), and scheduleLimitWarning says so in the activate answer.
  *   2026-12-17 — uninstallExtension deletes each instance row after its memory: the rows kept other
@@ -93,7 +98,7 @@ import { registerExtensionSchedules } from './schedules.js';
 import { aggregateExtensionNow } from '../capabilities/aggregator.js';
 import { reconcileAfterExtensionWrite } from '../exchange/projection.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
-import { extensionInstallRefusal } from '../install/quotas.js';
+import { extensionInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
 import { prepareSecretConfigForWrite, decryptSecretFields, getExtSecretKeys } from './secrets.js';
 import { getEncryptionKey } from '../encryption.js';
 import { emitChange } from '../event-bus.js';
@@ -205,7 +210,8 @@ export async function writeExtensionRecord(
         if (prefixed) return { ok: false, ...prefixed };
         // Both ceilings, node-wide and per-owner, from services/install/quotas.ts. Only a new name
         // counts: replacing your own extension in place adds nothing to either number.
-        const overQuota = await extensionInstallRefusal({ storage, config }, ctx.ownerName, ctx.isOperator);
+        // The name is reserved with the count, so a second install at the same moment counts it.
+        const overQuota = await extensionInstallRefusal({ storage, config }, ctx.ownerName, ctx.isOperator, { reserve: name });
         if (overQuota) return { ok: false, ...overQuota };
 
         const prepared = prepareSecretConfigForWrite(record.config, undefined, encKey, { extension: name });
@@ -443,6 +449,10 @@ export async function uninstallExtension(
     // A bare name stays its holder's: written down so only they install under it again, and an old
     // `/v1/ext/<name>/<instance>/…` address keeps reading as this extension's (services/component/address.ts).
     if (deleted && holder) await releaseBareName(storage, 'extension', name, holder);
+    // The place its install reserved is free at once, not when the reservation ages out
+    // (install/quotas.ts): an owner at the last place uninstalls and installs another.
+    await releaseInstallReservation(storage, 'extension', name)
+        .catch(err => logger.warn('uninstallExtension: install reservation not freed', { name, error: String(err) }));
     await forgetVersions(storage, 'extension', name)
         .catch(err => logger.warn('uninstallExtension: kept versions not dropped', { name, error: String(err) }));
     emitChange('extensions');

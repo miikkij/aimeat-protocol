@@ -12,6 +12,9 @@
  *   - extension and cortex-extension/lib-file CRUD
  *
  * @version-history
+ *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, so finding the account
+ *     that keeps a short name reads the matching rows and not every record of the kind (security
+ *     review portion 29, F-d5728f246f).
  *   2026-12-16 — listExtensions takes `installedBy`, so an agent's activity reads its own extensions
  *     and not every extension on the node (security review portion 20, F-c3e102841a).
  *   v1.8.0 — 2026-12-14 — updateExtensionIf: a conditional extension write on the version, actions and
@@ -110,8 +113,11 @@ export interface NodeRepository {
    * each cron run; measured as part of a +203 MB/run native churn on production, 2026-08-17).
    * Postgres strips it IN SQL so the bytes never leave the database.
    * `installedBy` keeps the extensions that principal installed (an agent's activity reads its own).
+   * `nameEndsWith` keeps the names that end with that literal text, with regard to case, filtered in
+   * SQL (`/<short>` finds the accounts that keep a short name under their own,
+   * services/component/address.ts; storage/key-prefix.ts likeShape and globShape).
    */
-  listExtensions(opts?: { status?: string; lean?: boolean; installedBy?: string }): Promise<ExtensionRecord[]>;
+  listExtensions(opts?: { status?: string; lean?: boolean; installedBy?: string; nameEndsWith?: string }): Promise<ExtensionRecord[]>;
   updateExtension(name: string, updates: Partial<ExtensionRecord>): Promise<ExtensionRecord | null>;
   /**
    * updateExtension, written only while the row's version, actions and config are still the
@@ -126,9 +132,9 @@ export interface NodeRepository {
   /**
    * `lean: true` returns `manifest: ''` and every seed-data component with `entries: []` — the two
    * payloads a metadata reader (the capability aggregator) never touches. Lib exports, api_surface
-   * and prompt content are kept. Postgres strips both IN SQL.
+   * and prompt content are kept. Postgres strips both IN SQL. `nameEndsWith` as for listExtensions.
    */
-  listCortexExtensions(opts?: { status?: string; namespace?: string; visibility?: string; installedBy?: string; lean?: boolean }): Promise<CortexExtensionRecord[]>;
+  listCortexExtensions(opts?: { status?: string; namespace?: string; visibility?: string; installedBy?: string; lean?: boolean; nameEndsWith?: string }): Promise<CortexExtensionRecord[]>;
   updateCortexExtension(name: string, updates: Partial<CortexExtensionRecord>): Promise<CortexExtensionRecord | null>;
   deleteCortexExtension(name: string): Promise<boolean>;
   setCortexLibFile(extName: string, libName: string, content: string): Promise<void>;

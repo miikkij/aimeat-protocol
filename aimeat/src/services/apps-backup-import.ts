@@ -13,6 +13,8 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-21 — A restored cortex reserves its name with the ceiling's count (install/quotas.ts
+ *     `reserve`; security review portion 29, F-5b86eef8f8).
  *   2026-12-19 — A restored cortex whose manifest asks for the node's own shelf of libraries is
  *     refused to anyone but an operator, and such a library's files are bounded by the node's file
  *     size (services/cortex/library.ts).
@@ -405,7 +407,8 @@ async function restoredExtension(
       throw new Error(`QUOTA_EXCEEDED: The library "${lib}" is larger than this server allows (${fileLimitKb} KB).`);
     }
   }
-  const ceiling = await cortexInstallRefusal({ storage, config }, true);
+  // The name is reserved with the count, so a second restore or install at once counts it (F-5b86eef8f8).
+  const ceiling = await cortexInstallRefusal({ storage, config }, true, { reserve: name, owner });
   if (ceiling) throw new Error(`${ceiling.code}: ${ceiling.message}`);
 
   const manifest = typeof ext.record.manifest === 'string' ? ext.record.manifest : '';

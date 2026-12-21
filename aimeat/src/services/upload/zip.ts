@@ -12,6 +12,8 @@
  * @usage
  *   import { parseExtensionZip, parseCortexZip } from './zip.js';
  * @version-history
+ *   2026-12-21 — The symlink check is safe-zip.ts isSymlinkEntry, the one the other archive readers
+ *     ask; the answer is unchanged (security review portion 29, coherence remark 6).
  *   v1.6.0 — 2026-12-19 — parseCortexZip keeps a binary lib file (.wasm) as base64 text, and takes
  *     `operator`: an operator's library on the node's shelf is bounded by the node's file size, one
  *     file and the ZIP (services/cortex/library.ts).
@@ -42,7 +44,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord, CortexExtensionRecord } from '../../storage/interface.js';
 import { parseCortexManifest } from '../cortex/manifest.js';
 import { libFileLimitKb, libFileType, libraryZipLimitBytes, shelfAsked } from '../cortex/library.js';
-import { isUnsafeName } from '../safe-zip.js';
+import { isUnsafeName, isSymlinkEntry } from '../safe-zip.js';
 import { openEntryStream } from '../compression/inflate-step.js';
 import { buildExtensionRecordFromManifest } from '../extension/manifest.js';
 
@@ -224,9 +226,8 @@ function extractZipEntries(buffer: Buffer, maxFiles: number): Promise<Map<string
                     return reject(new Error(`Dangerous path detected: ${fileName}`));
                 }
 
-                // Symlink check (Unix external attributes)
-                const unixMode = (entry.externalFileAttributes >> 16) & 0xffff;
-                if ((unixMode & 0o170000) === 0o120000) {
+                // Symlink check (Unix external attributes): the shared one in safe-zip.ts.
+                if (isSymlinkEntry(entry)) {
                     zipfile!.close();
                     return reject(new Error(`Symlink detected: ${fileName}`));
                 }

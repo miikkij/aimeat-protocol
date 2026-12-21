@@ -10,6 +10,8 @@
  * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers)
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-21 — A new cortex reserves its name with the ceiling's count (install/quotas.ts `reserve`;
+ *     security review portion 29, F-5b86eef8f8).
  *   2026-12-19 — upsertCortex refuses `spec.shelf: node` from anyone but an operator before its
  *     first write, and a library on the node's shelf takes a file up to the node's file size
  *     (services/cortex/library.ts).
@@ -214,7 +216,8 @@ export async function upsertCortex(
     // A name with the node's prefix is kept for what the node ships next (component-name-prefix.ts).
     const prefixed = await nodePrefixRefusal(storage, 'cortex', name, caller);
     if (prefixed) return { ok: false, refusal: prefixed };
-    const overQuota = await cortexInstallRefusal({ storage, config }, true);
+    // The name is reserved with the count, so a second install at the same moment counts it (F-5b86eef8f8).
+    const overQuota = await cortexInstallRefusal({ storage, config }, true, { reserve: name, owner: caller.ownerName });
     if (overQuota) return upsertRefusal(overQuota.status, overQuota.code, overQuota.message);
     // A lib component with no bytes is refused before anything is written, as installCortex does:
     // recorded and never served, it answered 201 and the app 404'd on the script.

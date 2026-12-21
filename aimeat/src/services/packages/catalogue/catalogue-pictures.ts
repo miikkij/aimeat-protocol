@@ -18,9 +18,20 @@
  *
  *   KEPT A DAY, at most 64 MB in all, the least recently used first out; a refusal is kept a minute, so
  *   a picture that does not load costs the repository's server one request a minute, not one per view.
+ *
+ *   A PRIVATE ENTRY'S PICTURE NEEDS ITS KEY. The route is open, because an <img> sends no session. A
+ *   private package the repository distributes to this node is listed only to a signed-in caller (GET
+ *   /v1/package-catalogue), which gives each such entry its `picture_key`, and the Get apps page puts it
+ *   in the address (`&k=`). Without the right key a private entry answers the 404 an unknown group
+ *   answers, so the route no longer tells a visitor which private packages this node holds.
+ *
+ *   ONE FETCH PER ADDRESS. Requests that miss the kept copy at the same moment wait for one fetch.
  * @structure cataloguePicture(deps, groupId, n, opts) · forgetPictures()
- * @usage const pic = await cataloguePicture({ storage, config }, groupId, 0);
+ * @usage const pic = await cataloguePicture({ storage, config }, groupId, 0, { key: req.query.k });
  * @version-history
+ *   2026-12-21 — A private entry's pictures need its picture key (default-repository.ts pictureKeyOf),
+ *     else 404 NOT_FOUND as for an unknown group (F-3e097f08ec); concurrent misses of one address share
+ *     one fetch (F-3dd10b9487). Both security review portion 29.
  *   v1.1.0 — 2026-12-04 — A private package distributed to this AIMEAT: its pictures by the addresses
  *     the repository's signed listing names (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   v1.0.0 — 2026-12-04 — Initial (the app page, wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
@@ -29,7 +40,8 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { safeFetch } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
-import { fetchCatalogue, fetchPrivateListing } from './default-repository.js';
+import { fetchCatalogue, fetchPrivateListing, pictureKeyOf } from './default-repository.js';
+import { timingSafeEqual } from 'node:crypto';
 
 export const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
 const CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -46,6 +58,16 @@ type Kept = { at: number; pic: Picture };
 const kept = new Map<string, Kept>();
 // process-local: the size of this process's copies above; a second process counts its own.
 let keptBytes = 0;
+// process-local: the fetch running now per address, so misses at the same moment wait for one; a second process runs its own.
+const inflight = new Map<string, Promise<Picture>>();
+
+/** Whether `given` is the picture key of `groupId`, compared in constant time. */
+async function keyFits(deps: { storage: Storage; config: AimeatConfig }, groupId: string, given: string | undefined): Promise<boolean> {
+    if (!given) return false;
+    const want = Buffer.from(await pictureKeyOf(deps, groupId));
+    const got = Buffer.from(given);
+    return got.length === want.length && timingSafeEqual(got, want);
+}
 
 /** The picture's type by its first bytes, or null when they are none of the five. */
 export function sniffPicture(b: Buffer): PictureType | null {
@@ -103,15 +125,26 @@ async function fetchPicture(url: string, timeoutMs: number, fetcher: typeof safe
  */
 export async function cataloguePicture(
     deps: { storage: Storage; config: AimeatConfig }, groupId: string, n: number,
-    opts: { now?: number; fetcher?: typeof safeFetch } = {},
+    /**
+     * `keyed`: the caller may not see the private listing (the open route): a private entry answers
+     * only to its `key`. Without it the caller is one that may (the service's own readers).
+     */
+    opts: { now?: number; fetcher?: typeof safeFetch; key?: string; keyed?: boolean } = {},
 ): Promise<Picture> {
     const read = await fetchCatalogue(deps, opts.now === undefined ? {} : { now: opts.now });
     if (!read.ok) return read;
+    const notFound = refusal(404, 'NOT_FOUND', `The repository's catalogue has no package ${groupId}.`);
     // A private package distributed to this AIMEAT shows its pictures the same way: the address is the
-    // one the repository's signed listing names, an https address its author published elsewhere.
-    const priv = read.entries.some(e => e.group_id === groupId) ? null : await fetchPrivateListing(deps, read.repository, opts.now === undefined ? {} : { now: opts.now });
-    const entry = read.entries.find(e => e.group_id === groupId) ?? (priv?.ok ? priv.entries.find(e => e.group_id === groupId) : undefined);
-    if (!entry) return refusal(404, 'NOT_FOUND', `The repository's catalogue has no package ${groupId}.`);
+    // one the repository's signed listing names, an https address its author published elsewhere. Only
+    // with the key the signed-in listing gave (the file header); the listing is not read without one.
+    const pub = read.entries.find(e => e.group_id === groupId);
+    let entry = pub;
+    if (!pub) {
+        if (opts.keyed && !(await keyFits(deps, groupId, opts.key))) return notFound;
+        const priv = await fetchPrivateListing(deps, read.repository, opts.now === undefined ? {} : { now: opts.now });
+        entry = priv.ok ? priv.entries.find(e => e.group_id === groupId) : undefined;
+    }
+    if (!entry) return notFound;
     const shot = Number.isInteger(n) && n >= 0 ? entry.catalog?.screenshots?.[n] : undefined;
     // The address is the catalogue's, and an address that is not https is not served (the
     // repository's own parser admits only https; this holds for a repository that runs other code).
@@ -124,13 +157,20 @@ export async function cataloguePicture(
         kept.delete(shot.src); kept.set(shot.src, hit);   // the most recently used goes last
         return hit.pic;
     }
-    const pic = await fetchPicture(shot.src, deps.config.federationTimeoutMs ?? 10_000, opts.fetcher ?? safeFetch);
-    keep(shot.src, pic, now);
-    return pic;
+    // One fetch per address at a time: a request that misses while another fetches waits for that one.
+    const running = inflight.get(shot.src);
+    if (running) return running;
+    const src = shot.src;
+    const fetching = fetchPicture(src, deps.config.federationTimeoutMs ?? 10_000, opts.fetcher ?? safeFetch)
+        .then(pic => { keep(src, pic, now); return pic; })
+        .finally(() => { inflight.delete(src); });
+    inflight.set(src, fetching);
+    return fetching;
 }
 
 /** Forget every kept picture. For tests. */
 export function forgetPictures(): void {
     kept.clear();
+    inflight.clear();
     keptBytes = 0;
 }

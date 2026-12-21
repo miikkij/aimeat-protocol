@@ -6,6 +6,9 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — The action PATCH refuses a version past EXT_VERSION_MAX_LENGTH (256) characters as it
+ *     refuses one that cannot be pinned, and the answer quotes at most 64 of them (security review
+ *     portion 29, F-9bccd9df15).
  *   2026-12-17 — GET /v1/extensions reads the extensions lean (no action scripts), since the answer
  *     names none; it parsed every script of every extension on each request, signed in or not
  *     (security review portion 27, F-fdfde3c3bf). The install asks the one install rule
@@ -112,7 +115,7 @@ import { hasExtWritePermission, mayManageInstalledExt, extWriteRefusalText, code
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { codeHoldRefusal, takeHoldOff } from '../../services/extension/code-hold.js';
 import { writeExtensionConfig } from '../../services/extension/config-write.js';
-import { storedCodeRefusal } from '../../services/extension/manifest-bounds.js';
+import { storedCodeRefusal, EXT_VERSION_MAX_LENGTH } from '../../services/extension/manifest-bounds.js';
 import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { workspaceDeclarationOf } from '../../services/extension/workspace-declaration.js';
@@ -606,7 +609,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       const asked = typeof body.version === 'string' ? body.version.trim() : undefined;
       if (asked !== undefined && !isPinnableVersion(asked)) {
         res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR',
-          `version "${asked}" cannot be pinned. A version starts with a digit and holds letters, digits, dots, plus and minus, like 1.2.1.`));
+          `version "${asked.length > 64 ? `${asked.slice(0, 64)}…` : asked}" cannot be pinned. A version starts with a digit and holds letters, digits, dots, plus and minus, like 1.2.1, in at most ${EXT_VERSION_MAX_LENGTH} characters.`));
         return;
       }
       const version = asked ?? await nextFreeVersion(storage, 'extension', name, ext.version);

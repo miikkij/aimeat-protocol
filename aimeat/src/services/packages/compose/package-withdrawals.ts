@@ -18,8 +18,12 @@
  *
  *   ONE WAY. A withdrawn version is not published again; the author publishes a fixed version, which a
  *   managed copy then receives as an ordinary update.
- * @structure NS_PACKAGE_WITHDRAWALS · withdrawnVersions() · withdrawVersion() · actOnWithdrawn()
+ * @structure NS_PACKAGE_WITHDRAWALS · withdrawnVersions() · withdrawVersion() · actOnWithdrawn() · installedPages()
  * @version-history
+ *   2026-12-21 — The withdrawal record is written on its version (record-cas.ts updateRecord), so two
+ *     withdrawals of one group at once keep both (F-1396f820f7); a withdrawal reaches every install of
+ *     the group, a page at a time (installedPages), not the first 1000 (F-909a4fedca). Both security
+ *     review portion 29.
  *   2026-11-10 — The notice opens the package (packageLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 5).
  */
@@ -33,6 +37,7 @@ import { emitChange } from '../../event-bus.js';
 import { packageLink } from '../../notifications/links.js';
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import { logger } from '../../../utils/logger.js';
+import { updateRecord } from '../../record-cas.js';
 
 export const NS_PACKAGE_WITHDRAWALS = 'package-withdrawals';
 
@@ -43,9 +48,7 @@ type Fail = { ok: false; status: number; code: string; message: string };
 
 /** The withdrawn versions of a group, by version. */
 export async function withdrawnVersions(storage: Storage, groupId: string): Promise<Record<string, Withdrawal>> {
-    const rec = await storage.getMemory(NS_PACKAGE_WITHDRAWALS, key(groupId));
-    const v = (rec?.value as { versions?: Record<string, Withdrawal> } | undefined)?.versions;
-    return v && typeof v === 'object' ? v : {};
+    return versionsOf((await storage.getMemory(NS_PACKAGE_WITHDRAWALS, key(groupId)))?.value);
 }
 
 type Deps = { storage: Storage; config: AimeatConfig; scheduler?: Scheduler | null };
@@ -71,21 +74,49 @@ export async function withdrawVersion(
     const now = new Date().toISOString();
     await storage.updatePackage(pkg.id, { status: 'withdrawn', updatedAt: now });
     const withdrawal: Withdrawal = { version: input.version, reason, by: caller.owner, at: now };
-    const prev = await storage.getMemory(NS_PACKAGE_WITHDRAWALS, key(input.groupId));
-    const versions = { ...(await withdrawnVersions(storage, input.groupId)), [input.version]: withdrawal };
-    await storage.setMemory({
-        key: key(input.groupId), ownerGaii: NS_PACKAGE_WITHDRAWALS, value: { groupId: input.groupId, versions },
-        visibility: 'private', tags: ['package-withdrawal'], ttlHours: null,
-        version: prev ? prev.version + 1 : 1, createdAt: prev?.createdAt ?? now, updatedAt: now,
-    });
+    // On the record's version: two versions of one group withdrawn at the same moment both stay in it
+    // (F-1396f820f7). Before, the second write put back the copy it read and lost the first one's entry.
+    await updateRecord(storage, NS_PACKAGE_WITHDRAWALS, key(input.groupId),
+        (v): { groupId: string; versions: Record<string, Withdrawal> } => ({ groupId: input.groupId, versions: versionsOf(v) }),
+        cur => ({ groupId: input.groupId, versions: { ...cur.versions, [input.version]: withdrawal } }),
+        { tag: 'package-withdrawal' });
     emitChange('packages');
-    const { instances } = await storage.listInstances({ packageGroupId: input.groupId, status: 'installed', limit: 1000 });
+    // Every install of the group on this node, a page at a time: the first 1000 were all it reached,
+    // and the version was picked after the limit (F-909a4fedca).
     let copies = 0;
-    for (const inst of instances.filter(i => i.packageVersion === input.version && !i.forkedAt)) {
+    for await (const inst of installedPages(storage, { packageGroupId: input.groupId })) {
+        if (inst.packageVersion !== input.version || inst.forkedAt) continue;
         await actOnWithdrawn(deps, inst, withdrawal);
         copies++;
     }
     return { ok: true, withdrawal, copies_here: copies };
+}
+
+/** The versions map a stored withdrawal record holds, or an empty one. */
+function versionsOf(v: unknown): Record<string, Withdrawal> {
+    const versions = (v as { versions?: Record<string, Withdrawal> } | undefined)?.versions;
+    return versions && typeof versions === 'object' ? versions : {};
+}
+
+/** The installs a page holds; a page shorter than this is the last. */
+const INSTALL_PAGE = 500;
+
+/**
+ * Every installed package on this node that `filter` names, a page at a time, each once. Shared with
+ * the daily upstream check (package-upstream-refresh.ts), which read the first 1000 of the node too
+ * (F-1f2fccef5f). An install that lands while the pages are read may be met on the next run.
+ */
+export async function* installedPages(storage: Storage, filter: { owner?: string; packageGroupId?: string }): AsyncGenerator<PackageInstanceRecord> {
+    const seen = new Set<string>();
+    for (let offset = 0; ; offset += INSTALL_PAGE) {
+        const { instances } = await storage.listInstances({ ...filter, status: 'installed', limit: INSTALL_PAGE, offset });
+        for (const inst of instances) {
+            if (seen.has(inst.id)) continue;
+            seen.add(inst.id);
+            yield inst;
+        }
+        if (instances.length < INSTALL_PAGE) return;
+    }
 }
 
 /**

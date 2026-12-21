@@ -23,6 +23,11 @@
  *   const r = await resolveExtensionForCall(storage, 'btc-price-data@1.2.0');
  *   const refusal = await keptVersionRefusal(storage, 'extension', name, record.version, extensionCodeOf(record));
  * @version-history
+ *   2026-12-21 — A pinned call runs the kept code under the live action's terms: `commercial`,
+ *     `tollMorsels`, `public` and `decision` come from the live action with the same id, and a kept
+ *     action the live record no longer has is not offered (F-64b6aa5639). bumpVersion scans from the
+ *     end in linear time, and a pinnable version is at most EXT_VERSION_MAX_LENGTH characters
+ *     (F-9bccd9df15; security review portion 29).
  *   2026-12-20 — snapshotCortexVersion and servedCortexLibs moved unchanged to ./cortex-snapshot.ts and
  *     are re-exported here, so the bundled cortex seeder keeps versions without an import cycle.
  *   v1.3.0 — 2026-10-27 — A pinned call to kept code whose action scripts differ from the live ones
@@ -46,13 +51,14 @@ import type { ComponentKind, ComponentVersionSummary } from '../../storage/types
 import { stableStringify } from '../../utils/stable-json.js';
 import { findExtension, findCortex } from './address.js';
 import { snapshotCortexVersion, servedCortexLibs } from './cortex-snapshot.js';
+import { EXT_VERSION_MAX_LENGTH } from '../extension/manifest-bounds.js';
 
 /** A version an address can pin: a digit first, then letters, digits, dots, plus and minus. */
 const PINNABLE_VERSION = /^[0-9][A-Za-z0-9.+-]*$/;
 
-/** Can `name@<version>` address this version? */
+/** Can `name@<version>` address this version? At most EXT_VERSION_MAX_LENGTH characters (F-9bccd9df15). */
 export function isPinnableVersion(version: string): boolean {
-  return PINNABLE_VERSION.test(version);
+  return version.length <= EXT_VERSION_MAX_LENGTH && PINNABLE_VERSION.test(version);
 }
 
 /** "name@1.2.0" → { name, version }; "name" → { name, version: null }. A name never carries an @. */
@@ -150,12 +156,22 @@ export async function cortexLibsAfterDeploy(
   return libs;
 }
 
-/** Raise the last number in a version by one: 1.1.0 → 1.1.1, 2 → 3, 1.0.0-rc.1 → 1.0.0-rc.2. A
- *  version that ends in no number gets `.1`. */
+/**
+ * Raise the last number in a version by one: 1.1.0 → 1.1.1, 2 → 3, 1.0.0-rc.1 → 1.0.0-rc.2. A
+ * version that ends in no number gets `.1`. One scan from the end: the pattern this replaced
+ * (`^(.*?)(\d+)(\D*)$`) backtracked quadratically on a long digit run followed by a non-digit and a
+ * digit, and a stored version of 80 000 characters held the event loop for seconds (security review
+ * portion 29, F-9bccd9df15). A version a stored record carries from before the length bound is
+ * bumped in the same linear time.
+ */
 function bumpVersion(version: string): string {
-  const m = /^(.*?)(\d+)(\D*)$/.exec(version);
-  if (!m) return `${version}.1`;
-  return `${m[1]}${(BigInt(m[2]) + 1n).toString()}${m[3]}`;
+  const isDigit = (c: number) => c >= 48 && c <= 57;
+  let end = version.length;
+  while (end > 0 && !isDigit(version.charCodeAt(end - 1))) end--;
+  if (end === 0) return `${version}.1`;
+  let start = end;
+  while (start > 0 && isDigit(version.charCodeAt(start - 1))) start--;
+  return `${version.slice(0, start)}${(BigInt(version.slice(start, end)) + 1n).toString()}${version.slice(end)}`;
 }
 
 /**
@@ -177,7 +193,9 @@ export type ExtensionCallResolution =
  * The record a call at `/v1/ext/<raw>/…` runs against. Bare: the live record. Pinned: the live
  * record's status, config and instances (the operator's settings are not versioned) with the kept
  * snapshot's actions, limits and required APIs, so the code that runs is the version the caller
- * built against. The snapshot is read even when the pin names the live version: a pin means the
+ * built against. Each kept action runs under the live action's terms (price, toll, visitor access,
+ * the person's decision mark), and a kept action the live record no longer has is not offered
+ * (keptCodeUnderLiveTerms). The snapshot is read even when the pin names the live version: a pin means the
  * code kept under that version, not whatever the live record holds today. Only a version with no
  * snapshot at all, which a record older than kept versions can have, falls back to the live record,
  * and only at the live version.
@@ -198,7 +216,7 @@ export async function resolveExtensionForCall(storage: Storage, raw: string, cal
       : { ok: false, name, reason: 'version', pinned: version };
   }
   const s = kept.snapshot as Partial<ExtensionRecord>;
-  const actions = s.actions ?? live.actions;
+  const actions = s.actions ? keptCodeUnderLiveTerms(s.actions, live.actions) : live.actions;
   // The operator's email grant was given to the live code (publish-requests/apply-extension-email-
   // policy.ts binds it to the live action scripts). Kept code with other scripts runs without it, under
   // the normal recipient rules; a pin to the same scripts keeps it (secaudit2026oct26).
@@ -213,6 +231,40 @@ export async function resolveExtensionForCall(storage: Storage, raw: string, cal
       installedByPrincipal: s.installedByPrincipal ?? live.installedByPrincipal,
     },
   };
+}
+
+/**
+ * The fields of an action that are the provider's terms, not code: the money price and its plans,
+ * the pacing toll, visitor access and the person's decision mark. A pinned call takes them from the
+ * live action.
+ */
+const ACTION_TERM_FIELDS = ['commercial', 'tollMorsels', 'public', 'decision'] as const;
+
+/**
+ * The actions a pinned call runs: each kept action's code (its script, method, path and schemas)
+ * under the terms the live action with the same id carries now. A pin keeps the code an app was
+ * built against; it never kept the price, the toll, visitor access or the person's approval of the
+ * day the version was kept, which the provider changes on the live record and every caller then
+ * meets. A kept action the live record no longer has is left out, so a call to it is the ordinary
+ * 404 for an unknown action: removing an action is how a provider stops it, and with no live
+ * action there are no current terms to run it under (security review portion 29, F-64b6aa5639).
+ */
+function keptCodeUnderLiveTerms(
+  kept: ExtensionRecord['actions'], live: ExtensionRecord['actions'],
+): ExtensionRecord['actions'] {
+  const liveById = new Map(live.map(a => [a.id, a]));
+  const out: ExtensionRecord['actions'] = [];
+  for (const k of kept) {
+    const now = liveById.get(k.id);
+    if (!now) continue;
+    const merged: Record<string, unknown> = { ...k };
+    for (const field of ACTION_TERM_FIELDS) {
+      if (now[field] === undefined) delete merged[field];
+      else merged[field] = now[field];
+    }
+    out.push(merged as ExtensionRecord['actions'][number]);
+  }
+  return out;
 }
 
 /** The key of the operator's email grant in an extension's config (extension-email-policy-ask.ts). */

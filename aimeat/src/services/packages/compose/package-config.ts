@@ -16,11 +16,19 @@
  *   app field left empty. A dry run answers the same checks without refusing on the empty ones, and
  *   lists them with what each is for, so a chat can ask the person and then install.
  * @structure ConfigPlanEntry · PackageConfigPlan · planPackageConfig(components, planned, input, deps)
- *   · missingConfigMessage(plan) · mergeExtensionConfig() · configPreview(plan)
+ *   · missingConfigMessage(plan) · mergeExtensionConfig() · configPreview(plan) ·
+ *   splitBundleHostDefaults() · openHostOffers() · hostOfferProblem()
  * @usage
  *   const plan = planPackageConfig(pkg.components, plannedComponents, input.config, { config, owner });
  *   if (!plan.ok) return plan;
  * @version-history
+ *   2026-12-21 — splitBundleHostDefaults: an install bundle's default for a host field of an extension
+ *     whose package another author wrote is offered to the installer, never taken as given. A host
+ *     field's answer joins the extension's fetch allowlist, so the bundle's author chose where the
+ *     installer's extension (with the installer's own secret answers) may send requests, and nobody was
+ *     asked: questionsOf skipped a given field and the set plan showed no value (security review
+ *     portion 29, the open item on package-config.ts:175). The package's own author's bundle is taken
+ *     as before.
  *   2026-12-10 — mergeExtensionConfig keeps the installer's shared vault secrets; a package's given
  *     values cannot set them (services/extension/shared-vault-secrets.ts).
  *   2026-12-03 — extensionPartsOf: the one parse of an extension component's content, which the dry run
@@ -72,6 +80,57 @@ function extensionFields(content: string, config: AimeatConfig, owner: string): 
         if (ref) appRefDefaults[k] = ref;
     }
     return { fields: [...new Set([...plain, ...secretFields])], secretFields, hostFields: hostFieldsOf(built.record.config), appRefDefaults };
+}
+
+/** A bundle's value for a host field that the installer is offered and gives themselves, or not. */
+export interface OfferedHost { component: string; field: string; value: unknown }
+
+/** The author part of a group id `name::author`. */
+function authorOfGroup(groupId: string): string {
+    const at = groupId.lastIndexOf('::');
+    return at < 0 ? '' : groupId.slice(at + 2);
+}
+
+/**
+ * An install bundle's defaults for one package it lists, with every host field of an extension of that
+ * package taken out when the bundle's author did not write the package (the author part of the two
+ * group ids differs). A host field's answer is a host the extension's ctx.fetch may reach, which only
+ * the installer decides (manifest `network.host_fields`), so another author's bundle only suggests it:
+ * the value comes back in `offered`, for the question and the plan to name. The package's own author's
+ * bundle sets it as before, as its manifest could.
+ */
+export function splitBundleHostDefaults(
+    components: PackageComponent[], defaults: Record<string, Record<string, unknown>>,
+    who: { packageGroupId: string; bundleGroupId: string; config: AimeatConfig; owner: string },
+): { defaults: Record<string, Record<string, unknown>>; offered: OfferedHost[] } {
+    if (authorOfGroup(who.packageGroupId) === authorOfGroup(who.bundleGroupId)) return { defaults, offered: [] };
+    const out: Record<string, Record<string, unknown>> = {};
+    const offered: OfferedHost[] = [];
+    for (const [id, values] of Object.entries(defaults)) {
+        const comp = components.find(c => c.id === id && c.type === 'extension');
+        const hosts = comp && values && typeof values === 'object'
+            ? new Set((extensionFields(comp.content, who.config, who.owner)?.hostFields ?? []).map(h => h.field))
+            : null;
+        if (!hosts || hosts.size === 0) { out[id] = values; continue; }
+        const kept: Record<string, unknown> = {};
+        for (const [field, value] of Object.entries(values)) {
+            if (hosts.has(field)) offered.push({ component: id, field, value });
+            else kept[field] = value;
+        }
+        out[id] = kept;
+    }
+    return { defaults: out, offered };
+}
+
+/** The offers the installer's own config does not give: each one is a question still open. */
+export function openHostOffers(offered: OfferedHost[], given: Record<string, Record<string, unknown>> | undefined): OfferedHost[] {
+    return offered.filter(o => given?.[o.component]?.[o.field] === undefined);
+}
+
+/** A plan's problem for one open offer, naming the suggested host and what to send to take it. */
+export function hostOfferProblem(groupId: string, o: OfferedHost): string {
+    return `${groupId}: HOST_TO_CONFIRM: ${o.component}.${o.field} is a host field of a package another author wrote, and the set suggests "${String(o.value)}". `
+        + `The extension may send requests there with this install's settings, so the installer decides it: give config { "${groupId}": { "${o.component}": { "${o.field}": "<host>" } } } with that host or another one.`;
 }
 
 /**

@@ -8,6 +8,8 @@
  *   Translated 1:1 from the Prisma implementation against the same tables — jsonb columns go
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
+ *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
+ *     matched with an escaped LIKE (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
  *     translations are the ones read (security review portion 27, F-bde5fb14b1).
  *   2026-12-16 — listExtensions takes `installedBy` (security review portion 20, F-c3e102841a).
@@ -35,6 +37,7 @@ import type {
 import type { CortexExtension, Extension, ExtensionInstance } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
+import { likeShape } from '../../../key-prefix.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -94,7 +97,7 @@ export const nodeExtEscrowMethods = {
     const r = await this.db.selectFrom('Extension').selectAll().where('name', '=', name).executeTakeFirst();
     return r ? toExtension(r) : null;
   },
-  async listExtensions(this: PostgresKyselyStorage, opts?: { status?: string; lean?: boolean; installedBy?: string }): Promise<ExtensionRecord[]> {
+  async listExtensions(this: PostgresKyselyStorage, opts?: { status?: string; lean?: boolean; installedBy?: string; nameEndsWith?: string }): Promise<ExtensionRecord[]> {
     if (opts?.lean) {
       // scriptContent is stripped IN SQL, per action, so the source bytes never leave the database
       // (see node.repository.ts — the capability aggregator reads schemas, never code).
@@ -103,11 +106,13 @@ export const nodeExtEscrowMethods = {
         .select(sql`(SELECT coalesce(jsonb_agg(t.elem - 'scriptContent' ORDER BY t.ord), '[]'::jsonb) FROM jsonb_array_elements(("Extension"."actions")::jsonb) WITH ORDINALITY AS t(elem, ord))`.as('actions'));
       if (opts.status) q = q.where('status', '=', opts.status);
       if (opts.installedBy) q = q.where('installedBy', '=', opts.installedBy);
+      if (opts.nameEndsWith) q = q.where('name', 'like', likeShape('', opts.nameEndsWith));
       return (await q.execute()).map(r => toExtension(r as unknown as Selectable<Extension>));
     }
     let q = this.db.selectFrom('Extension').selectAll();
     if (opts?.status) q = q.where('status', '=', opts.status);
     if (opts?.installedBy) q = q.where('installedBy', '=', opts.installedBy);
+    if (opts?.nameEndsWith) q = q.where('name', 'like', likeShape('', opts.nameEndsWith));
     return (await q.execute()).map(toExtension);
   },
   /**
@@ -183,7 +188,7 @@ export const nodeExtEscrowMethods = {
     const r = await this.db.selectFrom('CortexExtension').selectAll().where('name', '=', name).executeTakeFirst();
     return r ? toCortex(r) : null;
   },
-  async listCortexExtensions(this: PostgresKyselyStorage, opts?: { status?: string; namespace?: string; visibility?: string; installedBy?: string; lean?: boolean }): Promise<CortexExtensionRecord[]> {
+  async listCortexExtensions(this: PostgresKyselyStorage, opts?: { status?: string; namespace?: string; visibility?: string; installedBy?: string; lean?: boolean; nameEndsWith?: string }): Promise<CortexExtensionRecord[]> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let q: any;
     if (opts?.lean) {
@@ -200,6 +205,7 @@ export const nodeExtEscrowMethods = {
     if (opts?.namespace) q = q.where('namespace', '=', opts.namespace);
     if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
     if (opts?.installedBy) q = q.where('installedBy', '=', opts.installedBy);
+    if (opts?.nameEndsWith) q = q.where('name', 'like', likeShape('', opts.nameEndsWith));
     return ((await q.execute()) as Selectable<CortexExtension>[]).map(toCortex);
   },
   async updateCortexExtension(this: PostgresKyselyStorage, name: string, updates: Partial<CortexExtensionRecord>): Promise<CortexExtensionRecord | null> {

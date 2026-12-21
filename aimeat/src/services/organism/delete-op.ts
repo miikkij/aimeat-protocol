@@ -20,11 +20,14 @@
  *   legacy organism-level one: every key under `organism.<id>.`.
  *
  *   The routes asked these questions inline until 2026-12-15; the answers are unchanged.
- * @structure deleteOrganismOp · deleteWorkspaceOp · DeleteCaller · DeleteOutcome
+ * @structure deleteOrganismOp · deleteWorkspaceOp · wipeWorkspaceStores · DeleteCaller · DeleteOutcome
  * @usage
  *   const out = await deleteWorkspaceOp({ storage, config }, callerOf(req, nodeId, storage), id, ws);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-21 — wipeWorkspaceStores: the workspace wipe's removal steps, moved unchanged out of
+ *     deleteWorkspaceOp so a set install's removal runs the same ones (security review portion 29,
+ *     F-0b16de0f29).
  *   2026-12-15 — Initial: the bodies of the two DELETE routes, moved so the MCP tools run the same code.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -103,6 +106,22 @@ export async function deleteWorkspaceOp(deps: Deps, caller: DeleteCaller, id: st
   // An AI's delete of a team's workspace waits for a lead (services/team/action-gate.ts, T7).
   const held = await teamDeleteGate(deps, caller, [`${prefix}*`], ws ? `delete the whole workspace ${ws}` : 'delete every workspace of the team');
   if (held) return { ok: false, status: held.status, code: held.code, message: held.message, ...(held.details ? { details: held.details as Record<string, unknown> } : {}) };
+  const wiped = await wipeWorkspaceStores(deps, id, ws);
+  emitChange('organisms');
+  if (ws) void updateOrganismStructure(storage, config, id, { event: 'workspace deleted', actor: caller.principal }).catch(err => { logger.warn('deleteWorkspaceOp: timeline best-effort', { error: String(err) }); });
+  return { ok: true, data: { deleted: true, ...wiped } };
+}
+
+/**
+ * Every store of one workspace of organism `id` (or, without `ws`, every key under the organism's
+ * root): its memory keys, its schema locks, its row-space rows and their revisions, its installed
+ * workflows, and its entry in every copy of the workspace registry. The removal steps of
+ * deleteWorkspaceOp, shared with a set install's removal (services/install/set-remove.ts), which
+ * skipped the workflows (security review portion 29, F-0b16de0f29). The caller decided who may.
+ */
+export async function wipeWorkspaceStores(deps: Deps, id: string, ws: string | undefined): Promise<Omit<WorkspaceDeleted, 'deleted'>> {
+  const { storage } = deps;
+  const prefix = ws ? `organism.${id}.w.${ws}.` : `organism.${id}.`;
   // Data-access redesign (Phase 2): wipe the container in ONE statement (all rows under the prefix,
   // active AND archived) instead of a per-key deleteMemory loop over thousands of rows.
   const memoryKeys = await storage.deleteMemoryByPrefix(prefix);
@@ -114,7 +133,5 @@ export async function deleteWorkspaceOp(deps: Deps, caller: DeleteCaller, id: st
   const rows = await storage.deleteWorkspaceRowsOf(id, ws);
   await dropWorkspaceWorkflows(deps, id, ws ?? null); // its installed workflows live outside its key root (services/workflow/team-teardown.ts)
   const registryCopies = ws ? await removeWorkspaceRegistration(storage, id, ws) : 0;
-  emitChange('organisms');
-  if (ws) void updateOrganismStructure(storage, config, id, { event: 'workspace deleted', actor: caller.principal }).catch(err => { logger.warn('deleteWorkspaceOp: timeline best-effort', { error: String(err) }); });
-  return { ok: true, data: { deleted: true, memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions, registryCopies } };
+  return { memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions, registryCopies };
 }

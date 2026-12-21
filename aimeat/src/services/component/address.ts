@@ -31,6 +31,9 @@
  *   AmbiguousComponentName · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-21 — The accounts that keep a short name under their own are read by the stored name's
+ *     suffix (`nameEndsWith: '/<short>'`), not by listing every extension or cortex on the node, which
+ *     a bare name no record held cost on every request (security review portion 29, F-d5728f246f).
  *   2026-11-13 — A comment names services/cortex/activation.ts, where the cortex activation moved
  *     (structure programme 2026-11, unit 4).
  *   v1.4.0 — 2026-10-29 — A released-name row an account erasure or the held-name settlement wrote
@@ -156,15 +159,14 @@ async function findComponent<T extends { installedBy: string; name: string }>(
 export function findExtension(
   storage: Storage, address: string, callerOwner?: string | null, reading: BareNameReading = 'call',
 ): Promise<ExtensionRecord | null> {
-  return findComponent(n => storage.getExtension(n), () => leanExtensions(storage), 'extension', storage, address, callerOwner, reading);
+  return findComponent(n => storage.getExtension(n), () => leanExtensions(storage, address), 'extension', storage, address, callerOwner, reading);
 }
 
 /** The cortex an address names, by the same rule as findExtension. */
 export function findCortex(
   storage: Storage, address: string, callerOwner?: string | null, reading: BareNameReading = 'call',
 ): Promise<CortexExtensionRecord | null> {
-  return findComponent(n => storage.getCortexExtension(n), () => (typeof storage.listCortexExtensions === 'function'
-    ? storage.listCortexExtensions({ lean: true }) : Promise.resolve([])), 'cortex', storage, address, callerOwner, reading);
+  return findComponent(n => storage.getCortexExtension(n), () => leanCortexes(storage, address), 'cortex', storage, address, callerOwner, reading);
 }
 
 /**
@@ -181,12 +183,23 @@ export function withOwnerFields<T extends { name: string; installedBy?: string }
 
 /** The full names of the extensions accounts keep under their own name for this short name. */
 export async function extensionHoldersOf(storage: Storage, short: string): Promise<string[]> {
-  return (await leanExtensions(storage)).filter(r => splitComponentAddress(r.name)?.name === short).map(r => r.name);
+  return (await leanExtensions(storage, short)).filter(r => splitComponentAddress(r.name)?.name === short).map(r => r.name);
 }
 
-/** Every extension, without scripts. A storage double without the listing (a unit test's) lists none. */
-function leanExtensions(storage: Storage): Promise<ExtensionRecord[]> {
-  return typeof storage.listExtensions === 'function' ? storage.listExtensions({ lean: true }) : Promise.resolve([]);
+/**
+ * The extensions whose stored name ends with `/<short>`, without scripts: the candidates for the
+ * accounts that keep `short` under their own. The storage filters by the name, so a bare name no
+ * record holds reads the matching rows and not every extension on the node, which every such
+ * request did (security review portion 29, F-d5728f246f). The caller still compares each name.
+ * A storage double without the listing (a unit test's) lists none.
+ */
+function leanExtensions(storage: Storage, short: string): Promise<ExtensionRecord[]> {
+  return typeof storage.listExtensions === 'function' ? storage.listExtensions({ lean: true, nameEndsWith: `/${short}` }) : Promise.resolve([]);
+}
+
+/** The cortexes whose stored name ends with `/<short>`, lean, by the same rule as leanExtensions. */
+function leanCortexes(storage: Storage, short: string): Promise<CortexExtensionRecord[]> {
+  return typeof storage.listCortexExtensions === 'function' ? storage.listCortexExtensions({ lean: true, nameEndsWith: `/${short}` }) : Promise.resolve([]);
 }
 
 /** The record this owner already has under this short name: `<owner>/<name>`, or a bare `<name>` they hold. */
@@ -238,9 +251,7 @@ async function bareRecordExists(storage: Storage, kind: ComponentKind, name: str
 
 /** The stored names of every record of this kind that an account keeps under `<owner>/<short>`. */
 async function namespacedHolders(storage: Storage, kind: ComponentKind, short: string): Promise<string[]> {
-  const all: Array<{ name: string }> = kind === 'extension'
-    ? await leanExtensions(storage)
-    : (typeof storage.listCortexExtensions === 'function' ? await storage.listCortexExtensions({ lean: true }) : []);
+  const all: Array<{ name: string }> = kind === 'extension' ? await leanExtensions(storage, short) : await leanCortexes(storage, short);
   return all.filter(r => splitComponentAddress(r.name)?.name === short).map(r => r.name);
 }
 
