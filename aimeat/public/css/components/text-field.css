@@ -10,6 +10,8 @@
  *   Drawn by components/TextField.js; a page never writes these.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.6.0 — 2026-12-21 — .text-field-form (TextField ownForm): display: contents, so a field in a
+ *     form of its own lays out as it did without one; additive.
  *   v1.5.0 — 2026-09-27 — .text-area--source (TextArea source): the old app catalogue's source editor;
  *     .text-area--script (TextArea script): its extension editor's files; appcat parity (dialogs);
  *     additive.
@@ -44,6 +46,10 @@
 /* Its hint, how to type any other mark, is a line of running text 6px under the marks (.icon-hint; the
    field's own 2px gap and 4px here). */
 .og-fields > .og-field:has(.text-field--glyph) > .poster-hint, .og-field:has(.text-field--glyph) > .poster-hint { margin-top: 4px; font-size: .8rem; font-weight: var(--font-poster-text-weight); line-height: 1.5; color: var(--text-muted); }
+
+/* TextField ownForm: the form around the control draws no box, so the control lays out in its parent
+   as it does without the form. */
+.text-field-form { display: contents; }
 
 /* The secret: typed hidden, the eye inside the field's right end. The padding rule names the element
    and three classes' worth, so it outranks profile-poster.css's `.pf input[type=password]` padding

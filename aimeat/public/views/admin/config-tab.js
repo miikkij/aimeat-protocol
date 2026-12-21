@@ -34,6 +34,8 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-21 -- A secret's field stands in a form of its own (TextField ownForm): Chrome logged
+ *     "[DOM] Password field is not contained in a form" once for each secret on the page.
  *   2026-12-19 -- The index in the order an operator needs it: eleven headings in place of eight, the
  *     groups under a heading in a set order (they stood in the schema's), the groups an operator sets
  *     first listed at the top of the index, sections of one or two settings shown as parts of a
@@ -299,7 +301,7 @@ function fieldEditor(p, e, val, editable, pending, onChange, bad) {
   // for a new value. The value is never shown, before or after saving; an emptied field is no change.
   if (e.set_path && editable) {
     const state = e.value ? html`<${Badge} type="healthy" /> ${t('dashboard.yesLabel')}` : html`<${Badge} type="critical" /> ${t('dashboard.noLabel')}`;
-    return html`${state} <${TextField} unmanaged size="medium" value=${pending[p] ?? ''} invalid=${bad}
+    return html`${state} <${TextField} unmanaged ownForm size="medium" value=${pending[p] ?? ''} invalid=${bad}
       ariaLabel=${tr('dashboard.cfgSecretNew', '{name}: type a new value to replace it').replace('{name}', label(p))}
       placeholder=${tr('dashboard.cfgSecretPlaceholder', 'Type the new value')}
       onInput=${(v) => onChange(p, v === '' ? undefined : v)} />`;

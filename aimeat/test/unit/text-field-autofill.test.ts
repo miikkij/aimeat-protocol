@@ -10,6 +10,8 @@
  *   wish-config-sivun-salaiset-kent-t-selain-ei-t-yt-niit).
  * @usage cd aimeat && pnpm exec vitest run test/unit/text-field-autofill.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-21 — A Config page secret stands in a form of its own (TextField ownForm), so
+ *     Chrome logs no "Password field is not contained in a form".
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-14 — Initial.
  */
@@ -48,6 +50,13 @@ describe('the fields read it', () => {
   it('the Config page keeps password managers out of a text setting and draws a secret as a hidden key', () => {
     const src = read('public/views/admin/config-tab.js');
     expect(src).toMatch(/<\$\{TextField\} noManager size="medium" ariaLabel=\$\{label\(p\)\}/);
-    expect(src).toMatch(/<\$\{TextField\} unmanaged size="medium"/);
+    expect(src).toMatch(/<\$\{TextField\} unmanaged ownForm size="medium"/);
+  });
+
+  it('ownForm puts the field in a form that sends nothing, draws no box and names no sign-in', () => {
+    const src = read('public/components/TextField.js');
+    expect(src).toContain('<form class="text-field-form" onSubmit=${(e) => e.preventDefault()}>');
+    expect(src).toContain('<input type="text" hidden autoComplete="off" tabIndex="-1" aria-hidden="true" />');
+    expect(read('public/css/components/text-field.css')).toContain('.text-field-form { display: contents; }');
   });
 });

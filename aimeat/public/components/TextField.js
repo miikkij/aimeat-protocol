@@ -26,7 +26,11 @@
  *   (a number, a time) | 'medium' (a name, a tag) | 'glyph' (one big mark centred in a small square: an
  *   app's icon) | 'mark' (one mark centred, a step larger, the field's whole width), `actions`
  *   (buttons in one row after the field),
- *   `box` (that row inside the thin dashed frame: Jouni's decision "Dashed field box"), `invalid`.
+ *   `box` (that row inside the thin dashed frame: Jouni's decision "Dashed field box"), `invalid`,
+ *   `ownForm` (the control in a form of its own that sends nothing and draws no box, with an empty
+ *   hidden text input that gives password managers no sign-in name: a hidden field
+ *   on a page with no form of its own, which Chrome otherwise reports as a password field outside a
+ *   form; never inside another form, which HTML does not allow).
  *   TextArea named options: `code`, `rows`, `grow` (grows with what is typed; a number caps it in
  *   pixels, true caps it at 60% of the window), `onSend(value, event)` on Ctrl+Enter or Cmd+Enter,
  *   `indent` (a script editor: Tab puts two spaces in at the caret instead of leaving the field),
@@ -43,6 +47,11 @@
  *          actions=${html`<${Action} small onClick=${save}>${x('save')}<//>`} />`
  *        html`<${TextArea} label=${t('x.body')} rows=${4} value=${body} onInput=${setBody} />`
  * @version-history
+ *   v1.10.0 — 2026-12-21 — TextField `ownForm`: the control stands in a form of its own (display:
+ *     contents, onSubmit sends nothing) with an empty hidden text input (autocomplete off). The admin
+ *     Config page's secret fields stood in no form, and Chrome logged "[DOM] Password field is not
+ *     contained in a form" for each one; a form with the hidden field alone logged "Password forms
+ *     should have (optionally hidden) username fields" instead; additive.
  *   v1.9.0 — 2026-12-14 — A hidden key the managers keep out of (`secret`, `unmanaged`) says
  *     autocomplete="new-password": Chrome filled a saved password into such a field marked "off", and
  *     the sign-in name into the text field before it (the admin Config page's Support group). Every
@@ -146,7 +155,7 @@ export function TextField(given) {
   const {
     id, value, placeholder, type, code, secret, search, size, note, actions, box, invalid, error,
     min, max, step, maxLength, inputMode, autoComplete, spellCheck, name, required, disabled, readOnly,
-    autoFocus, ariaLabel, title, list, inputRef, showLabel, hideLabel, unmanaged, noManager,
+    autoFocus, ariaLabel, title, list, inputRef, showLabel, hideLabel, unmanaged, noManager, ownForm,
     onInput, onChange, onEnter, onEscape, onBlur, onFocus, onKeyDown, onPaste, onClick,
   } = props;
   // `unmanaged`: a key typed hidden with no eye (main's look for a key); password managers keep out.
@@ -195,6 +204,14 @@ export function TextField(given) {
     : input;
   if (search && note !== undefined && note !== null) control = html`<div class="search-line">${control}<small>${note}</small></div>`;
   if (actions || box) control = html`<div class=${box ? 'field-row' : 'field-line'}>${control}${actions}</div>`;
+  // `ownForm`: the control stands in a form of its own that sends nothing. The form draws no box
+  // (text-field.css), so the field looks as it did without it. The empty hidden text input answers
+  // Chrome's second notice for a lone hidden field ("Password forms should have (optionally hidden)
+  // username fields"); it says autocomplete off, so a password manager gets no sign-in name from it.
+  if (ownForm) {
+    control = html`<form class="text-field-form" onSubmit=${(e) => e.preventDefault()}>
+      <input type="text" hidden autoComplete="off" tabIndex="-1" aria-hidden="true" />${control}</form>`;
+  }
   return inField(props, ids, control, false);
 }
 
