@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:7d7fe762b717a4bb4a5614f6"
+      "digest": "sha256:3a041beec8f926aee401d314"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-20",
@@ -1021,7 +1021,7 @@
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60",
       "aimeat/src/services/agent/task-start-write.ts": "12935df1560a57a5",
       "aimeat/src/services/agent/stop.ts": "e6ff42364f838313",
-      "aimeat/src/services/agent/proposals.ts": "ac0eb1edf784483f",
+      "aimeat/src/services/agent/proposals.ts": "b16f75f1d3d51cfa",
       "aimeat/src/services/task/start-op.ts": "59eb972531f2bbc6",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
