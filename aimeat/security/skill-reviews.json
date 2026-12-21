@@ -727,14 +727,14 @@
       "digest": "sha256:c7bd9eda5c3a5ec5739c00d9"
     },
     "project:aimeat-organism-records": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/exchange/odps.ts",
         "aimeat/src/static/sdk-libs/exchange/odps-completeness.js",
         "docs/known_gaps.md",
         ".claude/agents/note-writer.md"
       ],
-      "digest": "sha256:ad5b8d30378f9efc85758eea",
+      "digest": "sha256:1ea927217427ba459d37be5a",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
@@ -1032,7 +1032,7 @@
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
       "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "c6242c9fcfdbc5fc",
-      "docs/known_gaps.md": "c9b4df2a382a336e",
+      "docs/known_gaps.md": "21155484015b31c8",
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {

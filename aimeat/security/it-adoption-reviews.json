@@ -274,7 +274,7 @@
       "digest": "sha256:2a93297a987a2e642c3ce684"
     },
     "16-known-limitations.md": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "docs/known_gaps.md",
         "docs/security/threat-model.md",
@@ -289,7 +289,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:067803a7da3f803b6cfa23b0"
+      "digest": "sha256:c41470d62d6c8bc29a7aeab8"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-17",
@@ -636,7 +636,7 @@
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403"
     },
     "16-known-limitations.md": {
-      "docs/known_gaps.md": "c9b4df2a382a336e",
+      "docs/known_gaps.md": "21155484015b31c8",
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/services/operator/access-audit.ts": "6a6ef13e19197094",
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
