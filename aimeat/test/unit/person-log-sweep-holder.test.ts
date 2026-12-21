@@ -4,12 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description The home log and the next holder of an erased name (services/owner/erasure.ts, the sweep
  *   after the commit; services/identity/person-store.ts homeLogOf, forgetEarlierHomeLog).
- *   A: a person registers the freed name after the sweep read "no holder" and before the home log is
- *      swept; the sweep must leave the new person's home log alone.
+ *   A: a person registers the freed name during the sweep, before the home log is swept; the sweep
+ *      must leave the new person's home log alone.
  *   B: a first homeLogOf of the erased person writes after the whole erasure, when a new person already
  *      holds the name; the new person must not get the log made for the erased one.
  * @usage cd aimeat && pnpm exec vitest run test/unit/person-log-sweep-holder.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-21 — A registers after the counter sweep: the sweep reads no holder any more.
  *   v1.0.0 — 2026-12-21 — Initial (change-prover run on the erasure sweep). Both red before the fix
  *     on SQLite and on PostgreSQL.
  */
@@ -48,29 +49,21 @@ describe.each(names)('the sweep after the commit and the next holder on %s', (na
     const p = await people(s);
     const target = s as unknown as Record<string, unknown>;
     const realSubtree = s.deleteMemorySubtree.bind(s);
-    const realGetOwner = s.getOwner.bind(s);
-    let sweepStarted = false;
     let newLogId: string | null = null;
-    target.deleteMemorySubtree = async (ns: string, base: string) => {
-      const r = await realSubtree(ns, base);
-      if (ns === p.aliceGhii && base === 'signals.errors.app') sweepStarted = true;
-      return r;
-    };
-    target.getOwner = async (n: string) => {
-      const answer = await realGetOwner(n);
-      if (sweepStarted && n === p.alice && !answer && newLogId === null) {
-        // The sweep read "no holder" (erasure.ts, the read before the sweep); the new person registers now
-        // and a first request makes their log.
+    target.deleteMemorySubtree = async (ns: string, base: string, writtenUpTo?: string) => {
+      const r = await realSubtree(ns, base, writtenUpTo);
+      if (ns === p.aliceGhii && base === 'signals.errors.app' && newLogId === null) {
+        // The sweep after the commit has begun and the name is free; the new person registers now and a
+        // first request makes their log, before the home log is swept.
         const ghii = await register(s, p.alice);
         newLogId = (await homeLogOf(s, CONFIG, ghii)).id;
       }
-      return answer;
+      return r;
     };
     try {
       await eraseOwner(s, NODE, p.alice, { nodeId: NODE } as AimeatConfig);
     } finally {
       delete target.deleteMemorySubtree;
-      delete target.getOwner;
     }
     expect(newLogId).not.toBeNull();
     expect(await s.getGHII(p.aliceGhii)).not.toBeNull();

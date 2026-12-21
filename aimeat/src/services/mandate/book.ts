@@ -14,6 +14,7 @@
  * @structure eraseBook · readBook · updateBook · standingOf · madeAfter · endedAt
  * @usage const book = await updateBook(storage, ownerGhii, (b) => { b.mandates.push(entry); return b; });
  * @version-history
+ *   v1.1.2 — 2026-12-21 — eraseBook takes writtenUpTo: only a book last written at or before that time goes.
  *   v1.1.1 — 2026-12-15 — eraseBook: the account erasure removes the book, which it had left under the
  *     reserved namespace with the names and texts of the mandates shown to the account.
  *   v1.1.0 — 2026-12-15 — standingOf answers agent_removed for an agent made after the signature under
@@ -48,9 +49,13 @@ function parseBook(v: unknown): MandateBook {
  * holds the account's mandates and the mandates other people's agents showed it, with their names and
  * texts. The signed statements stay (services/attestation.ts: a statement the node signed is never
  * removed), and with no book entry their check answers withdrawn or expired, never in force (check.ts
- * standingNow). Answers how many records went (0 or 1).
+ * standingNow). Answers how many records went (0 or 1). With `writtenUpTo` (an ISO time), only a book
+ * last written at or before it: the erasure's sweep after the commit spares the book of the name's next holder.
  */
-export async function eraseBook(storage: Pick<Storage, 'bulkDeleteMemory'>, ownerGhii: string): Promise<number> {
+export async function eraseBook(
+    storage: Pick<Storage, 'bulkDeleteMemory' | 'deleteMemorySubtree'>, ownerGhii: string, writtenUpTo?: string,
+): Promise<number> {
+    if (writtenUpTo) return storage.deleteMemorySubtree(NAMESPACE, bookKey(ownerGhii), writtenUpTo);
     return storage.bulkDeleteMemory([{ ownerGaii: NAMESPACE, key: bookKey(ownerGhii) }]);
 }
 

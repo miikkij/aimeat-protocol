@@ -8,6 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo (rows last written at or before it only).
  *   2026-12-17 — deleteMemoryIfVersion: deleteMemory on the version that was read (security review
  *     portion 24, F-055e57a776).
  *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
@@ -475,8 +476,11 @@ export const memoryMethods = {
 
   /** STILL A HARD DELETE, deliberately. This is owner erasure — the cascade behind account deletion
    *  — and a person asking to be forgotten is not asking for a bin with their data in it. */
-  async deleteAllMemory(this: SqliteStorage, ownerGaii: string): Promise<number> {
-    const result = this.db.prepare('DELETE FROM memory WHERE ownerGaii = ?').run(ownerGaii);
+  async deleteAllMemory(this: SqliteStorage, ownerGaii: string, writtenUpTo?: string): Promise<number> {
+    // julianday() compares the stored ISO text as a time, whatever its precision or offset.
+    const result = writtenUpTo
+      ? this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND julianday(updatedAt) <= julianday(?)').run(ownerGaii, writtenUpTo)
+      : this.db.prepare('DELETE FROM memory WHERE ownerGaii = ?').run(ownerGaii);
     return result.changes;
   },
 
@@ -654,10 +658,14 @@ export const memoryMethods = {
   // BULK PRIMITIVE (Phase 1) — delete a record's whole family in ONE statement: the base key itself plus
   // its `base.*` children (.draft/.latest/.version.N), WITHOUT matching a sibling `baseX` (mirrors the
   // 'subtree' match archiveMemoryByKey uses). Replaces the per-key gated deletes a record teardown ran.
-  async deleteMemorySubtree(this: SqliteStorage, ownerGaii: string, baseKey: string): Promise<number> {
-    const result = this.db.prepare(
-      'DELETE FROM memory WHERE ownerGaii = ? AND (key = ? OR key GLOB ?)'
-    ).run(ownerGaii, baseKey, globPrefix(baseKey + '.'));
+  async deleteMemorySubtree(this: SqliteStorage, ownerGaii: string, baseKey: string, writtenUpTo?: string): Promise<number> {
+    const result = writtenUpTo
+      ? this.db.prepare(
+        'DELETE FROM memory WHERE ownerGaii = ? AND (key = ? OR key GLOB ?) AND julianday(updatedAt) <= julianday(?)'
+      ).run(ownerGaii, baseKey, globPrefix(baseKey + '.'), writtenUpTo)
+      : this.db.prepare(
+        'DELETE FROM memory WHERE ownerGaii = ? AND (key = ? OR key GLOB ?)'
+      ).run(ownerGaii, baseKey, globPrefix(baseKey + '.'));
     return result.changes;
   },
 

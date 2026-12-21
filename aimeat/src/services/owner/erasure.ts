@@ -30,6 +30,11 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-21 — The sweeps after the commit (counters, memory, mandate book) delete only rows last
+ *     written up to a line each reads just before it runs (the holder's account time, or the read's
+ *     own time while nobody holds the name): the one read of the holder came before the deletes, so a
+ *     person who registered the name in between lost their first records, and the counter sweep never
+ *     read the holder.
  *   2026-12-21 — The sweep after the commit also forgets the person's home log: a first homeLogOf in
  *     flight wrote it after step person_log and before the commit, and it outlived the erasure. It
  *     keeps a log of the account that holds the name now (forgetEarlierHomeLog, change-prover run).
@@ -901,6 +906,21 @@ export async function eraseOwner(
   }
   // Whether step 3a reserved the name in the transaction; a sweep below that fails reserves it after.
   const reservedInCascade = failed.length > 0;
+  // Each sweep below deletes only the rows last written up to a line it reads just before it runs, so a
+  // person who registers the freed name meanwhile keeps what they write. While someone holds the name,
+  // the line is the time their account was made: everything after it is theirs, a replaced record
+  // included. While nobody holds it, the line is the moment of the read: a write of the erased account
+  // that was in flight across the commit and landed before the sweep goes, and a holder who registers
+  // after the read writes after the line. The commit's time is no line: a request signed in before the
+  // commit can stamp its write after it (change-prover run on this sweep). A failed read sweeps nothing,
+  // since it cannot tell the next holder's rows from the erased person's, and counts as a failed sweep.
+  const sweepLine = async (): Promise<string | null> => {
+    const at = new Date().toISOString();
+    const holder = await storage.getOwner(name)
+      .catch(err => { logger.warn('owner-erasure: the name\'s holder was not read; no sweep after the commit', { name, error: String(err) }); return 'unknown' as const; });
+    if (holder === 'unknown') return null;
+    return !holder || isErasureReservation(holder) ? at : holder.createdAt;
+  };
 
   //    The visit and behaviour counters of ANOTHER process on the same database: its holds are its own,
   //    so a merge there can write the person's month or app record after the cascade deleted the rows
@@ -909,7 +929,9 @@ export async function eraseOwner(
   //    gone and takes its own record back (visibility-counter.ts, behaviour-counter.ts; F-6ead598f33).
   // An app's error record is written by a public report the same way (services/app/error-reports.ts).
   for (const base of ['signals.visibility.month', 'signals.behaviour.app', 'signals.errors.app']) {
-    await storage.deleteMemorySubtree(ghii, base)
+    const line = await sweepLine();
+    if (!line) { failed.push('counters_after_commit'); continue; }
+    await storage.deleteMemorySubtree(ghii, base, line)
       .catch(err => { failed.push('counters_after_commit'); logger.warn('owner-erasure: the counters were not swept after the commit', { name, base, error: String(err) }); });
   }
   //    The same race for every memory write of the account's own live credentials. On PostgreSQL the
@@ -917,25 +939,23 @@ export async function eraseOwner(
   //    until the commit, so a memory write there could commit after the cascade deleted the account's
   //    memory and before the commit: the record then stayed under a GHII the next holder of the name
   //    receives (F-1d2631d8c2). After the commit the account no longer authenticates, so the
-  //    account's, its service namespace's and its agents' memory are deleted once more here. Only
-  //    while no new account holds the name: the next holder's own records are never touched.
-  // A failed read sweeps nothing: it cannot tell the next holder's records from the erased person's.
-  const holder = await storage.getOwner(name)
-    .catch(err => { logger.warn('owner-erasure: the name\'s holder was not read; no sweep after the commit', { name, error: String(err) }); return 'unknown' as const; });
-  // The name's reservation (step 3a) is no new holder.
-  if (!holder || (holder !== 'unknown' && isErasureReservation(holder))) {
-    const namespaces = [ghii, ...(isValidGHII(ghii) ? [serviceNamespaceOf(ghii)] : []), ...agents.map(a => a.gaii)];
-    for (const ns of namespaces) {
-      const n = await storage.deleteAllMemory(ns)
-        .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
-      if (n) deletionLog.push(`memory_after_commit:${n}`);
-    }
-    // The mandate book too: another account's agent that showed a mandate to this account during the
-    // erasure wrote it there (mandate/present.ts receive), and it is keyed by the GHII the name gives.
-    const book = await eraseMandateBook(storage, ghii)
-      .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the mandate book was not swept after the commit', { name, error: String(err) }); return 0; });
-    if (book) deletionLog.push('mandate_book_after_commit');
+  //    account's, its service namespace's and its agents' memory are deleted once more here, up to the
+  //    line of each sweep: the next holder's own records are never touched.
+  const namespaces = [ghii, ...(isValidGHII(ghii) ? [serviceNamespaceOf(ghii)] : []), ...agents.map(a => a.gaii)];
+  for (const ns of namespaces) {
+    const line = await sweepLine();
+    if (!line) { failed.push('memory_after_commit'); continue; }
+    const n = await storage.deleteAllMemory(ns, line)
+      .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
+    if (n) deletionLog.push(`memory_after_commit:${n}`);
   }
+  // The mandate book too: another account's agent that showed a mandate to this account during the
+  // erasure wrote it there (mandate/present.ts receive), and it is keyed by the GHII the name gives.
+  const bookLine = await sweepLine();
+  if (!bookLine) failed.push('memory_after_commit');
+  const book = bookLine ? await eraseMandateBook(storage, ghii, bookLine)
+    .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the mandate book was not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
+  if (book) deletionLog.push('mandate_book_after_commit');
   //    The home log the same way: a first homeLogOf that read "no log" before step person_log writes it
   //    after, and still finds the account until the commit, so it keeps the log. It is forgotten here
   //    unless it belongs to the account that holds the name now (made here after that account was

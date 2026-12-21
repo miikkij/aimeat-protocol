@@ -14,6 +14,8 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo: only the rows last written
+ *     at or before that time (the erasure's sweep after the commit spares the name's next holder).
  *   2026-12-17 — deleteMemoryIfVersion: the delete that the record-cas read decided, bound to the version
  *     it read, so a write landed meanwhile is not removed (security review portion 24, F-055e57a776).
  *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
@@ -206,9 +208,10 @@ export interface MemoryRepository {
    * BULK PRIMITIVE — delete a record's whole family (`baseKey` itself plus its `baseKey.*` children:
    * `.draft` / `.latest` / `.version.N`) under one owner in ONE statement (Phase 1), WITHOUT matching a
    * sibling `baseKeyX`. Replaces the per-key gated deletes a record teardown does today (a 550-record
-   * CADENCE delete was thousands of round-trips). Returns the number of rows removed.
+   * CADENCE delete was thousands of round-trips). Returns the number of rows removed. With `writtenUpTo`
+   * (an ISO time), only the rows whose updatedAt is at or before it.
    */
-  deleteMemorySubtree(ownerGaii: string, baseKey: string): Promise<number>;
+  deleteMemorySubtree(ownerGaii: string, baseKey: string, writtenUpTo?: string): Promise<number>;
   /**
    * BULK PRIMITIVE — delete EVERY memory row whose key begins with `keyPrefix`, across ALL owners, in
    * ONE statement (Phase 2). Backs the whole-workspace / whole-organism wipe (organism.{id}.[w.{ws}.]*),
@@ -336,7 +339,9 @@ export interface MemoryRepository {
    *  memory path that destroys anything, and what makes "delete" mean delete. The archived versions
    *  of each purged key (memory_history) go in the same call, so a deleted record leaves no copy. */
   purgeDeletedMemory(cutoffIso: string): Promise<number>;
-  deleteAllMemory(ownerGaii: string): Promise<number>;
+  /** Every row of one owner. With `writtenUpTo` (an ISO time), only the rows whose updatedAt is at or
+   *  before it: the account erasure's sweep after the commit, which must spare what the name's next holder made. */
+  deleteAllMemory(ownerGaii: string, writtenUpTo?: string): Promise<number>;
   incrementMemoryFlagCount(ownerGaii: string, key: string): Promise<void>;
   /** One owner's {@link searchText}, answered as records: the same match rule, kept for the callers
    *  that ask about a single owner. */

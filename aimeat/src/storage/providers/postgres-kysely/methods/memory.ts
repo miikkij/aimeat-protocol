@@ -9,6 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo (rows last written at or before it only).
  *   2026-12-17 — deleteMemoryIfVersion: deleteMemory on the version that was read (security review
  *     portion 24, F-055e57a776).
  *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
@@ -493,14 +494,18 @@ export const memoryMethods = {
     return Number(r.numDeletedRows ?? 0);
   },
 
-  async deleteAllMemory(this: PostgresKyselyStorage, ownerGaii: string): Promise<number> {
-    const r = await this.db.deleteFrom('Memory').where('ownerGaii', '=', ownerGaii).executeTakeFirst();
+  async deleteAllMemory(this: PostgresKyselyStorage, ownerGaii: string, writtenUpTo?: string): Promise<number> {
+    let q = this.db.deleteFrom('Memory').where('ownerGaii', '=', ownerGaii);
+    if (writtenUpTo) q = q.where('updatedAt', '<=', new Date(writtenUpTo));
+    const r = await q.executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
 
-  async deleteMemorySubtree(this: PostgresKyselyStorage, ownerGaii: string, baseKey: string): Promise<number> {
-    const r = await this.db.deleteFrom('Memory').where('ownerGaii', '=', ownerGaii)
-      .where(eb => eb.or([eb('key', '=', baseKey), eb('key', 'like', likePrefix(baseKey + '.'))])).executeTakeFirst();
+  async deleteMemorySubtree(this: PostgresKyselyStorage, ownerGaii: string, baseKey: string, writtenUpTo?: string): Promise<number> {
+    let q = this.db.deleteFrom('Memory').where('ownerGaii', '=', ownerGaii)
+      .where(eb => eb.or([eb('key', '=', baseKey), eb('key', 'like', likePrefix(baseKey + '.'))]));
+    if (writtenUpTo) q = q.where('updatedAt', '<=', new Date(writtenUpTo));
+    const r = await q.executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
 

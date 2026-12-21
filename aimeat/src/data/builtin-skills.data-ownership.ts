@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-21 — Section 6: the sweep after the erasure takes what was made before it ended and leaves
+ *     what a new holder of the name made since (services/owner/erasure.ts).
  *   2026-12-17 — Section 6: erasure removes the person's limits on remote MCP servers (step mcp_grants).
  *   2026-12-16 — Section 6: erasure removes the person's publications to partners and the publications they
  *     follow (services/owner/erasure.ts step publications).
@@ -571,8 +573,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   is not an outsider. Their publications to partners go too, with their change streams, the feedback
   partners sent and who acknowledged what, and so do the publications they followed on other servers; a
   partner's credential then finds no publication. Their limits on what their agents may call on remote MCP servers go too. A record that a session of theirs wrote while the erasure ran goes too: after the
-  erasure, while nobody holds the name, the node deletes their memory and their agents' memory once
-  more. Their name becomes free for
+  erasure the node deletes once more every record in their memory and their agents' memory that was made
+  before the erasure ended, and leaves alone what someone who took the name since then made. Their name becomes free for
   someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,
   and their name stays reserved until the step runs again and succeeds, so nobody who registers it gets
   what the step left; the operator runs it again from the Security page. If that person later publishes an app at one of their old app addresses, or a
