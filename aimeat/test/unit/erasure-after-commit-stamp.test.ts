@@ -13,6 +13,7 @@
  *   v1.0.0 — 2026-12-21 — Initial (change-prover run on the first version of the fix, which cut at the
  *     commit's time by createdAt: both red there; green once each sweep cuts by updatedAt at a line it
  *     reads just before it runs).
+ *   v1.0.1 — 2026-12-21 — The writes name their pipeline, which MemoryWriteInput requires (check:test-types).
  */
 import { describe, it, expect, vi } from 'vitest';
 
@@ -63,7 +64,7 @@ describe.each(names)('the sweep after the commit and the writer\'s createdAt on 
     };
     // The session of alice was authenticated before the erasure started; its write is in flight.
     const write = writeMemoryRecord({ storage: s, config }, ownerCaller(ghii),
-      { key: 'late.note', value: { text: 'written by the erased person' }, visibility: 'private' });
+      { key: 'late.note', value: { text: 'written by the erased person' }, visibility: 'private', pipeline: 'test.erasure-stamp' });
     await began;
     let landed = false;
     target.deleteMemorySubtree = async (ns: string, base: string, writtenUpTo?: string) => {
@@ -109,7 +110,7 @@ describe.each(names)('the sweep after the commit and the writer\'s createdAt on 
         await register(s, p.alice);
         await new Promise(r2 => setTimeout(r2, 5));
         const w = await writeMemoryRecord({ storage: s, config }, ownerCaller(ghii),
-          { key: 'profile.bio', value: { text: 'the new holder' }, visibility: 'private' });
+          { key: 'profile.bio', value: { text: 'the new holder' }, visibility: 'private', pipeline: 'test.erasure-stamp' });
         expect(w.ok).toBe(true);
       }
       return r;
