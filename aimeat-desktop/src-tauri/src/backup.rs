@@ -78,7 +78,11 @@ pub async fn create_backup(app: AppHandle, lang: Option<String>, password: Strin
     let password = backup_archive::SecretString::from(password);
     backup_archive::validate_backup_password(&password)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let title = if lang.as_deref() == Some("fi") { "Tallenna AIMEAT-varmuuskopio" } else { "Save AIMEAT backup" };
+        let title = match lang.as_deref() {
+            Some("fi") => "Tallenna AIMEAT-varmuuskopio",
+            Some("es") => "Guardar la copia de seguridad de AIMEAT",
+            _ => "Save AIMEAT backup",
+        };
         let selected = app.dialog().file()
             .set_title(title)
             .add_filter("Encrypted AIMEAT backup", &["age"])
@@ -108,7 +112,11 @@ pub async fn inspect_backup(app: AppHandle, lang: Option<String>, ticket: Option
         } else {
             // A new selection invalidates any older confirmation, including after cancellation.
             *PENDING_RESTORE.lock().map_err(|_| "Restore selection is unavailable")? = None;
-            let title = if lang.as_deref() == Some("fi") { "Valitse palautettava AIMEAT-varmuuskopio" } else { "Choose AIMEAT backup to restore" };
+            let title = match lang.as_deref() {
+                Some("fi") => "Valitse palautettava AIMEAT-varmuuskopio",
+                Some("es") => "Elegir la copia de seguridad de AIMEAT para restaurar",
+                _ => "Choose AIMEAT backup to restore",
+            };
             let selected = app.dialog().file().set_title(title)
                 .add_filter("AIMEAT backup", &["age", "zip"]).blocking_pick_file();
             let Some(selected) = selected else { return Ok(None); };

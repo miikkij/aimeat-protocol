@@ -65,12 +65,24 @@ test('credentials and token-bearing addresses never enter persistent profile sta
   }
 });
 
-test('every front-door message has both languages and the same substitutions', () => {
+test('every front-door message has every language and the same substitutions', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/frontdoor.js'), 'utf8');
   const match = source.match(/const strings = (\{[\s\S]*?\n  \});/);
   assert.ok(match, 'translation dictionary exists');
   const strings = new Function('return (' + match[1] + ')')();
-  assert.deepEqual(Object.keys(strings.fi).sort(), Object.keys(strings.en).sort());
+  assert.deepEqual(Object.keys(strings).sort(), ['en', 'es', 'fi']);
   const vars = (text) => [...text.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]).sort();
-  for (const key of Object.keys(strings.en)) assert.deepEqual(vars(strings.fi[key]), vars(strings.en[key]), key);
+  for (const lang of ['fi', 'es']) {
+    assert.deepEqual(Object.keys(strings[lang]).sort(), Object.keys(strings.en).sort(), lang);
+    for (const key of Object.keys(strings.en)) assert.deepEqual(vars(strings[lang][key]), vars(strings.en[key]), lang + ': ' + key);
+  }
+});
+
+test('both Desktop screens offer every language the dictionaries have', () => {
+  for (const page of ['index.html', 'server.html']) {
+    const html = fs.readFileSync(path.join(__dirname, '../src/' + page), 'utf8');
+    const select = html.match(/<select class="lang" id="lang"[^>]*>([\s\S]*?)<\/select>/);
+    assert.ok(select, page);
+    assert.deepEqual([...select[1].matchAll(/value="([^"]+)"/g)].map((m) => m[1]), ['en', 'fi', 'es'], page);
+  }
 });

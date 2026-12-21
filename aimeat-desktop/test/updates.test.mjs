@@ -50,6 +50,8 @@ test('download progress and language changes preserve a running installation, th
   assert.equal(s.button().disabled, true);
   finish(true); await pending;
   assert.match(s.text(), /Käynnistä Desktop uudelleen/);
+  s.document.documentElement.lang = 'es'; s.listeners['desktop-language-change']();
+  assert.equal(s.button().textContent, 'Reiniciar Desktop');
   await s.button().handlers.click();
   assert.equal(s.calls.at(-1), 'restart_desktop');
 });

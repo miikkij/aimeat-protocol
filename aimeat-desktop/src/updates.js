@@ -22,6 +22,15 @@
       installed: 'Päivitys on asennettu. Ota se käyttöön käynnistämällä Desktop uudelleen.', restart: 'Käynnistä Desktop uudelleen',
       failed: 'Päivitys ei valmistunut.', checkFailed: 'Päivitysten tarkistus epäonnistui.', retry: 'Yritä uudelleen',
     },
+    es: {
+      check: 'Buscar actualizaciones', checking: 'Buscando actualizaciones…', current: 'Desktop está al día.',
+      available: 'La versión {version} de Desktop está disponible.', install: 'Instalar la actualización',
+      explain: 'Tu AIMEAT local se detiene antes de la instalación. Tus datos se quedan en esta computadora.',
+      downloading: 'Descargando la actualización…', verifying: 'Verificando la descarga…',
+      stopping: 'Guardando los datos de tu AIMEAT y deteniendo el servidor…', installing: 'Instalando la actualización…',
+      installed: 'Actualización instalada. Reinicia Desktop para usarla.', restart: 'Reiniciar Desktop',
+      failed: 'La actualización no terminó.', checkFailed: 'No se pudieron buscar actualizaciones.', retry: 'Intentar de nuevo',
+    },
   };
   let phase = 'checking', version = null, error = '', downloaded = 0, total = null;
   let busy = false, installed = false;

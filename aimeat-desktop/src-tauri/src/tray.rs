@@ -75,6 +75,7 @@ fn menu_labels(language: Language, running: bool) -> (&'static str, &'static str
     match language {
         Language::Fi => ("Avaa Desktop", if running { "Pysäytä oma AIMEAT" } else { "Käynnistä oma AIMEAT" }, "Lopeta Desktop"),
         Language::En => ("Open Desktop", if running { "Stop my AIMEAT" } else { "Start my AIMEAT" }, "Quit Desktop"),
+        Language::Es => ("Abrir Desktop", if running { "Detener mi AIMEAT" } else { "Iniciar mi AIMEAT" }, "Salir de Desktop"),
     }
 }
 
@@ -91,6 +92,11 @@ fn state_label(language: Language, state: node_manager::Phase) -> &'static str {
         (Language::En, Ready) => "ready",
         (Language::En, Stopping) => "stopping",
         (Language::En, Failed) => "error, open Desktop",
+        (Language::Es, Stopped) => "detenido",
+        (Language::Es, Starting) => "iniciando",
+        (Language::Es, Ready) => "listo",
+        (Language::Es, Stopping) => "deteniéndose",
+        (Language::Es, Failed) => "error, abre Desktop",
     }
 }
 
@@ -168,5 +174,8 @@ mod tests {
         assert_eq!(menu_labels(Language::En, false), ("Open Desktop", "Start my AIMEAT", "Quit Desktop"));
         assert_eq!(state_label(Language::Fi, node_manager::Phase::Starting), "käynnistyy");
         assert_eq!(state_label(Language::En, node_manager::Phase::Ready), "ready");
+        assert_eq!(menu_labels(Language::Es, true), ("Abrir Desktop", "Detener mi AIMEAT", "Salir de Desktop"));
+        assert_eq!(menu_labels(Language::Es, false).1, "Iniciar mi AIMEAT");
+        assert_eq!(state_label(Language::Es, node_manager::Phase::Stopping), "deteniéndose");
     }
 }

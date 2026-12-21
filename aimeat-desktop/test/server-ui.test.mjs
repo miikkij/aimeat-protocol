@@ -2,6 +2,7 @@
  * @file server-ui.test.mjs
  * @description UI behavior regressions with Tauri command/event boundaries replaced by a stub.
  * @version-history 2026-11-09: pending settings, readiness, failed AI saves and hidden logs.
+ *   2026-12-21: Spanish renders the same results and keeps every key and substitution.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -214,10 +215,20 @@ test('backup reminders respect off, the selected age and future timestamps', asy
   assert.equal(s.run("backupReminderKey({created_at:'2026-11-10'},7,Date.parse('2026-11-09'))"), null);
 });
 
-test('visible results and all labels have both language versions', async () => {
+test('visible results and all labels have every language version', async () => {
   const s = screen(); await settle();
   s.run("backupResult('backupSaved', {path:'copy.zip',files:2,size:'1.0'}); toastKey('saved'); lang='fi'; applyLanguage();");
   assert.match(s.elements.get('backupResult').textContent, /Varmuuskopio luotu/);
   assert.equal(s.elements.get('toast').textContent, 'Tallennettu.');
   assert.equal(s.run('JSON.stringify(Object.keys(STRINGS.en).sort())'), s.run('JSON.stringify(Object.keys(STRINGS.fi).sort())'));
+  s.run("lang='es'; applyLanguage();");
+  assert.match(s.elements.get('backupResult').textContent, /Copia de seguridad creada/);
+  assert.equal(s.elements.get('toast').textContent, 'Guardado.');
+  assert.equal(s.run('JSON.stringify(Object.keys(STRINGS).sort())'), JSON.stringify(['en', 'es', 'fi']));
+  assert.equal(s.run('JSON.stringify(Object.keys(STRINGS.en).sort())'), s.run('JSON.stringify(Object.keys(STRINGS.es).sort())'));
+  const vars = text => JSON.stringify([...text.matchAll(/\{([^}]+)\}/g)].map(m => m[1]).sort());
+  const strings = JSON.parse(s.run('JSON.stringify(STRINGS)'));
+  for (const lang of ['fi', 'es']) {
+    for (const key of Object.keys(strings.en)) assert.equal(vars(strings[lang][key]), vars(strings.en[key]), lang + ': ' + key);
+  }
 });

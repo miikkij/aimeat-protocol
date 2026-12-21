@@ -19,6 +19,7 @@ pub enum Language {
     #[default]
     En,
     Fi,
+    Es,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -61,3 +61,16 @@ fn invalid_reminders_and_languages_cannot_be_saved() {
     assert!(!root.0.exists());
     assert!(serde_json::from_str::<DesktopPreferences>(r#"{"language":"xx"}"#).is_err());
 }
+
+#[test]
+fn every_screen_language_is_saved_under_its_own_tag() {
+    for (language, tag) in [(Language::En, "en"), (Language::Fi, "fi"), (Language::Es, "es")] {
+        assert_eq!(serde_json::to_string(&language).unwrap(), format!("\"{tag}\""));
+        let json = format!(r#"{{"language":"{tag}"}}"#);
+        assert_eq!(serde_json::from_str::<DesktopPreferences>(&json).unwrap().language, language);
+    }
+    let root = Directory::new();
+    let preferences = DesktopPreferences { language: Language::Es, ..Default::default() };
+    write_preferences(&root.0, &preferences).unwrap();
+    assert_eq!(read_preferences(&root.0).unwrap().language, Language::Es);
+}

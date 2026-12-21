@@ -2,6 +2,7 @@
  * @file server.js
  * @description Desktop server controls using the Tauri command and event APIs.
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
+ *   2026-12-21: backup dates in Latin American Spanish when the screen is in Spanish.
  */
 // Tauri v2 exposes the invoke API at window.__TAURI__.core.invoke. Opened in a plain browser
 // there is no backend, and the page says so rather than failing silently.
@@ -455,7 +456,7 @@ function syncControls() {
 
 function reportDate(value) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value || '') : date.toLocaleString(lang === 'fi' ? 'fi-FI' : 'en-GB');
+  return Number.isNaN(date.getTime()) ? String(value || '') : date.toLocaleString({ fi: 'fi-FI', es: 'es-419' }[lang] || 'en-GB');
 }
 
 function showBackupStatus() {

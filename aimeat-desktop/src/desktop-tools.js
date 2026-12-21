@@ -2,6 +2,7 @@
  * @file desktop-tools.js
  * @description Shared Desktop preferences and explicit, local diagnostics on both screens.
  * @version-history 2026-11-09: background use, startup choices and preview-before-copy support reports.
+ *   2026-12-21: Spanish is saved as the Desktop language too, so the tray and dialogs follow it.
  */
 (() => {
   'use strict';
@@ -16,6 +17,8 @@
   let settingsMessage = null;
   let checkMessage = null;
   let reportMessage = null;
+  // The Rust side accepts exactly these; any other screen language is saved as English.
+  const savedLanguage = () => (['fi', 'es'].includes(document.documentElement.lang) ? document.documentElement.lang : 'en');
   function t(key, vars = {}) {
     const words = DESKTOP_TOOLS_STRINGS[document.documentElement.lang] || DESKTOP_TOOLS_STRINGS.en;
     return Object.entries(vars).reduce((value, [name, replacement]) => value.split('{' + name + '}').join(String(replacement)), words[key] || DESKTOP_TOOLS_STRINGS.en[key] || key);
@@ -126,7 +129,7 @@
       start_at_login: $('dtLogin').checked,
       start_local_node: $('dtLocal').checked,
       backup_reminder_days: Number($('dtReminder').value),
-      language: document.documentElement.lang === 'fi' ? 'fi' : 'en',
+      language: savedLanguage(),
     };
     saving = true; settingsMessage = null; paint();
     try {
@@ -192,7 +195,7 @@
   async function saveLanguage() {
     paint();
     if (!invoke) return;
-    try { await invoke('set_desktop_language', { language: document.documentElement.lang === 'fi' ? 'fi' : 'en' }); }
+    try { await invoke('set_desktop_language', { language: savedLanguage() }); }
     catch { /* Screen language remains usable when Desktop preferences cannot be saved. */ }
   }
   window.DesktopTools = { preferences: () => settings?.preferences || null };

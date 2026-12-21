@@ -1,7 +1,8 @@
 /**
  * @file desktop-tools-strings.js
- * @description English and Finnish words for Desktop preferences and local diagnostics.
+ * @description English, Finnish and Spanish words for Desktop preferences and local diagnostics.
  * @version-history 2026-11-09: background operation, local checks and a previewable support report.
+ *   2026-12-21: Spanish (es), every key in the same shape as English.
  */
 const DESKTOP_TOOLS_STRINGS = {
   en: {
@@ -105,5 +106,56 @@ const DESKTOP_TOOLS_STRINGS = {
     reinstall_desktop: 'Asenna AIMEAT Desktop uudelleen täydestä asennuspaketista.', start_node: 'Käynnistä oma AIMEAT, jos haluat käyttää sitä.',
     wait: 'Odota toiminnon valmistumista ja tarkista uudelleen.', restart_node: 'Pysäytä oma AIMEAT ja käynnistä se uudelleen.',
     open_ai: 'Avaa paikallinen tekoälypalvelu, lataa malli ja tarkista uudelleen.', retryAction: 'Tee tarkistus uudelleen.',
+  },
+  es: {
+    toolsLink: 'Ajustes de Desktop y solución de problemas', title: 'Ajustes de Desktop y solución de problemas',
+    lead: 'Comprueba el AIMEAT y las herramientas de IA de esta computadora. La comprobación no cambia nada ni envía ningún informe.',
+    check: 'Comprobar esta computadora', checking: 'Comprobando…', checkFailed: 'La comprobación no terminó. Inténtalo de nuevo.',
+    checked: 'Comprobación terminada. Problemas: {error}. Advertencias: {warning}.',
+    preview: 'Ver el informe para soporte', reportTitle: 'Revísalo antes de compartirlo',
+    reportPrivacy: 'Este informe contiene versiones, códigos de estado y recuentos. No contiene registros, contraseñas, nombres de cuenta, rutas de archivo ni direcciones de servidores. No se envía nada automáticamente.',
+    copy: 'Copiar el informe', copied: 'Informe copiado.', copyFailed: 'No se pudo copiar. Selecciona el texto del informe y cópialo.', close: 'Cerrar',
+    preferencesTitle: 'Inicio y uso en segundo plano',
+    keep: 'Mantener Desktop abierto cuando cierre la ventana',
+    keepHint: 'Tu AIMEAT en marcha sigue disponible para tus herramientas de IA. Vuelve a abrir la ventana desde el menú del ícono de AIMEAT en la bandeja del sistema. Elige Salir de Desktop para cerrar Desktop y detener tu AIMEAT local.',
+    login: 'Abrir Desktop cuando inicie sesión en esta computadora',
+    loginHint: 'Desktop se abre después de que inicias sesión. La siguiente opción decide si también se inicia tu propio AIMEAT.',
+    local: 'Iniciar mi propio AIMEAT cuando se abra Desktop',
+    localHint: 'Usa tus ajustes locales guardados. Se aplica la próxima vez que se abra Desktop; guardar no lo inicia ahora.',
+    reminders: 'Recordarme hacer una copia de seguridad', off: 'Desactivado', week: 'A los 7 días', month: 'A los 30 días',
+    reminderHint: 'El recordatorio aparece en la página de tu AIMEAT local. Desktop no detiene AIMEAT ni hace copias de seguridad automáticamente.',
+    save: 'Guardar los ajustes de Desktop', saving: 'Guardando…', saved: 'Ajustes de Desktop guardados.',
+    failed: 'No se pudieron guardar los ajustes de Desktop. Tus elecciones siguen aquí para que lo intentes de nuevo.',
+    loadFailed: 'No se pudieron leer los ajustes de Desktop. Inténtalo de nuevo antes de cambiarlos.', retry: 'Intentar de nuevo',
+    isolated: 'El inicio automático no está disponible en esta revisión aislada. Los ajustes de inicio de la computadora no cambian.',
+    unavailable: 'El inicio automático no está disponible en este sistema.',
+    warning: 'No se pudo confirmar el ajuste de inicio del sistema operativo. Revísalo en la configuración del sistema.',
+    quit: 'Salir de Desktop', quitHint: 'Detiene tu AIMEAT local, guarda su trabajo y cierra Desktop.',
+    quitFailed: 'Desktop no pudo detener tu AIMEAT. Abre la página de tu AIMEAT local y revisa su estado.',
+    noBackend: 'Abre esta página en AIMEAT Desktop para usar estos controles.',
+    ok: 'Correcto', info: 'Información', warningStatus: 'Revisar', error: 'Necesita atención',
+    runtime: 'Archivos instalados', settings: 'Ajustes locales', node: 'Tu AIMEAT local', port: 'Dirección local',
+    claude_code: 'Claude Code', claude_desktop: 'Claude Desktop', cursor: 'Cursor', vscode: 'VS Code', codex: 'Codex',
+    lm_studio: 'LM Studio', ollama: 'Ollama', tools: 'Herramientas de IA',
+    runtime_present: 'Están los archivos que AIMEAT necesita para funcionar.', runtime_missing: 'Faltan algunos archivos que AIMEAT necesita para funcionar.',
+    config_readable: 'Los ajustes locales se pueden leer.', config_missing: 'Tu AIMEAT local todavía no está configurado.',
+    config_unreadable: 'Los ajustes locales no se pueden leer.', port_invalid: 'El puerto guardado no es válido.',
+    node_ready: 'Tu AIMEAT está listo.', node_stopped: 'Tu AIMEAT está detenido. Es normal si usas un AIMEAT remoto.',
+    node_starting: 'Tu AIMEAT se está iniciando.', node_stopping: 'Tu AIMEAT está terminando su trabajo antes de detenerse.',
+    node_failed: 'Tu AIMEAT necesita atención.', node_unknown: 'No se pudo comprobar el estado de tu AIMEAT.',
+    restart_pending: 'Los cambios guardados se aplican después de reiniciar.', port_available: 'El puerto guardado está libre.',
+    port_occupied: 'Otro proceso está usando el puerto guardado.', port_unchecked: 'No se pudo comprobar el puerto.',
+    tool_readable: 'Su configuración de conexión local se puede leer.', tool_not_added: 'No se encontró ninguna conexión de AIMEAT en esta herramienta.',
+    tool_config_problem: 'Su configuración de conexión necesita revisión. Desktop no la cambió.',
+    tool_cloud_manual: 'Agrega la conexión en la configuración de esta herramienta e inicia sesión ahí.',
+    tools_not_found: 'No se encontró ninguna herramienta de IA local compatible.', tools_unchecked: 'No se pudieron comprobar las herramientas de IA.',
+    ai_models_available: 'Modelos disponibles: {count}.', ai_no_models: 'El servicio está en marcha, pero no tiene modelos disponibles.',
+    ai_not_running: 'El servicio no responde. Solo lo necesitas si usas IA local.',
+    ai_unrecognized: 'El servicio respondió, pero no se pudo leer su lista de modelos.', ai_unchecked: 'No se pudo comprobar el servicio de IA local.',
+    open_server: 'Abre los controles de tu AIMEAT local.', open_connections: 'Revisa las conexiones de tus herramientas de IA e inicia sesión en la herramienta.',
+    open_settings: 'Revisa el puerto guardado y los ajustes locales.', open_log: 'Lee el registro local para encontrar la causa.',
+    reinstall_desktop: 'Vuelve a instalar AIMEAT Desktop con un instalador completo.', start_node: 'Inicia tu AIMEAT local si quieres usarlo.',
+    wait: 'Espera a que termine la operación en curso y vuelve a comprobar.', restart_node: 'Detén tu AIMEAT local y vuelve a iniciarlo.',
+    open_ai: 'Abre el servicio de IA local, carga un modelo y vuelve a comprobar.', retryAction: 'Vuelve a hacer la comprobación.',
   },
 };
