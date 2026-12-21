@@ -35,7 +35,9 @@
  *   stream's token is asked again every 30 s (auth/socket-credential-watch.ts): a revoked token (signed
  *   out, its grant ended, its agent or account gone) or one past its expiry ends the stream with
  *   `event: revoked` or `event: expired`, as the live event stream ends (routes/sse.ts). The SDK keeps
- *   a listen stream open with no bound of its own.
+ *   a listen stream open with no bound of its own. A stop ends every open listen stream at the start
+ *   of its drain (services/node/lifecycle.ts endOnDrain), so the client reconnects to the process that
+ *   serves next.
  *
  *   TASKS. Each server the factory builds gets the MCP Tasks extension (mcp/tasks-extension.ts): a
  *   slow tools/call of a client that declares it answers with a task handle, and the client polls
@@ -49,6 +51,9 @@
  *   const modern = modernEndpoint({ config, storage, run, build });
  *   if (await isModernRequest(req)) return modern.serve(req, res, verified, token, role);
  * @version-history
+ *   v1.6.0 — 2026-12-21 — An open listen stream is ended at the start of a stop's drain. It was not
+ *     registered, so in production each one held the stopping process for the whole 60 s drain limit
+ *     and was then cut (wish-the-stop-ends-mcp-post-streams-at-the-start-of-the-drain).
  *   2026-12-16 — watchListenCredential moved unchanged to mcp/listen-credential-watch.ts, so the 2025-era
  *     GET stream asks the same question (security review portion 21, coherence C1).
  *   v1.5.0 — 2026-12-15 — SECURITY: an open listen stream ends when its token is revoked or expires,
@@ -82,6 +87,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { PrincipalBus } from './principal-bus.js';
 import { listenStreamCaps } from './listen-stream-caps.js';
 import { watchListenCredential } from './listen-credential-watch.js';
+import { endOnDrain } from '../services/node/lifecycle.js';
 
 /** Whether a POST speaks MCP 2026-07-28: the SDK's own classifier, so the two can never disagree. */
 export async function isModernRequest(req: Request): Promise<boolean> {
@@ -176,6 +182,10 @@ export function modernEndpoint(deps: ModernEndpointDeps) {
                 perOwner: config.mcpListenStreamsPerOwner,
                 total: config.mcpListenStreamsTotal,
             });
+            // A stop ends the stream at the start of its drain (services/node/lifecycle.ts), and the
+            // client opens a new one on the process that serves next. Unregistered, it held the old
+            // process for the whole drain limit and was cut at its end.
+            endOnDrain(res);
         }
         // An SSE answer must not be buffered by a proxy in front of the node (spec SHOULD).
         res.setHeader('X-Accel-Buffering', 'no');

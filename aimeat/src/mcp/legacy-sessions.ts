@@ -16,6 +16,8 @@
  *   const legacy = legacySessions({ config, storage, authority, authenticate, createMcpServer });
  *   await legacy.servePost(req, res, verified, token, serverRole);
  * @version-history
+ *   2026-12-21 — The GET notification stream is ended at the start of a stop's drain, as the
+ *     2026-07-28 listen stream is; the session stays (wish-the-stop-ends-mcp-post-streams-at-the-start-of-the-drain).
  *   2026-12-16 — SECURITY: the GET notification stream asks its token again every 30 s
  *     (mcp/listen-credential-watch.ts, the 2026-07-28 listen stream's watch) and ends with `event:
  *     revoked` or `event: expired`; it asked nothing after it opened, and heard the agent's resource and
@@ -51,6 +53,7 @@ import { sameMcpPrincipal, type mcpRequestAuthority } from './request-authority.
 import { mcpSessionPlatform } from './session-platform.js';
 import { noteMcpSession, forgetMcpSession } from './session-registry.js';
 import { watchListenCredential } from './listen-credential-watch.js';
+import { endOnDrain } from '../services/node/lifecycle.js';
 
 /** What the session code reached from the router's closure before it moved here. */
 export interface LegacySessionDeps {
@@ -327,6 +330,10 @@ export function legacySessions(deps: LegacySessionDeps) {
         const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
         const stopWatch = watchListenCredential(storage, config.nodeId, token, auth, res, () => { if (!res.writableEnded) res.end(); });
         res.on('close', stopWatch);
+        // A stop ends this stream at the start of its drain (services/node/lifecycle.ts); the session
+        // stays, and the client opens the stream again on the process that serves next. Unregistered,
+        // it held the stopping process for the whole drain limit.
+        endOnDrain(res);
         await transport.handleRequest(req as unknown as IncomingMessage, res as unknown as ServerResponse);
     };
 

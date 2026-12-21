@@ -300,8 +300,9 @@ the whole visit.
   period; a node bound to another address (`AIMEAT_BIND_HOST`) needs its own.
 
 On `SIGTERM` or `SIGINT` the node drains first: `GET /v1/health/ready` answers 503, the listening
-socket closes so a new connection is refused, the live streams end (browsers reconnect by themselves),
-and the requests in flight get up to 5 seconds to finish; one still running then is cut. The operator
+socket closes so a new connection is refused, the live streams and the MCP notification streams end
+(browsers and MCP clients reconnect by themselves, to the process that serves next), and the
+requests in flight get up to 5 seconds to finish; one still running then is cut. The operator
 sets that time with `AIMEAT_SHUTDOWN_DRAIN_SECONDS` (1-600, Config `node.shutdown_drain_seconds`, read
 when the stop begins), so a deploy does not cut a long chat turn or an upload. Scheduled runs get 4
 seconds beside that. Then the node writes its buffered counters and audit rows, closes its tunnels and

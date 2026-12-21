@@ -13,14 +13,19 @@
  *   ORDER. Mark the process draining (GET /v1/health/ready answers 503), close the listening socket
  *   (a new connection is refused, so a load balancer tries the next process), answer every later
  *   request on an open connection with `Connection: close`, end the live notification streams
- *   (services/node/lifecycle.ts endOnDrain; the browser reconnects by itself), close idle
- *   keep-alive connections, and wait for the requests in flight up to the drain limit. Whatever is
- *   still open then is cut, and the caller goes on with the rest of the stop.
+ *   (services/node/lifecycle.ts endOnDrain: the SPA's live stream, the public activity stream and
+ *   the MCP notification streams; each client reconnects by itself), close idle keep-alive
+ *   connections, and wait for the requests in flight up to the drain limit, ending at each poll a
+ *   notification stream that opened after the drain began. Whatever is still open then is cut, and
+ *   the caller goes on with the rest of the stop.
  * @structure
  *   - trackRequests(server) → { inFlight() } — counts the requests this server is answering
  *   - drainServer(server, tracker, opts) → { endedStreams, cut, waitedMs }
  * @usage const tracker = trackRequests(server); ... await drainServer(server, tracker, { timeoutMs: 5000 });
  * @version-history
+ *   v1.1.0 — 2026-12-21 — Each poll ends a notification stream registered after the drain began, and
+ *     endedStreams counts it: a request already on an open connection could still open one and hold
+ *     the process until the limit (wish-the-stop-ends-mcp-post-streams-at-the-start-of-the-drain).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 1: drain-first shutdown).
  */
 import type { Server, IncomingMessage, ServerResponse } from 'node:http';
@@ -68,10 +73,13 @@ export async function drainServer(
   markDraining();
   // The listening socket closes now; the callback runs once every connection has ended.
   const closed = new Promise<void>((resolve) => { server.close(() => resolve()); });
-  const endedStreams = endDrainableStreams();
+  let endedStreams = endDrainableStreams();
   server.closeIdleConnections();
   while (tracker.inFlight() > 0 && Date.now() - started < opts.timeoutMs) {
     await new Promise((r) => setTimeout(r, pollMs));
+    // A stream whose request was already on an open connection registers after the first call;
+    // it is ended at the next poll, not held until the limit.
+    endedStreams += endDrainableStreams();
     // A keep-alive connection becomes idle when its last response ends; close it then.
     server.closeIdleConnections();
   }

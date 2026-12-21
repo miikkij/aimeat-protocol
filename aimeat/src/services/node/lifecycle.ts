@@ -17,6 +17,7 @@
  *   - setRestarter(fn) / canRestart() / requestRestart() — the restart a started node can do to itself
  * @usage if (nodePhase() !== 'ready') res.status(503)...
  * @version-history
+ *   2026-12-21 — endOnDrain's list names the two MCP notification streams, which register now.
  *   v1.2.0 — 2026-12-16 — setRestarter, canRestart and requestRestart: index-start.ts registers the
  *     stop that ends in a new process of the node, and the setup route asks for it after it saved
  *     the server settings, so the first account is created on the settings it asked for.
@@ -70,7 +71,8 @@ export function requestRestart(): boolean {
 const drainableStreams = new Set<{ end(): unknown; once(event: 'close', fn: () => void): unknown }>();
 
 /**
- * A long-lived notification stream (the SPA's live stream, the public activity stream) that a stop
+ * A long-lived notification stream (the SPA's live stream, the public activity stream, an MCP
+ * 2026-07-28 listen stream and a 2025-era MCP session's GET stream) that a stop
  * may end at once: the client reconnects by itself, to another process or to this node when it
  * is back. Work answered as a stream (a chat turn, a model's answer) is NOT registered here; it is
  * an in-flight request and gets the drain's wait.

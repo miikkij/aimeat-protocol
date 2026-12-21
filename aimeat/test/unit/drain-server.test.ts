@@ -9,6 +9,8 @@
  *   4 s, and an open live stream kept the server from closing, so it always left with exit code 1.
  *   test/e2e-graceful-shutdown.ts proves the same through a real SIGTERM where the system has one.
  * @version-history
+ *   2026-12-21 — A stream whose handler was still awaiting when the drain began, and so registered
+ *     after it, is ended at the next poll (wish-the-stop-ends-mcp-post-streams-at-the-start-of-the-drain).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 1: drain-first shutdown).
  */
 import { describe, it, expect } from 'vitest';
@@ -29,6 +31,14 @@ async function start(): Promise<Harness> {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write(':open\n\n');
       endOnDrain(res);
+      return;
+    }
+    if (req.url === '/late-stream') {
+      void gate.then(() => {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(':open\n\n');
+        endOnDrain(res);
+      });
       return;
     }
     res.end('ok');
@@ -52,17 +62,21 @@ function get(port: number, path: string): Promise<{ status: number; body: string
 }
 
 /** Open a live stream and resolve when the server has ended it. */
-function openStream(port: number): Promise<{ opened: Promise<void>; ended: Promise<void> }> {
+function openStream(port: number, path = '/stream'): Promise<{ opened: Promise<void>; ended: Promise<void> }> {
+  let opened: () => void = () => undefined;
+  const openedP = new Promise<void>((r) => { opened = r; });
+  let ended: () => void = () => undefined;
+  const endedP = new Promise<void>((r) => { ended = r; });
+  const req = http.request({ host: '127.0.0.1', port, path, agent: false }, (res) => {
+    res.on('end', () => ended());
+    res.on('close', () => ended());
+    res.once('data', () => opened());
+  });
+  req.end();
+  // The request is on its way; a stream whose handler waits answers its headers later.
   return new Promise((resolve, reject) => {
-    let opened: () => void = () => undefined;
-    const openedP = new Promise<void>((r) => { opened = r; });
-    const req = http.request({ host: '127.0.0.1', port, path: '/stream', agent: false }, (res) => {
-      const ended = new Promise<void>((r) => { res.on('end', () => r()); res.on('close', () => r()); });
-      res.once('data', () => opened());
-      resolve({ opened: openedP, ended });
-    });
     req.on('error', reject);
-    req.end();
+    req.once('socket', (s) => s.once('connect', () => resolve({ opened: openedP, ended: endedP })));
   });
 }
 
@@ -88,6 +102,25 @@ describe('drainServer', () => {
     expect(result.cut).toBe(0);
     expect(result.waitedMs).toBeLessThan(5_000);
     expect(h.server.listening).toBe(false);
+  });
+
+  it('ends a live stream that registers after the drain began, at the next poll and not at the limit', async () => {
+    const h = await start();
+    // /late-stream is a stream whose handler is still awaiting (a token check, a database read) when
+    // the drain begins, and registers when release() is called.
+    const stream = await openStream(h.port, '/late-stream');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(h.tracker.inFlight()).toBe(1);
+
+    const drained = drainServer(h.server, h.tracker, { timeoutMs: 3_000, pollMs: 20 });
+    await new Promise((r) => setTimeout(r, 100));
+    h.release();
+    await stream.opened;
+    await stream.ended;
+    const result = await drained;
+    expect(result.cut).toBe(0);
+    expect(result.endedStreams).toBe(1);
+    expect(result.waitedMs).toBeLessThan(1_500);
   });
 
   it('cuts a request that outlasts the limit and says so', async () => {
