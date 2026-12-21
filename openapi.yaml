@@ -103385,9 +103385,11 @@ paths:
         own machine, with `403 HTTPS_REQUIRED` and the https address to use, before anything is read.
         A fresh owner signing key is minted only when the owner has none or the
         client sets `request_owner_key`. When the operator requires email confirmation and
-        the account is unverified, responds 403 `EMAIL_NOT_VERIFIED` with `email_required`.
+        the account is unverified, responds 403 `EMAIL_NOT_VERIFIED` with `email_required`; for an
+        invitation code that came alone as `key`, the details also name the account's `username`, so
+        the sign-in window confirms the address with it and the code (POST /v1/ghii/login/attach-email).
 
-        An app does not sign people in: with `AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE` on, this route and
+        An app does not sign people in: with `AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE` on (the default), this route and
         every other sign-in, registration and session-refresh route answer 403
         `APP_ORIGIN_SIGN_IN` to a request that arrives on an app host, sends an app `Origin`, or
         comes from the isolated frame (`Origin: null`). An app signs in with

@@ -643,7 +643,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     if (opts.twoStepSetup) { var setupToken = opts.twoStepSetup; opts.twoStepSetup = null; twoStep.open(setupToken); }
 
     // The code key step (modal-code-key.js): the dialog opens on it when an app asked (tab 'key').
-    var codeKey = wireCodeKeyStep({ i: i, showView: showView, signInWithKey: function (k) { return auth.loginWithKey(k); }, onSuccess: finishLogin, twoStepAsked: twoStepAsked });
+    var codeKey = wireCodeKeyStep({ i: i, showView: showView, signInWithKey: function (k) { return auth.loginWithKey(k); }, onSuccess: finishLogin, twoStepAsked: twoStepAsked,
+      confirmEmail: function (u, p, h) { openEmailCompletion(u, p, h); } });
     if (opts.tab === 'key' || opts.key) codeKey.open();
 
     // The complete-account step: an address to confirm before the first session (modal-email-step.js).

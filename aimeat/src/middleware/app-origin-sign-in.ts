@@ -28,15 +28,18 @@
  *   The refusal is 403 APP_ORIGIN_SIGN_IN with the sentence an app author needs. The CORS middleware
  *   has already run, so an app can read it.
  *
- *   OFF BY DEFAULT, BY RULING. config.appOriginSignInRefuse (AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE) is
- *   off by default: every request that would be refused is logged and let through. The default
- *   stays off (decision-app-origin-sign-in-refusal-stays-off-by-default, 2026-11-19): the served
- *   SDK's sign-in modal (sdk-libs/auth/session.js, loginWithPassword) posts /v1/ghii/login from the
- *   app origin, so turning the refusal on stops password sign-in in every app. The setting is kept
- *   for a node that wants that trade.
+ *   ON BY DEFAULT, BY RULING. config.appOriginSignInRefuse (AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE) is on
+ *   unless set to false (decision-app-origin-sign-in-refusal-on-by-default-apps-and-the-store-,
+ *   2026-12-21, which replaced the ruling of 2026-11-19 that kept it off). The served sign-in library
+ *   no longer posts a password from an app: on a refusing node its in-page calls refuse before any
+ *   request and showLoginModal() opens signIn(), the node's own window (sdk-libs/auth/app-sign-in.js).
+ *   Off lets each request through and logs it, for a node whose apps still have their own form.
  * @structure SIGN_IN_ROUTES · isSignInRoute() · requestFromApp() · appOriginSignIn(config)
  * @usage app.use(appOriginSignIn(config));   // after corsMiddleware
  * @version-history
+ *   2026-12-21 — The refusal is on by default (config.ts), by the ruling of that day. The sign-in
+ *     link's two-step code (POST /v1/ghii/magic-link/second-factor) is a sign-in route too: it set the
+ *     owner session for a request from an app (change-prover run of 2026-12-21).
  *   2026-12-14 — isSignInRoute folds the path with the shared routePathKey (middleware/route-path-key.ts,
  *     coherence R10); the same answer for every path.
  *   v1.1.2 — 2026-12-01 — The sign-in link's open route counts for every method: its POST now spends
@@ -64,7 +67,7 @@ const SIGN_IN_ROUTES: Array<{ method: string | null; path: RegExp }> = [
     { method: 'POST', path: /^\/v1\/ghii\/register-web$/ },
     { method: 'POST', path: /^\/v1\/ghii\/verify-email$/ },         // answers with an agent token and keys
     { method: null, path: /^\/v1\/ghii\/login(\/.*)?$/ },           // password, passkey, Google/Entra, SAML, attach-email
-    { method: null, path: /^\/v1\/ghii\/magic-link\/(open|verify)$/ }, // the emailed GET and the press that posts it
+    { method: null, path: /^\/v1\/ghii\/magic-link\/(open|verify|second-factor)$/ }, // the emailed GET, the press that posts it, and its two-step code
     { method: 'POST', path: /^\/v1\/owners$/ },                     // returns the owner private key
     { method: 'POST', path: /^\/v1\/owners\/[^/]+\/recover$/ },
     { method: 'POST', path: /^\/v1\/auth\/refresh$/ },

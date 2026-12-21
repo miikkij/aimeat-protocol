@@ -379,7 +379,7 @@
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:44f3dbc888d627625902e29b"
+      "digest": "sha256:58c741207a94d96fae8c7528"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-13",
@@ -941,7 +941,7 @@
     },
     "node:aimeat-node-guide": {
       "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
-      "aimeat/src/routes/ghii/register-login.ts": "2efc0636daec57b9",
+      "aimeat/src/routes/ghii/register-login.ts": "c63c5c97c7f94cfa",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
     "node:ai-transparency": {

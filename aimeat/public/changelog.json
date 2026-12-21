@@ -4,6 +4,32 @@
     {
       "date": "2026-12-21",
       "kind": "security",
+      "id": "2026-12-21-sign-in-from-an-app-s-address-is-refused-by-default",
+      "highlight": false,
+      "audience": [
+        "operator",
+        "developer"
+      ],
+      "title": {
+        "en": "Sign-in from an app's address is refused by default",
+        "fi": "Sovelluksen osoitteesta kirjautuminen on oletuksena kielletty"
+      },
+      "body": {
+        "en": "A new or updated node refuses sign-in, account creation and the session refresh from an app's own address unless the operator turns the setting off (auth.app_origin_sign_in_refuse). An app signs people in with the node's own sign-in window, so it never holds a person's session or password.",
+        "fi": "Uusi tai päivitetty palvelin estää kirjautumisen, tilin luomisen ja istunnon uusimisen sovelluksen omasta osoitteesta, ellei ylläpitäjä kytke asetusta pois (auth.app_origin_sign_in_refuse). Sovellus kirjaa ihmiset sisään palvelimen omassa kirjautumisikkunassa, joten se ei koskaan saa ihmisen istuntoa eikä salasanaa."
+      },
+      "summary": {
+        "en": "Apps sign people in through the node's own window by default, never with their own form.",
+        "fi": "Sovellukset kirjaavat ihmiset oletuksena palvelimen omassa ikkunassa, eivät omalla lomakkeella."
+      },
+      "impact": {
+        "en": "An app that still has its own sign-in form stops signing people in until it calls AIMEAT.auth.signIn(), or until the operator turns the setting off.",
+        "fi": "Sovellus, jossa on vielä oma kirjautumislomake, ei kirjaa ketään sisään ennen kuin se kutsuu AIMEAT.auth.signIn()-funktiota tai ylläpitäjä kytkee asetuksen pois."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "security",
       "id": "2026-12-21-an-app-no-longer-handles-your-password",
       "highlight": true,
       "audience": [

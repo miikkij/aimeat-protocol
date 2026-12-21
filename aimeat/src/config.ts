@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-21 — appOriginSignInRefuse is on unless AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE is 'false'.
  *   2026-12-17 — usageWatchDefaults(): the usage watch and the address precision (config/usage-watch.ts).
  *   2026-12-15 — federationUnvouchedNetworkTier from AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER (federation phase 5.5).
  *   2026-12-10 — Thirteen AIMEAT_RL_* usage limits (config/usage-limits.ts): emailed invitations, email
@@ -709,7 +710,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // The outside services the operator switched on for every account: a JSON list, none by default
     // (config/operator-services.ts). A refused value is logged and read as none.
     operatorServices: parseOperatorServicesEnv(process.env.AIMEAT_OPERATOR_SERVICES),
-    appOriginSignInRefuse: process.env.AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE === 'true',
+    // An app does not sign people in (middleware/app-origin-sign-in.ts): on unless 'false'
+    // (decision-app-origin-sign-in-refusal-on-by-default-apps-and-the-store-, 2026-12-21).
+    appOriginSignInRefuse: process.env.AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE !== 'false',
     // MCP audit Phase 3 (F1): enforce per-agent scopes on the public /v1/mcp tool surface
     // (mirrors the REST requireScope gates). Default true — closes the least-privilege hole.
     // Set false for a warn-only rollout: tools are still registered, but would-be-filtered

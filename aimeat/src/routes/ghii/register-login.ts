@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — A code key alone on a node that requires a confirmed address answers EMAIL_NOT_VERIFIED
+ *     with the account's username, so the sign-in window can confirm the address with the key.
  *   2026-12-21 — POST /v1/ghii/login takes a code key alone as `key`: the account the key made signs in
  *     with the key as its password, every rule of a password sign-in included (services/owner/code-key-lookup.ts).
  *   2026-12-20 — A comment only: every peer gets 409 FEDERATED_SIGN_IN_AT_HOME from 4.9.0, not 4.8.0
@@ -415,6 +417,7 @@ export function registerRegisterLoginRoutes(
         // above), unless a code key comes alone: the account is the one the key made, and the key is
         // checked below as its password, so every rule of a password sign-in holds for it. A key that
         // names no account answers exactly as a wrong password does.
+        let keyAccount: string | null = null;
         if (typeof req.body?.key === 'string') {
             const inv = await findCodeKeyInvitation(storage, config, req.body.key);
             if (!inv) {
@@ -423,6 +426,7 @@ export function registerRegisterLoginRoutes(
             }
             username = inv.provisionedOwner as string;
             password = req.body.key.trim();
+            keyAccount = username;
         }
 
         // An email, a full GHII (local or federated), or a bare handle — see login-identifier.ts.
@@ -693,10 +697,13 @@ export function registerRegisterLoginRoutes(
         // letting the sign-in modal collect/confirm an email and finish account setup.
         // `has_email` distinguishes legacy accounts with no email at all (attach one) from
         // accounts registered with an unverified email (prefill + resend a code).
+        // A code key that came alone gets its account's username too: the sign-in window confirms the
+        // address with the username and the key (POST /v1/ghii/login/attach-email), and the holder
+        // has no other place to learn it before the first sign-in. Only the right key reaches here.
         if (config.emailConfirmationRequired && ghiiRecord.verificationLevel < 1) {
             res.status(403).json(error(config.nodeId, 'EMAIL_NOT_VERIFIED',
                 'Email verification is required before you can log in. Check your email for the verification code.',
-                undefined, { email_required: true, has_email: !!ghiiRecord.notificationEmail }));
+                undefined, { email_required: true, has_email: !!ghiiRecord.notificationEmail, ...(keyAccount ? { username: keyAccount } : {}) }));
             return;
         }
 

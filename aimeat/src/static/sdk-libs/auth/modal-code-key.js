@@ -16,6 +16,9 @@
  * @structure codeKeyViewHtml(i, field) · wireCodeKeyStep(ctx) → { open(), keep(), resume(state) }
  * @usage import { codeKeyViewHtml, wireCodeKeyStep } from './modal-code-key.js';
  * @version-history
+ *   v1.1.0 — 2026-12-21 — EMAIL_NOT_VERIFIED for the right key opens the address step with the username
+ *     the node answers and the key as password; before, a node that requires a confirmed address showed
+ *     its raw English message and the keyholder could not go on.
  *   v1.0.0 — 2026-12-21 — Initial (wish-sdk-in-app-password-form-moves-to-the-signin-popup).
  */
 import { escHtml } from './theme.js';
@@ -47,6 +50,8 @@ export function codeKeyViewHtml(i, field) {
  * @param {(key: string) => Promise<unknown>} ctx.signInWithKey auth.loginWithKey.
  * @param {() => void} ctx.onSuccess Where a finished sign-in goes (the dialog's finishLogin).
  * @param {(e: any) => boolean} ctx.twoStepAsked Opens the two-step enrolment when the node asks for it.
+ * @param {(username: string, password: string, hasEmail: boolean) => void} [ctx.confirmEmail] The
+ *   dialog's address step (modal-email-step.js), for a node that requires a confirmed address.
  */
 export function wireCodeKeyStep(ctx) {
   var i = ctx.i;
@@ -79,6 +84,13 @@ export function wireCodeKeyStep(ctx) {
     } catch (e) {
       var ex = /** @type {any} */ (e) || {};
       if (ctx.twoStepAsked(ex)) { go.textContent = goLabel; go.disabled = false; return; }
+      // The key was right and the node asks for a confirmed address first: the address step runs with
+      // the account's username, which the node answers for the right key only, and the key as password.
+      if (ex.code === 'EMAIL_NOT_VERIFIED' && ex.details && typeof ex.details.username === 'string' && ctx.confirmEmail) {
+        go.textContent = goLabel; go.disabled = false;
+        ctx.confirmEmail(ex.details.username, key, !!ex.details.has_email);
+        return;
+      }
       fail(ex.status === 401 || /Invalid username or password/.test(String(ex.message || ''))
         ? (i.codeKeyWrong || 'That invitation code does not open an account here. Check it and try again. If your invitation mail also gives a username, choose Sign in with a username.')
         : String(ex.message || ex));

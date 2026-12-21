@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-21 — auth.app_origin_sign_in_refuse is on by default; its description says what on and off do now.
  *   2026-12-17 — security.siem_format, security.siem_webhook_url and security.siem_webhook_secret (a
  *     secret row), all mutable: the export's shape and its HTTPS webhook (usage watch slice 4).
  *   2026-12-17 — usage_watch.* and security.ip_precision_v4 / _v6 (schema-usage-watch.ts;
@@ -272,7 +273,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // How long an unspent basic-agents enrolment grant stays usable. The daemon that will spend it is
   // connected at the moment the button is pressed, so a longer window only lengthens the time a
   // stolen grant id is worth something.
-  { key: 'appOriginSignInRefuse', dotPath: 'auth.app_origin_sign_in_refuse', envVar: 'AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Refuse sign-in and registration from an app, so an app never holds the owner session. Off (the default, and it stays so): each such request is logged and let through. On stops password sign-in in every app, because the SDK sign-in window in an app signs in from the app\'s own address.' },
+  { key: 'appOriginSignInRefuse', dotPath: 'auth.app_origin_sign_in_refuse', envVar: 'AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Refuse sign-in and registration from an app, so an app never holds the owner session. On by default: an app signs a person in with AIMEAT.auth.signIn(), the node\'s own window, and the served sign-in library refuses an app\'s own password, account-creation, invitation-code and passkey calls. Off lets each such request through and logs it, for a node whose apps still have their own sign-in form.' },
   { key: 'agentEnrolmentGrantTtlSeconds', dotPath: 'auth.agent_enrolment_grant_ttl_seconds', envVar: 'AIMEAT_AGENT_ENROLMENT_TTL', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 60 && (v as number) <= 3600, immutable: false, description: 'How long an unspent agent-enrolment grant stays usable, in seconds', range: '60-3600' },
   // Immutable on purpose, and not only because the loader would hand this string-typed door a
   // string where the node reads a list: which organisations may sign in is a decision that belongs

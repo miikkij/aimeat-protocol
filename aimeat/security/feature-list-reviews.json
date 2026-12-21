@@ -382,7 +382,7 @@
       "digest": "sha256:a72904d27daa0128b728aad5"
     },
     "20. Security": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/middleware/app-origin-sign-in.ts",
         "aimeat/src/middleware/rate-limit.ts",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:386368f3eca3a7a85e5785a1"
+      "digest": "sha256:d4b1fd0e703a684514ea9db9"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-20",
@@ -1396,7 +1396,7 @@
       "aimeat/src/services/consul-config.ts": "2590de340ce557d8"
     },
     "20. Security": {
-      "aimeat/src/middleware/app-origin-sign-in.ts": "ce5c3b0348c532d1",
+      "aimeat/src/middleware/app-origin-sign-in.ts": "9944dc1e844669c7",
       "aimeat/src/middleware/rate-limit.ts": "404690c7b00408d5",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/utils/url-validator.ts": "c62c5d7a5b71451b",

@@ -125,7 +125,7 @@ list are below, grouped by topic, each with the page that explains it.
 ### Apps, agents and endpoints ([13](13-apps-agents-endpoints.md))
 
 - Any account can publish an app, and with the code defaults (`AIMEAT_APP_DEFAULT_ACCESS=anyone`, `AIMEAT_APP_DEFAULT_LISTING=listed`) a new app is open to anyone and listed. No operator reviews an app's code before it is published.
-- `AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE` is off by default, and the default stays off: a sign-in request from an app origin is logged and let through, because the SDK's sign-in window in an app signs in from the app's own address. Turning it on stops password sign-in in every app. Such a sign-in does not replace a session the browser already holds on the node; in a browser with no session it sets the node's session cookie, as the app's silent sign-in needs.
+- `AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE` is on by default, so an app that still has its own sign-in form stops working until it moves to `AIMEAT.auth.signIn()`, the node's own window. Set it to `false` for such apps: each sign-in request from an app origin is then logged and let through. Such a sign-in does not replace a session the browser already holds on the node; in a browser with no session it sets the node's session cookie.
 - An extension's own namespace `ext:<name>` is readable by anyone without sign-in.
 - Installing a package is the owner's decision; IT has no approval step for it.
 - An agent holding `agent:write` can allow a program on the owner's computer that the computer already holds, without the owner in person. On the first start after an update the connector adopts the commands it already had, and a command whose files kept old timestamps can be adopted the same way.

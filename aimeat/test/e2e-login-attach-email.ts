@@ -12,6 +12,9 @@
  *   delivered over SMTP (absent here), so it is covered by the unchanged verify-email path + the wrong-code
  *   assertion below.
  * @version-history
+ *   2026-12-21 — A long code key alone under the gate answers EMAIL_NOT_VERIFIED with its username, the
+ *     address step runs with it and the key, and the key alone then signs in; a sign-in that named the
+ *     account and an unknown key are told no username.
  *   2026-12-15 — Registration with a taken verified address is answered as a fresh one (201 and a
  *     verification id), on the developer's decision of that day (F-fb2e87eb74).
  *   2026-11-15 — Audit M105, L069: with the lockout on, attach-email locks an account and then refuses
@@ -132,6 +135,9 @@ async function main() {
     const keyCode = 'KeyCode12345';
     const linkKeyOwner = `linkkey${Date.now() % 1000000}`;
     const linkKeyEmail = `linkkey-${Date.now()}@example.com`;
+    const aloneKeyOwner = `alonekey${Date.now() % 1000000}`;
+    const aloneKeyEmail = `alonekey-${Date.now()}@example.com`;
+    const aloneKeyCode = `AloneKey-${Date.now()}-code`;
     let verificationId = '';
 
     console.log('\n=== Login → attach-email recovery E2E ===\n');
@@ -178,6 +184,12 @@ async function main() {
                 body: JSON.stringify({ email: linkKeyEmail, username: linkKeyOwner, code: keyCode, display_name: 'Link Key Holder' }),
             });
             assert(third.status === 201, `third code mint ${third.status}: ${JSON.stringify(third.body.error)}`);
+            // A fourth key, long enough to sign in alone in the node's window.
+            const fourth = await json(`/v1/organisms/${org.body.data.organism.id}/invitations/code`, {
+                method: 'POST', headers: { Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ email: aloneKeyEmail, username: aloneKeyOwner, code: aloneKeyCode, display_name: 'Alone Key Holder' }),
+            });
+            assert(fourth.status === 201 && fourth.body.data.key_alone === true, `fourth code mint ${fourth.status}: ${JSON.stringify(fourth.body.error ?? fourth.body.data?.key_alone)}`);
         });
     } finally {
         await stopServer(server);
@@ -237,6 +249,29 @@ async function main() {
             assert(status === 403, `expected 403, got ${status}`);
             assert(body.error?.code === 'EMAIL_NOT_VERIFIED', `code ${body.error?.code}`);
             assert(body.error?.details?.has_email === true, 'details.has_email should be true for a key account');
+            assert(body.error?.details?.username === undefined, 'a sign-in that named the account is not told its username');
+        });
+        // A key that comes alone names no account, so the answer says which one: the window confirms
+        // the address with that username and the key, and the first sign-in with the key alone follows.
+        await test('a long code key alone → 403 EMAIL_NOT_VERIFIED with its username; the address step and the first sign-in follow', async () => {
+            const wrong = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ key: `NotAnyKey-${Date.now()}-code` }) });
+            assert(wrong.status === 401 && wrong.body.error?.details?.username === undefined, `an unknown key names no account: ${wrong.status} ${JSON.stringify(wrong.body.error?.details)}`);
+            const alone = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ key: aloneKeyCode }) });
+            assert(alone.status === 403 && alone.body.error?.code === 'EMAIL_NOT_VERIFIED', `expected 403 EMAIL_NOT_VERIFIED, got ${alone.status} ${alone.body.error?.code}`);
+            assert(alone.body.error?.details?.username === aloneKeyOwner && alone.body.error?.details?.has_email === true,
+                `the answer names the key's account: ${JSON.stringify(alone.body.error?.details)}`);
+            const attach = await json('/v1/ghii/login/attach-email', {
+                method: 'POST', body: JSON.stringify({ username: alone.body.error.details.username, password: aloneKeyCode, email: aloneKeyEmail }),
+            });
+            assert(attach.status === 200 && typeof attach.body.data?.verification_id === 'string', `attach-email with the key ${attach.status}: ${JSON.stringify(attach.body.error)}`);
+            const code = '535353';
+            const id = await seedEmailVerification(aloneKeyOwner, aloneKeyEmail, code, { sqlitePath: db!.dbUrl || db!.sqlitePath });
+            const verified = await json('/v1/ghii/verify-email', { method: 'POST', body: JSON.stringify({ verification_id: id, code }) });
+            assert(verified.status === 200, `verify-email ${verified.status}: ${JSON.stringify(verified.body.error)}`);
+            const first = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ key: aloneKeyCode }) });
+            assert(first.status === 200 && first.body.data?.key_credentials?.username === aloneKeyOwner, `the key alone signs in after the address: ${first.status} ${JSON.stringify(first.body.error)}`);
+            const me = await json('/v1/ghii/me', { headers: { Authorization: `Bearer ${first.body.data.token}` } });
+            assert(me.status === 200 && JSON.stringify(me.body.data ?? {}).includes(aloneKeyOwner), `the session is the key's account: ${me.status}`);
         });
         await test('login with WRONG password → generic 401 (no email hint leaked)', async () => {
             const { status, body } = await json('/v1/ghii/login', {

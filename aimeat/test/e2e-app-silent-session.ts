@@ -22,6 +22,8 @@
  *   node's cookie".
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-silent-session
  * @version-history
+ *   2026-12-21 — The node runs with AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE=false: the refusal is on by
+ *     default now, and this suite is about a node that lets an app sign in.
  *   2026-12-15 — A sign-in by a cross-site navigation switches the session, as a browser sends it:
  *     without the Strict refresh cookie (change-prover m13 question; no code change needed).
  *   2026-12-15 — Initial: moved from e2e-app-silent.ts (its Phase 11, written the same day), which
@@ -63,6 +65,9 @@ async function startServer(): Promise<ChildProcess> {
         AIMEAT_RL_GLOBAL: '10000', AIMEAT_RL_AUTH: '1000', AIMEAT_DEFAULT_AGENT_SCOPES: '*',
         // This suite signs in more times than the default sign-in limit allows a minute.
         AIMEAT_LOGIN_RATE_LIMIT_MAX: '1000',
+        // What an app's sign-in does to the node's session is a question only while the operator lets
+        // an app sign in: the refusal is on by default since 2026-12-21, so this node turns it off.
+        AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE: 'false',
     };
     const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
     return waitForServer(child, OWN, { label: 'the silent-session node' });
