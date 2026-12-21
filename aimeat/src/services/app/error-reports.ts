@@ -20,14 +20,24 @@
  *   digits. No IP address is kept. A forged report can at most add counts to an app that exists, and
  *   the record is capped (MAX_KINDS distinct errors, the least recent dropped).
  *
+ *   WHO AND WHERE, COUNTED, NOT KEPT PER VISIT (cleanContext, addContext). Each error also counts the
+ *   coarse browser label of the report's User-Agent ("Chrome 131 · Windows · desktop", or "bot: …"
+ *   for a machine; signals/browser-label.ts), whether the page held a sign-in and whether it was the
+ *   app's owner (the script reads the page's stored session and sends one number, no identity), and
+ *   keeps the newest scripts and stylesheets that had failed to load, with their HTTP status. That
+ *   tells an owner whether an error is their code, one browser, a robot or a network that dropped
+ *   the page's libraries: "AIMEAT is not defined" with every /v1/libs script failed is the last.
+ *
  *   ONE RECORD, CHANGED ON ITS VERSION: the reports of one app that arrive while its record is being
  *   written wait and go in together in the next write (writeWaiting), and that write goes through
  *   updateRecord (record-cas.ts), so a burst of visitors loses no count and no report writes over
  *   another.
- * @structure appErrorsKey · redact · cleanReport · signatureOf · writeWaiting · recordAppError ·
- *   ownAppErrors · readAppErrors · clearAppErrors
- * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report: body });
+ * @structure appErrorsKey · redact · cleanReport · cleanContext · addContext · signatureOf ·
+ *   writeWaiting · recordAppError · ownAppErrors · readAppErrors · clearAppErrors
+ * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report, context });
  * @version-history
+ *   v1.3.0 — 2026-12-21 — Each error counts the browsers, the sign-in states and the offline reports
+ *     behind it and keeps the failed loads (cleanContext, addContext).
  *   v1.2.0 — 2026-12-20 — The read answers `collecting` { node, app }: whether the node's switch
  *     (AIMEAT_APP_ERRORS) and the owner's per-app one (marks.errorReports) let new errors in.
  *   v1.1.0 — 2026-12-20 — Reports of one app that arrive at the same time are written together, one
@@ -75,7 +85,30 @@ export interface AppErrorItem extends AppErrorReport {
   last_seen: string;
   /** Counts by the app version that was live, newest versions kept. */
   versions: Record<string, number>;
+  /** Counts by the coarse browser label (signals/browser-label.ts), the MAX_BROWSERS most frequent kept. Absent on records from before 2026-12-21. */
+  browsers?: Record<string, number>;
+  /** Counts by whether the page held a sign-in, and whether it was the app's owner. */
+  who?: Partial<Record<AppErrorWho, number>>;
+  /** The scripts and stylesheets that had failed to load when the error happened, the newest MAX_FAILED distinct. */
+  failed_loads?: FailedLoad[];
+  /** How many of the reports came from a browser that said it was offline. */
+  offline?: number;
 }
+
+/** Whether the page held a stored sign-in when the error happened, read from the page, no identity sent. */
+export type AppErrorWho = 'signed_out' | 'signed_in' | 'owner' | 'unknown';
+export const APP_ERROR_WHO: readonly AppErrorWho[] = ['signed_out', 'signed_in', 'owner', 'unknown'];
+
+/** A script or stylesheet of the page that did not load: its address without a query, and the HTTP status where the browser told it (0: no answer at all). */
+export interface FailedLoad { url: string; status: number | null }
+
+/** What one report says of the page and the browser around the error; it never changes the error's identity. */
+export interface AppErrorContext { browser: string; who: AppErrorWho; failed: FailedLoad[]; offline: boolean }
+
+/** The most browser labels one error counts separately. */
+export const MAX_BROWSERS = 10;
+/** The most failed loads one error keeps. */
+export const MAX_FAILED = 5;
 
 export interface AppErrorsRecord {
   v: 1;
@@ -124,6 +157,40 @@ export function cleanReport(raw: { k?: unknown; m?: unknown; s?: unknown; l?: un
   };
 }
 
+/**
+ * What a report says of the page and the browser, as the node keeps it: the coarse browser label of
+ * the request's User-Agent, the sign-in state the script read (si: 0 signed out, 1 signed in, 2 the
+ * app's owner), the failed loads cut to MAX_FAILED with their addresses redacted and their queries
+ * taken out, and whether the browser said it was offline.
+ */
+export function cleanContext(raw: { si?: unknown; fl?: unknown; off?: unknown }, browser: string): AppErrorContext {
+  const who: AppErrorWho = raw.si === 0 ? 'signed_out' : raw.si === 1 ? 'signed_in' : raw.si === 2 ? 'owner' : 'unknown';
+  const failed: FailedLoad[] = [];
+  for (const f of Array.isArray(raw.fl) ? raw.fl.slice(0, MAX_FAILED) : []) {
+    const u = f && typeof f === 'object' ? (f as { u?: unknown }).u : null;
+    const url = redact(cut(u, 1000)).replace(/[?#].*$/, '').slice(0, MAX_SOURCE);
+    if (!url || failed.some(x => x.url === url)) continue;
+    const s = (f as { s?: unknown }).s;
+    failed.push({ url, status: typeof s === 'number' && Number.isInteger(s) && s >= 0 && s < 1000 ? s : null });
+  }
+  return { browser: browser.slice(0, 80) || 'unknown', who, failed, offline: raw.off === 1 };
+}
+
+/** Count one report's context into an error it belongs to. */
+function addContext(item: AppErrorItem, ctx: AppErrorContext): void {
+  const browsers = { ...(item.browsers ?? {}) };
+  browsers[ctx.browser] = (browsers[ctx.browser] ?? 0) + 1;
+  item.browsers = Object.fromEntries(Object.entries(browsers).sort((a, b) => b[1] - a[1]).slice(0, MAX_BROWSERS));
+  const who = { ...(item.who ?? {}) };
+  who[ctx.who] = (who[ctx.who] ?? 0) + 1;
+  item.who = who;
+  if (ctx.failed.length) {
+    const kept = (item.failed_loads ?? []).filter(f => !ctx.failed.some(n => n.url === f.url));
+    item.failed_loads = [...ctx.failed, ...kept].slice(0, MAX_FAILED);
+  }
+  if (ctx.offline) item.offline = (item.offline ?? 0) + 1;
+}
+
 /** One error's identity: its kind, its message with the numbers out, where it came from. */
 export function signatureOf(r: AppErrorReport): string {
   const shape = [r.kind, r.message.replace(/\d+/g, '#'), r.source, r.line ?? ''].join('|');
@@ -154,6 +221,7 @@ interface PendingReport {
   sig: string;
   version: string;
   at: string;
+  context: AppErrorContext | null;
   done: (answer: { isNew: boolean; told: boolean }) => void;
   fail: (err: unknown) => void;
 }
@@ -179,7 +247,7 @@ async function writeWaiting(deps: { storage: Storage; config: AimeatConfig }, ow
     const answers = batch.map(() => ({ isNew: false, told: false }));
     try {
       await updateRecord(storage, ownerGhii, appErrorsKey(filename), parseRecord(filename), (cur) => {
-        const items = cur.items.map(i => ({ ...i, versions: { ...i.versions } }));
+        const items: AppErrorItem[] = cur.items.map(i => ({ ...i, versions: { ...i.versions } }));
         let notifiedAt = cur.notified_at;
         batch.forEach((p, n) => {
           answers[n] = { isNew: false, told: false };
@@ -190,9 +258,12 @@ async function writeWaiting(deps: { storage: Storage; config: AimeatConfig }, ow
             found.versions[p.version] = (found.versions[p.version] ?? 0) + 1;
             const kept = Object.keys(found.versions).sort((a, b) => Number(b) - Number(a)).slice(0, MAX_VERSIONS);
             found.versions = Object.fromEntries(kept.map(k => [k, found.versions[k]]));
+            if (p.context) addContext(found, p.context);
             return;
           }
-          items.push({ ...p.report, sig: p.sig, count: 1, first_seen: p.at, last_seen: p.at, versions: { [p.version]: 1 } });
+          const item: AppErrorItem = { ...p.report, sig: p.sig, count: 1, first_seen: p.at, last_seen: p.at, versions: { [p.version]: 1 } };
+          if (p.context) addContext(item, p.context);
+          items.push(item);
           if (items.length > MAX_KINDS) {
             items.sort((a, b) => (a.last_seen < b.last_seen ? 1 : -1));
             items.length = MAX_KINDS;
@@ -237,7 +308,7 @@ async function writeWaiting(deps: { storage: Storage; config: AimeatConfig }, ow
  */
 export function recordAppError(
   deps: { storage: Storage; config: AimeatConfig },
-  input: { ownerGhii: string; filename: string; version?: number | null; report: AppErrorReport },
+  input: { ownerGhii: string; filename: string; version?: number | null; report: AppErrorReport; context?: AppErrorContext | null },
 ): Promise<{ isNew: boolean; told: boolean }> {
   const { ownerGhii, filename, report } = input;
   const key = `${ownerGhii}\n${filename}`;
@@ -249,6 +320,7 @@ export function recordAppError(
       sig: signatureOf(report),
       version: input.version == null ? '?' : String(input.version),
       at: new Date().toISOString(),
+      context: input.context ?? null,
       done,
       fail,
     });

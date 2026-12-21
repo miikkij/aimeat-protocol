@@ -10,10 +10,13 @@
  *   script is stripped from an uploaded served copy, leaving the author's bytes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-error-reports.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-21 — The context: the script, run in a stand-in browser, sends the sign-in state,
+ *     the failed loads and the offline flag; the node counts browsers and sign-in states per error.
  *   v1.1.0 — 2026-12-20 — The two switches: the node's AIMEAT_APP_ERRORS and the owner's marks.errorReports
  *     decide whether the reporter is served, and the read says whether new errors arrive.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
  */
+import vm from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const notifyCalls: Array<{ to: string; input: Record<string, unknown> }> = [];
@@ -22,7 +25,8 @@ vi.mock('../../src/services/notify.js', () => ({
 }));
 vi.mock('../../src/services/event-bus.js', () => ({ emitChange: () => {} }));
 
-const { redact, cleanReport, signatureOf, recordAppError, readAppErrors, clearAppErrors, ownAppErrors, appErrorsKey, MAX_KINDS } = await import('../../src/services/app/error-reports.js');
+const { redact, cleanReport, cleanContext, signatureOf, recordAppError, readAppErrors, clearAppErrors, ownAppErrors, appErrorsKey, MAX_KINDS } = await import('../../src/services/app/error-reports.js');
+const { browserLabel } = await import('../../src/services/signals/browser-label.js');
 const { errorReportSnippet, ERRORS_MARK, servedErrorReportsOn } = await import('../../src/services/app/error-report-script.js');
 const { parseMarksInput } = await import('../../src/services/app/marks.js');
 const { ownerTagsFor } = await import('../../src/services/visibility/analytics-tags.js');
@@ -79,6 +83,35 @@ describe('counted for the owner', () => {
     expect(rec.items).toHaveLength(1);
     expect(rec.items[0]).toMatchObject({ count: 2, versions: { 3: 1, 4: 1 }, line: 12 });
     expect(storage.mem.get(`alice@node-1|${appErrorsKey('shop.html')}`).visibility).toBe('owner');
+  });
+
+  it('counts the browsers and sign-in states behind an error and keeps its newest failed loads', async () => {
+    const storage = fakeStorage();
+    const send = (ua: string, raw: Record<string, unknown>) => recordAppError({ storage, config }, {
+      ownerGhii: 'alice@node-1', filename: 'shop.html', version: 3, report: report('AIMEAT is not defined'), context: cleanContext(raw, browserLabel(ua)),
+    });
+    const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.86 Safari/537.36';
+    await send(chrome, { si: 0, fl: [{ u: 'https://shop.apps.node.example/v1/libs/aimeat-auth.js?t=bob@example.com', s: 0 }], off: 1 });
+    await send(chrome, { si: 2, fl: [{ u: 'https://shop.apps.node.example/v1/libs/aimeat-data.js', s: 502 }] });
+    await send('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', {});
+    const [item] = (await readAppErrors(storage, 'alice@node-1', 'shop.html')).items;
+    expect(item.count).toBe(3);
+    expect(item.browsers).toEqual({ 'Chrome 131 · Windows · desktop': 2, 'bot: googlebot': 1 });
+    expect(item.who).toEqual({ signed_out: 1, owner: 1, unknown: 1 });
+    expect(item.offline).toBe(1);
+    expect(item.failed_loads).toEqual([
+      { url: 'https://shop.apps.node.example/v1/libs/aimeat-data.js', status: 502 },
+      { url: 'https://shop.apps.node.example/v1/libs/aimeat-auth.js', status: 0 },
+    ]);
+  });
+
+  it('labels browsers coarsely, without what tells one person from another', () => {
+    expect(browserLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1')).toBe('Safari 18 · iOS · phone');
+    expect(browserLabel('Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0')).toBe('Firefox 133 · Linux · desktop');
+    expect(browserLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.70')).toBe('Edge 131 · Windows · desktop');
+    expect(browserLabel('Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe('Chrome 131 · Android · tablet');
+    expect(browserLabel('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36')).toBe('bot: headlesschrome');
+    expect(browserLabel('')).toBe('unknown');
   });
 
   it('loses no count when reports arrive at the same time', async () => {
@@ -161,6 +194,54 @@ describe('the script on every served app page', () => {
     expect(s).toContain('"https://node.example/v1/signals/errors"');
     expect(s.indexOf('</script>')).toBe(s.length - '</script>'.length);
     expect(s).toContain('unhandledrejection');
+  });
+
+  /** Run the snippet in a stand-in browser and give back what it sent for one error. */
+  function runSnippet(opts: { session?: unknown; online?: boolean; entries?: any[] }) {
+    const listeners: Array<{ type: string; fn: (e: any) => void; capture: boolean }> = [];
+    const sent: string[] = [];
+    const store: Record<string, string> = opts.session === undefined ? {} : { aimeat_session: JSON.stringify(opts.session) };
+    const win: any = {
+      addEventListener: (type: string, fn: (e: any) => void, capture?: boolean) => listeners.push({ type, fn, capture: !!capture }),
+    };
+    win.window = win;
+    const sandbox = {
+      window: win,
+      navigator: { sendBeacon: (_u: string, body: string) => { sent.push(body); return true; }, onLine: opts.online !== false },
+      localStorage: { getItem: (k: string) => store[k] ?? null },
+      location: { origin: 'https://shop.apps.node.example' },
+      performance: {
+        getEntriesByName: (n: string) => (opts.entries ?? []).filter(e => e.name === n),
+        getEntriesByType: () => opts.entries ?? [],
+      },
+    };
+    const code = errorReportSnippet('https://node.example', 'alice@node-1', 'shop.html').replace(/^<script[^>]*>/, '').replace(/<\/script>$/, '');
+    vm.runInNewContext(code, sandbox);
+    const fire = (type: string, e: any, capture: boolean) => listeners.filter(l => l.type === type && l.capture === capture).forEach(l => l.fn(e));
+    // A script that did not load: its element's error event, seen only in the capture phase.
+    fire('error', { target: { nodeType: 1, tagName: 'SCRIPT', src: 'https://shop.apps.node.example/v1/libs/aimeat-auth.js?v=1' } }, true);
+    // The app's own code then meets the missing global.
+    fire('error', { target: win, message: 'Uncaught ReferenceError: AIMEAT is not defined', filename: 'https://shop.apps.node.example/', lineno: 4865, colno: 11, error: { stack: 'ReferenceError: AIMEAT is not defined' } }, false);
+    return sent.map(b => JSON.parse(b));
+  }
+
+  it('sends the page\'s sign-in state, its failed loads with their status, and whether it was offline', () => {
+    const entries = [
+      { name: 'https://shop.apps.node.example/v1/libs/aimeat-auth.js?v=1', initiatorType: 'script', responseStatus: 0 },
+      { name: 'https://shop.apps.node.example/v1/libs/aimeat-data.js', initiatorType: 'script', responseStatus: 502 },
+      { name: 'https://shop.apps.node.example/ok.js', initiatorType: 'script', responseStatus: 200 },
+      { name: 'https://cdn.example/x.js', initiatorType: 'script', responseStatus: 0 },
+    ];
+    const [owner] = runSnippet({ session: { ghii: 'alice@node-1' }, entries, online: false });
+    expect(owner).toMatchObject({ o: 'alice@node-1', a: 'shop.html', l: 4865, si: 2, off: 1 });
+    expect(owner.fl).toEqual([
+      { u: 'https://shop.apps.node.example/v1/libs/aimeat-auth.js', s: 0 },
+      { u: 'https://shop.apps.node.example/v1/libs/aimeat-data.js', s: 502 },
+    ]);
+    expect(runSnippet({ session: { ghii: 'bob@node-1' } })[0]).toMatchObject({ si: 1, off: 0 });
+    expect(runSnippet({})[0]).toMatchObject({ si: 0 });
+    // The session's identity never leaves the page.
+    expect(JSON.stringify(runSnippet({ session: { ghii: 'bob@node-1', jwt: 'eyJsecret' } }))).not.toMatch(/bob|eyJ/);
   });
 
   it('is taken back out of an uploaded served copy, leaving the author\'s bytes', () => {

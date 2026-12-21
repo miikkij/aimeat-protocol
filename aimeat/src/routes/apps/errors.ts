@@ -9,13 +9,16 @@
  *   THE REPORT is sent by the script every served app page carries (error-report-script.ts) with
  *   sendBeacon, so it arrives as text/plain and with no credentials. It is counted only for an app that
  *   exists under an owner of this node; a forged one can at most add counts to such an app, the record
- *   is capped, and the address is rate limited per caller address. Nothing of the caller is kept.
+ *   is capped, and the address is rate limited per caller address. Nothing of the caller is kept but
+ *   a coarse label of its browser (services/signals/browser-label.ts), counted per error.
  *
  *   THE OWNER'S SIDE reads the record of an app of the account the caller acts in: the owner and their
  *   own agents with signals:read, a clear with app:write. A session from another node has no app here.
  * @structure appErrorsRouter — POST /v1/signals/errors · GET /v1/apps/errors · DELETE /v1/apps/errors
  * @usage router.use(appErrorsRouter(config, storage));   // mounted from routes/signals.ts
  * @version-history
+ *   v1.2.0 — 2026-12-21 — The report's context: the browser label from the User-Agent, the page's
+ *     sign-in state (si), its failed loads (fl) and whether it was offline (off).
  *   v1.1.0 — 2026-12-20 — A report for an app whose reporter the node (AIMEAT_APP_ERRORS) or the owner
  *     (marks.errorReports) switched off records nothing; the read says whether the app collects.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
@@ -30,7 +33,8 @@ import { callerOf } from '../../middleware/caller.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
 import { resolveAppFilename } from '../../services/app/app-ref.js';
-import { cleanReport, ownAppErrors, recordAppError } from '../../services/app/error-reports.js';
+import { cleanContext, cleanReport, ownAppErrors, recordAppError } from '../../services/app/error-reports.js';
+import { browserLabel } from '../../services/signals/browser-label.js';
 import { servedErrorReportsOn } from '../../services/app/error-report-script.js';
 import { localAccountName } from '../../utils/gaii.js';
 
@@ -44,6 +48,12 @@ const ReportSchema = z.object({
   l: z.number().int().nullable().optional(),
   c: z.number().int().nullable().optional(),
   st: z.string().max(6000).optional(),
+  /** The page's sign-in: 0 none, 1 signed in, 2 the app's owner; absent from a page served before 2026-12-21. */
+  si: z.number().int().min(-1).max(2).optional(),
+  /** The scripts and stylesheets that had failed to load, with the HTTP status where the browser knew it. */
+  fl: z.array(z.object({ u: z.string().max(1000), s: z.number().int().nullable().optional() })).max(10).optional(),
+  /** 1 when the browser said it was offline. */
+  off: z.number().int().min(0).max(1).optional(),
 });
 
 export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -74,7 +84,9 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
         if (!app || !servedErrorReportsOn(config, app.manifest)) return;
         const report = cleanReport(b);
         if (!report) return;
-        await recordAppError({ storage, config }, { ownerGhii: b.o, filename: b.a, version: app.versionNumber, report });
+        // The browser as a coarse label; the User-Agent itself is not kept.
+        const context = cleanContext(b, browserLabel(req.get('user-agent')));
+        await recordAppError({ storage, config }, { ownerGhii: b.o, filename: b.a, version: app.versionNumber, report, context });
       } catch (e) {
         logger.warn('app-errors: a report could not be counted', { error: String(e) });
       }

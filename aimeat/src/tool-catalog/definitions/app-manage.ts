@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-21 — errors names the browsers, the sign-in states and the failed loads each error carries.
  *   2026-12-21 — legal: format statement and its fields conformance, checked, method, limitations,
  *     language and contact (wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  *   2026-12-20 — spec_history and the `revision` field; spec_set names expected_revision over a spec
@@ -441,7 +442,7 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
     visitors: { fields: F(['filename'], ['days']), scope: 'signals:read',
         summary: 'who opened the app and from where; read the answer\'s `reading` block before repeating a number' },
     errors: { fields: F(['filename'], []), scope: 'signals:read',
-        summary: 'the app\'s uncaught page errors, each distinct error once with how many times, when first and last, the app versions and the first stack lines; no user data. `collecting` says whether new errors arrive (the node\'s switch and the app\'s marks errorReports). Read it when the owner says the app breaks, then fix the code' },
+        summary: 'the app\'s uncaught page errors, each distinct error once with how many times, when first and last, the app versions, the first stack lines, the browsers it happened in, whether the page was signed in or the owner\'s own, and the scripts that had failed to load with their HTTP status (all of them failed: a network or the node, not the app\'s code); no user data. `collecting` says whether new errors arrive (the node\'s switch and the app\'s marks errorReports). Read it when the owner says the app breaks, then fix the code' },
     errors_clear: { fields: F(['filename'], []), scope: 'app:write',
         summary: 'empty the app\'s error list once the errors are fixed, so a new one shows' },
     visitors_measure: { fields: F(['filename', 'on'], ['geo']), scope: 'signals:write',

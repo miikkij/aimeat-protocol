@@ -33026,8 +33026,14 @@ paths:
         versions it happened in and its first stack lines. No user data is kept: query strings,
         email addresses, tokens, keys and long digit runs are taken out of a message on the node, and
         no address of the reporting browser is stored. At most 50 distinct errors are kept, the least
-        recently seen dropped. Response `data`: `{ app, collecting: { node, app }, total, distinct, items:
-        [{ sig, kind, message, source, line, col, stack, count, first_seen, last_seen, versions }] }`, most
+        recently seen dropped. Each error also counts the coarse browser labels behind it (`browsers`,
+        e.g. "Chrome 131 · Windows · desktop" or "bot: googlebot", the 10 most frequent), whether the
+        page held a sign-in (`who`: signed_out, signed_in, owner, unknown), the reports sent while the
+        browser was offline (`offline`), and keeps the newest 5 scripts and stylesheets that had failed
+        to load (`failed_loads`: url without query, HTTP status where the browser knew it, 0 for no
+        answer); errors recorded before 2026-12-21 lack these four. Response `data`: `{ app, collecting:
+        { node, app }, total, distinct, items: [{ sig, kind, message, source, line, col, stack, count,
+        first_seen, last_seen, versions, browsers?, who?, offline?, failed_loads? }] }`, most
         recent first. `collecting` says whether new errors arrive: the node's AIMEAT_APP_ERRORS and the
         app's own switch (PATCH /v1/apps/{filename} with marks.errorReports).
       tags: [Apps]
@@ -33070,9 +33076,12 @@ paths:
       summary: An app page reports an uncaught error to the app's owner
       description: >
         Public. Sent by the script the node adds to every served app page, with sendBeacon, as
-        text/plain JSON `{ o, a, k, m, s, l, c, st }`: the owner's GHII, the app's filename, the kind
-        (error or rejection), the message, the script address with its query cut, the line, the column
-        and the first stack lines. Answered 204 whatever happens, so it tells a caller nothing; counted
+        text/plain JSON `{ o, a, k, m, s, l, c, st, si, fl, off }`: the owner's GHII, the app's filename,
+        the kind (error or rejection), the message, the script address with its query cut, the line, the
+        column, the first stack lines, the page's sign-in (si: 0 none, 1 signed in, 2 the app's owner,
+        -1 not readable; no identity), the scripts and stylesheets that had failed to load (fl, at most
+        10 `{ u, s }`: address and HTTP status) and 1 in off when the browser was offline. The node
+        keeps a coarse label of the request's User-Agent, never the string itself. Answered 204 whatever happens, so it tells a caller nothing; counted
         only for an app of an owner of this node, cut and cleaned of personal data, and rate limited
         per caller address (30 a minute). The owner hears of a new distinct error with one notice a day
         at most.

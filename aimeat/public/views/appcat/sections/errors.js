@@ -15,9 +15,11 @@
  *   THE SWITCH. "Collect errors from this app" is the app's marks.errorReports (PATCH /v1/apps/<file>,
  *   the marks endpoint), answered back in the read's `collecting`; when the node's operator switched
  *   the reporter off for every app (AIMEAT_APP_ERRORS), the switch is shown off and cannot be changed.
- * @structure meta · ErrorRow · default export ErrorsSection({ d })
+ * @structure meta · browsersText · whoText · failedText · ErrorRow · default export ErrorsSection({ d })
  * @usage const mod = await import('./sections/errors.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.2.0 — 2026-12-21 — Each error also says the browsers it was seen in, whether the page was
+ *     signed in or the owner's own, how many reports came offline, and what had failed to load.
  *   v1.1.0 — 2026-12-20 — The switch "Collect errors from this app" (marks.errorReports); the node's own
  *     switch shown when it is off.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
@@ -60,7 +62,29 @@ function shortSource(source) {
   }
 }
 
-/** One distinct error: what it said, where, how often, when, and in which versions. */
+/** The browsers an error was seen in, most first: "Chrome 131 · Windows · desktop: 2, Safari 18 · iOS · phone: 1". */
+function browsersText(browsers) {
+  return Object.entries(browsers || {}).sort((a, b) => b[1] - a[1]).map(([label, n]) => `${label}: ${n}`).join(', ');
+}
+
+/** Who had the page open, by sign-in state: "signed out 2 · you 1". */
+function whoText(who) {
+  return ['signed_out', 'signed_in', 'owner', 'unknown']
+    .filter((k) => who && who[k] > 0)
+    .map((k) => x(`errors.who.${k}`, { n: who[k] }))
+    .join(' · ');
+}
+
+/** The page's scripts and stylesheets that had not loaded, address and status: "shop.apps.example/v1/libs/aimeat-auth.js (no answer)". */
+function failedText(failed) {
+  return (failed || []).map((f) => {
+    const status = f.status == null ? x('errors.status.unknown') : f.status === 0 ? x('errors.status.none') : String(f.status);
+    // The host stays: a library from the app's own address and one from a CDN fail for different reasons.
+    return `${String(f.url).replace(/^https?:\/\//, '')} (${status})`;
+  }).join(', ');
+}
+
+/** One distinct error: what it said, where, how often, when, in which versions, browsers and sign-in states, and what had failed to load. */
 function ErrorRow({ item }) {
   const page = shortSource(item.source);
   const where = item.line != null
@@ -68,8 +92,15 @@ function ErrorRow({ item }) {
     : page;
   const seen = x('errors.seen', { count: item.count, last: dateText(item.last_seen), first: dateText(item.first_seen) });
   const versions = versionsText(item.versions);
+  const browsers = browsersText(item.browsers);
+  const who = whoText(item.who);
+  const failed = failedText(item.failed_loads);
   const below = html`
     ${versions ? html`<${Note} kind="meta">${x('errors.versions', { list: versions })}<//>` : null}
+    ${browsers ? html`<${Note} kind="meta">${x('errors.browsers', { list: browsers })}<//>` : null}
+    ${who ? html`<${Note} kind="meta">${x('errors.whoLine', { list: who })}<//>` : null}
+    ${item.offline > 0 ? html`<${Note} kind="meta">${x('errors.offline', { n: item.offline })}<//>` : null}
+    ${failed ? html`<${Note} kind="meta">${x('errors.failed', { list: failed })}<//>` : null}
     ${item.stack ? html`<${Note} kind="meta" mono>${item.stack}<//>` : null}`;
   const tag = html`<${Mark} tone=${item.kind === 'rejection' ? 'dim' : 'coral'}>${x(`errors.kind.${item.kind}`)}<//>`;
   return html`
