@@ -15,6 +15,8 @@
  *     offered nothing, and the pair is not offered again once it is in the list.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-criteria
  * @version-history
+ *   v1.2.1 — 2026-12-21 — The prose write names expected_revision: a text that replaces a spec needs it
+ *     since 2026-12-20 (409 REVISION_REQUIRED), and the suite still wrote without it.
  *   v1.2.0 — 2026-11-28 — An open line no longer refuses an update; the publish answer and the
  *     freshness read say whether the app is accepted at its live version
  *     (wish-avoin-hyv-ksymiskriteeri-ei-est-julkaisua-sovellus-n-kyy-ei-).
@@ -120,7 +122,9 @@ const LINES = [
         ]);
         assert(w.status === 200 && w.body.data.counts.open === 0, `none open: ${JSON.stringify(w.body?.data?.counts ?? w.body?.error)}`);
         assert(String(w.body.data.criteria[0].evidencedBy).includes(bob.name), 'an unchanged evidenced line keeps who evidenced it');
-        const prose = await json(`${app}/design-spec`, { method: 'PUT', headers: auth, body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nA list, now longer.\n' }) });
+        // A text that replaces the spec names the revision it read (409 REVISION_REQUIRED otherwise).
+        const read = await json(`${app}/design-spec`, { headers: auth });
+        const prose = await json(`${app}/design-spec`, { method: 'PUT', headers: auth, body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nA list, now longer.\n', expected_revision: read.body.data.design_spec.revision }) });
         assert(prose.status === 200 && (prose.body.data.design_spec.criteria ?? []).length === 2, `the prose write keeps the criteria: ${JSON.stringify(prose.body?.data?.design_spec?.criteria)}`);
         // No line is open, and the evidenced one was evidenced at this version: the app is accepted.
         const before = await json(`${app}/freshness`, { headers: auth });
