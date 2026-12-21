@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description CLI help text constants (top-level + connector) for the aimeat binary. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — `aimeat connect anchor` (crewfive recommendation 09).
  *   2026-11-08 — The serve help names --agent and --owner (secaudit2026nov08b round 15).
  *   2026-11-07 — The first line describes the node as the story does (docs/AIMEAT-Story.md).
  *   2026-10-16 — backup and restore say the export is partial and name the operator token they need
@@ -157,6 +158,13 @@ USAGE
       which cannot take work. On a re-approval of an existing agent the
       consent screen starts from this list, so name every permission the
       agent should keep.
+
+  aimeat connect anchor --url <node-url> --owner <owner> [--name <anchor-name>]
+      Give this computer an anchor: a holder of the connector's connection that
+      is not a working agent. It takes on the agents the owner approves for this
+      computer and does nothing else, and its key stays here, so it has no token
+      to run out. Needs the owner's token: --owner-token-file <file>, or
+      --owner-token <token>.
 
   aimeat connect serve [--surface <appdev|agent|service|admin>] [--http]
       Start the local MCP server for the connected agent. Configure your AI

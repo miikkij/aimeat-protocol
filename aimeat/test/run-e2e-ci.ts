@@ -2562,6 +2562,9 @@ const ALL_SUITES = [
     // The real daemon says what woke an agent: kinds, live or backlog, new; a reconnect's unread
     // message wakes it once more, reported as not new (cut through a relay, three times).
     'test/e2e-connect-wake-report.ts',
+    // A connector's anchor made by `aimeat connect anchor`, the daemon started with it alone, and an
+    // approved agent taken on through it; work for it refused. Spawns the real connector.
+    'test/e2e-connector-anchor.ts',
     // The real daemon on a loopback address that is not the node's base URL (a hosted node's crew):
     // the basic-agents button and an approved proposal both enrol through it.
     'test/e2e-connect-enrol-loopback.ts',

@@ -31,6 +31,28 @@
     {
       "date": "2026-12-21",
       "kind": "feature",
+      "id": "2026-12-21-a-computer-can-stay-connected-without-a-working-agent",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "A computer can stay connected without a working agent",
+        "fi": "Tietokone pysyy yhteydessä ilman työtä tekevää agenttia"
+      },
+      "body": {
+        "en": "Give a computer an anchor with `aimeat connect anchor`: it keeps the computer connected and takes on the agents you approve for it, does no work of its own, and its own key means it never needs to be approved again after 90 days.",
+        "fi": "Anna tietokoneelle ankkuri komennolla `aimeat connect anchor`: se pitää koneen yhteydessä ja ottaa vastaan agentit, jotka hyväksyt sille. Se ei tee omaa työtä, ja oman avaimensa ansiosta sitä ei tarvitse hyväksyä uudelleen 90 päivän välein."
+      },
+      "summary": {
+        "en": "An anchor keeps a computer connected for the agents you approve, with no 90-day renewal.",
+        "fi": "Ankkuri pitää koneen yhteydessä hyväksymillesi agenteille, eikä sitä tarvitse uusia 90 päivän välein."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
       "id": "2026-12-21-a-proposed-agent-s-permissions-come-from-your-crew-runtime",
       "highlight": false,
       "audience": [

@@ -14992,7 +14992,8 @@ paths:
         `online` and the agents a connected connector holds are read from the tunnel at the moment
         of the call. `name` is the owner's own name for the connector when they gave one, else the
         reported name, else null. `waiting` lists the agents that were ordered to this connector and
-        have no key yet.
+        have no key yet. `anchors` lists the connector's anchors (`POST /v1/agents/v2/anchor`), which
+        hold its connection and do no work; they are not in `agents`. Since 2026-12-21.
 
         `tunnel_enabled` says whether this node takes connectors at all. It is the operator's
         `connect_tunnel.enabled` (`AIMEAT_CONNECT_TUNNEL_ENABLED`), read when the node starts. When it
@@ -15375,9 +15376,66 @@ paths:
         '403': { description: Not the account holder in person }
         '404': { description: No such proposal on this account }
         '409': { description: Already settled }
+  /v1/agents/v2/anchor:
+    post:
+      operationId: createConnectorAnchor
+      summary: The owner makes a connector's anchor, a holder of a computer's connection that does no work
+      description: |
+        Makes an agent record marked as a connector's anchor, with the caller's Ed25519 public key
+        pinned and exactly two permissions: `agent:enrol` (forward an enrolment the owner approved,
+        `POST /v1/agents/v2/enrol`, and nothing else) and `agent:read` (read the owner's agent list).
+        The anchor mints one-hour tokens from its own key (`POST /v1/agents/v2/token`), so it has no
+        bearer to run out. It takes no tasks and no messages (409 `AGENT_IS_ANCHOR`), its permissions
+        cannot be widened (409 `AGENT_IS_ANCHOR` on `PATCH /v1/agents/{name}/scopes` and
+        `POST /v1/agents/{name}/allow`), the owner's agent list leaves it out, and the computer's row
+        (`GET /v1/agents/v2/connectors`) lists it under `anchors`. A newly approved agent is offered to
+        the anchor first. The owner deletes it like any agent (`DELETE /v1/agents/{name}`). The owner
+        in person only: an agent, an app grant or a visitor is refused. `aimeat connect anchor` makes
+        one and writes its key into the connector's home. Since 2026-12-21.
+      tags: [Identity]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key]
+              properties:
+                name:
+                  type: string
+                  description: 3-40 lowercase letters, digits and hyphens, starting with a letter. Defaults to `connector-anchor`.
+                public_key:
+                  type: string
+                  description: The anchor's Ed25519 public key, 32 bytes as base64url (the `x` of its JWK). The private half stays on the computer.
+      responses:
+        '201':
+          description: The anchor is made, with its key pinned.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          agent:
+                            type: object
+                            properties:
+                              name: { type: string }
+                              gaii: { type: string }
+                              scopes: { type: array, items: { type: string } }
+                              identity_version: { type: integer, enum: [2] }
+                          next_step: { type: string }
+        '400': { description: 'INVALID_INPUT: a name or a public key that is not well formed. Nothing is made.' }
+        '403': { description: 'Not the account holder in person, or OPERATOR_SERVICE_KEY: the name is an operator service entry''s id.' }
+        '409': { description: 'NAME_TAKEN: an agent or an anchor of that name already exists on this account.' }
   /v1/agents/v2/enrol:
     post:
-      x-aimeat-scope: { word: 'agent:write', enforcedIn: '4.0.0' }
+      x-aimeat-scope: { word: 'agent:write', enforcedIn: '4.0.0', orScope: 'agent:enrol' }
       operationId: enrolAgentsV2
       summary: A connected daemon turns an enrolment grant plus signed cards into credentials
       description: |

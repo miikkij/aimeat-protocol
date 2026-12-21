@@ -24,6 +24,7 @@
  *   listReadableV2Tasks() · setTaskStatus() · cancelTask() · announceTasksCancelled()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-21 — A task for a connector's anchor is refused 409 AGENT_IS_ANCHOR (services/agent/anchor.ts).
  *   2026-12-16 — readV2Task and listReadableV2Tasks: the REST and MCP task reads ask mayReadV2Task, as
  *     the A2A reads do (decision-a2a-task-reads-ask-the-same-rule-as-rest; security review portion 20,
  *     F-93b62d6a59).
@@ -63,6 +64,7 @@ import { deliverTaskToPushTargets } from './v2-messaging.js';
 import { mayManageSiblingTasks } from './task-rules.js';
 import { credentialKind } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { isAnchor, anchorRefusal } from './anchor.js';
 
 /** The tunnel `deliver` kinds for task news, defined in the model (models/agent-v2-task.ts). */
 export { TASK_ASSIGNED_KIND, TASK_UPDATED_KIND };
@@ -111,12 +113,15 @@ export async function createTask(
   // A v2 task is born `working` and has no state to wait in, so one for a STOPPED agent is refused
   // and not stored: the caller learns now, where a task nobody picks up would say nothing
   // (services/agent/stop-rules.ts). A classic agent task (routes/agent-tasks) is held in `queued` instead.
-  if (assignee.value.includes('#') && isStopped(await storage.getAgent(assignee.value))) {
+  const assigneeRecord = assignee.value.includes('#') ? await storage.getAgent(assignee.value) : null;
+  if (assigneeRecord && isStopped(assigneeRecord)) {
     return {
       ok: false, status: 409, code: 'AGENT_STOPPED',
       message: `${assignee.value.split('#')[0]} is stopped and takes no new work. Start the agent, then send the task again.`,
     };
   }
+  // A connector's anchor does no work (services/agent/anchor.ts).
+  if (isAnchor(assigneeRecord)) return { ok: false, ...anchorRefusal(assigneeRecord!) };
 
   const now = new Date().toISOString();
   const taskId = randomUUID();

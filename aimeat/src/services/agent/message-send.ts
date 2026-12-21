@@ -35,6 +35,8 @@
  *     { agentGaii, senderGaii, body: req.body, pipeline: 'rest.agent_message_send' });
  *   if (!result.ok) { res.status(result.status).json(error(config.nodeId, result.code, result.message)); return; }
  * @version-history
+ *   v1.5.0 — 2026-12-21 — A message to a connector's anchor is refused 409 AGENT_IS_ANCHOR before
+ *     anything is written (services/agent/anchor.ts).
  *   v1.4.0 — 2026-12-20 — An inbound message is pushed to the agent's connector as an
  *     `agent.message` delivery (./message-push.ts); it reached the connector only in the next
  *     reconnect's backlog, up to an hour later.
@@ -60,6 +62,7 @@ import { logger } from '../../utils/logger.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
 import { messageListening, type MessageListening } from './message-listening.js';
 import { pushAgentMessage } from './message-push.js';
+import { isAnchor, anchorRefusal } from './anchor.js';
 
 export interface AgentMessageSendDeps {
   storage: Storage;
@@ -99,7 +102,8 @@ export type AgentMessageSendResult =
   /** `listening`: for an inbound message, whether the agent reads messages (./message-listening.ts). */
   | { ok: true; message: AgentMessageRecord; listening?: MessageListening }
   | { ok: false; status: 400; code: 'INVALID_INPUT'; message: string }
-  | { ok: false; status: 403; code: 'SCOPE_DENIED'; message: string };
+  | { ok: false; status: 403; code: 'SCOPE_DENIED'; message: string }
+  | { ok: false; status: 409; code: 'AGENT_IS_ANCHOR'; message: string };
 
 /**
  * Create one agent message and fire what follows from it.
@@ -125,6 +129,10 @@ export async function sendAgentMessage(
   }
   const body = parsed.data;
   const now = new Date().toISOString();
+
+  // A connector's anchor reads no messages (services/agent/anchor.ts): refused before anything is written.
+  const anchorTarget = await storage.getAgent(input.agentGaii);
+  if (isAnchor(anchorTarget)) return { ok: false, status: 409, code: 'AGENT_IS_ANCHOR', message: anchorRefusal(anchorTarget!).message };
 
   // Refused as a result rather than thrown, so the REST route answers 403 and not 500.
   const provenanceRefused = await provenanceDeclarationRefusal(storage, {

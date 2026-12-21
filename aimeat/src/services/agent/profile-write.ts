@@ -36,6 +36,10 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-21 — agentScopeListRefusal keeps a connector's anchor at its two words for every whole-list
+ *     writer (the configure route widened one), and setAgentTags and setAgentProfile refuse adding or
+ *     removing the anchor tag (an agent hid itself from its owner's list by tagging itself; change
+ *     prover, 2026-12-21; ./anchor.ts).
  *   2026-12-16 — resolveAgentTarget calls agentGaiiFromIdentifier (utils/gaii.ts) instead of a copy of
  *     its expression; same identity (security review portion 20, coherence remark 2).
  *   2026-12-16 — normaliseScopeList is exported and PATCH /v1/agents/:name/scopes calls it, so both
@@ -110,6 +114,7 @@ import { notify } from '../notify.js';
 import { requiredAgentRefusal, requiredScopeRefusal, OPERATOR_SERVICE_REQUIRED_CODE } from '../operator-services/required.js';
 import { changeScopeList } from '../scope/list-swap.js';
 import { organisationManagedRefusal } from '../sso/ema/scopes.js';
+import { anchorScopeListRefusal, anchorTagRefusal } from './anchor.js';
 
 export interface AgentWriteDeps {
     storage: Storage;
@@ -123,7 +128,9 @@ export interface AgentWriteRefusal {
         // A caller's scope rule (setAgentProfile scopeRule), from services/agent/scope-add.ts.
         | 'SCOPE_ADDITION_REFUSED' | 'SCOPE_NOT_HELD'
         // An agent an organisation's identity provider connected (services/sso/ema/scopes.ts).
-        | 'ORGANISATION_MANAGED';
+        | 'ORGANISATION_MANAGED'
+        // A connector's anchor: its permission list stays, and its tag is the anchor route's (./anchor.ts).
+        | 'AGENT_IS_ANCHOR' | 'ANCHOR_TAG_RESERVED';
     message: string;
     /** For ORGANISATION_MANAGED: `withheld`, the permissions the organisation's groups do not give. */
     details?: Record<string, unknown>;
@@ -276,9 +283,12 @@ export function normaliseScopeList(config: AimeatConfig, raw: unknown): { ok: tr
  */
 export async function agentScopeListRefusal(
     deps: AgentWriteDeps,
-    agent: Pick<AgentRecord, 'gaii' | 'managedBy' | 'managedGroups'>,
+    agent: Pick<AgentRecord, 'gaii' | 'managedBy' | 'managedGroups'> & Partial<Pick<AgentRecord, 'tags' | 'name'>>,
     wanted: readonly string[],
 ): Promise<AgentWriteRefusal | null> {
+    // A connector's anchor keeps exactly its two words, whichever writer asks (./anchor.ts).
+    const anchor = anchorScopeListRefusal({ tags: agent.tags, name: agent.name ?? agent.gaii }, wanted);
+    if (anchor) return { ok: false, code: anchor.code, message: anchor.message };
     const required = await requiredScopeRefusal(deps.storage, deps.config, agent.gaii, [...wanted]);
     if (required) return { ok: false, code: required.code, message: required.message };
     const managed = await organisationManagedRefusal(deps.storage, deps.config, agent, wanted);
@@ -422,6 +432,9 @@ export async function setAgentTags(
 
     const normalised = normaliseTags(rawTags);
     if (!normalised.ok) return normalised;
+    // The anchor tag is given and taken only by making and deleting an anchor (./anchor.ts).
+    const reserved = anchorTagRefusal(target.agent.tags, normalised.tags);
+    if (reserved) return { ok: false, code: reserved.code, message: reserved.message };
 
     const updated = await deps.storage.updateAgent(target.gaii, { tags: normalised.tags });
     if (!updated) return { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
@@ -471,6 +484,11 @@ export async function setAgentProfile(
     if (normalised.updates.defaultScopes) {
         const refused = await agentScopeListRefusal(deps, target.agent, normalised.updates.defaultScopes);
         if (refused) return refused;
+    }
+    // The anchor tag is given and taken only by making and deleting an anchor (./anchor.ts).
+    if (normalised.updates.tags) {
+        const reserved = anchorTagRefusal(target.agent.tags, normalised.updates.tags);
+        if (reserved) return { ok: false, code: reserved.code, message: reserved.message };
     }
 
     // The scope list is written only over the list stored when the write lands (services/scope/list-swap.ts

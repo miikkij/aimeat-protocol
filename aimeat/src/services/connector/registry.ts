@@ -36,6 +36,8 @@
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-21 — A connector's view lists its anchors in `anchors` and not in `agents`
+ *     (services/agent/anchor.ts; crewfive recommendation 09).
  *   2026-12-20 — A connector's view says `runs_crews`: whether its program runs crew definitions,
  *     from its features (crews/crew-features.ts), so a page and an AI choose a computer for a crew
  *     agent that can run it (wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
@@ -69,6 +71,7 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 import { programViewsOf, type StoredAgentPrograms, type ProgramAsk, type ProgramView } from './programs-view.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { runsCrews } from '../crews/crew-features.js';
+import { isAnchor } from '../agent/anchor.js';
 
 /** Where an owner's connectors live, in the owner's own namespace. */
 export const CONNECTORS_KEY = 'agents.connectors.registry';
@@ -129,8 +132,13 @@ export interface ConnectorView {
    * definition ordered there would never start.
    */
   runs_crews: boolean;
-  /** The owner's agents that live on it. */
+  /** The owner's agents that live on it. A connector's anchor is not among them (`anchors`). */
   agents: string[];
+  /**
+   * The anchors that hold its connection: principals that take on the agents the owner approves for
+   * it and do no work (services/agent/anchor.ts). The owner deletes one like an agent.
+   */
+  anchors: string[];
   /** Agents ordered to it that have no key yet. */
   waiting: string[];
   /**
@@ -257,6 +265,7 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
   const agents = await loadOwnerAgents(ctx.storage, owner);
   const exists = new Set(agents.map(a => a.name));
   const keyless = new Set(agents.filter(a => !a.enrolledAt && !a.publicKey).map(a => a.name));
+  const anchorNames = new Set(agents.filter(a => isAnchor(a)).map(a => a.name));
   const now = new Date().toISOString();
   const liveNames = new Map<string, string>();
   for (const d of live) for (const n of d.agents) liveNames.set(n, d.id);
@@ -268,7 +277,8 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
     const reported = d?.name ?? rec?.reported_name ?? null;
     const held = new Set([...(rec?.agents ?? []), ...(d?.agents ?? [])]);
     // An agent seen live on another connector has moved there; a deleted agent is no longer anybody's.
-    const here = [...held].filter(n => exists.has(n) && (liveNames.get(n) ?? id) === id).sort();
+    const heldHere = [...held].filter(n => exists.has(n) && (liveNames.get(n) ?? id) === id).sort();
+    const here = heldHere.filter(n => !anchorNames.has(n));
     const reports = Object.values(rec?.programs ?? {});
     return {
       id,
@@ -281,6 +291,7 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
       features: d?.features ?? rec?.features ?? null,
       runs_crews: runsCrews(d?.features ?? rec?.features ?? null),
       agents: here,
+      anchors: heldHere.filter(n => anchorNames.has(n)),
       waiting: Object.entries(reg.wanted).filter(([n, want]) => want === id && keyless.has(n)).map(([n]) => n).sort(),
       programs: rec?.programs ? programViewsOf(rec.programs, rec.program_asks, here) : null,
       programs_reported_at: reports.length ? reports.map(p => p.reported_at).sort().at(-1) ?? null : null,

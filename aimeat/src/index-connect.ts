@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat connect` subcommand dispatch (agent connector: auth, serve, tui, inbox, tasks, tools, list, remove, refresh, logout). Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — `aimeat connect anchor` (./cli/connect/anchor.ts): this computer's anchor.
  *   2026-10-15 — No static import of cli/connect/config.js: it loads after `aimeat connect client`
  *     has set the connector home (feature-list audit #6).
  *   v1.2.0 — 2026-09-30 — `--scopes a,b,c` reaches the device authorization request.
@@ -69,6 +70,9 @@ export async function runConnectCli(positionals: string[]): Promise<void> {
   } else if (connectAction === 'status' || connectAction === 'whoami') {
     const { runStatus } = await import('./cli/connect/status.js');
     await runStatus();
+  } else if (connectAction === 'anchor') {
+    const { runAnchor } = await import('./cli/connect/anchor.js');
+    await runAnchor(connectFlags);
   } else if (connectAction === 'docs') {
     const { runDocs } = await import('./cli/connect/docs.js');
     await runDocs(positionals[2]);

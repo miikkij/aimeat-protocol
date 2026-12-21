@@ -37,6 +37,8 @@
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.9.2 — 2026-12-21 — A connector's anchor is no worker (isWorker), so the Agents page lists it
+ *     on no row of its own (services/agent/anchor.ts).
  *   v1.9.1 — 2026-12-20 — Each computer carries `runs_crews` (connector/registry.ts), so the new-agent
  *     page marks a computer that would never start an agent with a crew definition.
  *   v1.9.0 — 2026-12-13 — `webhook` on every worker and connected agent: the host of its webhook URL
@@ -77,6 +79,7 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 import { stoppedView } from '../agent/stop-rules.js';
 import { publicCapabilityMap } from '../onboarding/capability-test.js';
 import { readRecentWork, failingAgents, type WorkItem } from './agent-work-feed.js';
+import { isAnchor } from '../agent/anchor.js';
 
 /** How many of the person's newest tasks the whole list reads for `recent` and `failing`. */
 const RECENT_WORK = 60;
@@ -218,7 +221,8 @@ export function webhooksByPrincipal(configs: AgentV2PushConfigRecord[]): Map<str
 }
 
 /** Whether the home's agent page shows this agent: one the node made and a connector runs. */
-export const isWorker = (a: AgentRecord) => a.name !== CHAT_AGENT_NAME && (a.identityVersion === 2 || !!a.runMode);
+// A connector's anchor is no worker: it holds a computer's connection and does no work (agent/anchor.ts).
+export const isWorker = (a: AgentRecord) => a.name !== CHAT_AGENT_NAME && !isAnchor(a) && (a.identityVersion === 2 || !!a.runMode);
 
 /**
  * The page a link to one agent opens: the home's agent page for a worker, else the agent's card in

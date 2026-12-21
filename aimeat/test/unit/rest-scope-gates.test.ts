@@ -19,6 +19,7 @@
  *   The version is mocked as test/unit/removals-4-0-0.test.ts mocks it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/rest-scope-gates.test.ts
  * @version-history
+ *   2026-12-21 — POST /v1/agents/v2/enrol takes agent:enrol beside agent:write (a connector's anchor).
  *   2026-11-25 — The inventory reads a gate passed to checkoutGate (routes/commerce.ts) as declared on the route.
  *   2026-11-06 — PATCH and DELETE /v1/schedules/:id each keep their word and name the other as orScope
  *     (decision 13a of 2026-11-05, verb parity).
@@ -69,7 +70,7 @@ interface Row { file: string; method: string; path: string; word: string; orScop
 /** Every route the REST scope gates of 4.0.0 cover, with its word. */
 const GATED: Row[] = [
     { file: 'src/routes/agent-tasks/create-read.ts', method: 'POST', path: '/v1/agents/:name/tasks', word: 'task:write', self: true },
-    { file: 'src/routes/agents-v2/enrolment.ts', method: 'POST', path: '/v1/agents/v2/enrol', word: 'agent:write' },
+    { file: 'src/routes/agents-v2/enrolment.ts', method: 'POST', path: '/v1/agents/v2/enrol', word: 'agent:write', orScope: 'agent:enrol' },
     { file: 'src/routes/agents-v2/tasks.ts', method: 'GET', path: '/v1/agents/v2/tasks', word: 'task:read' },
     { file: 'src/routes/agents-v2/tasks.ts', method: 'GET', path: '/v1/agents/v2/tasks/:taskId', word: 'task:read' },
     { file: 'src/routes/agents/offers.ts', method: 'PUT', path: '/v1/agents/:name/offers', word: 'commerce:sell', self: true },

@@ -13,6 +13,8 @@
  *   const r = await notifySkillBundleUpdate({ config, storage, webhooks, emitResourceUpdated },
  *     { agentName, agentGaii, senderGaii: ownerGhii, pipeline: 'rest.skill_bundle_update' });
  * @version-history
+ *   v1.0.1 -- 2026-12-21 -- The refusal passes on 409 too: a message to a connector's anchor is
+ *     AGENT_IS_ANCHOR (services/agent/anchor.ts).
  *   v1.0.0 -- 2026-12-03 -- Initial: the Agents > Integration "Update" button called POST
  *     /v1/agents/:name/skill-bundle/update, which did not exist, and the operator's notify route
  *     answered "notified" without telling anyone.
@@ -33,7 +35,7 @@ export interface SkillBundleNotice {
 
 export type SkillBundleNoticeResult =
   | SkillBundleNotice
-  | { ok: false; status: 400 | 403 | 404; code: string; message: string };
+  | { ok: false; status: 400 | 403 | 404 | 409; code: string; message: string };
 
 /**
  * Write the update notice into the agent's message log. The caller has checked that the sender may

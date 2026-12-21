@@ -11,6 +11,7 @@
  *   REST door and the tool's copy was the one that drifted.
  * @usage pnpm exec vitest run test/unit/agent-message-send.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-21 — The stub answers getAgent: the write reads the target for the anchor refusal.
  *   v1.0.0 — 2026-08-11 — Written with services/agent-message-send.ts.
  */
 import { describe, it, expect, afterEach } from 'vitest';
@@ -40,6 +41,8 @@ function fakeStorage(): Storage & { messages: AgentMessageRecord[]; provenance: 
     createMessage: async (record: AgentMessageRecord) => { messages.push(record); return record; },
     createAiProvenance: async (row: AiProvenanceRecordRow) => { provenance.push(row); },
     getAiProvenance: async (id: string) => provenance.find(r => r.id === id),
+    // The target agent's record, read for the anchor refusal (services/agent/anchor.ts): an ordinary agent.
+    getAgent: async (gaii: string) => ({ gaii, name: gaii.split('#')[0], tags: [] }),
   } as unknown as Storage & { messages: AgentMessageRecord[]; provenance: AiProvenanceRecordRow[] };
 }
 

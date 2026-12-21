@@ -43,6 +43,8 @@
  *   const r = await createTask({ storage, config, webhook }, { agent, agentGaii, agentName, creator, body, actor });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-21 — createTask refuses a connector's anchor 409 AGENT_IS_ANCHOR before anything is
+ *     written (services/agent/anchor.ts).
  *   2026-12-16 — recordTaskEvent, applyProposedPlan and setTodoStatus write the task only from the
  *     status they read (services/task/move.ts); an event and a todo tick also at the version read, so
  *     two at once both hold. A lost race answers 409 INVALID_STATE and writes no event (security
@@ -104,6 +106,7 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 import { authorizeRead } from '../access-guard.js';
+import { isAnchor, anchorRefusal } from './anchor.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -199,6 +202,10 @@ export async function createTask(deps: TaskWriteDeps, args: CreateTaskArgs): Pro
             message: "Only the owner, an app they gave task:write, or another of their agents holding agent:write can ask a task to start on its own, and never an agent for its own task. Leave out `start`, or ask for 'confirm'.",
         };
     }
+
+    // A connector's anchor does no work (services/agent/anchor.ts): refused before anything is written.
+    const anchorTarget = await storage.getAgent(args.agentGaii);
+    if (isAnchor(anchorTarget)) return { ok: false, ...anchorRefusal({ name: args.agentName }) };
 
     // Attachments are validated against the CREATOR's own read access — a task must not be a way to
     // slip a reference to data the creator cannot see into somebody's work queue.

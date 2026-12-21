@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — PATCH /v1/agents/:name/tags answers 409 for AGENT_IS_ANCHOR and ANCHOR_TAG_RESERVED
+ *     (services/agent/anchor.ts).
  *   2026-12-16 — GET /v1/agents takes the fields it shares with aimeat_agents_list from
  *     services/agent/list-view.ts agentListRows, the one mapping of the roster, and adds its own
  *     (security review portion 18, remark 11). The answer's fields and values are unchanged.
@@ -133,6 +135,8 @@ function agentWriteStatus(code: AgentWriteRefusal['code']): number {
   if (code === 'AGENT_NOT_FOUND') return 404;
   if (code === 'ACCESS_DENIED' || code === 'OPERATOR_SERVICE_REQUIRED') return 403;
   if (code === 'INVALID_INPUT') return 400;
+  // A connector's anchor keeps its tag and its list (services/agent/anchor.ts): a conflict, not a fault.
+  if (code === 'AGENT_IS_ANCHOR' || code === 'ANCHOR_TAG_RESERVED') return 409;
   return 500;
 }
 

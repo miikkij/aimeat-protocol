@@ -36,6 +36,8 @@
  *   const out = await offerEnrolment({ config, storage }, owner, [enrolCandidateOf(record)], { installId });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-21 — enrolTarget takes a connector's anchor first (services/agent/anchor.ts; crewfive
+ *     recommendation 09).
  *   2026-12-20 — A computer whose agent may not add agents (the node answered its submission
  *     SCOPE_DENIED) is answered 409 COMPUTER_SCOPE_MISSING naming the agent and agent:write; it read
  *     ENROL_FAILED, and the approval told the person to update a connector that was current
@@ -73,6 +75,7 @@ import { recordPlacement } from '../connector/registry.js';
 import { cardUri, jwksUri } from './card.js';
 import { logger } from '../../utils/logger.js';
 import { parseGAII } from '../../utils/gaii.js';
+import { isAnchor } from './anchor.js';
 
 /** The capability name the enrolment offer travels under, on the tunnel's existing `invoke` frame. */
 export const ENROL_CAPABILITY = 'aimeat.agents.enrol';
@@ -196,9 +199,13 @@ export function isBeingOffered(owner: string, name: string): boolean {
  * first principal stays, which a 3.x node lets through with the Deprecation headers.
  */
 export async function enrolTarget(storage: Storage, daemon: { principals: string[]; target: string }): Promise<string> {
-  for (const principal of daemon.principals) {
-    const rec = await storage.getAgent(principal);
-    if (rec && scopeIsCovered(rec.defaultScopes ?? [], 'agent:write')) return principal;
+  // A connector's anchor first: it holds agent:enrol for this and nothing else, so no working agent
+  // needs agent:write only to take others on (services/agent/anchor.ts; crewfive recommendation 09).
+  const records = await Promise.all(daemon.principals.map(p => storage.getAgent(p)));
+  const anchor = records.find(rec => rec && isAnchor(rec) && scopeIsCovered(rec.defaultScopes ?? [], 'agent:enrol'));
+  if (anchor) return anchor.gaii;
+  for (const rec of records) {
+    if (rec && scopeIsCovered(rec.defaultScopes ?? [], 'agent:write')) return rec.gaii;
   }
   return daemon.target;
 }

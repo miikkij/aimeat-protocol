@@ -49,6 +49,7 @@
  *   - DAEMON_CEILING, DAEMON_ALLOWLIST
  * @usage import { daemonFindings } from './inventory/python-daemon.js';
  * @version-history
+ *   2026-12-21 — DAEMON_CEILING 42: `aimeat connect anchor` (crewfive recommendation 09).
  *   v1.0.0 — 2026-10-18 — Initial (wish wish-vertailutarkistus-python-paketin-ja-liittimen-kahdennuksille).
  *   v1.1.0 — 2026-11-04 — codebase analysis 2026-11-03, item A14: the REST helper calls (_call,
  *     _group_call) and the remaining `/v1/` literals are read and compared with openapi.yaml; 28 node
@@ -61,9 +62,10 @@ import { parse as parseYaml } from 'yaml';
 /**
  * The number of allowlisted differences. Deleting an entry lowers it; raising it is the developer's decision.
  * 41 on 2026-10-31: PUT /v1/agents/{}/programs, the serve daemon's report of the commands it holds
- * (approved by Jouni, 2026-10-31).
+ * (approved by Jouni, 2026-10-31). 42 on 2026-12-21: POST /v1/agents/v2/anchor, `aimeat connect
+ * anchor` (crewfive recommendation 09).
  */
-export const DAEMON_CEILING = 41;
+export const DAEMON_CEILING = 42;
 export const DAEMON_ALLOWLIST = 'security/python-daemon-parity.json';
 
 /**

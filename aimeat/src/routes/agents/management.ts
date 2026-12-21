@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — PATCH /v1/agents/:name/scopes refuses a connector's anchor 409 AGENT_IS_ANCHOR: it keeps
+ *     the two words it was made with (services/agent/anchor.ts).
  *   2026-12-16 — POST /v1/agents/import caps the trust score a bundle carries at 50, a new agent's
  *     start, in place of 65 (Lifecycle Central decision of 2026-12-16; security review portion 19).
  *   2026-12-16 — PATCH /v1/agents/:name/scopes takes its list through the normaliser the configure
@@ -157,6 +159,7 @@ import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
+import { isAnchor, anchorPermissionsMessage } from '../../services/agent/anchor.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
 /** The highest trust score an imported agent starts with: 50, a new agent's start (decision of 2026-12-16). */
@@ -540,6 +543,12 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
 
     if (!agent) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent "${agentName}" not found under owner "${ownerName}"`));
+      return;
+    }
+    // A connector's anchor holds exactly its two words (services/agent/anchor.ts): a wider one would
+    // make it a working agent the agent list does not show.
+    if (isAnchor(agent)) {
+      res.status(409).json(error(config.nodeId, 'AGENT_IS_ANCHOR', anchorPermissionsMessage(agent.name)));
       return;
     }
 

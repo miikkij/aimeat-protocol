@@ -28,6 +28,7 @@
  * @structure registerPermissionAllowRoutes(router, config, storage)
  * @usage registerPermissionAllowRoutes(router, config, storage);
  * @version-history
+ *   2026-12-21 — A connector's anchor is refused 409 AGENT_IS_ANCHOR (services/agent/anchor.ts).
  *   2026-12-16 — POST /v1/agents/:name/allow adds the words to the list stored when the write lands
  *     (services/scope/list-swap.ts changeScopeList), so a word another writer removed meanwhile stays
  *     removed (security review portion 18, coherence C4).
@@ -55,6 +56,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { logger } from '../../utils/logger.js';
 import { organisationManagedRefusal } from '../../services/sso/ema/scopes.js';
+import { isAnchor, anchorPermissionsMessage } from '../../services/agent/anchor.js';
 
 const IN_PERSON = 'Only you, signed in yourself, can allow what your agents may do.';
 const MAX_WORDS = 20;
@@ -122,6 +124,11 @@ export function registerPermissionAllowRoutes(router: Router, config: AimeatConf
     }
     const agent = await ownAgent(req, res);
     if (!agent) return;
+    // A connector's anchor keeps exactly the two words it was made with (services/agent/anchor.ts).
+    if (isAnchor(agent)) {
+      res.status(409).json(error(config.nodeId, 'AGENT_IS_ANCHOR', anchorPermissionsMessage(agent.name)));
+      return;
+    }
     const notOnePress = words.filter((w) => !isOneClickWord(w));
     if (notOnePress.length > 0) {
       const page = agentPageUrl(config.baseUrl, agent.name);

@@ -983,6 +983,7 @@
     "src/routes/agents-v2/agent-proposals.ts:POST:/v1/agents/v2/agent-proposals": ["memory:write"],
     "src/routes/agents-v2/agent-proposals.ts:POST:/v1/agents/v2/agent-proposals/:id/approve": [],
     "src/routes/agents-v2/agent-proposals.ts:POST:/v1/agents/v2/agent-proposals/:id/decline": [],
+    "src/routes/agents-v2/anchor.ts:POST:/v1/agents/v2/anchor": [],
     "src/routes/agents-v2/attach.ts:POST:/v1/agents/v2/agents/:name/attach": [],
     "src/routes/agents-v2/basic-agents.ts:GET:/v1/agents/v2/basic-agents": ["agent:read"],
     "src/routes/agents-v2/basic-agents.ts:POST:/v1/agents/v2/basic-agents": [],

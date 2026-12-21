@@ -15,6 +15,8 @@
  *   profile vocabulary of services/agent/profile-write.ts) are explained where they are applied.
  * @structure operatorAgentConfigure(deps, who, input) · OperatorConfigureResult
  * @version-history
+ *   2026-12-21 — A connector anchor's refusals (AGENT_IS_ANCHOR, ANCHOR_TAG_RESERVED) answer 409, as on
+ *     the per-field routes, instead of the default 400.
  *   2026-12-16 — A proposed scope list is asked the rules every whole-list writer asks
  *     (profile-write.ts agentScopeListRefusal), at the proposal and at the write: an agent an
  *     organisation's identity provider connected gets no permission its groups do not give (403
@@ -94,7 +96,7 @@ function diffOf(current: AgentConfigChange, proposed: AgentConfigChange): Record
 
 /** A refusal: the HTTP status a route answers for its code. */
 function refuse(code: string, message: string, status?: number): OperatorConfigureResult {
-    const s = status ?? (/NOT_FOUND/.test(code) ? 404 : /DENIED|REFUSED|FORBIDDEN|REQUIRED|NOT_ALLOWED|ORGANISATION_MANAGED/.test(code) ? 403 : 400);
+    const s = status ?? (/NOT_FOUND/.test(code) ? 404 : /^(AGENT_IS_ANCHOR|ANCHOR_TAG_RESERVED)$/.test(code) ? 409 : /DENIED|REFUSED|FORBIDDEN|REQUIRED|NOT_ALLOWED|ORGANISATION_MANAGED/.test(code) ? 403 : 400);
     return { ok: false, status: s, code, message };
 }
 

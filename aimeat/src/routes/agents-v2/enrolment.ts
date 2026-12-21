@@ -34,6 +34,8 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-21 — The route takes agent:enrol beside agent:write: the word a connector's anchor holds
+ *     for this route and nothing else (services/agent/anchor.ts; crewfive recommendation 09).
  *   2026-12-16 — A migration ends the delivery targets the agent's old credentials registered and keeps
  *     the ones the owner or another agent registered (Lifecycle Central decision of 2026-12-16; security
  *     review portion 19).
@@ -113,7 +115,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
   // requireRole('agent') at the door, and the handler's own first check immediately after it. The
   // middleware's role hierarchy admits owner and operator sessions as well, which is precisely what
   // the handler then refuses: this is the daemon's door, and a person in a browser is not a daemon.
-  router.post('/v1/agents/v2/enrol', requireAuth(), requireRestScope('agent:write'), requireRole('agent'), async (req, res) => {
+  // agent:enrol is the word a connector's anchor holds for exactly this route (services/agent/anchor.ts).
+  router.post('/v1/agents/v2/enrol', requireAuth(), requireRestScope('agent:write', { orScope: 'agent:enrol' }), requireRole('agent'), async (req, res) => {
     const auth = req.auth!;
     const roles = auth.roles ?? [];
     // An app grant is consent to USE this account; an ecosystem app is a different principal class

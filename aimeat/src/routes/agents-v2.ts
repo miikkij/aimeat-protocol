@@ -27,6 +27,7 @@
  * @structure agentsV2Router(config, storage) — mounts basic-agents, enrolment, token and card routes
  * @usage app.use(agentsV2Router(config, storage));  // BEFORE agentsRouter
  * @version-history
+ *   v1.5.0 — 2026-12-21 — POST /v1/agents/v2/anchor (agents-v2/anchor.ts): a connector's anchor.
  *   v1.4.0 — 2026-10-10 — The connector routes and the move route, mounted before the card routes
  *     like everything literal.
  *   v1.3.0 — 2026-09-08 — The attach route, mounted before the card routes like everything literal.
@@ -50,6 +51,7 @@ import { registerAgentProposalRoutes } from './agents-v2/agent-proposals.js';
 import { registerAgentAttachRoute } from './agents-v2/attach.js';
 import { registerConnectorRoutes } from './agents-v2/connectors.js';
 import { registerAgentMoveRoute } from './agents-v2/move.js';
+import { registerAgentV2AnchorRoute } from './agents-v2/anchor.js';
 
 export function agentsV2Router(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -65,6 +67,7 @@ export function agentsV2Router(config: AimeatConfig, storage: Storage): Router {
   // routes for the same reason everything else here does.
   registerAgentAttachRoute(router, config, storage);
   registerAgentMoveRoute(router, config, storage);
+  registerAgentV2AnchorRoute(router, config, storage);
   registerConnectorRoutes(router, config, storage);
   registerAgentCardRoutes(router, config, storage);
   registerAgentProposalRoutes(router, config, storage);
