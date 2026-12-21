@@ -252,7 +252,12 @@ jobs:
   # EIGHT SHARDS since 2026-12-21: with six, the coverage shards were the nightly's longest jobs
   # (21-32 min in sweep 50839073904, peak memory 8-13 GB of 16), and a node restart under coverage
   # through tsx (10-19 s) was more than half of each shard. Eight runners give each about three
-  # quarters of the suites; the map merges whatever parts arrive, so the count is only set here.
+  # quarters of the suites; the map merges whatever parts arrive.
+  # TEN SHARDS since 2026-12-22: in sweep 50897873604 the plan gave every shard about 1265 s of
+  # suites, and two shards still took 25 min while the others took 16-20, because their runners
+  # ran every suite and every node start about 1.4 times slower (restarts 18 s against 11-14 s).
+  # Ten shards keep a slow runner under the sweep's own length. The count is set in the matrix,
+  # the --shard line and the times merge in coverage-map.
   # The CLI surface lane: the MCP suites of aimeat/test/cli-lane-suites.txt run again with every tool
   # call made through the tool's CLI dispatch handler instead of the node MCP (AIMEAT_E2E_TOOL_SURFACE=cli,
   # aimeat/test/helpers/cli-surface.ts), so their setup, assertions and read-backs hold the third surface
@@ -304,7 +309,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -343,7 +348,7 @@ jobs:
           AIMEAT_COVERAGE_SRC: file://${{ github.workspace }}/aimeat/src/
           AIMEAT_COVERAGE_PER_SUITE: ${{ runner.temp }}/cov
           AIMEAT_E2E_NO_ANNOTATIONS: '1'
-        run: pnpm test:e2e:sqlite --shard=${{ matrix.shard }}/8 --workers=3 --results-out=test-results/e2e-coverage-results/results-coverage-${{ matrix.shard }}.json
+        run: pnpm test:e2e:sqlite --shard=${{ matrix.shard }}/10 --workers=3 --results-out=test-results/e2e-coverage-results/results-coverage-${{ matrix.shard }}.json
 
       # The suites' times under coverage, for the `coverage` table of test/e2e-suite-times.json that
       # this job's shards are balanced with (test/run-e2e-plan.ts suiteSeconds). Coverage does not
@@ -426,7 +431,7 @@ jobs:
       # The suites are reported by the sweep, so this writes the times and nothing else.
       - name: The suite times under coverage
         working-directory: aimeat
-        run: pnpm exec tsx scripts/e2e-merge-shards.ts --dir=test-results/e2e-coverage-results --db=sqlite --shards=8 --times-out=test-results/e2e-times-coverage.json --times-only
+        run: pnpm exec tsx scripts/e2e-merge-shards.ts --dir=test-results/e2e-coverage-results --db=sqlite --shards=10 --times-out=test-results/e2e-times-coverage.json --times-only
 
       - name: Publish the suite times under coverage (pnpm e2e:nightly times reads them)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
