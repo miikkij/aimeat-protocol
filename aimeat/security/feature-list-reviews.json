@@ -410,12 +410,12 @@
       "digest": "sha256:83aa002c0d8cfb9e215d81e5"
     },
     "22. Companion projects": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "python/aimeat-crewai/pyproject.toml",
         "python/aimeat-crewai/README.md"
       ],
-      "digest": "sha256:f4c0b82c4bdddd23f379879d"
+      "digest": "sha256:c47571d15936ea81b5fd9431"
     },
     "23. Removed, and what replaced it": {
       "reviewedOn": "2026-11-19",
@@ -1416,7 +1416,7 @@
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"
     },
     "22. Companion projects": {
-      "python/aimeat-crewai/pyproject.toml": "deddcb852e56e2a7",
+      "python/aimeat-crewai/pyproject.toml": "5ffdbd485d8e5ef9",
       "python/aimeat-crewai/README.md": "4fd2b0186551f35e"
     },
     "23. Removed, and what replaced it": {

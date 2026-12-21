@@ -105,7 +105,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { requireScopeUnlessSelf, isSelfAgentTarget } from '../../auth/self-or-scope.js';
+import { requireScopeUnlessSelf, requireRoleUnlessSelf } from '../../auth/self-or-scope.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { ownerRoster } from '../../services/agent/owner-roster.js';
 import { refuseNeedsPermission } from '../../middleware/refusals.js';
@@ -411,12 +411,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
   // crew runtime learns at start which workspaces hold its contracts in one call, where it read the
   // manifest of every workspace of its owner before (2026-12-21). Enriched with organism + workspace
   // display names.
-  const ownerGate = requireRole('owner');
-  router.get('/v1/agents/:name/engagements', requireAuth(), (req, res, next) => {
-    const name = typeof req.params.name === 'string' ? req.params.name : '';
-    if (isSelfAgentTarget(req.auth, name, config.nodeId)) { next(); return; }
-    ownerGate(req, res, next);
-  }, async (req, res) => {
+  router.get('/v1/agents/:name/engagements', requireAuth(), requireRoleUnlessSelf('owner', config.nodeId), async (req, res) => {
     const identifier = (req.params.name as string);
     const gaii = identifier.includes('#') ? identifier : buildGAII(identifier, req.auth!.owner, config.nodeId);
     const agent = await storage.getAgent(gaii);

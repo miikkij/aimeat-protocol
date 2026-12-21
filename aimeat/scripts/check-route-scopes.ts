@@ -24,6 +24,8 @@
  *   cd aimeat && pnpm check:route-scopes --strict   # the hook/CI gate
  *   cd aimeat && pnpm check:route-scopes --seed     # rewrite the exemption file from today's state
  * @version-history
+ *   v1.4.4 — 2026-12-21 — requireRoleUnlessSelf('owner' | 'operator', …) counts as a person's role:
+ *     the only other principal it admits is the agent acting on its own record.
  *   v1.4.3 — 2026-11-21 — middlewareSection is exported: check-scope-words.ts reads a route's scope
  *     words from the same section.
  *   v1.4.2 — 2026-11-06 — requireSchemaLockCaller counts: it admits the operator, the owner in person
@@ -80,7 +82,9 @@ const SCOPE_GATE_CALLS = [
     'requireOwnerPrincipal(', 'requireOwnerSession(', 'requireOwnerPrincipalOrVerifiedRelay(',
     'requireOwnerPrincipalOrScope(', 'requireSchemaLockCaller(',
 ];
-const PERSON_ROLE = /requireRole\(\s*['"](owner|operator)['"]\s*\)|requireRoleOrScope\(\s*['"]owner['"]/;
+// requireRoleUnlessSelf('owner', …) admits the person and, besides, only the agent named by `:name`
+// acting on its own record, as requireScopeUnlessSelf does for a word (auth/self-or-scope.ts).
+const PERSON_ROLE = /requireRole\(\s*['"](owner|operator)['"]\s*\)|requireRoleOrScope\(\s*['"]owner['"]|requireRoleUnlessSelf\(\s*['"](owner|operator)['"]/;
 
 /** Does this middleware text stop a scoped principal that lacks the word? */
 export function stopsUnscopedPrincipal(chain: string): boolean {

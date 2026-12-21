@@ -19,9 +19,11 @@
  *   resolves to under its owner. An app grant, an ecosystem app and a visitor from another node are
  *   never self, so they take the scope check unchanged. The owner in person passes the scope check
  *   as before.
- * @structure isSelfAgentTarget(auth, identifier, nodeId) · requireScopeUnlessSelf(scope, nodeId)
+ * @structure isSelfAgentTarget(auth, identifier, nodeId) · requireRoleUnlessSelf(role, nodeId) · requireScopeUnlessSelf(scope, nodeId)
  * @usage router.patch('/v1/agents/:name/tags', requireAuth(), requireScopeUnlessSelf('agent:write', config.nodeId), handler)
  * @version-history
+ *   2026-12-21 — requireRoleUnlessSelf(role, nodeId), for GET /v1/agents/:name/engagements: the owner,
+ *     or the agent reading its own engagements.
  *   2026-12-16 — isSelfAgentTarget asks mayActOnAgent's agent branch, which never takes the node's
  *     shared anonymous agent for "self": every visitor holds its token, and POST /v1/agents/shared/tasks
  *     created a task without task:write that every other visitor read (security review portion 20, C2).
@@ -30,7 +32,7 @@
  *   v1.0.0 — 2026-10-02 — Initial, for PATCH /v1/agents/:name/tags and aimeat_agent_tags_set.
  */
 import type { Request, Response, NextFunction } from 'express';
-import { requireScope } from './middleware.js';
+import { requireRole, requireScope } from './middleware.js';
 import { agentGaiiFromIdentifier, isOwnerInPerson, mayActOnAgent } from '../utils/gaii.js';
 
 interface SelfAuth { sub: string; owner: string; roles: readonly string[]; federated?: boolean; anonymous?: boolean }
@@ -44,6 +46,20 @@ interface SelfAuth { sub: string; owner: string; roles: readonly string[]; feder
 export function isSelfAgentTarget(auth: SelfAuth | undefined, identifier: string, nodeId: string): boolean {
   if (!auth || !identifier || isOwnerInPerson(auth)) return false;
   return mayActOnAgent(auth, agentGaiiFromIdentifier(identifier, auth.owner, nodeId), nodeId);
+}
+
+/**
+ * `requireRole(role)`, except for an agent reading its own record named by `:name`. For a read the
+ * owner keeps for themselves and the agent may make about itself, and no other principal: a sibling
+ * agent, an app grant and an ecosystem app take the role check unchanged.
+ */
+export function requireRoleUnlessSelf(role: string, nodeId: string) {
+  const gate = requireRole(role);
+  return (req: Request, res: Response, next: NextFunction) => {
+    const name = typeof req.params.name === 'string' ? req.params.name : '';
+    if (isSelfAgentTarget(req.auth, name, nodeId)) { next(); return; }
+    gate(req, res, next);
+  };
 }
 
 /** `requireScope(scope)`, except for an agent writing its own record named by `:name`. */

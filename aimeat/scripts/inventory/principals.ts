@@ -26,6 +26,8 @@
  * @structure PRINCIPALS · GUARD_EFFECTS · principalsFor(guards) · scopesFrom(guards)
  * @usage const { principals, unknown } = principalsFor(['requireAuth()', "requireScope('memory:write')"]);
  * @version-history
+ *   v1.6.0 — 2026-12-21 — requireRoleUnlessSelf (auth/self-or-scope.ts) is an authorization gate: the
+ *     owner role, or the agent acting on its own record.
  *   v1.5.0 — 2026-11-05 — requireOwnerPrincipalOrScope is an authorization gate: the account holder,
  *     or any principal holding the word (codebase analysis 2026-11-03, decision 13a of 2026-11-05).
  *   v1.4.0 — 2026-11-04 — acceptCredential (src/auth/credential-strategies.ts) narrows a door to the new
@@ -99,6 +101,7 @@ export const AUTHORIZATION_GATES = [
     'requireOwnerPrincipal', 'requireScimConnection', 'requireOperatorPrincipal',
     'requireExternalPrincipal', 'requireOwnerSession', 'workspaceAccess', 'workspaceAccessMiddleware',
     'requireOwnerMailboxRead', 'requireScopeOrOwnApp', 'requireRestScope', 'requireOwnerPrincipalOrScope',
+    'requireRoleUnlessSelf',
 ];
 
 /**
@@ -127,6 +130,8 @@ export const GUARD_EFFECTS: Record<string, { admits: Principal[] | null; note?: 
      */
     requireRestScope: { admits: AUTHENTICATED, note: 'narrows by scope word from 4.0.0; before it counts the missing word and allows' },
     requireScopeUnlessSelf: { admits: AUTHENTICATED, note: 'narrows by scope word; an agent acting on its own record passes' },
+    /** requireRole(role), except the agent named by `:name` acting on its own record (auth/self-or-scope.ts); used with 'owner'. */
+    requireRoleUnlessSelf: { admits: ['owner', 'operator', 'agent'], note: 'the owner role, or the agent acting on its own record' },
     /** requireOwnerPrincipal OR requireScope(word), for a path whose two verbs had one each (auth/owner-principal-or-scope.ts, decision 13a). */
     requireOwnerPrincipalOrScope: { admits: AUTHENTICATED, note: 'the account holder, or any principal holding the word' },
     /**
