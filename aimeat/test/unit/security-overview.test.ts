@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  summariseRefusals, refusalZone, sourcesZone, counterZone, statusOf, TAIL_LINES,
+  summariseRefusals, refusalZone, sourcesZone, counterZone, counterWindow, statusOf, TAIL_LINES,
 } from '../../src/services/security-overview.js';
 import type { AuthFailureLine } from '../../src/services/auth-audit.js';
 
@@ -116,10 +116,34 @@ describe('the zones', () => {
     expect(sourcesZone(40, null)).toBe('healthy');
   });
 
-  it('lets a since-restart counter be ordinary until it is not', () => {
-    expect(counterZone(0)).toBe('healthy');
-    expect(counterZone(100)).toBe('healthy');
-    expect(counterZone(101)).toBe('watch');
+  it('lets a counter\'s day be ordinary until it doubles the mean of the days before', () => {
+    expect(counterZone(0, 0)).toBe('healthy');
+    expect(counterZone(100, 0)).toBe('healthy');
+    expect(counterZone(101, 0)).toBe('watch');
+    expect(counterZone(500, 300)).toBe('healthy');
+    expect(counterZone(601, 300)).toBe('watch');
+  });
+});
+
+describe('counterWindow', () => {
+  const now = new Date('2026-12-21T13:00:00Z');
+  const daily = {
+    '2026-12-21': { rate_limit_hits_total: 5 },
+    '2026-12-20': { rate_limit_hits_total: 70 },
+    '2026-12-15': { rate_limit_hits_total: 7 },
+    '2026-12-14': { rate_limit_hits_total: 1000 },
+  };
+
+  it('sums the last seven UTC days with today, and gives the mean of the seven whole days before', () => {
+    const w = counterWindow(daily, 'rate_limit_hits_total', now);
+    expect(w.from).toBe('2026-12-15');
+    expect(w.total).toBe(5 + 70 + 7);
+    expect(w.today).toBe(5);
+    expect(w.mean_per_day).toBe(Math.round((70 + 7 + 1000) / 7));
+  });
+
+  it('reads zero for a key or a day the history does not hold', () => {
+    expect(counterWindow({}, 'scope_denials_total', now)).toEqual({ total: 0, today: 0, mean_per_day: 0, from: '2026-12-15' });
   });
 });
 

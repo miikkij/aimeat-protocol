@@ -9,6 +9,7 @@
  *   read by a model, and the tool names inside it are the node's own.
  * @structure buildSecurityPrompt({ url })
  * @version-history
+ *  - 2026-12-21: aimeat_admin_stats is the counters kept since the node first stored them, not since the restart.
  *  - 2026-11-15: the prompt says endpoint and sign-in protection settings, not door.
  *  - 2026-09-26: the incident resolve tool also decides one name of the incident whose records the
  *    update at start did not move (name, resolution).
@@ -26,7 +27,7 @@ export function buildSecurityPrompt({ url = '' } = {}) {
 
 == 1. Read ==
   aimeat_admin_security_overview {}   a sample of up to 1000 log lines filtered to the last 24 hours (daily total unknown), grouped by endpoint, source and credential fingerprint, the newest lines, the refused-and-kept incidents, the accounts and roles, and the sign-in protection settings
-  aimeat_admin_stats {}               the counters since the restart
+  aimeat_admin_stats {}               the counters, kept since the node first stored them, and their daily history for 90 days
 
 == 2. Tell them apart ==
 One fingerprint repeated is a dead token being retried; many fingerprints from one source is guessing; many sources with one try each is a scan passing through. Name the endpoints tried most and say which of the three each pattern is. A "walled" line means the tarpit answered without trying: say which address and when it started.

@@ -97929,11 +97929,26 @@ paths:
                                   sample_limit: { type: integer }
                                   window_total: { nullable: true, description: Always null; the rolling-day total is unavailable }
                               sources: { type: object }
-                              rate_limit_hits: { type: object }
-                              scope_denials: { type: object }
-                              auth_failures_total: { type: integer }
+                              rate_limit_hits:
+                                type: object
+                                description: Rate-limit hits over the last counters_window_days UTC days with today (value), today's count and the daily mean of the same number of whole days before today; zone watch when today is over 100 and over twice that mean
+                                properties:
+                                  value: { type: integer }
+                                  zone: { type: string, enum: [healthy, watch, critical, unknown] }
+                                  today: { type: integer }
+                                  mean_per_day: { type: integer }
+                              scope_denials:
+                                type: object
+                                description: Scope denials, counted as rate_limit_hits is
+                                properties:
+                                  value: { type: integer }
+                                  zone: { type: string, enum: [healthy, watch, critical, unknown] }
+                                  today: { type: integer }
+                                  mean_per_day: { type: integer }
+                              auth_failures_total: { type: integer, description: Every refused credential since the node first stored its counters, which may be long before this start }
                               open_incidents: { type: object }
-                              counters_since: { type: string, nullable: true }
+                              counters_since: { type: string, nullable: true, description: The first UTC day (YYYY-MM-DD) rate_limit_hits and scope_denials cover }
+                              counters_window_days: { type: integer, description: How many UTC days rate_limit_hits and scope_denials cover, today included }
                               uptime_seconds: { type: integer, nullable: true }
                               log: { type: object, description: "Whether the refusal log is on, its file, its size and its older generation's" }
                               test_money_handler:

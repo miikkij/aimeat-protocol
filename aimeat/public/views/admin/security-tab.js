@@ -14,6 +14,8 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-21 -- The rate-limit and scope rows read the last seven days with today's count and the
+ *     daily mean (counterText); they read a lifetime total labelled "since restart".
  *   2026-12-19 -- The event targets and the operator alerts after the usage watch (security-tab.event-targets.js).
  *   2026-12-17 -- The usage watch after the incidents (security-tab.usage-watch.js): what it found, one
  *     finding with its evidence and decisions, a network's or caller's timeline.
@@ -135,6 +137,10 @@ function RightNow({ ov, switchPage }) {
   const topText = n.sources.top_source && n.sources.top_share != null
     ? S('now.sourcesTop', { share: Math.round(n.sources.top_share * 100), source: ipText(n.sources.top_source) })
     : '';
+  // A seven-day counter (security-overview.ts counterWindow) with today and the daily mean beside it.
+  const counterText = (c) => c.today != null
+    ? `${num(c.value)} · ${S('now.counterToday', { today: num(c.today), mean: num(c.mean_per_day) })}`
+    : num(c.value);
   const wordTone = n.status === 'open' ? 'danger' : n.status === 'watch' ? 'watch' : undefined;
   const logLine = (n.log.enabled ? S('now.logOn', { mb: Math.round(n.log.max_bytes / 1048576) }) : S('now.logOff'))
     + (n.uptime_seconds != null ? ' · ' + S('now.restarted', { ago: fmtUp(n.uptime_seconds) }) : '');
@@ -145,8 +151,8 @@ function RightNow({ ov, switchPage }) {
         <${Readings} rows=${[
           row('refusals', n.refusals.zone, `${num(n.refusals.value)} · ${meanText}`),
           row('sources', n.sources.zone, topText ? `${num(n.sources.value)} · ${topText}` : num(n.sources.value)),
-          row('rateLimit', n.rate_limit_hits.zone, num(n.rate_limit_hits.value)),
-          row('scope', n.scope_denials.zone, num(n.scope_denials.value)),
+          row('rateLimit', n.rate_limit_hits.zone, counterText(n.rate_limit_hits)),
+          row('scope', n.scope_denials.zone, counterText(n.scope_denials)),
           row('open', n.open_incidents.zone, num(n.open_incidents.value), true),
         ]} />
       <//>

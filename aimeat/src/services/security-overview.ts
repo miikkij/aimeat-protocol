@@ -27,6 +27,10 @@
  * @usage
  *   const overview = await buildSecurityOverview(config, storage);
  * @version-history
+ *   2026-12-21 -- The rate-limit and scope counts cover the last seven UTC days of the daily history
+ *     (counterWindow), with today's count and the mean of the days before; the zone compares today
+ *     with that mean. They were the lifetime counters, kept across restarts, and the page called
+ *     them "since restart" and turned amber for good once a lifetime passed 100.
  *   2026-12-03 -- `post_quantum` (services/security/crypto-posture.ts): the node's keys, its own tokens' algorithm,
  *     its TLS edge's hybrid key exchange and the pinned peers; its zone counts toward `now.status`.
  *   2026-11-09 -- cors_wildcard: whether the default list holds *, so the page stops saying other
@@ -72,8 +76,10 @@ export const READ_LINES = 1000;
 const TOP_N = 8;
 /** Below this many refusals in the window nothing is a surge, whatever the mean says. */
 const SURGE_FLOOR = 20;
-/** Since-restart counters that are ordinary on a node with agents; past this they earn a look. */
+/** Below this many in a day a counter is ordinary on a node with agents, whatever its mean says. */
 const COUNTER_WATCH_AT = 100;
+/** The days the rate-limit and scope counters cover, today (UTC) included. */
+export const COUNTER_WINDOW_DAYS = 7;
 
 export type Zone = 'healthy' | 'watch' | 'critical' | 'unknown';
 export type SecurityStatus = 'quiet' | 'watch' | 'open' | 'unknown';
@@ -115,11 +121,15 @@ export interface SecurityOverview {
     status: SecurityStatus;
     refusals: HeadlineNumber & { count_kind: 'sample'; sample_limit: number; window_total: null; window_hours: number; mean_per_day: number | null; readable_hours: number | null };
     sources: HeadlineNumber & { top_source: string | null; top_share: number | null };
-    rate_limit_hits: HeadlineNumber;
-    scope_denials: HeadlineNumber;
+    /** The last COUNTER_WINDOW_DAYS days (counterWindow): value is their total. */
+    rate_limit_hits: HeadlineNumber & { today: number; mean_per_day: number };
+    scope_denials: HeadlineNumber & { today: number; mean_per_day: number };
+    /** Every refused sign-in since the node first stored its counters, which may be long before this start. */
     auth_failures_total: number;
     open_incidents: HeadlineNumber;
+    /** The first UTC day (YYYY-MM-DD) the rate-limit and scope counts cover. */
     counters_since: string | null;
+    counters_window_days: number;
     uptime_seconds: number | null;
     log: { enabled: boolean; path: string; bytes: number; max_bytes: number; rotated_bytes: number };
     /** AIMEAT_TEST_MONEY_HANDLER: in force whenever it is set; critical on a node whose base URL is not loopback. */
@@ -256,8 +266,30 @@ export function sourcesZone(inWindow: number, topShare: number | null): Zone {
   return topShare > 0.5 ? 'watch' : 'healthy';
 }
 
-export function counterZone(value: number): Zone {
-  return value > COUNTER_WATCH_AT ? 'watch' : 'healthy';
+/** A counter's day busier than twice the mean of the days before it earns a look; under the floor nothing does. */
+export function counterZone(today: number, priorMeanPerDay: number): Zone {
+  if (today <= COUNTER_WATCH_AT) return 'healthy';
+  return today > 2 * priorMeanPerDay ? 'watch' : 'healthy';
+}
+
+/** One counter over the last COUNTER_WINDOW_DAYS days of the daily history. */
+export interface CounterWindow { total: number; today: number; mean_per_day: number; from: string }
+
+/**
+ * A counter read from the daily history (stats.ts keeps 90 days of per-day increments): the total of
+ * the last COUNTER_WINDOW_DAYS UTC days with today, today's count, and the mean of the
+ * COUNTER_WINDOW_DAYS whole days before today. The lifetime counters cannot serve here: they are
+ * kept across restarts from whenever the node first stored them, so no start date belongs to them.
+ * A day missing from the history counted nothing.
+ */
+export function counterWindow(daily: Record<string, Record<string, number>>, key: string, now: Date): CounterWindow {
+  const dayOf = (back: number): string => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+  const on = (back: number): number => Number(daily[dayOf(back)]?.[key] ?? 0);
+  let total = 0;
+  for (let back = 0; back < COUNTER_WINDOW_DAYS; back++) total += on(back);
+  let prior = 0;
+  for (let back = 1; back <= COUNTER_WINDOW_DAYS; back++) prior += on(back);
+  return { total, today: on(0), mean_per_day: Math.round(prior / COUNTER_WINDOW_DAYS), from: dayOf(COUNTER_WINDOW_DAYS - 1) };
 }
 
 export function statusOf(input: { open_incidents: number; walled: number; zones: Zone[] }): SecurityStatus {
@@ -274,8 +306,9 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
 
   const stats = getStats();
   const snap = stats ? stats.snapshot() : null;
-  const rateLimitHits = Number(snap?.rate_limit_hits_total ?? 0);
-  const scopeDenials = Number(snap?.scope_denials_total ?? 0);
+  const daily = snap?.daily_history ?? {};
+  const rateLimit = counterWindow(daily, 'rate_limit_hits_total', now);
+  const scope = counterWindow(daily, 'scope_denials_total', now);
 
   const owners = await storage.listOwners();
   const ghiis = await storage.listGHIIs();
@@ -289,8 +322,8 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
     postQuantum: postQuantum.zone as Zone,
     refusals: refusalZone(refusals.in_window, refusals.mean_per_day),
     sources: sourcesZone(refusals.in_window, topShare),
-    rateLimit: counterZone(rateLimitHits),
-    scope: counterZone(scopeDenials),
+    rateLimit: counterZone(rateLimit.today, rateLimit.mean_per_day),
+    scope: counterZone(scope.today, scope.mean_per_day),
     open: (incidents.open > 0 ? 'critical' : 'healthy') as Zone,
     testMoney: (testMoneyHandlerOnPublicNode(config) ? 'critical' : 'healthy') as Zone,
     testSwitches: (testSwitches.length > 0 ? 'critical' : 'healthy') as Zone,
@@ -306,11 +339,12 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
       status: statusOf({ open_incidents: incidents.open, walled: refusals.walled_in_window, zones: Object.values(zones) }),
       refusals: { value: refusals.in_window, zone: zones.refusals, count_kind: 'sample', sample_limit: READ_LINES, window_total: null, window_hours: refusals.window_hours, mean_per_day: refusals.mean_per_day, readable_hours: refusals.readable_hours },
       sources: { value: refusals.sources_in_window, zone: zones.sources, top_source: topSource?.key ?? null, top_share: topShare },
-      rate_limit_hits: { value: rateLimitHits, zone: zones.rateLimit },
-      scope_denials: { value: scopeDenials, zone: zones.scope },
+      rate_limit_hits: { value: rateLimit.total, zone: zones.rateLimit, today: rateLimit.today, mean_per_day: rateLimit.mean_per_day },
+      scope_denials: { value: scope.total, zone: zones.scope, today: scope.today, mean_per_day: scope.mean_per_day },
       auth_failures_total: Number(snap?.auth_failures_total ?? 0),
       open_incidents: { value: incidents.open, zone: zones.open },
-      counters_since: snap?.started_at ?? null,
+      counters_since: snap ? rateLimit.from : null,
+      counters_window_days: COUNTER_WINDOW_DAYS,
       uptime_seconds: snap?.uptime_seconds ?? null,
       log,
       test_money_handler: { requested: config.testMoneyHandler, active: testMoneyActive, zone: zones.testMoney, message: testMoneyMessage },
