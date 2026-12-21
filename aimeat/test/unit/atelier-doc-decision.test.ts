@@ -9,6 +9,8 @@
  *   the provider choice, and a refusal in the kit's words for its code. Key parity across en, fi
  *   and es.
  * @version-history
+ *   v1.1.1 - 2026-12-21 - The new in-page review test makes its element through globalThis: no new
+ *     type error.
  *   v1.1.0 - 2026-12-21 - Inside an app the block reviews in the page and goes to the node page only
  *     on OWN_DECISION (wish-decision-block-review-in-the-page-first-the-node-takes-the-o).
  *   v1.0.0 - 2026-10-01 - Initial.
@@ -365,7 +367,7 @@ describe('decision', () => {
     const auth = (window as any).AIMEAT.auth;
     (window as any).AIMEAT.auth = { ...auth, isAppOrigin: () => true };
     try {
-      const taken = document.createElement('div');
+      const taken = (globalThis as any).document.createElement('div');
       const t = decMod.decision({ target: taken, appId: 'app1', questions: Q, thresholds: { topic: 0.7 }, state: 'x' });
       await t.ask();
       expect(part(t.el, 'reviewLink')).toEqual([]);
