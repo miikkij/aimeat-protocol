@@ -105,15 +105,22 @@ jobs:
       # default is 100. On 2026-10-20 the sweep went red on "sorry, too many clients already" in
       # federation-messages 5b, the moment its third node booted. A service container takes no
       # command line, so the limit is set with ALTER SYSTEM and a restart, and read back.
-      - name: Raise the PostgreSQL connection limit
+      # The test database also skips the disk flushes (fsync, synchronous_commit, full_page_writes
+      # off, since 2026-12-21, as in ci.yml): every suite's node start writes its seeds in hundreds of
+      # small commits, and a database thrown away at the end of the job needs no crash safety.
+      - name: Raise the PostgreSQL connection limit and skip the disk flushes
         if: ${{ matrix.backend == 'postgres-kysely' }}
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -c "ALTER SYSTEM SET max_connections = 300"
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
+            docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -c "ALTER SYSTEM SET $s"
+          done
           docker restart "$PG_CONTAINER"
           for i in $(seq 1 30); do docker exec "$PG_CONTAINER" pg_isready -U appuser -d aimeat_kysely_e2e && break; sleep 1; done
           test "$(docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -tAc 'SHOW max_connections')" = 300
+          test "$(docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -tAc 'SHOW fsync')" = off
 
       # Four lanes: four nodes at once, every suite still alone on an empty database. Measured on
       # one lane before this existed: 285 suites, 38 minutes, 20 of them restarts between suites.
@@ -268,10 +275,18 @@ jobs:
         working-directory: aimeat
         run: cp .env.test.sqlite.example .env.test.sqlite
 
+      # Four lanes and nodes from the build, as in the sweep (2026-12-21). On one lane through tsx the
+      # job took 44-64 minutes, and more than half of it was node restarts (2092 s of 3794 s in nightly
+      # 50698769711, 11.1 s each). The CLI handlers still run from src/ in the test process.
+      - name: Build the node the lane starts
+        working-directory: aimeat
+        run: pnpm build
+
       - name: The CLI surface lane (SQLite)
         working-directory: aimeat
         env:
           AIMEAT_E2E_NO_ANNOTATIONS: '1'
+          AIMEAT_E2E_NODE_ENTRY: dist
         run: pnpm test:e2e:cli-lane:sqlite
 
   coverage-shard:
