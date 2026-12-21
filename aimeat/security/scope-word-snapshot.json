@@ -824,6 +824,8 @@
     "src/routes/admin/organisms.ts:GET:/v1/admin/organisms/:id/ownership": [],
     "src/routes/admin/organisms.ts:GET:/v1/admin/teams": [],
     "src/routes/admin/organisms.ts:POST:/v1/admin/organisms/:id/ownership": [],
+    "src/routes/admin/owner-connector.ts:POST:/v1/admin/owners/:name/agents/migrate": [],
+    "src/routes/admin/owner-connector.ts:POST:/v1/admin/owners/:name/connector-anchor": [],
     "src/routes/admin/prompts.ts:GET:/v1/admin/prompts": [],
     "src/routes/admin/prompts.ts:GET:/v1/admin/prompts/:id": [],
     "src/routes/admin/prompts.ts:GET:/v1/admin/prompts/:id/versions": [],

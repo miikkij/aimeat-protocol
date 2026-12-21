@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-21 -- Add e2e-operator-anchor.ts: the operator makes a person's anchor and moves their agent onto a key (port 28993).
  *   2026-12-21 -- Add e2e-extension-script-paths.ts: one manifest through both install routes, a named refusal's status.
  *   2026-12-20 -- Add e2e-app-version-retention.ts: apps.version_keep, the publish that removes old versions;
  *     and e2e-company-smtp-entra.ts: a company's mail server signed in with an Entra app registration.
@@ -2565,6 +2566,9 @@ const ALL_SUITES = [
     // A connector's anchor made by `aimeat connect anchor`, the daemon started with it alone, and an
     // approved agent taken on through it; work for it refused. Spawns the real connector.
     'test/e2e-connector-anchor.ts',
+    // Self-spawns its own node with AIMEAT_AGENT_OPERATOR_ANCHORS=true, port 28993 (E2E_OPERATOR_ANCHOR_PORT):
+    // the operator makes a person's anchor and moves their agent onto a key, with the real connector.
+    'test/e2e-operator-anchor.ts',
     // The real daemon on a loopback address that is not the node's base URL (a hosted node's crew):
     // the basic-agents button and an approved proposal both enrol through it.
     'test/e2e-connect-enrol-loopback.ts',

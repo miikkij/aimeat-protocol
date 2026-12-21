@@ -53,16 +53,31 @@ const connectors = async () => ((await json('/v1/agents/v2/connectors', { header
 
 console.log('\n=== A connector\'s anchor ===\n');
 
+let OP: RegisteredOwner;
+
 await test('setup: an owner', async () => {
-  await registerOwner(BASE, `anop${stamp}`);   // the node's operator, so A is a plain owner
+  OP = await registerOwner(BASE, `anop${stamp}`);   // the node's operator, so A is a plain owner
   A = await registerOwner(BASE, `ana${stamp}`);
+});
+
+await test('with agents.operator_anchors off (the default), the operator cannot make a person\'s anchor or move their agents', async () => {
+  // The routes for the operator's side are proven with the switch on in e2e-operator-anchor.ts.
+  const refused1 = await json(`/v1/admin/owners/${A.name}/connector-anchor`, { method: 'POST', headers: auth(OP.token), body: JSON.stringify({ public_key: 'A'.repeat(43) }) });
+  expectRefusal(refused1, 403, 'OPERATOR_ANCHORS_OFF');
+  const refused2 = await json(`/v1/admin/owners/${A.name}/agents/migrate`, { method: 'POST', headers: auth(OP.token), body: JSON.stringify({ agents: ['concierge'] }) });
+  expectRefusal(refused2, 403, 'OPERATOR_ANCHORS_OFF');
+  const all = await json('/v1/admin/agents?limit=500', { headers: auth(OP.token) });
+  assert(all.status === 200, `the operator's agent list: ${all.status}`);
+  assert(!((all.body?.data?.agents ?? []) as any[]).some((a) => String(a.gaii ?? '').includes(`#${A.name}@`)),
+    `read back: no agent or anchor was made for the person: ${JSON.stringify((all.body?.data?.agents ?? []).map((a: any) => a.gaii)).slice(0, 300)}`);
 });
 
 await test('only the owner in person makes an anchor, with a well-formed key; a refusal makes nothing', async () => {
   const seat = await makeAgent(BASE, A, ['*'], `anseat${stamp}`);
   const byAgent = await json('/v1/agents/v2/anchor', { method: 'POST', headers: auth(seat.token), body: JSON.stringify({ name: 'by-agent', public_key: 'A'.repeat(43) }) });
   assert(byAgent.status === 403, `an agent made an anchor: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
-  expectRefusal(await json('/v1/agents/v2/anchor', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'bad-key', public_key: 'not-a-key' }) }), 400, 'INVALID_INPUT');
+  const refused3 = await json('/v1/agents/v2/anchor', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'bad-key', public_key: 'not-a-key' }) });
+  expectRefusal(refused3, 400, 'INVALID_INPUT');
   const names = (await agentsOf(A.token)).map((a) => a.name);
   assert(!names.includes('by-agent') && !names.includes('bad-key'), `nothing was made: ${names.join(',')}`);
 });
@@ -106,8 +121,10 @@ await test('the anchor\'s token reads the agent list and nothing more: a memory 
 });
 
 await test('work for the anchor is refused: a task and a message', async () => {
-  expectRefusal(await json(`/v1/agents/${ANCHOR}/tasks`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ title: 'Do something', description: 'Anything at all.' }) }), 409, 'AGENT_IS_ANCHOR');
-  expectRefusal(await json(`/v1/agents/${ANCHOR}/messages`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ direction: 'inbound', content: 'Hello' }) }), 409, 'AGENT_IS_ANCHOR');
+  const refused4 = await json(`/v1/agents/${ANCHOR}/tasks`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ title: 'Do something', description: 'Anything at all.' }) });
+  expectRefusal(refused4, 409, 'AGENT_IS_ANCHOR');
+  const refused5 = await json(`/v1/agents/${ANCHOR}/messages`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ direction: 'inbound', content: 'Hello' }) });
+  expectRefusal(refused5, 409, 'AGENT_IS_ANCHOR');
   const tasks = await json(`/v1/agents/${ANCHOR}/tasks`, { headers: auth(A.token) });
   assert(((tasks.body?.data?.tasks ?? []) as any[]).length === 0, `read back: no task was filed (${JSON.stringify(tasks.body?.data)?.slice(0, 120)})`);
 });
@@ -116,21 +133,28 @@ await test('no agent can tag itself an anchor or untag one: the tag is the ancho
   // Found by the change prover on 2026-12-21: an agent tagged itself, left its owner's list and could
   // not be narrowed. Its own tags and the owner's both refuse the tag now.
   const seat = await makeAgent(BASE, A, ['*'], `antag${stamp}`.slice(0, 30));
-  expectRefusal(await json(`/v1/agents/${seat.name}/tags`, { method: 'PATCH', headers: auth(seat.token), body: JSON.stringify({ tags: ['connector.anchor'] }) }), 409, 'ANCHOR_TAG_RESERVED');
-  expectRefusal(await json(`/v1/agents/${ANCHOR}/tags`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ tags: [] }) }), 409, 'ANCHOR_TAG_RESERVED');
+  const refused6 = await json(`/v1/agents/${seat.name}/tags`, { method: 'PATCH', headers: auth(seat.token), body: JSON.stringify({ tags: ['connector.anchor'] }) });
+  expectRefusal(refused6, 409, 'ANCHOR_TAG_RESERVED');
+  const refused7 = await json(`/v1/agents/${ANCHOR}/tags`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ tags: [] }) });
+  expectRefusal(refused7, 409, 'ANCHOR_TAG_RESERVED');
   assert((await agentsOf(A.token)).some((a) => a.name === seat.name), 'read back: the agent is still on its owner\'s list');
 });
 
 await test('the anchor\'s permission list does not change on any route: configure is refused too', async () => {
   const seat = await makeAgent(BASE, A, ['*', 'agent:permissions', 'agent:permissions-add'], `ancfg${stamp}`.slice(0, 30));
-  expectRefusal(await json(`/v1/agents/${ANCHOR}/configure`, { method: 'POST', headers: auth(seat.token), body: JSON.stringify({ scopes: ['agent:enrol', 'agent:read', 'memory:read'] }) }), 409, 'AGENT_IS_ANCHOR');
+  const refused8 = await json(`/v1/agents/${ANCHOR}/configure`, { method: 'POST', headers: auth(seat.token), body: JSON.stringify({ scopes: ['agent:enrol', 'agent:read', 'memory:read'] }) });
+  expectRefusal(refused8, 409, 'AGENT_IS_ANCHOR');
   const minted = await mintFromKey(JSON.parse(readFileSync(join(home, 'keys', `${ANCHOR}@${A.name}.key`), 'utf-8')));
+  // Read back: the node signs a fresh token's scopes from the anchor's record, so they are the record's.
+  const claims = JSON.parse(Buffer.from(minted.split('.')[1] ?? '', 'base64url').toString('utf8'));
+  assert(JSON.stringify(claims.scopes) === JSON.stringify(['agent:enrol', 'agent:read']), `read back: the anchor's record still holds its two words (${JSON.stringify(claims.scopes)})`);
   const read = await json('/v1/memory', { headers: auth(minted) });
-  assert(read.status === 403, `read back: a fresh anchor token still cannot read memory (${read.status})`);
+  assert(read.status === 403, `and a fresh anchor token still cannot read memory (${read.status})`);
 });
 
 await test('the anchor keeps its two permissions: widening them is refused', async () => {
-  expectRefusal(await json(`/v1/agents/${ANCHOR}/allow`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ scopes: ['memory:write'] }) }), 409, 'AGENT_IS_ANCHOR');
+  const refused9 = await json(`/v1/agents/${ANCHOR}/allow`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ scopes: ['memory:write'] }) });
+  expectRefusal(refused9, 409, 'AGENT_IS_ANCHOR');
   const minted = await mintFromKey(JSON.parse(readFileSync(join(home, 'keys', `${ANCHOR}@${A.name}.key`), 'utf-8')));
   const write = await json('/v1/memory', { method: 'POST', headers: auth(minted), body: JSON.stringify({ key: 'anchor.probe2', value: { x: 1 } }) });
   assert(write.status === 403, `read back: a fresh anchor token still cannot write memory (${write.status})`);

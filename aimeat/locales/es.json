@@ -21913,6 +21913,8 @@
     "cfgDesc_scopes_max_eco_scopes": "Los permisos que se le pueden conceder como máximo a una aplicación del ecosistema. * permite cualquier permiso que el propietario apruebe.",
     "cfg_agents_same_owner_auto_approve": "Aprobación automática de los agentes del propio propietario",
     "cfgDesc_agents_same_owner_auto_approve": "Un agente que conecta su propio propietario, o uno de los agentes del propietario, se aprueba sin presionar una segunda vez. Nunca entre propietarios distintos y nunca con más permisos.",
+    "cfg_agents_operator_anchors": "Quien gestiona el servidor mantiene conectada la computadora de una persona",
+    "cfgDesc_agents_operator_anchors": "Quien gestiona el servidor puede dar a la computadora de una persona su ancla y pasar los agentes que nombre de esa persona a su propia clave, sin que la persona inicie sesión. Es para un servidor cuyo gestor también ejecuta la computadora de la persona, como tu propio AIMEAT comprado en la tienda. Cada acción queda en el historial de la cuenta de la persona. Desactivado por defecto. Lo fija quien pone en marcha el servidor, en su entorno.",
     "cfg_agents_operator_services": "Servicios que reciben un agente en las cuentas de las personas",
     "cfg_agents_policy_level": "Autonomía de IA mínima que mantiene cada organismo",
     "cfg_agents_policy_always_ask": "Acciones que siempre requieren la aprobación de una persona",

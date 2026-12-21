@@ -23,6 +23,8 @@
  *   that answers an anonymous caller differently rather than refusing, has no refusal to test.
  * @structure authenticatedOperations · routeMatchers · testBlocks · refusalIn · namedRoutes · helperRoutes · refusedRoutes
  * @version-history
+ *   v1.0.5 -- 2026-12-21 -- A block's refusal is also the harness's `expectRefusal(res, 401|403, …)`, as the
+ *     suite half reads it: a route refused only through the helper the harness asks for was not credited.
  *   v1.0.4 -- 2026-12-15 -- A path under /acp and /ucp (the two agent checkout protocols) is read as a
  *     route too: seven checkout routes had green refusal tests the check could not see.
  *   v1.0.3 -- 2026-12-13 -- A regex `.test(` call no longer cuts a test block in two.
@@ -104,6 +106,12 @@ export function refusalIn(block: string): { s401: boolean; s403: boolean } {
             if (isNegatedStatus(condition, hit.index)) continue;
             if (hit[1] === '1') found.s401 = true; else found.s403 = true;
         }
+    }
+    // The shared harness's refusal helper (test/helpers/harness.ts) holds a status by itself:
+    // `expectRefusal(res, 403, …)` is the same assertion as `assert(res.status === 403 …)`, as the
+    // suite half of check:denial-coverage already reads it.
+    for (const hit of block.matchAll(/\bexpectRefusal\s*\([^,]+,\s*40([13])\b/g)) {
+        if (hit[1] === '1') found.s401 = true; else found.s403 = true;
     }
     return found;
 }

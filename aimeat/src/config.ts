@@ -700,6 +700,10 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // (no escalation); approvedBy is recorded. Public-safe default ON — set false to force
     // every registration through the manual consent page.
     sameOwnerAutoApprove: process.env.AIMEAT_SAME_OWNER_AUTO_APPROVE !== 'false',
+    // The operator gives a person's connector its anchor and moves named agents onto their own key
+    // (routes/admin/owner-connector.ts): off until whoever runs the node switches it on, for a node
+    // whose operator also runs the person's connector (a place bought from the store).
+    agentOperatorAnchors: process.env.AIMEAT_AGENT_OPERATOR_ANCHORS === 'true',
     // Agent mandates (services/mandate/): off until the operator switches them on, because a mandate
     // is a statement the node signs for people outside it. The longest validity is 365 days.
     agentMandates: process.env.AIMEAT_AGENT_MANDATES === 'true',

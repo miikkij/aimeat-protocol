@@ -61697,6 +61697,94 @@ paths:
         '403': { description: Operator role required }
         '404': { description: Owner not found }
 
+  /v1/admin/owners/{name}/connector-anchor:
+    post:
+      operationId: adminOwnerConnectorAnchor
+      summary: Give one person's connector its anchor (operator, when agents.operator_anchors is on)
+      description: |
+        The same anchor `POST /v1/agents/v2/anchor` makes (scopes `agent:enrol` and `agent:read`, the
+        caller's Ed25519 public key pinned, no work, left out of the person's agent list), made for the
+        account named in the path by the node operator, with no session of the person. For a node whose
+        operator also runs the person's connector, such as a place bought from the store: off unless
+        `agents.operator_anchors` (AIMEAT_AGENT_OPERATOR_ANCHORS, immutable, default false) is on. The act
+        is written to the person's account history (`operator_acted`), the operator's usage stream and
+        the SIEM export. The key's private half goes into the person's connector home with
+        `anchor: true` in its config. Since 2026-12-21.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key]
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  description: 3-40 lowercase letters, digits and hyphens, starting with a letter. Defaults to `connector-anchor`.
+                public_key:
+                  type: string
+                  description: The anchor's Ed25519 public key, 32 bytes as base64url (the `x` of its JWK).
+      responses:
+        '201': { description: 'The anchor is made for that account: data.agent {name, gaii, scopes, identity_version 2}.' }
+        '400': { description: 'VALIDATION_ERROR or INVALID_INPUT: a body, a name or a public key that is not well formed. Nothing is made.' }
+        '403': { description: 'OPERATOR_ANCHORS_OFF (the setting is off), ACCESS_DENIED (not the operator), SCOPE_DENIED (an operator agent without operator:admin) or ANONYMOUS_ACCOUNT (the shared anonymous account).' }
+        '404': { description: 'NOT_FOUND: no account of that name.' }
+        '409': { description: 'ACCOUNT_DISABLED (a closed account) or NAME_TAKEN.' }
+
+  /v1/admin/owners/{name}/agents/migrate:
+    post:
+      operationId: adminOwnerAgentsMigrate
+      summary: Move one person's named agents onto their own key (operator, when agents.operator_anchors is on)
+      description: |
+        The move `POST /v1/agents/v2/migrate` makes for the person's own press, run by the node operator
+        for the account named in the path and only for the agents named in the body: over the person's
+        connected connector, each agent gets its own key and card and keeps its name, permissions, tags
+        and history. Off unless `agents.operator_anchors` is on, as above. A move that changed something
+        is written to the person's account history (`operator_acted`). The answer is the person's own
+        route's answer (`moved`, `still_stuck`, `skipped`, `install_id`, `next_batch`). Since 2026-12-21.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agents]
+              additionalProperties: false
+              properties:
+                agents:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { type: string }
+                  description: The agents to move, by name.
+                install_id:
+                  type: string
+                  description: Which of the person's connectors carries the move; any connected one when left out.
+      responses:
+        '200': { description: 'Moved: data.moved, still_stuck, skipped, install_id, next_batch, deferred, total_movable.' }
+        '400': { description: 'VALIDATION_ERROR: no agent named.' }
+        '403': { description: 'OPERATOR_ANCHORS_OFF, ACCESS_DENIED, SCOPE_DENIED or ANONYMOUS_ACCOUNT, as above.' }
+        '404': { description: 'NOT_FOUND: no account of that name.' }
+        '409': { description: 'ACCOUNT_DISABLED, NOTHING_TO_MIGRATE (none of those agents needs moving) or NO_DAEMON (no connector of the person is connected).' }
+        '502': { description: 'ENROL_FAILED or ENROL_REFUSED: the connector did not finish the move; nothing changed.' }
+
   /v1/admin/owners/{name}:
     delete:
       operationId: adminOwnerDelete

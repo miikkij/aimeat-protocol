@@ -12,6 +12,8 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-21 -- Mounts admin/owner-connector.ts: the operator gives one person's connector its anchor and
+ *     moves their named agents onto a key, when agents.operator_anchors is on.
  *   2026-12-15 -- The setup token's "TOTP armed" test is twoStepArmed (services/passkeys.ts), not written inline (coherence R13).
  *   2026-12-13 -- GET /v1/admin/owners answers `home_ghii` for a member account of a person of another node
  *     (services/federation/member-account/account.ts), read in one query and only when the list holds one.
@@ -111,6 +113,7 @@ import { adminKeyReencryptRouter } from './admin/key-reencrypt.js';
 import { adminNodeUpdateRouter } from './admin/node-update.js';
 import { adminMonitoringRouter } from './admin/monitoring.js';
 import { adminAgentsRouter } from './admin/agents.js';
+import { adminOwnerConnectorRouter } from './admin/owner-connector.js';
 import { adminMaintenanceRouter } from './admin/maintenance.js';
 import { adminEconomyRouter } from './admin/economy.js';
 import { adminMemoryRouter } from './admin/memory.js';
@@ -733,6 +736,7 @@ export function adminRouter(
     router.use(adminNodeUpdateRouter(config, storage));
     router.use(adminMonitoringRouter(config, storage, peers));
     router.use(adminAgentsRouter(config, storage));
+    router.use(adminOwnerConnectorRouter(config, storage));
     router.use(adminMaintenanceRouter(config, storage, maintenanceCache));
     router.use(adminEconomyRouter(config, storage));
     router.use(adminMemoryRouter(config, storage));

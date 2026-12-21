@@ -7,6 +7,7 @@
  *   control, an anonymous 401 is not a refusal of a second principal, a route is tied to the block
  *   that refuses it, and a tool name in a membership test is not a call.
  * @version-history
+ *   v1.0.3 — 2026-12-21 — The harness's expectRefusal(res, 401|403) counts as a block's refusal.
  *   v1.0.2 — 2026-12-15 — A path under /acp and /ucp is read as a route.
  *   v1.0.1 — 2026-12-13 — A regex .test( call inside a block does not cut it.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit P3-08, W27, W29).
@@ -72,6 +73,11 @@ describe('route refusals', () => {
         const checkout = routeMatchers(['POST /acp/v1/checkout_sessions', 'PATCH /ucp/v1/checkout-sessions/{id}']);
         expect([...namedRoutes("await json('/acp/v1/checkout_sessions', { method: 'POST' });", checkout)]).toEqual(['POST /acp/v1/checkout_sessions']);
         expect([...namedRoutes("await json(`/ucp/v1/checkout-sessions/${id}`, { method: 'PATCH' });", checkout)]).toEqual(['PATCH /ucp/v1/checkout-sessions/{id}']);
+    });
+    it('the harness\'s expectRefusal holds a refusal as an assert does, and a 404 or a 409 is none', () => {
+        expect(refusalIn("const r = await json('/v1/flags'); expectRefusal(r, 403, 'ACCESS_DENIED');")).toEqual({ s401: false, s403: true });
+        expect(refusalIn("expectRefusal(r, 401);")).toEqual({ s401: true, s403: false });
+        expect(refusalIn("expectRefusal(r, 404, 'NOT_FOUND'); expectRefusal(r, 409, 'NAME_TAKEN');")).toEqual({ s401: false, s403: false });
     });
     it('a negated status refuses nothing', () => {
         expect(refusalIn("assert(r.status !== 403, 'should pass');")).toEqual({ s401: false, s403: false });

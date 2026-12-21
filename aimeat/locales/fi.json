@@ -21916,6 +21916,8 @@
     "cfgDesc_scopes_max_eco_scopes": "Oikeudet, jotka ekosysteemisovellukselle voidaan enintään myöntää. * sallii minkä tahansa oikeuden, jonka omistaja hyväksyy.",
     "cfg_agents_same_owner_auto_approve": "Omistajan omien agenttien automaattinen hyväksyntä",
     "cfgDesc_agents_same_owner_auto_approve": "Agentti, jonka sen oma omistaja tai jokin omistajan agenteista yhdistää, hyväksytään ilman toista painallusta. Ei koskaan toisen omistajan puolesta eikä koskaan laajemmin oikeuksin.",
+    "cfg_agents_operator_anchors": "Ylläpitäjä pitää käyttäjän tietokoneen yhteydessä",
+    "cfgDesc_agents_operator_anchors": "Ylläpitäjä voi antaa käyttäjän tietokoneelle ankkurin ja siirtää käyttäjän nimetyt agentit omaan avaimeen ilman, että käyttäjä kirjautuu. Tämä sopii palvelimelle, jonka ylläpitäjä ajaa myös käyttäjän tietokonetta, kuten kaupasta ostetulle omalle AIMEATille. Jokainen teko kirjataan käyttäjän tilin historiaan. Oletuksena pois. Palvelimen käynnistäjä asettaa tämän palvelimen ympäristöön.",
     "cfg_agents_operator_services": "Palvelut, jotka saavat agentin käyttäjien tileille",
     "cfg_agents_policy_level": "Tekoälyn autonomian taso, jota jokainen organismi vähintään noudattaa",
     "cfg_agents_policy_always_ask": "Aina ihmisen hyväksyntää vaativat toimet",

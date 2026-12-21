@@ -31,6 +31,8 @@
  * @structure registerAgentV2MigrateRoutes(router, config, storage)
  * @usage registerAgentV2MigrateRoutes(router, config, storage);
  * @version-history
+ *   2026-12-21 — The POST's work after its own checks is runMigration(), exported unchanged, so the node
+ *     operator's route for one account (routes/admin/owner-connector.ts) runs the same move.
  *   2026-12-16 — The grant, the offer and the call to the connector are services/agent/enrolment-offer.ts
  *     (openEnrolmentGrant, enrolmentOfferFor with enrolCandidateOf, sendEnrolmentOffer), which attach and
  *     move use; this route built them by hand (security review portion 18, remark 10). The answers and
@@ -208,6 +210,27 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
       return;
     }
 
+    const askedFor = typeof req.body?.install_id === 'string' ? req.body.install_id.trim() : '';
+    const r = await runMigration(config, storage, owner, named, askedFor, () => approvingPat(storage, req.auth));
+    res.status(r.status).json(r.body);
+  });
+}
+
+/** An answer the two migration routes send as they got it: this account's POST and the operator's. */
+export interface MigrationAnswer { status: number; body: unknown }
+
+/**
+ * Move `named` agents of `owner` (or, with `named` null, every agent that cannot sign in) onto a key,
+ * through the owner's connected connector. The POST above and the operator's route for one account
+ * (routes/admin/owner-connector.ts) both run this, so the two decide alike. `approvalMark` answers the
+ * access token whose session pressed (null for a person's own sign-in or the operator; false when that
+ * token is gone), asked only once a connector is known to be there.
+ */
+export async function runMigration(
+  config: AimeatConfig, storage: Storage, owner: string, named: string[] | null, askedFor: string,
+  approvalMark: () => Promise<string | null | false>,
+): Promise<MigrationAnswer> {
+    const out = (status: number, body: unknown): MigrationAnswer => ({ status, body });
     const { movable, skipped } = await candidates(storage, config, owner, named);
     // A REFUSAL THE OWNER SEES LEAVES A TRACE. Only the two enrolment failures were logged, so the
     // three refusals BEFORE the daemon is even asked happened in silence: a person pressed, read a
@@ -223,10 +246,9 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
       return message;
     };
     if (movable.length === 0) {
-      res.status(409).json(error(config.nodeId, 'NOTHING_TO_MIGRATE',
+      return out(409, error(config.nodeId, 'NOTHING_TO_MIGRATE',
         refuse('NOTHING_TO_MIGRATE', 'None of those agents needs moving. Open the Agents page to see which ones would.'),
         undefined, { skipped }));
-      return;
     }
     // ONE PRESS TAKES A BATCH, AND SAYS WHAT IS LEFT. The cap bounds this CALL; the page presses
     // again while `next_batch` is non-zero. Refusing outright is right for a caller that named a
@@ -248,25 +270,22 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
     // REFUSE BEFORE WRITING. With no connector there is nobody to generate the keys, and a grant
     // written now would be a spent-looking record with nothing behind it.
     const daemons = connectedDaemons(owner);
-    const askedFor = typeof req.body?.install_id === 'string' ? req.body.install_id.trim() : '';
     const chosen = askedFor ? daemons.find(d => d.installId === askedFor) : daemons[0];
     if (!chosen) {
-      res.status(409).json(error(config.nodeId, 'NO_DAEMON',
+      return out(409, error(config.nodeId, 'NO_DAEMON',
         refuse('NO_DAEMON', askedFor
           ? 'That connector is not connected right now. Start it, or leave install_id out to use whichever one is.'
           : 'Your connector is not running, so there is nothing here to hold the new keys. Start it with `aimeat connect serve` and press again.',
         { daemons: daemons.length, askedFor: askedFor || null }),
         undefined, { would_move: batch.map(a => a.name) }));
-      return;
     }
 
     // This press is the approval the new keys come from: each agent records the access token whose
     // session pressed, or null for the person's own sign-in. Revoking that token ends their
     // credentials, and the enrolment refuses them once the token is gone (services/owner/pat-approvals.ts).
-    const viaPat = await approvingPat(storage, req.auth);
+    const viaPat = await approvalMark();
     if (viaPat === false) {
-      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
-      return;
+      return out(401, error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
     }
     const marksBefore = new Map(batch.map(a => [a.gaii, a.approvedByPat ?? null]));
     for (const a of batch) await storage.updateAgent(a.gaii, { approvedByPat: viaPat });
@@ -291,10 +310,9 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
       const code = (err as { code?: string }).code ?? 'ENROL_FAILED';
       logger.warn('migrate: the daemon did not complete the enrolment', { owner, grantId, error: String(err) });
       await restoreMarks(batch.map(a => a.gaii));
-      res.status(502).json(error(config.nodeId, code,
+      return out(502, error(config.nodeId, code,
         'Your connector did not finish the move. Nothing changed: the agents are exactly as they were. Check that it is up to date and press again.',
         undefined, { would_move: batch.map(a => a.name) }));
-      return;
     }
 
     if (!enrolResult.ok) {
@@ -305,12 +323,11 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
       // limit — so the sentence sent them to look at a daemon that had done nothing wrong.
       const refusal = enrolResult.result as { code?: string; message?: string } | null;
       const fromThisNode = !!refusal?.code && !CONNECTOR_SIDE_REFUSALS.has(refusal.code);
-      res.status(502).json(error(config.nodeId, 'ENROL_REFUSED',
+      return out(502, error(config.nodeId, 'ENROL_REFUSED',
         fromThisNode
           ? `This node would not accept the cards your connector sent${refusal?.message ? `: ${refusal.message}` : '.'} Nothing changed: the agents are exactly as they were.`
           : 'Your connector refused the move. Nothing changed: the agents are exactly as they were.',
         undefined, { detail: enrolResult.result, would_move: batch.map(a => a.name) }));
-      return;
     }
 
     // Read the truth back rather than believing the answer: the daemon reports what it submitted,
@@ -329,7 +346,7 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
     if (moved.length > 0) emitChange('agents');
     logger.info('migrate: agents moved to a key and card', { owner, moved, grantId, installId: chosen.installId });
 
-    res.json(success(config.nodeId, {
+    return out(200, success(config.nodeId, {
       moved,
       still_stuck: stillStuck,
       skipped,
@@ -344,5 +361,4 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
         ? 'Done. Those agents sign themselves in with their own key now, and nothing else about them changed.'
         : `${moved.length} moved. ${stillStuck.length} did not, and are exactly as they were — press again, or read the connector's log.`,
     }));
-  });
 }

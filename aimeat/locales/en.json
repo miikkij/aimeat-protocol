@@ -21149,6 +21149,8 @@
     "cfgDesc_scopes_max_eco_scopes": "The permissions an ecosystem app may be granted at most. * allows any permission the owner approves.",
     "cfg_agents_same_owner_auto_approve": "Automatic approval of the owner's own agents",
     "cfgDesc_agents_same_owner_auto_approve": "An agent connected by its own owner, or by one of the owner's agents, is approved without a second press. Never across owners, and never with more permissions.",
+    "cfg_agents_operator_anchors": "The operator keeps a person's computer connected",
+    "cfgDesc_agents_operator_anchors": "The operator may give a person's computer its anchor and move that person's named agents onto their own key, without the person signing in. For a server whose operator also runs the person's computer, such as an AIMEAT bought from the store. Each act is written to the person's account history. Off by default. Set by whoever runs the server, in its environment.",
     "cfg_agents_operator_services": "Services that get an agent in people's accounts",
     "cfg_agents_policy_level": "Strictest AI autonomy every organism keeps",
     "cfg_agents_policy_always_ask": "Actions that always need a person's approval",

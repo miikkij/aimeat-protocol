@@ -64,6 +64,9 @@ export interface AgentAccessConfig {
   agentPolicyAlwaysAsk: string[];
   /** Same-owner device-auth auto-approval (owner or same-owner agent; no cross-owner, no scope escalation). Default true. */
   sameOwnerAutoApprove: boolean;
+  /** The operator may give a person's connector its anchor and move their named agents onto a key
+   *  (routes/admin/owner-connector.ts), AIMEAT_AGENT_OPERATOR_ANCHORS. Default false. */
+  agentOperatorAnchors: boolean;
   /** Agent mandates (services/mandate/): an owner may have the node sign a statement of what an agent
    *  may do in whose name, for a counterparty to check. Default false: no mandate is made or shown. */
   agentMandates: boolean;
