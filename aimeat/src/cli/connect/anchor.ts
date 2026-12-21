@@ -20,6 +20,7 @@
  * @structure runAnchor(flags)
  * @usage aimeat connect anchor --url https://aimeat.io --owner alice --owner-token-file token.txt [--name connector-anchor]
  * @version-history
+ *   2026-12-21 — The anchor's config says `anchor: true`, which marks its serve.json row.
  *   2026-12-21 — Initial (crewfive recommendation 09).
  */
 import { readFileSync } from 'node:fs';
@@ -70,6 +71,7 @@ export async function runAnchor(flags: Record<string, string>): Promise<void> {
   }
   // Written only after the node accepted the key, as an enrolment writes only what the node took.
   await storeAgentKey(made.name, owner, { ...key, gaii: made.gaii, nodeId: parsed.node });
-  saveConnectedAgentConfig(made.name, owner, { node_url: url });
+  // `anchor: true` marks its serve.json row, so a local runtime never starts or lists it as an agent.
+  saveConnectedAgentConfig(made.name, owner, { node_url: url, anchor: true });
   console.log(`${made.name} holds this computer's connection now. Start the connector (aimeat connect serve --http): it takes on the agents you approve for this computer, and the anchor does no work of its own.`);
 }

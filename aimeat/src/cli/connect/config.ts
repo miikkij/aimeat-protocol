@@ -22,6 +22,8 @@
  *     config (or synthesize one from the global config for legacy installs)
  *
  * @version-history
+ *   2026-12-21 -- A per-agent config may say `anchor: true` (the computer's connector anchor), and
+ *     savePerAgentConfig keeps it, so serve.json can mark the anchor's row (crewfive recommendation 09).
  *   2026-11-13 -- getConfigDir and the launch directory moved unchanged to home-dir.ts and are
  *     re-exported here, so keychain.ts and agent-key.ts no longer import this file and the three
  *     form no import cycle (structure programme 2026-11, unit 4).
@@ -151,6 +153,13 @@ export interface AimeatPerAgentConfig {
   primary?: boolean;
   /** Optional: poll interval in seconds (default: 30). LOCAL EXECUTION. */
   poll_interval?: number;
+  /**
+   * Optional: this identity is the computer's connector anchor (services/agent/anchor.ts): it holds
+   * the connection and does no work. Written by `aimeat connect anchor`, shown as `anchor: true` on
+   * its serve.json row, so a local runtime never starts, lists or retires it as an agent. The node's
+   * tag is the authority; this is the local copy a program reads without a node call.
+   */
+  anchor?: boolean;
   /**
    * Optional: per-agent wake adapter. LOCAL EXECUTION.
    *
@@ -340,6 +349,7 @@ export function savePerAgentConfig(agent: string, owner: string, config: AimeatP
   const slim: AimeatPerAgentConfig = { node_url: config.node_url };
   if (config.primary !== undefined) slim.primary = config.primary;
   if (config.poll_interval !== undefined) slim.poll_interval = config.poll_interval;
+  if (config.anchor === true) slim.anchor = true;
   if (config.wake !== undefined) slim.wake = config.wake;
   if (config.runner !== undefined) slim.runner = config.runner;
 

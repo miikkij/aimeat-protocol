@@ -147,6 +147,11 @@ await test('the connector starts with the anchor alone, and its row lists it und
   }
   assert(!!row, `no connector online holding the anchor\n${out.slice(-1500)}`);
   assert(!(row.agents as string[]).includes(ANCHOR), `the anchor is not one of its agents: ${JSON.stringify(row.agents)}`);
+  // The local copy a runtime reads with no node call: its config says so, and its serve.json row does.
+  assert(/^anchor: true$/m.test(readFileSync(join(home, 'agents', A.name, ANCHOR, 'config.yaml'), 'utf-8')), 'the anchor\'s config says anchor: true');
+  const served = JSON.parse(readFileSync(join(home, 'serve.json'), 'utf-8'));
+  const mine = (served.agents as any[]).find((a) => a.agent === ANCHOR);
+  assert(mine?.anchor === true, `serve.json marks the anchor's row: ${JSON.stringify(mine)}`);
 });
 
 await test('an agent the owner approves is taken on through the anchor, with no working agent holding agent:write', async () => {
@@ -158,6 +163,13 @@ await test('an agent the owner approves is taken on through the anchor, with no 
   assert(existsSync(join(home, 'keys', `${name}@${A.name}.key`)), 'the connector keeps the new agent\'s key');
   const row = (await connectors()).find((c) => (c.anchors ?? []).includes(ANCHOR));
   assert((row?.agents ?? []).includes(name), `read back: the computer holds the new agent (${JSON.stringify(row?.agents)})`);
+  // The agent taken on is a worker: its serve.json row carries no anchor mark.
+  let taken: any = null;
+  for (let i = 0; i < 40 && !taken; i++) {
+    taken = (JSON.parse(readFileSync(join(home, 'serve.json'), 'utf-8')).agents as any[]).find((a) => a.agent === name) ?? null;
+    if (!taken) await sleep(150);
+  }
+  assert(taken && taken.anchor === undefined, `the new agent's serve.json row is not marked an anchor: ${JSON.stringify(taken)}`);
 });
 
 await test('the owner deletes the anchor like an agent, and the row no longer lists it', async () => {

@@ -16,6 +16,9 @@
  *   exitIfAnotherDaemonOwns() · buildDiscoveryDoc() · writeDiscoveryFile()
  * @usage import { serveDiscoveryPath, type ServeDiscovery } from './local-discovery.js';
  * @version-history
+ *   v1.4.0 — 2026-12-21 — An `agents[]` row of the computer's connector anchor carries `anchor: true`,
+ *     from its per-agent config, so a local runtime never starts, lists or retires it as an agent
+ *     (crewfive recommendation 09). Other rows are unchanged.
  *   v1.3.3 — 2026-10-09 — writeDiscoveryFile prepares the home first: 0700 and a .gitignore of `*`
  *     (cli/connect/home-dir.ts; secrets audit 2026-10-09, S4).
  *   v1.3.2 — 2026-09-29 — The note on schema 3 says that from 3.20.0 a request that sends no secret
@@ -58,6 +61,11 @@ export interface ServeDiscoveryAgent {
   node_url: string;
   /** How this agent's API calls reach the node right now. */
   transport: 'tunnel' | 'direct' | 'auth_failed';
+  /**
+   * Present, and true, only on the computer's connector anchor: it holds the connection, takes on
+   * approved agents and reads the owner's agent list, and does no work. Never start it as a worker.
+   */
+  anchor?: true;
 }
 
 /**
@@ -142,7 +150,7 @@ export interface DiscoverySource {
   agent: string;
   gaii: string;
   owner: string;
-  config: { node_url: string };
+  config: { node_url: string; anchor?: boolean };
 }
 
 /**
@@ -181,6 +189,7 @@ export function buildDiscoveryDoc(
       owner: e.owner,
       node_url: e.config.node_url,
       transport: transportOf(e.gaii),
+      ...(e.config.anchor === true ? { anchor: true as const } : {}),
     })),
   };
 }
