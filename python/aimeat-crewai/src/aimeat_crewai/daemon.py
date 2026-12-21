@@ -14,6 +14,14 @@ This is the second half of the AIMEAT-CrewAI integration story:
     them up automatically.
 
 Changelog:
+  0.45.3 -- 2026-12-21 -- The start-up round costs less, and the wake's records come first.
+    `_space_contract` reads the manifest from the workspace index with one entry per space, not
+    from the whole workspace, and matches a space by its namespace as well as its name: the node
+    pushes the namespace, so a map keyed by the name never matched, and retiring one of two
+    contracts in a workspace did not stop that contract's records
+    (incident-aimeat-crewai-the-contract-engagement-gate-never-finds-a-spa-mv5fhg3s).
+    `_agent_engagements` takes a per-cycle cache, so a cycle reads a workspace's engagements once,
+    not once per space. The pushed records are drained before the catch-up on (re)connect.
   0.45.1 -- 2026-12-20 -- A one-shot run with `on_invoke` returns when its work is done. The loop
     raises the stop flag however it ends (`_stop_on_exit`); before, a one-shot break left it down, the
     invoke listener polled on, and the run returned 30 s late at the bounded join. A one-shot
@@ -1236,13 +1244,29 @@ def _drain_records(api: _Api, max_items: int = 50) -> list[dict[str, Any]]:
     return out
 
 
-def _agent_engagements(api: _Api, org: str, ws: str, agent_name: str) -> list[dict[str, Any]] | None:
+def _agent_engagements(
+    api: _Api, org: str, ws: str, agent_name: str, cache: dict[str, list[dict[str, Any]]] | None = None,
+) -> list[dict[str, Any]] | None:
     """This agent's contract engagements (active + retired) in one workspace, or None on read error.
 
     Uses the member-gated by-workspace endpoint (the agent's owner is a member, so the agent token can
     read it) and filters to this agent. None signals "could not read" so callers fail OPEN — a transient
     node hiccup must never wedge processing. See docs/agent-workspace-contracts.md §7d.
+
+    ``cache`` holds the answer per workspace for one poll cycle (0.45.3): a cycle that handles the
+    catch-up of five spaces in one workspace read the list five times. A failed read is not cached.
     """
+    key = f"{org}/{ws}"
+    if cache is not None and key in cache:
+        return cache[key]
+    mine = _read_agent_engagements(api, org, ws, agent_name)
+    if cache is not None and mine is not None:
+        cache[key] = mine
+    return mine
+
+
+def _read_agent_engagements(api: _Api, org: str, ws: str, agent_name: str) -> list[dict[str, Any]] | None:
+    """One read of the workspace's engagement list, filtered to this agent (see _agent_engagements)."""
     try:
         r = api.get(f"/v1/organisms/{org}/workspace/engagements", params={"ws": ws}, timeout=10)
         if r.status_code != 200:
@@ -1284,20 +1308,31 @@ def _engagement_owner(e: dict[str, Any]) -> str | None:
 def _space_contract(api: _Api, org: str, ws: str, space: str, cache: dict[str, dict[str, str]]) -> str | None:
     """The contract id the workspace manifest stamps on ``space``'s objectType, or None if the manifest
     doesn't declare one. Cached per workspace for the daemon's lifetime (the manifest is stable). Read
-    failures are not cached (so a later retry can succeed)."""
+    failures are not cached (so a later retry can succeed).
+
+    ``space`` is matched against the objectType's ``namespace`` and its ``name`` (0.45.3). The node
+    pushes a record with the space's NAMESPACE (``shared.research-requests``), and a map keyed by the
+    name alone (``research-request``) never matched, so retiring one of two contracts in a workspace
+    did not stop that contract's records.
+
+    The manifest comes from the workspace index with one entry per space (0.45.3). The workspace
+    read loaded every record of the workspace with its provenance only to take the manifest."""
     key = f"{org}/{ws}"
     if key not in cache:
         try:
-            r = api.get(f"/v1/organisms/{org}/workspace", params={"ws": ws}, timeout=10)
+            r = api.get(f"/v1/organisms/{org}/workspace/index", params={"ws": ws, "limit": 1}, timeout=10)
             if r.status_code != 200:
                 api.refused(r, f"workspace manifest ({org}/{ws})")
                 return None
             ots = ((r.json().get("data") or {}).get("manifest") or {}).get("objectTypes") or []
-            cache[key] = {
-                ot["name"]: ot["contract"]
-                for ot in ots
-                if isinstance(ot, dict) and ot.get("name") and ot.get("contract")
-            }
+            by_space: dict[str, str] = {}
+            for ot in ots:
+                if not isinstance(ot, dict) or not ot.get("contract"):
+                    continue
+                for label in (ot.get("name"), ot.get("namespace")):
+                    if isinstance(label, str) and label:
+                        by_space[label] = ot["contract"]
+            cache[key] = by_space
         except Exception:  # noqa: BLE001 -- the contract read failed; None keeps the caller on its own default
             return None
     return cache.get(key, {}).get(space)
@@ -2186,6 +2221,10 @@ def run_crew_daemon(
         # Per-workspace {space: contract} map from the manifest, for the engagement gate below. Cached
         # for the daemon's lifetime (manifests are stable); populated lazily on the first record per ws.
         _space_contract_cache: dict[str, dict[str, str]] = {}
+        # This agent's engagements per workspace for ONE poll cycle (0.45.3), emptied at the start of
+        # each cycle's record work: a catch-up over five spaces of one workspace read the list five
+        # times. A retire reaches the agent at the next cycle.
+        _engagements_this_cycle: dict[str, list[dict[str, Any]]] = {}
 
         def _engagement_gate(event: dict[str, Any]) -> bool:
             """Contract-engagement off-switch (docs/agent-workspace-contracts.md §7d). Return False to
@@ -2203,7 +2242,7 @@ def run_crew_daemon(
             org, ws, space = event.get("organism_id"), event.get("ws"), event.get("space")
             if not org or not ws:
                 return True
-            mine = _agent_engagements(api, org, ws, agent_name)
+            mine = _agent_engagements(api, org, ws, agent_name, _engagements_this_cycle)
             if mine is None:
                 return True  # read failed -> fail open
             space_contract = _space_contract(api, org, ws, space, _space_contract_cache) if space else None
@@ -2485,6 +2524,17 @@ def run_crew_daemon(
                         dispatched_this_cycle = True
 
                 if records_on:
+                    _engagements_this_cycle.clear()
+                    # THE WAKE'S OWN RECORDS FIRST (0.45.3). Pushed record events that arrived since
+                    # the last cycle are drained before the catch-up below: the catch-up runs the
+                    # handler once per subscribed space, and a real request waited behind all of it
+                    # (about 80 s for an agent with two spaces, 7.5 min for one with five).
+                    for event in _drain_records(api):
+                        if stop["flag"]:
+                            break
+                        _handle_record(event)
+                        dispatched_this_cycle = True
+
                     # Catch-up on (re)connect: a change in the tunnel connect count (or the very first
                     # cycle, last_reconnects = -1) fires one synthetic catch-up event per subscribed
                     # space so the handler re-scans for writes missed while the socket was down.
@@ -2505,13 +2555,6 @@ def run_crew_daemon(
                                 break
                             _handle_record({"type": "workspace.record", **sp, "id": None, "op": "catchup"})
                             dispatched_this_cycle = True
-
-                    # Drain any pushed record events that arrived since the last cycle.
-                    for event in _drain_records(api):
-                        if stop["flag"]:
-                            break
-                        _handle_record(event)
-                        dispatched_this_cycle = True
 
                 if dms_on:
                     # Drain federated-inbox DM wakes pushed since the last cycle. No catch-up re-list:

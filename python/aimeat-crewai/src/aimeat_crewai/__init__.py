@@ -26,6 +26,9 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  0.45.3 -- 2026-12-21 -- A contract agent's start costs less: the daemon reads a workspace's
+    manifest from its index and its engagements once per cycle, handles the wake's records before
+    the catch-up, and a retired contract stops its records when the node pushes the space's namespace.
   0.45.2 -- 2026-12-21 -- A model call that answered with tool calls is reported to the node's
     ledger with its tokens and cost; before, the ledger missed most calls of a crew that uses tools.
   0.45.1 -- 2026-12-20 -- A `run_crew_daemon(one_shot=True, on_invoke=...)` returns when its work
@@ -300,7 +303,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.45.2"
+__version__ = "0.45.3"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",

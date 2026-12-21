@@ -3,6 +3,21 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.45.3 - 2026-12-21
+
+Works with the nodes 0.45.2 worked with.
+
+- **A contract agent starts faster.** When an agent listens to several workspace spaces, it checks
+  each of them at every start. That check read the whole workspace, every record included, to find
+  one setting, and it read the agent's contracts again for every space of the same workspace. It
+  now reads a short index of the workspace once, and the agent's contracts once per workspace in
+  each round.
+- **A record that woke the agent is handled first.** Before, the agent checked every space before
+  it turned to the record that woke it, so a real request waited for the whole check.
+- **Retiring one contract stops that contract's records.** When an agent serves two contracts in
+  one workspace and you retire one of them, the agent now skips the records of the retired one.
+  Before, it went on working them as long as its other contract there was active.
+
 ## 0.45.2 - 2026-12-21
 
 Works with the nodes 0.45.1 worked with.

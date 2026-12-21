@@ -148,7 +148,7 @@ def test_agent_engagements_exception_returns_none():
 # ── _space_contract: manifest map + caching ─────────────────────────────────────────────────────────
 
 def test_space_contract_reads_and_caches():
-    path = "/v1/organisms/org1/workspace"
+    path = "/v1/organisms/org1/workspace/index"
     payload = {"data": {"manifest": {"objectTypes": [
         {"name": "research-request", "contract": "research"},
         {"name": "notes"},  # no contract stamp
@@ -159,10 +159,45 @@ def test_space_contract_reads_and_caches():
     assert _space_contract(api, "org1", "ws1", "notes", cache) is None
     # second lookup is served from cache -> only ONE manifest GET total
     assert sum(1 for p, _ in api.gets if p == path) == 1
+    # the index with one entry per space, not the whole workspace (0.45.3)
+    assert api.gets[0][1]["params"] == {"ws": "ws1", "limit": 1}
+
+
+def test_space_contract_matches_the_namespace_the_node_pushes():
+    # The node pushes a record with the space's namespace (services/connect-tunnel/push.ts), so the
+    # map answers for the namespace as well as the name (incident ...-mv5fhg3s, 0.45.3).
+    path = "/v1/organisms/org1/workspace/index"
+    payload = {"data": {"manifest": {"objectTypes": [
+        {"name": "research-request", "namespace": "shared.research-requests", "contract": "research"},
+        {"name": "scan", "namespace": "shared.scans", "contract": "market-scan"},
+    ]}}}
+    api = _FakeApi("web-researcher", {path: _FakeResp(200, payload)})
+    cache: dict[str, dict[str, str]] = {}
+    assert _space_contract(api, "org1", "ws1", "shared.research-requests", cache) == "research"
+    assert _space_contract(api, "org1", "ws1", "shared.scans", cache) == "market-scan"
+    assert _space_contract(api, "org1", "ws1", "research-request", cache) == "research"
+
+
+def test_agent_engagements_cache_reads_a_workspace_once():
+    path = "/v1/organisms/org1/workspace/engagements"
+    payload = {"data": {"engagements": [{"agentName": "web-researcher", "contract": "research", "state": "active"}]}}
+    api = _FakeApi("web-researcher", {path: _FakeResp(200, payload)})
+    cache: dict[str, list[dict[str, Any]]] = {}
+    for _ in range(5):
+        assert _agent_engagements(api, "org1", "ws1", "web-researcher", cache) == payload["data"]["engagements"]
+    assert sum(1 for p, _ in api.gets if p == path) == 1
+
+
+def test_agent_engagements_cache_keeps_no_failed_read():
+    path = "/v1/organisms/org1/workspace/engagements"
+    api = _FakeApi("web-researcher", {path: _FakeResp(500, {})})
+    cache: dict[str, list[dict[str, Any]]] = {}
+    assert _agent_engagements(api, "org1", "ws1", "web-researcher", cache) is None
+    assert "org1/ws1" not in cache
 
 
 def test_space_contract_read_error_not_cached():
-    path = "/v1/organisms/org1/workspace"
+    path = "/v1/organisms/org1/workspace/index"
     api = _FakeApi("web-researcher", {path: _FakeResp(500, {})})
     cache: dict[str, dict[str, str]] = {}
     assert _space_contract(api, "org1", "ws1", "research-request", cache) is None
