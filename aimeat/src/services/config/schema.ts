@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-21 — extensions.max_installed and extensions.max_per_owner name the range 1-1000 (defaults 500 and 100).
  *   2026-12-21 — auth.app_origin_sign_in_refuse is on by default; its description says what on and off do now.
  *   2026-12-17 — security.siem_format, security.siem_webhook_url and security.siem_webhook_secret (a
  *     secret row), all mutable: the export's shape and its HTTPS webhook (usage watch slice 4).
@@ -394,9 +395,9 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'extensionZipMaxFiles', dotPath: 'extensions.zip_max_files', envVar: 'AIMEAT_EXT_ZIP_MAX_FILES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10000, immutable: false, description: 'Max files in one extension or cortex ZIP, manifest included', range: '1-10000' },
   // Read on every aimeat_appdev_overview call, so a change applies at once; '' names none.
   { key: 'microservicesCentralUrl', dotPath: 'extensions.microservices_central_url', envVar: 'AIMEAT_MSC_CENTRAL_URL', type: 'string', validate: v => v === '' || (typeof v === 'string' && v.length <= 300 && /^https?:\/\/[^\s/@]+(\/\S*)?$/.test(v)), immutable: false, description: 'A Microservices Central this node offers its people, named to app builders when an app outgrows an extension or a whole application made elsewhere is to be published and shown in an app; empty for none. The node never connects to it' },
-  { key: 'extensionMaxInstalled', dotPath: 'extensions.max_installed', envVar: 'AIMEAT_EXT_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max installed extensions', range: '1-100' },
+  { key: 'extensionMaxInstalled', dotPath: 'extensions.max_installed', envVar: 'AIMEAT_EXT_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max installed extensions', range: '1-1000' },
   { key: 'extInstallRole', dotPath: 'extensions.install_role', envVar: 'AIMEAT_EXT_INSTALL_ROLE', type: 'string', ...oneOf('operator', 'owner'), immutable: false, description: 'Who installs extensions and changes their code: operator (only the operator\'s account, its agents included) or owner (every account holder, and an agent holding ext:write)' },
-  { key: 'maxExtensionsPerOwner', dotPath: 'extensions.max_per_owner', envVar: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max extensions per owner', range: '1-100' },
+  { key: 'maxExtensionsPerOwner', dotPath: 'extensions.max_per_owner', envVar: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max extensions per owner', range: '1-1000' },
 
 
   // ── Push Notifications (Phase 3.1, mutable) ──

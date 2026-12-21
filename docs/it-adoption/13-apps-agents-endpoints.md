@@ -115,7 +115,7 @@ An extension is server-side JavaScript that runs inside the node, in a QuickJS s
 | Extensions on or off | `AIMEAT_EXTENSIONS_ENABLED=true` | `aimeat/.env.example` |
 | Install role | `AIMEAT_EXT_INSTALL_ROLE=owner`; set `operator` so that only the operator's account (and its agents) can. The start-up self-check warns about `owner` on a public node. | `aimeat/src/services/extension/install-role.ts`, `aimeat/.env.example` |
 | Memory and CPU per action | 64 MB, 5000 ms | `AIMEAT_EXT_MAX_MEMORY_MB`, `AIMEAT_EXT_TIMEOUT_MS` |
-| Installed on the node, per owner | 20, 10 | `AIMEAT_EXT_MAX_INSTALLED`, `AIMEAT_MAX_EXTENSIONS_PER_OWNER` |
+| Installed on the node, per owner | 500, 100; an extension a package installs counts too | `AIMEAT_EXT_MAX_INSTALLED`, `AIMEAT_MAX_EXTENSIONS_PER_OWNER` |
 | Capabilities | An extension reaches the internet, starts AI jobs, sends email or buys only when its manifest declares `network`, `ai`, `email` or `payments`. The approval shows that list and the sandbox enforces the same list. | `aimeat/src/services/extension/capability-declaration.ts` |
 | Network | `ctx.fetch` reaches only the hosts the manifest names, through the SSRF guard, checked again on every redirect | `aimeat/src/services/extension/ctx.ts`, `aimeat/src/services/extension/network-hosts.ts` |
 | Secrets | The extension never reads the owner's vault; `ctx.fetch` puts a secret into an outbound header on the way out: the caller's own, or one the installer named for everyone who calls it, only to the host that secret was stored for, and only over https (plain http only to a loopback address of the node's machine) | [Extension memory architecture](../coding-guidelines/extension-memory-architecture.md) |

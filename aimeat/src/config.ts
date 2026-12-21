@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-21 — extensionMaxInstalled defaults to 500 and maxExtensionsPerOwner to 100: package installs count against them now.
  *   2026-12-21 — appOriginSignInRefuse is on unless AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE is 'false'.
  *   2026-12-17 — usageWatchDefaults(): the usage watch and the address precision (config/usage-watch.ts).
  *   2026-12-15 — federationUnvouchedNetworkTier from AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER (federation phase 5.5).
@@ -761,8 +762,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     extensionZipMaxFiles: parseInt(process.env.AIMEAT_EXT_ZIP_MAX_FILES ?? '1000', 10),
     // Named to app builders only (services/appdev/microservices.ts); the node never calls it.
     microservicesCentralUrl: (process.env.AIMEAT_MSC_CENTRAL_URL ?? '').trim(),
-    extensionMaxInstalled: parseInt(process.env.AIMEAT_EXT_MAX_INSTALLED ?? '20', 10),
-    maxExtensionsPerOwner: parseInt(process.env.AIMEAT_MAX_EXTENSIONS_PER_OWNER || '10', 10),
+    extensionMaxInstalled: parseInt(process.env.AIMEAT_EXT_MAX_INSTALLED ?? '500', 10),
+    maxExtensionsPerOwner: parseInt(process.env.AIMEAT_MAX_EXTENSIONS_PER_OWNER || '100', 10),
     ...extensionLoadDefaults(),
 
     // Prompt Calibrator

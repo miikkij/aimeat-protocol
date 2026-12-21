@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Realtime, load-balancer, extensions, generator, app-origin, cortex, portfolio, agent-scope, moderation, setup, consul, metrics config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.1.5 — 2026-12-21 — AIMEAT_EXT_MAX_INSTALLED defaults to 500 and AIMEAT_MAX_EXTENSIONS_PER_OWNER to 100.
  *   v1.1.4 — 2026-11-07 — AIMEAT_MSC_CENTRAL_URL (default none) in the extensions section.
  *   v1.1.3 — 2026-11-06 — AIMEAT_EXT_ZIP_MAX_FILES (default 1000) in the extensions section.
  *   v1.1.2 — 2026-10-16 — The stated defaults of AIMEAT_EXT_INSTALL_ROLE (owner), AIMEAT_APP_ORIGIN_ENABLED (on for a public profile) and AIMEAT_DEFAULT_AGENT_SCOPES say what the loader does (QA audit D8-04).
@@ -175,7 +176,7 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
           envVar: 'AIMEAT_EXT_MAX_INSTALLED',
           description: 'Max installed extensions per node',
           value: String(config.extensionMaxInstalled),
-          defaultVal: '20',
+          defaultVal: '500',
         },
         {
           envVar: 'AIMEAT_EXT_INSTALL_ROLE',
@@ -187,7 +188,7 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
           envVar: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER',
           description: 'Max extensions per owner when owner-role installs enabled',
           value: String(config.maxExtensionsPerOwner),
-          defaultVal: '10',
+          defaultVal: '100',
         },
       ],
     },
