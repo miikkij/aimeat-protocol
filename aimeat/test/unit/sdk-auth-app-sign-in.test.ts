@@ -7,6 +7,8 @@
  *   APP_ORIGIN_SIGN_IN before any request and showLoginModal opens signIn(); on the node's own page, or on
  *   a node that does not refuse, every call goes through as it did.
  * @version-history
+ *   2026-12-21 — The served library's import carries @ts-expect-error, as the other sdk tests do
+ *     (check:test-types).
  *   2026-12-21 — Initial (wish-sdk-in-app-password-form-moves-to-the-signin-popup).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -29,6 +31,7 @@ function fakeAuth() {
 async function load(refused: boolean) {
     vi.resetModules();
     (globalThis as any).window = { __AIMEAT_AUTH_CFG__: { providers: [], appSignInRefused: refused } };
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     return import('../../src/static/sdk-libs/auth/app-sign-in.js');
 }
 
