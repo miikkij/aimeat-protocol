@@ -17,14 +17,14 @@
  * @usage
  *   const index = apiIndexHtml();
  * @version-history
+ *   2026-12-21 — The contract is read with openApiDocument() (services/openapi-file.ts), one YAML
+ *     parse per version of the file shared by every reader.
  *   2026-10-05 — HTML is escaped with escapeHtml (utils/html-escape.ts), which escapes all five characters (secaudit 2026-10, C8).
  *   2026-09-28 — openapi.yaml is found by services/openapi-file.ts, which knows the packaged location.
  *   v1.0.0 — 2026-09-24 — Initial.
  */
-import { readFileSync } from 'node:fs';
-import { parse } from 'yaml';
 import { logger } from '../utils/logger.js';
-import { findOpenApiFile } from './openapi-file.js';
+import { findOpenApiFile, openApiDocument } from './openapi-file.js';
 import { escapeHtml as esc } from '../utils/html-escape.js';
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
@@ -40,7 +40,7 @@ export function apiIndexHtml(): string {
   const path = findOpenApiFile();
   if (!path) return cached;
   try {
-    const doc = parse(readFileSync(path, 'utf-8')) as {
+    const doc = openApiDocument(path) as {
       paths?: Record<string, Record<string, Operation>>;
       tags?: Array<{ name: string; description?: string }>;
     };

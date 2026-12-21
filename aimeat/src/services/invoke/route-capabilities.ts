@@ -27,11 +27,12 @@
  * @usage
  *   const cap = findRouteCapability('route:GET /v1/ledger/usage/runs');
  * @version-history
+ *   2026-12-21 — openapi.yaml is read with openApiDocument() (services/openapi-file.ts): one YAML
+ *     parse per version of the file, its JSON kept on disk. A node start parsed it here and again in
+ *     the body contract, and every contract read parsed the 5 MB file once more.
  *   v1.0.0 — 2026-11-14 — Initial: REST routes reachable through aimeat_discover and aimeat_invoke.
  */
-import { readFileSync } from 'node:fs';
-import { parse } from 'yaml';
-import { findOpenApiFile } from '../openapi-file.js';
+import { findOpenApiFile, openApiDocument } from '../openapi-file.js';
 import { routeKey } from '../openapi-body-contract.js';
 import { logger } from '../../utils/logger.js';
 
@@ -253,7 +254,7 @@ function load(): NonNullable<typeof loaded> {
   let doc: RawDoc = {};
   const file = findOpenApiFile();
   if (file) {
-    try { doc = parse(readFileSync(file, 'utf-8')) as RawDoc; }
+    try { doc = openApiDocument<RawDoc>(file) ?? {}; }
     catch (err) { logger.warn('route capabilities: could not read openapi.yaml; no route is a capability', { error: String(err) }); }
   } else {
     logger.warn('route capabilities: no openapi.yaml in this install; no route is a capability');
@@ -305,9 +306,10 @@ export function routeCapabilityContract(cap: RouteCapability): RouteCapability &
   const file = findOpenApiFile();
   if (!file) return cap;
   try {
-    // The body schema is read from the file again rather than kept for every route: a contract read is
-    // rare, and the whole document held in memory for it would be most of the process's catalogue.
-    const doc = parse(readFileSync(file, 'utf-8')) as RawDoc;
+    // The body schema is read from the contract again rather than kept for every route: a contract read
+    // is rare, and the whole document held in memory for it would be most of the process's catalogue.
+    // The read parses the JSON copy openapi-file.ts keeps, about 60 ms, not the 5 MB YAML.
+    const doc = openApiDocument<RawDoc>(file) ?? {};
     const op = (doc.paths?.[cap.path] as Record<string, RawOp> | undefined)?.[cap.method.toLowerCase()];
     const body = op ? deref<RawOp['requestBody']>(doc, op.requestBody, 'requestBodies') : undefined;
     const schema = body?.content?.['application/json']?.schema ?? body?.content?.['*/*']?.schema;

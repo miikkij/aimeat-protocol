@@ -30,6 +30,9 @@
  *   const op = contract?.match('POST', '/v1/memory/notes');
  *   const check = op?.validator();  // null when the schema could not be compiled
  * @version-history
+ *   2026-12-21 — The contract is read with openApiDocument() (services/openapi-file.ts), which parses
+ *     the YAML once per version of the file and keeps its JSON on disk, instead of a yaml parse of its
+ *     own at every node start.
  *   2026-12-14 — match() compares the path as Express routes it: the literal segments in one case
  *     (middleware/route-path-key.ts), so /V1/MEMORY/x finds the /v1/memory/{key} operation and its body
  *     is checked; the path as sent skipped the check (F-cebbb03f7f).
@@ -38,12 +41,10 @@
  *     has no nested brace, so every key is unchanged.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item B5).
  */
-import { readFileSync } from 'node:fs';
-import { parse } from 'yaml';
 import ajv2020Pkg from 'ajv/dist/2020.js';
 import formatsPkg from 'ajv-formats';
 import type { ErrorObject, ValidateFunction } from 'ajv';
-import { findOpenApiFile } from './openapi-file.js';
+import { findOpenApiFile, openApiDocument } from './openapi-file.js';
 import { logger } from '../utils/logger.js';
 import { routePathKey } from '../middleware/route-path-key.js';
 
@@ -236,7 +237,7 @@ export function buildBodyContract(doc: RawDoc): BodyContract {
 /** Read openapi.yaml (found as GET /v1/spec finds it) and build the contract; null when there is none. */
 export function loadBodyContract(file: string | null = findOpenApiFile()): BodyContract | null {
     if (!file) return null;
-    return buildBodyContract(parse(readFileSync(file, 'utf-8')) as RawDoc);
+    return buildBodyContract(openApiDocument<RawDoc>(file)!);
 }
 
 // process-local: openapi.yaml read once per process; every process reads the same file.
