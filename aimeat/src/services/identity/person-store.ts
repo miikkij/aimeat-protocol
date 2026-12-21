@@ -14,12 +14,15 @@
  *
  *   The move key's private half is never stored (W2): the node makes the pair when the person asks,
  *   signs the entry with it once, and answers the private half to the person once.
- * @structure PERSON_GAII · homeLogOf() · personOfId() · forgetHomeLog() · forgetRemoteLog() · createMoveKey() · appendSignedEntry() ·
+ * @structure PERSON_GAII · homeLogOf() · personOfId() · forgetHomeLog() · forgetEarlierHomeLog() · forgetRemoteLog() · createMoveKey() · appendSignedEntry() ·
  *   keepRemoteLog() · remoteLogOf()
  * @usage
  *   const log = await homeLogOf(storage, config, 'alice@home');
  *   const kept = await keepRemoteLog(storage, incoming);
  * @version-history
+ *   v1.0.2 — 2026-12-21 — A first log carries the time its request began; homeLogOf forgets and refuses a
+ *     log made before the account holding the address was created; forgetHomeLog takes `onlyId` and
+ *     deletes on the version read; forgetEarlierHomeLog for the sweep after an erasure (change-prover run).
  *   v1.0.1 — 2026-12-14 — A log made while its person was erased is forgotten again; forgetRemoteLog for a
  *     member account's erasure (change-prover run).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.1).
@@ -61,11 +64,14 @@ async function nodeKeyOrThrow(storage: Storage): Promise<{ publicKey: string; pr
  */
 export async function homeLogOf(storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, ghii: string): Promise<PersonLog> {
   const key = HOME_PREFIX + ghii;
+  // The inception carries the time this request began, before anything was read: a request that began
+  // before the account holding the address was created was made for an earlier person under the name.
+  const began = new Date().toISOString();
   const held = parseHome((await storage.getMemory(PERSON_GAII, key))?.value);
   if (held) return held.log;
   const nodeKey = await nodeKeyOrThrow(storage);
   const entry: PersonLogEntry = {
-    kind: PERSON_LOG_KIND, op: 'inception', seq: 0, prev: null, at: new Date().toISOString(),
+    kind: PERSON_LOG_KIND, op: 'inception', seq: 0, prev: null, at: began,
     home: { node_id: config.nodeId, url: config.baseUrl, key: nodeKey.publicKey }, ghii,
   };
   const text = JSON.stringify(entry);
@@ -73,26 +79,53 @@ export async function homeLogOf(storage: Storage, config: Pick<AimeatConfig, 'no
   const stored = await updateRecord(storage, PERSON_GAII, key, parseHome, cur => (cur ? UNCHANGED : { log: made }), { tag: TAG });
   const log = (stored as HomeRecord).log;
   await updateRecord(storage, PERSON_GAII, ID_PREFIX + log.id, v => v as { ghii: string } | null, cur => (cur ? UNCHANGED : { ghii }), { tag: TAG });
-  // The person may have been erased while this log was made: then the log is the erased person's, and
-  // whoever takes the name next must get a new one (change-prover run on phase 4.1, 2026-12-14).
-  if (!(await storage.getGHII(ghii))) {
-    await forgetHomeLog(storage, ghii);
+  // The person may have been erased while this log was made, and the name may already have a new
+  // holder: either way the log is the erased person's, and whoever takes the name next must get a new
+  // one (change-prover runs on phase 4.1, 2026-12-14, and on the erasure sweep, 2026-12-21).
+  const account = await storage.getGHII(ghii);
+  if (!account || madeBefore(log, config.nodeId, account.createdAt)) {
+    await forgetHomeLog(storage, ghii, log.id);
     throw new PersonStoreError(404, 'NOT_FOUND', `No account ${ghii} on this node.`);
   }
   return log;
 }
 
 /**
+ * Whether `log` was made on this node before `createdAt`, the creation of the account that holds its
+ * address now: then it was made for an earlier person under the same name. A log that moved here
+ * names another home in its inception, and is never that.
+ */
+function madeBefore(log: PersonLog, nodeId: string, createdAt: string): boolean {
+  const first = JSON.parse(log.entries[0]?.text ?? 'null') as PersonLogEntry | null;
+  return first?.op === 'inception' && first.home?.node_id === nodeId && Date.parse(first.at) < Date.parse(createdAt);
+}
+
+/**
  * Forget the home log of `ghii` at the person's erasure: a new person who registers the freed name
  * gets a new identifier, so the member accounts the former person has on other nodes never open
- * for them. Answers whether there was one.
+ * for them. With `onlyId`, only the log of that identifier, on the version read: a log written in
+ * between is kept. Answers whether one was forgotten.
  */
-export async function forgetHomeLog(storage: Storage, ghii: string): Promise<boolean> {
+export async function forgetHomeLog(storage: Storage, ghii: string, onlyId?: string): Promise<boolean> {
+  const record = await storage.getMemory(PERSON_GAII, HOME_PREFIX + ghii);
+  const held = parseHome(record?.value);
+  if (!record || !held || (onlyId && held.log.id !== onlyId)) return false;
+  if (onlyId ? !(await storage.deleteMemoryIfVersion(PERSON_GAII, HOME_PREFIX + ghii, record.version)) : !(await storage.deleteMemory(PERSON_GAII, HOME_PREFIX + ghii))) return false;
+  if (await storage.getMemory(PERSON_GAII, ID_PREFIX + held.log.id)) await storage.deleteMemory(PERSON_GAII, ID_PREFIX + held.log.id);
+  return true;
+}
+
+/**
+ * Forget the home log of `ghii` after its person's erasure, unless it belongs to the account that holds
+ * the address now: a log of no account, or one made here before that account was created, is the
+ * erased person's. Answers whether one was forgotten.
+ */
+export async function forgetEarlierHomeLog(storage: Storage, nodeId: string, ghii: string): Promise<boolean> {
   const held = parseHome((await storage.getMemory(PERSON_GAII, HOME_PREFIX + ghii))?.value);
   if (!held) return false;
-  if (await storage.getMemory(PERSON_GAII, ID_PREFIX + held.log.id)) await storage.deleteMemory(PERSON_GAII, ID_PREFIX + held.log.id);
-  await storage.deleteMemory(PERSON_GAII, HOME_PREFIX + ghii);
-  return true;
+  const account = await storage.getGHII(ghii);
+  if (account && !madeBefore(held.log, nodeId, account.createdAt)) return false;
+  return forgetHomeLog(storage, ghii, held.log.id);
 }
 
 /**
