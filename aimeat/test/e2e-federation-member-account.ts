@@ -27,6 +27,9 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-account
  * @version-history
+ *   v1.1.2 — 2026-12-21 — The newcomer's account is made between the former account and now, not a
+ *     minute ahead: H refuses a person log older than the account holding its name since dd261c43ff,
+ *     so the future time refused the newcomer's own log (the setup no longer matched the node).
  *   2026-12-15 — Rule 2b: the organism's member list holds no row for the refused remote add.
  *   v1.1.1 — 2026-12-14 — The freed-name case forgets the person's identifier on H, as H's erasure does
  *     since federation phase 4; the test's setup no longer matched the node.
@@ -177,7 +180,11 @@ try {
     await test('a new person under a freed name on H gets a new member account on V, and the old one is closed', async () => {
         // H erased the person and somebody else registered the name, while H's erasure notice never
         // reached V: on H the GHII is the same and its account was made later.
-        const later = new Date(Date.now() + 60_000).toISOString();
+        // Later than the former account and earlier than now: the newcomer's account exists before the
+        // log H makes for them, and H refuses a log older than the account holding its name.
+        const made = Date.parse((await H.storage.getGHII(personGhii))!.createdAt);
+        const later = new Date(made + Math.floor((Date.now() - made) / 2)).toISOString();
+        assert(Date.parse(later) > made, `the newcomer's account is made after the former one: ${later}`);
         await H.storage.updateGHII(personGhii, { createdAt: later });
         // H's erasure forgets the person's identifier, so the newcomer gets one of their own (federation phase 4).
         await forgetHomeLog(H.storage, personGhii);
