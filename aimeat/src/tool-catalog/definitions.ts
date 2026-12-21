@@ -66,6 +66,7 @@
  *   v1.x -- 2026-11-01 -- definitions/datapackage-sell.ts: aimeat_datapackage_sell (plan doc-mvwxcas3dom3, D5.1).
  *   v1.x -- 2026-11-01 -- definitions/party.ts: aimeat_party (plan doc-mvwxcas3dom3, D2, D3.4).
  *   v1.x -- 2026-11-01 -- definitions/dataproduct.ts: aimeat_dataproduct (plan doc-mvwxcas3dom3, D9).
+ *   v1.x -- 2026-12-21 -- definitions/admin-app-errors.ts: aimeat_admin_app_errors, every app of the node with page errors.
  *   v1.x -- 2026-12-19 -- definitions/event-targets.ts: the node's event targets and the operator alerts (five tools).
  *   v1.x -- 2026-10-29 -- definitions/file-store.ts: where stored files keep their bytes (eight tools).
  *   v1.x -- 2026-10-29 -- definitions/operator-config.ts: the two operator propose-then-confirm tools, moved out of capabilities-groups-skills.ts, in the same place in the order.
@@ -131,6 +132,7 @@ import { decideTools } from './definitions/decide.js';
 import { voiceTools } from './definitions/ai-voice.js';
 import { aiModelTools } from './definitions/ai-models.js';
 import { discoveryWorkBoardsTools } from './definitions/discovery-work-boards.js';
+import { adminAppErrorsTools } from './definitions/admin-app-errors.js';
 import { capabilitiesGroupsSkillsTools } from './definitions/capabilities-groups-skills.js';
 import { operatorConfigTools } from './definitions/operator-config.js';
 import { organismsWorkspacesAppsTools } from './definitions/organisms-workspaces-apps.js';
@@ -223,6 +225,7 @@ const CATALOG: CatalogTool[] = [
     ...voiceTools,
     ...aiModelTools,
     ...discoveryWorkBoardsTools,
+    ...adminAppErrorsTools,
     ...capabilitiesGroupsSkillsTools,
     ...operatorConfigTools,
     ...organismsWorkspacesAppsTools,
@@ -321,7 +324,7 @@ export const CLI_FALLBACK_TOOL_DEFINITIONS: AimeatToolDefinition[] = CATALOG.map
 export type CatalogTool =
     | (typeof agentMessagingTools)[number] | (typeof crewTools)[number] | (typeof schedulesTasksMemoryTools)[number]
     | (typeof aiJobTools)[number] | (typeof decideTools)[number] | (typeof voiceTools)[number]
-    | (typeof aiModelTools)[number] | (typeof discoveryWorkBoardsTools)[number] | (typeof capabilitiesGroupsSkillsTools)[number]
+    | (typeof aiModelTools)[number] | (typeof discoveryWorkBoardsTools)[number] | (typeof adminAppErrorsTools)[number] | (typeof capabilitiesGroupsSkillsTools)[number]
     | (typeof operatorConfigTools)[number] | (typeof organismsWorkspacesAppsTools)[number] | (typeof appManageTools)[number]
     | (typeof extensionsCortexTools)[number] | (typeof packagesTools)[number] | (typeof commerceTools)[number]
     | (typeof companyTools)[number] | (typeof exchangeTools)[number] | (typeof complianceTools)[number]

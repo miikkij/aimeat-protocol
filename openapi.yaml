@@ -33036,15 +33036,20 @@ paths:
         first_seen, last_seen, versions, browsers?, who?, offline?, failed_loads? }] }`, most
         recent first. `collecting` says whether new errors arrive: the node's AIMEAT_APP_ERRORS and the
         app's own switch (PATCH /v1/apps/{filename} with marks.errorReports).
+
+        Without `filename`: every app of the caller's account that has errors, the one whose last
+        error is newest first, as `{ apps: [{ owner, app, total, distinct, last_seen, url, items }],
+        total_apps }`; `items` are the app's five newest errors without their stacks, and `url` is
+        the app's errors section in the App Catalog.
       tags: [Apps]
       security:
         - BearerAuth: []
       parameters:
         - name: filename
           in: query
-          required: true
+          required: false
           schema: { type: string, maxLength: 200 }
-          description: The filename of one of the caller's own apps (`shop` names `shop.html`).
+          description: The filename of one of the caller's own apps (`shop` names `shop.html`); leave it out for every app with errors.
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/AimeatError' }
@@ -45967,6 +45972,33 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/Dashboard'
+
+  /v1/admin/app-errors:
+    get:
+      operationId: adminAppErrors
+      summary: Every app of the node that has page errors
+      description: >
+        Operator only. Where apps break on this node: every app with uncaught page errors (see GET
+        /v1/apps/errors), read from the most recently written error records (at most 200, `limit`
+        takes fewer), the app whose last error is newest first. Answers `{ apps: [{ owner, app, total,
+        distinct, last_seen, url, items }], total_apps, records, truncated }`: `items` are each app's
+        five newest errors without their stacks, with their browsers, sign-in states, offline count
+        and failed loads; `records` is how many error records the node holds and `truncated` says
+        there were more than were read. No visitor's personal data is in it. The same data as the
+        `aimeat_admin_app_errors` MCP tool.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: The most error records to read, the most recently written first (1 to 200, default 200).
+          schema: { type: integer, minimum: 1, maximum: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AimeatError' }
 
   /v1/admin/node-update:
     get:
@@ -97954,10 +97986,10 @@ paths:
                                   zone: { type: string, enum: [healthy, watch, critical, unknown] }
                                   today: { type: integer }
                                   mean_per_day: { type: integer }
-                              auth_failures_total: { type: integer, description: Every refused credential since the node first stored its counters, which may be long before this start }
+                              auth_failures_total: { type: integer, description: "Every refused credential since the node first stored its counters, which may be long before this start" }
                               open_incidents: { type: object }
                               counters_since: { type: string, nullable: true, description: The first UTC day (YYYY-MM-DD) rate_limit_hits and scope_denials cover }
-                              counters_window_days: { type: integer, description: How many UTC days rate_limit_hits and scope_denials cover, today included }
+                              counters_window_days: { type: integer, description: "How many UTC days rate_limit_hits and scope_denials cover, today included" }
                               uptime_seconds: { type: integer, nullable: true }
                               log: { type: object, description: "Whether the refusal log is on, its file, its size and its older generation's" }
                               test_money_handler:

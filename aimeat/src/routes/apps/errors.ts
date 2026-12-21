@@ -14,9 +14,16 @@
  *
  *   THE OWNER'S SIDE reads the record of an app of the account the caller acts in: the owner and their
  *   own agents with signals:read, a clear with app:write. A session from another node has no app here.
- * @structure appErrorsRouter — POST /v1/signals/errors · GET /v1/apps/errors · DELETE /v1/apps/errors
+ *
+ *   MANY APPS AT ONCE (services/app/error-overview.ts): the read without a filename answers every app
+ *   of the account that has errors, and GET /v1/admin/app-errors every app of the node, for the
+ *   operator (requireOperator).
+ * @structure appErrorsRouter — POST /v1/signals/errors · GET /v1/apps/errors · DELETE /v1/apps/errors ·
+ *   GET /v1/admin/app-errors
  * @usage router.use(appErrorsRouter(config, storage));   // mounted from routes/signals.ts
  * @version-history
+ *   v1.3.0 — 2026-12-21 — The read without a filename answers every app of the account with errors;
+ *     GET /v1/admin/app-errors answers every app of the node for the operator.
  *   v1.2.0 — 2026-12-21 — The report's context: the browser label from the User-Agent, the page's
  *     sign-in state (si), its failed loads (fl) and whether it was offline (off).
  *   v1.1.0 — 2026-12-20 — A report for an app whose reporter the node (AIMEAT_APP_ERRORS) or the owner
@@ -27,7 +34,8 @@ import express, { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { AimeatConfig } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
-import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { requireAuth, requireOperator, requireScope } from '../../auth/middleware.js';
+import { NODE_LIMIT, nodeAppErrorsOverview, ownerAppErrorsOverview } from '../../services/app/error-overview.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -105,6 +113,11 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
       return;
     }
     const filename = req.query.filename;
+    // No app named on a read: every app of the account that has errors (error-overview.ts).
+    if (action === 'read' && (filename === undefined || filename === '')) {
+      res.json(success(config.nodeId, await ownerAppErrorsOverview(storage, config, caller.ownerGhii)));
+      return;
+    }
     if (typeof filename !== 'string' || !filename.trim() || filename.length > 200) {
       res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'Name the app: filename for one of your own apps'));
       return;
@@ -121,8 +134,15 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
     ] : []));
   }
 
-  /** GET /v1/apps/errors?filename=shop.html — the app's counted errors, the most recent first. */
+  /** GET /v1/apps/errors?filename=shop.html — the app's counted errors, the most recent first; without filename, every app of the account that has errors. */
   router.get('/v1/apps/errors', requireAuth(), requireScope('signals:read'), (req: Request, res: Response) => own(req, res, 'read'));
+
+  /** GET /v1/admin/app-errors?limit=200 — every app of the node that has errors, for the operator. */
+  router.get('/v1/admin/app-errors', requireAuth(), requireOperator(storage), async (req: Request, res: Response) => {
+    const raw = Number(req.query.limit);
+    const limit = Number.isFinite(raw) && raw > 0 ? raw : NODE_LIMIT;
+    res.json(success(config.nodeId, await nodeAppErrorsOverview(storage, config, limit)));
+  });
 
   /** DELETE /v1/apps/errors?filename=shop.html — empty the app's list once its errors are fixed. */
   router.delete('/v1/apps/errors', requireAuth(), requireScope('app:write'), (req: Request, res: Response) => own(req, res, 'clear'));

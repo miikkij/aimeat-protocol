@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-21 — aimeat_admin_app_errors (GET /v1/admin/app-errors, limit forwarded).
  *   2026-12-16 — aimeat_federation_network "own_nodes": PUT /v1/federation/networks/{id}/own-nodes-rule (federation phase C.1).
  *   2026-12-15 — aimeat_federation_network: the anchor actions (federation phase 5.5).
  *   2026-12-14 -- aimeat_package_sale sends repository_link with needs, offer and revoke too, as the node
@@ -213,6 +214,11 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_admin_statistics',
         handler: ({ client }, input) => client.get(
             `/v1/stats${query({ from: optionalString(input, 'from'), to: optionalString(input, 'to') })}`),
+    },
+    {
+        // THE THIRD SURFACE forwards `limit`; the route caps it and says when there were more records.
+        name: 'aimeat_admin_app_errors',
+        handler: ({ client }, input) => client.get(`/v1/admin/app-errors${query({ limit: optionalNumber(input, 'limit') })}`),
     },
     {
         // THE THIRD SURFACE forwards `refresh`: without it a caller checking right after an update

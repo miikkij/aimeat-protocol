@@ -13,7 +13,13 @@
  *   The owner's switch (marks.errorReports): off over REST serves the app without the reporter and counts
  *   no report, and the read says so; another owner cannot switch it back (404) and the switch is read
  *   back unchanged; the owner's agent switches it on over MCP and reports count again.
+ *
+ *   The context and the overviews: a report's browser, sign-in state, failed loads and offline flag are
+ *   read back without the User-Agent; the owner reads every app with errors on REST, the node MCP and the
+ *   CLI handler, and another owner's overview holds none of it; the operator reads every app of the node
+ *   on REST, MCP and CLI, and a non-operator is refused (403, MCP error), no token 401.
  * @version-history
+ *   v1.2.0 — 2026-12-21 — Cases 9 to 11: the report's context, the owner's overview and the operator's.
  *   v1.1.0 — 2026-12-20 — Cases 7 and 8: the owner's per-app switch on REST and the node MCP.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
  */
@@ -159,6 +165,69 @@ await test('8. another owner cannot switch it back; the owner\'s agent does over
   await report({ o: owner.ghii, a: APP, k: 'error', m: 'Back on', l: 3 });
   const d = await readUntil(owner.token, (x) => (x?.items ?? []).some((i: any) => i.message === 'Back on'));
   assert(d.collecting?.app === true && (d.items as any[]).some(i => i.message === 'Back on'), `after switching on: ${JSON.stringify(d).slice(0, 300)}`);
+});
+
+const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.86 Safari/537.36';
+
+await test('9. a report says the browser, the sign-in state, the failed loads and offline; the owner reads them back', async () => {
+  const res = await fetch(`${BASE}/v1/signals/errors`, {
+    method: 'POST', headers: { 'Content-Type': 'text/plain', 'User-Agent': CHROME },
+    body: JSON.stringify({ o: owner.ghii, a: APP, k: 'error', m: 'AIMEAT is not defined', l: 9, si: 2, off: 1,
+      fl: [{ u: `${BASE}/v1/libs/aimeat-auth.js?v=bob@example.com`, s: 0 }, { u: `${BASE}/v1/libs/aimeat-data.js`, s: 502 }] }),
+  });
+  assert(res.status === 204, `report status ${res.status}`);
+  const d = await readUntil(owner.token, (x) => (x?.items ?? []).some((i: any) => i.message === 'AIMEAT is not defined'));
+  const item = (d.items as any[]).find(i => i.message === 'AIMEAT is not defined');
+  assert(item?.browsers?.['Chrome 131 · Windows · desktop'] === 1, `browsers: ${JSON.stringify(item?.browsers)}`);
+  assert(item.who?.owner === 1 && item.offline === 1, `who and offline: ${JSON.stringify(item)}`);
+  assert(item.failed_loads?.[0]?.url === `${BASE}/v1/libs/aimeat-auth.js` && item.failed_loads[0].status === 0 && item.failed_loads[1]?.status === 502,
+    `failed loads: ${JSON.stringify(item.failed_loads)}`);
+  assert(!JSON.stringify(item).includes('Mozilla') && !JSON.stringify(item).includes('bob@'), 'the User-Agent or an address was kept');
+});
+
+await test('10. every app of the owner with errors in one read: REST, the node MCP and the CLI handler; another owner sees none of it', async () => {
+  const r = await json('/v1/apps/errors', { headers: auth(owner.token) });
+  assert(r.status === 200, `overview ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+  const mine = (r.body.data.apps as any[]).find(a => a.app === APP);
+  assert(mine?.owner === owner.name && mine.distinct >= 1 && mine.items[0]?.message === 'AIMEAT is not defined' && !('stack' in mine.items[0]),
+    `the owner's overview: ${JSON.stringify(r.body.data).slice(0, 400)}`);
+  assert(String(mine.url).includes(`/v1/appcat?app=${encodeURIComponent(`${owner.name}/${APP}`)}&section=errors`), `url: ${mine.url}`);
+  const agent = await makeAgent(BASE, owner, ['signals:read']);
+  const session = await openSession(BASE, agent.token, 'e2e-app-errors-overview');
+  const viaMcp = await callTool(session, 'aimeat_app_manage', { action: 'errors' });
+  assert(!viaMcp.isError && (viaMcp.data?.apps ?? []).some((a: any) => a.app === APP), `MCP overview: ${viaMcp.text.slice(0, 300)}`);
+  const cli = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_app_manage')!;
+  const viaCli = await cli.handler({ client: new AimeatClient(BASE, agent.token), config: {} as never, agentPath: 'e2e' }, { action: 'errors' }) as any;
+  assert((viaCli?.data?.apps ?? []).some((a: any) => a.app === APP), `CLI overview: ${JSON.stringify(viaCli).slice(0, 300)}`);
+  const theirs = await json('/v1/apps/errors', { headers: auth(stranger.token) });
+  assert(theirs.status === 200 && theirs.body.data.apps.length === 0, `the other owner's overview: ${JSON.stringify(theirs.body).slice(0, 300)}`);
+  const strangerAgent = await makeAgent(BASE, stranger, ['signals:read']);
+  const s = await openSession(BASE, strangerAgent.token, 'e2e-app-errors-overview-stranger');
+  const other = await callTool(s, 'aimeat_app_manage', { action: 'errors' });
+  assert(!other.isError && (other.data?.apps ?? []).length === 0, `the other owner's MCP overview: ${other.text.slice(0, 300)}`);
+});
+
+await test('11. the operator reads every app of the node with errors; a non-operator is refused on REST and MCP', async () => {
+  // The first owner of a fresh node is its operator; the second is not.
+  const r = await json('/v1/admin/app-errors', { headers: auth(owner.token) });
+  assert(r.status === 200, `operator read ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+  const row = (r.body.data.apps as any[]).find(a => a.app === APP && a.owner === owner.name);
+  assert(!!row && row.items.some((i: any) => i.failed_loads?.length === 2), `the operator's view: ${JSON.stringify(r.body.data).slice(0, 400)}`);
+  assert(typeof r.body.data.records === 'number' && r.body.data.truncated === false, `records and truncated: ${JSON.stringify(r.body.data).slice(0, 200)}`);
+  expectRefusal(await json('/v1/admin/app-errors', { headers: auth(stranger.token) }), 403);
+  assert((await json('/v1/admin/app-errors')).status === 401, 'no token was let in');
+  const opAgent = await makeAgent(BASE, owner, ['operator:admin']);
+  const opSession = await openSession(BASE, opAgent.token, 'e2e-app-errors-operator');
+  const viaMcp = await callTool(opSession, 'aimeat_admin_app_errors', {});
+  assert(!viaMcp.isError && (viaMcp.data?.apps ?? []).some((a: any) => a.app === APP), `operator MCP: ${viaMcp.text.slice(0, 300)}`);
+  const cli = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_admin_app_errors');
+  assert(!!cli, 'aimeat_admin_app_errors is in the CLI dispatch table');
+  const viaCli = await cli!.handler({ client: new AimeatClient(BASE, opAgent.token), config: {} as never, agentPath: 'e2e' }, { limit: 50 }) as any;
+  assert((viaCli?.data?.apps ?? []).some((a: any) => a.app === APP), `operator CLI: ${JSON.stringify(viaCli).slice(0, 300)}`);
+  const strangerOp = await makeAgent(BASE, stranger, ['signals:read']);
+  const s = await openSession(BASE, strangerOp.token, 'e2e-app-errors-nonop');
+  const refused = await callTool(s, 'aimeat_admin_app_errors', {});
+  assert(refused.isError, `a non-operator's MCP read was answered: ${refused.text.slice(0, 200)}`);
 });
 
 finish();

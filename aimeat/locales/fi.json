@@ -2887,6 +2887,18 @@
         "takeDown": "Ota alas, syyn kanssa",
         "delete": "Poista lopullisesti"
       },
+      "errors": {
+        "title": "Missä sovellukset hajoavat",
+        "lead": "Kaikki tämän palvelimen sovellukset, joissa tapahtui virheitä käyttäjien selaimissa. Viimeksi hajonnut on ensimmäisenä. Rivi näyttää uusimman virheen, selaimet, joissa se tapahtui, ja skriptit, jotka jäivät lataamatta. Jos kaikki lataamatta jääneet skriptit ovat palvelimen omia kirjastoja, syy on verkossa tai palvelimessa eikä sovelluksen koodissa. Kävijöiden henkilötietoja ei tallenneta.",
+        "none": "Yksikään tämän palvelimen sovellus ei ole ilmoittanut virheestä.",
+        "loadFailed": "Sovellusten virheitä ei saatu luettua juuri nyt.",
+        "count": "virheitä: {distinct} · viimeksi {last}",
+        "didNotLoad": "ei latautunut: {list}",
+        "statusNone": "ei vastausta",
+        "statusUnknown": "tila ei tiedossa",
+        "more": "{n} muuta sovellusta, joissa on virheitä, ei näy tässä. Tekoälysi lukee ne kaikki työkalulla aimeat_admin_app_errors.",
+        "truncated": "Luettu uusimmista virhetallenteista. Palvelimella on niitä yhteensä {n}."
+      },
       "scan": {
         "title": "Kopiot ja vesileimat",
         "run": "Käy {n} sovellusta läpi",
@@ -35700,6 +35712,9 @@
     "feedback.none": "Ei vielä palautetta.",
     "feedback.loadFailed": "Palautetta ei voitu lukea.",
     "errors.title": "Virheet",
+    "errorsBox.title": "Virheet sovelluksissasi",
+    "errorsBox.lead": "{n} sovelluksessasi tapahtui virheitä käyttäjien selaimissa. Viimeksi hajonnut sovellus on ensimmäisenä. Avaa se, niin näet, mikä meni vikaan.",
+    "errorsBox.count": "virheitä: {distinct} · viimeksi {last}",
     "errors.intro": "Virheet, jotka tapahtuivat tässä sovelluksessa ihmisten selaimissa. Täällä on tallessa 50 viimeisintä erilaista virhettä ilman kävijöiden henkilötietoja, ja saat ilmoituksen kerran päivässä, kun uusi virhe ilmestyy. Voit myös pyytää tekoälyäsi: Lue sovelluksen {app} virheet.",
     "errors.counts": "{distinct} erilaista virhettä, yhteensä {total}",
     "errors.none": "Virheitä ei ole ilmoitettu.",

@@ -1139,6 +1139,13 @@
       },
       "why": "Reviewed 2026-12-20 (app error reports), the node's own read: the owner's error record for one of their own apps (signals.errors.app.*), read for that owner alone after ownAppErrors checked the app is theirs. It holds error messages, page addresses and counts the node itself wrote, redacted of e-mail addresses, long numbers and tokens. No workspace or file content."
     },
+    "src/services/app/error-overview.ts": {
+      "reads": {
+        "listMemory": 1,
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-21 (app error overviews), the node's own read: the app error records (signals.errors.app.*) the node itself wrote, for the owner's own apps (listMemory on the caller's own account) or, for the operator behind requireOperator, every owner's app. They hold redacted error messages, coarse browser labels, sign-in counts and failed script addresses; no workspace, file or memory content of a person."
+    },
     "src/services/app/legal.ts": {
       "reads": {
         "getMemory": 1

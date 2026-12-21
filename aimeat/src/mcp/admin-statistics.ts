@@ -23,9 +23,10 @@
  *   page tells an operator to hand its numbers to their AI, and no tool could read them. Two reads
  *   of the same shape — a period of numbers about this node, operator-gated, calling the one service
  *   the HTTP route calls — so they share a file rather than each having one.
- * @structure registerAdminStatisticsTools(mcp, storage, config, getAgentGaii, scopes) — two reads.
+ * @structure registerAdminStatisticsTools(mcp, storage, config, getAgentGaii, scopes) — three reads.
  * @usage registerAdminStatisticsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-21 — aimeat_admin_app_errors: every app of the node with page errors (services/app/error-overview.ts).
  *   2026-11-14 — aimeat_admin_usage reads any node usage report (report, owner, from, to, grain,
  *     series, limit) through services/usage/usage-summary.ts, the function GET
  *     /v1/admin/usage/summary calls; with none of them it answers the cost page as before.
@@ -51,6 +52,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readUsageSummary } from '../services/usage/usage-summary.js';
 import { USAGE_REPORT_PARAMS } from '../models/tool-input-vocabulary.js';
 import { toolError } from './tool-error.js';
+import { NODE_LIMIT, nodeAppErrorsOverview } from '../services/app/error-overview.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -92,6 +94,16 @@ export function registerAdminStatisticsTools(
 
       const range = from && to ? { from, to } : undefined;
       return text(await buildStatsSnapshot(config, storage, stats, range));
+    });
+
+  // The service GET /v1/admin/app-errors calls (services/app/error-overview.ts).
+  mcp.registerTool('aimeat_admin_app_errors', { description: descriptionFor('aimeat_admin_app_errors'),
+    inputSchema: zodShapeFor('aimeat_admin_app_errors'),
+    annotations: annotationsFor('aimeat_admin_app_errors') },
+    async ({ limit }) => {
+      if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
+      const take = typeof limit === 'number' && Number.isFinite(limit) && limit > 0 ? limit : NODE_LIMIT;
+      return text(await nodeAppErrorsOverview(storage, config, take));
     });
 
   mcp.registerTool('aimeat_admin_usage', { description: descriptionFor('aimeat_admin_usage'),

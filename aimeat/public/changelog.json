@@ -4,6 +4,28 @@
     {
       "date": "2026-12-21",
       "kind": "feature",
+      "id": "2026-12-21-see-why-an-app-broke",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "See why an app broke",
+        "fi": "Näet, miksi appi hajosi"
+      },
+      "body": {
+        "en": "An error in your app now says which browsers it happened in, whether the person was signed in or it was you, and which of the page's scripts failed to load. A broken network reads differently from a bug in the code. Your apps in App Catalog opens with every app that had errors, the one that broke last first, and the server's administrator sees the same for every app under Applications.",
+        "fi": "Appisi virhe kertoo nyt, missä selaimissa se tapahtui, oliko kävijä kirjautunut vai olitko se sinä, ja mitkä sivun skriptit jäivät lataamatta. Verkkokatko erottuu näin koodin virheestä. App Catalogin Your apps -näkymä alkaa nyt kaikista appeista, joissa on virheitä, viimeksi hajonnut ensin, ja palvelimen ylläpitäjä näkee saman kaikista appeista Applications-sivulla."
+      },
+      "summary": {
+        "en": "An app error says the browser, the sign-in and the scripts that did not load.",
+        "fi": "Appin virhe kertoo selaimen, kirjautumisen ja lataamatta jääneet skriptit."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
       "id": "2026-12-21-accessibility-statements-for-apps",
       "highlight": false,
       "audience": [

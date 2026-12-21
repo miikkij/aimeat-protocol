@@ -21,6 +21,7 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-21 — Your apps opens with the apps that had page errors (errors-box.js ErrorsBox).
  *   2026-12-16 — Open details write ?app=<owner>/<file> into the address, as the deep link does, so a
  *     reload and the header's page tour see the app's page and not the list.
  *   2026-12-08 — The view Organisation apps (?view=orgapps, appcat/org-apps.js), in the rail when the
@@ -77,6 +78,7 @@ import { onLocaleChange } from '/js/i18n.js';
 import { x } from '/views/appcat/i18n.js';
 import { useCatalog, reloadCatalog, reloadCompliance, complianceOf, closeDetail, clearNotice, appRef, findApp, isOwn, openDetail, notice, openedOn } from '/views/appcat/store.js';
 import { ComplianceBox } from '/views/appcat/compliance-box.js';
+import { ErrorsBox } from '/views/appcat/errors-box.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { DialogHost, openDialog } from '/views/appcat/dialogs/host.js';
 import * as detailModule from '/views/appcat/detail.js';
@@ -347,6 +349,7 @@ export default function AppCat() {
       ${templatesView ? html`<${TemplatesView} data=${tpl} />`
         : getView ? html`<${GetAppsView} get=${get} signedIn=${!!cat.me} loaded=${cat.loaded} entry=${entry} onOpen=${openEntry} onView=${chooseView} />`
         : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
+      ${ownStates ? html`<${ErrorsBox} />` : null}
       ${ownStates ? html`<${ComplianceBox} active=${stateFilter} onPick=${chooseState} />` : null}
       ${ownStates && !customerNode() ? html`<${GapBox} counts=${counts.kunto} skillsLoaded=${!!cat.skillsLoaded} active=${stateFilter} onPick=${chooseState} />` : null}
       ${cat.me && !wall ? html`<${InstallCta} id="apps" title=${t('install.titleApps')} body=${t('install.bodyApps')} />` : null}

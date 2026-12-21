@@ -19,6 +19,8 @@
  * @structure AppsAdminTab (default) · RightNow · FourStates · TakenDown
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v2.6.0 — 2026-12-21 — The section "Where apps break" after the first (apps-tab.errors.js): every app
+ *     of the node with page errors, the one that broke last first.
  *   v2.5.0 — 2026-12-12 — The app table draws the first 50 rows, and "Show the next" (List More)
  *     adds 50 at a time; a new search, filter or sort starts from the first 50. With 440 apps the
  *     page laid out every row at once and took 17 to 25 s in WebKit.
@@ -74,6 +76,7 @@ import { swallowed } from '/js/swallowed.js';
 import * as adminService from '/js/services/admin.js';
 import { AppRow } from './apps-tab.row.js';
 import { CopyScan } from './apps-tab.scan.js';
+import { AppErrorsSection } from './apps-tab.errors.js';
 import { NodeKits } from './apps-tab.kits.js';
 import { SpaceDialog } from './apps-tab.space.js';
 
@@ -351,6 +354,7 @@ export default function AppsAdminTab() {
     ${error && html`<${ErrorBox} message=${error} />`}
 
     <${RightNow} facts=${facts} number=${n()} onFilter=${(key) => { setFilter(key); setQuery(''); }} />
+    <${AppErrorsSection} number=${n()} />
 
     <${Section} id="adm-ap-find" num=${n()} title=${A('find.title')}
       doors=${html`<${Note} kind="meta" inline>${A('find.count', { n: num(shown.length), total: num(facts.all) })}<//>`}>

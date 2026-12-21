@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-21 — errors without a filename: every app of the caller's that has errors (error-overview.ts).
  *   2026-12-21 — legal with format statement passes the statement's facts to ownerAppLegal.
  *   2026-12-20 — errors and errors_clear call services/app/error-reports.ts, the service of GET and
  *     DELETE /v1/apps/errors, on the caller's own app.
@@ -120,6 +121,7 @@ import { readerFor } from '../services/classification/reader.js';
 import { mintDraftPreview } from '../services/app/draft-preview.js';
 import { AppVisitorsError, clampDays, readAppVisitors, setAppMeasurement } from '../services/app/visitors.js';
 import { ownAppErrors } from '../services/app/error-reports.js';
+import { ownerAppErrorsOverview } from '../services/app/error-overview.js';
 import { buildUiCatalogueView } from '../services/app-ui/catalogue-index.js';
 import { AppUiService } from '../services/app-ui/service.js';
 import { AppUiError } from '../services/app-ui/validate.js';
@@ -332,6 +334,8 @@ export function registerAppManageTool(
                 }));
             case 'errors':
             case 'errors_clear': {
+                // No app named: every app of the caller's account that has errors, as GET /v1/apps/errors without a filename.
+                if (action === 'errors' && !filename) return answer(await ownerAppErrorsOverview(storage, config, ownerGhii));
                 // The same service the REST route calls (routes/apps/errors.ts), on the caller's own app.
                 const out = await ownAppErrors(storage, ownerGhii, filename, action === 'errors_clear' ? 'clear' : 'read', config);
                 return 'refusal' in out ? toolError(out.refusal.code, out.refusal.message) : answer(out.answer);

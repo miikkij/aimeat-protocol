@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-21 -- errors without a filename reads GET /v1/apps/errors with no query: every app with errors.
  *   2026-12-21 -- legal passes the statement's facts (format statement) to PATCH /v1/apps/:filename.
  *   2026-12-20 -- errors and errors_clear: GET and DELETE /v1/apps/errors.
  *   2026-12-16 -- settings answers `listing` without the older `parked` (app-answer-listing.ts).
@@ -158,7 +159,8 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
         case 'visitors_measure':
             return client.put('/v1/apps/visitors/measurement', pick(input, ['filename', 'on', 'geo']));
         case 'errors':
-            return client.get(`/v1/apps/errors?filename=${file}`);
+            // No app named: every app of the account that has errors, as the route answers it.
+            return client.get(file ? `/v1/apps/errors?filename=${file}` : '/v1/apps/errors');
         case 'errors_clear':
             return client.delete(`/v1/apps/errors?filename=${file}`);
         case 'ui_get':

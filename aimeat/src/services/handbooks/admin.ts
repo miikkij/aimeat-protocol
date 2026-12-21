@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-21 -- Typical uses: where apps break (aimeat_admin_app_errors).
  *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
  *     _event_target_set, _delete, _test, aimeat_admin_operator_alerts).
  *   2026-12-17 -- Typical uses: the usage watch's findings and steps (aimeat_admin_usage_watch, _decide, _steps).
@@ -649,6 +650,9 @@ the operator says. The incident is resolved with the last entry.
 ## Typical uses
 - Audit the node: \`aimeat_admin_statistics\` / \`aimeat_admin_stats\` / \`aimeat_admin_agents\` / \`aimeat_admin_config\`.
 - Answer "is my node up to date": \`aimeat_admin_node_update\`, and offer its prompt when it is not.
+- Answer "where do apps break": \`aimeat_admin_app_errors\`, every app with page errors, the one that broke
+  last first, with the browsers and the scripts that did not load; when every failed load is one of the
+  node's own /v1/libs scripts, say the network or the node failed, not the app.
 - Answer "what is this costing me": \`aimeat_admin_usage\` for the period and the one before it, and
   lead with whose money each figure is rather than with the largest number in the payload.
 - Answer "is anything happening to us": \`aimeat_admin_statistics\` for the period and the week before

@@ -2886,6 +2886,18 @@
         "takeDown": "Retirarla, con un motivo",
         "delete": "Eliminar para siempre"
       },
+      "errors": {
+        "title": "Dónde fallan las aplicaciones",
+        "lead": "Todas las aplicaciones de este servidor que tuvieron errores en los navegadores de la gente, la que falló la última primero: el error más reciente, los navegadores donde ocurrió y los scripts que no se cargaron. Cuando todos los scripts que no se cargaron son bibliotecas propias del servidor, la causa es la red o el servidor, no el código de la aplicación. No se guardan datos personales de los visitantes.",
+        "none": "Ninguna aplicación de este servidor ha informado de un error.",
+        "loadFailed": "Los errores de las aplicaciones no se pudieron leer ahora mismo.",
+        "count": "errores: {distinct} · el último {last}",
+        "didNotLoad": "no se cargó: {list}",
+        "statusNone": "sin respuesta",
+        "statusUnknown": "estado desconocido",
+        "more": "Aquí no se muestran otras {n} aplicaciones con errores. Tu IA las lee todas con aimeat_admin_app_errors.",
+        "truncated": "Leído de los registros de errores más recientes; este servidor guarda {n} en total."
+      },
       "scan": {
         "title": "Copias y marcas de agua",
         "run": "Revisar las {n} aplicaciones",
@@ -35697,6 +35709,9 @@
     "feedback.none": "Todavía no hay comentarios.",
     "feedback.loadFailed": "No se pudieron leer los comentarios.",
     "errors.title": "Errores",
+    "errorsBox.title": "Errores en tus apps",
+    "errorsBox.lead": "{n} de tus apps tuvieron errores en los navegadores de la gente. La que falló la última va primero; ábrela para ver qué falló.",
+    "errorsBox.count": "errores: {distinct} · el último {last}",
     "errors.intro": "Errores que ocurrieron en esta app en los navegadores de las personas. Aquí se guardan los últimos 50 errores distintos, sin los datos personales de los visitantes, y recibes un aviso una vez al día cuando aparece uno nuevo. También puedes pedir a tu IA: Lee los errores de {app}.",
     "errors.counts": "{distinct} errores distintos, {total} en total",
     "errors.none": "No se ha informado de ningún error.",

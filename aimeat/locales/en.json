@@ -2842,6 +2842,18 @@
         "takeDown": "Take it down, with a reason",
         "delete": "Delete it for good"
       },
+      "errors": {
+        "title": "Where apps break",
+        "lead": "Every app on this server that had errors in people's browsers, the one that broke last first: the newest error, the browsers it happened in and the scripts that did not load. When every script that did not load is one of this server's own libraries, the cause is the network or the server, not the app's code. No visitor's personal details are kept.",
+        "none": "No app on this server has reported an error.",
+        "loadFailed": "The app errors could not be read just now.",
+        "count": "errors: {distinct} · last {last}",
+        "didNotLoad": "did not load: {list}",
+        "statusNone": "no answer",
+        "statusUnknown": "status not known",
+        "more": "{n} more apps with errors are not shown here. Your AI reads them all with aimeat_admin_app_errors.",
+        "truncated": "Read from the newest error records; this server holds {n} in all."
+      },
       "scan": {
         "title": "Copies and watermarks",
         "run": "Scan the {n} apps",
@@ -34777,6 +34789,9 @@
     "feedback.none": "No feedback yet.",
     "feedback.loadFailed": "The feedback could not be read.",
     "errors.title": "Errors",
+    "errorsBox.title": "Errors in your apps",
+    "errorsBox.lead": "{n} of your apps had errors in people's browsers. The app that broke last is first; open it to see what failed.",
+    "errorsBox.count": "errors: {distinct} · last {last}",
     "errors.intro": "Errors that happened in this app in people's browsers. The last 50 different errors are kept here, without the visitors' personal details, and you get a notification once a day when a new one appears. You can also ask your AI: Read the errors of {app}.",
     "errors.counts": "{distinct} different errors, {total} in all",
     "errors.none": "No errors reported.",
