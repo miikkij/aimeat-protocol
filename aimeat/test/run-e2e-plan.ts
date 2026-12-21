@@ -23,10 +23,11 @@
  *   that does reach the runner's node fails at once instead of passing against a stale one.
  *   checkRunnerNodeFree() refuses a listed suite whose source names E2E_BASE or a helper that reads
  *   it, so the list cannot rot quietly.
- * @structure RUNNER_NODE_FREE · checkRunnerNodeFree() · suiteSeconds() · portGroups() · shardOf() ·
- *   planLanesBalanced() · parseShard()
+ * @structure RUNNER_NODE_FREE · checkRunnerNodeFree() · coverageRun() · suiteSeconds() · portGroups() ·
+ *   shardOf() · planLanesBalanced() · parseShard()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite.
  * @version-history
+ *   2026-12-21 -- suiteSeconds() reads the `coverage` table of e2e-suite-times.json in a coverage run (coverageRun()).
  *   2026-12-13 -- e2e-ai-functions-federation joins RUNNER_NODE_FREE: it boots its own two nodes and a fake AI provider.
  *   2026-12-12 -- e2e-ai-functions-share leaves RUNNER_NODE_FREE: it imports helpers/purpose-kit.js, which READS_RUNNER counts as reading the runner's node (it passes its own BASE, so the runner's node only waits idle).
  *   2026-12-12 -- e2e-ai-functions-pack joins RUNNER_NODE_FREE: it starts its own node with a fake AI provider.
@@ -168,14 +169,27 @@ type Times = Record<string, Record<string, number>>;
 let times: Times | null = null;
 
 /**
- * A suite's measured seconds on `dbType`, from test/e2e-suite-times.json. A suite the file does not
- * know (a new one) counts as the median, which is what a new suite usually costs.
+ * Whether this run measures per-suite coverage (the nightly's coverage shards set
+ * AIMEAT_COVERAGE_PER_SUITE). Coverage does not slow every suite alike: e2e-connect-cli took 1013 s
+ * there on 2026-12-21 against 364-452 s in the sweep, so a plan from the sweep's times gave one
+ * coverage shard 27 minutes while the others took 14 to 23.
+ */
+export function coverageRun(): boolean {
+    return Boolean(process.env.AIMEAT_COVERAGE_PER_SUITE);
+}
+
+/**
+ * A suite's measured seconds on `dbType`, from test/e2e-suite-times.json; in a coverage run, from its
+ * `coverage` table first. A suite the file does not know (a new one) counts as the median, which is
+ * what a new suite usually costs.
  */
 export function suiteSeconds(name: string, dbType: string): number {
     if (!times) {
         const file = fileURLToPath(new URL('./e2e-suite-times.json', import.meta.url));
         try { times = JSON.parse(readFileSync(file, 'utf-8')) as Times; } catch { times = {}; }
     }
+    const underCoverage = coverageRun() ? times.coverage?.[name] : undefined;
+    if (typeof underCoverage === 'number') return underCoverage;
     const table = times[dbType] ?? times.sqlite ?? {};
     const known = table[name];
     if (typeof known === 'number') return known;

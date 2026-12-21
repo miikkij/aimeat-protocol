@@ -6,8 +6,8 @@
  *   backend, on the machine it runs on.
  *
  *   WHY. Until 2026-11-23 the sweep ran on the 4 lanes the package script names, on every machine,
- *   one backend after the other. On GitHub the same sweep runs on 16 lanes per backend (4 shards of
- *   4), both backends at once. On a workstation with 32 logical cores the 4 lanes left the machine
+ *   one backend after the other. On GitHub the same sweep runs on 24 lanes per backend (6 shards of
+ *   4 since 2026-12-21), both backends at once. On a workstation with 32 logical cores the 4 lanes left the machine
  *   at a fifth of its processor while the run took about two hours. pnpm ready holds the machine for
  *   one run at a time (the `ready` lock, scripts/ready.ts), so the sweep takes what one run can use.
  *

@@ -12,8 +12,13 @@
  *   A MISSING SHARD IS RED. A shard that crashed, timed out or never uploaded its file ran an unknown
  *   set of suites; reading the others as the whole would turn "did not run" into green. The merge
  *   therefore names every expected shard that has no file, and the job fails.
- * @usage tsx scripts/e2e-merge-shards.ts --dir=<folder with results-*.json> --db=<backend> --shards=<N> [--times-out=<file>]
+ *
+ *   `--times-only` is for the coverage shards, whose suites the sweep already reports: it writes the
+ *   times file and nothing else, no annotation and no job summary, and exits 0. Its times keep the
+ *   red suites as well, because what a suite cost its shard is what the next plan balances.
+ * @usage tsx scripts/e2e-merge-shards.ts --dir=<folder with results-*.json> --db=<backend> --shards=<N> [--times-out=<file>] [--times-only]
  * @version-history
+ *   v1.2.0 -- 2026-12-21 -- `--times-only`, for the times of the coverage shards (e2e-times-coverage).
  *   v1.1.0 -- 2026-11-19 -- A suite that a shard ran again alone and found green is printed with the [e2e-flaky] mark.
  *   v1.0.0 -- 2026-11-15 -- Initial: the nightly sweep runs in four shards per backend.
  */
@@ -45,6 +50,20 @@ for (const f of files) {
 }
 const missing = Array.from({ length: expected }, (_, i) => String(i + 1)).filter(i => !seen.has(i));
 
+/** A red suite's time is left out of the sweep's times; `includeRed` keeps it, because what it cost its shard is what a coverage plan balances. */
+function writeTimes(includeRed = false): void {
+    const timesOut = arg('times-out');
+    if (!timesOut) return;
+    const times = Object.fromEntries(suites.filter(s => includeRed || !s.red).map(s => [s.name, Math.round(parseFloat(s.time) * 10) / 10]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+    writeFileSync(timesOut, JSON.stringify({ dbType: db, times }, null, 1) + '\n', 'utf-8');
+}
+
+if (process.argv.includes('--times-only')) {
+    writeTimes(true);
+    console.log(`Times of ${suites.length} suites from ${seen.size} of ${expected} shards${missing.length ? `; no results from shard ${missing.join(', ')}` : ''}.`);
+    process.exit(0);
+}
+
 const red = suites.filter(s => s.red);
 const passed = suites.reduce((a, s) => a + s.passed, 0);
 const failed = suites.reduce((a, s) => a + s.failed, 0);
@@ -68,10 +87,6 @@ if (process.env.GITHUB_ACTIONS === 'true') {
     if (summary) appendFileSync(summary, githubSummary(reported, db, { passed, failed, total }));
 }
 
-const timesOut = arg('times-out');
-if (timesOut) {
-    const times = Object.fromEntries(suites.filter(s => !s.red).map(s => [s.name, Math.round(parseFloat(s.time) * 10) / 10]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
-    writeFileSync(timesOut, JSON.stringify({ dbType: db, times }, null, 1) + '\n', 'utf-8');
-}
+writeTimes();
 
 process.exit(reported.length > 0 ? 1 : 0);

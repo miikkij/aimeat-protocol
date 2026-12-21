@@ -11,12 +11,15 @@
  *               copy is missing or older than a day
  *     times     the artifacts e2e-times-sqlite and e2e-times-postgres-kysely of the newest nightly,
  *               merged into test/e2e-suite-times.json (committed; a suite missing from the night,
- *               because it was red, keeps its old time)
+ *               because it was red, keeps its old time), and e2e-times-coverage, the same suites'
+ *               times under per-suite coverage, into its `coverage` table
  *
  *   GitHub serves a public repository's artifacts to a signed-in reader only, so this needs `gh auth
  *   login`; without it the command says so and exits 1, and the gate goes on without the map.
  * @usage pnpm e2e:nightly coverage [--quiet] · pnpm e2e:nightly times
  * @version-history
+ *   v1.1.0 -- 2026-12-21 -- `times` also reads e2e-times-coverage into the `coverage` table, which the
+ *     coverage shards are balanced with (e2e-connect-cli takes 1013 s there against 364-452 s in the sweep).
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 4.2.6).
  */
 import { execFileSync } from 'node:child_process';
@@ -85,8 +88,18 @@ function times(): number {
             n += Object.keys(night).length;
         }
         if (n === 0) continue;
+        // The coverage run's times, fetched on their own: a nightly from before 2026-12-21 has no
+        // such artifact, and naming a missing one fails the whole download.
+        const covDir = download(run.databaseId, ['e2e-times-coverage']);
+        const covFile = covDir && findFile(covDir, 'e2e-times-coverage.json');
+        if (covFile) {
+            const night = (JSON.parse(readFileSync(covFile, 'utf8')) as { times: Record<string, number> }).times;
+            const old = (doc.coverage ?? {}) as Record<string, number>;
+            doc.coverage = Object.fromEntries(Object.entries({ ...old, ...night }).sort((a, b) => a[0].localeCompare(b[0])));
+            n += Object.keys(night).length;
+        }
         doc.source = { run: run.databaseId, commit: run.headSha.slice(0, 9), note: 'Seconds per suite from the nightly sweep; the runner balances lanes and shards with them. pnpm e2e:nightly times rewrites this file from the latest nightly.' };
-        const ordered = { source: doc.source, sqlite: doc.sqlite, 'postgres-kysely': doc['postgres-kysely'] };
+        const ordered = { source: doc.source, sqlite: doc.sqlite, 'postgres-kysely': doc['postgres-kysely'], ...(doc.coverage ? { coverage: doc.coverage } : {}) };
         writeFileSync(TIMES_FILE, JSON.stringify(ordered, null, 1) + '\n', 'utf8');
         console.log(`suite times of nightly ${run.databaseId} (${n} measurements) → ${TIMES_FILE}`);
         return 0;
