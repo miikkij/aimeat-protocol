@@ -12,10 +12,14 @@
  *   - The allowance counts as declared: a refresh's narrowing keeps it (narrowToDeclared).
  *   - The owner removes a word: it leaves the allowance and every live grant, stays removed, and a
  *     second run of the step changes nothing. A builder with a development right may not remove.
+ *   - A removed scope the app's published version declares stays on every grant; one it does not
+ *     declare leaves them; the answer counts both.
  *   - The two earlier steps skip the shared anonymous agent, and the 4.0.x step takes back the words
  *     they wrote on it, only where their run records name it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-scope-allowance.test.ts
  * @version-history
+ *   2026-12-21 — A removed scope the published version declares stays on the grants
+ *     (wish-scope-allowance-remove-vie-sanan-kirjautumisluvista-vaikka-s).
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import { describe, it, expect, beforeAll, vi } from 'vitest';
@@ -34,6 +38,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { migrateRestScopeKeepWorkingOnce, APP_SCOPE_KEEP_WORKING_KEY, REST_SCOPE_KEEP_WORKING_KEY } from '../../src/services/rest-scope-keep-working-migration.js';
 import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../../src/services/rest-scope-gates-migration.js';
 import { readAppScopeAllowance, readScopeAllowanceFor, removeScopeAllowanceFor } from '../../src/services/app/scope-allowance.js';
+import { APP_SCOPE_ALLOWANCE_SPEC, writeAppScopeAllowance } from '../../src/services/app/scope-allowance-store.js';
 import { narrowToDeclared } from '../../src/services/app/grant-scopes.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 import { readAppAudit } from '../../src/services/app/audit.js';
@@ -48,10 +53,10 @@ let storage: Storage;
 let config: AimeatConfig;
 const past = new Date(Date.now() - 3_600_000).toISOString();
 
-async function publish(filename: string, html: string, createdAt = past): Promise<void> {
+async function publish(filename: string, html: string, createdAt = past, versionNumber = 1): Promise<void> {
     const data = Buffer.from(html);
     await storage.createApp({
-        ownerGaii: GHII, ownerName: OWNER, filename, versionNumber: 1,
+        ownerGaii: GHII, ownerName: OWNER, filename, versionNumber,
         manifest: { name: filename.replace('.html', ''), description: 'd', version: '1.0.0', author: OWNER, category: 'tool', tags: [] } as never,
         mimeType: 'text/html', size: data.length, data, createdAt,
     });
@@ -171,6 +176,37 @@ describe('the published apps half, on the first start as 4.0.x', () => {
 
     it('the visitor\'s grant got the word and lost it again, keeping the word its holder added by hand', async () => {
         expect(await grantScopes('g-guest-own')).toEqual([...DEFAULTS, 'connections:read-through']);
+    });
+
+    it('a scope the app\'s published version now declares leaves the list and stays on every grant', async () => {
+        // Version 1 declared nothing and kept two scopes; the owner then published version 2, which
+        // declares ext:invoke, as the list's meaning text tells them to.
+        await publish('later.html', signsIn("session.fetch('/v1/ext/x/y'); session.fetch('/v1/agents')"));
+        await writeAppScopeAllowance(storage, {
+            spec: APP_SCOPE_ALLOWANCE_SPEC, appId: `${OWNER}/later.html`, words: ['ext:invoke', 'agent:read'], removed: [],
+            evidence: [], at: past,
+        });
+        await grant('g-later', 'later.html', [...DEFAULTS, 'ext:invoke', 'agent:read']);
+        await grant('g-later-member', 'later.html', [...DEFAULTS, 'ext:invoke', 'agent:read'], [], 'member');
+        await publish('later.html', signsIn("session.fetch('/v1/ext/x/y'); session.fetch('/v1/agents')",
+            `<meta name="aimeat-scopes" content="${DEFAULTS.join(' ')} ext:invoke">`), past, 2);
+
+        const out = await removeScopeAllowanceFor(storage, config, caller, { owner: 'me', filename: 'later.html' }, ['ext:invoke']);
+        expect(out.ok).toBe(true);
+        expect((await readAppScopeAllowance(storage, `${OWNER}/later.html`))!.words).toEqual(['agent:read']);
+        expect(await grantScopes('g-later')).toEqual([...DEFAULTS, 'ext:invoke', 'agent:read']);
+        expect(await grantScopes('g-later-member')).toEqual([...DEFAULTS, 'ext:invoke', 'agent:read']);
+        expect(out.ok && out.data).toMatchObject({ removed: ['ext:invoke'], grants_changed: 0, grants_kept: 2, declared_kept: ['ext:invoke'] });
+    });
+
+    it('a scope the app does not declare still leaves every grant, and the answer says how many', async () => {
+        const out = await removeScopeAllowanceFor(storage, config, caller, { owner: 'me', filename: 'later.html' }, 'agent:read');
+        expect(out.ok).toBe(true);
+        expect(await grantScopes('g-later')).toEqual([...DEFAULTS, 'ext:invoke']);
+        expect(await grantScopes('g-later-member')).toEqual([...DEFAULTS, 'ext:invoke']);
+        expect(out.ok && out.data).toMatchObject({ removed: ['agent:read'], words: [], grants_changed: 2, grants_kept: 0, declared_kept: [] });
+        const read = await readScopeAllowanceFor(storage, config, caller, { owner: 'me', filename: 'later.html' });
+        expect(read.ok && read.data.removed).toEqual(['ext:invoke', 'agent:read']);
     });
 
     it('somebody else may not read or remove it', async () => {

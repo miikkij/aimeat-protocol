@@ -25,9 +25,10 @@
  *   nothing.
  *
  *   THE OWNER TAKES A WORD AWAY with aimeat_app_manage { action: "scope_allowance_remove" } or
- *   DELETE /v1/apps/:owner/:filename/scope-allowance?words=...: the word leaves the allowance and
- *   every live grant of the app (unless a grant's own holder added it by hand), and it is kept in
- *   `removed`, so nothing puts it back.
+ *   DELETE /v1/apps/:owner/:filename/scope-allowance?words=...: the word leaves the allowance and is
+ *   kept in `removed`, so nothing puts it back. It leaves every live grant of the app too, unless the
+ *   app's published version declares it in aimeat-scopes (then the app asks for it itself, and every
+ *   grant keeps it) or a grant's own holder added it by hand.
  * @structure (re-exported from app-scope-allowance-store.ts: APP_SCOPE_ALLOWANCE_NS · appScopeAllowanceKey ·
  *   AppScopeAllowance · readAppScopeAllowance · appAllowanceWords · withAllowance) · keepWorkingAppsOnce ·
  *   readScopeAllowanceFor · removeScopeAllowanceFor
@@ -35,6 +36,10 @@
  *   const words = await appAllowanceWords(storage, 'alice/notes.html');
  *   const asked = withAllowance(requested, words);
  * @version-history
+ *   2026-12-21 — Removing a word the app's published version declares leaves every grant holding it;
+ *     the answer counts the grants changed and kept and says why (`note`). It took the word off every
+ *     member, so an app that followed the meaning text answered 403 SCOPE_DENIED to each one
+ *     (wish-scope-allowance-remove-vie-sanan-kirjautumisluvista-vaikka-s).
  *   2026-12-17 — Removing a word writes each grant's list through changeScopeList, on the list it read,
  *     so a holder's narrowing meanwhile is kept (security review portion 25, F-ebd7207191).
  *   2026-12-16 — The target asks dev-grant.ts buildTargetFor, the same preamble the design spec, the
@@ -66,6 +71,7 @@ import { recordAppAudit } from './audit.js';
 import { resolveCortexLib } from '../component/versions.js';
 import { cortexLibRefs, undeclaredScopeNeeds } from './scope-needs.js';
 import { heldOwnerAdded } from './grant-scopes.js';
+import { parseAppScopes } from '../protected-resource.js';
 import { emitChange } from '../event-bus.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 import {
@@ -188,8 +194,9 @@ async function allowanceTarget(storage: Storage, config: AimeatConfig, caller: A
 
 const MEANING = 'These are permissions the app kept when this server moved to 4.0: its code calls routes that '
   + '4.0 checks, and its aimeat-scopes declaration does not name them. Every person signed in to the app '
-  + 'keeps them. Remove a word you do not want the app to have; declaring the word in the app makes this '
-  + 'list unnecessary.';
+  + 'keeps them. Removing a word takes it off this list and off every signed-in person, unless the app\'s '
+  + 'published version declares it in aimeat-scopes: then it leaves only this list, and everybody keeps it, '
+  + 'because the app asks for it itself. Declare a word the app needs, then remove it here.';
 
 /** GET .../scope-allowance: the words the app keeps, the ones taken away, and why each was given. */
 export async function readScopeAllowanceFor(
@@ -202,9 +209,10 @@ export async function readScopeAllowanceFor(
 }
 
 /**
- * DELETE .../scope-allowance?words=a,b: the owner takes words away. They leave the allowance and
- * every live grant of the app (a word a grant's holder added by hand stays on that grant), and are
- * kept as removed. Owner only: a builder is refused.
+ * DELETE .../scope-allowance?words=a,b: the owner takes words away. They leave the allowance and are
+ * kept as removed. A word the app's published version declares stays on every grant; any other word
+ * leaves every live grant of the app (a word a grant's holder added by hand stays on that grant).
+ * The answer counts both. Owner only: a builder is refused.
  */
 export async function removeScopeAllowanceFor(
   storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: { owner: string; filename: string }, rawWords: unknown,
@@ -223,21 +231,53 @@ export async function removeScopeAllowanceFor(
   await writeAllowance(storage, {
     ...a, words: a.words.filter(w => !taking.includes(w)), removed: [...new Set([...a.removed, ...taking])],
   });
+  // A word the published version declares in aimeat-scopes is the app's own ask: the sign-in asks for
+  // it and a refresh keeps it, so it leaves only the list, never a grant. Taking it off would answer
+  // 403 SCOPE_DENIED to every signed-in person until each one approved again.
+  const declared = parseAppScopes(appHtml(found.app.data));
+  const declaredKept = taking.filter(w => declared.includes(w));
+  const stripping = taking.filter(w => !declared.includes(w));
   let grants = 0;
+  let kept = 0;
   for (const grant of await liveGrantsOf(storage, found.appId)) {
+    if (declaredKept.some(w => grant.scopes.includes(w))) kept++;
+    if (!stripping.length) continue;
     const own = heldOwnerAdded(grant);
     // Written on the list that was read, so the holder's own narrowing meanwhile is kept (F-ebd7207191).
     const changed = await changeScopeList(storage, { kind: 'app-grant', id: grant.grantId }, grant.scopes, held => {
-      const next = held.filter(s => !taking.includes(s) || own.includes(s));
+      const next = held.filter(s => !stripping.includes(s) || own.includes(s));
       return next.length === held.length ? null : next;
     });
     if (changed) grants++;
   }
   await recordAppAudit(storage, {
     ownerGhii: found.app.ownerGaii, filename: found.app.filename, by: resolveIdentity(caller, config.nodeId),
-    action: 'scope_allowance.removed', detail: { words: taking.join(', '), grants },
+    action: 'scope_allowance.removed',
+    detail: { words: taking.join(', '), grants, ...(declaredKept.length ? { declared_kept: declaredKept.join(', '), grants_kept: kept } : {}) },
   });
-  logger.info('app scope allowance: scopes removed by the owner', { app: found.appId, words: taking, grants });
+  logger.info('app scope allowance: scopes removed by the owner', { app: found.appId, words: taking, grants, declaredKept, kept });
   emitChange('apps');
-  return done({ app: found.appId, removed: taking, words: a.words.filter(w => !taking.includes(w)), grants_changed: grants });
+  return done({
+    app: found.appId, removed: taking, words: a.words.filter(w => !taking.includes(w)),
+    grants_changed: grants, grants_kept: kept, declared_kept: declaredKept,
+    note: removalNote(stripping, grants, declaredKept, kept),
+  });
+}
+
+function appHtml(data: unknown): string {
+  if (typeof data === 'string') return data;
+  return data instanceof Uint8Array ? Buffer.from(data).toString('utf8') : String(data ?? '');
+}
+
+/** What the removal did to the grants, in one sentence per kind of word. */
+function removalNote(stripping: string[], grants: number, declaredKept: string[], kept: number): string {
+  const parts: string[] = [];
+  if (stripping.length) {
+    parts.push(`${stripping.join(', ')} left the list and ${grants} live grant(s) of the app; a scope a holder added by hand stays on that grant.`);
+  }
+  if (declaredKept.length) {
+    parts.push(`${declaredKept.join(', ')} left the list only: the app's published version declares it in aimeat-scopes, `
+      + `so ${kept} live grant(s) keep it and sign-in goes on asking for it. To take it away, remove it from aimeat-scopes and publish.`);
+  }
+  return parts.join(' ');
 }

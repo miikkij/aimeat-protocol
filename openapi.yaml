@@ -55173,9 +55173,13 @@ paths:
       description: >
         Owner-only (the owner or one of their agents); a builder holding a development right is
         refused with 403. `words` (query, or the body's `words` array) names the scopes to
-        remove. Each leaves the app's kept list and every live grant of the app, except where a
-        grant's holder added it by hand, and is remembered as removed, so nothing gives it back.
-        Returns `{ app, removed, words, grants_changed }`; 404 when the app keeps none of the scopes.
+        remove. Each leaves the app's kept list and is remembered as removed, so nothing gives it
+        back. It leaves every live grant of the app too, except where a grant's holder added it by
+        hand, and except a scope the app's published version declares in `aimeat-scopes`: the app
+        asks for that one itself, so every grant keeps it. Returns `{ app, removed, words,
+        grants_changed, grants_kept, declared_kept, note }`: `grants_kept` counts the grants that keep
+        a declared scope, `declared_kept` names those scopes, and `note` says what happened in a
+        sentence. 404 when the app keeps none of the scopes.
         Needs `app:manage`. MCP: `aimeat_app_manage` action `scope_allowance_remove`.
       tags: [Apps]
       security:

@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-21 — scope_allowance_remove says a scope the app's published version declares stays on
+ *     every grant, and names grants_changed, grants_kept and note.
  *   2026-12-21 — errors names the browsers, the sign-in states and the failed loads each error carries,
  *     and without a filename answers every app of the caller's that has errors.
  *   2026-12-21 — legal: format statement and its fields conformance, checked, method, limitations,
@@ -385,7 +387,7 @@ const SPEC_ACTION_SPECS: Record<string, AppManageAction> = {
     scope_allowance: { fields: F(['filename'], ['owner']), scope: 'app:write',
         summary: 'the permissions the app kept when this server moved to 4.0 because its code calls routes its aimeat-scopes declaration does not name: the scopes, the code that needs each, and the scopes its owner removed. The owner and everybody who may build the app' },
     scope_allowance_remove: { fields: F(['filename', 'words'], ['owner']), scope: 'app:manage',
-        summary: 'take kept permissions away from the app: they leave every live grant of the app and stay removed. Owner only. Declaring the scope in the app\'s aimeat-scopes is the other way to end the need for the list' },
+        summary: 'take kept permissions away from the app: they leave the list and stay removed, and leave every live grant of the app, except a scope the app\'s published version declares in aimeat-scopes, which every grant keeps. The answer counts the grants changed (grants_changed) and kept (grants_kept) and says why (note). Owner only' },
 };
 
 /**
