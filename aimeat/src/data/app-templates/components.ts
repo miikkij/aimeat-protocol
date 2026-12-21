@@ -11,6 +11,8 @@
  *   COMP_MERMAID_DIAGRAM · COMP_THREE_SCENE · COMP_P5_SKETCH · COMP_PIXI_STAGE · COMP_PHASER_ARCADE ·
  *   COMP_FLOW_EDITOR · COMP_PAID_ONCE
  * @version-history
+ *   v1.6.2 — 2026-12-21 — COMP_THREE_SCENE and COMP_THREE_WORLD_SCENE catch a renderer that has no
+ *     WebGL context and write a message into the container instead (mountScene answers null).
  *   v1.6.1 — 2026-12-11 — COMP_P5_SKETCH is on p5 2 (/lib/p5@2.min.js, an async setup, no
  *     preload()) and is the p5v2 pack's demo. COMP_THREE_SCENE and COMP_PHASER_ARCADE stay for
  *     whoever has their id; the template index no longer lists them, because their packs are
@@ -244,7 +246,13 @@ function mountScene(container) {
   var w = container.clientWidth, h = container.clientHeight || 360;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 1000); camera.position.set(0, 1.5, 4);
-  var renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(w, h);
+  // A browser without WebGL (the GPU blocked, an old machine) throws here: say so in the page, never a dead canvas.
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) {
+    container.textContent = 'This browser cannot draw 3D. Try another browser or turn on hardware acceleration.';
+    return null;
+  }
+  renderer.setSize(w, h);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); container.appendChild(renderer.domElement);
   scene.add(new THREE.AmbientLight(0xffffff, 0.6));
   var sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(3, 5, 2); scene.add(sun);
@@ -264,7 +272,13 @@ function mountWorldScene(container) {
   var w = container.clientWidth, h = container.clientHeight || 420;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(55, w / h, 0.1, 2000); camera.position.set(6, 4, 8);
-  var renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(w, h);
+  // A browser without WebGL (the GPU blocked, an old machine) throws here: say so in the page, never a dead canvas.
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) {
+    container.textContent = 'This browser cannot draw 3D. Try another browser or turn on hardware acceleration.';
+    return null;
+  }
+  renderer.setSize(w, h);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;   // modern color pipeline (NOT r128 idioms)
   container.appendChild(renderer.domElement);

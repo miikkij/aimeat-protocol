@@ -20,6 +20,8 @@
  * @structure scene3d(spec) → { el, set, destroy }
  * @usage  AIMEAT.atelier.scene3d({ target: host, kind: 'bars', data: { items: rows } });
  * @version-history
+ *   v0.36.3 — 2026-12-21 — A browser that gives no WebGL context gets its own hint ("This browser
+ *     cannot draw 3D here") instead of the library-load one, and the stage is emptied first.
  *   v0.36.2 — 2026-09-08 — Release the WebGL context on teardown as well as its resources.
  *     Repeated lazy gallery visits must not exhaust Chrome's context budget before GC runs.
  *   v0.36.1 — 2026-09-05 — The token-colour probe moved out to token-color.js (a pure extraction):
@@ -102,13 +104,18 @@ export function scene3d(spec) {
     wait.destroy();
     world = buildWorld(THREE, stage, kind, spec, root);
     world.rebuild(spec.data || null);
-  }).catch(function () {
+  }).catch(function (err) {
     if (destroyed) return;
     wait.destroy();
+    // Two causes, two hints: the library did not load, or it loaded and the browser gave no WebGL
+    // context (the GPU blocked, an old machine, a headless browser): three throws from its renderer.
+    const loadFailed = !!(err && /failed to load/.test(String(err.message)));
+    clear(stage);
     emptyState({
       target: stage,
       title: (spec.empty && spec.empty.title) || '3D is resting',
-      hint: (spec.empty && spec.empty.hint) || 'The scene library could not load here.',
+      hint: (spec.empty && spec.empty.hint)
+        || (loadFailed ? 'The scene library could not load here.' : 'This browser cannot draw 3D here.'),
     });
   });
 

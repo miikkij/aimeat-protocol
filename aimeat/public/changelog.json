@@ -4,6 +4,28 @@
     {
       "date": "2026-12-21",
       "kind": "feature",
+      "id": "2026-12-21-an-app-says-when-part-of-its-page-did-not-load",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "An app says when part of its page did not load",
+        "fi": "Sovellus kertoo, kun osa sivusta ei latautunut"
+      },
+      "body": {
+        "en": "When an app's library did not load and the app stopped, a notice at the bottom of the page offers to reload it. The owner's error list no longer holds the browser's own errors, which the owner cannot fix.",
+        "fi": "Jos sovelluksen kirjasto ei latautunut ja sovellus pysähtyi, sivun alareunaan tulee ilmoitus ja painike, joka lataa sivun uudelleen. Omistajan virhelistalla ei enää ole selaimen omia virheitä, joita hän ei voi korjata."
+      },
+      "summary": {
+        "en": "A page whose library did not load offers to reload instead of staying blank.",
+        "fi": "Sivu, jonka kirjasto ei latautunut, tarjoaa uudelleenlatausta tyhjän sivun sijaan."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
       "id": "2026-12-21-see-why-an-app-broke",
       "highlight": false,
       "audience": [

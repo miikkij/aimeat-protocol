@@ -32,10 +32,17 @@
  *   written wait and go in together in the next write (writeWaiting), and that write goes through
  *   updateRecord (record-cas.ts), so a burst of visitors loses no count and no report writes over
  *   another.
- * @structure appErrorsKey · redact · cleanReport · cleanContext · addContext · signatureOf ·
+ *   NOT THE APP'S, NOT COUNTED (notTheApps): an error raised by a script the browser or its host
+ *   app put in the page, on a scheme no app serves from (an extension, an in-app browser's iabjs://),
+ *   and the ResizeObserver loop notice. The script skips them too; the node decides, so a page served
+ *   with an older script counts them no more either.
+ * @structure appErrorsKey · redact · notTheApps · cleanReport · cleanContext · addContext · signatureOf ·
  *   writeWaiting · recordAppError · ownAppErrors · readAppErrors · clearAppErrors
  * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report, context });
  * @version-history
+ *   v1.4.0 — 2026-12-21 — notTheApps: an in-app browser's own script and the ResizeObserver loop
+ *     notice are not counted (Jouni, 2026-12-21). redact keeps a versioned script name
+ *     (three-world@1.min.js) and a stack column, which it had read as an email and a number.
  *   v1.3.0 — 2026-12-21 — Each error counts the browsers, the sign-in states and the offline reports
  *     behind it and keeps the failed loads (cleanContext, addContext).
  *   v1.2.0 — 2026-12-20 — The read answers `collecting` { node, app }: whether the node's switch
@@ -128,26 +135,46 @@ export function redact(text: string): string {
   return text
     // An address keeps its scheme, host and path; its query and fragment can carry anything.
     .replace(/(https?:\/\/[^\s?#"'<>]{1,300})[?#][^\s"'<>]{0,2000}/gi, '$1')
-    .replace(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}/g, '<email>')
+    // The domain ends where no label follows, so a versioned script name (three-world@1.min.js)
+    // is not one: its last label is a file extension, which no top-level domain is.
+    .replace(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.(?!(?:m?js|cjs|css|map|json|wasm|html?)(?![A-Za-z0-9-]))[A-Za-z]{2,24}(?!\.?[A-Za-z0-9-])/g, '<email>')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer <token>')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{0,}/g, '<token>')
     .replace(/\b(?:sk|pk|rk|ak)[-_][A-Za-z0-9_-]{12,}/g, '<key>')
     .replace(/\b[A-Za-z0-9_-]{40,}\b/g, '<id>')
-    .replace(/\d{6,}/g, '<n>');
+    // A stack frame's column after a script address (…/x.min.js:6:337663, …/:12:1234567) is a position, not a number of a person.
+    .replace(/(?<!\d)(?<!(?:\.(?:m?js|cjs|html?)|\/):\d{1,9}:)\d{6,}/g, '<n>');
+}
+
+/**
+ * Whether a report is the browser's and not the app's: an error raised by a script on a scheme the
+ * app cannot serve from (a browser extension, an in-app browser's injected script such as
+ * iabjs://navigation_performance_logger_android, seen on aimeat.io 2026-12-20), where every frame of
+ * the stack is such a script too; or the ResizeObserver loop notice, which the browser raises when it
+ * moves size changes to the next frame and recovers from by itself (Resize Observer spec, "deliver
+ * resize loop error notification"). Neither tells the owner anything to fix (Jouni, 2026-12-21).
+ */
+export function notTheApps(r: { message: string; source: string; stack: string }): boolean {
+  if (/^(?:Uncaught\s+)?ResizeObserver loop (?:completed with undelivered notifications|limit exceeded)\.?$/i.test(r.message.trim())) return true;
+  const foreign = (u: string) => /^[a-z][a-z0-9+.-]*:/i.test(u) && !/^(?:https?|blob|data|about|file):/i.test(u);
+  if (!foreign(r.source)) return false;
+  const frames = r.stack.match(/[a-z][a-z0-9+.-]*:\/\/[^\s)]+/gi) ?? [];
+  return frames.every(foreign);
 }
 
 const cut = (s: unknown, n: number): string => (typeof s === 'string' ? s : '').slice(0, n);
 const lineNo = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 10_000_000 ? v : null);
 
 /**
- * The report as the node keeps it, or null for one that says nothing (no message): cut to size,
- * personal data taken out, the stack to its first eight lines.
+ * The report as the node keeps it, or null for one that says nothing (no message) or is the
+ * browser's and not the app's (notTheApps): cut to size, personal data taken out, the stack to its
+ * first eight lines.
  */
 export function cleanReport(raw: { k?: unknown; m?: unknown; s?: unknown; l?: unknown; c?: unknown; st?: unknown }): AppErrorReport | null {
   const message = redact(cut(raw.m, 2000)).trim().slice(0, MAX_MESSAGE);
   if (!message) return null;
   const stack = redact(cut(raw.st, 6000)).split('\n').slice(0, 8).map(l => l.trim().slice(0, 300)).join('\n').slice(0, MAX_STACK);
-  return {
+  const report: AppErrorReport = {
     kind: raw.k === 'rejection' ? 'rejection' : 'error',
     message,
     source: redact(cut(raw.s, 1000)).slice(0, MAX_SOURCE),
@@ -155,6 +182,7 @@ export function cleanReport(raw: { k?: unknown; m?: unknown; s?: unknown; l?: un
     col: lineNo(raw.c),
     stack,
   };
+  return notTheApps(report) ? null : report;
 }
 
 /**

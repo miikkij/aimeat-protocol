@@ -646,12 +646,12 @@
       "digest": "sha256:d961f9e4ae3bdfd9c2f49ff4"
     },
     "node:aimeat-game-apps": {
-      "reviewedOn": "2026-12-19",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/data/library-packs/vendored-creative.ts",
         "aimeat/src/static/sdk-libs/phaser/index.js"
       ],
-      "digest": "sha256:6d7f54b07aa5f56a3be0c77b"
+      "digest": "sha256:2e6eb1502f0cc46147337a2f"
     },
     "project:aimeat-app-building": {
       "reviewedOn": "2026-12-21",
@@ -990,7 +990,7 @@
       "aimeat/src/services/workflow/engine-rerun.ts": "0af054fffaa91dde"
     },
     "node:aimeat-game-apps": {
-      "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",
+      "aimeat/src/data/library-packs/vendored-creative.ts": "8b7ae34a63c3c891",
       "aimeat/src/static/sdk-libs/phaser/index.js": "bc10a52207a45ccc"
     },
     "project:aimeat-app-building": {

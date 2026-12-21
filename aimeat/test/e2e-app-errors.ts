@@ -18,7 +18,11 @@
  *   read back without the User-Agent; the owner reads every app with errors on REST, the node MCP and the
  *   CLI handler, and another owner's overview holds none of it; the operator reads every app of the node
  *   on REST, MCP and CLI, and a non-operator is refused (403, MCP error), no token 401.
+ *
+ *   What is the browser's: an in-app browser's script and the ResizeObserver loop notice are not counted,
+ *   a versioned library address reads back whole, and the served reporter carries the reload notice.
  * @version-history
+ *   v1.3.0 — 2026-12-21 — Case 12: the browser's own errors, the library address, the reload notice.
  *   v1.2.0 — 2026-12-21 — Cases 9 to 11: the report's context, the owner's overview and the operator's.
  *   v1.1.0 — 2026-12-20 — Cases 7 and 8: the owner's per-app switch on REST and the node MCP.
  *   v1.0.0 — 2026-12-20 — Initial (wish-sovelluksen-virheet-omistajalle-node-lis-ker-yksen-jokaiseen).
@@ -228,6 +232,22 @@ await test('11. the operator reads every app of the node with errors; a non-oper
   const s = await openSession(BASE, strangerOp.token, 'e2e-app-errors-nonop');
   const refused = await callTool(s, 'aimeat_admin_app_errors', {});
   assert(refused.isError, `a non-operator's MCP read was answered: ${refused.text.slice(0, 200)}`);
+});
+
+await test('12. the browser\'s own errors are not counted; a versioned library address reads back whole; the page carries the reload notice', async () => {
+  // As seen on aimeat.io 2026-12-20 and 21: an in-app browser's script, the ResizeObserver notice, a WebGL failure in three-world.
+  await report({ o: owner.ghii, a: APP, k: 'error', m: 'Uncaught Error: Error invoking postMessage: Java object is gone', s: 'iabjs://navigation_performance_logger_android', l: 1, c: 11722,
+    st: 'Error: Error invoking postMessage: Java object is gone\nat sendDataToNative (iabjs://navigation_performance_logger_android:1:11722)' });
+  await report({ o: owner.ghii, a: APP, k: 'error', m: 'ResizeObserver loop completed with undelivered notifications.', s: `${BASE}/`, l: 0, c: 0 });
+  await report({ o: owner.ghii, a: APP, k: 'error', m: 'Uncaught Error: THREE.WebGLRenderer: Error creating WebGL context.', s: `${BASE}/lib/three-world@1.min.js`, l: 4111, c: 24152,
+    st: `Error: THREE.WebGLRenderer: Error creating WebGL context.\nat new ff (${BASE}/lib/three-world@1.min.js:4111:24152)` });
+  // The WebGL report is the app's and is written after the two before it, so once it is there the others were decided.
+  const d = await readUntil(owner.token, (x) => (x?.items ?? []).some((i: any) => /WebGL/.test(i.message)));
+  const gl = (d.items as any[]).find(i => /WebGL/.test(i.message));
+  assert(gl?.source === `${BASE}/lib/three-world@1.min.js` && gl.stack.includes('three-world@1.min.js:4111:24152'), `the library address: ${JSON.stringify(gl)}`);
+  assert(!(d.items as any[]).some(i => /Java object is gone|ResizeObserver loop/.test(i.message)), `a browser's error was counted: ${JSON.stringify(d.items.map((i: any) => i.message))}`);
+  const html = await (await fetch(`${BASE}/v1/apps/${owner.name}/${APP}?mode=inline`)).text();
+  assert(html.includes('data-aimeat-reload') && html.includes('Lataa sivu uudelleen'), 'the served reporter has no reload notice');
 });
 
 finish();

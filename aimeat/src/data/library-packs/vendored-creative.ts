@@ -9,6 +9,8 @@
  * @structure CREATIVE_PACKS: LibraryPack[]
  * @usage Imported by ./vendored.ts only. Do not import directly.
  * @version-history
+ *   v1.4.2 — 2026-12-21 — The three and three-world aiDocs say that the renderer throws without WebGL
+ *     and the app shows a message instead (three apps on aimeat.io broke on it, 2026-12-21).
  *   v1.4.1 — 2026-12-11 — The deprecated three, p5 and phaser packs name no demo template; p5v2's demo
  *     is comp-p5-sketch, now on p5 2.
  *   v1.4.0 — 2026-12-11 — pixi.js 8.23.0 in place. phaser4 stays at 4.2.1 until 4.3.1; p5v2 stays at
@@ -45,6 +47,7 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       'IMPORTANT: this is the r128 API (2021) — use r128 idioms, NOT current ESM three.js:',
       '- Geometry: THREE.BoxGeometry etc. (BufferGeometry-based, fine in r128)',
       '- Renderer: new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(w, h);',
+      '  It THROWS when the browser gives no WebGL context (the GPU blocked, an old machine): wrap it in try/catch and show the person a message in place of the canvas.',
       '- Color/lighting: renderer.outputEncoding = THREE.sRGBEncoding; use AmbientLight + DirectionalLight',
       '- Loop: renderer.setAnimationFrame? NO — use requestAnimationFrame(loop) and renderer.render(scene, camera)',
       '- No addons/examples modules (OrbitControls is NOT bundled) — implement simple pointer-drag',
@@ -85,6 +88,7 @@ export const CREATIVE_PACKS: LibraryPack[] = [
     aiDoc: [
       'Modern three.js r185 as window.THREE with bundled addons on THREE.Addons — use CURRENT three idioms, not the r128 ones of the older `three` pack:',
       '- Renderer: new THREE.WebGLRenderer({ antialias: true }); renderer.toneMapping = THREE.ACESFilmicToneMapping;',
+      '  It THROWS when the browser gives no WebGL context (the GPU blocked, an old machine): wrap it in try/catch and show the person a message in place of the canvas.',
       '  (output color space defaults to sRGB in modern three — do NOT set outputEncoding, it no longer exists)',
       '- Orbit: const controls = new THREE.Addons.OrbitControls(camera, renderer.domElement); controls.enableDamping = true;',
       '  call controls.update() in the RAF loop.',
