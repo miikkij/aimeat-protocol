@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-21 — legal with format statement passes the statement's facts to ownerAppLegal.
  *   2026-12-20 — errors and errors_clear call services/app/error-reports.ts, the service of GET and
  *     DELETE /v1/apps/errors, on the caller's own app.
  *   2026-12-16 — config_get asks the app read's sign-in gate for the session, as the REST read does: an
@@ -243,8 +244,9 @@ export function registerAppManageTool(
                 const kind = str(args.kind);
                 if (kind) {
                     if (args.remove) legal = { [kind]: null };
+                    else if (args.format === 'statement') legal = { [kind]: { format: 'statement', ...pick(args, ['conformance', 'checked', 'method', 'limitations', 'language', 'contact']) } };
                     else if (args.format && args.content !== undefined) legal = { [kind]: { format: args.format, content: args.content } };
-                    else return toolError('INVALID_INPUT', 'To set a page give format and content; to remove it give remove: true.');
+                    else return toolError('INVALID_INPUT', 'To set a page give format and content (or format statement and its facts for kind accessibility); to remove it give remove: true.');
                 }
                 const out = await ownerAppLegal(storage, config, { callerGaii, filename, legal, declared, declaredId });
                 if ('error' in out) return plainRefusal(out.error);

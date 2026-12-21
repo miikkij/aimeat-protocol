@@ -19,6 +19,9 @@
  * @usage
  *   const { missing, reason } = legalReadiness(app);
  * @version-history
+ *   v1.2.0 — 2026-12-21 — An app listed for everyone is also recommended its accessibility statement,
+ *     which the node now writes from a few facts (services/app/accessibility-statement.ts;
+ *     wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  *   v1.1.0 — 2026-11-28 — The recommendation follows who the app is offered to (legalAudienceOf) and,
  *     when the caller knows it, whether the app keeps personal data. An app only its owner or one
  *     organism opens is recommended no page (wish-ehto-ja-tietosuojasivut-vasta-kun-sovellus-avataan-muille-la).
@@ -61,7 +64,7 @@ const REASON: Record<LegalAudience, string> = {
   organism: 'This app is for the members of one organism. What they are told about their data is that organism\'s own matter, so no page of the app\'s own is recommended.',
   members: 'This app is listed for the signed-in members of this node, so it tells them what it does with their data.',
   link: 'Anyone who has the address opens this app, also people without an account, so it tells them what it does with their data.',
-  public: 'This app is listed for everyone, so it answers for its own terms and for the personal data it handles.',
+  public: 'This app is listed for everyone, so it answers for its own terms, for the personal data it handles, and for how far everyone can use it.',
 };
 
 /**
@@ -83,7 +86,7 @@ export function legalReadiness(
   const audience = legalAudienceOf(app);
   const privacy: AppLegalKind[] = opts?.personalData === false ? [] : ['privacy'];
   const byAudience: Record<LegalAudience, AppLegalKind[]> = {
-    'nobody-else': [], organism: [], members: privacy, link: privacy, public: ['terms', ...privacy],
+    'nobody-else': [], organism: [], members: privacy, link: privacy, public: ['terms', ...privacy, 'accessibility'],
   };
   const recommended: AppLegalKind[] = sells
     ? ['terms', 'privacy', 'imprint', 'refunds', 'accessibility', 'support']

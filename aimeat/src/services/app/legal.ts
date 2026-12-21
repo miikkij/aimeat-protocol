@@ -37,6 +37,11 @@
  * @usage
  *   const out = await applyOwnerLegalUpdate(storage, { ownerGaii, filename }, { legal: body.legal, actor });
  * @version-history
+ *   v1.5.0 — 2026-12-21 — The accessibility statement from facts: kind accessibility takes format
+ *     `statement` with conformance, checked, method, limitations, language and contact, and the node
+ *     writes the page (services/app/accessibility-statement.ts) in the statement's language, keeps the
+ *     facts on the page (AppLegalDoc.statement, in appLegalState for any reader) and refuses a statement
+ *     that names no way to report a barrier (wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  *   v1.4.1 — 2026-12-20 — The small label above the title is in --accent-text (#C13A2E light), which
  *     reads at 5.1:1; the coral stays on the link underline.
  *   v1.4.0 — 2026-12-08 — An organism's app: its legal page names the organism as the one who answers,
@@ -61,7 +66,7 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { AppManifest, AppLegalKind, AppLegalDoc, AppSummaryRecord, AppRecord } from '../../storage/types/apps.js';
+import type { AppManifest, AppLegalKind, AppLegalDoc, AppSummaryRecord, AppRecord, AccessibilityStatementFacts } from '../../storage/types/apps.js';
 import { APP_LEGAL_KINDS } from '../../storage/types/apps.js';
 import { resolveAppOwnerScope } from './lifecycle.js';
 import { emitChange } from '../event-bus.js';
@@ -76,6 +81,7 @@ import { readAppProducts } from './products.js';
 import { getCarryPlan } from './members.js';
 import { escapeHtml as esc } from '../../utils/html-escape.js';
 import { legalReadiness, type LegalReadiness } from '../app-build/legal-readiness.js';
+import { parseStatementFacts, composeStatement, statementChrome } from './accessibility-statement.js';
 export { legalReadiness, type LegalReadiness };
 
 export const LEGAL_CONTENT_MAX = 200_000;
@@ -136,7 +142,7 @@ export function parseLegalInput(
   input: unknown, actor: string,
 ): { legal: Partial<Record<AppLegalKind, AppLegalDoc | null>> } | { error: string } {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    return { error: 'legal must be an object mapping a kind (terms, privacy, imprint, refunds, accessibility, cookies, support) to { format, content } or null' };
+    return { error: 'legal must be an object mapping a kind (terms, privacy, imprint, refunds, accessibility, cookies, support) to { format, content }, { format: "statement", … } for accessibility, or null' };
   }
   const legal: Partial<Record<AppLegalKind, AppLegalDoc | null>> = {};
   const now = new Date().toISOString();
@@ -149,8 +155,17 @@ export function parseLegalInput(
     // (the connector and CLI tools forward every declared parameter, so the removal flag rides
     // inside the kind object rather than replacing it).
     if (remove === true) { legal[kind] = null; continue; }
+    // The accessibility statement from facts: the node writes its page (composeStatementDocs) once
+    // it knows the app; until then the content is empty and the facts ride along.
+    if (format === 'statement') {
+      if (kind !== 'accessibility') return { error: `legal.${kind}.format statement is for the accessibility page only` };
+      const facts = parseStatementFacts(raw as Record<string, unknown>);
+      if ('error' in facts) return { error: facts.error };
+      legal[kind] = { format: 'markdown', content: '', statement: facts.facts, updatedAt: now, updatedBy: actor };
+      continue;
+    }
     if (typeof format !== 'string' || !FORMATS.has(format as AppLegalDoc['format'])) {
-      return { error: `legal.${kind}.format must be one of markdown, html, url` };
+      return { error: `legal.${kind}.format must be one of markdown, html, url${kind === 'accessibility' ? ', statement' : ''}` };
     }
     if (typeof content !== 'string') return { error: `legal.${kind}.content must be a string` };
     const text = format === 'url' ? content.trim() : content.replace(/\r\n?/g, '\n');
@@ -177,6 +192,8 @@ export interface LegalDocState {
   url?: string;
   /** The AI-provenance record minted for this text, when the node minted one. */
   aiProvenanceId?: string;
+  /** The facts of an accessibility statement the node wrote: readable by anyone, as the page is. */
+  statement?: AccessibilityStatementFacts;
 }
 
 export type AppLegalState = Partial<Record<AppLegalKind, LegalDocState>>;
@@ -192,6 +209,7 @@ export function appLegalState(app: Pick<AppSummaryRecord, 'manifest'>): AppLegal
       size: Buffer.byteLength(d.content, 'utf8'),
       ...(d.format === 'url' ? { url: d.content } : {}),
       ...(d.aiProvenanceId ? { aiProvenanceId: d.aiProvenanceId } : {}),
+      ...(d.statement ? { statement: d.statement } : {}),
     };
   }
   return out;
@@ -262,6 +280,40 @@ function sameDoc(before: AppLegalDoc | undefined, doc: AppLegalDoc): boolean {
 }
 
 /**
+ * A statement must say where a person reports a barrier: its own contact, or the app's support page
+ * (set before, or in the same request). The refusal names both ways, or null.
+ */
+function statementWithoutRoute(
+  app: Pick<AppSummaryRecord, 'manifest'>, legal: Partial<Record<AppLegalKind, AppLegalDoc | null>>,
+): string | null {
+  const facts = legal.accessibility?.statement;
+  if (!facts || facts.contact) return null;
+  const support = legal.support === undefined ? app.manifest?.legal?.support : legal.support;
+  if (support) return null;
+  return 'legal.accessibility needs contact (an email address or an https address where a person reports a barrier), or a support page for the app first: a statement says where to report a barrier';
+}
+
+/** The apex address of the app's support page, for a statement that names no contact of its own. */
+function supportHrefOf(app: AppRecord, patch: Partial<Record<AppLegalKind, AppLegalDoc | null>>, baseUrl: string): string | undefined {
+  const doc = patch.support === undefined ? app.manifest?.legal?.support : patch.support;
+  if (!doc) return undefined;
+  return doc.format === 'url' ? doc.content : `${apexLegalBase(baseUrl, app)}${LEGAL_KIND_INFO.support.path}`;
+}
+
+/** Writes the page of every statement in the request from its facts, in place. */
+async function composeStatementDocs(
+  storage: Storage, config: AimeatConfig, app: AppRecord, legal: Partial<Record<AppLegalKind, AppLegalDoc | null>>,
+): Promise<void> {
+  const doc = legal.accessibility;
+  if (!doc?.statement) return;
+  const organism = await legalOrganismOf(storage, app);
+  const who = organism ?? app.manifest?.authorship?.name ?? app.ownerName;
+  doc.content = composeStatement(doc.statement, {
+    appName: appDisplayName(app), who, supportHref: supportHrefOf(app, legal, config.baseUrl),
+  });
+}
+
+/**
  * The refusal applyOwnerLegalUpdate() would reach for this input, asked without writing anything:
  * a malformed block, or a declaration of how a page was made from a principal that may not make
  * one (provenance:write), on a page whose text changes. A door that writes other fields in the
@@ -277,6 +329,8 @@ export async function legalUpdateRefusal(
   const parsed = parseLegalInput(input.legal, input.actor.ghii);
   if ('error' in parsed) return { error: parsed.error, status: 400 };
   if (!Object.keys(parsed.legal).length) return { error: 'legal names no page to set or remove', status: 400 };
+  const noRoute = statementWithoutRoute(app, parsed.legal);
+  if (noRoute) return { error: noRoute, status: 400 };
   // The pages applyOwnerLegalUpdate mints a record for: new text, not a link, not unchanged.
   const mints = (Object.entries(parsed.legal) as Array<[AppLegalKind, AppLegalDoc | null]>)
     .some(([kind, doc]) => !!doc && doc.format !== 'url' && !sameDoc(app.manifest?.legal?.[kind], doc));
@@ -308,6 +362,9 @@ export async function applyOwnerLegalUpdate(
 
   const app = await storage.getApp(target.ownerGaii, target.filename);
   if (!app) return { error: `App "${target.filename}" not found in your uploads`, status: 404 };
+  const noRoute = statementWithoutRoute(app, parsed.legal);
+  if (noRoute) return { error: noRoute, status: 400 };
+  await composeStatementDocs(storage, config, app, parsed.legal);
 
   const notes: string[] = [];
   const patch: Partial<Record<AppLegalKind, AppLegalDoc | null>> = {};
@@ -451,17 +508,37 @@ export function renderLegalPage(
   const appName = appDisplayName(app);
   const person = app.manifest?.authorship?.name ?? app.ownerName;
   const who = ctx.organism ?? person;
+  // A statement the node wrote is in its own language, and its frame speaks the same one.
+  if (doc.statement) {
+    return { html: legalPageHtml({
+      ...statementChrome(doc.statement.language, { appName, who, person, organism: ctx.organism, updated: doc.updatedAt.split('T')[0], baseUrl: ctx.baseUrl }),
+      appName, body: renderMarkdownLite(doc.content),
+    }) };
+  }
   const answers = ctx.organism
     ? `This page is written and published by ${esc(ctx.organism)}, the organisation the app belongs to, which answers for the app and for what this page says. Its contact for the app is ${esc(person)}.`
     : `This page is written and published by the app's owner, ${esc(who)}, who answers for the app and for what this page says.`;
   const updated = doc.updatedAt.split('T')[0];
   const base = ctx.baseUrl.replace(/\/$/, '');
-  const html = `<!DOCTYPE html>
-<html lang="${esc(ctx.locale ?? 'en')}">
+  return { html: legalPageHtml({
+    lang: ctx.locale ?? 'en', title: info.title, appName,
+    meta: `Published by ${esc(who)} for the app "${esc(appName)}". Updated ${esc(updated)}.`,
+    body: renderMarkdownLite(doc.content),
+    footer: `${answers} The AIMEAT server it runs on, <a href="${esc(base)}/">${esc(base.replace(/^https?:\/\//, ''))}</a>, has its own <a href="${esc(base)}/v1/terms">terms</a> and <a href="${esc(base)}/v1/privacy">privacy notice</a>, which cover that server and not this app.`,
+  }) };
+}
+
+/** The fields of a legal page's frame; meta, body and footer are HTML the caller escaped. */
+export interface LegalPageParts { lang: string; title: string; appName: string; meta: string; body: string; footer: string }
+
+/** The frame every rendered legal page shares: the crumb, the title, the meta line, the body and the footer. */
+export function legalPageHtml(p: LegalPageParts): string {
+  return `<!DOCTYPE html>
+<html lang="${esc(p.lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(info.title)} · ${esc(appName)}</title>
+<title>${esc(p.title)} · ${esc(p.appName)}</title>
 <meta name="robots" content="noindex">
 <style>
 :root{--ink:#1A1A2E;--paper:#FAFAF8;--dim:#6B7280;--accent:#E8564A;--accent-text:#C13A2E;--rule:#E5E7EB}
@@ -483,14 +560,13 @@ footer a{text-decoration:none;border-bottom:2px solid var(--ink);color:var(--ink
 </head>
 <body>
 <main>
-<p class="crumb">${esc(appName)}</p>
-<h1>${esc(info.title)}</h1>
-<p class="meta">Published by ${esc(who)} for the app "${esc(appName)}". Updated ${esc(updated)}.</p>
-${renderMarkdownLite(doc.content)}
-<footer>${answers} The AIMEAT server it runs on, <a href="${esc(base)}/">${esc(base.replace(/^https?:\/\//, ''))}</a>, has its own <a href="${esc(base)}/v1/terms">terms</a> and <a href="${esc(base)}/v1/privacy">privacy notice</a>, which cover that server and not this app.</footer>
+<p class="crumb">${esc(p.appName)}</p>
+<h1>${esc(p.title)}</h1>
+<p class="meta">${p.meta}</p>
+${p.body}
+<footer>${p.footer}</footer>
 </main>
 </body>
 </html>
 `;
-  return { html };
 }

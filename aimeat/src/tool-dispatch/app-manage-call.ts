@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-21 -- legal passes the statement's facts (format statement) to PATCH /v1/apps/:filename.
  *   2026-12-20 -- errors and errors_clear: GET and DELETE /v1/apps/errors.
  *   2026-12-16 -- settings answers `listing` without the older `parked` (app-answer-listing.ts).
  *   2026-12-15 -- seo with no field reads GET /v1/apps/me/:filename/seo, the status the node MCP tool answers;
@@ -120,7 +121,7 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             // No kind is a question: `me` in the owner slot, the node resolves the account.
             if (!input.kind) return client.get(`/v1/apps/me/${file}/legal`);
             // The route records the provenance declaration itself and echoes it in the answer.
-            return client.patch(`/v1/apps/${file}`, { legal: { [String(input.kind)]: pick(input, ['format', 'content', 'remove']) }, ...provenance });
+            return client.patch(`/v1/apps/${file}`, { legal: { [String(input.kind)]: pick(input, ['format', 'content', 'remove', 'conformance', 'checked', 'method', 'limitations', 'language', 'contact']) }, ...provenance });
         }
         case 'audit': {
             const year = typeof input.year === 'string' && input.year ? `&archive=${enc(input.year)}` : '';

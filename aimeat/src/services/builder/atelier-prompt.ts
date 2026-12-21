@@ -28,6 +28,8 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.60.0 — 2026-12-21 — ADDITIVE: Finishing gains "The accessibility statement": the keyboard
+ *     walk's findings set as format statement (services/app/accessibility-statement.ts).
  *   v1.59.1 — 2026-12-21 — The app component's summary names the sign-in card's own button and
  *     signInWhy (kit 0.77.0); the words it quoted changed.
  *   v1.59.0 — 2026-12-20 — ADDITIVE: Finishing gains "The keyboard", the keyboard walk before publish
@@ -875,6 +877,13 @@ function composeBody(config: AimeatConfig): string {
     + 'opens, keeps Tab inside and gives the focus back when it closes; a control with no visible '
     + 'words has a name; the page has one `<h1>`. The kit\'s parts do this for you, so check what '
     + 'you wrote yourself (the platform section `verify`, step 7).\n\n';
+  // ADDITIVE 2026-12-21 (wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho): the
+  // keyboard walk's findings become the app's accessibility statement, which the node writes.
+  body += '**The accessibility statement.** An app listed for everyone, or one that sells, has one. '
+    + 'Write it from the keyboard walk: `aimeat_app_manage` action `legal`, kind `accessibility`, '
+    + 'format `statement`, with `conformance` (full only when the walk found nothing), `checked` '
+    + '(today), `limitations` (what did not work, one sentence each) and `language` (the owner\'s); '
+    + 'the node writes the page and App Catalog shows it.\n\n';
   // An app's own agent stored a PNG with aimeat_storage_upload and expected it to become the
   // home-screen icon, which is read from the owner's storage (2026-11-14). Same text as build-app-prompt.ts.
   body += '**Installing the app, and its home-screen icon.** The node makes every published app '

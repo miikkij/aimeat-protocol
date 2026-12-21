@@ -18,6 +18,8 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.15.2 — 2026-12-21 — `legal_pages` says, when the accessibility statement is missing, that it is
+ *     set from facts (format statement). Additive.
  *   v1.15.1 — 2026-12-07 — The face and the tool manifest are found at the signed-in level on a closed
  *     node, and the `agent_face` line calls it the app's description for AIs.
  *   v1.15.0 — 2026-12-04 — `cultivar`: the parts the app holds a copy of and where each stands. A
@@ -307,6 +309,10 @@ export async function buildPublishNextSteps(
           + 'FIRST CHECK WHO THE APP IS FOR: when only its owner or one organism uses it, set that (settings: open_to, listing) and no page is recommended; never write one for an app nobody else is offered. '
           + 'The words of such a page are the owner\'s: propose them and write the page on their yes, with '
           + `aimeat_app_manage { action: "legal", filename: "${filename}", kind, format: "markdown", content }. `
+          // ADDITIVE 2026-12-21: the statement is written by the node from the keyboard walk's findings.
+          + (legalMissing.includes('accessibility')
+            ? 'The accessibility statement is not written by hand: after the keyboard walk give kind "accessibility", format "statement" with conformance, checked, limitations and language, and the node writes it. '
+            : '')
           + 'Say what the app really does with data: '
           + 'the node itself adds a cookie notice to the page, which names any analytics the operator runs.',
       } : {}),

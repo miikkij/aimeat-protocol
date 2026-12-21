@@ -24,6 +24,8 @@
  * @structure ComplianceMatter · AppCompliance · appCompliance() · ownAppsCompliance() · compliancePrompt()
  * @usage const view = await appCompliance({ storage, config }, record);
  * @version-history
+ *   v1.1.1 — 2026-12-21 — The legal pages prompt adds how the accessibility statement is made: the
+ *     keyboard walk and format statement (services/app/accessibility-statement.ts).
  *   v1.1.0 — 2026-12-10 — A transfer impact assessment's and an anonymisation assessment's gaps count
  *     under the impact assessment; the fix names their parts.
  *   v1.0.0 — 2026-12-02 — Initial.
@@ -118,7 +120,7 @@ const LAW: Record<ComplianceMatterId, ComplianceLaw> = {
 
 /** What to do about each matter, written for an AI about "the app"; `{app}` is the filename. */
 const FIX: Record<ComplianceMatterId, string> = {
-  legal_pages: 'Write each missing page from what the app does and its data map (aimeat_datamap_get), and publish it with aimeat_app_manage, action legal (kind, format "markdown", content). Show me each page before you publish it.',
+  legal_pages: 'Write each missing page from what the app does and its data map (aimeat_datamap_get), and publish it with aimeat_app_manage, action legal (kind, format "markdown", content). Show me each page before you publish it. The accessibility statement is not written by hand: first walk the app with the keyboard alone and run an automatic test such as axe-core if you can, then give format "statement" with conformance, checked (today), limitations (what did not work, in my language) and language, and the node writes the page.',
   data_map: 'Write the data map, the statement of what the app stores, where and why: read the source, then aimeat_datamap_set with the whole map, with `where`, `readers` and `personalData` in the words aimeat_handbook_get { tier: "build-app/data-map" } lists. Leave a "why" you cannot see in the code empty and ask me for it.',
   personal_data: 'Read the data map (aimeat_datamap_get) and correct the rows named: say for each whether it holds personal data, who reads it and where it is kept, in the words aimeat_handbook_get { tier: "build-app/data-map" } lists, and the regulated domain where one applies. Write the whole map back with aimeat_datamap_set.',
   register: 'The app keeps personal data that others can read, so it needs a record of processing (GDPR art. 30). Read the draft the node makes from the data map with aimeat_compliance_register_read { part: "registers_draft", scope: "app", app: "{app}" }, and the stored one with part "registers". Fill what is missing (purpose, legal basis, retention), show it to me, and on my yes save it with aimeat_compliance_register_write { part: "registers", scope: "app", app: "{app}" }. These two tools need the permission compliance:read and compliance:write; if you lack one, tell me.',

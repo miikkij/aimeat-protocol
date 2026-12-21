@@ -4,6 +4,49 @@
     {
       "date": "2026-12-21",
       "kind": "feature",
+      "id": "2026-12-21-accessibility-statements-for-apps",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Accessibility statements for apps",
+        "fi": "Sovellusten saavutettavuusselosteet"
+      },
+      "body": {
+        "en": "Your AI checks your app with the keyboard and tells AIMEAT what it found: how far the app meets WCAG 2.2 AA, when it was checked, what does not work and where to report a barrier. AIMEAT writes the accessibility statement from that in English, Finnish or Spanish. Anyone who opens the app in App Catalog sees under About how far it meets the standard, when it was checked and a link to the statement.",
+        "fi": "Tekoälysi tarkistaa sovelluksesi näppäimistöllä ja kertoo AIMEATille, mitä se löysi: miten hyvin sovellus täyttää WCAG 2.2 AA -tason, milloin se tarkistettiin, mikä ei toimi ja minne puutteesta voi ilmoittaa. AIMEAT kirjoittaa siitä saavutettavuusselosteen suomeksi, englanniksi tai espanjaksi. Jokainen, joka avaa sovelluksen App Catalogissa, näkee About-osiossa, miten hyvin se täyttää vaatimukset, milloin se tarkistettiin, ja linkin selosteeseen."
+      },
+      "summary": {
+        "en": "Your AI checks your app and AIMEAT writes its accessibility statement; App Catalog shows it.",
+        "fi": "Tekoälysi tarkistaa sovelluksen, ja AIMEAT kirjoittaa saavutettavuusselosteen. App Catalog näyttää sen."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
+      "id": "2026-12-21-the-desktop-app-in-spanish",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "The desktop app in Spanish",
+        "fi": "Työpöytäsovellus espanjaksi"
+      },
+      "body": {
+        "en": "The AIMEAT desktop app now speaks Spanish too: its screens, the tray menu, the backup dialogs and the update notice. Choose ES from the language menu.",
+        "fi": "AIMEATin työpöytäsovellus puhuu nyt myös espanjaa: näkymät, ilmoitusalueen valikko, varmuuskopioikkunat ja päivitysilmoitus. Valitse ES kielivalikosta."
+      },
+      "summary": {
+        "en": "The desktop app now speaks Spanish too.",
+        "fi": "Työpöytäsovellus puhuu nyt myös espanjaa."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
       "id": "2026-12-21-atelier-apps-sign-in-card-has-its-own-button",
       "highlight": false,
       "audience": [

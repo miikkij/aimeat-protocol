@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — AppLegalDoc.statement and AccessibilityStatementFacts: the facts an accessibility
+ *     statement the node wrote is made of. In the manifest JSON, so no column on either backend.
  *   2026-12-16 — AppListOptions.audience and appListedTo(): a public listing shows an app opened to
  *     signed-in people or to one organism only to readers that audience admits (decision 2026-12-17,
  *     decision-the-app-listing-follows-the-app-s-audience).
@@ -178,6 +180,33 @@ export interface AppLegalDoc {
    * set before 2026-08-29 or on a node with provenance switched off.
    */
   aiProvenanceId?: string;
+  /**
+   * The facts an accessibility statement was written from, when the node wrote it
+   * (services/app/accessibility-statement.ts): kind `accessibility` set with format `statement`.
+   * The page itself is the markdown in `content`; these facts let a catalogue say how far the app
+   * meets the standard and when that was checked without reading the page.
+   */
+  statement?: AccessibilityStatementFacts;
+}
+
+/** How far an app meets WCAG 2.2 level AA, as its owner states it. */
+export type AccessibilityConformance = 'full' | 'partial' | 'none';
+
+/** The facts behind an app's accessibility statement (EU Web Accessibility Directive model statement). */
+export interface AccessibilityStatementFacts {
+  conformance: AccessibilityConformance;
+  /** The standard measured against; one value today. */
+  standard: 'WCAG 2.2 AA';
+  /** The day the app was last checked, YYYY-MM-DD. */
+  checked: string;
+  /** Who checked: the owner or their AI (`self`), or an independent assessor (`outside`). */
+  method: 'self' | 'outside';
+  /** What does not work for everyone, one plain sentence each, with the way around it where there is one. */
+  limitations: string[];
+  /** The language the statement is written in. */
+  language: 'en' | 'fi' | 'es';
+  /** Where a person reports a barrier: an email address or an https address. Absent: the app's support page or its owner. */
+  contact?: string;
 }
 
 /**

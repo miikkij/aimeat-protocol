@@ -15,6 +15,9 @@
  * @structure meta (with doors) · AboutSection({ d }) · OwnText({ about })
  * @usage loaded by the detail view: import('./sections/about.js')
  * @version-history
+ *   v1.5.0 — 2026-12-21 — The Accessibility fact, for every reader: how far the app meets WCAG 2.2 AA,
+ *     when and by whom it was checked, and the way to the statement, read from the app's public legal
+ *     state (GET /v1/apps/{owner}/{filename}/legal; wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  *   v1.4.0 — 2026-11-28 — Usability review: the description is no longer repeated over the facts (the
  *     masthead shows it), and the "Markdown for agents" fact is the owner's and the builders' only.
  *   v1.3.0 — 2026-11-06 — The owner's text about the app ("About this app", manifest.about, written in
@@ -28,7 +31,7 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { apiPatch } from '/js/api.js';
+import { apiGet, apiPatch } from '/js/api.js';
 import { getSession } from '/js/services/auth.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
@@ -42,6 +45,7 @@ import { x } from '/views/appcat/i18n.js';
 import { translateText } from '/views/appcat/ai-calls.js';
 import { setSessionEdit } from '/views/appcat/detail-state.js';
 import { fmtSize } from '/views/appcat/detail-head.js';
+import { dateText } from '/views/appcat/sections/app-write.js';
 
 const html = htm.bind(h);
 
@@ -136,7 +140,43 @@ function Editor({ d }) {
     <//>`;
 }
 
+/**
+ * The app's accessibility statement as one fact: null while it is read or when the app's legal state
+ * cannot be read (a hidden app answers 404), else the row. The legal state is public, as the pages are.
+ */
+function useAccessibilityFact(owner, filename) {
+  const [row, setRow] = useState(null);
+  useEffect(() => {
+    if (!owner || !filename) return undefined;
+    let live = true;
+    apiGet('/v1/apps/' + encodeURIComponent(owner) + '/' + encodeURIComponent(filename) + '/legal')
+      .then((res) => { if (live) setRow(accessibilityRow((res && res.data) || {})); })
+      // The fact is left out when the state cannot be read (a hidden app answers 404); the rest of About stands.
+      .catch((err) => { console.warn('[appcat] the accessibility statement could not be read', err); if (live) setRow(null); });
+    return () => { live = false; };
+  }, [owner, filename]);
+  return row;
+}
+
+/** The fact's row from the legal state: the conformance, who checked it and when, and the way to the page. */
+function accessibilityRow(data) {
+  const page = data.legal && data.legal.accessibility;
+  const link = (data.links || []).find((l) => l.kind === 'accessibility');
+  const k = x('detail.a11y');
+  if (!page) return { k, v: x('detail.a11yMissing') };
+  const read = link ? html`<${Action} tone="inline" small href=${link.href} newTab>${x('detail.a11yRead')} →<//>` : null;
+  const f = page.statement;
+  if (!f) return { k, v: x('detail.a11yPage'), action: read };
+  return {
+    k,
+    v: x('detail.a11y.' + f.conformance),
+    sub: x(f.method === 'outside' ? 'detail.a11yCheckedOutside' : 'detail.a11yCheckedSelf', { date: dateText(f.checked) }),
+    action: read,
+  };
+}
+
 export default function AboutSection({ d }) {
+  const a11y = useAccessibilityFact(d.owner, d.filename);
   if (d.aboutEditing) return html`<${Editor} d=${d} />`;
   const m = d.meta;
   const bytes = d.work.b64 ? Math.round(d.work.b64.length * 0.75) : 0;
@@ -156,6 +196,7 @@ export default function AboutSection({ d }) {
     d.isOwn || d.isBuilder
       ? { k: x('detail.formatMd'), v: fmd ? x('detail.formatMdApp', { extension: fmd.extension, action: fmd.action }) : x('detail.formatMdNode') }
       : null,
+    a11y,
   ];
   // The description is not repeated here: the masthead above shows it in the same words
   // (detail-head.js DetailHead's desc), and the page said it twice.

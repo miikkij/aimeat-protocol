@@ -49201,13 +49201,24 @@ paths:
                     /v1/apps/{owner}/{filename}/legal/{kind} on the apex, linked from the app's
                     head where a registered relation exists, and named in its llms.txt. Every
                     change is written to the app's audit log (GET /v1/apps/{owner}/{filename}/audit).
+                    The accessibility page also takes format `statement` with the facts below
+                    instead of content: the node writes the statement from them in the EU model
+                    statement's order and in `language`, keeps the facts on the page (readable in
+                    the legal state by anyone), and refuses one with no `contact` when the app has
+                    no support page (400).
                   additionalProperties:
                     nullable: true
                     type: object
                     properties:
-                      format: { type: string, enum: [markdown, html, url] }
+                      format: { type: string, enum: [markdown, html, url, statement] }
                       content: { type: string }
                       remove: { type: boolean, description: true removes the page (the same act as null) }
+                      conformance: { type: string, enum: [full, partial, none], description: 'statement: how far the app meets WCAG 2.2 level AA' }
+                      checked: { type: string, format: date, description: 'statement: the day the app was checked, not in the future' }
+                      method: { type: string, enum: [self, outside], description: 'statement: self (the owner or their AI, default) or an independent assessor' }
+                      limitations: { type: array, maxItems: 40, items: { type: string, maxLength: 600 }, description: 'statement: what does not work for everyone; required unless conformance is full' }
+                      language: { type: string, enum: [en, fi, es], description: 'statement: the language of the statement (default en)' }
+                      contact: { type: string, maxLength: 320, description: 'statement: an email address or an https address for reporting a barrier; without it, the app''s support page' }
                 ai_provenance:
                   type: object
                   description: >-
@@ -49282,6 +49293,17 @@ paths:
                                 updatedBy: { type: string }
                                 size: { type: integer }
                                 url: { type: string }
+                                statement:
+                                  type: object
+                                  description: The facts of an accessibility statement the node wrote (format statement)
+                                  properties:
+                                    conformance: { type: string, enum: [full, partial, none] }
+                                    standard: { type: string, enum: ['WCAG 2.2 AA'] }
+                                    checked: { type: string, format: date }
+                                    method: { type: string, enum: [self, outside] }
+                                    limitations: { type: array, items: { type: string } }
+                                    language: { type: string, enum: [en, fi, es] }
+                                    contact: { type: string }
                           legal_readiness:
                             type: object
                             description: >-

@@ -6,6 +6,7 @@
  *   end by test/e2e-app-manage.ts.
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
+ *   2026-12-21 — sample values for the accessibility statement's facts (legal, format statement).
  *   2026-12-20 — spec_history reaches GET .../design-spec/history with ?revision=.
  *   2026-12-20 — errors and errors_clear reach GET and DELETE /v1/apps/errors.
  *   2026-12-12 — marks carries feedback.
@@ -98,6 +99,7 @@ const VALUE: Record<string, unknown> = {
     proposals: { layout: [{ id: 'zqxproposal', name: 'n', note: 'n', sketch: [{ height: 'l', cells: [{ w: 'full' }] }] }] },
     party: 'party:alice/ap-zqxparty@node', party_name: 'ap-zqxname', open: true,
     products: [{ id: 'zqxprod', title: 'zqxproduct', amount: 5000000, currency: 'EUR' }], status: 'paid',
+    conformance: 'partial', checked: '2026-12-20', method: 'outside', limitations: ['zqxlimit'], language: 'es', contact: 'zqx@example.org',
 };
 
 /** Where each action goes: method and path. The body is checked field by field below. */

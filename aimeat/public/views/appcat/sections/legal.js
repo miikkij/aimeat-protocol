@@ -19,6 +19,8 @@
  * @structure meta · LegalSection({ d }) · Editor({ d, kind, doc, isNew, busy, onSave, onCancel })
  * @usage const mod = await import('./sections/legal.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.3.0 — 2026-12-21 — An accessibility statement the node wrote from facts says its conformance in
+ *     the row's state (x detail.a11y.*), as the About fact does.
  *   v1.2.1 — 2026-12-03 — A refused save is shown as an error whatever its words: noticeKind read only
  *     English words, and a refusal now arrives in the reader's language.
  *   v1.2.0 — 2026-11-22 — The readiness reason and each kind's why come from the locale
@@ -121,7 +123,8 @@ export default function LegalSection({ d }) {
     const link = (data.links || []).find((l) => l.kind === kind) || null;
     let state;
     if (page) {
-      state = html` <${Mark} kind="word" tone="ink">${x('legal.format.' + page.format)} · ${dateText(page.updatedAt)}<//>${link
+      const said = page.statement ? ' · ' + x('detail.a11y.' + page.statement.conformance) : '';
+      state = html` <${Mark} kind="word" tone="ink">${x('legal.format.' + page.format)} · ${dateText(page.updatedAt)}${said}<//>${link
         ? html` <${Action} tone="inline" small href=${link.href} newTab>${x('legal.open')} →<//>` : null}`;
     } else if (missing.includes(kind)) {
       state = html` <${Mark} kind="word" tone="notice">${x('legal.missing')}<//>`;

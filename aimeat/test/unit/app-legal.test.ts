@@ -69,14 +69,14 @@ describe('readiness, state, links, strip', () => {
   const doc = { format: 'markdown' as const, content: '# Terms\n\nHello.', updatedAt: '2026-08-29T10:00:00.000Z', updatedBy: 'alice@node' };
 
   it('a plain app ought to have terms and privacy; MONEY brings the whole set, morsels never do', () => {
-    expect(legalReadiness(app())).toMatchObject({ recommended: ['terms', 'privacy'], missing: ['terms', 'privacy'] });
+    expect(legalReadiness(app())).toMatchObject({ recommended: ['terms', 'privacy', 'accessibility'], missing: ['terms', 'privacy', 'accessibility'] });
     // Morsels pace what agents push into the store and buy nothing: a pacing amount, a licence taken
     // with morsels or a paced tool makes no shop and creates no consumer-law duty.
-    expect(legalReadiness(app({ tollMorsels: 500, licenseType: 'lifetime' })).recommended).toEqual(['terms', 'privacy']);
+    expect(legalReadiness(app({ tollMorsels: 500, licenseType: 'lifetime' })).recommended).toEqual(['terms', 'privacy', 'accessibility']);
     const selling = legalReadiness(app({ legal: { terms: doc } }), { sellsForMoney: true });
     expect(selling.recommended).toEqual(['terms', 'privacy', 'imprint', 'refunds', 'accessibility', 'support']);
     expect(selling.missing).toEqual(['privacy', 'imprint', 'refunds', 'accessibility', 'support']);
-    expect(legalReadiness(app(), { sellsForMoney: false }).recommended).toEqual(['terms', 'privacy']);
+    expect(legalReadiness(app(), { sellsForMoney: false }).recommended).toEqual(['terms', 'privacy', 'accessibility']);
   });
 
   it('the recommendation follows who the app is offered to: none for an app only its owner or one organism opens', () => {
@@ -92,10 +92,10 @@ describe('readiness, state, links, strip', () => {
     expect(offered({ parked: true, community: true, access: 'signed-in' })).toMatchObject({ audience: 'members', recommended: ['privacy'] });
     expect(offered({ parked: true })).toMatchObject({ audience: 'link', recommended: ['privacy'] });
     // Listed for everyone: terms as well.
-    expect(offered({})).toMatchObject({ audience: 'public', recommended: ['terms', 'privacy'] });
+    expect(offered({})).toMatchObject({ audience: 'public', recommended: ['terms', 'privacy', 'accessibility'] });
     // The data map says the app keeps no personal data: no privacy page.
     expect(offered({ parked: true }, { personalData: false }).recommended).toEqual([]);
-    expect(offered({}, { personalData: false }).recommended).toEqual(['terms']);
+    expect(offered({}, { personalData: false }).recommended).toEqual(['terms', 'accessibility']);
     // A shop answers for its sale whoever it is offered to.
     expect(offered({ parked: true, access: 'signed-in' }, { sellsForMoney: true }).recommended).toHaveLength(6);
     // The reason says why, in words a person can act on.

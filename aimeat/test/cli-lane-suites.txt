@@ -24,6 +24,7 @@ e2e-app-code-guesses
 e2e-app-compliance
 e2e-app-errors
 e2e-app-feedback
+e2e-app-legal
 e2e-app-icon-upload
 e2e-app-lineage-nodes
 e2e-app-move

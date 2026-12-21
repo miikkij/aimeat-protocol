@@ -16,6 +16,8 @@
  *   The refusals: both routes without a sign-in, another owner's app, an agent without app:write.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-compliance
  * @version-history
+ *   v1.0.1 — 2026-12-21 — The written pages include the accessibility statement from facts, which an app
+ *     listed for everyone is now recommended.
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -84,7 +86,11 @@ try {
     });
 
     await test('the pages and the map are written: those matters close', async () => {
-        const legal = { terms: { format: 'markdown', content: '# Terms\n\nUse it kindly.' }, privacy: { format: 'markdown', content: '# Privacy\n\nThe notes stay yours.' } };
+        // An app listed for everyone is also recommended its accessibility statement, written from facts (2026-12-21).
+        const legal = {
+            terms: { format: 'markdown', content: '# Terms\n\nUse it kindly.' }, privacy: { format: 'markdown', content: '# Privacy\n\nThe notes stay yours.' },
+            accessibility: { format: 'statement', conformance: 'full', checked: new Date().toISOString().slice(0, 10), contact: 'help@example.org' },
+        };
         const p = await call(`/v1/apps/${file}`, { token: A.token, method: 'PATCH', body: { legal } });
         assert(p.status === 200, `legal: ${p.status} ${JSON.stringify(p.body.error)}`);
         const put = await call(`/v1/datamap/apps/${A.name}/${file}`, { token: A.token, method: 'PUT', body: MAP });

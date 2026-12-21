@@ -24,6 +24,9 @@
  *
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  * @version-history
+ *   v1.6.0 — 2026-12-21 — Phase 6: the accessibility statement from facts, refused without a way to
+ *     report a barrier, set over REST, the node MCP and the CLI handler, read back by an anonymous
+ *     reader as facts and as a page in the statement's language, refused for another owner.
  *   v1.5.0 — 2026-11-28 — The recommendation follows who the app is offered to: none for an app
  *     only its owner is offered, in the readiness and in the publish answer.
  *   v1.4.1 — 2026-10-12 — The republish sets the app's morsel amount as toll_morsels: 100 instead of
@@ -48,6 +51,9 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { APP_FRAME_SANDBOX } from '../src/utils/app-csp.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -156,7 +162,7 @@ await test('A fresh app has no pages and ought to have terms and privacy', async
     const { status, body } = await json(`${appPath}/legal`, aAuthed());
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(Object.keys(body.data.legal).length === 0, 'no pages yet');
-    assert(JSON.stringify(body.data.readiness.missing) === '["terms","privacy"]', `missing: ${JSON.stringify(body.data.readiness.missing)}`);
+    assert(JSON.stringify(body.data.readiness.missing) === '["terms","privacy","accessibility"]', `missing: ${JSON.stringify(body.data.readiness.missing)}`);
     assert(body.data.kinds.terms.path === '/terms', 'kinds table served');
     assert(typeof body.data.documents === 'object', 'the owner gets the documents map');
     const { status: s404 } = await page('terms');
@@ -189,7 +195,7 @@ await test('An app only its owner is offered ought to have no page; offered to e
     const widened = await patchA({ listing: 'listed', open_to: 'anyone' });
     assert(widened.status === 200, `widen: ${widened.status} ${JSON.stringify(widened.body?.error)}`);
     const all = (await json(`${appPath}/legal`, aAuthed())).body.data.readiness;
-    assert(all.audience === 'public' && JSON.stringify(all.missing) === '["terms","privacy"]', `listed for everyone, both are recommended: ${JSON.stringify(all)}`);
+    assert(all.audience === 'public' && JSON.stringify(all.missing) === '["terms","privacy","accessibility"]', `listed for everyone, the three are recommended: ${JSON.stringify(all)}`);
     const openMap = await json(`/v1/datamap/apps/${ownerAName}/${FILE}`);
     assert(openMap.status === 200 && openMap.body.data.privacy_notice_recommended === true, `listed for everyone, a notice is recommended: ${openMap.status} ${JSON.stringify(openMap.body?.data?.privacy_notice_recommended)}`);
 });
@@ -200,7 +206,7 @@ await test('Terms as markdown: rendered, escaped, named after whose page it is',
     assert(body.data.legal.terms.format === 'markdown' && body.data.legal.terms.size > 0, 'state carries format and size');
     assert(body.data.legal.terms.content === undefined, 'state carries no content');
     assert(/Terms of use published/.test(body.data.note), `note: ${body.data.note}`);
-    assert(JSON.stringify(body.data.legal_readiness.missing) === '["privacy"]', 'privacy still missing');
+    assert(JSON.stringify(body.data.legal_readiness.missing) === '["privacy","accessibility"]', 'privacy and the statement still missing');
     const p = await page('terms');
     assert(p.status === 200, `page status ${p.status}`);
     assert(p.headers.get('content-type')?.includes('text/html') === true, 'html');
@@ -302,7 +308,7 @@ await test('A republish carries the pages forward, and a MORSEL pacing amount ma
     assert(body.data.legal.terms?.format === 'markdown' && body.data.legal.privacy?.format === 'html', 'pages survived the republish');
     // Morsels pace what agents push into the store and buy nothing. A morsel price is not money,
     // so it creates none of the seller's duties: the recommended set stays terms + privacy.
-    assert(JSON.stringify(body.data.readiness.recommended) === '["terms","privacy"]', `recommended after a morsel price: ${JSON.stringify(body.data.readiness.recommended)}`);
+    assert(JSON.stringify(body.data.readiness.recommended) === '["terms","privacy","accessibility"]', `recommended after a morsel price: ${JSON.stringify(body.data.readiness.recommended)}`);
     const p = await page('terms');
     assert(p.status === 200 && p.text.includes('<h1>Terms of use</h1>'), 'terms still served after republish');
 });
@@ -544,6 +550,75 @@ await test('An AI-drafted legal page\'s record resolves anonymously, behind an a
     const gone = await json(`/v1/provenance/${provId}`);
     assert(gone.status === 404, `a removed page's record is private again: ${gone.status}`);
     assert((await patchA({ access_code: '' })).status === 200, 'code removed');
+});
+
+console.log('\nPhase 6: The accessibility statement from facts');
+
+const today = new Date().toISOString().slice(0, 10);
+const statementOf = async () => (await json(`${appPath}/legal`)).body?.data?.legal?.accessibility ?? null;
+
+await test('A statement with no way to report a barrier is refused, and nothing is written', async () => {
+    assert((await patchA({ legal: { support: null, accessibility: null } })).status === 200, 'support and statement cleared');
+    const refused = await patchA({ legal: { accessibility: { format: 'statement', conformance: 'partial', checked: today, limitations: ['x'] } } });
+    assert(refused.status === 400 && /contact/.test(JSON.stringify(refused.body?.error)), `refused: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    assert((await statementOf()) === null, 'no page after the refusal');
+    const badFact = await patchA({ legal: { accessibility: { format: 'statement', conformance: 'mostly', checked: today, contact: 'help@example.org' } } });
+    assert(badFact.status === 400 && /conformance/.test(JSON.stringify(badFact.body?.error)), `a wrong fact is named: ${JSON.stringify(badFact.body?.error)}`);
+    const wrongKind = await patchA({ legal: { terms: { format: 'statement', conformance: 'full', checked: today, contact: 'help@example.org' } } });
+    assert(wrongKind.status === 400, `statement is for the accessibility page only: ${wrongKind.status}`);
+});
+
+await test('The owner sets the facts over REST; anyone reads them and the Finnish page the node wrote', async () => {
+    const set = await patchA({ legal: { accessibility: {
+        format: 'statement', conformance: 'partial', checked: today, language: 'fi', contact: 'help@example.org',
+        limitations: ['Karttaa ei voi käyttää näppäimistöllä; sen alla oleva lista näyttää samat paikat.'],
+    } } });
+    assert(set.status === 200, `set: ${set.status} ${JSON.stringify(set.body?.error)}`);
+    const facts = (await statementOf())?.statement;
+    assert(facts?.conformance === 'partial' && facts?.checked === today && facts?.language === 'fi' && facts?.method === 'self',
+        `an anonymous reader reads the facts: ${JSON.stringify(facts)}`);
+    const served = await page('accessibility');
+    assert(served.status === 200, `page ${served.status}`);
+    assert(served.text.includes('<html lang="fi">') && served.text.includes('<h1>Saavutettavuusseloste</h1>'), 'the frame speaks Finnish');
+    assert(served.text.includes('Karttaa ei voi käyttää näppäimistöllä') && served.text.includes('mailto:help@example.org'),
+        'the page lists the limitation and the contact');
+    assert(!served.text.includes('Published by'), 'no English frame line on a Finnish statement');
+});
+
+await test('A\'s agent sets it on the node MCP and through the CLI handler run as itself', async () => {
+    const agent = await makeAgent(BASE, { name: ownerAName, token: aToken }, ['app:write']);
+    const session = await openSession(BASE, agent.token, 'e2e-app-legal-statement');
+    const viaMcp = await callTool(session, 'aimeat_app_manage', {
+        action: 'legal', filename: FILE, kind: 'accessibility', format: 'statement',
+        conformance: 'full', checked: today, language: 'es', contact: 'https://example.org/barrera',
+    });
+    assert(!viaMcp.isError, `MCP set: ${viaMcp.text.slice(0, 300)}`);
+    const afterMcp = (await statementOf())?.statement;
+    assert(afterMcp?.conformance === 'full' && afterMcp?.language === 'es', `read back after MCP: ${JSON.stringify(afterMcp)}`);
+    assert((await page('accessibility')).text.includes('<h1>Declaración de accesibilidad</h1>'), 'the page is Spanish');
+
+    const cli = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_app_manage');
+    assert(!!cli, 'aimeat_app_manage is in the CLI dispatch table');
+    await cli!.handler({ client: new AimeatClient(BASE, agent.token), config: {} as never, agentPath: 'e2e' }, {
+        action: 'legal', filename: FILE, kind: 'accessibility', format: 'statement',
+        conformance: 'none', checked: today, method: 'outside', language: 'en', contact: 'help@example.org',
+        limitations: ['The game board has no keyboard controls yet.'],
+    });
+    const afterCli = (await statementOf())?.statement;
+    assert(afterCli?.conformance === 'none' && afterCli?.method === 'outside' && afterCli?.language === 'en', `read back after the CLI: ${JSON.stringify(afterCli)}`);
+});
+
+await test('Owner B\'s agent cannot set A\'s statement, and A\'s stays as it was', async () => {
+    const bAgent = await makeAgent(BASE, { name: ownerBName, token: bToken }, ['app:write']);
+    const s = await openSession(BASE, bAgent.token, 'e2e-app-legal-stranger');
+    const other = await callTool(s, 'aimeat_app_manage', {
+        action: 'legal', filename: FILE, kind: 'accessibility', format: 'statement', conformance: 'full', checked: today, contact: 'help@example.org',
+    });
+    assert(other.isError, `the stranger was refused: ${other.text.slice(0, 200)}`);
+    assert((await json(`/v1/apps/${FILE}`, bAuthed({ method: 'PATCH', body: JSON.stringify({ legal: { accessibility: { format: 'statement', conformance: 'full', checked: today, contact: 'help@example.org' } } }) }))).status === 404,
+        'B\'s REST PATCH finds no such app');
+    assert((await statementOf())?.statement?.conformance === 'none', 'A\'s statement is unchanged');
+    assert((await patchA({ legal: { accessibility: null } })).status === 200, 'statement removed');
 });
 
 console.log('\nCleanup');

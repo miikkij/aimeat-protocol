@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-21 — legal: format statement and its fields conformance, checked, method, limitations,
+ *     language and contact (wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  *   2026-12-20 — spec_history and the `revision` field; spec_set names expected_revision over a spec
  *     that is there (wish-spec-set-kirjoitus-olemassa-olevan-specin-p-lle-vaatii-expec).
  *   2026-12-20 — settings.name and the structure_set filename say what the app does in plain words, never a
@@ -164,9 +166,15 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     feedback: { type: 'string', enum: ['off', 'on', 'hidden'], description: 'For marks: the app\'s feedback channel. "on" shows the feedback mark on the app and takes feedback from signed-in people and their AIs; "hidden" takes feedback the same way without the mark (for an app with its own feedback button, which links to the feedback page); "off" (the default) takes none. Feedback arrives in the owner\'s Messages; read and handle it with aimeat_app_feedback_list.' },
     // legal
     kind: { type: 'string', enum: ['terms', 'privacy', 'imprint', 'refunds', 'accessibility', 'cookies', 'support'], description: 'For legal: which page. Omit to read where the app stands.' },
-    format: { type: 'string', enum: ['markdown', 'html', 'url'], description: 'For legal: markdown (rendered with every character escaped), html (served as written on the app\'s own origin) or url (a link to where the page is).' },
-    content: { type: 'string', description: 'For legal: the page text, the HTML document, or the absolute https URL.' },
+    format: { type: 'string', enum: ['markdown', 'html', 'url', 'statement'], description: 'For legal: markdown (rendered with every character escaped), html (served as written on the app\'s own origin), url (a link to where the page is), or statement (kind accessibility only: the node writes the accessibility statement from conformance, checked, method, limitations, language and contact, and keeps those facts so App Catalog shows them; no content).' },
+    content: { type: 'string', description: 'For legal: the page text, the HTML document, or the absolute https URL. Not with format statement.' },
     remove: { type: 'boolean', description: 'For legal: true removes the named page.' },
+    conformance: { type: 'string', enum: ['full', 'partial', 'none'], description: 'For legal with format statement: how far the app meets WCAG 2.2 level AA. Say partial or none when anything in limitations remains; full only when the check found nothing.' },
+    checked: { type: 'string', description: 'For legal with format statement: the day the app was checked, YYYY-MM-DD. Check it first: walk it with the keyboard alone (every control reached by Tab with a visible focus, dialogs keep and return the focus, controls without words have a name, one h1), and run an automatic test such as axe-core if you can.', zod: z.string().max(10).regex(/^\d{4}-\d{2}-\d{2}$/) },
+    method: { type: 'string', enum: ['self', 'outside'], description: 'For legal with format statement: self (the owner or their AI checked the app; the default) or outside (an independent assessor did).' },
+    limitations: { type: 'array', description: 'For legal with format statement: what does not work for everyone, one plain sentence each in the statement\'s language, with the way around it where there is one. Required unless conformance is full. At most 40.', zod: z.array(z.string().max(600)).max(40) },
+    language: { type: 'string', enum: ['en', 'fi', 'es'], description: 'For legal with format statement: the language the statement is written in (default en). Write limitations in the same language.' },
+    contact: { type: 'string', description: 'For legal with format statement: where a person reports a barrier, an email address or an https address. Without it the statement points to the app\'s support page, and an app with neither is refused.', zod: z.string().max(320) },
     // audit
     limit: { type: 'number', description: 'For audit and member_audit: how many of the newest entries. Default 50, at most 500. For members: how many people per list on one page. Default 100, at most 500. For parties: how many registered people on one page. Default 200, at most 500.', zod: z.number().int().min(1).max(500) },
     // visitors
@@ -404,8 +412,8 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
         summary: 'decide whether the app can be found in search engines (off until you ask) and what it says there; naming nothing reports where it stands' },
     marks: { fields: F(['filename'], ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports', 'feedback']), scope: 'app:write',
         summary: 'switch the "publish your own app" badge, the install offer, the "Use with your AI" mark and the app-info mark, whether the marks start tucked away, whether the app reports its page errors to you (errorReports), and the feedback channel (off, on, hidden); naming nothing reports them. The answer\'s install block says who can install the app on a phone or a computer and whether it has its own PNG icon. Naming the reviewer who lifts the AI label is the account holder\'s own act and is not here' },
-    legal: { fields: F(['filename'], ['kind', 'format', 'content', 'remove']), provenance: true, scope: 'app:write',
-        summary: 'publish, replace or remove one of the app\'s legal pages (terms, privacy, imprint, refunds, accessibility, cookies, support), served under its address; no kind reports which pages it still ought to have' },
+    legal: { fields: F(['filename'], ['kind', 'format', 'content', 'remove', 'conformance', 'checked', 'method', 'limitations', 'language', 'contact']), provenance: true, scope: 'app:write',
+        summary: 'publish, replace or remove one of the app\'s legal pages (terms, privacy, imprint, refunds, accessibility, cookies, support), served under its address; no kind reports which pages it still ought to have. For the accessibility statement give format statement with conformance, checked, limitations and language, and the node writes the page in the EU model statement\'s order' },
     audit: { fields: F(['filename'], ['limit', 'year']), scope: 'app:write',
         summary: 'read the app\'s change log, newest first, with the archived years and the limit in force; year reads one archived year' },
     audit_archive: { fields: F(['filename', 'before'], []), scope: 'app:write',
