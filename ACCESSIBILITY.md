@@ -60,9 +60,9 @@ comes from a part of the kit, report it here.
 | Environment | What we know |
 |---|---|
 | Chrome, Edge and other Chromium browsers, current versions | The automated browser tests run in Chromium. |
-| Safari 15.6 and later on macOS | Tested by hand. The defects found on Safari 15 were fixed in December 2026. The web pages are built for Safari 15 and later. |
-| Safari on iPhone and iPad | `pnpm safari:sweep` opens every page in Safari's engine (WebKit) at Mac, iPhone and iPad size and compares it with Chromium. The iPad was also tested by hand. |
-| Firefox | Not tested yet. |
+| Safari 15.6 and later on macOS | Tested by hand. The defects found on Safari 15 were fixed in December 2026. The web pages are built for Safari 15 and later. Safari 26.4 on macOS Tahoe was tested by hand on 2026-12-21: page load, skip link, focus ring, the sign-in dialog and 200% zoom. There the sign-in dialog closed only on the second press of Esc; Safari's engine on Windows closes it on the first, and we have not found the cause. |
+| Safari on iPhone and iPad | `pnpm safari:sweep` opens every page in Safari's engine (WebKit) at Mac, iPhone and iPad size and compares it with Chromium. The iPad was also tested by hand, and an iPhone with iOS 27.2 on 2026-12-21: the keyboard covered the sign-in fields, and the language buttons were 22 px high. Both were fixed the same day. |
+| Firefox 162 on Windows 11 | Tested by hand on 2026-12-21: page load, skip link, focus ring, the sign-in dialog and 200% zoom. The front page had no skip link, and the look button's focus ring could not be seen; both were fixed the same day. |
 | The desktop app on Windows, macOS 11 and later, and Linux (deb and AppImage) | It is built for each of the three on every change to it. |
 | Screen readers, voice control, switch access | Not tested. |
 

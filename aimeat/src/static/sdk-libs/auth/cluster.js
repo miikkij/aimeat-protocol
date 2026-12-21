@@ -11,6 +11,9 @@
  * @structure ensureClusterStyles() — idempotent <style> injector.
  * @usage import { ensureClusterStyles } from './cluster.js';   (pill.js calls it once per render)
  * @version-history
+ *   v1.5.1 — 2026-12-21 — The popover trigger's focus ring stands 2px outside its frame: drawn over the
+ *     frame it had the frame's colour and width, and a focused trigger looked unfocused (Firefox 162
+ *     and Safari 26.4 by hand, WCAG 2.4.7).
  *   v1.5.0 — 2026-11-07 — The palette trigger's dot becomes a palette icon (`.aimeat-pal-ico`), and
  *     `.aimeat-pop-wide` lets a row span the popover (the "Automatic" row, palette.js v1.4.0).
  *   v1.4.0 — 2026-09-26 — The segments' and the popover trigger's frame, and the popover group name's
@@ -67,7 +70,9 @@ export function ensureClusterStyles() {
       'cursor:pointer;color:currentColor;font:700 11px/1 "Inter","Segoe UI",system-ui,sans-serif;letter-spacing:.4px;',
       'transition:background var(--motion-fast,120ms) ease}',
     '.aimeat-pop-btn:hover{background:color-mix(in oklab,currentColor 12%,transparent)}',
-    '.aimeat-pop-btn:focus-visible{outline:2px solid currentColor;outline-offset:-2px}',
+    /* The ring stands outside the frame: drawn over it (offset -2px) it matched the frame, so a focused
+       trigger looked like an unfocused one. */
+    '.aimeat-pop-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}',
 
     /* The popover panel: a real themed surface (not the host pill), so swatches read true. */
     '.aimeat-pop{position:absolute;top:calc(100% + 8px);right:0;z-index:1200;display:none;',

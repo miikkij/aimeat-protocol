@@ -10,6 +10,8 @@
  * @structure HEART_SVG, RULE_MARKS (the dialog's two marks) · MODAL_CSS (one string, injected by modal.js into its own <style>).
  * @usage import { MODAL_CSS } from './modal-styles.js';
  * @version-history
+ *   v1.9.0 — 2026-12-21 — The scrim's top and height follow the visual viewport (modal-focus.js): on an
+ *     iPhone the keyboard covered the username field and the dialog could not scroll it into view.
  *   v1.8.0 — 2026-12-14 — The "or" line under the provider buttons, which now open the body, sits closer
  *     to them (.aimeat-providers .aimeat-or).
  *   v1.7.0 — 2026-11-28 — Nothing under a field moves when it loses focus: the hints are always shown and
@@ -66,7 +68,10 @@ export const RULE_MARKS = '<svg class="r-ok" viewBox="0 0 12 12" fill="none" str
 
 export var MODAL_CSS = [
   inkVarsCss(['.aimeat-scrim']),
-  '.aimeat-scrim{position:fixed;inset:0;background:rgba(26,26,46,.4);backdrop-filter:blur(8px);display:flex;',
+  // The scrim covers the part of the window a person sees: modal-focus.js sets --aimeat-vv-top and
+  // --aimeat-vv-height from the visual viewport, which a phone's keyboard shrinks while the layout
+  // viewport stays, so the dialog scrolls above the keyboard instead of under it.
+  '.aimeat-scrim{position:fixed;left:0;right:0;top:var(--aimeat-vv-top,0px);height:var(--aimeat-vv-height,100%);background:rgba(26,26,46,.4);backdrop-filter:blur(8px);display:flex;',
     'align-items:flex-start;justify-content:center;overflow-y:auto;z-index:99999;padding:24px;font-family:' + font + '}',
   '.aimeat-dlg{background:' + paper + ';color:' + ink + ';border:3px solid ' + ink + ';box-shadow:12px 12px 0 ' + sun + ';',
     'max-width:420px;width:100%;margin:auto;box-sizing:border-box}',

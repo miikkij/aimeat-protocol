@@ -14,6 +14,9 @@
  *   The links themselves are data in ./nav.js.
  * @usage <div id="aimeat-header"></div><script src="/v1/libs/aimeat-header.js"></script>
  * @version-history
+ *   v1.7.0 — 2026-12-21 — A page without a skip link gets one as its first Tab stop (./skip-link.js):
+ *     the node's front page template had none, so the first Tab went to the wordmark. The sign-in
+ *     dialog gets every `modal.*` string, as in the SPA: its heading stayed in English.
  *   v1.6.0 — 2026-11-30 — The menu closes on a press outside it and on Escape, and the burger says
  *     whether it is open (aria-expanded): it stayed open under the account panel on a phone.
  *   v1.5.2 — 2026-11-28 — The header's session restore on load calls auth._restore() rather than
@@ -47,6 +50,7 @@
  */
 import { readLang as resolveLang, writeLang } from '../_core/lang.js';
 import { headerLinks, linkShown, brandPath, signInTarget } from './nav.js';
+import { addSkipLink } from './skip-link.js';
 
 if (!window.__AIMEAT_HEADER_MOUNTED__) {
   window.__AIMEAT_HEADER_MOUNTED__ = true;
@@ -152,24 +156,13 @@ function main() {
     return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // Every `modal.*` string of the page's language, as the SPA passes them (spa.html, tPrefix('modal.')).
+  // A fixed list of keys left the dialog's heading ("Welcome back.") and every key added later in English.
   function modalI18n(t) {
-    var keys = ['descNew', 'descReturning', 'usernameLabel', 'usernamePlaceholder', 'passwordLabel',
-      'passwordPlaceholder', 'displayNameLabel', 'displayNameHint', 'displayNamePlaceholder', 'signInBtn',
-      'cancelBtn', 'working', 'errUserShort', 'errPassShort', 'errWrongPass', 'loggedIn', 'logoutBtn',
-      'forgotPassword', 'forgotUsername', 'resetPasswordTitle', 'resetPasswordDesc', 'sendResetCode',
-      'backToLogin', 'resetCodeSent', 'enterNewPasswordTitle', 'codeLabel', 'newPasswordLabel',
-      'newPasswordPlaceholder', 'errPassWeak', 'resetPassword', 'resetSuccess', 'recoverUsernameTitle',
-      'recoverUsernameDesc', 'emailLabel', 'sendUsername', 'usernameSent', 'whyTitle', 'whyGhii',
-      'whyPrivacy', 'whyAgents', 'whyMorsels',
-      // Two-tab modal. Without these the FIRST paint falls back to English and the modal visibly
-      // re-renders once the node's full dictionary arrives.
-      'tabSignIn', 'tabRegister', 'identifierLabel', 'identifierPlaceholder', 'signInOnlyBtn',
-      'createAccountBtn', 'usernameHint', 'registerEmailHint', 'displayNameOptional',
-      'errIdentifierRequired', 'errPassRequired', 'errWrongCredentials', 'errNameTaken'];
     var obj = {};
-    for (var i = 0; i < keys.length; i++) {
-      var val = t['modal.' + keys[i]];
-      if (typeof val === 'string') obj[keys[i]] = val;
+    for (var k in t) {
+      if (!Object.prototype.hasOwnProperty.call(t, k) || k.indexOf('modal.') !== 0) continue;
+      if (typeof t[k] === 'string') obj[k.slice(6)] = t[k];
     }
     return obj;
   }
@@ -337,6 +330,8 @@ function main() {
     var mount = document.getElementById('aimeat-header');
     if (mount) { mount.appendChild(nav); }
     else { document.body.insertBefore(nav, document.body.firstChild); }
+    // The first Tab stop: past the bar to the page's content (./skip-link.js).
+    addSkipLink(mount || nav, t['nav.skipToContent'] || 'Skip to content');
 
     wire(nav, t, lang);
 

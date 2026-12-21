@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.12.2 — 2026-12-21 — A language button is at least 24px high; the EN, FI and ES buttons touch and were 22px (iPhone by hand).
  *   v1.12.1 — 2026-12-20 — Small coral words (the morsel count, the account name, a hovered link) are in --accent-text (5.1:1); the wordmark keeps the coral.
  *   v1.12.0 — 2026-12-09 — On a phone (≤640px) the home button leaves the bar: the wordmark is the way
  *     home, and the count of what waits stands on the ☰ button (.topnav-burger-count). The pill is the
@@ -431,6 +432,8 @@ button.notif-item-title { cursor: pointer; }
 
 /* ── Language Buttons ── */
 .lang-btn {
+  /* At least 24px high (WCAG 2.5.8): the buttons touch, so their own size is the target. */
+  min-height: 24px;
   padding: 4px 10px;
   border-radius: 0;
   font-size: var(--text-caption);

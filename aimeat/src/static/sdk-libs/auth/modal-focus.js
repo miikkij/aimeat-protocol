@@ -13,12 +13,14 @@
  *   page, by any of its ways out, focus goes back to the control that opened it, if that control is
  *   still on the page and nothing else has taken the focus. The role and the name of the dialog are
  *   in its markup (modal.js, buildModalInner), because a redraw replaces everything inside `modal`.
- * @structure holds(root, el) · focusOn(el) · focusables(root) · firstTarget(root) · holdFocus(modal)
+ * @structure holds(root, el) · focusOn(el) · focusables(root) · firstTarget(root) · followViewport(modal) · holdFocus(modal)
  * @usage
  *   document.body.appendChild(modal);
  *   render(true);
  *   holdFocus(modal);   // after the first drawing
  * @version-history
+ *   v1.1.0 -- 2026-12-21 -- The dialog follows the visual viewport (followViewport): on an iPhone the
+ *     keyboard covered the username field, and the dialog could not scroll it into view.
  *   v1.0.0 -- 2026-12-20 -- Initial: focus on open, Tab kept inside, focus back on close.
  */
 
@@ -57,6 +59,36 @@ function firstTarget(root) {
 }
 
 /**
+ * Keep the dialog inside the part of the window a person sees. A phone's on-screen keyboard shrinks
+ * the visual viewport and leaves the layout viewport as it was, so a scrim fixed to the layout
+ * viewport reaches under the keyboard, has nothing to scroll, and the focused field stays hidden.
+ * This writes the visual viewport's top and height on the dialog (modal-styles.js reads them on the
+ * scrim, which a redraw replaces, so they live on `modal`) and brings a focused field into view.
+ * @param {HTMLElement} modal the dialog's outer element
+ * @returns {() => void} stops following
+ */
+function followViewport(modal) {
+  var vv = typeof window !== 'undefined' ? window.visualViewport : null;
+  if (!vv || !modal.style || typeof modal.style.setProperty !== 'function') return function () {};
+  var view = vv;
+  function place() {
+    modal.style.setProperty('--aimeat-vv-top', view.offsetTop + 'px');
+    modal.style.setProperty('--aimeat-vv-height', view.height + 'px');
+    var active = /** @type {HTMLElement|null} */ (document.activeElement);
+    if (holds(modal, active) && active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  place();
+  view.addEventListener('resize', place);
+  view.addEventListener('scroll', place);
+  return function () {
+    view.removeEventListener('resize', place);
+    view.removeEventListener('scroll', place);
+  };
+}
+
+/**
  * Keep the keyboard focus with the dialog from the moment it opens until it leaves the page.
  * @param {HTMLElement} modal the dialog's outer element, already on the page and drawn once
  */
@@ -91,6 +123,8 @@ export function holdFocus(modal) {
   }) : null;
   if (redraws) redraws.observe(modal, { childList: true });
 
+  var stopViewport = followViewport(modal);
+
   // Every way out calls modal.remove() (the X, Cancel, Escape, the page behind, a finished sign-in,
   // a newer dialog), so that is where the focus is given back.
   var removeBefore = modal.remove.bind(modal);
@@ -99,6 +133,7 @@ export function holdFocus(modal) {
     removeBefore();
     document.removeEventListener('keydown', onKey, true);
     if (redraws) redraws.disconnect();
+    stopViewport();
     var free = hadFocus || !document.activeElement || document.activeElement === document.body;
     if (opener && free && holds(document.body, opener)) focusOn(opener);
   };
