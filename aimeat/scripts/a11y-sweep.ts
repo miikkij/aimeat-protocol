@@ -26,11 +26,16 @@
  *   pnpm a11y:sweep --base https://aimeat.io               # public pages of a node
  *   A11Y_SWEEP_USER=... A11Y_SWEEP_PASSWORD=... pnpm a11y:sweep --base <url> --signed-in
  *   Options: --only <text> --out <dir> --fail-on critical|serious|moderate|minor
+ *     --except v1/docs,v1/x            pages reported but not counted by --fail-on: a known limitation
+ *                                      named in ACCESSIBILITY.md, such as Swagger UI's own markup
  *     --pages index.html,server.html   visit exactly these paths under --base, signed out
  *   Git Bash turns an argument that starts with / into a Windows path: --only profile, not /v1/profile.
- *   Exit 1 when --fail-on is given and a page has a violation of that impact or worse. The report is
- *   <out>/index.html.
+ *   Exit 1 when --fail-on is given and a page has a violation of that impact or worse, or misses one
+ *   of the four page checks. The report is <out>/index.html. Under GitHub Actions each failing page is
+ *   also an error annotation titled "Accessibility <path>", which the nightly's issue job copies.
  * @version-history
+ *   v1.1.0 — 2026-12-21 — --except, the four page checks counted by --fail-on, and an annotation per
+ *     failing page under GitHub Actions, for the nightly run (wish-the-accessibility-sweep-runs-in-the-nightly-ci).
  *   v1.0.1 — 2026-12-20 — The wordmark's AT is left out of the check: WCAG 1.4.3 asks no contrast of text that is part of a logo.
  *   v1.0.0 — 2026-12-20 — Initial.
  */
@@ -60,6 +65,8 @@ const IMPACTS = ['minor', 'moderate', 'serious', 'critical'] as const;
 type Impact = typeof IMPACTS[number];
 const FAIL_ON = arg('fail-on') as Impact | '';
 if (FAIL_ON && !IMPACTS.includes(FAIL_ON)) throw new Error(`--fail-on takes ${IMPACTS.join(', ')}`);
+/** Paths --fail-on leaves out (no leading slash on the command line; Git Bash rewrites one). */
+const EXCEPT = new Set(arg('except').split(',').filter(Boolean).map((p) => (p.startsWith('/') ? p : `/${p}`)));
 /** The axe rule sets of the target this project states (ACCESSIBILITY.md: WCAG 2.2 AA). */
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const VIEWPORT = { width: 1280, height: 900 };
@@ -199,8 +206,26 @@ async function main(): Promise<void> {
   console.log(`\n${Object.keys(byRule).length} axe rule(s) broken, ${total} page-rule pair(s). Report: ${join(OUT, 'index.html')}`);
   if (FAIL_ON) {
     const floor = IMPACTS.indexOf(FAIL_ON);
-    const bad = rows.filter(r => r.violations.some(v => IMPACTS.indexOf(v.impact) >= floor));
-    if (bad.length) { console.log(`${bad.length} page(s) have a violation of impact ${FAIL_ON} or worse.`); process.exit(1); }
+    const failing = rows
+      .filter(r => !EXCEPT.has(r.path.split('?')[0]))
+      .map(r => ({ r, why: [
+        ...r.violations.filter(v => IMPACTS.indexOf(v.impact) >= floor).map(v => `${v.id} (${v.impact}, ${v.nodes} element(s))`),
+        ...factFindings(r.facts),
+      ] }))
+      .filter(x => x.why.length);
+    if (EXCEPT.size) console.log(`Not counted: ${[...EXCEPT].join(', ')}`);
+    if (failing.length) {
+      console.log(`${failing.length} page(s) have a violation of impact ${FAIL_ON} or worse, or miss a page check.`);
+      // GitHub keeps at most 10 error annotations per step: the first nine pages, then one line for the rest.
+      if (process.env.GITHUB_ACTIONS === 'true') {
+        const line = (s: string) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+        for (const { r, why } of failing.slice(0, 9)) {
+          console.log(`::error title=Accessibility ${r.path}${r.signedIn ? ' (signed in)' : ''}::${line(why.join('; '))}`);
+        }
+        if (failing.length > 9) console.log(`::error title=Accessibility, ${failing.length - 9} more page(s)::${line(failing.slice(9).map(x => x.r.path).join(', '))}`);
+      }
+      process.exit(1);
+    }
   }
 }
 

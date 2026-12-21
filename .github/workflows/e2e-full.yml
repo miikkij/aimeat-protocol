@@ -578,6 +578,61 @@ jobs:
           echo
           echo "The image builds, starts and answers /v1/health/ready with 200."
 
+  # THE ACCESSIBILITY SWEEP (2026-12-21, wish-the-accessibility-sweep-runs-in-the-nightly-ci). Every
+  # page of a sandbox node, signed out and signed in as its first owner, through axe-core's WCAG 2.2
+  # A and AA rules and the four page checks axe does not make (skip link first, one main, one h1, a
+  # page language): aimeat/scripts/a11y-sweep.ts. Red on a serious or critical violation or a missed
+  # page check. /v1/docs is reported and not counted: its findings are Swagger UI's own markup, a
+  # known limitation in ACCESSIBILITY.md. The report is the a11y-sweep artifact; a red page is an
+  # annotation titled "Accessibility <path>", which the issue job copies.
+  a11y-sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        working-directory: aimeat
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Start a sandbox node
+        working-directory: aimeat
+        run: pnpm sandbox
+
+      - name: Sweep every page
+        working-directory: aimeat
+        run: pnpm a11y:sweep --sandbox --signed-in --fail-on serious --except v1/docs --out test-results/a11y-sweep
+
+      - name: Publish the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: a11y-sweep
+          path: aimeat/test-results/a11y-sweep/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Stop the sandbox node
+        if: ${{ always() }}
+        working-directory: aimeat
+        run: pnpm sandbox --stop || true
+
   # THE ISSUE IS WRITTEN BY A JOB OF ITS OWN. The sweep installs and runs the whole dependency tree,
   # so it holds a token that can only read; this job holds the one that writes issues and runs
   # nothing but the gh CLI the runner carries. It reads each leg's result from this run (a sweep leg
@@ -589,7 +644,7 @@ jobs:
   # dispatched one on its ready/<session> branch) tests work that is not on main; its red is not
   # main's, so it opens and closes nothing.
   issue:
-    needs: [sweep, pack-smoke, stripe-testmode, upgrade-from-release, docker-image]
+    needs: [sweep, pack-smoke, stripe-testmode, upgrade-from-release, docker-image, a11y-sweep]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -622,6 +677,10 @@ jobs:
           - job: docker-image
             title: Nightly build and start of the Docker image is red
             what: The Docker image built from aimeat/Dockerfile with the repository root as the repo context, started on SQLite
+          - job: a11y-sweep
+            title: Nightly accessibility sweep is red
+            what: The accessibility sweep of every page of a sandbox node (aimeat/scripts/a11y-sweep.ts, WCAG 2.2 AA)
+            advice: Open the a11y-sweep artifact of the run for the report. A page red here has a serious or critical axe-core violation or misses a page check (skip link first, one main, one h1, a page language); ACCESSIBILITY.md lists what is known and not counted.
     steps:
       - name: Read this leg's result
         id: sweep
@@ -659,6 +718,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TITLE: ${{ matrix.title }}
           WHAT: ${{ matrix.what }}
+          ADVICE: ${{ matrix.advice }}
           JOB_ID: ${{ steps.sweep.outputs.job_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -671,9 +731,12 @@ jobs:
 
           $RED"
           fi
+          if [ -z "$ADVICE" ]; then
+            ADVICE="The sweep is advisory and blocks nothing; a suite that is red here and matters is one to fix and promote into the guard tier (test/run-e2e-ci.ts, GUARD_SUITES). See docs/coding-guidelines/testing-requirements.md Rule 1b and docs/pitfalls.md §18 before reading a red suite as a regression."
+          fi
           BODY="$WHAT failed: $RUN_URL$RED
 
-          The sweep is advisory and blocks nothing; a suite that is red here and matters is one to fix and promote into the guard tier (test/run-e2e-ci.ts, GUARD_SUITES). See docs/coding-guidelines/testing-requirements.md Rule 1b and docs/pitfalls.md §18 before reading a red suite as a regression."
+          $ADVICE"
           EXISTING="$(gh issue list --label nightly-sweep --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')"
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --body "Still red on $(date -u +%Y-%m-%d): $RUN_URL$RED"

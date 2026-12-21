@@ -17,6 +17,8 @@
  * @structure renderPolicyNotSetPage(missing, locale, page)
  * @usage res.status(503).type('text/html').send(renderPolicyNotSetPage(missing, locale, 'privacy'))
  * @version-history
+ *   v1.0.1 — 2026-12-21 — The content is the page's main region, as on every other page; the nightly
+ *     accessibility sweep found none (scripts/a11y-sweep.ts).
  *   v1.0.0 — 2026-10-11 — Moved out of portal.ts and rewritten: the Config page and its labels in
  *     place of "set the environment variables and restart", the terms page named as itself, Spanish.
  */
@@ -84,7 +86,7 @@ export function renderPolicyNotSetPage(missing: readonly string[], locale: Local
     h1{font-size:24px;margin-bottom:16px}ul{background:#f4f4f0;padding:14px 16px 14px 34px;border-radius:6px;font-size:14px}
     code{font-size:12px;color:#5a5a55;margin-left:6px}
     .warn{background:#fff5f4;border-left:3px solid #E8564A;padding:12px 16px;border-radius:4px;margin:18px 0}</style>
-    </head><body><h1>${title}</h1><div class="warn"><p>${w.why}</p><p>${how}</p></div>
+    </head><body><main><h1>${title}</h1><div class="warn"><p>${w.why}</p><p>${how}</p></div>
     <ul>${fields}</ul><p>${w.env}</p>
-    </body></html>`;
+    </main></body></html>`;
 }
