@@ -20,11 +20,14 @@
  *   update answers which call actually moved it, and the loser is told so rather than being told
  *   nothing.
  *
- * @structure createTask() · listTasks() · getTask() · mayReadV2Task() · V2_TASK_NOT_YOURS · readV2Task() ·
+ * @structure deliveryId() · createTask() · listTasks() · getTask() · mayReadV2Task() · V2_TASK_NOT_YOURS · readV2Task() ·
  *   listReadableV2Tasks() · setTaskStatus() · cancelTask() · announceTasksCancelled()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
  *   2026-12-21 — A task for a connector's anchor is refused 409 AGENT_IS_ANCHOR (services/agent/anchor.ts).
+ *   2026-12-21 — notify() gives an update its own delivery id (deliveryId): it went out under the task id,
+ *     which the tunnel had already marked acknowledged for the assignment, so a connected assignee never
+ *     heard a cancel and a caller heard only the first update of a task (suositus 12 part D).
  *   2026-12-16 — readV2Task and listReadableV2Tasks: the REST and MCP task reads ask mayReadV2Task, as
  *     the A2A reads do (decision-a2a-task-reads-ask-the-same-rule-as-rest; security review portion 20,
  *     F-93b62d6a59).
@@ -71,6 +74,16 @@ export { TASK_ASSIGNED_KIND, TASK_UPDATED_KIND };
 
 const MAX_LIST_LIMIT = 200;
 
+/**
+ * The delivery id of a task notice. The assignment keeps the task id, which the on-connect replay of a
+ * working task also uses (connect-tunnel/push.ts), so a runtime can tell the two apart. Each update is
+ * its own event: the tunnel skips an id it has seen acknowledged (connect-tunnel.ts onDelivery), and an
+ * update under the task id was skipped after the assignment, and every update after the first.
+ */
+export function deliveryId(kind: string, task: Pick<AgentV2TaskRecord, 'taskId' | 'status' | 'lastUpdatedAt'>): string {
+  return kind === TASK_ASSIGNED_KIND ? task.taskId : `${task.taskId}:${task.status}:${task.lastUpdatedAt}`;
+}
+
 /** Tell a principal something happened to a task it cares about. Never fails the operation. */
 function notify(target: string, kind: string, task: AgentV2TaskRecord): void {
   // UNCONDITIONAL, and before the tunnel gate. An A2A client streaming this task is not anybody's
@@ -86,7 +99,7 @@ function notify(target: string, kind: string, task: AgentV2TaskRecord): void {
   }
   try {
     if (nodeContext().tunnel?.isConnected(target)) {
-      emitDelivery({ target, kind, id: task.taskId, payload: { taskId: task.taskId, status: task.status, contextId: task.contextId } });
+      emitDelivery({ target, kind, id: deliveryId(kind, task), payload: { taskId: task.taskId, status: task.status, contextId: task.contextId } });
     }
   } catch (err) {
     logger.warn('v2 task: the tunnel notification failed; the task is stored and readable', {

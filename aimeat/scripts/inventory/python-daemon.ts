@@ -51,6 +51,7 @@
  * @usage import { daemonFindings } from './inventory/python-daemon.js';
  * @version-history
  *   2026-12-21 — The _space_contract incident is fixed (aimeat-crewai 0.45.3); the header says so.
+ *   2026-12-21 — DAEMON_CEILING 43: GET /local/notices/next, the connector's own (suositus 12 part D).
  *   2026-12-21 — DAEMON_CEILING 42: `aimeat connect anchor` (crewfive recommendation 09).
  *   v1.0.0 — 2026-10-18 — Initial (wish wish-vertailutarkistus-python-paketin-ja-liittimen-kahdennuksille).
  *   v1.1.0 — 2026-11-04 — codebase analysis 2026-11-03, item A14: the REST helper calls (_call,
@@ -67,7 +68,7 @@ import { parse as parseYaml } from 'yaml';
  * (approved by Jouni, 2026-10-31). 42 on 2026-12-21: POST /v1/agents/v2/anchor, `aimeat connect
  * anchor` (crewfive recommendation 09).
  */
-export const DAEMON_CEILING = 42;
+export const DAEMON_CEILING = 43;
 export const DAEMON_ALLOWLIST = 'security/python-daemon-parity.json';
 
 /**

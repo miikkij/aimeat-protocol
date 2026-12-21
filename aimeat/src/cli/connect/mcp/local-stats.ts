@@ -18,6 +18,7 @@
  *   registerLocalStats(app, stats, { agents: () => registry.list(), channel: g => channels.get(g), mcpSessions: () => transports.size });
  *   ch.onActivity = (kind, item) => stats.record(entry, kind, item);
  * @version-history
+ *   v1.1.0 — 2026-12-21 — A notice (./local-channel.ts NOTICE_KINDS) is counted and summarised.
  *   v1.0.0 — 2026-09-24 — Created for `aimeat connect tui`.
  */
 import type { Express, Request, Response, NextFunction } from 'express';
@@ -43,7 +44,7 @@ export interface ActivityEvent {
 }
 
 type Counts = Record<ActivityKind, number>;
-const zeroCounts = (): Counts => ({ task: 0, record: 0, dm: 0, message: 0, cancelled: 0, invoke: 0 });
+const zeroCounts = (): Counts => ({ task: 0, record: 0, dm: 0, message: 0, cancelled: 0, notice: 0, invoke: 0 });
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
@@ -60,6 +61,8 @@ export function summarise(kind: ActivityKind, item: unknown): string {
     text = [from, what].filter(Boolean).join(': ') || null;
   } else if (kind === 'invoke') {
     text = str(o.capability);
+  } else if (kind === 'notice') {
+    text = [str(o.kind), str(o.reaction) ?? str(o.status) ?? str(o.taskId) ?? str(o.messageId)].filter(Boolean).join(' ') || null;
   } else {
     text = str(o.title) ?? str(o.description);
   }

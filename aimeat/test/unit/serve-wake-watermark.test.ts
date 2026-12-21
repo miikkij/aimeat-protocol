@@ -7,6 +7,8 @@
  *   one wake, the second park blocks; an event landing between listing and parking is not lost; a
  *   parked waiter's resolution counts as the report; quiet timeout stays false.
  * @version-history
+ *   v1.4.0 — 2026-12-21 — Notices: v2 turns and tasks wake and are queued once, a v2 update and a mark
+ *     are counted and queued without a wake, and a kind with no handler is logged once.
  *   v1.3.0 — 2026-12-20 — A message pushed live (`agent.message`, handleMessage) is reported live and new.
  *   v1.2.0 — 2026-12-20 — The wake report: kinds, live or backlog, new or seen; one backlog frame is one
  *     wake (red on the old code, where a frame with a task and a message woke a parked consumer twice).
@@ -19,6 +21,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { AgentChannel } from '../../src/cli/connect/mcp/local-server.js';
+import { unhandledDelivery } from '../../src/cli/connect/mcp/local-channel.js';
+import { deliveryId, TASK_ASSIGNED_KIND, TASK_UPDATED_KIND } from '../../src/services/agent/v2-tasks-ops.js';
 import type { RegisteredAgent } from '../../src/cli/connect/agent-registry.js';
 
 // nextWake/signalWake touch nothing on the entry. handleTask reads config.wake (absent → wakeAgent
@@ -151,7 +155,7 @@ describe('the wake report', () => {
     ch.handleBacklog({ tasks: [{ id: 'task-1' }], messages: [{ id: 'msg-1' }] });
     await expect(parked).resolves.toEqual({
       source: 'backlog', new: 0, since: expect.any(String),
-      kinds: { task: { live: 0, backlog: 1, new: 0 }, message: { live: 0, backlog: 1, new: 0 }, record: zero, dm: zero, definition: zero, cancelled: zero },
+      kinds: { task: { live: 0, backlog: 1, new: 0 }, message: { live: 0, backlog: 1, new: 0 }, record: zero, dm: zero, definition: zero, cancelled: zero, v2: zero, reaction: zero },
     });
     // One frame, one wake: the parked consumer is not woken a second time for the same frame.
     // Red on the old code, where the task and the message each signalled.
@@ -184,7 +188,7 @@ describe('the wake report', () => {
       kinds: {
         task: { live: 1, backlog: 0, new: 1 }, record: { live: 1, backlog: 0, new: 1 },
         definition: { live: 1, backlog: 0, new: 1 }, dm: { live: 1, backlog: 0, new: 1 },
-        cancelled: { live: 1, backlog: 0, new: 1 }, message: zero,
+        cancelled: { live: 1, backlog: 0, new: 1 }, message: zero, v2: zero, reaction: zero,
       },
     });
     // The definition still reaches the record queue the runtime drains.
@@ -219,5 +223,62 @@ describe('the wake report', () => {
   it('a quiet park answers null', async () => {
     const ch = new AgentChannel(entry);
     await expect(ch.nextWakeReport(20)).resolves.toBeNull();
+  });
+});
+
+describe('AgentChannel notices (suositus 12 part D)', () => {
+  it('a v2 task wakes as v2 and is queued with its id; the connect replay of it is counted, not new, not queued again', async () => {
+    const ch = new AgentChannel(entry);
+    const parked = ch.nextWakeReport(5_000);
+    expect(ch.handleNotice('v2.task.assigned', { taskId: 't-1', status: 'working' }, 't-1')).toBe(true);
+    await expect(parked).resolves.toMatchObject({ new: 1, kinds: { v2: { live: 1, new: 1 } } });
+    await expect(ch.nextNotice(0)).resolves.toMatchObject({ kind: 'v2.task.assigned', id: 't-1', new: true, event: { taskId: 't-1' } });
+
+    ch.handleNotice('v2.task.assigned', { taskId: 't-1', status: 'working' }, 't-1');
+    await expect(ch.nextWakeReport(0)).resolves.toMatchObject({ new: 0, kinds: { v2: { live: 1, new: 0 } } });
+    await expect(ch.nextNotice(0)).resolves.toBeNull();
+  });
+
+  it('a v2 turn wakes; a v2 update and a mark are counted and queued and wake nobody on their own', async () => {
+    const ch = new AgentChannel(entry);
+    ch.handleNotice('v2.task.updated', { taskId: 't-2', status: 'cancelled' }, 't-2:cancelled:2026-12-21T10:00:00Z');
+    ch.handleNotice('dm.reaction', { messageId: 'm-1', reaction: '✓' }, 'm-1:✓:alice@node');
+    await expect(ch.nextWakeReport(0)).resolves.toBeNull();
+    await expect(ch.nextNotice(0)).resolves.toMatchObject({ kind: 'v2.task.updated' });
+    await expect(ch.nextNotice(0)).resolves.toMatchObject({ kind: 'dm.reaction', event: { reaction: '✓' } });
+
+    ch.handleNotice('v2.message', { messageId: 'v2m-1' }, 'v2m-1');
+    await expect(ch.nextWakeReport(0)).resolves.toMatchObject({
+      new: 3, kinds: { v2: { live: 2, new: 2 }, reaction: { live: 1, new: 1 }, task: { live: 0, backlog: 0, new: 0 } },
+    });
+  });
+
+  it('a parked notice reader gets the notice the moment it arrives', async () => {
+    const ch = new AgentChannel(entry);
+    const parked = ch.nextNotice(5_000);
+    ch.handleNotice('dm.reaction', { messageId: 'm-2', reaction: '👍' }, 'm-2:👍:bob@node');
+    await expect(parked).resolves.toMatchObject({ kind: 'dm.reaction', id: 'm-2:👍:bob@node' });
+  });
+
+  it('a kind with no handler is refused by handleNotice and logged once per kind', () => {
+    const ch = new AgentChannel(entry);
+    expect(ch.handleNotice('goal_work_offered', { goal_id: 'g' }, 'g:w')).toBe(false);
+    const lines: string[] = [];
+    expect(unhandledDelivery('unit.kind.a', 'unit-agent@unit-owner', l => lines.push(l))).toBe(true);
+    expect(unhandledDelivery('unit.kind.a', 'other@unit-owner', l => lines.push(l))).toBe(false);
+    expect(unhandledDelivery('unit.kind.b', 'unit-agent@unit-owner', l => lines.push(l))).toBe(true);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('"unit.kind.a"');
+    expect(lines[0]).toContain('does not handle');
+  });
+});
+
+describe('v2 task delivery ids', () => {
+  const task = { taskId: 'task-9', status: 'working' as const, lastUpdatedAt: '2026-12-21T10:00:00.000Z' };
+  it('the assignment keeps the task id; each update has its own', () => {
+    expect(deliveryId(TASK_ASSIGNED_KIND, task)).toBe('task-9');
+    const cancelled = deliveryId(TASK_UPDATED_KIND, { ...task, status: 'cancelled', lastUpdatedAt: '2026-12-21T10:01:00.000Z' });
+    expect(cancelled).not.toBe('task-9');
+    expect(deliveryId(TASK_UPDATED_KIND, { ...task, lastUpdatedAt: '2026-12-21T10:02:00.000Z' })).not.toBe(deliveryId(TASK_UPDATED_KIND, task));
   });
 });

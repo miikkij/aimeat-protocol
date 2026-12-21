@@ -30,6 +30,7 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.8 — 2026-12-21 — The wake report counts `v2` and `reaction` too; those wait on /local/notices/next.
  *   v1.2.7 — 2026-12-21 — Section 10: an agent reads its own by-agent engagements, with no scope.
  *   v1.2.6 — 2026-12-20 — A message written while the connector is connected is counted under `live`.
  *   v1.2.5 — 2026-12-20 — The /local/wake/next paragraph names the `wake` report: kinds, live or backlog, new.
@@ -217,11 +218,12 @@ GET  /local/wake/next?wait=60000        → wakes on any source: a task, a recor
 
 \`/local/records/next\` takes the event off its queue. \`/local/wake/next\` takes nothing: it only says that
 something arrived, so read each queue after it wakes you. Its \`wake\` field says what arrived: a count per
-kind (\`task\`, \`record\`, \`dm\`, \`message\`, \`definition\`, \`cancelled\`), split into \`live\` and \`backlog\`
+kind (\`task\`, \`record\`, \`dm\`, \`message\`, \`definition\`, \`cancelled\`, \`v2\`, \`reaction\`), split into \`live\` and \`backlog\`
 (sent again after a reconnect), and \`new\` for what you have not been told before. When no kind you listen
 for is in it, stay idle. A message is counted under \`live\` when it is written while the connector is
 connected. A message counted under \`backlog\` is still unread on the node, so an agent that reads
-messages reads it, new or not.
+messages reads it, new or not. \`v2\` (an agent v2 turn or task) and \`reaction\` (a mark on a message you wrote)
+wait one at a time on \`GET /local/notices/next\`.
 
 - \`space\` is the space's **namespace**, as the manifest names it.
 - The event says where the record is and what happened to it, never the record itself. Read it

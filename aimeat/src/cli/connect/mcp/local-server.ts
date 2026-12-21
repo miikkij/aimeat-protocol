@@ -35,6 +35,8 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-21 -- v2 turns and tasks and a mark on the agent's message go to GET /local/notices/next
+ *     (local-notices.ts), and a delivery kind with no handler is logged once per kind; both were dropped.
  *   2026-12-20 -- GET /local/wake/next answers `wake` beside `woke`: the kinds and counts of the
  *     deliveries that woke the agent, live or backlog, and how many were new (local-channel.ts
  *     WakeReport). A backlog frame is one wake, and a published crew definition counts as `definition`.
@@ -167,7 +169,7 @@ import { reportPrograms } from '../program-report.js';
 import { AgentRegistry, type RegisteredAgent } from '../agent-registry.js';
 import { displayName } from '../agent-registry.js';
 import { startPollerForAgent, type PollerHandle } from './poller.js';
-import { AgentChannel, type SpaceRef } from './local-channel.js';
+import { AgentChannel, unhandledDelivery, type SpaceRef } from './local-channel.js';
 import { InvokeChannel, registerLocalInvokeRoutes } from './local-invoke.js';
 import { registerLocalMcp } from './local-mcp.js';
 import { pollWaitMs, refuseUnknownAgent } from './local-poll-guard.js';
@@ -182,6 +184,7 @@ import { checkBuildFreshness, announceBuild, buildIdentity } from '../../../util
 import { installTimestampedOutput } from '../../../utils/log-timestamps.js';
 import { registerLocalCallRoute } from './local-call.js';
 import { registerLocalDepartedRoute } from './local-departed.js';
+import { registerLocalNoticesRoute } from './local-notices.js';
 import { LLM_TURN_TIMEOUT_MS, isLlmRoutePath } from '../../../services/ai/turn-timeout.js';
 
 // The `serve.json` contract -- schema version, its two row shapes, where the file lives and
@@ -315,7 +318,7 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
         stats.record(entry, 'invoke', frame);
         inv.handleInvoke(frame);
       },
-      onDeliver: (kind, payload) => {
+      onDeliver: (kind, payload, id) => {
         if (kind === 'task_assigned') ch.handleTask(payload, 'deliver');
         else if (kind === 'workspace.record') ch.handleRecord(payload);
         // A published crew definition: the runtime parked on records/wake reads its key and reloads.
@@ -326,6 +329,8 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
         else if (kind === 'task.cancelled') ch.handleCancelled(payload);
         // The owner allowed or stopped a program on the node: report again and act on the answer.
         else if (kind === 'connector.programs_decided') void reportPrograms(entry);
+        // v2 turns and tasks, a mark on the agent's message: queued for the runtime (local-notices.ts).
+        else if (!ch.handleNotice(kind, payload, id)) unhandledDelivery(kind, `${entry.agent}@${entry.owner}`);
       },
       // One frame, one wake (local-channel.ts handleBacklog).
       onBacklog: (backlog) => ch.handleBacklog(backlog),
@@ -655,6 +660,7 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
 
   // `POST /local/call/:tool`: the shell-callable tool dispatch over the tunnel (./local-call.ts).
   registerLocalCallRoute(app, resolveAgent);
+  registerLocalNoticesRoute(app, resolveAgent, g => channels.get(g));
   registerLocalDepartedRoute(app, () => registry.list().filter(e => channels.get(e.gaii)?.transportMode !== 'auth_failed').map(e => e.gaii));
 
   app.get('/local/status', (_req: Request, res: Response) => {

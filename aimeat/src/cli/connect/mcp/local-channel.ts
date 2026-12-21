@@ -8,11 +8,19 @@
  *   test (test/unit/serve-wake-watermark.test.ts) and any other importer keep resolving.
  * @structure
  *   - QueuedTask / QueuedRecord / SpaceRef — the queue item shapes
- *   - AgentChannel — handleTask/handleRecord/handleDm/handleMessages/handleCancelled feed the queues;
- *     nextTask/nextRecord/nextDm/nextWake are the long-poll reads; drainWaiters on shutdown.
+ *   - AgentChannel — handleTask/handleRecord/handleDm/handleMessages/handleCancelled/handleNotice feed
+ *     the queues; nextTask/nextRecord/nextDm/nextNotice/nextWake are the long-poll reads; drainWaiters
+ *     on shutdown.
+ *   - NOTICE_KINDS — the deliveries passed on to the runtime as notices; unhandledDelivery — the one
+ *     line for a kind the daemon does not know.
  * @usage
  *   const ch = new AgentChannel(entry); ch.handleTask(payload, 'deliver'); await ch.nextTask(25_000);
  * @version-history
+ *   v1.6.0 — 2026-12-21 — Notices: `v2.message`, `v2.task.assigned`, `v2.task.updated` and `dm.reaction`
+ *     reach the runtime on /local/notices/next and are counted in the wake report as `v2` and
+ *     `reaction`. The daemon had no branch for them and dropped each one without a word, while the
+ *     node and its guide promise them to a connected runtime. A kind the daemon does not know is
+ *     logged once per kind (`unhandledDelivery`). Suositus 12 part D.
  *   v1.5.0 — 2026-12-20 — `handleMessage`: an inbound message the node pushes live (`agent.message`)
  *     wakes the agent at once and is counted as `message`, `live`, new. The same message in a later
  *     backlog is counted as not new. Before, a message reached the daemon only in a backlog, which
@@ -48,16 +56,59 @@ import { legacyWakeAdapter } from './poller.js';
 import { launchTaskRunner, isRunner } from '../task-runner.js';
 
 /** What kind of delivery an `onActivity` report is. `invoke` is reported by the daemon itself. */
-export type ActivityKind = 'task' | 'record' | 'dm' | 'message' | 'cancelled' | 'invoke';
+export type ActivityKind = 'task' | 'record' | 'dm' | 'message' | 'cancelled' | 'notice' | 'invoke';
 
 /**
  * What can wake an agent, as /local/wake/next reports it. `definition` is a published crew
  * definition (`crew.def_updated`), which shares the record queue but is not a workspace record.
  * `cancelled` is counted but never wakes on its own: a cancel matters only to a task the runtime is
  * about to start, and it reads the cancelled set before that start (/local/cancelled).
+ * `v2` and `reaction` are notices (NOTICE_KINDS): an agent v2 turn or task handle, and a mark on a
+ * message the agent wrote.
  */
-export type WakeKind = 'task' | 'record' | 'dm' | 'message' | 'definition' | 'cancelled';
-export const WAKE_KINDS: readonly WakeKind[] = ['task', 'record', 'dm', 'message', 'definition', 'cancelled'];
+export type WakeKind = 'task' | 'record' | 'dm' | 'message' | 'definition' | 'cancelled' | 'v2' | 'reaction';
+export const WAKE_KINDS: readonly WakeKind[] = ['task', 'record', 'dm', 'message', 'definition', 'cancelled', 'v2', 'reaction'];
+
+/**
+ * THE DELIVERIES THE DAEMON PASSES ON AS NOTICES, AND WHICH OF THEM WAKE.
+ *
+ * The node sends these to the identity's socket (services/agent/v2-messaging.ts, v2-tasks-ops.ts,
+ * services/message/reactions.ts) and its guide promises them to a connected runtime; the daemon holds
+ * that socket, so it is the runtime's only way to hear them. It acts on none of them itself: each goes
+ * on the notice queue, whole, with the delivery's id, and the runtime reads the turn, the task or the
+ * thread through its own calls.
+ *
+ * `wakes` follows the node's own list of deliveries that hand an agent new work
+ * (services/agent/stop-rules.ts WAKE_DELIVERY_KINDS, which a stopped agent does not get): a v2 turn
+ * and a v2 task assigned to the agent wake it. An update of a v2 task and a mark on a message are about
+ * something already in hand, so they are counted for the next report and wait on the queue, like a
+ * cancel: a runtime that wants them at once parks on /local/notices/next.
+ */
+export const NOTICE_KINDS: Readonly<Record<string, { report: WakeKind; wakes: boolean }>> = {
+  'v2.message': { report: 'v2', wakes: true },
+  'v2.task.assigned': { report: 'v2', wakes: true },
+  'v2.task.updated': { report: 'v2', wakes: false },
+  'dm.reaction': { report: 'reaction', wakes: false },
+};
+
+/** One notice for the runtime: the delivery's kind and id, whether this daemon had it before, and its payload. */
+export interface QueuedNotice { kind: string; id: string | null; new: boolean; event: Record<string, unknown>; receivedAt: string }
+type NoticeWaiter = (item: QueuedNotice | null) => void;
+
+/** The kinds already logged as unknown in this process: one line per kind, whichever agent it came for. */
+const unknownKindsLogged = new Set<string>();
+
+/**
+ * A delivery of a kind the daemon has no handler for: say so once per kind while the daemon runs,
+ * so a node that sends something new is seen instead of dropped without a word. Returns whether it
+ * logged. `log` is for the test.
+ */
+export function unhandledDelivery(kind: string, who: string, log: (line: string) => void = (l) => console.error(l)): boolean {
+  if (unknownKindsLogged.has(kind)) return false;
+  unknownKindsLogged.add(kind);
+  log(`[serve:${who}] the node sent a delivery of kind "${kind || '(none)'}", which this connector does not handle, so it was dropped. Later deliveries of this kind are dropped without this line until the daemon restarts.`);
+  return true;
+}
 
 /** One kind's deliveries since the last report: by how they came, and how many this daemon had not seen. */
 export interface WakeKindCount { live: number; backlog: number; new: number }
@@ -75,7 +126,7 @@ export interface WakeReport {
   new: number;
   /** When the first delivery of this report arrived. */
   since: string;
-  /** All six kinds, zero when none came. */
+  /** Every kind of WAKE_KINDS, zero when none came. */
   kinds: Record<WakeKind, WakeKindCount>;
 }
 
@@ -152,6 +203,10 @@ export class AgentChannel {
   private recordWaiters: RecordWaiter[] = [];
   private dmQueue: QueuedRecord[] = [];
   private dmWaiters: RecordWaiter[] = [];
+  private noticeQueue: QueuedNotice[] = [];
+  private noticeWaiters: NoticeWaiter[] = [];
+  /** Notice ids this daemon has queued: a v2 task the node announces again on each connect is queued once. */
+  private seenNoticeIds = new Set<string>();
   /** One-shot waiters for the unified /local/wake/next signal (see nextWakeReport/signalWake). */
   private wakeWaiters: Array<(report: WakeReport | null) => void> = [];
   /** The deliveries since the last wake report, handed to whoever takes the next report. */
@@ -253,6 +308,47 @@ export class AgentChannel {
         resolve(null);
       }, Math.min(waitMs, MAX_WAIT_MS));
       this.dmWaiters.push(waiter);
+    });
+  }
+
+  /**
+   * A delivery of NOTICE_KINDS: queued for /local/notices/next and counted for the wake report. False
+   * for any other kind, which the caller then reports (unhandledDelivery). The delivery id dedups the
+   * queue, as a task's id does: the node announces every working v2 task again on each connect, under
+   * its task id, as a delivery and not in the backlog frame; a repeat is counted under `live` with
+   * `new` 0 and is not queued twice.
+   */
+  handleNotice(kind: string, payload: unknown, id?: string): boolean {
+    const spec = NOTICE_KINDS[kind];
+    if (!spec) return false;
+    if (!payload || typeof payload !== 'object') return true;
+    const key = id ? `${kind}/${id}` : null;
+    const isNew = !key || !this.seenNoticeIds.has(key);
+    this.noteWake(spec.report, 'live', isNew);
+    if (spec.wakes) this.signalWake();
+    this.onActivity?.('notice', { kind, ...(payload as Record<string, unknown>) });
+    if (!isNew) return true;
+    if (key) this.seenNoticeIds.add(key);
+    const item: QueuedNotice = { kind, id: id ?? null, new: true, event: payload as Record<string, unknown>, receivedAt: new Date().toISOString() };
+    const waiter = this.noticeWaiters.shift();
+    if (waiter) waiter(item);
+    else this.noticeQueue.push(item);
+    return true;
+  }
+
+  /** Long-poll: the next notice, or null after `waitMs` with none. */
+  nextNotice(waitMs: number): Promise<QueuedNotice | null> {
+    const queued = this.noticeQueue.shift();
+    if (queued) return Promise.resolve(queued);
+    if (waitMs <= 0) return Promise.resolve(null);
+    return new Promise<QueuedNotice | null>((resolve) => {
+      const waiter: NoticeWaiter = (item) => { clearTimeout(timer); resolve(item); };
+      const timer = setTimeout(() => {
+        const i = this.noticeWaiters.indexOf(waiter);
+        if (i >= 0) this.noticeWaiters.splice(i, 1);
+        resolve(null);
+      }, Math.min(waitMs, MAX_WAIT_MS));
+      this.noticeWaiters.push(waiter);
     });
   }
 
@@ -433,6 +529,7 @@ export class AgentChannel {
     for (const w of this.waiters.splice(0)) w(null);
     for (const w of this.recordWaiters.splice(0)) w(null);
     for (const w of this.dmWaiters.splice(0)) w(null);
+    for (const w of this.noticeWaiters.splice(0)) w(null);
     for (const w of this.wakeWaiters.splice(0)) w(null);
   }
 }
