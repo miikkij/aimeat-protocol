@@ -1133,18 +1133,18 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App-dev grant records in a system namespace. Since 2026-12-16 (security review portion 23, F-96b2ac347a) listRightsHeldBy lists the caller's own app roster rows (appmember.*.<account>) and blanket build grants (appdevall.*.<account>), filtered in storage to the caller, to list the rights the caller holds; grant rows only, no content, shown only to the caller."
     },
-    "src/services/app/error-reports.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-20 (app error reports), the node's own read: the owner's error record for one of their own apps (signals.errors.app.*), read for that owner alone after ownAppErrors checked the app is theirs. It holds error messages, page addresses and counts the node itself wrote, redacted of e-mail addresses, long numbers and tokens. No workspace or file content."
-    },
     "src/services/app/error-overview.ts": {
       "reads": {
         "listMemory": 1,
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-12-21 (app error overviews), the node's own read: the app error records (signals.errors.app.*) the node itself wrote, for the owner's own apps (listMemory on the caller's own account) or, for the operator behind requireOperator, every owner's app. They hold redacted error messages, coarse browser labels, sign-in counts and failed script addresses; no workspace, file or memory content of a person."
+    },
+    "src/services/app/error-reports.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-20 (app error reports), the node's own read: the owner's error record for one of their own apps (signals.errors.app.*), read for that owner alone after ownAppErrors checked the app is theirs. It holds error messages, page addresses and counts the node itself wrote, redacted of e-mail addresses, long numbers and tokens. No workspace or file content."
     },
     "src/services/app/legal.ts": {
       "reads": {
@@ -2765,11 +2765,17 @@
       },
       "why": "Written 2026-12-06 (set installs), the node's own read: whether a set install record already exists under the install-sets namespace, which no principal writes. No content."
     },
+    "src/services/install/place-name.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-21 (security review portion 29, F-4dd7f187d2), the node's own read: the start-up apply's install-set record, by the key the startup-record pointer holds, in the install-sets system namespace no principal writes. Only its organism ids are read; the place's name comes from the organism. No content."
+    },
     "src/services/install/set-apply.ts": {
       "reads": {
-        "listMemory": 1
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Applied install-set records."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Applied install-set records. 2026-12-21 (security review portion 29, F-4dd7f187d2): ownerAppliedRecords lists one owner's records of the same install-sets system namespace by key prefix. No content."
     },
     "src/services/install/set-run.ts": {
       "reads": {
@@ -2786,13 +2792,12 @@
     "src/services/install/set-trust.ts": {
       "reads": {
         "listMemory": 1,
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Applied install-set records, read for repository node ids. 2026-10-02 (package sale design, phase 3): the claimed-repositories record in the same install-sets system namespace, a list of repository node ids the operator redeemed a claim at."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Applied install-set records, read for repository node ids. 2026-10-02 (package sale design, phase 3): the claimed-repositories record in the same install-sets system namespace, a list of repository node ids the operator redeemed a claim at. 2026-12-21 (security review portion 29, F-4dd7f187d2): the startup-record pointer in the same namespace, the key of the start-up apply's first record. No content."
     },
     "src/services/install/set-view.ts": {
       "reads": {
-        "listMemory": 1,
         "listAllMemory": 1
       },
       "why": "Written 2026-12-06 (NextGen 2026-12, set installs): the owner's own install records (install-sets namespace), and the rows of a workspace the install made, read to count which are still the package's examples for that owner's page. Counts and keys reach the answer, never a row's content."
@@ -3432,7 +3437,7 @@
     },
     "src/services/packages/compose/package-withdrawals.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 5), the node's own read: the withdrawn versions of a package group and their reasons, in the system namespace package-withdrawals that no principal addresses."
     },

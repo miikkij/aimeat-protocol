@@ -17,6 +17,9 @@
  * @structure PACKAGE_FILL_SKILL_ENTRY
  * @usage import { PACKAGE_FILL_SKILL_ENTRY } from './builtin-skills.package-fill.js';
  * @version-history
+ *   2026-12-21 — The removal paragraph says that nothing is removed in a place the person no longer
+ *     runs, and that a place goes whole only for one of its owners (services/install/set-view.ts
+ *     removalOf; security review portion 29, F-6fa0a9aa5c).
  *   v1.0.2 — 2026-12-15 — `fill: none` with nothing written is a place to fill, not one to leave: ask for
  *     the person's details and write them (the next step now says so; ninth walk, 15.12).
  *   v1.0.1 — 2026-12-06 — The permissions: clear_examples takes packages:write, a removal that deletes rows, a
@@ -141,7 +144,9 @@ open: a list left with examples, a detail they did not know. Leave ids and tool 
   someone.
 - Removing the package later takes away what the package brought: its apps, the example rows that
   are still examples, and a workspace or place that then holds nothing of theirs. Every row they
-  wrote or changed stays, in the place, which is then theirs alone.
+  wrote or changed stays, in the place, which is then theirs alone. In a place the person no longer
+  runs (they left it, or are no longer its creator or an admin) nothing is removed, and a place goes
+  whole only for one of its owners.
   \`aimeat_package_instance_set { set_id, remove: true, dry_run: true }\` says exactly what would go
   and what would stay; read its \`removal.summary\` to the person before you remove anything. A
   removal that deletes rows, a workspace or a place also needs \`organism:write\` and
