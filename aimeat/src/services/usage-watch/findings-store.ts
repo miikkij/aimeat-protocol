@@ -21,6 +21,8 @@
  *   updateFinding · recordCorrection · readCorrections · startFindingsFlush · stopFindingsFlush ·
  *   storeStatus · resetFindingsStoreForTest
  * @version-history
+ *   v1.0.1 — 2026-12-21 — A flush keeps its batch in the queue until the day record is written, so a
+ *     read during the write still finds them (the person's own findings came back empty on PostgreSQL).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -79,12 +81,14 @@ export function queueFinding(f: WatchFinding): void {
 export async function flushFindings(): Promise<void> {
   if (!bound || !pending.size) return;
   const { storage, nodeId, retentionDays } = bound;
+  // The batch stays in the queue until its day record is written: emptied first, a finding was in
+  // neither place while the write waited on the database, and a read in that moment (the operator's
+  // list, the person's own findings) answered without it. Seen on PostgreSQL, whose write yields.
   const batch = [...pending.values()];
-  pending.clear();
   const byDay = new Map<string, WatchFinding[]>();
   for (const f of batch) {
     const day = dayOf(f.id);
-    if (!day) continue;
+    if (!day) { if (pending.get(f.id) === f) pending.delete(f.id); continue; }
     byDay.set(day, [...(byDay.get(day) ?? []), f]);
   }
   for (const [day, items] of byDay) {
@@ -102,11 +106,12 @@ export async function flushFindings(): Promise<void> {
         return { findings, dropped };
       }, { tag: 'security', ttlHours: (retentionDays() + 1) * 24 });
       status.written += items.length;
+      // Written: off the queue, unless a newer version of it arrived meanwhile.
+      for (const f of items) if (pending.get(f.id) === f) pending.delete(f.id);
     } catch (err) {
       status.write_errors++;
       status.last_error = String(err).slice(0, 300);
-      // Put them back unless a newer version arrived meanwhile; the next flush tries again.
-      for (const f of items) if (!pending.has(f.id)) pending.set(f.id, f);
+      // They stay in the queue; the next flush tries again.
       logger.warn('usage-watch: findings could not be written; kept for the next try', { day, error: String(err) });
     }
   }
