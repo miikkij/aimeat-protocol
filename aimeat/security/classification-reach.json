@@ -72,10 +72,10 @@
     },
     "src/commerce/membership-guest.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 4,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the purchase record of a membership bought without an account (platform namespace app-member-purchase) and the seller's sealed selling key (commerce.psp) for the card page; the sweep lists the purchase records to delete old ones. No content."
+      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the purchase record of a membership bought without an account (platform namespace app-member-purchase) and the seller's sealed selling key (commerce.psp) for the card page; the sweep lists the purchase records to delete old ones. No content. 2026-12-21 (security review portion 28): one more read of the same purchase record, to refund a paid page the sale can no longer carry out."
     },
     "src/commerce/membership-sale.ts": {
       "reads": {
@@ -3489,10 +3489,10 @@
     },
     "src/services/packages/sale/package-erasure.ts": {
       "reads": {
-        "listMemory": 3,
+        "listMemory": 7,
         "getMemory": 8
       },
-      "why": "Reviewed 2026-11-27 (secaudit2026nov26), the node's own read: the account erasure finds the package sale records that name the erased person, in the package-account-sales, package-entitlements and package-sales system namespaces that no principal addresses, and pseudonymises or deletes them. Nothing is shown or authorised from the read. 2026-12-13 (decision 4 of the M4 security review): packageRecordsOf reads the same records by the same rules and returns only the person's own (their sales, their own purchase rows, their seller list, subscriptions, held nodes and requests), only for that person's own data export."
+      "why": "2026-12-21 (security review portion 28): four more listings of the same system namespaces, for the offers the erased person wrote, the payment notes naming them as buyer, and the export of their own offers. Reviewed 2026-11-27 (secaudit2026nov26), the node's own read: the account erasure finds the package sale records that name the erased person, in the package-account-sales, package-entitlements and package-sales system namespaces that no principal addresses, and pseudonymises or deletes them. Nothing is shown or authorised from the read. 2026-12-13 (decision 4 of the M4 security review): packageRecordsOf reads the same records by the same rules and returns only the person's own (their sales, their own purchase rows, their seller list, subscriptions, held nodes and requests), only for that person's own data export."
     },
     "src/services/packages/sale/package-grant-shards.ts": {
       "reads": {
@@ -3503,23 +3503,23 @@
     },
     "src/services/packages/sale/package-offer.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 3), the node's own read: a package's offer (prices, update period, licence reference, support contacts) in the package-entitlements system namespace that no principal addresses, written by the package's author to be read by seller nodes and buyers. Commercial terms, not anybody's content."
     },
     "src/services/packages/sale/package-place-purchase.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 3,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content."
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content. 2026-12-21 (security review portion 28): one more read of the same record, to refund a paid page the sale can no longer carry out."
     },
     "src/services/packages/sale/package-place-refund.ts": {
       "reads": {
         "listMemory": 1,
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-12-12 (app catalogue B5, refund), the node's own read: which payment paid for which place's package, in the package-place-payments system namespace no principal addresses, read when the seller's Stripe tells of a full refund, and its month keys listed to remove those past the refund window. Commercial records, not anybody's content."
+      "why": "2026-12-21 (security review portion 28): also the pending revokes the repository did not take, in the same namespace, sent again daily. Reviewed 2026-12-12 (app catalogue B5, refund), the node's own read: which payment paid for which place's package, in the package-place-payments system namespace no principal addresses, read when the seller's Stripe tells of a full refund, and its month keys listed to remove those past the refund window. Commercial records, not anybody's content."
     },
     "src/services/packages/sale/package-renewals.ts": {
       "reads": {
@@ -3548,7 +3548,7 @@
     },
     "src/services/packages/sale/package-sellers.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller registry."
     },
