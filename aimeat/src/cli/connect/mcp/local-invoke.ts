@@ -25,6 +25,8 @@
  *   // tunnel client: onInvoke: (frame) => inv.handleInvoke(frame)
  *   registerLocalInvokeRoutes(app, resolveAgent, invokeChannels);
  * @version-history
+ *   v1.0.3 — 2026-12-22 — SECURITY (CodeQL js/resource-exhaustion): the long-poll timer takes its
+ *     duration from boundedWaitMs (./local-poll-guard.ts). Same 120 s bound.
  *   v1.0.2 — 2026-09-02 — An unresolvable poll is refused after a pause rather than instantly.
  *     This is the endpoint whose fast 400 cost crewaimeat 14,627 abandoned polls in their own
  *     runtime; the shape was on our side of it too. → ./local-poll-guard.ts
@@ -35,12 +37,7 @@
  */
 import type { Express, Request, Response } from 'express';
 import type { RegisteredAgent } from '../agent-registry.js';
-import { refuseUnknownAgent } from './local-poll-guard.js';
-
-/** Upper bound on a long-poll timer, matching the [0, 120s] clamp waitMsOf already applies. Re-applied
- *  at the setTimeout so the duration is bounded there, not only at the parser — a timer whose length
- *  is a raw request value is a resource-exhaustion sink (js/resource-exhaustion). */
-const MAX_WAIT_MS = 120_000;
+import { boundedWaitMs, refuseUnknownAgent } from './local-poll-guard.js';
 
 /** A server-initiated invoke, as handed to the consumer on `/local/invoke/next`. */
 export interface PendingInvoke {
@@ -138,7 +135,7 @@ export class InvokeChannel {
         if (i >= 0) this.waiters.splice(i, 1);
         this.lastPollAt = Date.now();
         resolve(null);
-      }, Math.min(waitMs, MAX_WAIT_MS));
+      }, boundedWaitMs(waitMs));
       this.waiters.push(waiter);
     });
   }

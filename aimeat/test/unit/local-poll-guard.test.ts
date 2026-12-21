@@ -10,11 +10,15 @@
  *
  * @usage cd aimeat && pnpm exec vitest run test/unit/local-poll-guard.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The bound of the timers: boundedWaitMs, and all six long-polls end at it.
  *   v1.0.0 — 2026-09-02 — Initial.
  */
 import { describe, it, expect, vi } from 'vitest';
 import type { Request, Response } from 'express';
-import { pollWaitMs, refuseUnknownAgent, REFUSAL_FLOOR_MS } from '../../src/cli/connect/mcp/local-poll-guard.js';
+import { boundedWaitMs, MAX_WAIT_MS, pollWaitMs, refuseUnknownAgent, REFUSAL_FLOOR_MS } from '../../src/cli/connect/mcp/local-poll-guard.js';
+import { AgentChannel } from '../../src/cli/connect/mcp/local-channel.js';
+import { InvokeChannel } from '../../src/cli/connect/mcp/local-invoke.js';
+import type { RegisteredAgent } from '../../src/cli/connect/agent-registry.js';
 
 function fakeRes() {
     const sent: { status?: number; body?: unknown; headers: Record<string, string> } = { headers: {} };
@@ -36,6 +40,38 @@ describe('the wait a long-poll reads', () => {
         expect(pollWaitMs(reqWith('-5'))).toBe(0);
         expect(pollWaitMs(reqWith('999999'))).toBe(120_000);
         expect(pollWaitMs(reqWith('3000'))).toBe(3_000);
+    });
+});
+
+describe('the duration a long-poll timer is set to', () => {
+    it('is the wait asked for, and never over the bound', () => {
+        expect(boundedWaitMs(3_000)).toBe(3_000);
+        expect(boundedWaitMs(MAX_WAIT_MS)).toBe(MAX_WAIT_MS);
+        expect(boundedWaitMs(MAX_WAIT_MS + 1)).toBe(MAX_WAIT_MS);
+        expect(boundedWaitMs(Infinity)).toBe(MAX_WAIT_MS);
+        // setTimeout(fn, NaN) fires at once, which would make the poll a hot loop.
+        expect(boundedWaitMs(NaN)).toBe(MAX_WAIT_MS);
+    });
+
+    it('ends every long-poll of the daemon at the bound, whoever calls it and with what', async () => {
+        vi.useFakeTimers();
+        try {
+            const ch = new AgentChannel({ agent: 'claude', owner: 'alice', gaii: 'claude#alice@node' } as unknown as RegisteredAgent);
+            const inv = new InvokeChannel(() => {});
+            const ended: string[] = [];
+            const polls: Record<string, Promise<unknown>> = {
+                task: ch.nextTask(1e9), record: ch.nextRecord(1e9), dm: ch.nextDm(1e9),
+                notice: ch.nextNotice(1e9), wake: ch.nextWakeReport(1e9), invoke: inv.next(1e9),
+            };
+            for (const [name, poll] of Object.entries(polls)) void poll.then((item) => { expect(item).toBeNull(); ended.push(name); });
+
+            await vi.advanceTimersByTimeAsync(MAX_WAIT_MS - 1);
+            expect(ended).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(ended.sort()).toEqual(Object.keys(polls).sort());
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

@@ -16,6 +16,8 @@
  * @usage
  *   const ch = new AgentChannel(entry); ch.handleTask(payload, 'deliver'); await ch.nextTask(25_000);
  * @version-history
+ *   v1.6.1 — 2026-12-22 — SECURITY (CodeQL js/resource-exhaustion 1909, 1910): the five long-poll
+ *     timers take their duration from boundedWaitMs (./local-poll-guard.ts). Same 120 s bound.
  *   v1.6.0 — 2026-12-21 — Notices: `v2.message`, `v2.task.assigned`, `v2.task.updated` and `dm.reaction`
  *     reach the runtime on /local/notices/next and are counted in the wake report as `v2` and
  *     `reaction`. The daemon had no branch for them and dropped each one without a word, while the
@@ -54,6 +56,7 @@ import type { RegisteredAgent } from '../agent-registry.js';
 import { wakeAgent } from './wakeup.js';
 import { legacyWakeAdapter } from './poller.js';
 import { launchTaskRunner, isRunner } from '../task-runner.js';
+import { boundedWaitMs } from './local-poll-guard.js';
 
 /** What kind of delivery an `onActivity` report is. `invoke` is reported by the daemon itself. */
 export type ActivityKind = 'task' | 'record' | 'dm' | 'message' | 'cancelled' | 'notice' | 'invoke';
@@ -152,14 +155,6 @@ export type ChannelTransport = 'tunnel' | 'direct' | 'auth_failed';
  * identity gets its socket, and nothing below reaches past it.
  */
 export type ChannelForward = (method: string, path: string, opts?: ForwardOptions) => Promise<ForwardResult>;
-
-/**
- * Upper bound on a long-poll timer, matching the [0, 120s] clamp every /local route already applies
- * to `?wait`. Re-applied at each setTimeout so the timer duration is bounded HERE, not only at the
- * route parser — the caller could be new, and a timer whose length is a raw request value is a
- * resource-exhaustion sink (js/resource-exhaustion). 120s is the max legitimate long-poll.
- */
-const MAX_WAIT_MS = 120_000;
 
 export interface QueuedTask {
   task: Record<string, unknown>;
@@ -276,7 +271,7 @@ export class AgentChannel {
         const i = this.recordWaiters.indexOf(waiter);
         if (i >= 0) this.recordWaiters.splice(i, 1);
         resolve(null);
-      }, Math.min(waitMs, MAX_WAIT_MS));
+      }, boundedWaitMs(waitMs));
       this.recordWaiters.push(waiter);
     });
   }
@@ -306,7 +301,7 @@ export class AgentChannel {
         const i = this.dmWaiters.indexOf(waiter);
         if (i >= 0) this.dmWaiters.splice(i, 1);
         resolve(null);
-      }, Math.min(waitMs, MAX_WAIT_MS));
+      }, boundedWaitMs(waitMs));
       this.dmWaiters.push(waiter);
     });
   }
@@ -347,7 +342,7 @@ export class AgentChannel {
         const i = this.noticeWaiters.indexOf(waiter);
         if (i >= 0) this.noticeWaiters.splice(i, 1);
         resolve(null);
-      }, Math.min(waitMs, MAX_WAIT_MS));
+      }, boundedWaitMs(waitMs));
       this.noticeWaiters.push(waiter);
     });
   }
@@ -465,7 +460,7 @@ export class AgentChannel {
         const i = this.waiters.indexOf(waiter);
         if (i >= 0) this.waiters.splice(i, 1);
         resolve(null);
-      }, Math.min(waitMs, MAX_WAIT_MS));
+      }, boundedWaitMs(waitMs));
       this.waiters.push(waiter);
     });
   }
@@ -520,7 +515,7 @@ export class AgentChannel {
         const i = this.wakeWaiters.indexOf(w);
         if (i >= 0) this.wakeWaiters.splice(i, 1);
         resolve(null);
-      }, Math.min(waitMs, MAX_WAIT_MS));
+      }, boundedWaitMs(waitMs));
       this.wakeWaiters.push(w);
     });
   }

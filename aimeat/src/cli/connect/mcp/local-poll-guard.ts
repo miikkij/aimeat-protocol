@@ -29,11 +29,13 @@
  *
  *   This paces our own doors. It does not make a caller correct: a runtime that ignores both the
  *   status and the header still polls once a second forever, and the fix for that is its config.
- * @structure REFUSAL_FLOOR_MS · pollWaitMs() · refuseUnknownAgent()
+ * @structure MAX_WAIT_MS · pollWaitMs() · boundedWaitMs() · REFUSAL_FLOOR_MS · refuseUnknownAgent()
  * @usage
  *   try { entry = resolveAgent(req); }
  *   catch (err) { await refuseUnknownAgent(res, err, waitMs); return; }
  * @version-history
+ *   v1.1.0 — 2026-12-22 — boundedWaitMs and MAX_WAIT_MS: the one bound every long-poll timer of the
+ *     daemon takes its duration from (CodeQL js/resource-exhaustion 1909, 1910).
  *   v1.0.1 — 2026-09-03 — The refusal hold is the floor or nothing, never the caller's own number.
  *     Same promise, one fewer thing to reconstruct, and `?wait=` no longer reaches a timer.
  *   v1.0.0 — 2026-09-02 — Added after crewaimeat's 14,627 abandoned polls, when the same shape
@@ -41,13 +43,30 @@
  */
 import type { Request, Response } from 'express';
 
+/** The longest a long-poll of this daemon waits: 120 s. */
+export const MAX_WAIT_MS = 120_000;
+
 /**
  * How long this long-poll should wait, from `?wait=`: 25s by default, clamped to [0, 120s]. One
  * copy, because four routes had the same two lines and a refusal now has to read the same number.
  */
 export function pollWaitMs(req: Request): number {
     const raw = typeof req.query.wait === 'string' ? parseInt(req.query.wait, 10) : NaN;
-    return Math.min(Math.max(Number.isFinite(raw) ? raw : 25_000, 0), 120_000);
+    return Math.min(Math.max(Number.isFinite(raw) ? raw : 25_000, 0), MAX_WAIT_MS);
+}
+
+/**
+ * The duration a long-poll timer is set to: the wait it was asked for, never over MAX_WAIT_MS. Every
+ * long-poll timer takes its duration from here, so the bound holds for any caller of the channel and
+ * not only for a route that reads `?wait=` with pollWaitMs.
+ *
+ * Written as a comparison on purpose. CodeQL's js/resource-exhaustion reads a comparison as a bound
+ * and passes the value on through Math.min, so the same bound written with Math.min was reported
+ * again at every timer whenever its line moved.
+ */
+export function boundedWaitMs(waitMs: number): number {
+    if (waitMs < MAX_WAIT_MS) return waitMs;
+    return MAX_WAIT_MS;
 }
 
 /**
