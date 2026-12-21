@@ -7,6 +7,7 @@
  *   and the shell dispatch (src/tool-dispatch/tool-call-defs-ai-models.ts) all read their name,
  *   description and input from here.
  * @version-history
+ *   2026-12-21 — aimeat_ai_models names an image model's limits.prompt, the prompt limit per model.
  *   2026-11-20 — aimeat_ai_provider_model_set: one capability's model of the owner's own provider,
  *     propose-then-confirm, checked against the operator's lock, the catalogue and the model rules.
  *   2026-11-02 — aimeat_ai_gen_rules_set: an exception may name an ecosystem app, eco:<name> (secaudit2026nov02d round 13).
@@ -225,7 +226,9 @@ export const aiModelTools = [
       + 'knows, what each takes and gives (caps), its limits, its price and its status (active, retiring, retired). '
       + 'allowed: true keeps only the models you can use now (a provider of that type serves the capability, and the '
       + 'owner\'s policy allows the model). Use the `ref` it lists (<type>:<model id>) in a call, a policy or an app\'s '
-      + 'aimeat-ai meta. A model on the owner\'s own machine is not in the catalogue.',
+      + 'aimeat-ai meta. A model on the owner\'s own machine is not in the catalogue. An image model\'s limits.prompt '
+      + '{ chars, basis, source, url, checked_at } is the longest prompt in characters it takes (documented, or the '
+      + 'default 4000): fit an image prompt to it, because a longer one is refused PROMPT_TOO_LONG.',
     input: {
       capability: { type: 'string', description: 'text | vision | files | image | speech | transcription | embed.' },
       type: { type: 'string', description: 'openrouter | openai | anthropic | xai | mistral | deepseek.' },

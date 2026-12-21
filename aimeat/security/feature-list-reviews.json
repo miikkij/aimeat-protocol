@@ -172,7 +172,7 @@
       "digest": "sha256:c1d59c8d1a046a7716271d92"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:b2b0c8758fb7a9f4ebbfcaf8"
+      "digest": "sha256:9c4f977247eeb70a625afd64"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-21",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:59edfdbcfb64961b134cc42c"
+      "digest": "sha256:a13d8429d815f30989cf2fad"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-21",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:3deea8fd12ce8732639b7a95"
+      "digest": "sha256:80dd6a148ffd369e1f316078"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-21",
@@ -1099,14 +1099,14 @@
       "aimeat/src/routes/ai-jobs.ts": "df04ef5a12faa391",
       "aimeat/src/routes/calibrator.ts": "32cddc001776de08",
       "aimeat/src/routes/living.ts": "e1a23e862add5ae0",
-      "aimeat/src/tool-catalog/definitions/ai-models.ts": "483ec4bb385c5321",
+      "aimeat/src/tool-catalog/definitions/ai-models.ts": "5ec237723ac6258d",
       "aimeat/src/tool-catalog/definitions/decide.ts": "597e5c74f1e42574"
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
       "aimeat/src/routes/apps/read.ts": "1acc89cb360db1c4",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "05f19c3e8c349423",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "cac517419b024c67",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/app/lineage.ts": "bbbe00fea06b2c91",
@@ -1125,10 +1125,10 @@
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "4e6359e7d45ce113",
       "aimeat/src/data/library-packs/guide-openings.ts": "2494796313d23968",
-      "aimeat/src/data/library-packs/guide-sections.ts": "bb25231fc1a125ef",
+      "aimeat/src/data/library-packs/guide-sections.ts": "a3d9ede2a85b634b",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
-      "aimeat/src/data/library-packs/sdk-ai.ts": "0d94376d1f26ccba",
+      "aimeat/src/data/library-packs/sdk-ai.ts": "894ab2848bbd6bc8",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "af017914da615077",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b7fa2b7a5c7e4a2a",
       "aimeat/src/data/library-packs/sdk-datafile.ts": "e4dceb02237586ea",

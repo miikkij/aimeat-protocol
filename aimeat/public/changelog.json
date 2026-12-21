@@ -4,6 +4,28 @@
     {
       "date": "2026-12-21",
       "kind": "feature",
+      "id": "2026-12-21-image-prompts-as-long-as-the-model-takes",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Image prompts as long as the model takes",
+        "fi": "Kuvakehote niin pitkä kuin malli ottaa"
+      },
+      "body": {
+        "en": "Each image model now takes a prompt as long as its maker documents, up to 32 000 characters, instead of one 4 000-character cap for every model. Apps see the limit of the model they use, so a longer direction reaches the model whole.",
+        "fi": "Jokainen kuvamalli ottaa nyt niin pitkän kehotteen kuin sen tekijä on dokumentoinut, enintään 32 000 merkkiä. Ennen kaikilla malleilla oli sama 4 000 merkin raja. Sovellus näkee käyttämänsä mallin rajan, joten pidempi ohje menee mallille kokonaan."
+      },
+      "summary": {
+        "en": "An image prompt may be as long as the chosen model takes, up to 32 000 characters.",
+        "fi": "Kuvakehote saa olla niin pitkä kuin valittu malli ottaa, enintään 32 000 merkkiä."
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "kind": "feature",
       "id": "2026-12-21-an-app-says-when-part-of-its-page-did-not-load",
       "highlight": false,
       "audience": [

@@ -27,6 +27,9 @@
  *     the publish gate on REST and over MCP
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-image-references
  * @version-history
+ *   2026-12-21 — 2f to 2h and 3a2: the prompt limit per image model on REST and over MCP (12 000
+ *     characters for MAI-Image 2.6, the default 4 000 for a model with no documented limit), with the
+ *     limit in the catalogue and in the capability answer.
  *   2026-11-28 — Its own node moves to suitePort block 30100, shared with e2e-mcp-ai-tools: a print
  *     client held 30000 and 30001, and block 30000 is refused (test/helpers/free-port.ts v2.1.0).
  *   2026-10-27 — Its own node is on suitePort block 30000, out of the range the claims board hands out.
@@ -278,6 +281,43 @@ async function stopNode(child: ChildProcess): Promise<void> {
             await refused({ reference_images: [{ data_url: 'https://example.com/sheet.png' }] }, 400, 'INVALID_BODY');
         });
 
+        // The prompt limit per image model (services/ai/catalog/image-prompt-limits.ts): MAI-Image 2.6
+        // takes 12 000 characters, a model with no documented limit the default 4 000.
+        const promptOf = (req: RecordedRequest | undefined): string => String((req?.json as any)?.prompt ?? '');
+        await test('2f. A model\'s own prompt limit: MAI-Image 2.6 refuses 12 001 characters by its limit and sends nothing, and makes the picture from 12 000', async () => {
+            const over = await refused({ model: 'microsoft/mai-image-2.6', prompt: 'a'.repeat(12001) }, 400, 'PROMPT_TOO_LONG');
+            assert(/12000/.test(over.body.error.message) && /mai-image-2\.6/.test(over.body.error.message), `the refusal names the model and its limit: ${over.body.error.message}`);
+            assert(over.body.error.details?.limit === 12000, `details.limit ${JSON.stringify(over.body.error.details)}`);
+            const fits = await image(alice.token, { provider: 'my-or', model: 'microsoft/mai-image-2.6', prompt: 'a'.repeat(12000) });
+            assert(fits.status === 200, `12 000 characters on MAI-Image 2.6: ${fits.status} ${JSON.stringify(fits.body?.error)}`);
+            const sent = stub.lastRequest('images');
+            assert((sent?.json as any)?.model === 'microsoft/mai-image-2.6', `model sent ${(sent?.json as any)?.model}`);
+            assert(promptOf(sent).startsWith('a'.repeat(12000)), `the provider got the whole prompt, ${promptOf(sent).length} characters`);
+        });
+
+        await test('2g. A model with no documented limit takes the default 4 000: 4 001 is refused naming 4000, 4 000 makes the picture', async () => {
+            const over = await refused({ prompt: 'b'.repeat(4001) }, 400, 'PROMPT_TOO_LONG');
+            assert(/4000/.test(over.body.error.message), `the refusal names the default: ${over.body.error.message}`);
+            assert(over.body.error.details?.limit === 4000 && over.body.error.details?.basis === 'default', `details ${JSON.stringify(over.body.error.details)}`);
+            const fits = await image(alice.token, { provider: 'my-or', prompt: 'b'.repeat(4000) });
+            assert(fits.status === 200, `4 000 characters: ${fits.status} ${JSON.stringify(fits.body?.error)}`);
+            assert(promptOf(stub.lastRequest('images')).startsWith('b'.repeat(4000)), 'the provider got the whole prompt');
+        });
+
+        await test('2h. The catalogue and the capability answer give the limit an app fits its prompt to', async () => {
+            const m = await json('/v1/ai/models?capability=image&type=openrouter', alice.token);
+            assert(m.status === 200, `models ${m.status}: ${JSON.stringify(m.body?.error)}`);
+            const row = (id: string) => (m.body.data.models as any[]).find(x => x.id === id);
+            const mai = row('microsoft/mai-image-2.6')?.limits?.prompt;
+            assert(mai?.chars === 12000 && mai.basis === 'documented' && /^https:/.test(mai.url) && mai.checked_at, `mai-image-2.6 ${JSON.stringify(mai)}`);
+            const gem = row('google/gemini-2.5-flash-image')?.limits?.prompt;
+            assert(gem?.chars === 4000 && gem.basis === 'default', `gemini-2.5-flash-image ${JSON.stringify(gem)}`);
+            const c = await json('/v1/ai/capabilities', alice.token);
+            assert(c.status === 200, `capabilities ${c.status}`);
+            const img = c.body.data.capabilities.image;
+            assert(img.on === true && img.promptChars === 4000, `capabilities.image ${JSON.stringify({ on: img.on, model: img.model, promptChars: img.promptChars })}`);
+        });
+
         // ── Phase 3 ──
         console.log('\nPhase 3: an agent over MCP');
         const agent = await makeAgent(BASE, alice, ['ai:use']);
@@ -295,6 +335,16 @@ async function stopNode(child: ChildProcess): Promise<void> {
             assert(second.data.reference_count === 1, `reference_count ${second.data.reference_count}`);
             const refs = (stub.lastRequest('images')!.json as any)?.input_references;
             assert(Array.isArray(refs) && bytesOfDataUrl(refs[0].image_url.url)?.equals(ANSWER), 'the reference is the picture the agent made');
+        });
+
+        await test('3a2. Over MCP the same limit holds: 12 001 characters on MAI-Image 2.6 is refused naming 12000, 12 000 makes the picture', async () => {
+            const heard = stub.requestsFor('images').length;
+            const over = await callTool(s, 'aimeat_image_generate', { prompt: 'c'.repeat(12001), provider: 'my-or', model: 'microsoft/mai-image-2.6' });
+            assert(over.isError && /PROMPT_TOO_LONG/.test(over.text) && /12000/.test(over.text), `refused by the limit: ${over.text.slice(0, 300)}`);
+            assert(stub.requestsFor('images').length === heard, 'nothing was sent to the provider');
+            const fits = await callTool(s, 'aimeat_image_generate', { prompt: 'c'.repeat(12000), provider: 'my-or', model: 'microsoft/mai-image-2.6' });
+            assert(!fits.isError, `12 000 characters refused: ${fits.text.slice(0, 300)}`);
+            assert(String((stub.lastRequest('images')!.json as any)?.prompt ?? '').startsWith('c'.repeat(12000)), 'the provider got the whole prompt');
         });
 
         await test('3b. The same agent cannot name its owner\'s own files: alice\'s sheet is not found for it, and nothing is sent', async () => {

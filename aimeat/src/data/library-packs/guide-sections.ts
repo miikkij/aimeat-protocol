@@ -11,6 +11,7 @@
  * @structure GUIDE_SECTIONS: pack id → [{ at, title, what }]
  * @usage import { GUIDE_SECTIONS } from './guide-sections.js';
  * @version-history
+ *   2026-12-21 — aimeat-ai: the picture part starts at the prompt limit per model, and its title says so.
  *   v1.0.0 — 2026-12-19 — Initial: the fifteen guides of 7 800 to 32 000 characters.
  */
 
@@ -68,7 +69,7 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'ASK FOR THE CAPABILITY, NOT A MODEL:', title: 'Calls by capability', what: 'The short form of each call, what a picture and speech answer hold, and naming models in the app\'s meta.' },
     { at: 'TELL THE PRICE BEFORE AN EXPENSIVE CALL:', title: 'Price confirmation and routing', what: 'Confirm a paid call, read which provider answered, pin a call to one provider, and the error codes.' },
     { at: 'complete() details: images: [dataUrlOrHttpsUrl]', title: 'Text calls in detail', what: 'Pictures and files in a prompt, cut-off answers, max_tokens, the JSON retry and temperature.' },
-    { at: 'image() details: reference_images:', title: 'Reference pictures and masks', what: 'Keep a character or style the same between pictures, and redraw part of a picture with a mask.' },
+    { at: 'image() details: THE PROMPT LIMIT IS THE MODEL', title: 'Picture prompts, references and masks', what: 'Fit a prompt to the model\'s limit, keep a character or style the same, and redraw part of a picture.' },
     { at: 'EMBEDDINGS rarely, and only when the person decided', title: 'Using embeddings', what: 'When embeddings are the right choice, and how to store the vectors.' },
     { at: 'AI ROLES: a capability says what a model does', title: 'AI roles', what: 'Declare a named role per job in the app\'s meta, pass it on calls, and handle a role the owner has not bound.' },
     { at: 'GENERATION RULES: the owner and the node may switch on', title: 'Generation rules', what: 'Rules the owner sets for AI pictures and videos, and the directive to add to a prompt sent outside the node.' },

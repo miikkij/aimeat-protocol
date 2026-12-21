@@ -9,6 +9,7 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-21 — gen-rules: the directive counts against the image model's prompt limit.
  *   2026-12-13 — ai-transparency: a refused declaration carries the address where the person allows
  *     provenance:write with one press; hand it over and repeat the call.
  *   2026-11-20 — A gen-rules exception names the app as "<owner>/<app>", without `.html`.
@@ -401,7 +402,9 @@ A rule is a directive, not a check: the node tells the model, it does not inspec
 ## Before you make a picture or a video
 
 - **On this node** (\`aimeat_image_generate\`, \`AIMEAT.ai.image()\`, an AI job): nothing to do. The
-  node adds the directive and the answer's \`gen_rules\` says which rules applied.
+  node adds the directive and the answer's \`gen_rules\` says which rules applied. The directive
+  counts against the model's prompt limit, so a prompt at the very limit is refused
+  \`PROMPT_TOO_LONG\`, and \`error.details.prompt_limit\` says how long the prompt may be.
 - **Anywhere else** (another model, another service, a video tool): call \`aimeat_ai_gen_rules\` and
   put \`for_caller.image.directive\` or \`for_caller.video.directive\` into your prompt. It is empty
   when no rule is in force for you.

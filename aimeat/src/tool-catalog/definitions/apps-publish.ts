@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-21 — aimeat_image_generate's prompt names the prompt limit per model and where to read it.
  *   2026-12-20 — The display name and the new-app name say what the app does in plain words, never a
  *     coined brand word, a picture, a trademark or all capitals (DISPLAY_NAME_NOTE).
  *   2026-12-16 — aimeat_app_delete takes `owner`: the node operator's agent deletes another account's app.
@@ -354,7 +355,7 @@ export const appPublishTools = [
         scope: 'ai:use',
         surfaces: ['appdev', 'agent'],
         input: {
-            prompt: { type: 'string', required: true, description: 'What the picture should show.' },
+            prompt: { type: 'string', required: true, description: 'What the picture should show, at most the model\'s prompt limit in characters: aimeat_ai_models gives it per model as limits.prompt.chars, aimeat_ai_capabilities as capabilities.image.promptChars for the model a call would use (4000 when the model has no documented limit). A longer prompt is refused PROMPT_TOO_LONG naming the limit.' },
             size: { type: 'string', description: 'Provider-specific size, e.g. "1024x1024".' },
             storage_key: { type: 'string', description: 'Where to store it. Defaults to ai-images/<timestamp>-<random>.<ext>.' },
             public: { type: 'boolean', description: 'Make it publicly readable so a model or page can fetch it. Default false.' },

@@ -10,6 +10,8 @@
  *   serves the capability, and a model the caller's policy allows.
  * @structure MODEL_CAPABILITIES · MAX_MODEL_ROWS · ModelQuery · modelView() · queryModels()
  * @version-history
+ *   2026-12-21 — An image model's row has `limits.prompt`: its prompt limit in characters, the basis,
+ *     the source and the date it was read (image-prompt-limits.ts).
  *   v1.0.0 — 2026-09-28 — Moved from routes/ai-models.ts for the MCP tool aimeat_ai_models (V5).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -23,6 +25,7 @@ import { TYPE_CAPABILITIES } from '../providers.js';
 import { loadPolicyDecision } from '../policy-gate.js';
 import { isAllowed, type CallerClass } from '../policy.js';
 import type { AiCapability } from '../types.js';
+import { imagePromptLimitFor, promptLimitView } from './image-prompt-limits.js';
 
 export const MODEL_CAPABILITIES: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];
 export const MAX_MODEL_ROWS = 2000;
@@ -48,7 +51,11 @@ export function modelView(m: CatalogModel): Record<string, unknown> {
   return {
     ref: `${m.type}:${m.id}`, type: m.type, id: m.id, name: m.name,
     ...(m.family ? { family: m.family } : {}), ...(m.released ? { released: m.released } : {}),
-    caps: m.caps, limits: m.limits, price: m.price, status: m.status,
+    caps: m.caps,
+    // An image model's prompt limit in characters, with its source (image-prompt-limits.ts): the
+    // context is in tokens and says nothing of how much of a prompt an image model uses.
+    limits: m.caps.imageOut ? { ...m.limits, prompt: promptLimitView(imagePromptLimitFor(m.type, m.id)) } : m.limits,
+    price: m.price, status: m.status,
     ...(m.retiresAt ? { retires_at: m.retiresAt } : {}),
     sources: m.sources,
   };

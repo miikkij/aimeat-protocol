@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:b53ea20d5e5c95cf449f9eb7"
+      "digest": "sha256:217efd2e0d565d86e19a8870"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -449,14 +449,14 @@
       "digest": "sha256:f50eb0014a933779def120a6"
     },
     "node:aimeat-gen-rules": {
-      "reviewedOn": "2026-11-20",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/ai/gen-rules.ts",
         "aimeat/src/services/ai/gen-rules-store.ts",
         "aimeat/src/routes/ai-gen-rules.ts",
         "aimeat/src/services/ai/image.ts"
       ],
-      "digest": "sha256:3bfeaef59953dc3bf05a49cc"
+      "digest": "sha256:098223fdb21aed6f9e174a7a"
     },
     "node:aimeat-app-payments": {
       "reviewedOn": "2026-12-21",
@@ -608,7 +608,7 @@
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/ai/capabilities.ts",
         "aimeat/src/services/ai/embed.ts",
@@ -616,7 +616,7 @@
         "aimeat/src/static/sdk-libs/ai/index.js",
         "aimeat/src/services/ai-jobs/ext-capability.ts"
       ],
-      "digest": "sha256:6d91fd87f95dfadcb52063f0"
+      "digest": "sha256:8788d4d9fb531b486ff331a7"
     },
     "node:use-app-bound-skills": {
       "reviewedOn": "2026-12-17",
@@ -1066,7 +1066,7 @@
       "aimeat/src/routes/ai-policy.ts": "857cf1a751d51036"
     },
     "node:aimeat-ai-capabilities": {
-      "aimeat/src/services/ai/capabilities.ts": "abc82ce13a947243",
+      "aimeat/src/services/ai/capabilities.ts": "b043ba0b62e1694b",
       "aimeat/src/services/ai/embed.ts": "c0558e625ad1e0ae",
       "aimeat/src/services/app/ai-capability-hints.ts": "0bede38db1d29fa8",
       "aimeat/src/static/sdk-libs/ai/index.js": "1f2f80b1094f530c",
@@ -1174,7 +1174,7 @@
       "aimeat/src/services/ai/gen-rules.ts": "c82374fa9bd8b6ec",
       "aimeat/src/services/ai/gen-rules-store.ts": "2f8415970c2bfebb",
       "aimeat/src/routes/ai-gen-rules.ts": "c43fc03c27e2d71c",
-      "aimeat/src/services/ai/image.ts": "8609ba0275cd27f5"
+      "aimeat/src/services/ai/image.ts": "0815cc54c41bba3c"
     },
     "node:aimeat-receivers": {
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
@@ -1206,7 +1206,7 @@
     },
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "4b058eeddd2ff0f2",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "cac517419b024c67",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
       "aimeat/public/views/appcat.js": "b13dd6f7571e6752"
     },

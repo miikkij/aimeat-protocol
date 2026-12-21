@@ -20,6 +20,7 @@
  *   the routing tries it (route-plan.ts), so the capability is on and a call finds out.
  * @structure CAPABILITY_ORDER · CapabilityState · aiCapabilitiesView()
  * @version-history
+ *   2026-12-21 — The image capability has `promptChars`, the prompt limit of the model a call would use.
  *   v1.5.1 — 2026-11-25 — An unbound role's fix names the AI models page, the page's name since 2026-11-25.
  *   v1.5.0 — 2026-11-07 — `main`, `power` and, for an app that declares AI roles, `needs`: what the
  *     sign-in pill shows (ai-status.ts), from the text state planned here.
@@ -44,6 +45,7 @@ import type { AiCapability, AiOp } from './types.js';
 import { TYPE_CAPABILITIES, typeAllowed, type AiProvider } from './providers.js';
 import { providersForOwner } from './provider-store.js';
 import { catalogMeta, catalogModel } from './catalog/store.js';
+import { imagePromptLimitFor } from './catalog/image-prompt-limits.js';
 import { readOwnerAiPolicy, appAiMetaOf } from './policy-store.js';
 import type { CallerClass } from './policy.js';
 import { readRoles, rolesWithLegacy, bindingKey } from './roles.js';
@@ -88,6 +90,8 @@ export interface CapabilityState {
   /** How many providers a call could move on to after the first. */
   fallbacks?: number;
   price?: Record<string, number>;
+  /** Image only: the longest prompt, in characters, the model takes (catalog/image-prompt-limits.ts). */
+  promptChars?: number;
   reason?: CapabilityReason;
   code?: string;
   message?: string;
@@ -158,6 +162,8 @@ async function stateOf(
     leaves: plan.candidates[0]?.provider.leaves ?? true, chosenBy: plan.chosenBy, keySource: plan.keyScope,
     fallbacks: Math.max(0, plan.candidates.length - 1),
     ...(m && Object.keys(m.price).length ? { price: Object.fromEntries(Object.entries(m.price).filter(([, v]) => typeof v === 'number')) as Record<string, number> } : {}),
+    // The image model's prompt limit, so an app fits its prompt to the model a call will use.
+    ...(cap === 'image' ? { promptChars: imagePromptLimitFor(plan.providerType, plan.model).chars } : {}),
     howTo,
   };
   if (m?.status === 'retired') {

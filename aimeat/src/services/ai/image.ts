@@ -21,6 +21,10 @@
  *   import { generateForOwner } from './image.js';
  *   const out = await generateForOwner(storage, config, gaii, { prompt: 'a red bicycle' });
  * @version-history
+ *   2026-12-21 — The prompt limit is the chosen model's own (catalog/image-prompt-limits.ts), with the
+ *     generation rules' directive counted, instead of one 4 000-character bound for every model; a
+ *     prompt over every model's limit is still refused before the call is counted, and a fallback with
+ *     a shorter limit is left out of the route.
  *   2026-11-05 — Moved unchanged from src/services/ai-image.ts to src/services/ai/image.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v2.13.0 -- 2026-11-02 -- `storeIn`: an ecosystem app's picture stays in its own namespace while its
@@ -98,6 +102,7 @@ import { publishAskOf } from '../publish-requests/ask.js';
 import { directiveText, type GenRuleBypass, type GenRuleMark } from './gen-rules.js';
 import { genRulesForCall } from './gen-rules-store.js';
 import type { PublishRequester } from '../publish-requests/store.js';
+import { MAX_IMAGE_PROMPT_CHARS, fitImagePrompt } from './catalog/image-prompt-limits.js';
 
 /**
  * Said when neither the call, the owner nor the node has named an image model. Lives in
@@ -105,8 +110,6 @@ import type { PublishRequester } from '../publish-requests/store.js';
  */
 export { IMAGE_UNSET_MESSAGE } from './unset-model.js';
 
-/** Longest prompt accepted. Providers reject far shorter ones; this is the local sanity bound. */
-const MAX_PROMPT_CHARS = 4000;
 
 export interface GenerateForOwnerOptions {
   prompt: string;
@@ -257,9 +260,13 @@ export async function generateForOwner(
 ): Promise<GenerateForOwnerResult> {
   const prompt = typeof opts.prompt === 'string' ? opts.prompt.trim() : '';
   if (!prompt) throw new AiCompletionError('INVALID_BODY', 400, 'prompt is required.');
-  if (prompt.length > MAX_PROMPT_CHARS) {
+  // The model is not known yet, so the bound here is the longest limit any image model has, and a
+  // prompt no model takes is refused before the call is counted. The chosen model's own limit is
+  // checked once the call is planned, below (catalog/image-prompt-limits.ts).
+  if (prompt.length > MAX_IMAGE_PROMPT_CHARS) {
     throw new AiCompletionError('PROMPT_TOO_LONG', 400,
-      `Prompt is ${prompt.length} characters; the limit is ${MAX_PROMPT_CHARS}.`);
+      `Prompt is ${prompt.length} characters; no image model takes more than ${MAX_IMAGE_PROMPT_CHARS}.`,
+      { limit: MAX_IMAGE_PROMPT_CHARS, prompt_chars: prompt.length });
   }
   // A public picture by a caller with nobody here to ask is refused now, before the provider is paid;
   // one the owner is asked about is stored private below and the request filed once it exists.
@@ -268,7 +275,7 @@ export async function generateForOwner(
   await requireAiCallTurnOnNode(config, gaii, opts.limit);
   // The generation rules, decided after the call is counted and before anything is spent: a bypass
   // that is not the caller's to ask is refused here. The directives of the rules in force go after
-  // the caller's prompt, so the prompt limit above stays the caller's own. An owner's exception for
+  // the caller's prompt, and the model's limit counts them with it. An owner's exception for
   // an app matches only the app the grant names (verifiedApp), never `appId`, which a caller writes.
   const rules = await genRulesForCall(storage, config, gaii, 'image', {
     ownerInPerson: opts.caller === 'owner',
@@ -285,13 +292,17 @@ export async function generateForOwner(
     ...(opts.provider ? { provider: opts.provider } : {}), ...(opts.fallback !== undefined ? { fallback: opts.fallback } : {}),
     ...(opts.role ? { role: opts.role } : {}),
   });
+  // The chosen model's own prompt limit, with the rules' directive counted: over it the call is
+  // refused naming the model and the limit, and a fallback with a shorter limit is left out of the
+  // route, so no model gets a prompt it would cut. Nothing is spent or held before this point.
+  const candidates = fitImagePrompt(prompt.length, directive ? directive.length + 2 : 0, plan.candidates);
 
   let result;
   let answered: AiCallPlan;
   let route: AiRoute;
   try {
     const run = await runRoute({
-      storage, gaii, capability: plan.capability, candidates: plan.candidates, chosenBy: plan.chosenBy,
+      storage, gaii, capability: plan.capability, candidates, chosenBy: plan.chosenBy,
       allowFallback: plan.allowFallback, rules: plan.rules, ...(opts.signal ? { signal: opts.signal } : {}),
     }, (c) => gatewayImage({
       target: c.target, model: c.model, prompt: modelPrompt,

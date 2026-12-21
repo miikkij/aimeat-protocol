@@ -12,6 +12,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-ai-image
  * @version-history
+ *   2026-12-21 -- The prompt refused before the model is known is one over 32 000 characters, the
+ *     longest limit of any image model; each model's own limit is asserted in e2e-ai-image-references.
  *   v1.1.1 -- 2026-12-02 -- The no-model refusal names the AI models page; it named "Profile >
  *     OpenRouter", a page that no longer exists, and the suite asserted that wording. A second
  *     principal: the owner's agent without ai:use is 403 on the image route.
@@ -98,8 +100,10 @@ await test('A missing prompt is refused as INVALID_BODY, before any provider is 
     assert(body.error?.code === 'INVALID_BODY', `code INVALID_BODY, got ${body.error?.code}`);
 });
 
-await test('An over-long prompt is refused locally rather than sent upstream', async () => {
-    const { status, body } = await generate({ prompt: 'x'.repeat(5000) });
+await test('A prompt longer than any image model takes is refused locally rather than sent upstream', async () => {
+    // 32 000 characters is the longest limit of any image model (services/ai/catalog/image-prompt-limits.ts);
+    // a model's own, shorter limit is refused once the model is known (e2e-ai-image-references 2f, 2g).
+    const { status, body } = await generate({ prompt: 'x'.repeat(32001) });
     assert(status === 400, `over-long prompt is 400, got ${status}`);
     assert(body.error?.code === 'PROMPT_TOO_LONG', `code PROMPT_TOO_LONG, got ${body.error?.code}`);
 });

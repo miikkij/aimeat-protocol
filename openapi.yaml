@@ -26496,7 +26496,13 @@ paths:
             enum: ['true', 'false']
       responses:
         '200':
-          description: data.models [{ ref, type, id, name, caps, limits, price, status, retires_at?, sources }], data.total, data.truncated, data.snapshot, data.refreshed_at.
+          description: >
+            data.models [{ ref, type, id, name, caps, limits, price, status, retires_at?, sources }],
+            data.total, data.truncated, data.snapshot, data.refreshed_at. `limits` has `context` and
+            `output` in tokens when a source gives them; an image model's row also has `limits.prompt`
+            { chars, basis: documented | default, source, url?, checked_at? }: the longest prompt in
+            characters the model takes, read from the model maker's API documentation, or the node
+            default of 4000 when none is documented. POST /v1/ai/image refuses a longer prompt.
           content:
             application/json:
               schema:
@@ -26516,7 +26522,8 @@ paths:
         For each capability (text, vision, files, image, speech, transcription, embed): `on`, and when
         on the `model` (`<type>:<model id>`), `provider`, `providerType`, whether the data `leaves` this
         machine, `chosenBy`, `keySource`, how many `fallbacks` a call has, and the catalogue `price`;
-        always a one-line `howTo`. When off: `reason` (NO_MODEL, NO_PROVIDER_SUPPORTS, NO_KEY,
+        for image, `promptChars`, the longest prompt in characters that model takes; always a one-line
+        `howTo`. When off: `reason` (NO_MODEL, NO_PROVIDER_SUPPORTS, NO_KEY,
         POLICY_EMPTY, BUDGET_EXHAUSTED, RETIRED_MODEL, UNTESTED, APP_NOT_ALLOWED,
         UNAVAILABLE), the refusal's `code` and `message`; `fix`, the sentence for the person in their
         language (the aimeat-lang cookie, then their account's language, then Accept-Language) with
@@ -28478,8 +28485,17 @@ paths:
         route stored in its owner's storage. The model needs to take pictures as input, or the
         provider refuses (422).
 
+        The prompt limit is the chosen model's own, in characters: GET /v1/ai/models gives it per model
+        as `limits.prompt.chars`, and GET /v1/ai/capabilities as `capabilities.image.promptChars` for
+        the model a call would use. A model with no documented limit takes 4000. A longer prompt is
+        refused 400 PROMPT_TOO_LONG with `error.details` { model, limit, basis, prompt_chars, source,
+        url? }, and a fallback model with a shorter limit is passed over. A prompt over 32000
+        characters, the longest limit of any model, is refused before the model is chosen.
+
         The generation rules in force for the owner (GET /v1/ai/gen-rules) add their directive after
-        the prompt, for example people only in an artistic, non-photorealistic style. `gen_rules`
+        the prompt, for example people only in an artistic, non-photorealistic style. The directive
+        counts against the model's prompt limit, and the refusal then names `rules_chars` and
+        `prompt_limit`, the room left for the prompt. `gen_rules`
         answers what each rule did. `gen_rules_bypass` skips a rule for this one picture, with a
         reason; only the owner in person may ask it, and never for a rule the node requires.
       tags: [AI]
@@ -28495,8 +28511,8 @@ paths:
               properties:
                 prompt:
                   type: string
-                  description: What the picture should show.
-                  maxLength: 4000
+                  description: What the picture should show, at most the chosen model's prompt limit in characters (see above).
+                  maxLength: 32000
                 reference_images:
                   type: array
                   maxItems: 16
