@@ -1,7 +1,7 @@
 {
     "about": "Seconds each check:fast check took in CI, so check:fast starts the longest first (scripts/check-fast.ts). Only the order is read from here. A check that is not listed is ranked at 30 s. Rewrite it with: pnpm check:fast --all --write-durations",
     "measured": "2026-12-20",
-    "source": "CI run 50674773999, the checks job, 4 cores",
+    "source": "CI run 50674773999, the checks job, 4 cores; lint from the Lint step of CI run 50710543732, because until 2026-12-21 that step ran first and warmed the cache check:fast's lint read",
     "seconds": {
         "check:test-types": 174,
         "typecheck:audit-tests": 119,
@@ -11,6 +11,7 @@
         "check:atomic-writes-lists": 62,
         "check:atomic-writes": 60,
         "check:deps": 53,
+        "lint": 50,
         "check:test-readbacks": 42,
         "check:field-reach": 30,
         "check:ui-library": 26,
@@ -59,7 +60,6 @@
         "check:storage-file-parity": 2,
         "check:family-index": 2,
         "check:imports-tracked": 2,
-        "lint": 2,
         "check:importmap": 1,
         "check:docs": 1,
         "check:find-fields": 1,

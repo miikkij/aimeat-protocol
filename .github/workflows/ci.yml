@@ -20,7 +20,8 @@ permissions:
 # in its own job so the clock is the longest of them rather than their sum, and so a red run names
 # itself in the job list. Since 2026-12-20 the unit job and each guard tier run as three shards, and
 # the CodeQL measurement has a job of its own beside the checks job; since 2026-12-21 the unit files
-# with a PostgreSQL half have one too (unit-postgres), so twelve jobs show.
+# with a PostgreSQL half have one too (unit-postgres), and the type checks and the build have one
+# (build), so thirteen jobs show.
 #
 # CI BLOCKS NO PUSH. Work goes straight to main, so this runs after the commit has landed. It was red
 # for 236 runs in a row from 2026-10-02, across a release, and nobody was told (QA audit 2026-10-16,
@@ -55,32 +56,9 @@ jobs:
         working-directory: aimeat
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        working-directory: aimeat
-        run: pnpm lint
-
-      - name: Type check
-        working-directory: aimeat
-        run: pnpm typecheck
-
-      - name: Type check (frontend — checkJs over public/)
-        working-directory: aimeat
-        run: pnpm typecheck:frontend
-
-      - name: Type check (SDK libs — checkJs over src/static/sdk-libs/)
-        working-directory: aimeat
-        run: pnpm typecheck:sdk
-
-      - name: Vendored /lib assets present and hash-verified (fetched, not committed)
-        working-directory: aimeat
-        run: pnpm check:vendored
-
-      # The whole tree, which the hook no longer does: there it lints only the staged files, because
-      # a new silent handler can only be in a file the commit touches. Here every file is on trial.
-      - name: No silent exception handlers in the cleaned areas (check:silent-catch, whole tree)
-        working-directory: .
-        run: pnpm check:silent-catch -- --strict
-
+      # Lint and `check:silent-catch -- --strict` (every file on trial, where the hook reads only the
+      # staged ones) are checks of check:fast below. Until 2026-12-21 both also ran as steps of their
+      # own in front of it, so each ran twice in this job.
       # Thirty-odd read-only checks, four at a time: importmap, profile tabs, crew definitions,
       # config coverage, openapi, the catalogue and SDK builds, MCP tool and schema parity, plain
       # language, cortex packs, AI disclosure, locales, licences and notices, protocol versions, and
@@ -102,6 +80,46 @@ jobs:
       - name: The five program-reading gates (check:invariants)
         working-directory: aimeat
         run: pnpm check:invariants
+
+  # THE TYPE CHECKS AND THE BUILD, beside the checks job. Until 2026-12-21 they were steps of the
+  # checks job, in a row with check:fast, and took about four of its ten minutes.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        working-directory: aimeat
+        run: pnpm typecheck
+
+      - name: Type check (frontend — checkJs over public/)
+        working-directory: aimeat
+        run: pnpm typecheck:frontend
+
+      - name: Type check (SDK libs — checkJs over src/static/sdk-libs/)
+        working-directory: aimeat
+        run: pnpm typecheck:sdk
+
+      - name: Vendored /lib assets present and hash-verified (fetched, not committed)
+        working-directory: aimeat
+        run: pnpm check:vendored
 
       - name: Build
         working-directory: aimeat
