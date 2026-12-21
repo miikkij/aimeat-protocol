@@ -14,6 +14,9 @@
  *   The links themselves are data in ./nav.js.
  * @usage <div id="aimeat-header"></div><script src="/v1/libs/aimeat-header.js"></script>
  * @version-history
+ *   v1.8.0 — 2026-12-22 — The first run with a screen reader: the skip link is on the page before the
+ *     translations are fetched, the open language says so (aria-pressed), and the wordmark is one
+ *     link named AIMEAT (its three parts were read as three links).
  *   v1.7.0 — 2026-12-21 — A page without a skip link gets one as its first Tab stop (./skip-link.js):
  *     the node's front page template had none, so the first Tab went to the wordmark. The sign-in
  *     dialog gets every `modal.*` string, as in the SPA: its heading stayed in English.
@@ -50,7 +53,7 @@
  */
 import { readLang as resolveLang, writeLang } from '../_core/lang.js';
 import { headerLinks, linkShown, brandPath, signInTarget } from './nav.js';
-import { addSkipLink } from './skip-link.js';
+import { addSkipLink, SKIP_LABELS } from './skip-link.js';
 
 if (!window.__AIMEAT_HEADER_MOUNTED__) {
   window.__AIMEAT_HEADER_MOUNTED__ = true;
@@ -184,7 +187,7 @@ function main() {
     nav.className = 'topnav';
     nav.innerHTML =
       '<div style="display:flex;align-items:center;gap:20px">' +
-        '<a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" data-brand>AIME<span class="heart">♥</span><span class="brand-at">AT</span></a>' +
+        '<a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" aria-label="AIMEAT" data-brand>AIME<span class="heart">♥</span><span class="brand-at">AT</span></a>' +
         '<span class="brand-morsels" data-morsels style="display:none"></span>' +
       '</div>' +
       '<div class="topnav-right">' +
@@ -238,7 +241,9 @@ function main() {
 
     // Language buttons
     nav.querySelectorAll('[data-lang]').forEach(function (b) {
-      if (b.getAttribute('data-lang') === lang) b.classList.add('active');
+      var on = b.getAttribute('data-lang') === lang;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
       b.addEventListener('click', function () {
         writeLang(b.getAttribute('data-lang'));
         // A ?lang= left in the address would win over the button just pressed, here and on the
@@ -319,6 +324,10 @@ function main() {
     ensureThemeCss();
     var lang = readLang();
     document.documentElement.lang = lang;
+    // The first Tab stop: past the bar to the page's content (./skip-link.js). Before anything is
+    // fetched, because a screen reader starts reading as soon as the page has loaded.
+    var mount = document.getElementById('aimeat-header');
+    addSkipLink(mount, SKIP_LABELS[lang] || SKIP_LABELS.en);
 
     // What the node says about itself for this bar (routes/libs.ts writes it before the bundle).
     var site = window.__AIMEAT_HEADER_CFG__ || {};
@@ -327,11 +336,11 @@ function main() {
     var links = headerLinks(site, loaded[1]);
     var nav = buildMarkup(t, links);
 
-    var mount = document.getElementById('aimeat-header');
     if (mount) { mount.appendChild(nav); }
-    else { document.body.insertBefore(nav, document.body.firstChild); }
-    // The first Tab stop: past the bar to the page's content (./skip-link.js).
-    addSkipLink(mount || nav, t['nav.skipToContent'] || 'Skip to content');
+    else {
+      var skip = document.querySelector('body > .skip-link');
+      document.body.insertBefore(nav, skip ? skip.nextSibling : document.body.firstChild);
+    }
 
     wire(nav, t, lang);
 

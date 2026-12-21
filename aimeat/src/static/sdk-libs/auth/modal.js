@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.38.0 — 2026-12-22 — A screen reader reads the dialog's errors and progress lines (modal-speech.js),
+ *     and Escape with something typed says that a second press closes, instead of doing nothing.
  *   v1.37.0 — 2026-12-21 — The code key step (modal-code-key.js): opts.tab 'key' opens the dialog on a
  *     field for a code key alone, which auth.loginWithKey signs in with; an app asks for it with
  *     signIn({ key: true }), so the key is typed in the node's window, never in the app.
@@ -170,6 +172,7 @@ import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
 import { bandOpenHtml, bandCloseHtml, bandCss } from './modal-band.js';
 import { holdFocus } from './modal-focus.js';
+import { speakMessages, closeOnEscape, ESC_NOTE_HTML } from './modal-speech.js';
 
 /** The domain in the crumb above the headline: this node's own, so a self-hosted node shows its
  *  domain there and the wordmark beside it says what the software is. */
@@ -293,6 +296,10 @@ export function showLoginModal(opts, renderBtn, onClosed) {
   render(true);
   // Focus to the first field, Tab kept inside, focus back to the opener on close (modal-focus.js).
   holdFocus(modal);
+  closeOnEscape(modal, {
+    locked: holdsShownPassword, typed: holdsTypedInput,
+    words: function () { return i.escAgain || 'You have typed something here. Press Esc again to close.'; },
+  });
 
   // Adopt the node's full, correct-language dictionary. `fresh` is authoritative: it corrects a
   // wrong-language opts.i18n AND — the common case — fills newer keys the host's opts.i18n predates
@@ -357,7 +364,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + (pageLangSwitch ? '' : '<div class="aimeat-langsw" role="group" aria-label="' + escHtml(i.switchLanguage || 'Language') + '">'
       + MODAL_LANGS.map(function (l) {
         return '<button type="button" class="aimeat-lang' + (lang === l ? ' active' : '')
-          + '" data-lang="' + l + '">' + l.toUpperCase() + '</button>';
+          + '" aria-pressed="' + (lang === l) + '" data-lang="' + l + '">' + l.toUpperCase() + '</button>';
       }).join('')
       + '</div>')
       // The close control people look for first: top-right, always there. Cancel under the
@@ -385,6 +392,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '<button type="button" role="tab" class="aimeat-tab' + (isReg ? '' : ' active') + '" data-tab="signin" aria-selected="' + (isReg ? 'false' : 'true') + '">' + escHtml(i.tabSignIn || 'Sign in') + '</button>'
       + '<button type="button" role="tab" class="aimeat-tab' + (isReg ? ' active' : '') + '" data-tab="register" aria-selected="' + (isReg ? 'true' : 'false') + '">' + escHtml(i.tabRegister || 'Create account') + '</button>'
       + '</div>')
+      + ESC_NOTE_HTML
       + '</div>'
       // Body
       + '<div id="aimeat-modal-body" class="aimeat-body">'
@@ -491,7 +499,21 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '</div>' + bandCloseHtml() + '</div>';
   } // end buildModalInner
 
+  // The sign-in details step holds a password shown once: only its own button closes the dialog then.
+  function holdsShownPassword() {
+    return /** @type {any} */ (document.getElementById('aimeat-key-view') || {}).style?.display === '';
+  }
+
+  /** True while closing would lose something: a shown password, or a field with text in it. */
+  function holdsTypedInput() {
+    if (holdsShownPassword()) return true;
+    var inputs = modal.querySelectorAll('.aimeat-inp');
+    for (var k = 0; k < inputs.length; k++) if (/** @type {any} */ (inputs[k]).value) return true;
+    return false;
+  }
+
   function wireModal() {
+    speakMessages(modal);
 
     // Language switcher (EN/FI) — persists choice + re-renders the modal in place
     modal.querySelectorAll('.aimeat-lang').forEach(function (b) {
@@ -503,27 +525,15 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       if (el) el.addEventListener('click', function () { modal.remove(); });
     });
 
-    // Three ways out, and one rule: the X and Cancel always close; a click on the dim page
-    // behind the dialog, and Escape, close only while nothing has been typed, because losing
-    // a half-filled form to a stray click is worse than a dialog that stays.
-    function holdsTypedInput() {
-      // The sign-in details step holds a password shown once: only its own button closes it.
-      if (/** @type {any} */ (document.getElementById('aimeat-key-view') || {}).style?.display === '') return true;
-      var inputs = modal.querySelectorAll('.aimeat-inp');
-      for (var k = 0; k < inputs.length; k++) if (/** @type {any} */ (inputs[k]).value) return true;
-      return false;
-    }
+    // Three ways out: the X and Cancel always close; a click on the dim page behind the dialog
+    // closes only while nothing has been typed, because losing a half-filled form to a stray click
+    // is worse than a dialog that stays; Escape then asks for a second press (closeOnEscape).
     var scrim = modal.querySelector('.aimeat-scrim');
     // Words that read on the dialog's paper, also where the page broke the ink and paper pair (ink.js).
     if (scrim) guardInk(scrim);
     if (scrim) scrim.addEventListener('mousedown', function (e) {
       if (e.target === scrim && !holdsTypedInput()) modal.remove();
     });
-    function onKey(e) {
-      if (!document.body.contains(modal)) { document.removeEventListener('keydown', onKey); return; }
-      if (e.key === 'Escape' && !holdsTypedInput()) modal.remove();
-    }
-    document.addEventListener('keydown', onKey);
 
     // Tab switch. Re-renders (so the header line, the body and the benefits footer all follow) and
     // carries every typed value across, because switching tabs is not a reason to lose your work.

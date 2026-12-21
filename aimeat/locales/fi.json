@@ -25783,7 +25783,8 @@
     "usernameLowercase": "Isot kirjaimet muuttuvat pieniksi.",
     "displayNameWhy": "Kannattaa täyttää: ilman sitä käyttäjätunnuksesi on se nimi, jonka kaikki näkevät.",
     "errUserInvalid": "Käyttäjätunnuksessa on 3–64 merkkiä: kirjaimia a–z, numeroita ja väliviivoja, ja se alkaa ja päättyy kirjaimeen tai numeroon.",
-    "closeDialog": "Sulje"
+    "closeDialog": "Sulje",
+    "escAgain": "Olet jo kirjoittanut tähän jotain. Sulje painamalla Esc uudelleen."
   },
   "morsels": {
     "name": "murunen",

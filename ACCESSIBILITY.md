@@ -29,8 +29,8 @@ What we do today:
   the web app and the standalone pages (front pages, Connect, Privacy, Terms, the API reference)
   alike. Every page has one main region and one top-level heading, and every operator page has a
   browser title of its own. The sign-in box takes the keyboard focus when it opens, keeps it inside
-  until it closes, and then gives it back. Controls are at least 24 by 24 pixels, and a link inside
-  text is underlined.
+  until it closes, and then gives it back. Its errors are announced to a screen reader. Controls
+  are at least 24 by 24 pixels, and a link inside text is underlined.
 - **The documentation.** A check on every change refuses an image without a text alternative and a
   heading that skips a level in the Markdown people read here (`pnpm check:docs-a11y`).
 - **The app kit does the wiring.** ATELIER, the kit that apps on a node are built from, gives form
@@ -64,7 +64,8 @@ comes from a part of the kit, report it here.
 | Safari on iPhone and iPad | `pnpm safari:sweep` opens every page in Safari's engine (WebKit) at Mac, iPhone and iPad size and compares it with Chromium. The iPad was also tested by hand, and an iPhone with iOS 27.2 on 2026-12-21: the keyboard covered the sign-in fields, and the language buttons were 22 px high. Both were fixed the same day. |
 | Firefox 162 on Windows 11 | Tested by hand on 2026-12-21: page load, skip link, focus ring, the sign-in dialog and 200% zoom. The front page had no skip link, and the look button's focus ring could not be seen; both were fixed the same day. |
 | The desktop app on Windows, macOS 11 and later, and Linux (deb and AppImage) | It is built for each of the three on every change to it. |
-| Screen readers, voice control, switch access | Not tested. |
+| Screen readers: NVDA 2026.2 with Firefox 162 on Windows 11, VoiceOver with Safari 27 on macOS 27 | First tested on 2026-12-22, over a remote browser service: the front page and the sign-in dialog, and the feature list with NVDA only. Page title, landmarks, headings, field labels and the focus inside the dialog were read as they should be. We fixed what was not: sign-in errors were not read, Esc did nothing and said nothing once a field had text, the language buttons did not say which language is on, the skip link came too late for NVDA, and the wordmark was read as three links. The fixes were checked in Chromium's accessibility tree and not yet with a screen reader. The service did not pass on VoiceOver's own key commands, so its lists of headings, landmarks and links were not tested. |
+| TalkBack, VoiceOver on iPhone, voice control, switch access | Not tested. |
 
 ## Known limitations
 
@@ -81,7 +82,8 @@ them are the gaps in how we check:
    the same skip link and main region as the other standalone pages.
 3. **Most accessibility checks do not run on every change.** A machine checks contrast and the
    documentation on every change. The sweep runs every night, so a defect it finds can reach the
-   main branch for up to a day, and no test with a screen reader has been made yet.
+   main branch for up to a day. Tests with a screen reader are made by hand, and so far they cover
+   the front page, the sign-in dialog and the feature list, all signed out.
 4. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, and the
    guide that apps are built by asks a keyboard walk before publishing, but no machine checks a
    finished app except the contrast of its look. Three of the kit's starting pages (genres) were

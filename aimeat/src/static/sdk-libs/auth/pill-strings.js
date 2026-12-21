@@ -18,6 +18,8 @@
  * @usage import { pillStrings } from './pill-strings.js';
  *   const i = Object.assign({}, pillStrings(lang), opts.i18n);   // a caller's strings always win
  * @version-history
+ *   v1.7.1 — 2026-12-22 — `fixedRegister` says that the page has a light mode only. It is the disabled
+ *     button's name, and "This register keeps its own light" told a screen reader user nothing.
  *   v1.7.0 — 2026-12-12 — `consentBtn`: the signed-out button of an updated app that asks for a new
  *     permission ("Hyväksy uusi oikeus"), in place of "Kirjaudu".
  *   v1.6.0 — 2026-12-02 — The popup's first lines: the account's email and whether it is confirmed
@@ -46,7 +48,7 @@ export var PILL_STRINGS = {
     federated: 'Federated', manageAccess: 'Manage permissions',
     lightMode: 'Light mode', darkMode: 'Dark mode', themeLabel: 'Light or dark',
     autoMode: 'Automatic: follows your device', autoShort: 'Auto',
-    fixedRegister: 'This register keeps its own light',
+    fixedRegister: 'This page has a light mode only',
     styleLightOnly: 'This style has a light mode only', styleDarkOnly: 'This style has a dark mode only',
     lookThemes: 'Themes', lookStyles: 'Styles in this theme', modeOnly: 'only',
     chooseLook: 'Choose look', switchLanguage: 'Language', pageSettings: 'Settings',
@@ -72,7 +74,7 @@ export var PILL_STRINGS = {
     federated: 'Federoitu', manageAccess: 'Hallitse oikeuksia',
     lightMode: 'Vaalea tila', darkMode: 'Tumma tila', themeLabel: 'Vaalea vai tumma',
     autoMode: 'Automaattinen: seuraa laitteesi asetusta', autoShort: 'Auto',
-    fixedRegister: 'Tämä rekisteri pitää oman valonsa',
+    fixedRegister: 'Tällä sivulla on vain vaalea tila',
     styleLightOnly: 'Tällä tyylillä on vain vaalea tila', styleDarkOnly: 'Tällä tyylillä on vain tumma tila',
     lookThemes: 'Teemat', lookStyles: 'Tämän teeman tyylit', modeOnly: 'vain',
     chooseLook: 'Valitse tyyli', switchLanguage: 'Kieli', pageSettings: 'Asetukset',
@@ -98,7 +100,7 @@ export var PILL_STRINGS = {
     federated: 'Federado', manageAccess: 'Gestionar permisos',
     lightMode: 'Modo claro', darkMode: 'Modo oscuro', themeLabel: 'Claro u oscuro',
     autoMode: 'Automático: sigue el ajuste de tu dispositivo', autoShort: 'Auto',
-    fixedRegister: 'Este registro conserva su propia luz',
+    fixedRegister: 'Esta página solo tiene modo claro',
     styleLightOnly: 'Este estilo solo tiene modo claro', styleDarkOnly: 'Este estilo solo tiene modo oscuro',
     lookThemes: 'Temas', lookStyles: 'Estilos de este tema', modeOnly: 'solo',
     chooseLook: 'Elige el aspecto', switchLanguage: 'Idioma', pageSettings: 'Ajustes',

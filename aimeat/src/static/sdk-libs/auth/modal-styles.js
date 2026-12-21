@@ -10,6 +10,7 @@
  * @structure HEART_SVG, RULE_MARKS (the dialog's two marks) · MODAL_CSS (one string, injected by modal.js into its own <style>).
  * @usage import { MODAL_CSS } from './modal-styles.js';
  * @version-history
+ *   v1.10.0 — 2026-12-22 — The line that says a second Escape closes (.aimeat-esc-note, modal-speech.js).
  *   v1.9.0 — 2026-12-21 — The scrim's top and height follow the visual viewport (modal-focus.js): on an
  *     iPhone the keyboard covered the username field and the dialog could not scroll it into view.
  *   v1.8.0 — 2026-12-14 — The "or" line under the provider buttons, which now open the body, sits closer
@@ -157,6 +158,9 @@ export var MODAL_CSS = [
   '.aimeat-link:hover{color:' + accent + ';border-bottom-color:' + accent + '}',
   '.aimeat-err{margin:10px 0 0;font:600 13px/1.45 ' + font + ';color:' + accent + ';display:none}',
   '.aimeat-msg{margin:10px 0 0;font:600 13px/1.45 ' + font + ';color:' + okc + ';display:none}',
+  // Never display:none while empty: a screen reader reads a change only in a line it already knows.
+  '.aimeat-esc-note{margin:0;font:600 13px/1.45 ' + font + ';color:' + ink + '}',
+  '.aimeat-esc-note:not(:empty){margin:12px 0 0}',
   /* Social sign-in: a mono "or" between hairlines, then ink-framed boxes. */
   '.aimeat-or{display:flex;align-items:center;gap:12px;margin:22px 0 18px}',
   '.aimeat-or span{flex:1;height:1px;background:' + line + '}',

@@ -1,0 +1,121 @@
+/**
+ * @file sdk-screen-reader.test.ts
+ * @description What the served libraries tell a screen reader, driven against a small DOM stub: the
+ *   sign-in dialog's message lines and its Escape (src/static/sdk-libs/auth/modal-speech.js), and the
+ *   skip link's words, which aimeat-header.js has without the locale file (header/skip-link.js).
+ *
+ *   THE CASE. The first run with NVDA 2026.2 and VoiceOver on 2026-12-22: a refused sign-in showed its
+ *   reason and nothing was read; Escape was pressed three times with a username typed and the dialog
+ *   stayed without a word; NVDA's first Tab went past the skip link, which came with the translations.
+ *
+ *   FIRST FAIL: modal-speech.js and SKIP_LABELS did not exist. The dialog's own Escape on the old
+ *   source was seen in a browser on production: three presses, dialog open, nothing said.
+ * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-screen-reader.test.ts
+ * @version-history
+ *   2026-12-22 -- Initial.
+ */
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+let speech: any;
+let skip: any;
+beforeAll(async () => {
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+  speech = await import('../../src/static/sdk-libs/auth/modal-speech.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+  skip = await import('../../src/static/sdk-libs/header/skip-link.js');
+});
+
+describe('Escape in the sign-in dialog', () => {
+  let listeners: Array<(e: any) => void>;
+  let note: { textContent: string };
+  let open: boolean;
+  let form: { locked: boolean; typed: boolean };
+  const press = (key: string, extra = {}) => [...listeners].forEach((f) => f({ key, ...extra }));
+
+  beforeEach(() => {
+    listeners = [];
+    note = { textContent: '' };
+    open = true;
+    form = { locked: false, typed: false };
+    const modal = { remove: () => { open = false; } };
+    (globalThis as any).document = {
+      body: { contains: (el: unknown) => el === modal && open },
+      getElementById: (id: string) => (id === 'aimeat-esc-note' ? note : null),
+      addEventListener: (_t: string, f: any) => { listeners.push(f); },
+      removeEventListener: (_t: string, f: any) => { listeners = listeners.filter((g) => g !== f); },
+    };
+    speech.closeOnEscape(modal, { locked: () => form.locked, typed: () => form.typed, words: () => 'Press Esc again' });
+  });
+  afterEach(() => { delete (globalThis as any).document; });
+
+  it('closes at once when nothing is typed', () => {
+    press('Escape');
+    expect(open).toBe(false);
+  });
+
+  it('with text typed, says that a second press closes, and then closes', () => {
+    form.typed = true;
+    press('Escape');
+    expect(open).toBe(true);
+    expect(note.textContent).toBe('Press Esc again');
+    press('Escape');
+    expect(open).toBe(false);
+  });
+
+  it('starts again from the first press after another key', () => {
+    form.typed = true;
+    press('Escape');
+    press('a');
+    expect(note.textContent).toBe('');
+    press('Escape');
+    expect(open).toBe(true);
+    expect(note.textContent).toBe('Press Esc again');
+  });
+
+  it('starts again from the first press after the dialog was drawn anew', () => {
+    form.typed = true;
+    press('Escape');
+    note = { textContent: '' };
+    press('Escape');
+    expect(open).toBe(true);
+    expect(note.textContent).toBe('Press Esc again');
+  });
+
+  it('does not count a held key or an input method\'s Escape', () => {
+    form.typed = true;
+    press('Escape');
+    press('Escape', { repeat: true });
+    press('Escape', { isComposing: true });
+    expect(open).toBe(true);
+  });
+
+  it('never closes the step that shows a password once', () => {
+    form.locked = true;
+    form.typed = true;
+    press('Escape');
+    press('Escape');
+    expect(open).toBe(true);
+  });
+});
+
+describe('the dialog\'s message lines', () => {
+  it('are an alert for an error and a status for progress', () => {
+    const line = () => ({ role: '', setAttribute(k: string, v: string) { if (k === 'role') this.role = v; } });
+    const err = line(), msg = line();
+    speech.speakMessages({ querySelectorAll: (s: string) => (s === '.aimeat-err' ? [err] : s.includes('.aimeat-msg') ? [msg] : []) });
+    expect([err.role, msg.role]).toEqual(['alert', 'status']);
+  });
+
+  it('has its Escape line on the page before it has words', () => {
+    expect(speech.ESC_NOTE_HTML).toMatch(/id="aimeat-esc-note"[^>]*role="status"[^>]*><\/p>$/);
+  });
+});
+
+describe('the skip link\'s words', () => {
+  it.each(['en', 'fi', 'es'])('are the locale file\'s own in %s', (lang) => {
+    const t = JSON.parse(readFileSync(resolve(__dirname, `../../locales/${lang}.json`), 'utf8'));
+    expect(skip.SKIP_LABELS[lang]).toBe(t['nav.skipToContent']);
+  });
+});

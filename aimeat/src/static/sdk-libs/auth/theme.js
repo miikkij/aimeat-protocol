@@ -200,7 +200,7 @@ function modeButtonParts(i) {
 export function modeSwitchHtml(i) {
   var p = modeButtonParts(i);
   var fixed = aimeatFixedLight();
-  var why = i.fixedRegister || 'This register keeps its own light';
+  var why = i.fixedRegister || 'This page has a light mode only';
   // A style with one mode only (Themes & Styles): the node's look script says which mode it keeps.
   var only = styleOnlyMode();
   if (only) {

@@ -10,6 +10,8 @@
  *   showGoogleSignupModal · maybeShowGoogleSignup.
  * @usage import { maybeShowGoogleSignup } from './signup.js';  (boot calls it on load)
  * @version-history
+ *   v1.2.1 — 2026-12-22 — The username check's answer is a status and a refusal an alert, so a screen
+ *     reader reads them.
  *   v1.2.0 — 2026-10-19 — The sign-up boot marks the username step in progress before its first
  *     await (signup-state.js), so a sign-in dialog a page opens on load no longer replaces it.
  *   v1.1.0 — 2026-08-24 — Finalize path maps a colon provider id (saml:contoso) to its
@@ -117,7 +119,7 @@ function showGoogleSignupModal(pending, i) {
     + emailNote
     + '<label class="aimeat-label" for="aimeat-su-name">' + escHtml(i.signupUsernameLabel || 'Username') + '</label>'
     + '<input id="aimeat-su-name" class="aimeat-inp" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + escHtml(pending.suggested || '') + '">'
-    + '<p id="aimeat-su-status" style="margin:6px 0 0;font-size:13px;min-height:18px"></p>'
+    + '<p id="aimeat-su-status" role="status" style="margin:6px 0 0;font-size:13px;min-height:18px"></p>'
     + '<p style="margin:8px 0 0;font-size:12px;color:#9CA3AF;line-height:1.45">' + escHtml(i.signupSuggestedHint || 'We suggested one from your account. Change it to anything you like.') + '</p>'
     + '<div style="margin:16px 0 0;padding:12px 14px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;font-size:13px;color:#9A3412;line-height:1.5">' + escHtml(i.signupPermanentWarning || 'This username is permanent. It identifies you across AIMEAT and cannot be changed later — the only way to change it is to delete your account and create a new one.') + '</div>'
     + '<label class="aimeat-label" for="aimeat-su-display" style="margin-top:16px">' + escHtml(i.signupDisplayNameLabel || 'Display name') + '</label>'
@@ -127,7 +129,7 @@ function showGoogleSignupModal(pending, i) {
     + '<button id="aimeat-su-create" class="aimeat-go">' + escHtml(i.signupCreateBtn || 'Create my account') + '</button>'
     + '<button id="aimeat-su-cancel" class="aimeat-cancel">' + escHtml(i.signupCancelBtn || 'Cancel') + '</button>'
     + '</div>'
-    + '<p id="aimeat-su-err" style="margin:10px 0 0;font-size:13px;color:#ef4444;display:none"></p>'
+    + '<p id="aimeat-su-err" role="alert" style="margin:10px 0 0;font-size:13px;color:#ef4444;display:none"></p>'
     + '</div></div></div>';
 
   var input = /** @type {any} */ (document.getElementById('aimeat-su-name'));

@@ -1860,20 +1860,20 @@
       const theme = s.themes.find((x) => x.id === s.theme) || s.themes[0];
       return html`
         <div class="topnav-center topnav-look" role="group" aria-label=${t('nav.lookMode')}>
-          ${['light', 'dark'].map((m) => html`<button key=${m} class="lang-btn ${mode === m ? 'active' : ''}" disabled=${!!s.only}
+          ${['light', 'dark'].map((m) => html`<button key=${m} class="lang-btn ${mode === m ? 'active' : ''}" aria-pressed=${mode === m ? 'true' : 'false'} disabled=${!!s.only}
             onClick=${() => setTheme(m)}>${m === 'light' ? t('nav.lookLight') : t('nav.lookDark')}</button>`)}
         </div>
         ${s.only && html`<p class="topnav-look-note">${s.only === 'light' ? t('nav.lookLightOnly') : t('nav.lookDarkOnly')}</p>`}
         ${s.personalChoice && s.themes.length > 1 && html`
           <p class="topnav-look-note" aria-hidden="true">${t('nav.lookThemes')}</p>
           <div class="topnav-center topnav-look" role="group" aria-label=${t('nav.lookThemes')}>
-            ${s.themes.map((x) => html`<button key=${x.id} class="lang-btn ${x.id === s.theme ? 'active' : ''}"
+            ${s.themes.map((x) => html`<button key=${x.id} class="lang-btn ${x.id === s.theme ? 'active' : ''}" aria-pressed=${x.id === s.theme ? 'true' : 'false'}
               onClick=${() => L.choose(x.id, null)}>${lookName(x)}</button>`)}
           </div>`}
         ${s.personalChoice && theme && theme.styles.length > 1 && html`
           <p class="topnav-look-note" aria-hidden="true">${t('nav.lookStyles')}</p>
           <div class="topnav-center topnav-look" role="group" aria-label=${t('nav.lookStyles')}>
-            ${theme.styles.map((x) => html`<button key=${x.id} class="lang-btn ${x.id === s.style ? 'active' : ''}"
+            ${theme.styles.map((x) => html`<button key=${x.id} class="lang-btn ${x.id === s.style ? 'active' : ''}" aria-pressed=${x.id === s.style ? 'true' : 'false'}
               onClick=${() => L.choose(theme.id, x.id)}>${lookName(x)}</button>`)}
           </div>`}`;
     }
@@ -2066,7 +2066,7 @@
       return html`
         <nav class="topnav" ref=${navRef}>
           <div style="display:flex;align-items:center;gap:20px">
-            <a href=${brandPath} class="topnav-brand" onClick=${(e) => handleNav(e, brandPath)}>
+            <a href=${brandPath} class="topnav-brand" aria-label="AIMEAT" onClick=${(e) => handleNav(e, brandPath)}>
               AIME<span class="heart">\u2665</span><span class="brand-at">AT</span>
             </a>
             ${/* A bare number by the logo says nothing to a buyer who never met the pacer (UX review 2026-10-29). */''}
@@ -2157,7 +2157,7 @@
               `}
               <div class="topnav-center">
                 ${LOCALES.map((l) => html`
-                  <button class="lang-btn ${locale === l ? 'active' : ''}"
+                  <button class="lang-btn ${locale === l ? 'active' : ''}" aria-pressed=${locale === l ? 'true' : 'false'}
                     onClick=${() => handleLangSwitch(l)}>${l.toUpperCase()}</button>
                 `)}
               </div>
