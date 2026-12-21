@@ -244,6 +244,10 @@ jobs:
   # suites, each with nodes of its own, beside each other: from 2026-12-19 one coverage shard a night
   # was cancelled about 22 minutes in, or its runner was lost ("starves it for CPU/Memory"). Three
   # lanes a runner, six runners, a swap file for headroom, and the peak memory printed after the run.
+  # EIGHT SHARDS since 2026-12-21: with six, the coverage shards were the nightly's longest jobs
+  # (21-32 min in sweep 50839073904, peak memory 8-13 GB of 16), and a node restart under coverage
+  # through tsx (10-19 s) was more than half of each shard. Eight runners give each about three
+  # quarters of the suites; the map merges whatever parts arrive, so the count is only set here.
   # The CLI surface lane: the MCP suites of aimeat/test/cli-lane-suites.txt run again with every tool
   # call made through the tool's CLI dispatch handler instead of the node MCP (AIMEAT_E2E_TOOL_SURFACE=cli,
   # aimeat/test/helpers/cli-surface.ts), so their setup, assertions and read-backs hold the third surface
@@ -295,7 +299,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -334,7 +338,7 @@ jobs:
           AIMEAT_COVERAGE_SRC: file://${{ github.workspace }}/aimeat/src/
           AIMEAT_COVERAGE_PER_SUITE: ${{ runner.temp }}/cov
           AIMEAT_E2E_NO_ANNOTATIONS: '1'
-        run: pnpm test:e2e:sqlite --shard=${{ matrix.shard }}/6 --workers=3
+        run: pnpm test:e2e:sqlite --shard=${{ matrix.shard }}/8 --workers=3
 
       - name: Peak memory of the run (MB used, MB swap)
         if: ${{ always() }}
