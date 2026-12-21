@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:a13d8429d815f30989cf2fad"
+      "digest": "sha256:703371ca9aba9c39e05ccae4"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-21",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:80dd6a148ffd369e1f316078"
+      "digest": "sha256:747a92e629d1bfc377dfb992"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-21",
