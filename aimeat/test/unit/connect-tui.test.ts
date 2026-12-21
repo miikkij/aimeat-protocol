@@ -90,7 +90,7 @@ function stats(n: number, sockets = 1): StatsSnapshot {
   const agents = Array.from({ length: n }, (_, i) => ({
     gaii: `agent-${i}#alice@n`, agent: `agent-${i}`, owner: 'alice', node_url: 'http://n',
     transport: 'tunnel' as const, tunnel_status: i === 3 ? 'auth_failed' : 'online', reconnects: 1,
-    counts: { task: i, record: 0, dm: 0, message: 0, cancelled: 0, invoke: 0 }, last_activity_at: null,
+    counts: { task: i, record: 0, dm: 0, message: 0, cancelled: 0, notice: 0, invoke: 0 }, last_activity_at: null,
   }));
   return {
     now: new Date().toISOString(),
