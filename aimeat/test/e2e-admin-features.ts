@@ -567,7 +567,7 @@ await test('PUT /v1/admin/config \u2192 a number above a recommended range is ac
     const { body: getBody } = await json('/v1/admin/config', authed());
     const cases: Array<[string, string, number]> = [
         ['quota.memory_max_keys_per_agent', '1-100000', 10_000_000],
-        ['extensions.max_installed', '1-100', 5000],
+        ['extensions.max_installed', '1-1000', 5000], // 1-100 until the default rose to 500 (Jouni, 2026-12-21)
     ];
     for (const [path, range, big] of cases) {
         const entry = getBody.data.schema[path];
