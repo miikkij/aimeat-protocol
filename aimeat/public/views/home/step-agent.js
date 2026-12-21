@@ -17,6 +17,10 @@
  * @structure StepAgent({ state, onChanged }) — the open step 2.
  * @usage import { StepAgent } from './step-agent.js';
  * @version-history
+ *   2026-12-21: The name is corrected while it is typed (js/agent-name.js): a space becomes a hyphen
+ *     instead of disappearing, a capital lowercase, and a character a name cannot hold is reported
+ *     under the field. Save is open only for a name the server accepts, 3 characters or more
+ *     (wish-agentin-nimikentt-korjaa-nimen-kirjoittaessa).
  *   2026-11-28: The prompt copies under PromptCard's default words, common.copyForAi ("Copy the prompt
  *     for your AI"); it read home.agent.copy.
  *   2026-11-19: The waiting state reads the pending requests on the live domains `agents` and
@@ -66,6 +70,8 @@ import { StepCard, StepLede } from '/components/StepCard.js';
 import { PasteLabel } from '/components/PasteBox.js';
 import { Hint } from '/components/Hint.js';
 import { TextInput } from '/components/TextInput.js';
+import { ErrorNote } from '/components/ErrorNote.js';
+import { correctAgentNameField, finishedAgentName, isAgentName } from '/js/agent-name.js';
 import { ActionRow } from '/components/ActionRow.js';
 import { Loud } from '/components/Action.js';
 import { NamedValue } from '/components/NamedValue.js';
@@ -98,6 +104,7 @@ function useConnectPrompt(agentName) {
 export function StepAgent({ onChanged, showToast }) {
   const session = useSession();
   const [agentName, setAgentName] = useState('');
+  const [nameDropped, setNameDropped] = useState(false);
   const [named, setNamed] = useState(false);
   const [mode, setMode] = useState('prompt');       // 'prompt' | 'steps'
   const [pending, setPending] = useState([]);
@@ -155,7 +162,10 @@ export function StepAgent({ onChanged, showToast }) {
     } finally { setBusyCode(null); }
   }, [showToast, session]);
 
-  const cleanName = agentName.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const cleanName = finishedAgentName(agentName);
+  const nameOk = isAgentName(cleanName);
+  const nameNote = nameDropped ? t('agentName.dropped')
+    : cleanName.length > 0 && cleanName.length < 3 ? t('agentName.short') : '';
 
   return html`
     <${StepCard} num="2" title=${tr('home.agent.title', 'Connect your first agent')}>
@@ -178,10 +188,11 @@ export function StepAgent({ onChanged, showToast }) {
             maxLength="40"
             placeholder=${tr('home.agent.namePlaceholder', 'claude')}
             value=${agentName}
-            onInput=${(e) => setAgentName(e.target.value)} />
+            onInput=${(e) => { const { value, dropped } = correctAgentNameField(e.target); setNameDropped(dropped); setAgentName(value); }} />
+          ${nameNote ? html`<${ErrorNote} text=${nameNote} />` : ''}
           <${ActionRow}>
-            <${Loud} quiet=${!cleanName}
-              disabled=${!cleanName}
+            <${Loud} quiet=${!nameOk}
+              disabled=${!nameOk}
               onClick=${() => {
                 setAgentName(cleanName); setNamed(true);
                 // Record the name where OTHER doors can see it: the OAuth consent page (a

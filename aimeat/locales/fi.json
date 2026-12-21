@@ -45519,5 +45519,7 @@
   "explain.concept.nodeLibrary.ex2": "Lisäämästäsi kirjastosta on tullut uusi julkaisu. Sanot: ”Tee kirjastollemme chartlib-v4 uusi versio uusimmasta 4.x-julkaisusta ja kerro, mikä muuttui.”",
   "explain.concept.nodeLibrary.ex3": "Tarkastuksessa kysytään, mitä kolmannen osapuolen koodia palvelin tarjoaa. Sanot: ”Listaa tälle palvelimelle lisätyt kirjastot, kunkin lisenssi ja sovellukset, jotka lataavat sen.”",
   "explain.concept.nodeLibrary.tipLabel": "Vaihtoehdot",
-  "explain.concept.nodeLibrary.tip": "Koodi, jota vain yksi sovellus tarvitsee, kuuluu siihen sovellukseen. Valmiista sovelluksesta tehty uudelleen käytettävä osa on Cultivar-osa, jonka jokainen sovellus kopioi itselleen. Kirjastot, jotka kirjaavat ihmiset sisään ja lukevat heidän tietojaan, tulevat palvelimen mukana ja muuttuvat vain palvelimen uudessa versiossa."
+  "explain.concept.nodeLibrary.tip": "Koodi, jota vain yksi sovellus tarvitsee, kuuluu siihen sovellukseen. Valmiista sovelluksesta tehty uudelleen käytettävä osa on Cultivar-osa, jonka jokainen sovellus kopioi itselleen. Kirjastot, jotka kirjaavat ihmiset sisään ja lukevat heidän tietojaan, tulevat palvelimen mukana ja muuttuvat vain palvelimen uudessa versiossa.",
+  "agentName.dropped": "Nimeen käyvät vain pienet kirjaimet, numerot ja väliviivat. Välilyönti muuttuu väliviivaksi ja iso kirjain pieneksi.",
+  "agentName.short": "Nimessä on oltava vähintään 3 merkkiä."
 }

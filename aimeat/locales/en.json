@@ -44595,5 +44595,7 @@
   "explain.concept.nodeLibrary.ex2": "A library you added has a new release. You say: \"Give our library chartlib-v4 a new version from the newest 4.x release, and tell me what changed.\"",
   "explain.concept.nodeLibrary.ex3": "An audit asks which third-party code this server serves. You say: \"List the libraries added on this server, with the licence of each and the apps that load it.\"",
   "explain.concept.nodeLibrary.tipLabel": "Alternatives",
-  "explain.concept.nodeLibrary.tip": "Code that one app needs belongs in that app. A reusable piece made from a finished app is a Cultivar part, which each app copies. The libraries that sign people in and read their data come with the server and change only with a new server version."
+  "explain.concept.nodeLibrary.tip": "Code that one app needs belongs in that app. A reusable piece made from a finished app is a Cultivar part, which each app copies. The libraries that sign people in and read their data come with the server and change only with a new server version.",
+  "agentName.dropped": "A name takes only lowercase letters, numbers and hyphens. A space becomes a hyphen and a capital letter becomes lowercase.",
+  "agentName.short": "The name needs at least 3 characters."
 }

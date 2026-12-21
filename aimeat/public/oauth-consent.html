@@ -9,6 +9,9 @@
     shared theme controller, the shared scope model and the shared consent vocabulary instead of
     private copies.
   @version-history
+    2026-12-21 — The new agent's name is corrected while it is typed (js/agent-name.js): a space becomes a
+      hyphen, a capital lowercase, any other character is not accepted, and the field says so under it
+      at once (wish-agentin-nimikentt-korjaa-nimen-kirjoittaessa).
     2026-12-13 — Under the levels, a sentence each says that the agent can save under the person's name and
       say how a text was made, when the chosen level covers it (consent-vocab.js asYouLines). The tools
       and the packages' skills ask the connector's agent for both (Jouni, 2026-12-13).
@@ -233,6 +236,8 @@
     .btn-deny { background:transparent; border:1px solid var(--border); color:var(--muted); }
     .btn:disabled { opacity:.4; cursor:not-allowed; }
     .error-msg { color:var(--danger); font-size:.85rem; margin-top:.5rem; min-height:1.2em; }
+    .name-error { margin:-0.15rem 0 .5rem; }
+    .name-error:empty { display:none; }
     .create-agent-row { display:flex; align-items:center; gap:.5rem; padding:.5rem .75rem;
       margin-bottom:.4rem; cursor:pointer; border:1px dashed var(--border); border-radius:.5rem;
       color:var(--accent); font-size:.85rem; transition:border-color .15s; }
@@ -282,6 +287,7 @@
     import { loadTranslations, t as translate, getLocale } from '/js/i18n.js';
     import { getTheme, setTheme } from '/js/theme.js';
     import { scopeSentence, areaLine, presetSummary, boundaryLines, asYouLines } from '/js/consent-vocab.js';
+    import { correctAgentNameField, finishedAgentName, isAgentName } from '/js/agent-name.js';
     import {
       SCOPE_TEMPLATES, SCOPE_DOMAINS,
       detectTemplate, expandScopes, collapseScopes, holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor,
@@ -688,7 +694,8 @@
       container.innerHTML = `
         <div class="create-agent-form">
           <label>${escHtml(t('newAgentName'))}</label>
-          <input type="text" id="newAgentName" placeholder="${escHtml(t('newAgentNamePlaceholder', { example: exampleName }))}" minlength="3" maxlength="64" required value="${escHtml(prefill)}" />
+          <input type="text" id="newAgentName" placeholder="${escHtml(t('newAgentNamePlaceholder', { example: exampleName }))}" minlength="3" maxlength="64" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="nameError" value="${escHtml(prefill)}" />
+          <div id="nameError" class="error-msg name-error" role="alert"></div>
           ${fromHome ? `<p class="name-identity-hint name-from-home">${escHtml(t('homeNamed'))}</p>` : ''}
           <p class="name-identity-hint">${escHtml(t('newAgentNameHint'))}</p>
           <label>${escHtml(t('newAgentDisplayName'))}</label>
@@ -701,13 +708,28 @@
         </div>
       `;
       document.getElementById('cancelCreate').addEventListener('click', () => renderApproval());
+      // The name is corrected while it is typed (/js/agent-name.js): a space becomes a hyphen, a
+      // capital lowercase, and a character a name cannot hold is not accepted and is reported.
+      const nameInput = document.getElementById('newAgentName');
+      const nameErr = document.getElementById('nameError');
+      nameInput.addEventListener('input', () => {
+        const { value, dropped } = correctAgentNameField(nameInput);
+        const name = finishedAgentName(value);
+        const short = name.length > 0 && name.length < 3;
+        nameErr.textContent = dropped ? t('agentName.dropped') : short ? t('agentName.short') : '';
+        nameInput.setAttribute('aria-invalid', dropped || short ? 'true' : 'false');
+      });
       document.getElementById('confirmCreate').addEventListener('click', async () => {
-        const nameVal = document.getElementById('newAgentName').value.trim().toLowerCase();
+        const nameVal = finishedAgentName(nameInput.value);
+        nameInput.value = nameVal;
         const displayVal = document.getElementById('newAgentDisplayName').value.trim();
         const errEl = document.getElementById('createError');
         errEl.textContent = '';
-        if (!nameVal || nameVal.length < 3 || !/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(nameVal)) {
-          errEl.textContent = t('newAgentNameError');
+        nameErr.textContent = '';
+        if (!isAgentName(nameVal)) {
+          nameErr.textContent = t('newAgentNameError');
+          nameInput.setAttribute('aria-invalid', 'true');
+          nameInput.focus();
           return;
         }
         const btn = document.getElementById('confirmCreate');

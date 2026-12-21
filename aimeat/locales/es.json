@@ -45516,5 +45516,7 @@
   "explain.concept.nodeLibrary.ex2": "Una biblioteca que agregaste tiene una versión nueva. Dices: «Dale a nuestra biblioteca chartlib-v4 una versión nueva a partir de la última 4.x, y dime qué cambió».",
   "explain.concept.nodeLibrary.ex3": "En una auditoría preguntan qué código de terceros sirve este servidor. Dices: «Lista las bibliotecas agregadas en este servidor, con la licencia de cada una y las aplicaciones que la cargan».",
   "explain.concept.nodeLibrary.tipLabel": "Alternativas",
-  "explain.concept.nodeLibrary.tip": "El código que solo necesita una aplicación va en esa aplicación. Una pieza reutilizable hecha a partir de una aplicación terminada es una parte de Cultivar, que cada aplicación copia. Las bibliotecas que inician la sesión de las personas y leen sus datos vienen con el servidor y solo cambian con una versión nueva del servidor."
+  "explain.concept.nodeLibrary.tip": "El código que solo necesita una aplicación va en esa aplicación. Una pieza reutilizable hecha a partir de una aplicación terminada es una parte de Cultivar, que cada aplicación copia. Las bibliotecas que inician la sesión de las personas y leen sus datos vienen con el servidor y solo cambian con una versión nueva del servidor.",
+  "agentName.dropped": "Un nombre solo admite minúsculas, números y guiones. Un espacio se convierte en guion y una mayúscula en minúscula.",
+  "agentName.short": "El nombre necesita al menos 3 caracteres."
 }
