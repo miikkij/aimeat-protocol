@@ -171,7 +171,8 @@ await test('the owner deletes the anchor like an agent, and the row no longer li
   assert(!still, 'the anchor is still listed on a computer');
 });
 
-daemon?.kill();
+// The cast: the compiler cannot see the assignment inside a test callback and narrows to null.
+(daemon as ChildProcess | null)?.kill();
 await sleep(300);
 try { rmSync(home, { recursive: true, force: true }); } catch { /* best effort */ }
 finish();
