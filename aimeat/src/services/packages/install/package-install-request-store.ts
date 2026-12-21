@@ -33,6 +33,9 @@
  *   const filed = await fileInstallRequest({ storage, config }, ownerGhii, draft);
  *   await settleInstallRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-21 — Only the approval that holds the claim settles through it; a decline, outdated or
+ *     expired settle carries no token and is refused while another process approves (change proof,
+ *     portion 28).
  *   2026-12-17 — Security review portion 28: the record is written on its version, a decision claims
  *     the request before its act runs (claimInstallRequest, releaseInstallRequest), and a settle writes
  *     only a request still waiting, so two decisions in two processes carry it out once (F-4ff663a27c).
@@ -431,7 +434,11 @@ export async function settleInstallRequest(
     // Only a request still waiting, and held by no other decision, is settled: a decline racing an
     // approval, or two approvals, settle once. The one that lost reads the stored request back, and
     // nobody is told twice.
-    const token = request.claim?.token ?? null;
+    // Only the approval that holds the claim settles through it. A decline, an outdated or an expired
+    // settle carries no token, so an approval another process is carrying out refuses it, and that
+    // decision answers DECISION_IN_PROGRESS (change proof, portion 28): it took the token from the
+    // record it read, which held the other decision's claim.
+    const token = state === 'approved' ? request.claim?.token ?? null : null;
     const now = Date.now();
     const written = await putRequest(storage, ownerGhii, settled,
         stored => !!stored && stored.state === 'awaiting_owner' && !claimedByAnother(stored, token, now));
