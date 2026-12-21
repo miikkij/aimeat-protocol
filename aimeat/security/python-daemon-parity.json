@@ -15,7 +15,7 @@
     "rest.python-only:GET /v1/agents/{}/messages": "daemon.py reads a message's full body from its thread, because the inbox carries a preview. The connector does not dispatch messages to a crew, so it never needs the body. Read 2026-10-18.",
     "rest.python-only:PATCH /v1/agents/{}/messages/{}": "daemon.py marks a message delivered after the crew took it, so the next cycle does not dispatch it again. The connector does not dispatch messages to a crew. Read 2026-10-18.",
     "rest.python-only:GET /v1/organisms/{}/workspace/engagements": "The contract engagement gate (docs/agent-workspace-contracts.md §7d): the daemon reads the agent's engagements before it acts on a workspace record. The connector delivers record events and leaves acting on them to the runtime. Read 2026-10-18.",
-    "rest.python-only:GET /v1/organisms/{}/workspace": "The same gate reads the workspace manifest to find which contract a space belongs to (_space_contract). The connector leaves acting on records to the runtime. Read 2026-10-18.",
+    "rest.python-only:GET /v1/organisms/{}/workspace/index": "The same gate reads the workspace manifest to find which contract a space belongs to (_space_contract), from the index with one entry per space since aimeat-crewai 0.45.3 (it read the whole workspace before). The connector leaves acting on records to the runtime. Read 2026-12-21.",
     "rest.python-only:POST /v1/organisms/{}/workspace/engagements": "The same gate registers an active engagement for an older workspace whose contract became known (the backfill verdict). The connector leaves acting on records to the runtime. Read 2026-10-18.",
     "rest.python-only:GET /v1/datapackages/{}/{}/versions": "datapackage.py package_versions(), a helper a crew calls in Python. The MCP side has aimeat_datapackage_publish and aimeat_datapackage_export, and no tool that lists a package's versions. Read 2026-10-18.",
     "rest.python-only:POST /v1/datapackages": "datapackage.py publish(), a helper a crew calls in Python. A connector agent publishes with the aimeat_datapackage_publish MCP tool. Read 2026-10-18.",
@@ -44,7 +44,5 @@
     "tool.not-on-connector:aimeat_offers_check": "A CrewAI tool the package itself defines (offers_tool.py, @tool), which validates an offers document offline in Python. It is the package's own tool, never loaded from the connector. Read 2026-10-18.",
     "tool.not-on-connector:aimeat_offers_publish": "A CrewAI tool the package itself defines (offers_tool.py, @tool), which publishes the offers document with publish_offers(). It is the package's own tool, never loaded from the connector. Read 2026-10-18."
   },
-  "known": {
-    "incident-aimeat-crewai-the-contract-engagement-gate-never-finds-a-spa-mv5fhg3s": "Known difference in daemon.py _space_contract; see incident incident-aimeat-crewai-the-contract-engagement-gate-never-finds-a-spa-mv5fhg3s."
-  }
+  "known": {}
 }

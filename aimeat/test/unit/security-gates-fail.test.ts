@@ -20,6 +20,7 @@
  *   v1.x, findings()).
  * @usage cd aimeat && pnpm exec vitest run test/unit/security-gates-fail.test.ts
  * @version-history
+ *   2026-12-21 — The "blind to what a field means" case edits the 0.45.3 _space_contract key loop.
  *   2026-12-14 — The outbound-fetch, peer-paths and denial-coverage tests, which spawn the real script,
  *     get a limit that holds their spawns' own (GATE_TEST_MS) instead of the 20 s default.
  *   2026-12-14 — check:atomic-writes --lists reports a record taken from a list read (a for-of, a find,
@@ -477,8 +478,10 @@ describe('check:python-shapes and check:python-daemon refuse a difference nobody
         expect(held.out).toContain('rest.not-in-openapi:* /v1/public/{}/{}');
     });
     it('stays blind to what a field means (its documented limit): a change to the manifest key of _space_contract passes', () => {
-        // The kind of difference of incident incident-aimeat-crewai-the-contract-engagement-gate-never-finds-a-spa-mv5fhg3s: no name the check reads changes.
-        const r = run('check-python-daemon.ts', { AIMEAT_PARITY_PYTHON_SRC: pythonCopy({ file: 'daemon.py', from: 'ot["name"]: ot["contract"]', to: 'ot["namespace"]: ot["contract"]' }) });
+        // The kind of difference of incident incident-aimeat-crewai-the-contract-engagement-gate-never-finds-a-spa-mv5fhg3s,
+        // fixed in aimeat-crewai 0.45.3: dropping the namespace from the map's keys brings it back, and
+        // no name the check reads changes.
+        const r = run('check-python-daemon.ts', { AIMEAT_PARITY_PYTHON_SRC: pythonCopy({ file: 'daemon.py', from: 'for label in (ot.get("name"), ot.get("namespace")):', to: 'for label in (ot.get("name"),):' }) });
         expect(r.code).toBe(0);
     });
 });

@@ -39,9 +39,10 @@
  *   `fetch(`...\/v1/...`)` under src/cli/connect/. Its documented limit: a path held in a variable and
  *   passed to the call later is not seen (skill-bundle.ts builds its url first, tui/index.ts a base).
  *
- *   NOT SEEN, by design: what a field MEANS, only that both sides name it. The open incident
- *   incident-aimeat-crewai-the-contract-engagement-gate-never-finds-a-spa-mv5fhg3s is of that kind;
- *   the allowlist file carries it under `known` so every run prints it.
+ *   NOT SEEN, by design: what a field MEANS, only that both sides name it. The incident
+ *   incident-aimeat-crewai-the-contract-engagement-gate-never-finds-a-spa-mv5fhg3s was of that kind
+ *   (fixed in aimeat-crewai 0.45.3); a known one goes in the allowlist file's `known`, so every run
+ *   prints it.
  * @structure
  *   - pythonCalls(src), connectorRoutes(dir), connectorCalls(dir), pythonToolNames(src)
  *   - openapiRoutes(yamlText)
@@ -49,6 +50,7 @@
  *   - DAEMON_CEILING, DAEMON_ALLOWLIST
  * @usage import { daemonFindings } from './inventory/python-daemon.js';
  * @version-history
+ *   2026-12-21 — The _space_contract incident is fixed (aimeat-crewai 0.45.3); the header says so.
  *   2026-12-21 — DAEMON_CEILING 42: `aimeat connect anchor` (crewfive recommendation 09).
  *   v1.0.0 — 2026-10-18 — Initial (wish wish-vertailutarkistus-python-paketin-ja-liittimen-kahdennuksille).
  *   v1.1.0 — 2026-11-04 — codebase analysis 2026-11-03, item A14: the REST helper calls (_call,
