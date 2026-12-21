@@ -26,9 +26,14 @@
  *   singleNodeGroup()
  * @usage const out = await addMember(deps, { owner: 'alice', isOperator: false }, groupId, { node_id: 'aimeat-bob-001' });
  * @version-history
+ *   2026-12-17 — createGroup and addMember count again after the write and take a row past the limit
+ *     back, so parallel requests cannot pass MAX_GROUPS or MAX_MEMBERS (security review portion 28, F-2fa199a40a).
+ *   2026-12-17 — addMember takes a node that is not a peer yet only under the node's own id rule
+ *     (utils/gaii.ts validateNodeId); a known peer keeps its id (secaudit portion 28, coherence C4).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
 import { randomBytes } from 'node:crypto';
+import { validateNodeId } from '../../../utils/gaii.js';
 import type { Storage, DistributionGroupRow, DistributionOwnerKind } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import type { AimeatConfig } from '../../../config.js';
@@ -167,6 +172,13 @@ export async function createGroup(storage: Storage, caller: DistributionCaller, 
   const now = new Date().toISOString();
   const row: DistributionGroupRow = { id: newId(), name, ownerKind: 'account', ownerRef: caller.owner, singleNode: null, createdAt: now, updatedAt: now, createdBy: caller.owner };
   await storage.insertDistributionGroup(row);
+  // Counted again after the insert: two creates that both counted one below the limit both wrote, so
+  // the one that finds the account past it takes its own row back (F-2fa199a40a).
+  const after = await storage.listDistributionGroups({ ownerKind: 'account', ownerRef: caller.owner, limit: MAX_GROUPS + 1 });
+  if (after.length > MAX_GROUPS) {
+    await storage.deleteDistributionGroup(row.id);
+    return refuse(409, 'TOO_MANY_GROUPS', `An account has at most ${MAX_GROUPS} AIMEAT groups. Delete one first.`);
+  }
   return { ok: true, data: { group: await summary(storage, row) } };
 }
 
@@ -206,7 +218,8 @@ export async function addMember(
 ): Promise<Result<{ node_id: string; registered: boolean; pending: boolean; packages: number }>> {
   const { storage, peers } = deps;
   const nodeId = typeof input.node_id === 'string' ? input.node_id.trim() : '';
-  if (!NODE_RE.test(nodeId)) return refuse(400, 'INVALID_INPUT', 'node_id is an AIMEAT\'s node id, such as "aimeat-customer-001".');
+  // A node new here takes the node's own id rule (utils/gaii.ts); a peer already known keeps its id (secaudit portion 28, C4).
+  if (!NODE_RE.test(nodeId) || (validateNodeId(nodeId) !== null && !peers.get(nodeId))) return refuse(400, 'INVALID_INPUT', 'node_id is an AIMEAT\'s node id, such as "aimeat-customer-001".');
   if (deps.thisNodeId && nodeId.toLowerCase() === deps.thisNodeId.toLowerCase()) {
     return refuse(400, 'INVALID_INPUT', 'node_id names this AIMEAT itself, which needs no distribution.');
   }
@@ -244,6 +257,12 @@ export async function addMember(
 
   const now = new Date().toISOString();
   await storage.putDistributionMember({ groupId: g.id, nodeId, nodeKey: key, nodeUrl: url ?? already?.nodeUrl ?? null, addedAt: already?.addedAt ?? now, addedBy: already?.addedBy ?? caller.owner });
+  // Counted again after the write, before the member gets anything: two adds that both counted one
+  // below the limit both wrote, so a new member that finds the group past it is taken back (F-2fa199a40a).
+  if (!already && (await storage.listDistributionMembers(g.id)).length > MAX_MEMBERS) {
+    await storage.deleteDistributionMember(g.id, nodeId);
+    return refuse(409, 'GROUP_FULL', `An AIMEAT group holds at most ${MAX_MEMBERS} AIMEATs.`);
+  }
   if (g.singleNode && g.singleNode !== nodeId) await storage.updateDistributionGroup(g.id, { singleNode: null, updatedAt: now });
   else await storage.updateDistributionGroup(g.id, { updatedAt: now });
   const dists = await storage.listDistributionPackages([g.id]);

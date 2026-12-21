@@ -11,6 +11,9 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-17 — The daily package-renewals job sends again the revokes of refunded purchases the repository
+ *     did not take (package-place-refund.ts retryPendingRevokes; secaudit portion 28, F-bb31c4a63c), and gives
+ *     the offers an earlier erasure left under a released name the pseudonym (scrubOffersOfErasedAuthors, F-88fbe66a7a).
  *   2026-12-16 — An hourly round closes an outsider's account after its last day (federation phase D.1).
  *   2026-12-16 — The network round withdraws a person's own node whose person or rule is gone (federation phase C.1).
  *   2026-12-16 — The network sync runs what the hub kept for this node (federation phase B.4, relay-receive.ts heldReceiver).
@@ -591,6 +594,14 @@ export async function initializeServices(
     const { sweepPlacePurchases } = await import('../services/packages/sale/package-place-purchase.js');
     const swept = await sweepPlacePurchases(storage).catch(err => { logger.warn('Package renewals: old place purchases were not cleared', { error: String(err) }); return 0; });
     if (swept > 0) logger.info(`Package place purchases: ${swept} old purchase records cleared`);
+    // A refunded purchase whose revoke the repository did not take is sent again (package-place-refund.ts).
+    const { retryPendingRevokes } = await import('../services/packages/sale/package-place-refund.js');
+    const revoked = await retryPendingRevokes({ storage, config, peers });
+    if (revoked > 0) logger.info(`Package refunds: ${revoked} pending revokes taken by the repository`);
+    // An offer an earlier erasure left under the released name takes the pseudonym (package-erasure.ts).
+    const { scrubOffersOfErasedAuthors } = await import('../services/packages/sale/package-erasure.js');
+    const scrubbed = await scrubOffersOfErasedAuthors(storage).catch(err => { logger.warn('Package offers: erased authors\' offers were not cleared', { error: String(err) }); return 0; });
+    if (scrubbed > 0) logger.info(`Package offers: ${scrubbed} offers of erased authors took the pseudonym`);
   });
 
   // Subscriptions to an extension's plans renewed on the kept card (commerce/subscriptions.ts).

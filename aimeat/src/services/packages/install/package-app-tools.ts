@@ -24,6 +24,8 @@
  * @structure toolsForPackage(doc) · installPackageAppTools(deps, args)
  * @usage meta.app.tools = toolsForPackage(rec.value); await installPackageAppTools(...)
  * @version-history
+ *   2026-12-17 — A carried tool bound to an action its extension leaves to the person (decision: person)
+ *     is left out, as every other write of a tool list refuses it (security review portion 28, F-52dd475c77).
  *   2026-11-04 — No plain setMemory for a storage without createMemoryIfAbsent: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.0.1 — 2026-10-19 — The carried list is written with createMemoryIfAbsent
@@ -33,6 +35,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import { AppToolsDocSchema, appToolsKey } from '../../../models/app-tool-schemas.js';
 import { logger } from '../../../utils/logger.js';
+import { decisionToolRefusal } from '../../app-tools/decision-binding.js';
 
 /** The fields of one tool that are part of the solution rather than of its pricing or authorship. */
 const KEPT = ['name', 'description', 'inputSchema', 'outputSchema', 'lockedInput', 'action_id'] as const;
@@ -77,10 +80,21 @@ export async function installPackageAppTools(storage: Storage, args: {
     logger.warn('package-app-tools: the included tool list does not validate and was left out', { app: args.filename, error: doc.error.message });
     return;
   }
+  // A tool bound to an action its extension leaves to the person (decision: person) is refused by every
+  // other write of an app's tool list (services/memory/write.ts, aimeat_app_tools_publish); the carried
+  // list leaves it out the same way, and keeps the rest (F-52dd475c77).
+  let value = doc.data;
+  const decision = await decisionToolRefusal(storage, args.ownerGhii, key, value);
+  if (decision) {
+    const out = new Set(((decision.details as { tools?: Array<{ tool: string }> } | undefined)?.tools ?? []).map(h => h.tool));
+    logger.warn('package-app-tools: tools bound to a person\'s decision were left out of the included list', { app: args.filename, tools: [...out] });
+    value = { ...value, tools: value.tools.filter(t => !out.has(String(t.name))) };
+    if (!value.tools.length) return;
+  }
   // Created only when the key is still absent: a list the owner published after the check above
   // stays theirs.
   const record = {
-    key, ownerGaii: args.ownerGhii, value: doc.data as unknown as Record<string, unknown>, visibility: 'public' as const,
+    key, ownerGaii: args.ownerGhii, value: value as unknown as Record<string, unknown>, visibility: 'public' as const,
     tags: ['app-tools', 'package-installed'], ttlHours: null, version: 1, createdAt: args.now, updatedAt: args.now,
   };
   await storage.createMemoryIfAbsent(record);

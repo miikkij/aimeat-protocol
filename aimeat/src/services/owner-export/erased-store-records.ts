@@ -28,6 +28,8 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-17 — package_records carries the offers of the person's packages, which the erasure now
+ *     pseudonymises, and only the records made since the person's account (secaudit portion 28, F-01817b7f39).
  *   2026-12-20 — app_design_spec_history: the kept earlier revisions of their apps' design specs, which
  *     the erasure deletes with the spec (record-keys.ts eraseAppRecordsOfAuthor).
  *   2026-12-16 — publications: the person's publications and follows (federation phase E).
@@ -161,7 +163,7 @@ export async function* recordSections(
   const pkg = await packageRecordsOf(storage, { name: who.name, identities: [who.ghii, ...who.agents] });
   yield ['package_records', {
     sales: pkg.sales, purchases: pkg.purchases, seller_list: pkg.sellerList, subscriptions: pkg.subscriptions,
-    held_nodes: pkg.heldNodes, requests: pkg.requests,
+    held_nodes: pkg.heldNodes, requests: pkg.requests, offers: pkg.offers,
   }];
   yield ['operator_service_lines', await operatorServiceLines(storage, config.nodeId, who.name)];
   yield ['classification_exceptions', await exceptionsOfOwner(storage, config.nodeId, who.ghii)];

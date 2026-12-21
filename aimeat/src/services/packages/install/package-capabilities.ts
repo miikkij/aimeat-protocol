@@ -15,16 +15,22 @@
  *   - a CORTEX: its library files and the structure locks it sets;
  *   - a SKILL: its name, the instructions the installer's AI will read, and whether the set install
  *     shares it with the members of the organism the set makes (`visible_to`);
- *   - a MEMORY part: the keys it writes into the installer's memory.
+ *   - a MEMORY part: the keys it writes into the installer's memory;
+ *   - a FUNCTION part: the AI function it makes in the installer's account, which their AI and agents
+ *     run at their cost (`function:<name>`).
  *
  *   `items` is the same summary as a flat list of plain strings, and `hash` the sha256 of that list
  *   sorted. An approval records the hash; an update whose items include one the approved list did not
  *   is a widening (widenedItems), which waits for the owner (package sale design, T7).
- * @structure PackageCapabilities · packageCapabilities() · widenedItems()
+ * @structure CODE_COMPONENT_TYPES · PackageCapabilities · packageCapabilities() · widenedItems()
  * @usage
  *   const caps = packageCapabilities(pkg.components, config, owner);
- *   if (caps.carriesCode) ...   // an extension, app, cortex or skill part
+ *   if (caps.carriesCode) ...   // an extension, app, cortex, skill or function part
  * @version-history
+ *   2026-12-17 — A function part is a capability (`function:<name>`) and counts as code, so an agent
+ *     without packages:install-code asks the owner, and an update that adds one waits for them. The
+ *     types that are code are one set, CODE_COMPONENT_TYPES, which package-migrate.ts reads too
+ *     (security review portion 28, F-4e2821abe0, coherence C5).
  *   2026-12-14 — A skill that asks to be visible to its set's organism says so (`visible_to`), so the
  *     owner sees who else will read it (fourth chat walk C5). It adds no item: an update never shares.
  *   2026-12-14 — An extension's `workspace.structure` is a capability (`extension:<c>:workspace-structure`),
@@ -49,7 +55,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
-import type { PackageComponent } from '../../../storage/interface.js';
+import type { PackageComponent, PackageComponentType } from '../../../storage/interface.js';
 import { buildExtensionRecordFromManifest } from '../../extension/manifest.js';
 import { extensionPartsOf } from '../../extension/component-content.js';
 import { WORKSPACE_DECLARATION_KEY } from '../../extension/workspace-declaration.js';
@@ -61,6 +67,14 @@ import { skillComponentName, skillOrganismRequestOf } from './package-skill-comp
 import { appScopesOf } from '../../protected-resource.js';
 import { capabilitiesOfRecord, declaredHostsOf } from '../../extension/capability-declaration.js';
 import { hostFieldsOf, type NetworkHostField } from '../../extension/network-hosts.js';
+import { functionComponentName } from './package-function-component.js';
+
+/**
+ * The component types that are code or instructions: what an approval of a package covers, and what a
+ * caller may not bring in on its own (package-approvals.ts codeInstallRefusal, package-migrate.ts for
+ * supplied content). One set, so a new type is code in every path at once.
+ */
+export const CODE_COMPONENT_TYPES: ReadonlySet<PackageComponentType> = new Set<PackageComponentType>(['extension', 'app', 'cortex', 'skill', 'function']);
 
 export interface ExtensionCapabilities {
   component: string; name: string; actions: string[];
@@ -86,6 +100,8 @@ export interface PackageCapabilities {
    *  key, or null for the set's only one; package-skill-component.ts skillOrganismRequestOf). Absent: the owner's alone. */
   skills: Array<{ component: string; name: string; visible_to?: { organism: string | null } }>;
   memory: Array<{ component: string; keys: string[] }>;
+  /** AI functions the install makes in the installer's account, by the name each is made under. */
+  functions?: Array<{ component: string; name: string }>;
   /** Parts that carry data the node reads but no code: csm, msm, translation. */
   other: Array<{ component: string; type: string }>;
 }
@@ -96,7 +112,7 @@ export interface CapabilitySummary {
   items: string[];
   /** sha256 of `items`, what an approval records. */
   hash: string;
-  /** True when a part is code or instructions: an extension, an app, a cortex or a skill. */
+  /** True when a part is code or instructions: a type in CODE_COMPONENT_TYPES. */
   carriesCode: boolean;
 }
 
@@ -165,6 +181,11 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
         caps.skills.push({ component: comp.id, name: skillComponentName(comp.content) ?? comp.label, ...(toOrganism ? { visible_to: toOrganism } : {}) });
         break;
       }
+      case 'function': {
+        // A body that does not parse is refused at install with its own reason; its id names it here.
+        (caps.functions ??= []).push({ component: comp.id, name: functionComponentName(comp.content) ?? comp.id });
+        break;
+      }
       case 'memory': {
         let keys: string[];
         try { keys = memoryComponentEntries(comp.content, comp.id).map(e => e.key).filter((k): k is string => typeof k === 'string').sort(); }
@@ -208,9 +229,10 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
   // not a widening that would hold an automatic update for the owner.
   for (const s of caps.skills) items.push(`skill:${s.name}`);
   for (const m of caps.memory) for (const k of m.keys) items.push(`memory:${k}`);
+  for (const f of caps.functions ?? []) items.push(`function:${f.name}`);
   items.sort();
   const hash = createHash('sha256').update(items.join('\n')).digest('hex');
-  const carriesCode = caps.extensions.length + caps.apps.length + caps.cortexes.length + caps.skills.length > 0;
+  const carriesCode = components.some(c => CODE_COMPONENT_TYPES.has(c.type));
   return { capabilities: caps, items, hash, carriesCode };
 }
 

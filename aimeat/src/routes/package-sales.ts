@@ -18,6 +18,9 @@
  *   who could make it would sell the author's packages in the node's name.
  * @structure registerPackageSaleRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-17 — GET /v1/packages/:groupId/offer answers the author by the offer and the package's author
+ *     column alike (isOfferAuthor), so an offer an earlier erasure left under a released name is nobody's
+ *     (secaudit portion 28, F-88fbe66a7a).
  *   2026-12-14 — GET /v1/package-sales/author-offer and DELETE /v1/package-sales/entitlements take
  *     repository_url and repository_public_key, as config-needs does, so the CLI and connector tool can
  *     name a repository this node does not know yet on every action.
@@ -60,7 +63,7 @@ import { acceptCredential, credentialOf } from '../auth/credential-strategies.js
 import { grantEntitlement, revokeEntitlement, type PackageEntitlement } from '../services/packages/sale/package-entitlements.js';
 import { packageConfigNeeds } from '../services/packages/compose/package-config-needs.js';
 import { saleConfigNeeds, saleGrant, saleRevoke, saleClaim, saleOffer, claimPackageHere } from '../services/packages/sale/package-sale-client.js';
-import { readOffer, setOffer, publicOffer, termsById, offerCapabilities } from '../services/packages/sale/package-offer.js';
+import { readOffer, setOffer, publicOffer, termsById, offerCapabilities, isOfferAuthor } from '../services/packages/sale/package-offer.js';
 import { createClaim, redeemClaim } from '../services/packages/sale/package-claims.js';
 import {
     readCatalogue, setCatalogueEntry, readRequests, subscriptionsOf, setAutoRenew,
@@ -96,7 +99,8 @@ export function registerPackageSaleRoutes(
     router.get('/v1/packages/:groupId/offer', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
         const groupId = decodeURIComponent(req.params.groupId as string);
         const offer = await readOffer(storage, groupId);
-        if (!offer || (offer.author !== req.auth!.owner && !(await operatorOverride(storage, config, req.auth,
+        // The author by the offer and the package's author column alike (isOfferAuthor; F-88fbe66a7a).
+        if (!offer || (!(await isOfferAuthor(storage, offer, req.auth!.owner)) && !(await operatorOverride(storage, config, req.auth,
             { ownerOf: offer.author, area: 'package', action: 'read-offer', subject: groupId })))) {
             res.status(404).json(error(config.nodeId, 'NO_OFFER', 'This package has no offer. Ask its author to set the terms it is sold on.'));
             return;

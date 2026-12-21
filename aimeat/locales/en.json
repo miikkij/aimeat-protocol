@@ -15649,6 +15649,8 @@
   "notiftext.package_install_request_code.body": "The package brings code: apps, extensions or instructions for your AI. Open it on your Packages page to see what it can do before you approve. If you approve, it is installed as yours.",
   "notiftext.package_update_request_code.title": "{who} asks to update the package {name}",
   "notiftext.package_update_request_code.body": "The new version can do more than you approved before. Open it on your Packages page to see what it adds before you approve. If you approve, your copy is updated.",
+  "notiftext.package_migrate_request_supplied_code.title": "{who} asks to update the package {name} with its own version of a part",
+  "notiftext.package_migrate_request_supplied_code.body": "{who} wrote its own version of {parts} to use in place of the package's. Your Packages page does not show what it wrote: ask your AI to show you install request {id} before you approve. If you approve, your copy is updated with it.",
   "notiftext.package_update_needs_approval.title": "The update of {label} waits for you",
   "notiftext.package_update_needs_approval.body": "Version {version} of {name} can do more than you approved before. It is not installed until you update it yourself.",
   "notiftext.package_request_approved_by_agent.title": "{by} approved the request about the package {name}",

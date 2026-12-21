@@ -26,6 +26,8 @@
  *   by the outbox (work/outbox.ts) for up to seven days; the member account holds it all along.
  * @structure homeOfMemberAccount() · forwardToHome() · memberAccountCopyAccepted()
  * @version-history
+ *   2026-12-17 — memberAccountCopyAccepted reads the person's membership map as an own entry of the node id,
+ *     so a peer named "constructor" is not taken for a node the person is a member of (secaudit portion 28, C6).
  *   2026-12-16 — homeOfMemberAccount lives in lookup.ts and is re-exported here (import cycles, federation phase C).
  *   2026-12-16 — forwardToHome copies nothing for a member account the home closed (change-prover run of phase B.3).
  *   v1.1.0 — 2026-12-15 — A copy not taken now goes to the outbox; one try is copy-home.ts sendCopyHome (federation phase 5.4).
@@ -86,5 +88,6 @@ export async function memberAccountCopyAccepted(
   const name = account.slice(0, account.lastIndexOf('@'));
   if (![0, 1, 2, 3].some(extra => memberAccountName(home, extra) === name)) return false;
   const map = await readMemberships(storage, home);
-  return !!map.nodes[sourceNode];
+  // An own entry only: a peer named "constructor" read a property every object has (secaudit portion 28, C6).
+  return Object.hasOwn(map.nodes, sourceNode) && !!map.nodes[sourceNode];
 }

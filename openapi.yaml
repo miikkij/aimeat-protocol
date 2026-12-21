@@ -6286,13 +6286,18 @@ components:
         actions:
           type: array
           nullable: true
-          description: A migration's actions, without their content.
+          description: >-
+            A migration's actions. An action that carries its requester's own content names it by
+            `content_sha256` in a list; the read of one request (GET /v1/package-install-requests/{id})
+            also carries `content`, the content an approval installs.
           items:
             type: object
             properties:
               componentId: { type: string }
               action: { type: string, enum: [replace, skip, custom, install_new] }
               has_content: { type: boolean }
+              content_sha256: { type: string, description: The sha256 of the content the requester supplied. }
+              content: { type: string, description: 'The content the requester supplied; on the read of one request only.' }
         memory_parts:
           type: array
           items: { type: string }
@@ -80842,9 +80847,13 @@ paths:
         points this package's app and cortex addresses at that copy's extensions and cortexes. The install
         record keeps the copies it uses (`dependencyInstances`) and its set install (`setInstall`).
         The answer and the dry run carry `dependencies` ({ group_id, instance_id, installs, pulls,
-        would_await_owner, choices, refusal }); a dependency that cannot be installed refuses the install with its
+        would_await_owner, choices, refusal }); on a dry run, an entry for a package the install would install also
+        carries its `capabilities`, `capabilities_hash` and the `dependencies` it names in turn, so the person sees
+        what each brings, and a request for the owner lists them in its `capabilities` items under
+        `package:<group id>:`. A dependency that cannot be installed refuses the install with its
         own code (409 DEPENDENCY_UNAVAILABLE when it cannot be found or fetched, 409 DEPENDENCY_CYCLE, 409
-        DEPENDENCY_TOO_DEEP past four levels) and nothing is installed; a failed registration removes the
+        DEPENDENCY_TOO_DEEP past four levels, 409 DEPENDENCY_TOO_MANY past 40 packages installed for one install's
+        whole tree) and nothing is installed; a `label` over 200 characters is 400 INVALID_INPUT; a failed registration removes the
         dependencies this call installed. The same package installed twice still gets two separate copies.
         A skill component is published in
         the owner's skills under its own name, bound to this install's copy of its app, and costs
@@ -80856,12 +80865,12 @@ paths:
         the same package wrote it; a cortex schema part that would replace another person's structure
         lock with a different structure is refused with 409 SCHEMA_LOCKED_BY_OTHER (the same structure is
         shared and left alone). Both before anything registers, and on a dry run too. A package that
-        contains code (an app, an extension, a cortex or a skill) is installed by an agent or an app grant
+        contains code (an app, an extension, a cortex, a skill or an AI function) is installed by an agent or an app grant
         only with packages:install-code; without it the answer is 202 and a request the owner approves,
         which has `capabilities` (what the version can do). The dry run answers `capabilities` per part
         (an extension's actions, outside calls, AI jobs, email, payments, workspace reach, AI provider
         hosts, secrets and schedules; an app's permissions; a cortex's structure locks; skills; memory
-        keys), `capabilities_hash`, and `source` (the author, the node the package came from, and
+        keys; the AI functions it makes, as `functions`), `capabilities_hash`, and `source` (the author, the node the package came from, and
         whether its signature was checked). The install records what it was approved to do; GET
         /v1/instances/{id} answers it as `approval`. A skill named like one of the node's own skills
         is left out with a warning. A package that contains an install bundle is a set, and installs
@@ -81499,7 +81508,9 @@ paths:
         re-checks the request first: 410 EXPIRED after seven days, 409 OUTDATED when the package
         version or the installed copy changed after it was asked; both settle the request and tell
         the one who asked. Then the install, update or migration runs as the owner; if it fails the
-        request stays waiting. The one who asked is told the outcome (an agent by an Agent v2
+        request stays waiting. The apps it installs are approved by the one who decided: an agent grants
+        an app no scope it does not hold itself, and the app asks for the rest on its first visit. A
+        second decision while one is being carried out is 409 DECISION_IN_PROGRESS. The one who asked is told the outcome (an agent by an Agent v2
         message whose context is the request id), and an approval is recorded as an account event.
       tags: [Instances]
       security:
@@ -81542,7 +81553,7 @@ paths:
         '404':
           description: No such request on this account.
         '409':
-          description: '`ALREADY_SETTLED` or `OUTDATED`.'
+          description: '`ALREADY_SETTLED`, `OUTDATED` or `DECISION_IN_PROGRESS`.'
           content:
             application/json:
               schema:
@@ -82105,7 +82116,10 @@ paths:
       operationId: applyMigration
       summary: Apply migration
       description: >-
-        Apply a migration to update an instance to a newer package version. A memory component that
+        Apply a migration to update an instance to a newer package version. The target is a published
+        version the account may see, as for an install; the package's author may also take a draft or a
+        beta version. Any other version (another author's draft, a withdrawn or archived one, one the
+        account may not see) is 404 NOT_FOUND. A memory component that
         names a key this node reads to decide what it does is refused with 403 RESERVED_KEY, for
         replace, custom and install_new alike, before anything is deleted. A memory component brought
         by an agent or an app grant costs the scopes POST /v1/memory asks for a write into the owner's

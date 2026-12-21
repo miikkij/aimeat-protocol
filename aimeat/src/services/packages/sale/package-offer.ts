@@ -26,11 +26,14 @@
  *   entitlement runs to its own date.
  *
  *   ONLY A PRIVATE PACKAGE has an offer: a public one is served to anyone, so there is nothing to sell.
- * @structure OfferTerms · PackageOffer · readOffer() · currentTerms() · setOffer()
+ * @structure OfferTerms · PackageOffer · readOffer() · isOfferAuthor() · currentTerms() · setOffer()
  * @usage
  *   const offer = await readOffer(storage, groupId);
  *   const out = await setOffer(storage, { owner, isOperator }, groupId, { terms, state });
  * @version-history
+ *   2026-12-17 — setOffer writes on the record's version and counts the terms id inside the write
+ *     (F-7bf701ec34); isOfferAuthor asks the package's author column too, so an offer an earlier erasure
+ *     left under a released name is nobody's (F-88fbe66a7a) (secaudit portion 28).
  *   v1.2.0 — 2026-12-12 — offerCapabilities() names the package (`name`), so a seller's card page shows it.
  *   v1.1.1 — 2026-10-11 — The currency refusal and the header say a morsel is pacing, never a price.
  *   v1.1.0 — 2026-10-02 — offerCapabilities(): what the version on sale can do, for a seller's review
@@ -43,6 +46,7 @@ import { NS_PACKAGE_ENTITLEMENTS } from './package-entitlements.js';
 import { packageCapabilities } from '../install/package-capabilities.js';
 import { bundleOfComponents } from '../../install/set-spec.js';
 import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
+import { updateRecord, UNCHANGED } from '../../record-cas.js';
 
 export type OfferGrant = 'payment' | 'approval' | 'automatic';
 export type OfferState = 'on_sale' | 'paused' | 'ended';
@@ -76,10 +80,24 @@ const fail = (status: number, code: string, message: string): Fail => ({ ok: fal
 const key = (groupId: string): string => `offer.${groupId}`;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 
-export async function readOffer(storage: Storage, groupId: string): Promise<PackageOffer | null> {
-    const rec = await storage.getMemory(NS_PACKAGE_ENTITLEMENTS, key(groupId));
-    const v = rec?.value as PackageOffer | undefined;
+const parseOffer = (raw: unknown): PackageOffer | null => {
+    const v = raw as PackageOffer | undefined;
     return v && Array.isArray(v.terms) ? v : null;
+};
+
+export async function readOffer(storage: Storage, groupId: string): Promise<PackageOffer | null> {
+    return parseOffer((await storage.getMemory(NS_PACKAGE_ENTITLEMENTS, key(groupId)))?.value);
+}
+
+/**
+ * Whether `owner` is the offer's author: the offer names them and so does the package's author column,
+ * as setOffer asks. An erased author's name is released for reuse and the column takes the erasure's
+ * pseudonym, so an offer an earlier erasure left under the name is nobody's (secaudit portion 28,
+ * F-88fbe66a7a). The author's read on REST and MCP asks this.
+ */
+export async function isOfferAuthor(storage: Storage, offer: PackageOffer, owner: string): Promise<boolean> {
+    if (offer.author !== owner) return false;
+    return (await storage.listVersions(offer.groupId, 1, 0)).versions[0]?.author === owner;
 }
 
 /** The terms a new sale is made on, or null when there are none. */
@@ -181,26 +199,30 @@ export async function setOffer(
     if (input.state !== undefined && input.state !== 'on_sale' && input.state !== 'paused' && input.state !== 'ended') {
         return fail(400, 'INVALID_INPUT', 'state is "on_sale", "paused" or "ended".');
     }
-    const prev = await readOffer(storage, groupId);
-    if (input.terms === undefined && !prev) return fail(400, 'INVALID_INPUT', 'A new offer needs its terms.');
-    const now = new Date().toISOString();
-    const terms = [...(prev?.terms ?? [])];
-    if (input.terms !== undefined) {
-        const t = validateTerms(input.terms, now, `t${terms.length + 1}`);
-        if ('ok' in t) return t;
-        terms.push(t);
-    }
-    const offer: PackageOffer = {
-        groupId, author: latest.author, terms, updatedAt: now,
-        state: (input.state as OfferState | undefined) ?? prev?.state ?? 'on_sale',
-    };
-    const rec = await storage.getMemory(NS_PACKAGE_ENTITLEMENTS, key(groupId));
-    await storage.setMemory({
-        key: key(groupId), ownerGaii: NS_PACKAGE_ENTITLEMENTS, value: offer,
-        visibility: 'private', tags: ['package-offer'], ttlHours: null,
-        version: rec ? rec.version + 1 : 1, createdAt: rec?.createdAt ?? now, updatedAt: now,
-    });
-    return { ok: true, offer };
+    // Written on the record's version, the terms id counted inside the change (record-cas.ts): two
+    // writers at the same moment each append their terms under an id of their own, where a write from
+    // a stale copy dropped the other's terms and both issued the same id (secaudit portion 28, F-7bf701ec34).
+    let refusal: Fail | null = null;
+    let offer: PackageOffer | null = null;
+    await updateRecord<PackageOffer | null>(storage, NS_PACKAGE_ENTITLEMENTS, key(groupId), parseOffer, prev => {
+        refusal = null;
+        if (input.terms === undefined && !prev) { refusal = fail(400, 'INVALID_INPUT', 'A new offer needs its terms.'); return UNCHANGED; }
+        const now = new Date().toISOString();
+        const terms = [...(prev?.terms ?? [])];
+        if (input.terms !== undefined) {
+            const t = validateTerms(input.terms, now, `t${terms.length + 1}`);
+            if ('ok' in t) { refusal = t; return UNCHANGED; }
+            terms.push(t);
+        }
+        offer = {
+            groupId, author: latest.author, terms, updatedAt: now,
+            state: (input.state as OfferState | undefined) ?? prev?.state ?? 'on_sale',
+        };
+        return offer;
+    }, { tag: 'package-offer' });
+    const refused = refusal as Fail | null;
+    if (refused) return refused;
+    return { ok: true, offer: offer as unknown as PackageOffer };
 }
 
 /**

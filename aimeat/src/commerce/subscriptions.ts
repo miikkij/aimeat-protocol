@@ -34,6 +34,9 @@
  *   readSubscription · writeSubscription · updateSubscription · withCharge · readPlan · subscriptionSellableResolver ·
  *   activeSubscriptions · listSubscriptions · cancelSubscription · runSubscriptionRenewals
  * @version-history
+ *   2026-12-17 — A plan bought on the checkout keeps its payment's reference in `charges`, as a renewal does,
+ *     so a full refund of the purchase ends the subscription (commerce/membership-end.ts; secaudit portion
+ *     28, coherence Q3).
  *   2026-11-27 — The plan comes from a SubscriptionSource: an extension's plan (as before) or, for a
  *     record of kind `membership`, a sold role of an app's member plan (commerce/membership-sale.ts).
  *     A renewal runs the source's `extended` in its transaction (the membership's end date moves with
@@ -285,6 +288,8 @@ export function subscriptionSellableResolver(): SellableResolver {
             ...(session.buyerIdentity && session.buyerIdentity.includes('#') ? { bought_by: session.buyerIdentity } : {}),
             ...(payment?.saved ? { kept_payment: { handler: payment.handler, ...payment.saved } } : before?.kept_payment ? { kept_payment: before.kept_payment } : {}),
             last_order: `checkout:${session.id}`,
+            // The payment's reference, so a full refund of it ends the subscription (commerce/membership-end.ts).
+            ...(payment?.trackingCode ? { charges: withCharge(before?.charges, payment.trackingCode) } : before?.charges ? { charges: before.charges } : {}),
             updated_at: new Date(now).toISOString(),
           };
           await putRecord(ctx.storage, rec);

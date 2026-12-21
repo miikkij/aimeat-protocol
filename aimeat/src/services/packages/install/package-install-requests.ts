@@ -31,6 +31,11 @@
  *   const out = await installOrRequest({ storage, config, scheduler }, caller, { groupId, label });
  *   if (out.ok && out.kind === 'requested') res.status(202).json(success(nodeId, requestedBody(out)));
  * @version-history
+ *   2026-12-17 — Security review portion 28: an agent that approves grants the package's apps at most
+ *     the scopes it holds, at install, update and migration alike (F-7fa65b5135); a request's
+ *     `capabilities` are read from the content a migration's requester supplied (F-204746abcb) and name
+ *     what the packages it names bring (F-9f48e42bc9); an approval claims the request on its version
+ *     before it acts, and a second decision answers 409 DECISION_IN_PROGRESS (F-4ff663a27c).
  *   v1.5.4 — 2026-12-14 — A filed request answers `approve_url`, the owner's page where its notice carries
  *     Approve and Decline, as every other awaiting_owner answer does (third walk, 14.12).
  *   v1.5.3 — 2026-12-05 — A request keeps the install's `dependencyInstances`, and the approval installs with them.
@@ -60,6 +65,7 @@ import { installPackage, type PackageInstallCaller, type PackageInstallInput, ty
 import { planPackageConfig } from '../compose/package-config.js';
 import { packageVisibleTo } from '../compose/package-read.js';
 import { packageCapabilities } from './package-capabilities.js';
+import { dependencyItems } from './package-dependencies.js';
 import {
     applyInstanceMigration, updateInstanceToLatest, MIGRATION_ACTIONS,
     type MigrationRequest, type PackageMigrateInput, type PackageMigrateResult, type InstanceUpdateResult,
@@ -76,7 +82,7 @@ import { decisionRefusal, requestExpired, type InstallRequestDecider } from './p
 import { approveUrl } from '../../publish-requests/store.js';
 import {
     fileInstallRequest, settleInstallRequest, readInstallRequest, listInstallRequests, summarizeRequest,
-    packageDigest, requesterName, inRequestQueue,
+    packageDigest, requesterName, inRequestQueue, claimInstallRequest, releaseInstallRequest,
     type InstallRequester, type InstallRequestAct, type InstallRequestFail, type PackageInstallRequest,
 } from './package-install-request-store.js';
 
@@ -159,10 +165,16 @@ async function fileFrom(
     options: PackageInstallRequest['options'], memoryParts: string[],
 ): Promise<RequestedAnswer | InstallRequestFail> {
     const actions = options.actions ?? [];
-    // What the version can do, so the owner approves the same list the install records.
-    const caps = packageCapabilities(target.components, deps.config, caller.owner);
+    // What the version can do, so the owner approves the same list the install records. A migration
+    // installs the content its requester supplied in place of a part's own, so the list is read from
+    // that content (F-204746abcb); and approving installs the packages it names that the owner lacks,
+    // so their parts are named too (package-dependencies.ts dependencyItems, F-9f48e42bc9).
+    const supplied = new Map(actions.filter(a => (a.action === 'replace' || a.action === 'custom') && typeof a.content === 'string').map(a => [a.componentId, a.content!]));
+    const components = target.components.map(c => supplied.has(c.id) ? { ...c, content: supplied.get(c.id)! } : c);
+    const caps = packageCapabilities(components, deps.config, caller.owner);
+    const items = [...caps.items, ...await dependencyItems(deps, caller.owner, target)];
     const filed = await fileInstallRequest(deps, caller.ownerGhii, {
-        capabilities: { hash: caps.hash, items: caps.items },
+        capabilities: { hash: items.length === caps.items.length ? caps.hash : sha256(items.join('\n')), items },
         act,
         package: { group_id: target.packageGroupId, name: target.name, version: target.version, record_id: target.id, digest: packageDigest(target) },
         instance: instance ? {
@@ -220,10 +232,12 @@ export async function installOrRequest(
  */
 async function withAppGrants<T extends { instance: PackageInstanceRecord; ownPackage: boolean; appGrants?: Record<string, AppGrantStep> }>(
     deps: RequestDeps, caller: PackageInstallCaller, out: T, grantApps: unknown,
+    /** Who grants, when it is not `caller`: the decider of a request, whose own scopes are the limit. */
+    grantor: Pick<PackageInstallCaller, 'roles' | 'scopes' | 'federated'> = caller,
 ): Promise<T> {
     const approve = typeof grantApps === 'boolean' ? grantApps : out.ownPackage;
     if (!approve) return out;
-    const mayGrant = isOwnerInPerson(caller) ? null : (s: string) => scopeIsCovered(caller.scopes, s);
+    const mayGrant = isOwnerInPerson(grantor) ? null : (s: string) => scopeIsCovered(grantor.scopes ?? [], s);
     const appGrants = await grantAppsOfInstance(deps.storage, deps.config, caller.owner, out.instance, {}, mayGrant);
     return Object.keys(appGrants).length ? { ...out, appGrants } : out;
 }
@@ -288,7 +302,7 @@ export async function readRequestFor(deps: RequestDeps, viewer: RequestViewer, i
     const ownerGhii = await resolveGhii(deps.storage, viewer.owner, deps.config);
     const request = await readInstallRequest(deps.storage, ownerGhii, id);
     if (!request || !visibleTo(viewer)(request)) return fail(404, 'NOT_FOUND', 'No such install request on this account.');
-    return { ok: true as const, request: summarizeRequest(request) };
+    return { ok: true as const, request: summarizeRequest(request, Date.now(), true) };
 }
 
 // ── Deciding them ────────────────────────────────────────────────────────────────────────────
@@ -325,7 +339,9 @@ async function changedUnderneath(storage: Storage, owner: string, ownerGhii: str
 type Performed = { ok: true; outcome: { instance_id: string; version: string }; result: Record<string, unknown> };
 
 /** The act the request asked for, as the owner, through the code the ordinary doors run. */
-async function perform(deps: RequestDeps, owner: string, ownerGhii: string, request: PackageInstallRequest): Promise<Performed | InstallRequestFail> {
+async function perform(
+    deps: RequestDeps, owner: string, ownerGhii: string, request: PackageInstallRequest, decider: InstallRequestDecider,
+): Promise<Performed | InstallRequestFail> {
     // The owner's authority (the words are theirs); the requester stays the actor of record, so the
     // result is what the requester's own install would have made had it held the words.
     const caller = { owner, ownerGhii, sub: request.requested_by.sub, roles: ['owner'], scopes: [] as string[] };
@@ -338,26 +354,37 @@ async function perform(deps: RequestDeps, owner: string, ownerGhii: string, requ
         });
         if (!out.ok) return fail(out.status, out.code, out.message);
         if (out.kind !== 'installed') return fail(500, 'INSTALL_FAILED', 'The install answered a preview instead of installing.');
-        // The owner approved the request, so the apps are approved as the requester chose (the owner's
-        // own package when it did not say), with the owner's authority.
-        const granted = await withAppGrants(deps, caller, out, request.options.grantApps);
+        // The apps are approved as the requester chose (the owner's own package when it did not say),
+        // by the one who decided: the owner in person grants what the apps ask, an agent of theirs at
+        // most the scopes it holds itself, and the rest waits for the owner's consent when an app asks
+        // (security review portion 28, F-7fa65b5135).
+        const granted = await withAppGrants(deps, caller, out, request.options.grantApps, decider);
         return { ok: true, outcome: { instance_id: out.instance.id, version: out.instance.packageVersion }, result: { instance: out.instance, ...(granted.appGrants ? { app_grants: granted.appGrants } : {}) } };
     }
     const instanceId = request.instance?.id ?? '';
     if (request.act === 'update') {
-        const out = await updateInstanceToLatest(deps, caller, { instanceId, ...(request.options.dependencyInstances ? { dependencyInstances: request.options.dependencyInstances } : {}) });
+        const out = await updateInstanceToLatest(deps, caller, {
+            instanceId, appGrantor: decider, ...(request.options.dependencyInstances ? { dependencyInstances: request.options.dependencyInstances } : {}),
+        });
         if (!out.ok) return fail(out.status, out.code, out.message);
         return { ok: true, outcome: { instance_id: instanceId, version: out.answer.applied?.newVersion ?? out.answer.currentVersion }, result: { update: out.answer } };
     }
     const out = await applyInstanceMigration(deps, caller, {
-        instanceId, targetVersion: request.package.version, actions: request.options.actions ?? [],
+        instanceId, targetVersion: request.package.version, actions: request.options.actions ?? [], appGrantor: decider,
         ...(request.options.dependencyInstances ? { dependencyInstances: request.options.dependencyInstances } : {}),
     });
     if (!out.ok) return fail(out.status, out.code, out.message);
     return { ok: true, outcome: { instance_id: instanceId, version: out.outcome.newVersion }, result: { migration: out.outcome } };
 }
 
-export type DecisionAnswer = { ok: true; decision: 'approve' | 'decline'; request: ReturnType<typeof summarizeRequest>; result?: Record<string, unknown> };
+/** The answer to a decision that found the request taken: settled meanwhile, or being carried out. */
+function inProgressOrSettled(stored: PackageInstallRequest): InstallRequestFail {
+    return stored.state !== 'awaiting_owner'
+        ? fail(409, 'ALREADY_SETTLED', `This request was already ${stored.state}.`)
+        : fail(409, 'DECISION_IN_PROGRESS', 'Another decision on this request is being carried out right now. Read the request again in a moment to see how it ended.');
+}
+
+export type DecisionAnswer ={ ok: true; decision: 'approve' | 'decline'; request: ReturnType<typeof summarizeRequest>; result?: Record<string, unknown> };
 
 /**
  * Approve or decline one request. The owner in person, or an agent of theirs under the policy.
@@ -384,6 +411,7 @@ export async function decideInstallRequest(
         }
         if (decision === 'decline') {
             const settled = await settleInstallRequest(deps, ownerGhii, request, 'declined', { by });
+            if (settled.state !== 'declined') return inProgressOrSettled(settled);
             return { ok: true, decision, request: summarizeRequest(settled) };
         }
 
@@ -393,9 +421,16 @@ export async function decideInstallRequest(
             return fail(409, 'OUTDATED', `${changed}, so this request cannot be approved as it was asked. Nothing was installed. The one who asked has been told and can ask again.`);
         }
 
-        const done = await perform(deps, decider.owner, ownerGhii, request);
-        if (!done.ok) return done;
-        const settled = await settleInstallRequest(deps, ownerGhii, request, 'approved', { by, outcome: done.outcome });
+        // Claimed on the record's version before anything is installed: a second decision, from this
+        // process or another, finds it taken and carries nothing out (F-4ff663a27c).
+        const claimed = await claimInstallRequest(storage, ownerGhii, request.id);
+        if (!claimed) return inProgressOrSettled((await readInstallRequest(storage, ownerGhii, id)) ?? request);
+        const done = await perform(deps, decider.owner, ownerGhii, claimed, decider);
+        if (!done.ok) {
+            await releaseInstallRequest(storage, ownerGhii, claimed);
+            return done;
+        }
+        const settled = await settleInstallRequest(deps, ownerGhii, claimed, 'approved', { by, outcome: done.outcome });
         // Awaited, so the answer that says it is installed comes after the person's feed says so too
         // (it never throws). Unawaited, a read right after the approval missed it now and then:
         // e2e-package-install-requests R9 failed on CI's PostgreSQL lane on 2.11.

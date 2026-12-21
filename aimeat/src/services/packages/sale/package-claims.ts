@@ -21,6 +21,8 @@
  *   30 days.
  * @structure CLAIM_DAYS · createClaim() · redeemClaim()
  * @version-history
+ *   2026-12-17 — A redeem onto a grant the named node holds already keeps that grant's key: the redeem
+ *     with another key is refused GRANT_KEY_MISMATCH and the code given back (secaudit portion 28, F-b635c6bf69).
  *   2026-10-27 — redeemClaim passes deps.securityProfile to the grant's node link (secaudit2026oct26,
  *     linkPackagePeer-no-peerUrlRefusal).
  *   v1.2.0 — 2026-10-05 — A redeem consumes the code in one compare-and-swap before the grant's network
@@ -127,7 +129,7 @@ export async function redeemClaim(
     const out = await grantEntitlement(deps.storage, { owner: input.author, isOperator: false }, {
         groupId: input.groupId, nodeId: input.nodeId, updatesUntil: taken.updatesUntil, channel: taken.channel,
         note: `sold by ${taken.soldBy}${taken.note ? `: ${taken.note}` : ''}`, node: input.node, terms: taken.terms,
-    }, deps.peers, { timeoutMs: deps.timeoutMs ?? 10_000, seller: taken.soldBy, thisNodeId: deps.thisNodeId, peerCap: deps.peerCap, repository: deps.repository, securityProfile: deps.securityProfile });
+    }, deps.peers, { timeoutMs: deps.timeoutMs ?? 10_000, seller: taken.soldBy, thisNodeId: deps.thisNodeId, peerCap: deps.peerCap, repository: deps.repository, securityProfile: deps.securityProfile, claim: true });
     // A refused grant gives the code back, so the person can redeem it on the right node.
     if (!out.ok) await updateClaims(deps.storage, input.groupId, cur => ({ groupId: input.groupId, pending: { ...cur.pending, [h]: taken } }));
     return out;

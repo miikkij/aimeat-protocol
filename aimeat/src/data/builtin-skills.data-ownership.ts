@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-17 — Section 6: the terms an erased author sold packages on stay with a pseudonym and without the
+ *     support addresses (services/packages/sale/package-erasure.ts; secaudit portion 28, F-88fbe66a7a).
  *   2026-12-21 — Section 6: the sweep after the erasure takes what was made before it ended and leaves
  *     what a new holder of the name made since (services/owner/erasure.ts).
  *   2026-12-17 — Section 6: erasure removes the person's limits on remote MCP servers (step mcp_grants).
@@ -559,7 +561,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   got or bought them, with a pseudonym as the author, so nobody can publish a new version of one or
   change who may pull it; a purchase they made stays in the seller's sales under a pseudonym. Their
   list of the nodes that sell their packages and their package subscriptions, with the saved
-  payment reference, go. A data processing agreement the operator made with
+  payment reference, go. The terms they sold their packages on stay for the sales made on them, with
+  a pseudonym as the author and without the support addresses they gave. A data processing agreement the operator made with
   them stays as the operator's record, without their account. One line stays in the node's list of data subject requests too: the
   account name and when the erasure was done, as the proof that it was. When they signed in on
   other AIMEAT servers through this one and got an account of their own there (a member account),

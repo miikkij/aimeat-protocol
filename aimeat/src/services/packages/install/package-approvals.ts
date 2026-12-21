@@ -24,6 +24,9 @@
  * @structure NS_PACKAGE_APPROVALS · INSTALL_CODE_SCOPE · codeInstallRefusal() · InstallApproval ·
  *   recordApproval() · approvalOf() · forgetApproval() · approvedItems() · isOwnPackage() · installedFromPackage()
  * @version-history
+ *   2026-12-17 — Security review portion 28: installedFromPackage reads every install a page at a time,
+ *     and isPackageApp answers true when the read is cut short (F-fe847e1fc7). approvedItems counts the
+ *     function parts an install holds as approved when its approval predates function items (F-4e2821abe0).
  *   v1.1.1 — 2026-10-05 — The owner test is isOwnerInPerson (utils/gaii.ts; secaudit 2026-10, C4).
  *   v1.1.0 — 2026-10-05 — isOwnPackage: only a package written on this node is the installer's own
  *     (secaudit 2026-10, PKG-5).
@@ -129,8 +132,14 @@ export async function approvedItems(
   storage: Storage, config: AimeatConfig, instance: PackageInstanceRecord,
 ): Promise<string[]> {
   const approval = await approvalOf(storage, instance.id);
-  if (approval) return approval.items;
-  const current = await storage.getPackage(instance.packageRecordId);
+  const current = !approval || !approval.items.some(i => i.startsWith('function:'))
+    ? await storage.getPackage(instance.packageRecordId) : null;
+  if (approval) {
+    // An approval recorded before a function part was an item names none: the functions the install
+    // already holds were installed then, so they count as approved and an update keeping them is no widening.
+    const held = current ? packageCapabilities(current.components, config, instance.owner).items.filter(i => i.startsWith('function:')) : [];
+    return held.length ? [...approval.items, ...held] : approval.items;
+  }
   return current ? packageCapabilities(current.components, config, instance.owner).items : [];
 }
 
@@ -172,19 +181,39 @@ export function isOwnPackage(pkg: PackageRecord, installerGhii: string): boolean
 export async function isPackageApp(storage: Storage, owner: string, grantTarget: string): Promise<boolean> {
   const slash = grantTarget.indexOf('/');
   if (slash < 1 || grantTarget.slice(0, slash) !== owner) return false;
-  return (await installedFromPackage(storage, owner, 'app', grantTarget.slice(slash + 1))) !== null;
+  const found = await scanInstalls(storage, owner, 'app', grantTarget.slice(slash + 1));
+  // A read cut short cannot say the app is the owner's own, so the bridge asks for consent (fails closed).
+  return found.hit !== null || !found.complete;
+}
+
+/** How many of one owner's installs are read, a page at a time, before the answer is "not known". */
+const MAX_INSTALLS_READ = 20_000;
+const PAGE = 500;
+
+/**
+ * Every install of the owner's, a page at a time: the install a component came from, and whether the
+ * read reached the end. One page of 1000 answered "not a package's app" for an app installed before the
+ * newest 1000 (F-fe847e1fc7).
+ */
+async function scanInstalls(
+  storage: Storage, owner: string, type: PackageComponentType, registeredAs: string,
+): Promise<{ hit: { instanceId: string; packageGroupId: string } | null; complete: boolean }> {
+  for (let offset = 0; offset < MAX_INSTALLS_READ; offset += PAGE) {
+    const { instances } = await storage.listInstances({ owner, limit: PAGE, offset });
+    for (const inst of instances) {
+      if (inst.status === 'removed') continue;
+      if (inst.installedComponents.some(c => c.type === type && c.registeredAs === registeredAs)) {
+        return { hit: { instanceId: inst.id, packageGroupId: inst.packageGroupId }, complete: true };
+      }
+    }
+    if (instances.length < PAGE) return { hit: null, complete: true };
+  }
+  return { hit: null, complete: false };
 }
 
 /** The owner's install a component came from, or null for one the owner made themselves. */
 export async function installedFromPackage(
   storage: Storage, owner: string, type: PackageComponentType, registeredAs: string,
 ): Promise<{ instanceId: string; packageGroupId: string } | null> {
-  const { instances } = await storage.listInstances({ owner, limit: 1000 });
-  for (const inst of instances) {
-    if (inst.status === 'removed') continue;
-    if (inst.installedComponents.some(c => c.type === type && c.registeredAs === registeredAs)) {
-      return { instanceId: inst.id, packageGroupId: inst.packageGroupId };
-    }
-  }
-  return null;
+  return (await scanInstalls(storage, owner, type, registeredAs)).hit;
 }

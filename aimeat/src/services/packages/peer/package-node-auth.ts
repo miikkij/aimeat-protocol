@@ -22,6 +22,9 @@
  *   const headers = await signedPackageHeaders(storage, config, groupId, repositoryNodeId, url);
  *   const who = await verifyPackageNode(req.headers, peers, groupId, config.nodeId);   // null when unsigned
  * @version-history
+ *   2026-12-17 — A packages-only peer's entitlement is asked after its signature verified, so an unsigned
+ *     or forged request naming one reads no grant; such a request is refused 401 where it was 403
+ *     POLICY_DENIED (secaudit portion 28, F-c778e006e3).
  *   v1.6.0 — 2026-12-04 — signedPackageHeaders takes the request's URL and adds the ML-DSA-65 request
  *     signature: a pull sent through safeFetch carried only the Ed25519 one, so a repository that had
  *     pinned the customer node's key refused its export, attestation and listing.
@@ -94,11 +97,15 @@ export async function verifyPackageNode(
     };
     if (!pick('x-source-node') && !pick('x-signature')) return null;
     let usedKey = '';
+    // A packages-only peer is heard for what it holds, and that question is asked only after its
+    // signature verified: asked first, an unsigned request naming such a peer made the repository read
+    // every grant of every package (secaudit portion 28, F-c778e006e3).
+    let askEntitled: { status: number; code: string; message: string } | null = null;
     const out = await checkNodeRequest(headers, {
         thisNodeId, now, fields: fieldsOf(groupId),
         missingMessage: 'A node request needs x-source-node, x-timestamp and x-signature.',
         badSignatureMessage: 'The node signature on this package request does not check out.',
-        keyOf: async (sourceNode) => {
+        keyOf: (sourceNode) => {
             const gate = gatePeer(peers, sourceNode, 'shareCatalogue');
             // With the peer's pinned ML-DSA-65 key, so its post-quantum signature is required too.
             if (gate.ok) { usedKey = gate.peer.publicKey; return { publicKey: gate.peer.publicKey, pqPublicKey: gate.peer.pqPublicKey, pqPinnedAt: gate.peer.pqPinnedAt }; }
@@ -106,12 +113,16 @@ export async function verifyPackageNode(
             // peer or one without a key is refused as before.
             const known = peers.get(sourceNode);
             const onlyCatalogue = gate.code === 'POLICY_DENIED' && known?.status === 'active' && !!known.publicKey;
-            if (!onlyCatalogue || !entitled || !(await entitled(sourceNode))) {
+            if (!onlyCatalogue || !entitled) {
                 return { ok: false, status: gate.status, code: gate.code, message: gate.message };
             }
+            askEntitled = { status: gate.status, code: gate.code, message: gate.message };
             usedKey = known!.publicKey;
             return { publicKey: known!.publicKey, pqPublicKey: known!.pqPublicKey, pqPinnedAt: known!.pqPinnedAt };
         },
     });
-    return out.ok ? { ok: true, nodeId: out.nodeId, publicKey: usedKey } : out;
+    if (!out.ok) return out;
+    const refusal = askEntitled as { status: number; code: string; message: string } | null;
+    if (refusal && !(await entitled!(out.nodeId))) return { ok: false, ...refusal };
+    return { ok: true, nodeId: out.nodeId, publicKey: usedKey };
 }

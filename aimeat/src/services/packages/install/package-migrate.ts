@@ -29,6 +29,11 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-17 — Security review portion 28: the target version is a published one the owner may see
+ *     (its author may also take a draft or a beta), else 404 (F-8e652a7094); one migration of an install
+ *     at a time (F-01db3e7c22); an approval an agent gave passes on only the app scopes it holds
+ *     (`appGrantor`, F-7fa65b5135); the code types are CODE_COMPONENT_TYPES, a function part included
+ *     (coherence C5); the rewrite maps come from nameMapsFrom (remark 5).
  *   2026-12-12 — An update the owner applies in person adds the app scopes it widened to the owner's
  *     live grant for each app (package-update-grants.ts): the Update press approved them, and the app
  *     asked the same owner again (consent_required, app_updated).
@@ -93,21 +98,21 @@ import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWrite
 import { operatorServiceWholeRefusal } from '../../operator-services/write-fence.js';
 import { planInstanceUpdate } from './package-update-plan.js';
 import { forkedUpdateRefusal } from './package-managed.js';
-import { packageCapabilities, widenedItems } from './package-capabilities.js';
+import { packageCapabilities, widenedItems, CODE_COMPONENT_TYPES } from './package-capabilities.js';
 import { approvedItems, codeInstallRefusal, recordApproval, INSTALL_CODE_SCOPE } from './package-approvals.js';
 import { grantApprovedAppScopes } from './package-update-grants.js';
-
-/** Component types whose content is code: what a caller-supplied migration content can bring in. */
-const CODE_COMPONENT_TYPES = new Set(['extension', 'app', 'cortex', 'skill']);
 import { isOwnerInPerson } from '../../../utils/gaii.js';
+import { scopeIsCovered } from '../../../utils/scope-coverage.js';
+import { serialByKey } from '../../../utils/serial-by-key.js';
 import { emitChange } from '../../event-bus.js';
 import { carryFirstUseKeep, keepsPreAuditFirstUse } from '../../extension/first-use-keep.js';
 import { purchaseRefusal } from '../sale/package-account-entitlement.js';
+import { packageVisibleTo } from '../compose/package-read.js';
 import type { ExtensionCodeAwaiting } from './package-install.js';
 import { packageLockCaller } from './package-schema-lock.js';
 import { installPackage } from './package-install.js';
 import {
-    resolveDependencies, shortNameOf, dependencyChoiceOf,
+    resolveDependencies, shortNameOf, dependencyChoiceOf, nameMapsFrom,
     type DependencyDeps, type DependencyEntry, type DependencyResolution, type DependencyChoice,
 } from './package-dependencies.js';
 
@@ -202,6 +207,11 @@ export interface PackageMigrateInput {
     actions: MigrationRequest[];
     /** `{ <package group id>: <instance id> }`: the copy of a named package to use when there is more than one. */
     dependencyInstances?: unknown;
+    /**
+     * Who approves the apps' new permissions, when it is not `caller`: the decider of an install request
+     * (package-install-requests.ts). An agent of the owner passes on at most the scopes it holds.
+     */
+    appGrantor?: { roles: string[]; scopes: string[]; federated?: boolean };
 }
 
 /**
@@ -233,18 +243,7 @@ function instanceShortId(instance: PackageInstanceRecord, packageName: string, o
 function rewritesFor(
     instance: PackageInstanceRecord, pkg: PackageRecord,
 ): { cortexNames: Map<string, string>; extensionNames: Map<string, string> } {
-    const byId = new Map(pkg.components.map(c => [c.id, c]));
-    const cortexNames = new Map<string, string>();
-    const extensionNames = new Map<string, string>();
-
-    for (const ic of instance.installedComponents) {
-        if (ic.type !== 'cortex' && ic.type !== 'extension') continue;
-        const short = shortNameOf(ic, byId.get(ic.componentId));
-        if (!short) continue;
-        if (ic.type === 'cortex') cortexNames.set(short, ic.registeredAs);
-        else extensionNames.set(short, ic.registeredAs);
-    }
-    return { cortexNames, extensionNames };
+    return nameMapsFrom(instance, pkg);
 }
 
 /**
@@ -264,7 +263,7 @@ async function dependenciesOf(
         install: (g, o) => installPackage(deps, caller, {
             groupId: g, dryRun: o.dryRun, ...(instance.mode === 'managed' ? { mode: 'managed' } : {}),
             ...(set ? { setInstall: set, label: instance.label } : {}),
-        }, { chain: o.chain }),
+        }, { chain: o.chain, budget: o.budget }),
     });
 }
 
@@ -292,8 +291,21 @@ function relink(
  * Authorisation happened before this call. What is decided HERE is that only the instance's owner
  * may migrate it, and that content the node would refuse is refused BEFORE the existing component
  * is deleted, which is the ordering the route has held since 2026-08-10.
+ *
+ * One migration of an install at a time: the nightly update and a person's migration of the same
+ * install each read the instance, replace the same parts and write the record from their own read, so
+ * the second one waits and reads what the first one wrote (F-01db3e7c22). The node runs one active
+ * process (IT adoption page 18), which is where the queue holds.
  */
-export async function applyInstanceMigration(
+export function applyInstanceMigration(
+    deps: PackageMigrateDeps,
+    caller: PackageMigrateCaller,
+    input: PackageMigrateInput,
+): Promise<PackageMigrateResult> {
+    return serialByKey(`package-migrate ${typeof input?.instanceId === 'string' ? input.instanceId : ''}`, () => migrateNow(deps, caller, input));
+}
+
+async function migrateNow(
     deps: PackageMigrateDeps,
     caller: PackageMigrateCaller,
     input: PackageMigrateInput,
@@ -342,7 +354,11 @@ export async function applyInstanceMigration(
     }
 
     const targetPkg = await storage.getPackageByGroupAndVersion(instance.packageGroupId, targetVersion);
-    if (!targetPkg) {
+    // The reach rule of an install: a published version the migrating account may see. Its author also
+    // moves an install onto a draft or a beta to try it; a withdrawn or archived version is nobody's
+    // to install. The same 404 as a missing version, so it confirms nothing (F-8e652a7094).
+    const ownVersion = !!targetPkg && targetPkg.author === owner && (targetPkg.status === 'draft' || targetPkg.status === 'beta');
+    if (!targetPkg || (targetPkg.status !== 'published' && !ownVersion) || !(await packageVisibleTo(storage, targetPkg, caller))) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Target version not found: ${targetVersion}` };
     }
 
@@ -673,7 +689,13 @@ export async function applyInstanceMigration(
     await recordApproval(storage, instanceId, targetCaps, targetVersion, isOwnerInPerson(caller) ? ownerGhii : caller.sub);
     // The owner's own update approved its apps' new permissions too: they go onto the grants the owner
     // holds, so the app does not ask the same person again (package-update-grants.ts).
-    if (isOwnerInPerson(caller) && widened.length) await grantApprovedAppScopes(storage, owner, newInstalledComponents, widened);
+    // A request an agent of the owner approved passes on only the scopes that agent holds (F-7fa65b5135).
+    const grantor = input.appGrantor ?? caller;
+    const grantable = isOwnerInPerson(grantor) ? widened : widened.filter(i => {
+        const at = i.indexOf(':scope:');
+        return !i.startsWith('app:') || at < 0 || scopeIsCovered(grantor.scopes ?? [], i.slice(at + ':scope:'.length));
+    });
+    if (isOwnerInPerson(caller) && grantable.length) await grantApprovedAppScopes(storage, owner, newInstalledComponents, grantable);
 
     emitChange('instances');
     if (newInstalledComponents.some(c => c.type === 'skill')) emitChange('skills');
@@ -708,7 +730,7 @@ export async function applyInstanceMigration(
 export async function updateInstanceToLatest(
     deps: PackageMigrateDeps,
     caller: PackageMigrateCaller,
-    input: { instanceId: string; dryRun?: boolean; dependencyInstances?: unknown },
+    input: { instanceId: string; dryRun?: boolean; dependencyInstances?: unknown; appGrantor?: PackageMigrateInput['appGrantor'] },
 ): Promise<InstanceUpdateResult> {
     const { instanceId } = input;
     const dryRun = input.dryRun === true;
@@ -778,6 +800,7 @@ export async function updateInstanceToLatest(
     const out = await applyInstanceMigration(deps, caller, {
         instanceId, targetVersion: plan.latestVersion, actions,
         ...(input.dependencyInstances !== undefined ? { dependencyInstances: input.dependencyInstances } : {}),
+        ...(input.appGrantor ? { appGrantor: input.appGrantor } : {}),
     });
     if (!out.ok) return out;
 

@@ -31,6 +31,12 @@
  *   follow through Stripe's events; the node decides when to charge.
  * @structure AUTO_RENEW_DAYS_BEFORE · runAutoRenewals()
  * @version-history
+ *   2026-12-17 — A charged renewal the repository refused is refunded through refundCollected; one that did
+ *     not go back is kept as an undelivered payment and its period is not charged again, and the agent's
+ *     count comes back when the money did (F-d8e286ec4f). Every renewal's charge is noted, an account's too,
+ *     so a full refund of it ends the grant and the renewal (F-271c5e6c35). A renewal reads the stored
+ *     subscription again right before the charge, so automatic renewal turned off after the run read its
+ *     list is not charged (coherence C3) (secaudit portion 28).
  *   2026-12-12 — A place's automatic renewal notes its charge (package-place-refund.ts), so a full refund of it
  *     ends the place's grant and its automatic renewal.
  *   2026-12-11 — A subscription a place holds (package-place-purchase.ts) renews the same and sends no
@@ -45,7 +51,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { getPaymentHandler } from '../../../commerce/payment-handlers.js';
 import { bookSessionlessSale } from '../../../commerce/session-service.js';
-import { allSubscriptions, catalogueEntry, putSubscription, type Subscription } from './package-sale-catalogue.js';
+import { allSubscriptions, catalogueEntry, putSubscription, subscriptionFor, type Subscription } from './package-sale-catalogue.js';
 import { readOfferAsSeller, carryOutSale } from './package-sale-checkout.js';
 import { notify } from '../../notify.js';
 import { packageLink } from '../../notifications/links.js';
@@ -54,7 +60,8 @@ import { agentSessionCaller } from '../../caller-context.js';
 import { CommerceError } from '../../../commerce/errors.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
-import { notePlacePayment } from './package-place-refund.js';
+import { refundCollected, recordUndeliveredPayment } from '../../../commerce/undelivered-payment.js';
+import type { CheckoutSessionRecord, PaymentHandler } from '../../../commerce/types.js';
 
 /** How many days before the end of updates an automatic renewal is charged. */
 export const AUTO_RENEW_DAYS_BEFORE = 3;
@@ -89,8 +96,55 @@ export async function runAutoRenewals(deps: Deps, now = Date.now()): Promise<Ren
     return out;
 }
 
-async function renewOne(deps: Deps, sub: Subscription, reference: string): Promise<Pick<RenewalOutcome, 'result' | 'detail'>> {
+/**
+ * A charged renewal the repository refused: the charge goes back through refundCollected, which never
+ * throws, and the agent's count is given back when the money came back. A charge that did not go back
+ * is kept as an undelivered payment under the seller, and the period is marked renewed-for so no later
+ * run charges it again while the seller holds the money.
+ */
+async function refusedRenewal(
+    ctx: { storage: Storage; config: AimeatConfig },
+    r: {
+        sub: Subscription; reference: string; trackingCode: string; handler: PaymentHandler; seller: { ghii: string; owner: string; psp: unknown };
+        amount: number; currency: string; title: string;
+        spend: Parameters<typeof releaseAgentPurchase>[1]; agent: Parameters<typeof releaseAgentPurchase>[2];
+    },
+    err: unknown,
+): Promise<void> {
+    const { storage, config } = ctx;
+    const buyerGhii = `${r.sub.buyer}@${config.nodeId}`;
+    const reason = err instanceof Error ? err.message : String(err);
+    const refund = await refundCollected(ctx, r.handler, { buyerGhii, amount: r.amount, trackingCode: r.trackingCode, seller: r.seller });
+    const returned = refund.outcome === 'refunded' || refund.outcome === 'nothing_captured';
+    if (returned) {
+        await releaseAgentPurchase(storage, r.spend, r.agent)
+            .catch(e => logger.warn('package-renewals: could not give back an agent\'s purchase count', { reference: r.reference, error: String(e) }));
+        return;
+    }
+    await recordUndeliveredPayment(ctx, {
+        session: {
+            id: r.reference, buyerGhii, sellerGhii: r.seller.ghii, total: r.amount, currency: r.currency,
+            items: [{ title: `Renewal of ${r.title}` }],
+        } as unknown as CheckoutSessionRecord,
+        trackingCode: r.trackingCode, rail: r.handler.id, refund, reason: `The repository refused the renewed period: ${reason}`,
+    });
+    const at = new Date().toISOString();
+    await putSubscription(storage, {
+        ...r.sub, last_order: r.reference,
+        last_failure: { at, reason: `[${r.sub.updates_until}] The renewal was charged, the repository refused the period, and the charge was not returned (${refund.outcome}).` },
+        updatedAt: at,
+    }).catch(e => logger.error('package-renewals: the refused renewal was not marked on its subscription', { reference: r.reference, error: String(e) }));
+}
+
+async function renewOne(deps: Deps, listed: Subscription, reference: string): Promise<Pick<RenewalOutcome, 'result' | 'detail'>> {
     const { storage, config } = deps;
+    // The stored subscription, read again right before the charge: the run read its list at the start,
+    // and a buyer who turned automatic renewal off, or renewed by hand, since then is not charged, as
+    // the extension subscriptions' claim does (commerce/subscriptions.ts; secaudit portion 28, coherence C3).
+    const sub = await subscriptionFor(storage, listed.buyer, listed.repository, listed.group_id, listed.node_id);
+    if (!sub || !sub.auto_renew || !sub.renewal || !sub.payment?.payment_method || sub.updates_until !== listed.updates_until || sub.last_order === reference) {
+        return { result: 'skipped', detail: 'automatic renewal was turned off, or the period renewed, after this run began' };
+    }
     const buyerGhii = `${sub.buyer}@${config.nodeId}`;
     const entry = await catalogueEntry(storage, sub.repository, sub.group_id);
     if (!entry || entry.state === 'ended') return { result: 'skipped', detail: 'this server no longer sells it' };
@@ -142,25 +196,25 @@ async function renewOne(deps: Deps, sub: Subscription, reference: string): Promi
 
     try {
         const offer = await readOfferAsSeller(deps, sub.repository, sub.group_id);
+        // The charge's reference goes with it, so a full refund of this charge ends the grant and the
+        // automatic renewal, for an account as for a place (package-place-refund.ts).
         await carryOutSale(deps, {
             entry, offer, line: { act: 'renew', nodeId: sub.node_id }, buyer: sub.buyer, order: reference,
-            input: {}, paid: { amount, currency },
+            input: {}, paid: { amount, currency }, payment: { handler: handler.id, trackingCode },
         });
     } catch (err) {
-        // The money moved and the repository refused the period: give it back, and the agent's count with it.
-        await handler.refund({ config, storage }, { buyerGhii, amount, trackingCode, seller });
-        await releaseAgentPurchase(storage, spend, agent);
+        // The money moved and the repository refused the period: give it back through the shared refund,
+        // and the agent's count with it; a payment that did not go back is kept for the seller and the
+        // operator, as every other sale here does (commerce/undelivered-payment.ts; secaudit portion 28,
+        // F-d8e286ec4f).
+        await refusedRenewal({ storage, config }, { sub, reference, trackingCode, handler, seller, amount, currency, spend, agent, title: entry.title ?? sub.group_id }, err);
         throw err;
     }
     await bookSessionlessSale(storage, config, {
         gross: amount, currency, sellerGhii, buyerRef: buyerGhii,
         ext: `package:${sub.group_id}`, action: 'renewal', trackingCode, handler: handler.id, reference,
     });
-    if (placeBuyerOf(sub)) {
-        // A full refund of this charge ends the place's grant and its automatic renewal (package-place-refund.ts).
-        await notePlacePayment(storage, trackingCode, { repository: sub.repository, group_id: sub.group_id, node_id: sub.node_id });
-        return { result: 'renewed' };
-    }
+    if (placeBuyerOf(sub)) return { result: 'renewed' };
     await notify(storage, buyerGhii, {
         type: 'package_renewed',
         title: `${entry.title ?? sub.group_id} was renewed`,

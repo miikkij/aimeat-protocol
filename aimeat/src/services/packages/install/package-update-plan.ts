@@ -19,6 +19,8 @@
  *   import { planInstanceUpdate } from './package-update-plan.js';
  *   const out = await planInstanceUpdate({ storage }, caller, instanceId);
  * @version-history
+ *   2026-12-17 — The latest version is planned only when the owner may see it (package-read.ts
+ *     packageVisibleTo), the rule an install asks; otherwise 404 as for no version (F-8e652a7094).
  *   v1.3.0 — 2026-12-05 — A new version that names a package in `expects.packages` the installed one did
  *     not counts every app and cortex as changed, even with the same bytes: each is registered again
  *     with its addresses pointed at that package's copy (package-dependencies.ts). An edited one waits
@@ -36,6 +38,7 @@ import { fetchComponentContent, computeHash } from '../../component/registrar.js
 import { forkedUpdateRefusal } from './package-managed.js';
 import { purchaseRefusal } from '../sale/package-account-entitlement.js';
 import { expectsOf } from '../compose/package-expects.js';
+import { packageVisibleTo } from '../compose/package-read.js';
 
 export interface ComponentDiff {
     componentId: string;
@@ -92,7 +95,10 @@ export async function planInstanceUpdate(
     const managed = instance.mode === 'managed';
 
     const latest = await storage.getLatestPublished(instance.packageGroupId);
-    if (!latest) {
+    // The latest version is offered only to an account that may see it, as an install asks
+    // (package-read.ts packageVisibleTo): a version the author published to a narrower audience is
+    // not this install's to take (F-8e652a7094).
+    if (!latest || !(await packageVisibleTo(storage, latest, caller.owner))) {
         return {
             ok: false, status: 404, code: 'NOT_FOUND',
             message: `No published version found for package ${instance.packageGroupId}`,

@@ -17,9 +17,11 @@
  *
  *   WHAT THE NOTICE NAMES. The package's name and the date. Never a group, a group's name or another
  *   AIMEAT: the listing carries none (package-entitlements.ts repositoryListing).
- * @structure SEEN_KEY · ENDING_DAYS · noticeDistributions()
+ * @structure SEEN_KEY · ENDING_DAYS · GONE_DAYS · noticeDistributions()
  * @usage await noticeDistributions({ storage, config }, privateEntries);
  * @version-history
+ *   2026-12-17 — A package the listing no longer names is marked `gone_since` and forgotten GONE_DAYS
+ *     later, so the seen record holds what is served now (security review portion 28, F-fb749a098d).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -34,7 +36,10 @@ export const SEEN_KEY = 'package-distribution.seen';
 /** How many days before the end of updates the operators are told. */
 export const ENDING_DAYS = 14;
 
-interface SeenEntry { first_seen: string; ending_told?: string; ended_told?: string }
+/** How many days a package the listing stopped naming is remembered, so a short absence is not announced again. */
+export const GONE_DAYS = 30;
+
+interface SeenEntry { first_seen: string; ending_told?: string; ended_told?: string; gone_since?: string }
 interface Seen { packages: Record<string, SeenEntry> }
 
 /** What a notice needs of one private package of the signed listing. */
@@ -103,9 +108,21 @@ export async function noticeDistributions(
           });
         }
       }
+      delete entry.gone_since;
       next.packages[p.group_id] = entry;
     }
-    return toSend.length || Object.keys(next.packages).length !== Object.keys(cur.packages).length ? next : UNCHANGED;
+    // A package the listing no longer names is marked, and forgotten GONE_DAYS later: the record holds
+    // what the repository serves now, not every package it ever listed (F-fb749a098d). One that comes
+    // back within those days is not announced again.
+    const listed = new Set(packages.map(p => p.group_id));
+    let pruned = false;
+    for (const [id, entry] of Object.entries(next.packages)) {
+      if (listed.has(id)) continue;
+      if (!entry.gone_since) { next.packages[id] = { ...entry, gone_since: now }; pruned = true; }
+      else if (nowMs - Date.parse(entry.gone_since) > GONE_DAYS * 86_400_000) { delete next.packages[id]; pruned = true; }
+    }
+    return toSend.length || pruned || Object.keys(next.packages).length !== Object.keys(cur.packages).length
+      || packages.some(p => cur.packages[p.group_id]?.gone_since) ? next : UNCHANGED;
   }, { tag: 'package-distribution' });
   if (!toSend.length) return 0;
   const operators = await listOperatorGhiis(deps.storage, deps.config as AimeatConfig);

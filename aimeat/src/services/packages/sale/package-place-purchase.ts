@@ -31,11 +31,22 @@
  *   the path is proven end to end in E2E without Stripe.
  *
  *   LIFECYCLE: an open purchase lives 23 hours (a card page lives less than a day); sweepPlacePurchases
- *   deletes open ones past that and finished ones after 30 days. The order stays under the seller.
+ *   deletes open ones past that (three days later for one with a card page, which a late webhook may
+ *   still bring back to be refunded) and finished ones after 30 days. The order stays under the seller.
  * @structure NS_PLACE_PURCHASE · PLACE_PURCHASE_PURPOSE · PlaceNode · placeBuyer · isPlacePurchaseId ·
  *   setPlacePurchasePeers · placePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   2026-12-17 — A card page paid while it was open and brought back after the purchase's day is carried out
+ *     (commerce/late-card-page.ts, the party purchase's rule); one brought back after its price changed is
+ *     refunded through refundCollected (or kept as an undelivered payment) and the purchase marked failed.
+ *     Both were refused with the money kept. An open purchase with a card page is kept three days past its
+ *     day for Stripe's webhook retries. carryOutSale notes the payment with its buyer (secaudit portion 28,
+ *     F-a8df76e4cb, coherence C1, F-271c5e6c35). The refund of the refused paid page is the shared step
+ *     refuseAfterPaidPage (commerce/late-card-page.ts), which the guest membership uses too. A paid page
+ *     brought back after the node or the author stopped selling the package (NOT_FOR_SALE), or for a
+ *     renewal with nothing to renew (NO_RENEWAL), goes back through the same step; it kept the money with
+ *     nothing delivered and nothing recorded. NEEDS_REVIEW answers as before.
  *   v1.2.0 — 2026-12-12 — A completed payment is noted by its PSP reference (package-place-refund.ts), so a full
  *     refund of it ends the grant and the automatic renewal; placePurchasePeers for that webhook.
  *   v1.1.1 — 2026-12-12 — The card page names the package by its own name when the sale has no title (saleTitle).
@@ -58,6 +69,7 @@ import { getPaymentHandler } from '../../../commerce/payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from '../../../commerce/stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from '../../../commerce/test-money-handler.js';
 import { refundCollected, recordUndeliveredPayment } from '../../../commerce/undelivered-payment.js';
+import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from '../../../commerce/late-card-page.js';
 import { bookSessionlessSale } from '../../../commerce/session-service.js';
 import { isMoneyCurrency, percentFee } from '../../../commerce/money.js';
 import { commerceFeePercent } from '../../marketplace-fee.js';
@@ -66,7 +78,6 @@ import { logger } from '../../../utils/logger.js';
 import { priceSale, carryOutSale, readOfferAsSeller, saleTitle, type Deps } from './package-sale-checkout.js';
 import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder, setAutoRenew } from './package-sale-catalogue.js';
 import { readSellerProfile, sellerProfileReady, type SellerProfile } from './package-seller-profile.js';
-import { notePlacePayment } from './package-place-refund.js';
 
 export const NS_PLACE_PURCHASE = 'package-place-purchase';
 /** The purpose a place signs its purchase requests with (package-sale-auth.ts). */
@@ -241,6 +252,42 @@ async function writeOrder(storage: Storage, config: AimeatConfig, p: PlacePurcha
 }
 
 /**
+ * A purchase that will not be carried out (`refusal`), asked with one of its card pages: paid, the
+ * payment goes back or is kept as undelivered and the purchase is marked failed (the shared step,
+ * commerce/late-card-page.ts refuseAfterPaidPage). The seller is the catalogue's seller of record: an
+ * entry the node stopped selling stays in the catalogue with its state, and no code path removes one,
+ * so a missing entry (nothing then names whose Stripe took the page) answers the refusal as it is.
+ */
+async function refusedAfterPaid(
+    storage: Storage, config: AimeatConfig, p: PlacePurchase, instrument: unknown, sellerAsked: string | undefined, refusal: CommerceError,
+): Promise<never> {
+    if (!(typeof instrument === 'string' && p.cardPages.includes(instrument))) throw refusal;
+    const entry = await catalogueEntry(storage, p.repository, p.groupId);
+    if (!entry) throw refusal;
+    const sellerGhii = `${entry.seller_of_record}@${config.nodeId}`;
+    // The seller's webhook speaks only for its own sales.
+    if (sellerAsked && sellerAsked !== sellerGhii) throw refusal;
+    const seller = { ghii: sellerGhii, owner: entry.seller_of_record, psp: (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value ?? undefined };
+    return refuseAfterPaidPage({ config, storage }, {
+        purchase: { id: p.id, amount: p.amount, currency: p.currency, title: p.title, cardPages: p.cardPages },
+        instrument, buyerRef: `place:${p.node.node_id}`, seller, refusal, log: 'package-place-purchase',
+        claim: async (trackingCode) => {
+            let mine = false;
+            await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(p.id), parse, cur => {
+                mine = false;
+                if (!cur || cur.status !== 'open') return UNCHANGED;
+                mine = true;
+                return { ...cur, status: 'failed' as const, trackingCode, failure: refusal.message, finishedAt: new Date().toISOString() };
+            }, { tag: 'package-sale' });
+            return mine;
+        },
+        note: async (failure) => {
+            await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(p.id), parse, cur => (cur ? { ...cur, failure } : UNCHANGED), { tag: 'package-sale' });
+        },
+    });
+}
+
+/**
  * Collect and carry out a place's purchase. `instrument` is the Stripe session id (`cs_…`), or, on a
  * node running the test money rail, that rail's instrument. Finished already: answered as such,
  * nothing charged again. `nodeId`, when the place asks, must be the place that opened it;
@@ -256,15 +303,33 @@ export async function completePlacePurchase(
     if (!p || (opts.nodeId && opts.nodeId !== p.node.node_id)) throw notFound();
     if (p.status === 'delivered') return { status: 'delivered', already: true, result: p.result ?? null };
     if (p.status === 'failed') throw new CommerceError('FULFILLMENT_FAILED', 409, p.failure ?? 'This purchase could not be carried out.');
-    if (Date.now() > Date.parse(p.expiresAt)) throw new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
+    // A card page paid before it closed may come back, or its webhook arrive, after the purchase's day:
+    // it is carried out then, as every purchase paid on the card page is (commerce/late-card-page.ts;
+    // secaudit portion 28, F-a8df76e4cb). It was refused with the money kept and no record.
+    const expired = (): CommerceError => new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
+    const handlerId = opts.handler === TEST_MONEY_HANDLER_ID ? TEST_MONEY_HANDLER_ID : STRIPE_CHECKOUT_HANDLER_ID;
+    const late = latePurchase(p.expiresAt, handlerId);
+    if (late.refuse) throw expired();
     const deps: Deps = { storage, config, peers: opts.peers ?? bootPeers };
     const line = p.act === 'renew' ? { act: 'renew' as const, nodeId: p.node.node_id } : { act: 'buy' as const };
-    const priced = await priceSale(deps, p.repository, p.groupId, line, p.buyer);
+    let priced: Awaited<ReturnType<typeof priceSale>>;
+    try {
+        priced = await priceSale(deps, p.repository, p.groupId, line, p.buyer);
+    } catch (err) {
+        // The node or the author stopped selling it, or a renewal has nothing to renew: this purchase can
+        // never be carried out, so a paid card page goes back as a changed price does. NEEDS_REVIEW and
+        // the other refusals answer as they are: the buyer is asked to come back later.
+        if (err instanceof CommerceError && (err.code === 'NOT_FOR_SALE' || err.code === 'NO_RENEWAL')) {
+            await refusedAfterPaid(storage, config, p, instrument, opts.sellerGhii, err);
+        }
+        throw err;
+    }
     if (opts.sellerGhii && opts.sellerGhii !== priced.sellerGhii) throw notFound();
     if (priced.unitPrice !== p.amount || priced.currency !== p.currency) {
-        throw new CommerceError('PRICE_CHANGED', 409, 'The price changed after this purchase was opened. Start it again.');
+        // The card page took the old price, so this purchase can never be carried out: paid, it goes back.
+        await refusedAfterPaid(storage, config, p, instrument, opts.sellerGhii,
+            new CommerceError('PRICE_CHANGED', 409, 'The price changed after this purchase was opened. Start it again.'));
     }
-    const handlerId = opts.handler === TEST_MONEY_HANDLER_ID ? TEST_MONEY_HANDLER_ID : STRIPE_CHECKOUT_HANDLER_ID;
     const handler = getPaymentHandler(handlerId);
     if (!handler) throw new CommerceError('UNKNOWN_PAYMENT_HANDLER', 422, `Payment handler not available on this node: ${handlerId}`);
     if (handlerId === STRIPE_CHECKOUT_HANDLER_ID && !(typeof instrument === 'string' && p.cardPages.includes(instrument))) {
@@ -273,10 +338,16 @@ export async function completePlacePurchase(
     const sellerOwner = priced.entry.seller_of_record;
     const seller = { ghii: priced.sellerGhii, owner: sellerOwner, psp: priced.psp };
     const buyerRef = `place:${p.node.node_id}`;
-    const collected = await handler.collect({ config, storage }, {
-        buyerGhii: buyerRef, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument, seller,
-        ...(p.autoRenew ? { saveForLater: true } : {}),
-    });
+    let collected: Awaited<ReturnType<typeof handler.collect>>;
+    try {
+        collected = await handler.collect({ config, storage }, {
+            buyerGhii: buyerRef, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument, seller,
+            ...(p.autoRenew ? { saveForLater: true } : {}),
+        });
+    } catch (err) {
+        if (expiredAfterCollect(late, err)) throw expired();
+        throw err;
+    }
     // One completion carries it out: the purchase is claimed on its version before the grant.
     let mine = false;
     await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => {
@@ -315,7 +386,9 @@ export async function completePlacePurchase(
             entry: priced.entry, offer: priced.offer, line, buyer: p.buyer, order: p.id,
             input: { node: p.node, ...(p.autoRenew ? { auto_renew: true } : {}) }, payer: p.by || undefined,
             paid: { amount: p.amount, currency: p.currency },
-            payment: { handler: handler.id, ...(collected.saved ? { saved: collected.saved } : {}) },
+            // The payment's reference: carryOutSale notes it, so a full refund of it ends the grant and the
+            // automatic renewal (package-place-refund.ts).
+            payment: { handler: handler.id, trackingCode: collected.trackingCode, ...(collected.saved ? { saved: collected.saved } : {}) },
         });
     } catch (err) {
         // The node was claimed for this purchase above; the grant failed, so another purchase may hold it.
@@ -336,8 +409,6 @@ export async function completePlacePurchase(
     const kept = { updates_until: result.updates_until ?? null, ...(result.auto_renew !== undefined ? { auto_renew: result.auto_renew } : {}), renewed: result.renewed === true };
     await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, result: kept } : UNCHANGED), { tag: 'package-sale' });
     await writeOrder(storage, config, p, sellerOwner, priced.sellerGhii, collected.trackingCode, handler.id);
-    // A full refund of this payment ends the grant and the automatic renewal (package-place-refund.ts).
-    await notePlacePayment(storage, collected.trackingCode, { repository: p.repository, group_id: p.groupId, node_id: p.node.node_id });
     await bookSessionlessSale(storage, config, {
         gross: p.amount, currency: p.currency, sellerGhii: priced.sellerGhii, buyerRef,
         ext: `package:${p.groupId}`, action: p.act === 'renew' ? 'renewal' : 'sale', trackingCode: collected.trackingCode, handler: handler.id, reference: p.id,
@@ -376,7 +447,11 @@ export async function sweepPlacePurchases(storage: Storage, now = Date.now()): P
         for (const r of page.items) {
             if (r.ownerGaii !== NS_PLACE_PURCHASE) continue;
             const p = parse(r.value);
-            const old = !p || (p.status === 'open' ? Date.parse(p.expiresAt) < now : Date.parse(p.finishedAt ?? p.createdAt) + KEEP_MS < now);
+            // An open purchase with a card page stays while Stripe still retries its webhook, so a page
+            // paid before it closed is still carried out (commerce/late-card-page.ts).
+            const old = !p || (p.status === 'open'
+                ? openPurchaseStale(p.expiresAt, p.cardPages, now)
+                : Date.parse(p.finishedAt ?? p.createdAt) + KEEP_MS < now);
             if (old) stale.push(r.key);
         }
         offset += page.items.length;

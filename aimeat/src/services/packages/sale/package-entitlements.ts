@@ -33,6 +33,9 @@
  * @usage
  *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam, nodeKey);
  * @version-history
+ *   2026-12-17 — A grant to a node that holds no grant and is no peer takes the node's own id rule
+ *     (utils/gaii.ts validateNodeId) (coherence C4); a claim's redeem keeps the key of a grant the node
+ *     holds already (`claim`, F-b635c6bf69) (secaudit portion 28).
  *   2026-12-05 — The listing's public rows are one per package (listPackages latestPerGroup), at the
  *     version an install takes; the 500 counted versions, and the first version read was the newest made.
  *   2026-12-04 — A grant is written through a one-member AIMEAT group and computed from every group
@@ -99,6 +102,7 @@ import { grantKeyFor, grantKeyView, grantKeyMismatchMessage, type GrantKeyView }
 import { applyGrant } from '../distribution/distribution-grants.js';
 import type { CatalogueEntry } from '../catalogue/catalogue-listing.js';
 import { singleNodeGroup } from '../distribution/distribution-groups.js';
+import { validateNodeId } from '../../../utils/gaii.js';
 
 export { NS_PACKAGE_ENTITLEMENTS };
 
@@ -215,7 +219,11 @@ export async function grantEntitlement(
     caller: { owner: string; isOperator: boolean },
     input: { groupId: string; nodeId: string; updatesUntil?: unknown; note?: unknown; channel?: unknown; node?: unknown; terms?: PackageEntitlement['terms'] },
     peers?: Map<string, PeerInfo>,
-    peerOpts: { timeoutMs?: number; seller?: string; thisNodeId?: string; peerCap?: number; repository?: boolean; securityProfile?: 'local' | 'public' } = {},
+    peerOpts: {
+        timeoutMs?: number; seller?: string; thisNodeId?: string; peerCap?: number; repository?: boolean; securityProfile?: 'local' | 'public';
+        /** A claim code's redeem (package-claims.ts): the redeemer proves only its own key. */
+        claim?: boolean;
+    } = {},
 ): Promise<EntitlementResult> {
     const refused = await mayManage(storage, input.groupId, caller);
     if (refused) return refused;
@@ -235,6 +243,11 @@ export async function grantEntitlement(
     // Read first: a seller is refused another's grant before a peer is linked or anything written.
     // Found by id, not looked up on a plain object, where a node id such as "constructor" reads a property every object has.
     const prev = (await readEntitlements(storage, input.groupId)).find(e => e.nodeId === input.nodeId);
+    // A node new here takes the node's own id rule (utils/gaii.ts), which refuses "constructor" and
+    // its kind; a node that holds a grant or is a peer already keeps its id (secaudit portion 28, C4).
+    if (!prev && !peers?.get(input.nodeId) && validateNodeId(input.nodeId) !== null) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: validateNodeId(input.nodeId)! };
+    }
     const notYours = notYourGrant(prev, peerOpts.seller, typeof input.updatesUntil === 'string' ? input.updatesUntil : undefined);
     if (notYours) return notYours;
     // An omitted date keeps the grant's own. Resetting it to null turned an ending subscription into
@@ -253,7 +266,11 @@ export async function grantEntitlement(
     const othersGrant = !!peerOpts.seller && !!prev && sellerOf(prev) !== peerOpts.seller;
     // The node key the grant is bound to, decided before a peer is linked or anything is written
     // (package-grant-keys.ts; secaudit2026nov26).
-    const key = grantKeyFor(peers ?? new Map(), input.nodeId, input.groupId, input.node, prev, othersGrant);
+    // A claim code's holder proves the key it signed with and nothing about the node id it names, so a
+    // grant that node holds already keeps its key, as another seller's grant does (secaudit portion 28,
+    // F-b635c6bf69): the claimant moved a customer's grant to its own key when the customer was no peer.
+    const keyHeld = othersGrant || (peerOpts.claim === true && !!prev);
+    const key = grantKeyFor(peers ?? new Map(), input.nodeId, input.groupId, input.node, prev, keyHeld);
     if (!key.ok) return key;
     let peerRegistered = false;
     let peerPending = false;
@@ -287,8 +304,12 @@ export async function grantEntitlement(
         terms: (input.terms ?? had?.terms ?? (peerOpts.seller && prev?.terms ? prev.terms : null)) as Record<string, unknown> | null,
         since: had?.since ?? now, updatedAt: now,
     });
+    // A key this call names (a node, or a new grant's peer key) is written as named; a grant that keeps
+    // its own key keeps the one stored when it is written, so a rotation since the read stays
+    // (distribution-grants.ts applyGrant; secaudit portion 28, F-7a8f84936d).
+    const named = (input.node !== undefined && input.node !== null) || !prev?.nodeKey;
     const entitlement = await applyGrant(storage, input.groupId, input.nodeId, {
-        mode: 'end', actor: caller.owner, explicitKey: key.nodeKey, explicitVia: key.via, now,
+        mode: 'end', actor: caller.owner, ...(named ? { explicitKey: key.nodeKey, explicitVia: key.via } : {}), now,
         ...(typeof input.note === 'string' && input.note ? { note: input.note.slice(0, 500) } : {}),
     });
     if (!entitlement) throw new Error(`The grant of ${input.nodeId} to ${input.groupId} was not written.`);

@@ -11,7 +11,11 @@
  *     stops renewing and ends today, marked `refunded_at`, and the member row goes with its grants;
  *   - a membership sold on the seller's own Stripe (commerce/membership-stripe.ts): the member row
  *     whose paid term names the payment goes with its grants;
- *   - an invitation that carries a paid term the payment bought, which nobody accepted yet: it is deleted.
+ *   - a membership bought without an account that does not renew (commerce/membership-guest.ts): the
+ *     member row whose paid term names the payment goes with its grants;
+ *   - an invitation that carries a paid term the payment bought, which nobody accepted yet: it is deleted;
+ *   - an extension plan's subscription bought on this node's checkout (commerce/subscriptions.ts): its
+ *     period ends today and it stops renewing, marked `refunded_at`.
  *
  *   The member is told the membership ended because the payment was refunded, and the app's audit log
  *   gets the removal. The seller who refunded is the one webhook that can reach this, so a seller's
@@ -19,6 +23,9 @@
  * @structure removePaidMember · endMembershipsByCharge
  * @usage const ended = await endMembershipsByCharge(storage, config, sellerGhii, ['pi_…', 'ch_…']);
  * @version-history
+ *   2026-12-17 — A full refund ends an extension plan's subscription bought on the checkout too (its period
+ *     ends today and stops renewing), and the member row of a membership bought without an account that does
+ *     not renew, whose paid term names the payment on the checkout rail (secaudit portion 28, coherence C2, Q3).
  *   v1.0.1 — 2026-12-17 — removePaidMember ends the membership through services/app/member-end.ts
  *     endMembership, the one end the removal and the term-end sweep call too (security review portion
  *     24, coherence C3); what it does is unchanged.
@@ -72,12 +79,17 @@ export async function endMembershipsByCharge(
   const named = (charges: string[] | undefined) => (charges ?? []).find(c => wanted.has(c));
   let ended = 0;
 
-  // Bought on this node's checkout: the buyer's subscription record names the payment.
+  // Bought on this node's checkout: the buyer's subscription record names the payment. A membership
+  // and an extension's plan alike: the plan's period ends today and stops renewing (secaudit portion 28,
+  // coherence Q3: a plan's refund ended nothing).
   for (let offset = 0; ; ) {
-    const page = await storage.listAllMemory({ prefix: `${SUBSCRIPTION_PREFIX}${MEMBERSHIP_EXT_PREFIX}`, limit: 1000, offset });
+    const page = await storage.listAllMemory({ prefix: SUBSCRIPTION_PREFIX, limit: 1000, offset });
     for (const row of page.items) {
       const sub = row.value as SubscriptionRecord | null;
-      if (!sub || sub.kind !== 'membership' || sub.seller_ghii !== sellerGhii || sub.refunded_at || !sub.app) continue;
+      if (!sub || sub.seller_ghii !== sellerGhii || sub.refunded_at) continue;
+      const membership = row.key.startsWith(`${SUBSCRIPTION_PREFIX}${MEMBERSHIP_EXT_PREFIX}`);
+      if (membership && (sub.kind !== 'membership' || !sub.app)) continue;
+      if (!membership && sub.kind !== undefined) continue;
       // Only the record the node wrote under the buyer's own identity: a value of the same shape
       // under any other namespace names nobody this refund may remove.
       if (row.ownerGaii !== sub.buyer_ghii) continue;
@@ -87,22 +99,25 @@ export async function endMembershipsByCharge(
         const at = new Date().toISOString();
         await updateSubscription(storage, sub.buyer_ghii, sub.ext, sub.plan, cur => (cur && !cur.refunded_at
           ? { ...cur, auto_renew: false, active_until: at, refunded_at: at, updated_at: at } : UNCHANGED));
-        await removePaidMember(storage, config, sub.app, sub.buyer_ghii, { by: sellerGhii, reference: ref });
+        if (membership) await removePaidMember(storage, config, sub.app!, sub.buyer_ghii, { by: sellerGhii, reference: ref });
         emitChange('commerce', sub.buyer_ghii);
         ended++;
       } catch (err) {
-        logger.error('membership-end: a refunded membership could not be ended', { app: sub.app, buyer: sub.buyer_ghii, error: String(err) });
+        logger.error('membership-end: a refunded subscription could not be ended', { app: sub.app, ext: sub.ext, buyer: sub.buyer_ghii, error: String(err) });
       }
     }
     offset += page.items.length;
     if (!page.items.length || offset >= page.total) break;
   }
 
-  // Sold on the seller's own Stripe: the member row's paid term names the payment; and an
-  // invitation that carries a paid term nobody accepted yet.
+  // Sold on the seller's own Stripe, or bought without an account on a role that does not renew (no
+  // subscription names that payment): the member row's paid term names the payment; and an invitation
+  // that carries a paid term nobody accepted yet. A row the loop above removed is not found again.
   for (const plan of await listOwnerSalePlans(storage, localAccountName(sellerGhii))) {
     for (const m of await listMembers(storage, plan.appId)) {
-      const ref = m.paid?.via === 'stripe' ? named(m.paid.charges) : undefined;
+      // Both rails (secaudit portion 28, coherence C2): only 'stripe' was read, so a guest's membership
+      // that does not renew ran on after its payment went back.
+      const ref = m.paid?.charges ? named(m.paid.charges) : undefined;
       if (!ref) continue;
       try {
         if (await removePaidMember(storage, config, plan.appId, m.owner, { by: sellerGhii, reference: ref })) ended++;

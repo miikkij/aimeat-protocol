@@ -38,12 +38,18 @@
  *   check it makes (who may see it, purchases, scopes, code approval, config), passed in as
  *   `install` so this file imports no installer and no cycle forms.
  * @structure DependencyEntry · DependencyInstaller · resolveDependencies(deps, caller, pkg, opts) ·
- *   copiesOf(storage, owner, declared) · dependentsOf(storage, instance) · nameMapsOf · shortNameOf ·
- *   isCopyOf · dependencyChoiceOf(input) · MAX_DEPENDENCY_DEPTH
+ *   copiesOf(storage, owner, declared) · dependentsOf(storage, instance) · nameMapsOf · nameMapsFrom ·
+ *   shortNameOf · isCopyOf · dependencyChoiceOf(input) · dependencyItems · MAX_DEPENDENCY_DEPTH ·
+ *   MAX_DEPENDENCY_INSTALLS · dependencyBudget
  * @usage
  *   const deps = await resolveDependencies({ storage, config, peers }, caller, pkg,
  *       { dryRun, chain: [], install: (groupId, o) => installPackage(d, caller, { groupId, dryRun: o.dryRun }, { chain: o.chain }) });
  * @version-history
+ *   2026-12-17 — Security review portion 28: a dry run's entry for a package it would install carries
+ *     that package's `capabilities` and `capabilities_hash`, and dependencyItems names them for a
+ *     request, so the person approves what the dependencies bring (F-9f48e42bc9). One install installs
+ *     at most MAX_DEPENDENCY_INSTALLS packages for its whole tree, else 409 DEPENDENCY_TOO_MANY
+ *     (F-50d7741f7a). nameMapsFrom is the one name-map rule, which package-migrate.ts reads (remark 5).
  *   v1.1.0 — 2026-12-05 — Which copy: the set install's own, the named one, the earlier one, or the
  *     only one; more than one asks (409 DEPENDENCY_CHOICE_NEEDED); a forked copy is never used. The
  *     owner's oldest copy is no longer the default.
@@ -59,9 +65,19 @@ import { expectsOf } from '../compose/package-expects.js';
 import { pullPackage } from '../peer/package-pull.js';
 import { defaultRepository } from '../catalogue/default-repository.js';
 import { logger } from '../../../utils/logger.js';
+import { packageCapabilities, type PackageCapabilities } from './package-capabilities.js';
 
 /** How many packages deep a chain of dependencies may go before the install refuses it. */
 export const MAX_DEPENDENCY_DEPTH = 4;
+/**
+ * How many packages one install may install (and fetch) for the packages it names, the whole tree
+ * counted: the depth alone let 20 names a level grow to thousands of installs in one request.
+ */
+export const MAX_DEPENDENCY_INSTALLS = 40;
+
+/** What is left of one install's MAX_DEPENDENCY_INSTALLS, shared by every level of its tree. */
+export interface DependencyBudget { left: number }
+export const dependencyBudget = (): DependencyBudget => ({ left: MAX_DEPENDENCY_INSTALLS });
 /** The most installs of one owner read for one question, a page at a time. */
 const MAX_INSTANCES_READ = 1000;
 const PAGE = 100;
@@ -85,16 +101,21 @@ export interface DependencyEntry {
     choices?: DependencyChoice[];
     /** On a dry run: why the real install would be refused for this package. */
     refusal?: { code: string; message: string };
+    /** On a dry run of one this install would install: what its parts can do, as its own preview says (package-capabilities.ts). */
+    capabilities?: PackageCapabilities;
+    capabilities_hash?: string;
+    /** On a dry run: the packages that one names in turn, the same way. */
+    dependencies?: DependencyEntry[];
 }
 
 /** The install result fields this file reads. */
 type InstallOutcome =
     | { ok: true; kind: 'installed'; instance: PackageInstanceRecord }
-    | { ok: true; kind: 'dry-run'; preview: { status?: string } }
+    | { ok: true; kind: 'dry-run'; preview: { status?: string; capabilities?: PackageCapabilities; capabilities_hash?: string; dependencies?: DependencyEntry[] } }
     | { ok: false; status: number; code: string; message: string; missing?: string[]; target?: PackageRecord };
 
 /** Installs one package version for the same caller: installPackage, passed in. */
-export type DependencyInstaller = (groupId: string, opts: { dryRun: boolean; chain: string[] }) => Promise<InstallOutcome>;
+export type DependencyInstaller = (groupId: string, opts: { dryRun: boolean; chain: string[]; budget: DependencyBudget }) => Promise<InstallOutcome>;
 
 export interface DependencyDeps { storage: Storage; config: AimeatConfig; peers?: Map<string, PeerInfo> }
 
@@ -129,6 +150,8 @@ export interface DependencyOptions {
     chosen?: Record<string, string>;
     /** `{ <declared group>: <instance id> }` this install used before (an update). */
     bound?: Record<string, string>;
+    /** The installs left for the whole tree this install began; absent starts a new one. */
+    budget?: DependencyBudget;
 }
 
 /**
@@ -231,7 +254,17 @@ function sourceOf(config: AimeatConfig, pkg: PackageRecord): { repository: true 
 export async function nameMapsOf(
     storage: Storage, instance: PackageInstanceRecord,
 ): Promise<{ cortexNames: Map<string, string>; extensionNames: Map<string, string> }> {
-    const pkg = await storage.getPackage(instance.packageRecordId);
+    return nameMapsFrom(instance, await storage.getPackage(instance.packageRecordId));
+}
+
+/**
+ * The same maps from a package version already read: the one rule both a dependency's copy and a
+ * migration's own rewrites are built by (package-migrate.ts rewritesFor), so a change to the
+ * short-name rule reaches both (coherence review portion 28, remark 5).
+ */
+export function nameMapsFrom(
+    instance: PackageInstanceRecord, pkg: Pick<PackageRecord, 'components'> | null,
+): { cortexNames: Map<string, string>; extensionNames: Map<string, string> } {
     const byId = new Map((pkg?.components ?? []).map(c => [c.id, c]));
     const cortexNames = new Map<string, string>();
     const extensionNames = new Map<string, string>();
@@ -292,6 +325,7 @@ export async function resolveDependencies(
     if (declared.length === 0) return result;
 
     const chain = [...opts.chain, pkg.packageGroupId, ...(pkg.upstream?.groupId ? [pkg.upstream.groupId] : [])];
+    const budget = opts.budget ?? dependencyBudget();
     if (opts.chain.length >= MAX_DEPENDENCY_DEPTH) {
         return refusal(409, 'DEPENDENCY_TOO_DEEP', `The packages ${opts.chain.join(' → ')} → ${pkg.packageGroupId} each need the next one, which is more than ${MAX_DEPENDENCY_DEPTH} deep. Nothing was installed.`);
     }
@@ -340,6 +374,13 @@ export async function resolveDependencies(
             instance = pick.use;
         } else {
             installs = true;
+            // One press installs a bounded tree: every level spends from the one budget (F-50d7741f7a).
+            if (budget.left <= 0) {
+                const r = refusal(409, 'DEPENDENCY_TOO_MANY', `This package needs the package ${group}, and installing the packages it names would install more than ${MAX_DEPENDENCY_INSTALLS} packages in one go. Install some of them first, then this one. Nothing was installed.`);
+                if (opts.dryRun) { result.entries.push({ group_id: group, instance_id: null, installs, refusal: { code: r.code, message: r.message } }); continue; }
+                return r;
+            }
+            budget.left--;
             let local = await localGroupOf(storage, caller.owner, group);
             if (!local) {
                 const from = sourceOf(config, pkg);
@@ -357,14 +398,20 @@ export async function resolveDependencies(
                 local = pulled.applied ? pulled.package.packageGroupId : await localGroupOf(storage, caller.owner, group);
                 if (!local) return refusal(409, 'DEPENDENCY_UNAVAILABLE', `This package needs the package ${group}, which could not be fetched. Nothing was installed.`);
             }
-            const out = await opts.install(local, { dryRun: opts.dryRun, chain });
+            const out = await opts.install(local, { dryRun: opts.dryRun, chain, budget });
             if (!out.ok) {
                 const message = `This package needs the package ${group}, and installing it was refused: ${out.message}`;
                 if (opts.dryRun) { result.entries.push({ group_id: group, instance_id: null, installs, refusal: { code: out.code, message } }); continue; }
                 return { ok: false, status: out.status, code: out.code, message, ...(out.missing ? { missing: out.missing } : {}), ...(out.target ? { target: out.target } : {}) };
             }
             if (out.kind === 'dry-run') {
-                result.entries.push({ group_id: group, instance_id: null, installs, ...(out.preview.status === 'would_await_owner' ? { would_await_owner: true as const } : {}) });
+                // What it brings, as its own install's preview names it: the person approves the
+                // dependency's parts with this package's (F-9f48e42bc9).
+                result.entries.push({
+                    group_id: group, instance_id: null, installs, ...(out.preview.status === 'would_await_owner' ? { would_await_owner: true as const } : {}),
+                    ...(out.preview.capabilities ? { capabilities: out.preview.capabilities, capabilities_hash: out.preview.capabilities_hash } : {}),
+                    ...(out.preview.dependencies?.length ? { dependencies: out.preview.dependencies } : {}),
+                });
                 continue;
             }
             instance = out.instance;
@@ -378,6 +425,34 @@ export async function resolveDependencies(
         for (const [k, v] of maps.extensionNames) if (!result.extensionNames.has(k)) result.extensionNames.set(k, v);
     }
     return result;
+}
+
+/**
+ * What installing `pkg` for `owner` brings with it from the packages it names, as capability items
+ * (package-capabilities.ts) under `package:<group>:`: one `package:<group>` per package the owner has
+ * no copy of, which the install would install, and that version's items when it is on this node; the
+ * packages those name in turn the same way, to MAX_DEPENDENCY_DEPTH. A request for the owner shows
+ * these beside the package's own, because approving it installs them too (F-9f48e42bc9). One fetched
+ * from another node is named only: its parts are read when it arrives, and its own install checks them.
+ */
+export async function dependencyItems(
+    deps: Pick<DependencyDeps, 'storage' | 'config'>, owner: string, pkg: Pick<PackageRecord, 'manifest'>, depth = 0, seen = new Set<string>(),
+): Promise<string[]> {
+    const { storage, config } = deps;
+    const items: string[] = [];
+    if (depth >= MAX_DEPENDENCY_DEPTH) return items;
+    for (const group of expectsOf(pkg.manifest).packages ?? []) {
+        if (seen.has(group)) continue;
+        seen.add(group);
+        if ((await copiesOf(storage, owner, group)).length) continue;
+        items.push(`package:${group}`);
+        const local = await localGroupOf(storage, owner, group);
+        const latest = local ? await storage.getLatestPublished(local) : null;
+        if (!latest) continue;
+        for (const i of packageCapabilities(latest.components, config, owner).items) items.push(`package:${group}:${i}`);
+        items.push(...await dependencyItems(deps, owner, latest, depth + 1, seen));
+    }
+    return items;
 }
 
 /**

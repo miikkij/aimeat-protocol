@@ -37,11 +37,16 @@
  *   pairsOfGroup() · reconcileAllGrants()
  * @usage await applyGrant(storage, packageGroupId, nodeId, { mode: 'end', actor: 'alice' });
  * @version-history
+ *   2026-12-17 — applyGrant changes the grant on the version it reads it at (package-grant-shards.ts
+ *     updateGrant), the grant computed in the change from what is stored then (grantFrom, moved out of
+ *     computeGrant unchanged); a rotation or a rebind between the read and the write was undone
+ *     (secaudit portion 28, F-7a8f84936d).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { Storage, DistributionGroupRow, DistributionMemberRow, DistributionPackageRow } from '../../../storage/interface.js';
 import type { PackageEntitlement, PackageChannel } from '../sale/package-entitlements.js';
-import { readGrants, writeGrant, listAllGrants } from '../sale/package-grant-shards.js';
+import { readGrants, updateGrant, listAllGrants } from '../sale/package-grant-shards.js';
+import { UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 
 /** One group that gives a package to a node. */
@@ -153,15 +158,18 @@ export interface ApplyOptions {
  * written (null when there is none and none was written).
  */
 export async function applyGrant(storage: Storage, packageGroupId: string, nodeId: string, opts: ApplyOptions): Promise<PackageEntitlement | null> {
-  const { prev, next } = await computeGrant(storage, packageGroupId, nodeId, opts);
-  if (next === undefined) return prev ?? null;
-  if (next === null) {
-    if (prev) await writeGrant<PackageEntitlement>(storage, packageGroupId, nodeId, null);
-    return null;
-  }
-  if (prev && sameGrant(prev, next)) return prev;
-  await writeGrant<PackageEntitlement>(storage, packageGroupId, nodeId, next);
-  return next;
+  const now = opts.now ?? new Date().toISOString();
+  const merged = mergeDistributions(await rowsFor(storage, packageGroupId, nodeId, opts.exclude));
+  // The grant is changed on the version it is read at (package-grant-shards.ts updateGrant): computed
+  // from a copy read before, it put back a key that a rotation or a rebind wrote meanwhile
+  // (secaudit portion 28, F-7a8f84936d).
+  const out = await updateGrant<PackageEntitlement>(storage, packageGroupId, nodeId, prev => {
+    const next = grantFrom(nodeId, prev, merged, opts, now);
+    if (next === undefined) return UNCHANGED;
+    if (next === null) return prev ? null : UNCHANGED;
+    return prev && sameGrant(prev, next) ? UNCHANGED : next;
+  });
+  return out.grant ?? null;
 }
 
 /**
@@ -174,12 +182,19 @@ export async function computeGrant(
   const now = opts.now ?? new Date().toISOString();
   const prev = (await readGrants<PackageEntitlement>(storage, packageGroupId)).find(g => g.nodeId === nodeId);
   const merged = mergeDistributions(await rowsFor(storage, packageGroupId, nodeId, opts.exclude));
+  return { prev, next: grantFrom(nodeId, prev, merged, opts, now) };
+}
+
+/** The grant `merged` gives a node whose grant is `prev`: the part of computeGrant that reads nothing. */
+function grantFrom(
+  nodeId: string, prev: PackageEntitlement | undefined, merged: ReturnType<typeof mergeDistributions>, opts: ApplyOptions, now: string,
+): PackageEntitlement | null | undefined {
   if (!merged) {
-    if (!prev) return { prev, next: undefined };
-    if (opts.mode === 'delete') return { prev, next: null };
+    if (!prev) return undefined;
+    if (opts.mode === 'delete') return null;
     // No group gives it any more: the updates end now, or at the earlier end the grant had.
     const end = prev.updatesUntil && Date.parse(prev.updatesUntil) < Date.parse(now) ? prev.updatesUntil : now;
-    return { prev, next: { ...prev, updatesUntil: end, fromGroups: true, updatedAt: now } };
+    return { ...prev, updatesUntil: end, fromGroups: true, updatedAt: now };
   }
   // The key: the one named now, else the one the grant holds, else (a new grant) the member's.
   const nodeKey = opts.explicitKey ?? (prev ? prev.nodeKey : merged.memberKey ?? undefined);
@@ -202,7 +217,7 @@ export async function computeGrant(
     updatedAt: now,
     fromGroups: true,
   };
-  return { prev, next };
+  return next;
 }
 
 /** Every (package, node) pair a group gives. */

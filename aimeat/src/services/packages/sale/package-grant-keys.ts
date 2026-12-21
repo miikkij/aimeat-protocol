@@ -38,6 +38,10 @@
  *   const key = grantKeyFor(peers, nodeId, groupId, input.node, prev, othersGrant); if (!key.ok) return key;
  *   await moveGrantKeys(storage, nodeId, oldKey, newKey);   // after a signed key rotation
  * @version-history
+ *   2026-12-17 — grantKeyFor refuses GRANT_KEY_MISMATCH a key for another's grant that is bound to no key,
+ *     as for one bound to another key: such a grant waits for its author's rebind (secaudit portion 28,
+ *     F-1a53725d29); a claim's redeem counts as another's grant (F-b635c6bf69). A rebind and a rotation change
+ *     each grant on its stored version (package-grant-shards.ts updateGrant, F-7a8f84936d).
  *   v1.1.0 — 2026-12-04 — A rotation and a rebind move the AIMEAT groups' member keys too, so a package
  *     distributed to the node later is bound to its current key.
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26).
@@ -45,7 +49,8 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import type { PackageEntitlement } from './package-entitlements.js';
-import { listAllGrants, writeGrant } from './package-grant-shards.js';
+import { listAllGrants, updateGrant } from './package-grant-shards.js';
+import { UNCHANGED } from '../../record-cas.js';
 import { linkPackagePeer, type PeerLinkDeps } from '../peer/package-peer-register.js';
 import { ed25519PublicKeyProblem } from '../../../auth/keypair.js';
 import { logger } from '../../../utils/logger.js';
@@ -99,11 +104,14 @@ export function grantKeyFor(
     if (!key) {
       return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'node is { url, public_key }: the node\'s http(s) address and the public key its /.well-known/aimeat publishes.' };
     }
-    if (othersGrant && prev?.nodeKey && prev.nodeKey !== key) {
+    // A grant the caller did not make keeps the key it holds, and one bound to no key waits for its
+    // author's or an operator's rebind: a seller (or a claim code's holder) naming its own key bound
+    // another's customer grant to a node of its choosing (secaudit portion 28, F-1a53725d29, F-b635c6bf69).
+    if (othersGrant && prev && prev.nodeKey !== key) {
       return {
         ok: false, status: 409, code: 'GRANT_KEY_MISMATCH',
-        message: `${nodeId}'s grant to ${groupId} is bound to another node key, and this seller did not make that grant. `
-          + `The package's author or an operator binds it to a new key (${rebindRoute(nodeId)}); nothing was granted.`,
+        message: `${nodeId}'s grant to ${groupId} is ${prev.nodeKey ? 'bound to another node key' : 'bound to no node key yet'}, and this request did not make that grant. `
+          + `The package's author or an operator binds it to the node's key (${rebindRoute(nodeId)}); nothing was granted.`,
       };
     }
     return { ok: true, nodeKey: key, via: 'grant' };
@@ -201,8 +209,11 @@ export async function rebindNodeGrants(
   let unchanged = 0;
   for (const { groupId, grant } of mine) {
     if (grant.nodeKey === publicKey) { unchanged++; continue; }
-    await writeGrant<PackageEntitlement>(storage, groupId, nodeId, { ...grant, nodeKey: publicKey, keyBoundAt: now, keyBoundVia: 'rebind', updatedAt: now });
-    rebound.push(groupId);
+    // On the grant's stored version (updateGrant): a group change between the list read and this write
+    // keeps its dates, and this key is not lost to it (secaudit portion 28, F-7a8f84936d).
+    const out = await updateGrant<PackageEntitlement>(storage, groupId, nodeId, cur =>
+      (!cur || cur.nodeKey === publicKey ? UNCHANGED : { ...cur, nodeKey: publicKey, keyBoundAt: now, keyBoundVia: 'rebind', updatedAt: now }));
+    if (out.changed) rebound.push(groupId); else unchanged++;
   }
   // The AIMEAT groups' member rows take the key too, so a package distributed to the node later is
   // bound to it: every group for an operator, the caller's own groups for an author.
@@ -238,8 +249,11 @@ export async function moveGrantKeys(storage: Storage, nodeId: string, fromKey: s
   for (const { groupId, grants } of await listAllGrants<PackageEntitlement>(storage)) {
     const grant = grants.find(g => g.nodeId === nodeId);
     if (!grant || grant.nodeKey !== fromKey) continue;
-    await writeGrant<PackageEntitlement>(storage, groupId, nodeId, { ...grant, nodeKey: toKey, keyBoundAt: now, keyBoundVia: 'rotation', updatedAt: now });
-    moved++;
+    // On the grant's stored version (updateGrant), so a group change at the same moment keeps its
+    // dates and this rotation alike (secaudit portion 28, F-7a8f84936d).
+    const out = await updateGrant<PackageEntitlement>(storage, groupId, nodeId, cur =>
+      (cur && cur.nodeKey === fromKey ? { ...cur, nodeKey: toKey, keyBoundAt: now, keyBoundVia: 'rotation', updatedAt: now } : UNCHANGED));
+    if (out.changed) moved++;
   }
   // The AIMEAT groups' member rows under the old key move with the grants (services/packages/distribution/).
   await storage.setDistributionMemberKeys(nodeId, fromKey, toKey);

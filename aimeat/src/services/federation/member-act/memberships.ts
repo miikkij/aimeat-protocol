@@ -24,6 +24,8 @@
  *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf()
  * @usage const node = await nodeOfOrganism(storage, ownerGhii, organismId);
  * @version-history
+ *   2026-12-17 — recordMemberships and forgetMemberNode read the map as an own entry of the node id: a node
+ *     named "constructor" read a property every object has (secaudit portion 28, C6).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { createHash } from 'node:crypto';
@@ -90,7 +92,7 @@ export function cleanOrganisms(raw: unknown): MemberOrganism[] {
  */
 export async function recordMemberships(storage: Storage, ownerGhii: string, node: string, organisms: MemberOrganism[]): Promise<void> {
   await updateRecord(storage, ownerGhii, MEMBERSHIPS_KEY, parseMap, cur => {
-    const before = cur.nodes[node]?.organisms;
+    const before = Object.hasOwn(cur.nodes, node) ? cur.nodes[node]?.organisms : undefined;
     if (before && JSON.stringify(before) === JSON.stringify(organisms)) return UNCHANGED;
     return { nodes: { ...cur.nodes, [node]: { organisms, updated_at: new Date().toISOString() } } };
   }, { tag: 'federation' });
@@ -99,7 +101,8 @@ export async function recordMemberships(storage: Storage, ownerGhii: string, nod
 /** Take `node` off the person's map: it said the person has no member account there any more. */
 export async function forgetMemberNode(storage: Storage, ownerGhii: string, node: string): Promise<void> {
   await updateRecord(storage, ownerGhii, MEMBERSHIPS_KEY, parseMap, cur => {
-    if (!cur.nodes[node]) return UNCHANGED;
+    // An own entry only: a node named "constructor" read a property every object has (secaudit portion 28, C6).
+    if (!Object.hasOwn(cur.nodes, node)) return UNCHANGED;
     const nodes = { ...cur.nodes };
     delete nodes[node];
     return { nodes };

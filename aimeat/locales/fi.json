@@ -16416,6 +16416,8 @@
   "notiftext.package_install_request_code.body": "Paketissa on koodia: sovelluksia, laajennuksia tai ohjeita tekoälyllesi. Katso Paketit-sivulta, mitä se voi tehdä, ennen kuin hyväksyt. Kun hyväksyt, paketti asennetaan sinulle.",
   "notiftext.package_update_request_code.title": "{who} pyytää lupaa päivittää paketin {name}",
   "notiftext.package_update_request_code.body": "Uusi versio voi tehdä enemmän kuin hyväksyit aiemmin. Katso Paketit-sivulta, mitä se lisää, ennen kuin hyväksyt. Kun hyväksyt, kopiosi päivitetään.",
+  "notiftext.package_migrate_request_supplied_code.title": "{who} pyytää lupaa päivittää paketin {name} omalla versiollaan sen osasta",
+  "notiftext.package_migrate_request_supplied_code.body": "{who} kirjoitti osasta {parts} oman versionsa paketin oman tilalle. Paketit-sivu ei näytä, mitä se kirjoitti. Pyydä tekoälyäsi näyttämään asennuspyyntö {id} ennen kuin hyväksyt. Kun hyväksyt, kopiosi päivitetään sillä.",
   "notiftext.package_update_needs_approval.title": "Asennuksen {label} päivitys odottaa sinua",
   "notiftext.package_update_needs_approval.body": "Paketin {name} versio {version} voi tehdä enemmän kuin hyväksyit aiemmin. Sitä ei asenneta, ennen kuin päivität sen itse.",
   "notiftext.package_request_approved_by_agent.title": "{by} hyväksyi pyynnön, joka koskee pakettia {name}",

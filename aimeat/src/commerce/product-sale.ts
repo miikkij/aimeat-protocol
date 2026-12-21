@@ -40,6 +40,9 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-17 — A card page paid while it was open and brought back after the purchase's day is marked paid
+ *     (commerce/late-card-page.ts, the party purchase's rule); it was refused as expired with the money kept.
+ *     An open purchase with a card page is swept three days after its day (secaudit portion 28, coherence C1).
  *   2026-12-16 — A purchase of a product of an app the operator hid is refused 404 APP_NOT_FOUND
  *     (services/app/purchase-gate.ts appSaleRefused); a purchase opened before the hide is completed as
  *     before (security review portion 22, C2, F-8caf6a103a).
@@ -61,6 +64,7 @@ import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { sellerKeyMode } from './stripe-handler.js';
+import { latePurchase, expiredAfterCollect, openPurchaseStale } from './late-card-page.js';
 import { sellerMoneyMode } from './seller-money-mode.js';
 import { readAppProducts, listProductAppsOf, type AppProduct } from '../services/app/products.js';
 import { resolveOwnerAppRef, appDisplayName, appNotFoundMessage } from '../services/app/app-ref.js';
@@ -255,8 +259,11 @@ export async function completeProductPurchase(
   if (opts.sellerGhii && opts.sellerGhii !== sellerGhii) throw notFound();
   const psp = await sellerPsp(storage, sellerGhii);
   if (p.status !== 'open') return { already: true, view: view(p, sellerInTestMode(config, psp)) };
-  if (Date.now() > Date.parse(p.expiresAt)) throw new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
+  const expired = () => new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
   const handlerId = opts.handler === TEST_MONEY_HANDLER_ID ? TEST_MONEY_HANDLER_ID : STRIPE_CHECKOUT_HANDLER_ID;
+  // Past its day, a card page paid while it was open is still marked paid (commerce/late-card-page.ts).
+  const late = latePurchase(p.expiresAt, handlerId);
+  if (late.refuse) throw expired();
   const handler = getPaymentHandler(handlerId);
   if (!handler) throw new CommerceError('UNKNOWN_PAYMENT_HANDLER', 422, `Payment handler not available on this node: ${handlerId}`);
   if (handlerId === STRIPE_CHECKOUT_HANDLER_ID && !(typeof instrument === 'string' && p.cardPages.includes(instrument))) {
@@ -267,10 +274,16 @@ export async function completeProductPurchase(
     throw new CommerceError('PAYMENT_MISMATCH', 409, 'This seller takes card payments; the test money rail does not complete this purchase.');
   }
   const owner = localAccountName(sellerGhii);
-  const collected = await handler.collect({ config, storage }, {
-    buyerGhii: `${BUYER_PREFIX}${canonicalAppId(p.appId)}`, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument,
-    seller: { ghii: sellerGhii, owner, psp },
-  });
+  let collected: Awaited<ReturnType<typeof handler.collect>>;
+  try {
+    collected = await handler.collect({ config, storage }, {
+      buyerGhii: `${BUYER_PREFIX}${canonicalAppId(p.appId)}`, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument,
+      seller: { ghii: sellerGhii, owner, psp },
+    });
+  } catch (err) {
+    if (expiredAfterCollect(late, err)) throw expired();
+    throw err;
+  }
   const test = handlerId === TEST_MONEY_HANDLER_ID || (typeof instrument === 'string' && instrument.startsWith('cs_test_'));
   const paidAt = new Date();
   // One completion marks it: the record changes on its version, so a webhook and a return that
@@ -433,7 +446,7 @@ export async function sweepProductPurchases(storage: Storage, now = Date.now()):
   const stale: string[] = [];
   for (const { key, p } of await scan(storage, KEY_PREFIX)) {
     const old = !p
-      || (p.status === 'open' && Date.parse(p.expiresAt) < now)
+      || (p.status === 'open' && openPurchaseStale(p.expiresAt, p.cardPages, now))
       || (p.status === 'refunded' && Date.parse(p.refundedAt ?? p.createdAt) + KEEP_ENDED_MS < now)
       || (p.status === 'paid' && !!p.validUntil && Date.parse(p.validUntil) + KEEP_ENDED_MS < now);
     if (old) stale.push(key);

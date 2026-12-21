@@ -28,11 +28,16 @@
  *   them.
  * @structure INSTALL_REQUEST_PREFIX · PackageInstallRequest · inRequestQueue · packageDigest ·
  *   readInstallRequest · listInstallRequests · effectiveState · summarizeRequest · requesterName ·
- *   fileInstallRequest · settleInstallRequest · InstallRequestFail
+ *   fileInstallRequest · settleInstallRequest · claimInstallRequest · releaseInstallRequest · InstallRequestFail
  * @usage
  *   const filed = await fileInstallRequest({ storage, config }, ownerGhii, draft);
  *   await settleInstallRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-17 — Security review portion 28: the record is written on its version, a decision claims
+ *     the request before its act runs (claimInstallRequest, releaseInstallRequest), and a settle writes
+ *     only a request still waiting, so two decisions in two processes carry it out once (F-4ff663a27c).
+ *     A migration action with its requester's content shows `content_sha256`, and the read of one
+ *     request the content itself; its notice says the package's page does not show it (F-204746abcb).
  *   2026-12-05 — `options.dependencyInstances`, shown as `dependency_instances`: the copies of the packages
  *     the package names that the install uses (package-dependencies.ts).
  *   2026-11-10 — The request notices open the package (packageLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -58,6 +63,7 @@ import { sendAgentV2Message } from '../../agent/v2-messaging.js';
 import { emitChange } from '../../event-bus.js';
 import { stableStringify } from '../../../utils/stable-json.js';
 import { serialByKey } from '../../../utils/serial-by-key.js';
+import { CAS_ATTEMPTS } from '../../record-cas.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { INSTALL_REQUEST_DAYS, requestExpired } from './package-install-request-policy.js';
@@ -127,6 +133,11 @@ export interface PackageInstallRequest {
     item_id: string | null;
     /** Same act, same asker, same target, same options: the second ask is the first one. */
     fingerprint: string;
+    /**
+     * A decision carrying the request out: written on the record's version before the act runs, so a
+     * second decision, from this process or another, finds it taken (claimInstallRequest). Absent when none.
+     */
+    claim?: { token: string; until: string } | null;
 }
 
 export type InstallRequestFail = { ok: false; status: number; code: string; message: string };
@@ -176,8 +187,12 @@ export function effectiveState(request: PackageInstallRequest, now = Date.now())
     return request.state === 'awaiting_owner' && requestExpired(request, now) ? 'expired' : request.state;
 }
 
-/** The request as a door answers it: no merged content, the state as it is now. */
-export function summarizeRequest(request: PackageInstallRequest, now = Date.now()) {
+/**
+ * The request as a door answers it, the state as it is now. A migration action that carries its
+ * requester's own content names it by its sha256 in a list; `withContent` (the read of one request)
+ * adds the content itself, which is what the owner approves (F-204746abcb).
+ */
+export function summarizeRequest(request: PackageInstallRequest, now = Date.now(), withContent = false) {
     return {
         id: request.id,
         act: request.act,
@@ -189,7 +204,10 @@ export function summarizeRequest(request: PackageInstallRequest, now = Date.now(
         config: request.options.config ?? null,
         ...(typeof request.options.grantApps === 'boolean' ? { grant_apps: request.options.grantApps } : {}),
         ...(request.options.dependencyInstances ? { dependency_instances: request.options.dependencyInstances } : {}),
-        actions: request.options.actions?.map(a => ({ componentId: a.componentId, action: a.action, has_content: typeof a.content === 'string' })) ?? null,
+        actions: request.options.actions?.map(a => ({
+            componentId: a.componentId, action: a.action, has_content: typeof a.content === 'string',
+            ...(typeof a.content === 'string' ? { content_sha256: sha256(a.content), ...(withContent ? { content: a.content } : {}) } : {}),
+        })) ?? null,
         memory_parts: request.memory_parts,
         ...(request.capabilities ? { capabilities: request.capabilities } : {}),
         requested_by: {
@@ -205,21 +223,61 @@ export function summarizeRequest(request: PackageInstallRequest, now = Date.now(
     };
 }
 
-async function putRequest(storage: Storage, ownerGhii: string, request: PackageInstallRequest): Promise<void> {
-    const row = await storage.getMemory(ownerGhii, installRequestKey(request.id));
-    const now = new Date().toISOString();
-    await storage.setMemory({
-        key: installRequestKey(request.id),
-        ownerGaii: ownerGhii,
-        value: request as unknown as Record<string, unknown>,
-        visibility: 'private',
-        tags: ['package-install-request'],
-        // Counted from creation, so a settled request is readable for a while and then gone.
-        ttlHours: RECORD_HOURS,
-        version: (row?.version ?? 0) + 1,
-        createdAt: row?.createdAt ?? request.created_at ?? now,
-        updatedAt: now,
-    });
+/** How long a claim holds a request while its act runs; a claim past it is taken over. */
+const CLAIM_MS = 10 * 60_000;
+
+/** Whether the stored request carries a claim that still holds, and not `token`'s own. */
+const claimedByAnother = (stored: PackageInstallRequest, token: string | null, now: number): boolean =>
+    !!stored.claim && stored.claim.token !== token && Date.parse(stored.claim.until) > now;
+
+/**
+ * Write the request only when the stored one is what `admits` accepts, on its version: the read and
+ * the write cannot interleave with another writer's, in this process or another (F-4ff663a27c).
+ * Answers false, writing nothing, when the stored request is no longer admitted.
+ */
+async function putRequest(
+    storage: Storage, ownerGhii: string, request: PackageInstallRequest,
+    admits: (stored: PackageInstallRequest | null) => boolean = () => true,
+): Promise<boolean> {
+    const key = installRequestKey(request.id);
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+        const row = await storage.getMemory(ownerGhii, key);
+        if (!admits(row ? asRequest(row.value) : null)) return false;
+        const now = new Date().toISOString();
+        const record = {
+            key, ownerGaii: ownerGhii,
+            value: request as unknown as Record<string, unknown>,
+            visibility: 'private' as const,
+            tags: ['package-install-request'],
+            // Counted from creation, so a settled request is readable for a while and then gone.
+            ttlHours: RECORD_HOURS,
+            version: (row?.version ?? 0) + 1,
+            createdAt: row?.createdAt ?? request.created_at ?? now,
+            updatedAt: now,
+        };
+        if (row ? await storage.setMemoryIfVersion(record, row.version) : await storage.createMemoryIfAbsent(record)) return true;
+    }
+    return false;
+}
+
+/**
+ * Take a waiting request for one decision to carry out: answers the claimed request, or null when it
+ * is no longer waiting or another decision holds it. Every process sees the same claim, because it is
+ * written on the record's version.
+ */
+export async function claimInstallRequest(storage: Storage, ownerGhii: string, id: string, now = Date.now()): Promise<PackageInstallRequest | null> {
+    const current = await readInstallRequest(storage, ownerGhii, id);
+    if (!current) return null;
+    const claimed: PackageInstallRequest = { ...current, claim: { token: randomUUID(), until: new Date(now + CLAIM_MS).toISOString() } };
+    const ok = await putRequest(storage, ownerGhii, claimed, stored => !!stored && stored.state === 'awaiting_owner' && !claimedByAnother(stored, null, now));
+    return ok ? claimed : null;
+}
+
+/** Give a claim back after the act failed: the request waits again, as before the decision. */
+export async function releaseInstallRequest(storage: Storage, ownerGhii: string, claimed: PackageInstallRequest): Promise<void> {
+    const token = claimed.claim?.token ?? null;
+    await putRequest(storage, ownerGhii, { ...claimed, claim: null },
+        stored => !!stored && stored.state === 'awaiting_owner' && stored.claim?.token === token);
 }
 
 /** The name a person reads for who asked: the agent's name, or the app's file. */
@@ -315,12 +373,21 @@ export async function fileInstallRequest(
         // The owner's one tap. `api` actions run with the clicker's session, and the door re-checks
         // everything, so a stale tap answers 409 or 410 rather than acting.
         const door = `/v1/package-install-requests/${request.id}/decision`;
-        const i18nKey = `${draft.act === 'install' ? 'package_install_request' : 'package_update_request'}${code ? '_code' : ''}`;
+        // A migration whose requester supplies its own code for a part: the package's page does not
+        // show that code, so the notice says so and where it is read (F-204746abcb).
+        const suppliedParts = (draft.options.actions ?? [])
+            .filter(a => (a.action === 'replace' || a.action === 'custom') && typeof a.content === 'string').map(a => a.componentId);
+        const suppliedCode = code && suppliedParts.length > 0;
+        const i18nKey = suppliedCode ? 'package_migrate_request_supplied_code'
+            : `${draft.act === 'install' ? 'package_install_request' : 'package_update_request'}${code ? '_code' : ''}`;
+        const parts = suppliedParts.slice(0, 6).join(', ');
         // The English here is the fallback and what a push carries; the page says it from the i18n key.
         await notify(storage, ownerGhii, {
             type: 'package_install_request',
             title: `${who} asks to ${verb(draft.act)} the package ${draft.package.name}`,
-            body: code
+            body: suppliedCode
+                ? `${who} wrote its own version of ${parts} to use in place of the package's. Your Packages page does not show what it wrote: ask your AI to show you install request ${request.id} before you approve. If you approve, your copy is updated with it.`
+                : code
                 ? (draft.act === 'install'
                     ? 'The package brings code: apps, extensions or instructions for your AI. Open it on your Packages page to see what it can do before you approve. If you approve, it is installed as yours.'
                     : 'The new version can do more than you approved before. Open it on your Packages page to see what it adds before you approve. If you approve, your copy is updated.')
@@ -329,7 +396,7 @@ export async function fileInstallRequest(
                     : `The new version writes entries into your memory, and ${who} may not do that on its own. If you approve, your copy is updated.`,
             // The package itself on the Packages page, whose sheet says what it can do.
             link: packageLink(draft.package.group_id),
-            i18n: { key: i18nKey, vars: { who, name: draft.package.name } },
+            i18n: { key: i18nKey, vars: { who, name: draft.package.name, ...(suppliedCode ? { parts, id: request.id } : {}) } },
             actions: [
                 { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve' }, style: 'primary' },
                 { id: 'decline', label: 'Decline', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'decline' }, style: 'default', confirm: true },
@@ -359,8 +426,16 @@ export async function settleInstallRequest(
         decided_at: new Date().toISOString(),
         decided_by: how.by,
         outcome: how.outcome ?? request.outcome,
+        claim: null,
     };
-    await putRequest(storage, ownerGhii, settled);
+    // Only a request still waiting, and held by no other decision, is settled: a decline racing an
+    // approval, or two approvals, settle once. The one that lost reads the stored request back, and
+    // nobody is told twice.
+    const token = request.claim?.token ?? null;
+    const now = Date.now();
+    const written = await putRequest(storage, ownerGhii, settled,
+        stored => !!stored && stored.state === 'awaiting_owner' && !claimedByAnother(stored, token, now));
+    if (!written) return (await readInstallRequest(storage, ownerGhii, request.id)) ?? request;
 
     if (request.item_id) {
         // Best effort: the decision is recorded above, and a stale row on a list is a smaller problem

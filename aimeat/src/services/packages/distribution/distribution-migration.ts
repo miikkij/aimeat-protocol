@@ -23,6 +23,8 @@
  * @structure DISTRIBUTION_MIGRATION_INCIDENT_TYPE · migrateGrantsToGroups() · startDistribution()
  * @usage await startDistribution(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-17 — The start's reconcile runs after the node serves; startDistribution answers its
+ *     promise as `reconciled` (security review portion 28, F-90d5892001).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -97,8 +99,15 @@ export async function migrateGrantsToGroups(storage: Storage, config: Pick<Aimea
   return { moved, left };
 }
 
-/** At start: move what is not in a group yet, then write every grant again from the groups. */
-export async function startDistribution(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>): Promise<void> {
+/**
+ * At start: move what is not in a group yet (awaited, before the node serves), then write every grant
+ * again from the groups. The second step's work grows with packages times members, so it runs after
+ * the node serves: the order of writes (distribution-grants.ts) leaves a grant that gives less than its
+ * groups after a stop, never more, so nothing is served early meanwhile (F-90d5892001).
+ */
+export async function startDistribution(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>): Promise<{ reconciled: Promise<void> }> {
   await migrateGrantsToGroups(storage, config);
-  await reconcileAllGrants(storage);
+  const reconciled = reconcileAllGrants(storage).then(() => undefined)
+    .catch((err: unknown) => { logger.error('AIMEAT groups: writing the grants again from the groups failed; the daily job tries again', { error: String(err) }); });
+  return { reconciled };
 }

@@ -40,6 +40,8 @@
  *   const refused = await managedChangeRefusal(storage, ownerName, 'app', filename, 'code');
  *   if (refused) return { refusal: refused };
  * @version-history
+ *   2026-12-17 — INSTALL_LABEL_MAX: the rename's 200-character limit, which the install asks too
+ *     (security review portion 28, F-aa491e61ce).
  *   v1.2.0 — 2026-10-05 — setPackageInstance: turning automatic updates on takes the owner in person or
  *     packages:install-code (secaudit 2026-10, PKG-12).
  *   v1.1.1 — 2026-09-30 — The refusal has a word for a `skill` component.
@@ -49,6 +51,9 @@
 import type { Storage, PackageComponentType, PackageInstanceRecord } from '../../../storage/interface.js';
 import { emitChange } from '../../event-bus.js';
 import { INSTALL_CODE_SCOPE } from './package-approvals.js';
+
+/** The longest name an install may have, at install and at a rename alike. */
+export const INSTALL_LABEL_MAX = 200;
 
 /** What a caller is about to change. Both are locked; the word goes into the refusal. */
 export type ManagedChange = 'code' | 'layout';
@@ -189,7 +194,7 @@ export async function setPackageInstance(
     }
     const updates: Partial<PackageInstanceRecord> = {};
     if (input.label !== undefined) {
-        if (typeof input.label !== 'string' || !input.label.trim() || input.label.length > 200) {
+        if (typeof input.label !== 'string' || !input.label.trim() || input.label.length > INSTALL_LABEL_MAX) {
             return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'label is a name of 1 to 200 characters.' };
         }
         updates.label = input.label.trim();

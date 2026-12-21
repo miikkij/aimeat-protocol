@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-17 — The package_records step counts the offers it pseudonymises (package-erasure.ts; secaudit
+ *     portion 28, F-88fbe66a7a).
  *   2026-12-21 — The sweeps after the commit (counters, memory, mandate book) delete only rows last
  *     written up to a line each reads just before it runs (the holder's account time, or the read's
  *     own time while nobody holds the name): the one read of the holder came before the deletes, so a
@@ -802,7 +804,7 @@ export async function eraseOwner(
     // package-erasure.ts). The package rows' author column is in the storage rule list (secaudit2026nov26).
     await step('package_records', async () => {
       const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agents.map(a => a.gaii)] }, logPseudonym);
-      const n = c.sales + c.purchases + c.sellerLists + c.subscriptions + c.holders + c.requests;
+      const n = c.sales + c.purchases + c.sellerLists + c.subscriptions + c.holders + c.requests + c.offers + c.payments;
       return n ? `package_records:${n}` : null;
     }, deletionLog, storage, failed);
 

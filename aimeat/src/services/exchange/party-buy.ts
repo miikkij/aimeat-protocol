@@ -57,6 +57,8 @@
  *   const done = await completePartyPurchase(deps, purchaseId, { handler: 'test.money', instrument: 'x' });
  *   const r = await completePartyPurchaseFromStripe(deps, sellerGhii, purchaseId, stripeSessionId);
  * @version-history
+ *   2026-12-17 -- The late card page rule moved to commerce/late-card-page.ts unchanged, so the other purchases
+ *     paid on the card page follow it (secaudit portion 28, coherence C1).
  *   2026-12-12 -- isPartyPurchaseId reads the id's whole shape. It took every `pp_` id, so a place's purchase
  *     of a package (`pp_<24 hex>`) paid on a card page and finished by the seller's webhook was answered
  *     checkout_not_found here and never carried out.
@@ -101,6 +103,7 @@ import { settleSessionlessSale } from '../../commerce/session-service.js';
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../../commerce/stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
 import { readPsp } from '../../commerce/psp-record.js';
+import { latePurchase, expiredAfterCollect } from '../../commerce/late-card-page.js';
 import { refundCollected, refundSentence, recordUndeliveredPayment } from '../../commerce/undelivered-payment.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { grantConsent } from '../consent/write.js';
@@ -417,8 +420,9 @@ export async function completePartyPurchase(
     // it is delivered, and money paid for an offering that cannot be sold any more goes back. Any other
     // handler collects below, so nothing is paid when it is refused here.
     const card = stored.handler === STRIPE_CHECKOUT_HANDLER_ID;
-    const late = stored.status === 'open' && Date.parse(stored.expiresAt) <= Date.now();
-    if (late && !card) return EXPIRED();
+    // The rule is commerce/late-card-page.ts, which every purchase paid on the card page follows.
+    const lateCheck = stored.status === 'open' ? latePurchase(stored.expiresAt, stored.handler) : { late: false, refuse: false };
+    if (lateCheck.refuse) return EXPIRED();
     if (typeof input.handler === 'string' && input.handler !== stored.handler) return refuse(422, 'HANDLER_MISMATCH', `This purchase is paid with ${stored.handler}.`);
     const handler = getPaymentHandler(stored.handler);
     if (!handler) return refuse(422, 'UNKNOWN_PAYMENT_HANDLER', `This server has no handler ${stored.handler} any more.`);
@@ -448,7 +452,7 @@ export async function completePartyPurchase(
         const status = e.statusCode ?? 402;
         // Nothing was paid: an expired purchase answers as expired, a gone offering as gone. A failure
         // on the payment provider's side keeps its own answer, so the buyer tries again.
-        if (late && status < 500) return EXPIRED();
+        if (expiredAfterCollect(lateCheck, err)) return EXPIRED();
         if (!found.ok && status < 500) return found;
         return refuse(status, e.code ?? 'PAYMENT_FAILED', e.message ?? 'The payment did not go through.');
     }

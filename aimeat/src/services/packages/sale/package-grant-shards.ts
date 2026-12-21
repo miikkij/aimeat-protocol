@@ -32,11 +32,14 @@
  *   place one new node in two shards leave two copies; the reader keeps the newer one, and the next
  *   write of that node removes the other.
  * @structure NS_PACKAGE_ENTITLEMENTS · GRANTS_PER_SHARD · SHARD_MAX_BYTES · StoredGrant · readGrants()
- *   · listAllGrants() · writeGrant()
+ *   · listAllGrants() · writeGrant() · updateGrant()
  * @usage
  *   const grants = await readGrants<PackageEntitlement>(storage, groupId);
  *   await writeGrant(storage, groupId, nodeId, entitlement);   // null removes it
+ *   await updateGrant(storage, groupId, nodeId, prev => (prev ? { ...prev, nodeKey } : UNCHANGED));
  * @version-history
+ *   2026-12-17 — updateGrant(): a change of one grant on the version of the shard that holds it, for a
+ *     writer that computes the grant from what it read (secaudit portion 28, F-7a8f84936d).
  *   v1.0.0 — 2026-11-25 — Initial: the grants record of a package group becomes shards with an index
  *     (package sale design, decision part b).
  */
@@ -224,4 +227,53 @@ export async function writeGrant<G extends StoredGrant>(storage: Storage, groupI
         return;
     }
     throw new Error(`${NS_PACKAGE_ENTITLEMENTS} ${groupId}: no shard took ${nodeId} in ${CAS_ATTEMPTS} attempts; try again`);
+}
+
+/** What a grant `change` answers: the grant to write, null to remove it, or UNCHANGED. */
+export type GrantChange<G> = (prev: G | undefined) => G | null | typeof UNCHANGED;
+
+/**
+ * Change one node's grant on the version of the shard that holds it: `change` gets the grant as stored
+ * now, and runs again on a fresh read when another writer changed the shard meanwhile, so it depends
+ * only on what it is given. A writer that wrote a whole grant computed from an earlier read put back
+ * what a key rotation or a rebind had written in between (secaudit portion 28, F-7a8f84936d). A node
+ * that holds no grant yet is placed as writeGrant places it. Answers the grant as stored after the call,
+ * and whether this call wrote it.
+ */
+export async function updateGrant<G extends StoredGrant>(
+    storage: Storage, groupId: string, nodeId: string, change: GrantChange<G>,
+): Promise<{ grant: G | undefined; changed: boolean }> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+        const index = await indexOf(storage, groupId, false);
+        const shards = index ? await readShards<G>(storage, groupId, index.shards) : [];
+        const holders = shards.filter(s => holds(s.nodes, nodeId));
+        if (!holders.length) {
+            const next = change(undefined);
+            if (next === UNCHANGED || next === null) return { grant: undefined, changed: false };
+            // A new node: placed as writeGrant places it. Two writers that place it at the same moment
+            // leave two copies, the newer one counts (ORDER OF WRITES above).
+            await writeGrant<G>(storage, groupId, nodeId, next);
+            return { grant: next, changed: true };
+        }
+        // The copy that counts is the newer one, as merge() reads it; the others go with this write.
+        const primary = holders.reduce((a, b) => (Date.parse(b.nodes[nodeId]!.updatedAt ?? '') > Date.parse(a.nodes[nodeId]!.updatedAt ?? '') ? b : a));
+        let gone = false;
+        let out: { grant: G | undefined; changed: boolean } = { grant: undefined, changed: false };
+        await updateRecord<unknown>(storage, NS_PACKAGE_ENTITLEMENTS, shardKey(groupId, primary.n), v => v ?? null, stored => {
+            gone = false;
+            const nodes: Nodes<G> = { ...(nodesOf<G>(stored) ?? {}) };
+            if (!holds(nodes, nodeId)) { gone = true; return UNCHANGED; }
+            const prev = nodes[nodeId];
+            const next = change(prev);
+            if (next === UNCHANGED) { out = { grant: prev, changed: false }; return UNCHANGED; }
+            if (next === null) delete nodes[nodeId]; else nodes[nodeId] = next;
+            out = { grant: next ?? undefined, changed: true };
+            return { groupId, shard: primary.n, nodes };
+        }, { tag: TAG });
+        // The node left that shard between the read and the write: read again.
+        if (gone) continue;
+        if (out.changed) for (const s of holders) if (s.n !== primary.n) await setInShard(storage, groupId, s.n, nodeId, null);
+        return out;
+    }
+    throw new Error(`${NS_PACKAGE_ENTITLEMENTS} ${groupId}: the grant of ${nodeId} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
 }

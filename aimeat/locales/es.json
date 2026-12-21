@@ -16413,6 +16413,8 @@
   "notiftext.package_install_request_code.body": "El paquete trae código: aplicaciones, extensiones o instrucciones para tu IA. Antes de aprobarlo, ábrelo en tu página de Paquetes para ver lo que puede hacer. Si lo apruebas, el paquete se instala para ti.",
   "notiftext.package_update_request_code.title": "{who} pide permiso para actualizar el paquete {name}",
   "notiftext.package_update_request_code.body": "La nueva versión puede hacer más de lo que aprobaste antes. Antes de aprobarla, ábrela en tu página de Paquetes para ver lo que agrega. Si la apruebas, tu copia se actualiza.",
+  "notiftext.package_migrate_request_supplied_code.title": "{who} pide permiso para actualizar el paquete {name} con su propia versión de una parte",
+  "notiftext.package_migrate_request_supplied_code.body": "{who} escribió su propia versión de {parts} para usarla en lugar de la del paquete. Tu página de Paquetes no muestra lo que escribió: pide a tu IA que te muestre la solicitud de instalación {id} antes de aprobarla. Si la apruebas, tu copia se actualiza con ella.",
   "notiftext.package_update_needs_approval.title": "La actualización de {label} te espera",
   "notiftext.package_update_needs_approval.body": "La versión {version} de {name} puede hacer más de lo que aprobaste antes. No se instala hasta que la actualices tú.",
   "notiftext.package_request_approved_by_agent.title": "{by} aprobó la solicitud sobre el paquete {name}",

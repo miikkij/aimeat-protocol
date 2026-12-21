@@ -24,6 +24,7 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-17 — aimeat_package_offer get asks isOfferAuthor, as the REST read does (secaudit portion 28, F-88fbe66a7a).
  *   2026-12-20 — aimeat_package_repository's list lines carry `languages`, a set's from the whole list (catalogueLine(e, entries)).
  *   2026-12-14 — aimeat_package_check_updates counts the default repository as a source with federation off,
  *     as the daily package-upstream-check does; it refused a node whose only source was that repository.
@@ -144,7 +145,7 @@ import { nodeContext } from '../services/node/context.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { localAccountName } from '../utils/gaii.js';
 import { agentAttribution } from '../services/visibility/attribution.js';
-import { readOffer, setOffer, publicOffer } from '../services/packages/sale/package-offer.js';
+import { readOffer, setOffer, publicOffer, isOfferAuthor } from '../services/packages/sale/package-offer.js';
 import { buyerOfferView } from '../services/packages/sale/package-sale-checkout.js';
 import { subscriptionsOf, readRequests, setAutoRenew } from '../services/packages/sale/package-sale-catalogue.js';
 import { createSession } from '../commerce/session-service.js';
@@ -194,7 +195,7 @@ function registerPackageSaleTools(
         if (action === 'get') {
             // The author's own read, as on GET /v1/packages/:groupId/offer: anyone else learns nothing.
             const offer = await readOffer(storage, group_id);
-            return offer && offer.author === ownerOf() ? text({ ...publicOffer(offer), all_terms: offer.terms }) : { ...toolError('NO_OFFER', 'This package has no offer. Ask its author to set the terms it is sold on.') };
+            return offer && await isOfferAuthor(storage, offer, ownerOf()) ? text({ ...publicOffer(offer), all_terms: offer.terms }) : { ...toolError('NO_OFFER', 'This package has no offer. Ask its author to set the terms it is sold on.') };
         }
         const out = await setOffer(storage, { owner: ownerOf(), isOperator: false }, group_id, { terms, state });
         if (!out.ok) return { ...toolError(out.code, out.message) };

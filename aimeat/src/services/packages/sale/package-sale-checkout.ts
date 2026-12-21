@@ -27,6 +27,9 @@
  * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-17 — A sale or a renewal for a node notes its payment by the PSP reference with the node's
+ *     buyer (package-place-refund.ts), so a full refund of an account's purchase or renewal ends the grant
+ *     and the automatic renewal, as it did for a place's only (secaudit portion 28, F-271c5e6c35).
  *   2026-12-12 — saleTitle: a sale with no title from the operator names the package by its own name on the
  *     card page and the order, where it showed the group id.
  *   2026-12-12 — A renewal paid with automatic renewal asked keeps the card and turns automatic renewal on;
@@ -67,6 +70,8 @@ import {
 import { notify } from '../../notify.js';
 import { packageLink } from '../../notifications/links.js';
 import { isValidGAII } from '../../../utils/gaii.js';
+import { notePlacePayment } from './package-place-refund.js';
+import { logger } from '../../../utils/logger.js';
 
 export type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 
@@ -196,6 +201,22 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
 }
 
 /**
+ * Note a payment that bought or renewed `nodeId`'s grant for `buyer`, so a full refund of it ends that
+ * grant and its automatic renewal, for an account's purchase as for a place's (package-place-refund.ts;
+ * secaudit portion 28, F-271c5e6c35). After the grant, so it never throws: a failure is logged.
+ */
+async function notePaid(storage: Storage, trackingCode: string | undefined, entry: CatalogueEntry, nodeId: string, buyer: string): Promise<void> {
+    if (!trackingCode) return;
+    try {
+        await notePlacePayment(storage, trackingCode, { repository: entry.repository, group_id: entry.group_id, node_id: nodeId, buyer });
+    } catch (err) {
+        logger.error('package-sale-checkout: a package payment was not noted, so a refund of it will not end the grant', {
+            group: entry.group_id, node: nodeId, buyer, trackingCode, error: String(err),
+        });
+    }
+}
+
+/**
  * Carry a sale out on the repository: grant the node, ask for a claim code, file an approval request,
  * or move a renewal's date. Throws on a refusal there, which refunds a paid checkout.
  */
@@ -206,8 +227,12 @@ export async function carryOutSale(
         input: PackageLineInput; paid: { amount: number; currency: string }; approved?: boolean;
         /** Who completed the checkout: an agent's GAII is named on a subscription it turns automatic renewal on for. */
         buyerIdentity?: string;
-        /** The handler that collected, and the card it kept when the buyer turned automatic renewal on. */
-        payment?: { handler: string; saved?: { customer?: string; payment_method?: string } };
+        /**
+         * The handler that collected, the card it kept when the buyer turned automatic renewal on, and
+         * the payment's PSP reference: a sale for a node notes it, so a full refund of it ends what it
+         * paid for (package-place-refund.ts).
+         */
+        payment?: { handler: string; saved?: { customer?: string; payment_method?: string }; trackingCode?: string };
         /** On a place's purchase: the person who paid, as the place named them, kept as `renews_by` with the card. */
         payer?: string;
     },
@@ -244,6 +269,7 @@ export async function carryOutSale(
             if (args.payer) next.renews_by = args.payer; else delete next.renews_by;
         }
         await putSubscription(deps.storage, next);
+        await notePaid(deps.storage, args.payment?.trackingCode, entry, line.nodeId, buyer);
         return { ...record, renewed: true, updates_until: until, entitlement: data.entitlement, ...(saved ? { auto_renew: true } : {}) };
     }
 
@@ -305,6 +331,7 @@ export async function carryOutSale(
         };
         await putSubscription(deps.storage, sub);
     }
+    if (nodeId) await notePaid(deps.storage, args.payment?.trackingCode, entry, nodeId, buyer);
     return {
         ...record, updates_until: until, ...granted,
         ...(autoRenew !== undefined ? { auto_renew: autoRenew } : {}),

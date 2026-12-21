@@ -28,13 +28,24 @@
  *     paid take the pseudonym; the purchase is the node's and stays. The card that renews it, and whose
  *     it is, are kept by the selling node, which this node does not erase in; the operator stops its
  *     automatic renewal in Get apps.
+ *   - the offers of the person's packages (package-entitlements, `offer.<group>`): the author takes the
+ *     pseudonym and the support addresses go; the terms stay, because the sales made on them read them;
+ *   - the payments noted for a refund (package-place-payments, `paid.<YYYY-MM>`): the buyer of an
+ *     account's purchase takes the pseudonym, so the refund of that payment ends no later holder's purchase.
  *   The node's grants at a repository (package-entitlements, keyed by group and node) stay: a customer
  *   node keeps the versions it was given. A selling node's record of a place's purchase names the
  *   person only as the place gave it, and goes 30 days after it finished (package-place-purchase.ts);
  *   its order stays under the seller's bookkeeping duty, as a guest order does.
- * @structure PackageErasure · erasePackageRecordsOf(storage, person, pseudonym)
+ * @structure PackageErasure · packageRecordsOf() · erasePackageRecordsOf(storage, person, pseudonym) ·
+ *   scrubOffersOfErasedAuthors()
  * @usage const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agentGaiis] }, pseudonym);
  * @version-history
+ *   2026-12-17 — The offers of the person's packages (`offer.<group>`) take the pseudonym and lose the support
+ *     addresses (F-88fbe66a7a); scrubOffersOfErasedAuthors does the same for an offer an earlier erasure left,
+ *     on the evidence of the package's pseudonymised author column. packageRecordsOf gives a record keyed
+ *     by the name only when it was written after the account that holds the name now was made, and gives
+ *     the offers (F-01817b7f39). The buyer a payment note names (an account's purchase for its node, noted
+ *     since F-271c5e6c35) takes the pseudonym (secaudit portion 28).
  *   2026-12-13 — packageRecordsOf: the records that are the person's own, read by the erasure's rules,
  *     for the person's data export.
  *   2026-12-12 — The header says that the selling node keeps whose card renews a Get apps purchase.
@@ -48,8 +59,12 @@ import { NS_PACKAGE_ACCOUNT_SALES, parseSale, type AccountSale } from './package
 import { NS_PACKAGE_ENTITLEMENTS } from './package-grant-shards.js';
 import { NS_PACKAGE_SALES, type SaleRequest } from './package-sale-catalogue.js';
 import { NS_PLACE_BUYS, type PlaceBuy } from '../catalogue/place-buy.js';
+import { NS_PLACE_PAYMENTS } from './package-place-refund.js';
+import type { PackageOffer } from './package-offer.js';
+import { nameHeldSince } from '../../account/instance.js';
+import { ERASED_PARTY_PREFIX } from '../../../storage/erased-party.js';
 
-export interface PackageErasure { sales: number; purchases: number; sellerLists: number; subscriptions: number; holders: number; requests: number; placeBuys: number }
+export interface PackageErasure { sales: number; purchases: number; sellerLists: number; subscriptions: number; holders: number; requests: number; placeBuys: number; offers: number; payments: number }
 
 type Holders = { nodes: Record<string, string> };
 type Requests = { requests: Record<string, SaleRequest> };
@@ -69,6 +84,8 @@ export interface PackageRecordsOfPerson {
   heldNodes: Record<string, string>;
   /** The sale requests the person made. */
   requests: SaleRequest[];
+  /** The offers of the person's packages on this repository: the terms and the support addresses. */
+  offers: PackageOffer[];
 }
 
 /**
@@ -78,23 +95,76 @@ export interface PackageRecordsOfPerson {
  */
 export async function packageRecordsOf(storage: Storage, person: { name: string; identities: string[] }): Promise<PackageRecordsOfPerson> {
   const mine = new Set([person.name, ...person.identities]);
-  const out: PackageRecordsOfPerson = { sales: [], purchases: [], sellerList: null, subscriptions: null, heldNodes: {}, requests: [] };
+  // A record an erasure from before 2026-11-27 left names the released name, which the account that
+  // holds it now registered after: such a record is the earlier person's, so it is the person's only
+  // when it was written after their account was made, the rule the sales view and the entitlement
+  // apply (package-account-sale.ts isSaleAuthor, package-account-entitlement.ts activePurchase;
+  // secaudit portion 28, F-01817b7f39). The GHII is released with the name, so it counts the same.
+  const held = (at: string | null | undefined): Promise<boolean> => nameHeldSince(storage, person.name, at);
+  const theirs = async (who: string | undefined, at: string | null | undefined): Promise<boolean> => who !== undefined && mine.has(who) && held(at);
+  const out: PackageRecordsOfPerson = { sales: [], purchases: [], sellerList: null, subscriptions: null, heldNodes: {}, requests: [], offers: [] };
   for (const row of await storage.listMemory(NS_PACKAGE_ACCOUNT_SALES, { prefix: 'sale.' })) {
     const sale = parseSale(row.value);
     if (!sale) continue;
-    if (mine.has(sale.author)) { out.sales.push(sale); continue; }
+    if (mine.has(sale.author)) {
+      if (await theirs(sale.author, sale.prices[0]?.createdAt)) out.sales.push(sale);
+      continue;
+    }
     for (const p of sale.purchases) {
-      if (mine.has(p.buyer) || mine.has(p.sellerGhii) || (p.boughtBy !== undefined && mine.has(p.boughtBy))) {
+      if (await theirs(p.buyer, p.boughtAt) || await theirs(p.sellerGhii, p.boughtAt) || await theirs(p.boughtBy, p.boughtAt)) {
         out.purchases.push({ groupId: sale.groupId, author: sale.author, purchase: p });
       }
     }
   }
-  out.sellerList = (await storage.getMemory(NS_PACKAGE_ENTITLEMENTS, `sellers.${person.name}`))?.value ?? null;
-  out.subscriptions = (await storage.getMemory(NS_PACKAGE_SALES, `subscriptions.${person.name}`))?.value ?? null;
-  const held = parseHolders((await storage.getMemory(NS_PACKAGE_SALES, 'holders'))?.value);
-  out.heldNodes = Object.fromEntries(Object.entries(held.nodes).filter(([, buyer]) => mine.has(buyer)));
+  // The seller list and the node subscriptions, keyed by the name: only the entries made since.
+  const sellers = (await storage.getMemory(NS_PACKAGE_ENTITLEMENTS, `sellers.${person.name}`))?.value as { author?: string; nodes?: Record<string, { addedAt?: string }> } | null | undefined;
+  if (sellers?.nodes) {
+    const nodes = Object.fromEntries(await keepAsync(Object.entries(sellers.nodes), async ([, s]) => held(s?.addedAt)));
+    out.sellerList = Object.keys(nodes).length ? { ...sellers, nodes } : null;
+  }
+  const subs = (await storage.getMemory(NS_PACKAGE_SALES, `subscriptions.${person.name}`))?.value as { subs?: Record<string, { createdAt?: string; repository?: string; group_id?: string; node_id?: string }> } | null | undefined;
+  const keptSubs = subs?.subs ? Object.fromEntries(await keepAsync(Object.entries(subs.subs), async ([, s]) => held(s?.createdAt))) : {};
+  out.subscriptions = Object.keys(keptSubs).length ? { ...subs, subs: keptSubs } : null;
+  // A held node names no time: it is the person's when one of their own subscriptions or requests
+  // names it, or when nothing of an earlier person's names it either (a sale without a renewal).
+  const holders = parseHolders((await storage.getMemory(NS_PACKAGE_SALES, 'holders'))?.value);
   const asked = parseRequests((await storage.getMemory(NS_PACKAGE_SALES, 'requests'))?.value);
-  out.requests = Object.values(asked.requests).filter(r => mine.has(r.buyer));
+  out.requests = await keepAsync(Object.values(asked.requests), r => theirs(r.buyer, r.createdAt));
+  const earlierSubs = new Set(Object.keys(subs?.subs ?? {}).filter(id => !Object.hasOwn(keptSubs, id)));
+  out.heldNodes = Object.fromEntries(Object.entries(holders.nodes).filter(([id, buyer]) => mine.has(buyer) && !earlierSubs.has(id)));
+  // The offers of the person's packages: the terms they sell on, with the support addresses they gave.
+  for (const row of await storage.listMemory(NS_PACKAGE_ENTITLEMENTS, { prefix: 'offer.' })) {
+    const offer = row.value as PackageOffer | null;
+    if (offer && Array.isArray(offer.terms) && await theirs(offer.author, offer.terms[0]?.createdAt)) out.offers.push(offer);
+  }
+  return out;
+}
+
+/**
+ * The offers an erasure from before 2026-12-17 left under the released name: the package's author
+ * column took the erasure's pseudonym (storage/erased-account-records.ts) and the offer did not. On that
+ * evidence only, the offer takes the same pseudonym and loses the support addresses, as
+ * erasePackageRecordsOf does now. Idempotent, so the daily package job runs it; answers how many changed.
+ */
+export async function scrubOffersOfErasedAuthors(storage: Storage): Promise<number> {
+  let n = 0;
+  for (const row of await storage.listMemory(NS_PACKAGE_ENTITLEMENTS, { prefix: 'offer.' })) {
+    const v = row.value as PackageOffer | null;
+    if (!v || !Array.isArray(v.terms) || typeof v.groupId !== 'string' || v.author.startsWith(ERASED_PARTY_PREFIX)) continue;
+    const column = (await storage.listVersions(v.groupId, 1, 0)).versions[0]?.author;
+    if (!column || !column.startsWith(ERASED_PARTY_PREFIX)) continue;
+    await updateRecord<PackageOffer | null>(storage, NS_PACKAGE_ENTITLEMENTS, row.key, x => (x && Array.isArray((x as PackageOffer).terms) ? x as PackageOffer : null), cur => {
+      if (!cur || cur.author !== v.author) return UNCHANGED;
+      return { ...cur, author: column, terms: cur.terms.map(t => ({ ...t, support: {} })) };
+    }, { tag: 'package-offer' });
+    n++;
+  }
+  return n;
+}
+
+async function keepAsync<T>(items: T[], keep: (item: T) => Promise<boolean>): Promise<T[]> {
+  const out: T[] = [];
+  for (const item of items) if (await keep(item)) out.push(item);
   return out;
 }
 
@@ -106,7 +176,7 @@ export async function erasePackageRecordsOf(
   storage: Storage, person: { name: string; identities: string[] }, pseudonym: string,
 ): Promise<PackageErasure> {
   const mine = new Set([person.name, ...person.identities]);
-  const out: PackageErasure = { sales: 0, purchases: 0, sellerLists: 0, subscriptions: 0, holders: 0, requests: 0, placeBuys: 0 };
+  const out: PackageErasure = { sales: 0, purchases: 0, sellerLists: 0, subscriptions: 0, holders: 0, requests: 0, placeBuys: 0, offers: 0, payments: 0 };
   const swap = (v: string | undefined): string | undefined => (v !== undefined && mine.has(v) ? pseudonym : v);
 
   // Account sales: the person as the author, and as a buyer on someone else's sale.
@@ -175,6 +245,34 @@ export async function erasePackageRecordsOf(
       };
     }, { tag: 'package-place-buy' });
     out.placeBuys++;
+  }
+
+  // The payments noted for a refund (package-place-payments, `paid.<YYYY-MM>`): an account's purchase
+  // for its node names the buyer, which takes the pseudonym, so a refund of the erased person's payment
+  // never ends a purchase the next holder of the name makes for the same node.
+  for (const row of await storage.listMemory(NS_PLACE_PAYMENTS, { prefix: 'paid.' })) {
+    const v = row.value as { payments?: Record<string, { buyer?: string }> } | null;
+    if (!v?.payments || !Object.values(v.payments).some(p => p?.buyer !== undefined && mine.has(p.buyer))) continue;
+    await updateRecord<{ payments: Record<string, { buyer?: string }> }>(storage, NS_PLACE_PAYMENTS, row.key, x => ({ payments: { ...((x as { payments?: Record<string, { buyer?: string }> } | null)?.payments ?? {}) } }), cur => {
+      const changed = Object.values(cur.payments).some(p => p?.buyer !== undefined && mine.has(p.buyer));
+      if (!changed) return UNCHANGED;
+      return { payments: Object.fromEntries(Object.entries(cur.payments).map(([k, p]) => [k, p?.buyer !== undefined && mine.has(p.buyer) ? { ...p, buyer: pseudonym } : p])) };
+    }, { tag: 'package-place-payment' });
+    out.payments++;
+  }
+
+  // The offers of the person's packages (package-entitlements, `offer.<group>`): the author takes the
+  // pseudonym, as the package rows' author column does, and the support addresses the person gave go.
+  // The terms stay: a sale or a renewal made on them reads its price by the terms id (secaudit portion
+  // 28, F-88fbe66a7a: the next holder of the name read the offer and the erased person's addresses).
+  for (const row of await storage.listMemory(NS_PACKAGE_ENTITLEMENTS, { prefix: 'offer.' })) {
+    const v = row.value as PackageOffer | null;
+    if (!v || !Array.isArray(v.terms) || !mine.has(v.author)) continue;
+    await updateRecord<PackageOffer | null>(storage, NS_PACKAGE_ENTITLEMENTS, row.key, x => (x && Array.isArray((x as PackageOffer).terms) ? x as PackageOffer : null), cur => {
+      if (!cur || !mine.has(cur.author)) return UNCHANGED;
+      return { ...cur, author: pseudonym, terms: cur.terms.map(t => ({ ...t, support: {} })) };
+    }, { tag: 'package-offer' });
+    out.offers++;
   }
   return out;
 }

@@ -20,6 +20,10 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-17 — Security review portion 28: an extension's schedules and @activate jobs run after every
+ *     part is registered and the install is recorded, so an install a later part refused has run no
+ *     package code (F-25b9afcdde); a label over 200 characters is 400 INVALID_INPUT, the rename's limit
+ *     (F-aa491e61ce); one install's dependency tree shares one budget of installs (F-50d7741f7a).
  *   2026-12-19 — A cortex part that asks for the node's own shelf of libraries is refused to anyone but
  *     an operator before anything registers, with its own status and code (services/cortex/library.ts).
  *   2026-12-12 — A `function` component keeps its own name, as a skill does (AI functions phase 5).
@@ -137,8 +141,9 @@ import { shelfRefusal } from '../../cortex/library.js';
 import { ownerPrefixed } from '../../csm-service.js';
 import { htmlFilenameOf } from '../../app/app-ref.js';
 import type { PeerInfo } from '../../federation.js';
-import { resolveDependencies, dependencyChoiceOf, type DependencyEntry, type DependencyChoice } from './package-dependencies.js';
+import { resolveDependencies, dependencyChoiceOf, type DependencyEntry, type DependencyChoice, type DependencyBudget } from './package-dependencies.js';
 import { removePackageInstance } from './package-remove.js';
+import { INSTALL_LABEL_MAX } from './package-managed.js';
 
 export interface PackageInstallDeps {
     storage: Storage;
@@ -342,8 +347,9 @@ export async function installPackage(
     deps: PackageInstallDeps,
     caller: PackageInstallCaller,
     input: PackageInstallInput,
-    /** `chain`: the packages whose install led here, for a package installed as another's dependency. */
-    internal: { chain?: string[] } = {},
+    /** `chain`: the packages whose install led here, for a package installed as another's dependency;
+     *  `budget`: what is left of that tree's MAX_DEPENDENCY_INSTALLS (package-dependencies.ts). */
+    internal: { chain?: string[]; budget?: DependencyBudget } = {},
 ): Promise<PackageInstallResult> {
     const { storage, config, scheduler } = deps;
     const { owner, ownerGhii } = caller;
@@ -358,6 +364,10 @@ export async function installPackage(
         };
     }
     const mode: 'managed' | 'editable' = input.mode === 'managed' ? 'managed' : 'editable';
+    // The rename's limit (package-managed.ts setPackageInstance), asked here too (F-aa491e61ce).
+    if (typeof label === 'string' && label.length > INSTALL_LABEL_MAX) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: `label is a name of 1 to ${INSTALL_LABEL_MAX} characters.` };
+    }
     const chosen = dependencyChoiceOf(input.dependencyInstances);
     if (!chosen.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: chosen.message };
 
@@ -533,11 +543,12 @@ export async function installPackage(
     // Inside a set install a missing copy is that set install's own, named as the set install is.
     const dependencies = await resolveDependencies(deps, caller, pkg, {
         dryRun: isDryRun, chain: internal.chain ?? [], chosen: chosen.value,
+        ...(internal.budget ? { budget: internal.budget } : {}),
         ...(input.setInstall ? { setInstall: input.setInstall } : {}),
         install: (g, o) => installPackage(deps, caller, {
             groupId: g, dryRun: o.dryRun, ...(mode === 'managed' ? { mode } : {}),
             ...(input.setInstall ? { setInstall: input.setInstall, ...(typeof label === 'string' && label ? { label } : {}) } : {}),
-        }, { chain: o.chain }),
+        }, { chain: o.chain, budget: o.budget }),
     });
     if (!dependencies.ok) return dependencies;
     const dependencyList = dependencies.entries.length ? { dependencies: dependencies.entries } : {};
@@ -608,6 +619,8 @@ export async function installPackage(
     const cortexNameMap = new Map<string, string>(dependencies.cortexNames);
     const extensionNameMap = new Map<string, string>(dependencies.extensionNames);
     const awaitingOperator: ExtensionCodeAwaiting[] = [];
+    /** The extensions whose schedules and @activate jobs run after the whole install is in place. */
+    const toActivate: string[] = [];
 
     for (const compId of componentOrder) {
         const comp = componentMap.get(compId)!;
@@ -635,32 +648,14 @@ export async function installPackage(
                 else if (comp.type === 'extension') extensionNameMap.set(result.originalShortName, registeredAs);
             }
 
-            // Register scheduled jobs AND fire @activate-cron jobs the same way
-            // the manual /v1/extensions/:name/activate route does
-            // (extensions.ts ~668–698). Two steps:
-            //   1) Insert each manifest __schedules entry into the scheduled_jobs
-            //      table so the scheduler (and runActivateJobs lookup) can find it
-            //   2) runActivateJobs(name) — fires every job whose cron === '@activate'
-            //
-            // Without step 1, runActivateJobs sees an empty list and bails — which
-            // is exactly the bug that left Comicland's init action unrun on package
-            // install, leaving config.app / config.genres / config.init missing in
-            // ext-namespace memory.
             // An extension whose code waits for an operator is switched off, so nothing of it runs yet:
-            // the operator's Allow registers its schedules (services/extension/code-hold.ts).
+            // the operator's Allow registers its schedules (services/extension/code-hold.ts). Any other
+            // extension's schedules and @activate jobs run once every part is in place (below).
             if (result.awaitingOperator) {
                 awaitingOperator.push({ component: comp.id, ...result.awaitingOperator });
                 warnings.push(`The extension ${registeredAs} is installed switched off: on this node only the operator's account installs add-on code, so it waits for an operator to allow it.`);
             } else if (comp.type === 'extension' && scheduler) {
-                try {
-                    const ext = await storage.getExtension(registeredAs) as ExtensionRecord | null;
-                    if (ext) {
-                        await registerExtensionSchedules({ storage, config, scheduler }, ext, caller.sub);
-                    }
-                    await scheduler.runActivateJobs(registeredAs);
-                } catch (err) {
-                    logger.error(`Failed to register or run @activate jobs for ${registeredAs}`, { error: String(err) });
-                }
+                toActivate.push(registeredAs);
             }
 
             // Recompute originalHash from native storage to ensure status comparisons match
@@ -717,6 +712,25 @@ export async function installPackage(
         // What this install was approved to do, and by whom: the owner in person, or the agent holding
         // packages:install-code. A later update that adds to it waits for the owner (package-approvals.ts).
         await recordApproval(storage, created.id, caps, pkg.version, caller.roles.includes('agent') || caller.roles.includes('app') ? caller.sub : ownerGhii);
+
+        // Register scheduled jobs AND fire @activate-cron jobs the same way the manual
+        // /v1/extensions/:name/activate route does. Two steps:
+        //   1) Insert each manifest __schedules entry into the scheduled_jobs table so the scheduler
+        //      (and runActivateJobs lookup) can find it
+        //   2) runActivateJobs(name) fires every job whose cron === '@activate'
+        // Without step 1, runActivateJobs sees an empty list and bails, which is the bug that left
+        // Comicland's init action unrun on package install. Both run only now, when every part is
+        // registered and the install is recorded: an install a later part refused and rolled back
+        // has run no package code (security review portion 28, F-25b9afcdde).
+        for (const registeredAs of scheduler ? toActivate : []) {
+            try {
+                const ext = await storage.getExtension(registeredAs) as ExtensionRecord | null;
+                if (ext) await registerExtensionSchedules({ storage, config, scheduler: scheduler! }, ext, caller.sub);
+                await scheduler!.runActivateJobs(registeredAs);
+            } catch (err) {
+                logger.error(`Failed to register or run @activate jobs for ${registeredAs}`, { error: String(err) });
+            }
+        }
 
         // Increment template install count if a listing exists
         try {
