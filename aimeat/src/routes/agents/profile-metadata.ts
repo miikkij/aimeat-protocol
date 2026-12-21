@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-21 — GET /v1/agents/:name/engagements answers the agent itself for its own rows, with no
+ *     scope; a sibling agent is still refused.
  *   2026-12-21 — PATCH /v1/agents/:name/tags answers 409 for AGENT_IS_ANCHOR and ANCHOR_TAG_RESERVED
  *     (services/agent/anchor.ts).
  *   2026-12-16 — GET /v1/agents takes the fields it shares with aimeat_agents_list from
@@ -103,7 +105,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { requireScopeUnlessSelf } from '../../auth/self-or-scope.js';
+import { requireScopeUnlessSelf, isSelfAgentTarget } from '../../auth/self-or-scope.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { ownerRoster } from '../../services/agent/owner-roster.js';
 import { refuseNeedsPermission } from '../../middleware/refusals.js';
@@ -404,9 +406,17 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
   });
 
   // GET /v1/agents/:name/engagements — the agent's contract engagements across every organism/workspace
-  // (active + retired), for the agent-detail Contracts tab. Same-owner gated (only the owner sees where
-  // their agent works). Enriched with organism + workspace display names.
-  router.get('/v1/agents/:name/engagements', requireAuth(), requireRole('owner'), async (req, res) => {
+  // (active + retired), for the agent-detail Contracts tab. The owner reads any of their agents; an
+  // agent reads its own rows and no sibling's, with no scope, as it reads its own capabilities: a
+  // crew runtime learns at start which workspaces hold its contracts in one call, where it read the
+  // manifest of every workspace of its owner before (2026-12-21). Enriched with organism + workspace
+  // display names.
+  const ownerGate = requireRole('owner');
+  router.get('/v1/agents/:name/engagements', requireAuth(), (req, res, next) => {
+    const name = typeof req.params.name === 'string' ? req.params.name : '';
+    if (isSelfAgentTarget(req.auth, name, config.nodeId)) { next(); return; }
+    ownerGate(req, res, next);
+  }, async (req, res) => {
     const identifier = (req.params.name as string);
     const gaii = identifier.includes('#') ? identifier : buildGAII(identifier, req.auth!.owner, config.nodeId);
     const agent = await storage.getAgent(gaii);

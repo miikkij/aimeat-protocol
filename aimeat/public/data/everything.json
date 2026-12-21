@@ -1531,10 +1531,10 @@
      "slug": "g-6-workspace-agent-engagements",
      "cells": [
       "<strong>Workspace agent engagements</strong>",
-      "See which agent took which workspace contract, retire the engagement and keep its history, or activate it again. The CrewAI liaison daemon checks retirement before doing that workspace work, for its own owner's agent only: an agent of the same name under another owner is not affected. Access permissions are managed separately.",
-      "<code>/v1/organisms/:id/workspace/engagements</code>, <code>/v1/organisms/:id/workspace/engagements/retire</code>, Agents &gt; Contracts"
+      "See which agent took which workspace contract, retire the engagement and keep its history, or activate it again. The CrewAI liaison daemon checks retirement before doing that workspace work, for its own owner's agent only: an agent of the same name under another owner is not affected. An agent reads its own engagements in one call, so it knows at start which workspaces hold its contracts; another agent cannot read them. Access permissions are managed separately.",
+      "<code>/v1/organisms/:id/workspace/engagements</code>, <code>/v1/organisms/:id/workspace/engagements/retire</code>, <code>/v1/agents/:name/engagements</code>, Agents &gt; Contracts"
      ],
-     "plain": "Workspace agent engagements See which agent took which workspace contract, retire the engagement and keep its history, or activate it again. The CrewAI liaison daemon checks retirement before doing that workspace work, for its own owner's agent only: an agent of the same name under another owner is not affected. Access permissions are managed separately. /v1/organisms/:id/workspace/engagements, /v1/organisms/:id/workspace/engagements/retire, Agents > Contracts"
+     "plain": "Workspace agent engagements See which agent took which workspace contract, retire the engagement and keep its history, or activate it again. The CrewAI liaison daemon checks retirement before doing that workspace work, for its own owner's agent only: an agent of the same name under another owner is not affected. An agent reads its own engagements in one call, so it knows at start which workspaces hold its contracts; another agent cannot read them. Access permissions are managed separately. /v1/organisms/:id/workspace/engagements, /v1/organisms/:id/workspace/engagements/retire, /v1/agents/:name/engagements, Agents > Contracts"
     },
     {
      "slug": "g-6-workspace-batch-writes",

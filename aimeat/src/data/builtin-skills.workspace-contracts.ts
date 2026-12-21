@@ -30,6 +30,7 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.7 — 2026-12-21 — Section 10: an agent reads its own by-agent engagements, with no scope.
  *   v1.2.6 — 2026-12-20 — A message written while the connector is connected is counted under `live`.
  *   v1.2.5 — 2026-12-20 — The /local/wake/next paragraph names the `wake` report: kinds, live or backlog, new.
  *   v1.2.4 — 2026-12-15 — Section 11: the organism's own manifest needs no workspace fields; a KPI's
@@ -325,8 +326,10 @@ An engagement records that one agent serves one contract in one workspace, with 
   \`POST /v1/organisms/{id}/workspace/engagements/retire\`. The agent's owner and the workspace's
   creator or admin may retire it.
 - Read them by workspace (\`GET /v1/organisms/{id}/workspace/engagements?ws=\`, for a caller who may
-  read the workspace; anyone else gets 404) or by agent (\`GET /v1/agents/{name}/engagements\`, the
-  owner's own agents). Only the engagement its owner's account holds counts.
+  read the workspace; anyone else gets 404) or by agent (\`GET /v1/agents/{name}/engagements\`: the
+  owner reads any of their agents, and an agent reads its own with no scope, so one call at start
+  tells it which workspaces hold its contracts; another agent gets 403). Only the engagement its
+  owner's account holds counts.
 
 **The loop obeys them**, which is what makes retiring an off switch:
 

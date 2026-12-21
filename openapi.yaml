@@ -18853,11 +18853,13 @@ paths:
   /v1/agents/{name}/engagements:
     get:
       operationId: listAgentEngagements
-      summary: List an agent's contract engagements across all workspaces (same-owner)
+      summary: List an agent's contract engagements across all workspaces (owner, or the agent itself)
       description: |
         The agent's contract engagements (active + retired) across every organism/workspace, enriched
-        with organism + workspace display names — powers the agent-detail Contracts tab. Same-owner
-        gated: only the owner sees where their agent works.
+        with organism + workspace display names — powers the agent-detail Contracts tab. The owner
+        reads any of their agents. An agent reads its own engagements with no scope, so a crew
+        runtime learns which workspaces hold its contracts in one call; another agent, a sibling of
+        the same owner included, is refused with 403.
       tags: [Identity]
       security:
         - BearerAuth: []

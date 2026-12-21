@@ -6,6 +6,8 @@
  *   retire → history, the legacy "retire with no prior active" path, and the ownership/authority
  *   failure modes (activate an agent you don't own; retire as a non-owner non-manager).
  * @version-history
+ *   v1.1.0 — 2026-12-21 — Tests 11-14: an agent reads its own by-agent engagements with no agent
+ *     scope; a sibling agent of the same owner and another owner's agent are refused (403).
  *   v1.0.2 — 2026-12-13 — Test 10 (F-a68a9fd9d4): a row another member holds under an engagement key
  *     of their own, naming A's agent in its value, is not listed as that agent's engagement; A's own
  *     rows still are.
@@ -32,6 +34,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 
 async function setupOwner(label: string) {
     const name = `wseng${label}${Date.now()}`;
@@ -207,6 +210,43 @@ await test('10. FAIL: a row B holds that names A\'s agent is not listed as an en
     assert(forAgent.length === 2 && forAgent.some((x: any) => x.contract === 'research' && x.state === 'active'),
         `A's own engagements: ${JSON.stringify(forAgent)}`);
     await json(`/v1/memory/${encodeURIComponent(forgedKey)}`, { method: 'DELETE', headers: auth(B.token) });
+});
+
+// The agent itself reads its own engagements, so a crew runtime learns its workspaces in one call
+// (2026-12-21). A sibling agent of the same owner and another owner's agent are still refused.
+// Last in the suite: the new agent's engagement would be a second row in the workspace lists above.
+let selfAgent: Awaited<ReturnType<typeof connectAgentByDevice>>;
+let sibling: Awaited<ReturnType<typeof connectAgentByDevice>>;
+let otherOwnersAgent: Awaited<ReturnType<typeof connectAgentByDevice>>;
+await test('11. setup: A connects two agents by device, B one; A adopts a contract for the first', async () => {
+    const stamp = Date.now();
+    selfAgent = await connectAgentByDevice(BASE, { owner: A.name, ownerToken: A.token, name: `crewself${stamp}`, scopes: ['memory:read'] });
+    sibling = await connectAgentByDevice(BASE, { owner: A.name, ownerToken: A.token, name: `crewsib${stamp}`, scopes: ['memory:read', 'agent:read'] });
+    otherOwnersAgent = await connectAgentByDevice(BASE, { owner: B.name, ownerToken: B.token, name: `crewother${stamp}`, scopes: ['memory:read', 'agent:read'] });
+    const r = await json(engUrl(), { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS, agent: selfAgent.name, contract: 'research' }) });
+    assert(r.status === 200 && r.body.data.engagement.state === 'active', `adopt ${r.status}: ${JSON.stringify(r.body.error)}`);
+});
+
+await test('12. the agent reads its OWN engagements by its name, with no agent scope, and only its own', async () => {
+    const r = await json(`/v1/agents/${selfAgent.name}/engagements`, { headers: auth(selfAgent.token) });
+    assert(r.status === 200, `self read ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    const rows = r.body.data.engagements || [];
+    assert(rows.length === 1 && rows[0].ws === WS && rows[0].contract === 'research' && rows[0].state === 'active',
+        `the agent's own rows: ${JSON.stringify(rows)}`);
+    assert(rows[0].organismName === 'Engage Org' && rows[0].wsName === 'Coordination', `names: ${rows[0].organismName} / ${rows[0].wsName}`);
+    assert(rows.every((x: any) => x.agentName === selfAgent.name), 'no other agent\'s row');
+});
+
+await test('13. FAIL: a sibling agent of the same owner cannot read another agent\'s engagements (403)', async () => {
+    const r = await json(`/v1/agents/${selfAgent.name}/engagements`, { headers: auth(sibling.token) });
+    assert(r.status === 403, `a sibling read another agent's engagements: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
+    const r2 = await json(`/v1/agents/${agentName}/engagements`, { headers: auth(sibling.token) });
+    assert(r2.status === 403, `a sibling read the owner's other agent's engagements: ${r2.status}`);
+});
+
+await test('14. FAIL: another owner\'s agent cannot read A\'s agent\'s engagements by its GAII (403)', async () => {
+    const r = await json(`/v1/agents/${encodeURIComponent(agentGaii)}/engagements`, { headers: auth(otherOwnersAgent.token) });
+    assert(r.status === 403, `another owner's agent read them: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
 });
 
 await test('Cleanup A + B', async () => {
