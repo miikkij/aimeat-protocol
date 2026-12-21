@@ -211,8 +211,12 @@ jobs:
       # The whole suite. `pnpm gate` runs only the files reachable from what changed (vitest
       # --changed) and the whole suite only with --full; this job's three shards and the nightly 4.0.0 run are where
       # it runs whole on Linux, the production operating system (QA audit P4-01).
+      # Four workers: vitest.config.ts caps workers at 0.375 per core for a developer machine shared
+      # by several sessions, which gives this 4-core runner 2 and left half of it idle (2026-12-21).
       - name: Unit tests (vitest)
         working-directory: aimeat
+        env:
+          AIMEAT_VITEST_WORKERS: '4'
         run: pnpm test --shard=${{ matrix.shard }}/3
 
   # THE GUARD TIER BLOCKS. 146 suites, chosen on one question: does a failure here mean a
