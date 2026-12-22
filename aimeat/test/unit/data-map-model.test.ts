@@ -32,7 +32,7 @@ describe('the words of the component', () => {
   it.each(['en', 'fi', 'es'])('are all in %s, in the one place the component reads', lang => {
     const table = words(lang);
     const keys = [...component.matchAll(/say\('(dataMap\.[^']+)'\)/g)].map(m => m[1]!)
-      .concat(Object.entries(VALUES).flatMap(([axis, vs]) => vs.map(v => `dataMap.${axis}.${v}`)))
+      .concat(Object.entries(VALUES as Record<string, string[]>).flatMap(([axis, vs]) => vs.map(v => `dataMap.${axis}.${v}`)))
       .concat(FINDING_CODES.map(c => `dataMap.finding.${c}`));
     expect(keys.length).toBeGreaterThan(100);
     expect(keys.filter(k => typeof table[k] !== 'string')).toEqual([]);
