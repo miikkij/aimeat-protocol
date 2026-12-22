@@ -8,6 +8,8 @@
  *   memory-tab.js as a ctx-consuming plain render function (all state/handlers passed in via ctx).
  *   Every part is a component of the kit that gets data; the file writes no class.
  * @version-history
+ *   v2.5.3 -- 2026-12-22 -- The new-entry form can open the entry that has the typed name (onOpen).
+ *   v2.5.2 -- 2026-12-22 -- Edit opens on the record as it is now (ctx.openEdit), not on the shown value.
  *   v2.5.1 -- 2026-11-27 -- The rules box's close and the search field's clear draw the close Glyph
  *     instead of the ✕ letter; Clear selection and Clear search say their words alone.
  *   v2.5.0 -- 2026-11-27 -- No emoji in a control: a key group's search and delete Icons draw the
@@ -129,11 +131,11 @@ const visWords = (list) => list.map(v => [v, t('knowledge.visibility.' + v)]);
 export function renderEntries(ctx) {
   const {
     memories, valueOf, sortBy, setSortBy, memTagFilter, setMemTagFilter, filterText, setFilterText,
-    expandedMem, setExpandedMem, ensureValue, selectedKeys, toggleSelected, setSelectedKeys,
+    expandedMem, setExpandedMem, selectedKeys, toggleSelected, setSelectedKeys,
     visPopoverFor, setVisPopoverFor, keyHasRules, loadKeyPerms, fedConsents, inCart, memCartItem,
     toggleCartItem, addCartItems, applyVis, groups, handleQuickVis, fullLoaded,
     editingMemTags, setEditingMemTags, keyRulesPopover, setKeyRulesPopover, handleUpdateMemoryTags,
-    setEditModal, valueCopyText, showToast, togglingFed, handleStopSharing, handleShareToFederation,
+    openEdit, valueCopyText, showToast, togglingFed, handleStopSharing, handleShareToFederation,
     session, doPull, doPush, handleDeleteMemory, memQuota, loadFullContents, handleExport, importing,
     triggerImport, importMode, setImportMode, importFileRef, handleImportFile, searchInput,
     setSearchInput, runServerSearch, searchScopePrefix, setSearchScopePrefix, searchLoading,
@@ -298,7 +300,7 @@ export function renderEntries(ctx) {
         ${keyRulesPopover && keyRulesPopover.key === m.key ? rulesBox() : null}
         <${Line} justify="between" wrap above="small">
           <${Actions}>
-            <${Action} small onClick=${() => setEditModal({ key: m.key, value: typeof v === 'object' && v !== null ? JSON.stringify(v, null, 2) : String(v ?? ''), visibility: m.visibility || 'private', version: m.version, isJson: typeof v === 'object' && v !== null })}>${t('profile.memory.editBtn')}<//>
+            <${Action} small onClick=${() => openEdit(m.key)}>${t('profile.memory.editBtn')}<//>
             ${v !== undefined ? html`<${Action} small copy=${valueCopyText(m)}
               onCopied=${() => showToast(t('profile.memory.valueCopied') || 'Value copied')}>${t('profile.memory.copyValue') || 'Copy value'}<//>` : null}
             ${fedConsents[m.key]
@@ -329,7 +331,7 @@ export function renderEntries(ctx) {
     const via = sharedWith(m.key);
     return html`
       <${Row} key=${m.key} open=${open}
-        onToggle=${() => { const opening = expandedMem !== m.key; setExpandedMem(opening ? m.key : null); if (opening) ensureValue(m.key); }}
+        onToggle=${() => setExpandedMem(expandedMem !== m.key ? m.key : null)}
         picked=${selectedKeys.has(m.key)} onPick=${() => toggleSelected(m.key)} pickLabel=${m.key}
         below=${visPopoverFor === m.key ? html`
           <${Tabs} label=${visLabel} value=${m.visibility || 'private'} onSelect=${(next) => applyVis(m, next)}
@@ -418,7 +420,7 @@ export function renderEntries(ctx) {
       <${Loud} onClick=${() => setShowMemForm(!showMemForm)}>${t('profile.memory.newBtn')}<//>
     <//>
     <${TagCloud} tags=${tagsByFreq} selected=${memTagFilter} onToggle=${toggleMemTag} onClear=${() => setMemTagFilter(new Set())} limit=${10} />
-    ${showMemForm ? html`<${MemoryForm} onSave=${handleCreateMemory} onCancel=${() => setShowMemForm(false)} groups=${groups} />` : null}
+    ${showMemForm ? html`<${MemoryForm} onSave=${handleCreateMemory} onOpen=${openEdit} onCancel=${() => setShowMemForm(false)} groups=${groups} />` : null}
     ${selectedKeys.size > 0 ? html`
       <${Card} tone="section">
         <${Line} wrap>

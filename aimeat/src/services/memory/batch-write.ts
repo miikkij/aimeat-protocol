@@ -5,6 +5,9 @@
  * @description Commit accepted batch rows with their provenance; restores retain source attribution.
  * @structure writeMemoryBatch · BatchPublishRequest
  * @version-history
+ *   1.7.0 2026-12-22 The batch holds the namespace's write lock, and past two quotas the oldest of the bin
+ *     goes (services/quota/room.ts; security review portion 34).
+ *   1.6.0 2026-12-22 What is in the bin takes no room from the memory quota (Jouni, 2026-12-22).
  *   1.5.0 2026-12-13 A row with new content for a record that is public already, by a caller the publish
  *     gate asks the owner about, is not stored: it is held in the writer's grouped request, reported
  *     `skipped` and listed in `publishRequests` (publish-requests/public-update.ts; finding
@@ -28,6 +31,7 @@
 import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryDbService, BulkWriteItem, BulkWriteOptions } from '../db/memory-db-service.js';
+import { batchInMemoryRoom, type RoomWriter } from '../quota/room.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-content.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
@@ -46,6 +50,8 @@ export async function writeMemoryBatch(
   deps: { storage: Storage; config: AimeatConfig; memoryDb: MemoryDbService },
   caller: {
     principal: string; targetGaii: string;
+    /** The session, which says whether the batch may push deleted records out (quota/room.ts mayEndBinned). Left out: it may not. */
+    session?: RoomWriter;
     /**
      * Set when the publish gate asks the owner about this caller (memoryWriterAsk answered 'ask'). A
      * row that raises a record to public then lands at the level the record had and gets a request.
@@ -75,9 +81,14 @@ export async function writeMemoryBatch(
     },
   });
   const supplied = new Map(items.map(item => [item.key, item.aiProvenanceId]));
-  const result = await storage.transaction(async () => {
+  // The whole batch is measured and stored under the namespace's write lock (services/quota/room.ts).
+  const atMost = items.reduce((sum, item) => sum + Buffer.byteLength(JSON.stringify(item.value ?? null), 'utf8'), 0);
+  const result = await batchInMemoryRoom({ storage, config }, caller.targetGaii, atMost, caller.session ?? null, async (totalAtMost) => {
     const result = await memoryDb.writeMany(caller.targetGaii, items, {
       ...opts,
+      // The batch measures against the kept total, which counts the bin; a deleted record makes room at
+      // once, as for a single write (services/quota.ts). What other writes are adding now takes room.
+      quota: { ...opts.quota, totalQuotaBytes: totalAtMost },
       prepare: async (records, existing) => {
         // The closed node first (plan V1.6): a row raising a record to public on a node that shows its
         // content to signed-in accounts only is stored at 'members', so the gate below sees no raise.

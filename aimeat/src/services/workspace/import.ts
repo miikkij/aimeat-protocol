@@ -17,6 +17,7 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-22 — The room of the records is held while they are written (services/quota/room.ts).
  *   2026-12-13 -- The rows are written first of the writes, in one step with the row quota count
  *     (transfer-rows.ts writeRestoredRows), so a parallel append cannot take the restore past the quota
  *     and a refusal still restores nothing (F-167076e0a1).
@@ -68,6 +69,7 @@ import {
   type ImportCaller, type RestoreClamp, type RestoreSkip,
 } from './import-gates.js';
 import { memoryCeilings } from '../memory/ceilings.js';
+import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { storedSectionsBoundError } from './sections.js';
 import { MAX_SCHEMA_CHARS } from './change-core.js';
 
@@ -125,14 +127,18 @@ export async function importWorkspace(
 
 /** Restore a workspace from already-parsed data + an image map (filename → bytes). The reusable core
  *  shared by the single-workspace import and the organism bundle import. */
-export async function restoreWorkspace(
-  storage: Storage,
-  config: AimeatConfig,
-  opts: {
-    orgId: string; importerGaii: string; importerOwner: string; caller: ImportCaller;
-    data: WorkspaceExportJson; images: Map<string, Buffer>;
-  },
-): Promise<ImportResult> {
+export async function restoreWorkspace(storage: Storage, config: AimeatConfig, opts: RestoreOpts): Promise<ImportResult> {
+  // The room its records take is held until the last one is written (services/quota/room.ts).
+  const taken: Array<() => Promise<void>> = [];
+  try { return await restoreInto(storage, config, opts, taken); } finally { for (const release of taken) await release(); }
+}
+
+interface RestoreOpts {
+  orgId: string; importerGaii: string; importerOwner: string; caller: ImportCaller;
+  data: WorkspaceExportJson; images: Map<string, Buffer>;
+}
+
+async function restoreInto(storage: Storage, config: AimeatConfig, opts: RestoreOpts, taken: Array<() => Promise<void>>): Promise<ImportResult> {
   const { orgId, importerGaii, importerOwner, caller, data, images: imageFiles } = opts;
   if (!data || data.aimeatWorkspaceExport !== WS_EXPORT_VERSION || !data.manifest) {
     throw new Error('Unrecognised workspace export (wrong format/version)');
@@ -280,6 +286,9 @@ export async function restoreWorkspace(
     const said = fits.refusal.message.trim();
     throw new RestoreRefused(fits.refusal.status, fits.refusal.code, `${at}${said}${said.endsWith('.') ? '' : '.'} Nothing was restored.`);
   }
+  const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, importerGaii, fits.measured.addedBytes, caller));
+  if (!room.ok) throw new RestoreRefused(413, 'QUOTA_EXCEEDED', `${room.reason} Nothing was restored.`);
+  taken.push(room.release);
 
   // 0d) The rows of the row spaces, as prepared above, FIRST of the writes: the quota is counted in the
   // same step as their write (transfer-rows.ts writeRestoredRows, F-167076e0a1), so an append in the

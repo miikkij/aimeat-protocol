@@ -54,7 +54,7 @@ const accounts = () => { n++; const t = `${Date.now().toString(36)}${n}`; return
 const config = {
     nodeId: NODE, aiJobSlots: 1, aiJobMaxChain: 3, aiJobMaxQueued: 1000, aiJobMaxQueuedPerOwner: 1000,
     aiJobMaxPromptBytes: 1_000_000, aiJobLogRetentionDays: 7, sttMaxMb: 1,
-    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024, memoryOverageMorselsPerMbMonth: 0,
+    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024,
     // The installer's own AI call limit: three a minute.
     rateLimits: { openrouter: { windowMs: 60_000, max: 3 } },
 } as unknown as AimeatConfig;

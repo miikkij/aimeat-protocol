@@ -10,6 +10,7 @@
  *   test/e2e-admin-doors-2.ts; this is the page's fold over the list it already fetches.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owners-tab-model.test.ts
  * @version-history
+ *   2026-12-22 — Stop and lift of a deactivated account's paid contracts.
  *   2026-11-15 — Invented fixture names in place of real account names.
  *   v1.0.0 — 2026-09-12 — Initial (the Owners page in the poster face).
  */
@@ -75,6 +76,22 @@ describe('the doors a row may draw', () => {
 
   it('keeps both doors on a directory-managed account, which the operator may still offboard', () => {
     expect(row('heidi')).toMatchObject({ managedBy: 'conn-entra-1', canGrant: true, canDisable: true });
+  });
+});
+
+describe('the paid contracts of a deactivated account (Jouni, 2026-12-22)', () => {
+  const at = (paid?: boolean, disabled = true, name = 'trent') => decorate(
+    [{ name, created_at: DAYS(30), ...(disabled ? { disabled_at: DAYS(3) } : {}), ...(paid === undefined ? {} : { paid_contracts_stopped: paid }) }], 'jouni')[0]!;
+
+  it('offers the stop while they run on, and the lift once they are stopped, never both', () => {
+    expect(at(false)).toMatchObject({ contractsStopped: false, canStopContracts: true, canRunContracts: false });
+    expect(at(true)).toMatchObject({ contractsStopped: true, canStopContracts: false, canRunContracts: true });
+  });
+
+  it('offers neither on an open account, on your own row, or when the node did not say', () => {
+    expect(at(true, false)).toMatchObject({ contractsStopped: false, canStopContracts: false, canRunContracts: false });
+    expect(at(false, true, 'jouni')).toMatchObject({ canStopContracts: false, canRunContracts: false });
+    expect(at()).toMatchObject({ contractsStopped: false, canStopContracts: false, canRunContracts: false });
   });
 });
 

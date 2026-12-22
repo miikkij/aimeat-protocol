@@ -10,6 +10,7 @@
  *   import { handleStorageUpload, declaredFromMeta } from './upload-storage.js';
  *   await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data);
  * @version-history
+ *   v1.7.0 — 2026-12-22 — A refusal for full storage carries its figures (`details.quota`), as the envelope does.
  *   v1.6.1 — 2026-12-13 — The write asks the token's store with the rights its writer had at the mint
  *     (`store_by_operator`), not as an operator, so a store the operator closed to people after the mint
  *     refuses a person's presigned or direct upload; a token without the key is asked as before
@@ -38,6 +39,7 @@ import type { Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, StorageFileRecord } from '../storage/interface.js';
 import { writeStorageFile } from '../services/stored-files/write.js';
+import { quotaDetailsOf } from '../services/quota/full-words.js';
 import { requesterFromMeta } from '../services/stored-files/publish.js';
 import { pageWriterFromMeta } from '../services/stored-files/page-keys.js';
 import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
@@ -146,8 +148,8 @@ export async function handleStorageUpload(
     // this upload, as it does to the same agent's inline write (services/publish-requests/upload-gate.ts).
     const liveGate = !requester && actorIsAgent ? await uploadPublishGate(storage, config.nodeId, actor) : undefined;
 
-    // The key fence, the two size ceilings, the account-wide quota, the record shape, the overage
-    // charge and the change events are services/stored-files/write.ts, shared with POST /v1/storage
+    // The key fence, the two size ceilings, the account-wide quota, the record shape
+    // and the change events are services/stored-files/write.ts, shared with POST /v1/storage
     // and aimeat_storage_upload. This door's own business is reading the token meta and rendering
     // the answer. `sub` is the token subject, set server-side at mint from resolveIdentity(), so the
     // owner the file lands under is never anything a client sent.
@@ -185,10 +187,11 @@ export async function handleStorageUpload(
     if (!written.ok) {
         // A refused direct upload leaves no object behind: it will never become a file.
         if (object) await discardStorageObject(storage, object.blobRef, `the write refused it (${written.code})`);
-        res.status(written.status).json({ success: false, error: written.code, message: written.message });
+        const details = quotaDetailsOf(written.code, written.message);
+        res.status(written.status).json({ success: false, error: written.code, message: written.message, ...(details ? { details } : {}) });
         return;
     }
-    const { file, overageMorsels } = written;
+    const { file } = written;
 
     // 202 when the file was stored at the level it had and making it public waits for the owner.
     res.status(written.publishRequest ? 202 : 200).json({
@@ -209,9 +212,6 @@ export async function handleStorageUpload(
         // the bytes went.
         federate: file.federate ?? false,
         created_at: file.createdAt,
-        // What the account-wide quota cost this upload. The charge already happened on this path;
-        // reporting it is what tells the caller their balance moved.
-        ...(overageMorsels > 0 ? { overage_charged: overageMorsels } : {}),
         // Ready-to-embed, owner-addressed URL. Embedding this in a workspace document scopes the file to
         // that workspace's members on save (never the public internet) — use it, not /v1/storage/<key>.
         embed_url: pubEmbedUrl(file.ownerGaii, file.key),

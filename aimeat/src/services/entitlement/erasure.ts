@@ -40,6 +40,10 @@
  * @structure revokeEntitlementsOfAccount(storage, account, nodeId?) → EntitlementErasure
  * @usage const { asConsumer, asProvider } = await revokeEntitlementsOfAccount(storage, 'bob', config.nodeId);
  * @version-history
+ *   2026-12-22 — The erasure ends what was paid for and marks the contract (endedByErasure), one ended before
+ *     included, so the next holder of the name gets nothing of it (change-prover, portion 36).
+ *   2026-12-22 — A right is revoked on its stored version (services/record-cas.ts; security review portion 36,
+ *     F-8158e52bc6).
  *   2026-12-13 — entitlementsOfAccount: the same records read by the same rule, for the account's
  *     data export.
  *   v1.0.0 — 2026-10-01 — Initial: account erasure left exchange contracts and grants active for a
@@ -47,7 +51,10 @@
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { localAccountOf, runAsNode } from '../../utils/gaii.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { NS_ENTITLEMENT, NS_GRANT_PUBLIC, type MeteredEntitlement } from '../metered/entitlements.js';
+import { heldSince } from '../metered/holder.js';
+import { endPaidTerm } from '../metered/meter.js';
 
 /** How many records the step revoked. A record where the account is both parties counts once, as consumer. */
 export interface EntitlementErasure {
@@ -99,10 +106,12 @@ async function listAll(storage: Storage, account: string): Promise<AccountEntitl
   const who = accountOfPrincipal(account);
   if (!who) return [];
   const out: AccountEntitlement[] = [];
+  // What an earlier holder of the name was a party to is not this account's to export.
+  const since = await heldSince(storage, account);
   for (const [ns, prefix] of SPACES) {
     for (const row of await scan(storage, ns, prefix)) {
       const ent = row.value as MeteredEntitlement | null;
-      if (!ent || typeof ent !== 'object') continue;
+      if (!ent || typeof ent !== 'object' || new Date(ent.createdAt).getTime() < since) continue;
       const side = accountOfPrincipal(ent.consumerGaii) === who ? 'consumer'
         : accountOfPrincipal(ent.providerGhii) === who ? 'provider' : null;
       if (side) out.push({ kind: ns === NS_ENTITLEMENT ? 'contract' : 'grant', side, record: ent });
@@ -127,24 +136,22 @@ async function revokeAll(storage: Storage, account: string): Promise<Entitlement
   for (const [ns, prefix] of SPACES) {
     for (const row of await scan(storage, ns, prefix)) {
       const ent = row.value as MeteredEntitlement | null;
-      if (!ent || typeof ent !== 'object' || ent.state === 'revoked') continue;
+      if (!ent || typeof ent !== 'object' || ent.endedByErasure) continue;
       const asConsumer = accountOfPrincipal(ent.consumerGaii) === who;
       const asProvider = !asConsumer && accountOfPrincipal(ent.providerGhii) === who;
       if (!asConsumer && !asProvider) continue;
 
-      const now = new Date().toISOString();
-      const value: MeteredEntitlement = { ...ent, state: 'revoked', updatedAt: now };
-      await storage.setMemory({
-        key: row.key,
-        ownerGaii: ns,
-        value,
-        visibility: 'private',
-        tags: ['metered-entitlement'],
-        ttlHours: null,
-        version: 1,
-        createdAt: ent.createdAt || row.createdAt,
-        updatedAt: now,
-      });
+      // On the stored version, under the key the row was found at: a call that runs now keeps its count, and
+      // none of its writes brings the contract back. What was paid for ends with the account, and the mark
+      // keeps the contract from the next holder of the name (services/metered/holder.ts). One the parties
+      // had ended before gets the same, and keeps the time it ended.
+      const nowMs = Date.now();
+      await updateRecord<MeteredEntitlement | null>(storage, ns, row.key, v => (v ?? null) as MeteredEntitlement | null,
+        live => (!live || live.endedByErasure ? UNCHANGED : {
+          ...endPaidTerm(live, nowMs), state: 'revoked', endedByErasure: true,
+          updatedAt: live.state === 'revoked' ? live.updatedAt : new Date(nowMs).toISOString(),
+        }), { tag: 'metered-entitlement' });
+      if (ent.state === 'revoked') continue;
       if (asConsumer) result.asConsumer++;
       else result.asProvider++;
     }

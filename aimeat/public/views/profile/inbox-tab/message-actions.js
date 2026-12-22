@@ -9,13 +9,13 @@
  * @usage
  *   const { onDeleteMsg, ... } = messageActions({ showToast, confirm, setThread, loadLists, ... });
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A star the server did not store goes back, and the person reads why (a full memory).
  *   v1.0.0 — 2026-09-07 — Extracted (max-file-lines), with the delete that made the file outgrow it.
  */
 import { t } from '/js/i18n.js';
 import * as messages from '/js/services/messages.js';
 import * as tracked from '/js/services/tracked-responses.js';
 import { parkMessage } from './helpers.js';
-import { swallowed } from '/js/swallowed.js';
 
 /**
  * @param {object} deps everything these handlers used to close over in InboxTab.
@@ -72,7 +72,12 @@ export function messageActions({
     const on = !next.has(msg.id);
     if (on) next.add(msg.id); else next.delete(msg.id);
     setImportant(next);
-    await tracked.setMessageImportant(msg.id, on).catch(err => { swallowed('inbox-tab: toggleImportant', err); });
+    // A star the server did not store goes back to what it was, and the person reads why.
+    try { await tracked.setMessageImportant(msg.id, on); }
+    catch (err) {
+      setImportant(cur => { const back = new Set(cur); if (on) back.delete(msg.id); else back.add(msg.id); return back; });
+      showToast?.(err.message || t('profile.error'), true);
+    }
   };
 
   return { onTrackMsg, onParkMsg, onDeleteMsg, cancelTracked, toggleImportant };

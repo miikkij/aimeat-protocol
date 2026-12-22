@@ -32,6 +32,8 @@
  *   and a pointer with the withdrawal mark cleared brings no package back. The withdrawal is recorded
  *   on the record and on the pointer. A purge deletes the package's sale terms record too.
  * @version-history
+ *   v1.4.2 — 2026-12-22 — An owner whose storage is full withdraws a package, and its shares end: a
+ *     pointer with no room for the mark stopped the withdrawal half way (security review portion 34).
  *   v1.4.1 — 2026-11-28 — The anonymous refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.4.0 — 2026-11-01 — Decides on trustedAudienceOf, not the pointer's visibility, version or
  *     withdrawal mark; records the withdrawal on the audience record; a purge deletes the sale terms
@@ -171,7 +173,10 @@ export async function withdrawPackage(
             mimeType: 'application/json; charset=utf-8',
             visibility: fileVisibilityOf(trusted.visibility ?? 'public'),
         });
-        if (!written.ok) throw new Error(`withdrawing ${packageId}: the pointer could not be written: ${written.message}`);
+        // A full account still withdraws: the record above is what every read decides on, so only the file's
+        // own copy of the mark is missing, and the rest of the withdrawal (its shares) goes on.
+        if (!written.ok && written.code !== 'QUOTA_EXCEEDED') throw new Error(`withdrawing ${packageId}: the pointer could not be written: ${written.message}`);
+        if (!written.ok) logger.warn('datapackage: withdrawn by its record; the pointer file has no room for the mark', { package: packageId, owner: ownerGhii });
     }
     // Its named shares end with it (plan D0.3, D3): status revoked with endedReason package-withdrawn, so
     // the party reads SHARE_ENDED and a version published again later is not shared again by itself.

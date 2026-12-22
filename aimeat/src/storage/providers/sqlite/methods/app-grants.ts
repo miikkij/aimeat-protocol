@@ -8,6 +8,8 @@
  * @structure appGrantMethods
  * @usage Object.assign(SqliteStorage.prototype, appGrantMethods) in ../index.ts
  * @version-history
+ *   v1.6.0 — 2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its
+ *     ceiling in one statement (security review portion 36, F-fba1bbb00d).
  *   v1.5.0 — 2026-12-17 — listAppGrantsForApp: the live grants of one app in one SELECT (security review
  *     portion 24, F-09ff51d90a).
  *   v1.4.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session
@@ -107,6 +109,18 @@ export const appGrantMethods = {
       .run(...params);
     if (result.changes === 0) return null;
     return this.getAppGrant(grantId);
+  },
+
+  async addAppGrantSpend(this: SqliteStorage, grantId: string, morsels: number): Promise<boolean> {
+    return this.db.prepare(
+      `UPDATE app_grants SET spentMorsels = spentMorsels + @morsels
+       WHERE grantId = @grantId AND (spendCapMorsels IS NULL OR spentMorsels + @morsels <= spendCapMorsels)`,
+    ).run({ grantId, morsels }).changes > 0;
+  },
+
+  async giveBackAppGrantSpend(this: SqliteStorage, grantId: string, morsels: number): Promise<void> {
+    this.db.prepare('UPDATE app_grants SET spentMorsels = MAX(0, spentMorsels - @morsels) WHERE grantId = @grantId')
+      .run({ grantId, morsels });
   },
 
   async setAppGrantScopesIf(this: SqliteStorage, grantId: string, expected: readonly string[], next: string[]): Promise<boolean> {

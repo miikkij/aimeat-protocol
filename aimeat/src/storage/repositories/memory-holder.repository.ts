@@ -14,9 +14,11 @@
  *   the old row and go with the account. One UPDATE of the holder keeps the row as it is.
  *
  *   A ROW IN THE BIN STAYS. Its writer deleted it; the bin is theirs and goes with the account.
- * @structure MemoryHolderRepository · TaggedKeysPage
+ * @structure MemoryHolderRepository · TaggedKeysPage · BinnedMemoryRow
  * @usage implemented by both storage providers (methods/memory-holder.ts); called through Storage.
  * @version-history
+ *   v1.3.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
+ *     read past the first page with `skip` (services/memory/bin-room.ts).
  *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page (limit, after): a departing writer's
  *     rows across every organism can be many.
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag, in
@@ -71,4 +73,21 @@ export interface MemoryHolderRepository {
    * (holder, key) order, after the row `after` names; a page shorter than `limit` is the last.
    */
   listOrganismHeldKeysTagged(tags: string[], page: TaggedKeysPage): Promise<Array<{ ownerGaii: string; key: string }>>;
+
+  /**
+   * What lies in one holder's bin, the oldest delete first, without a value: at most `limit` rows, with
+   * `prefix` only the keys under it, with `skip` the ones after that many. `byteSize` is what the row
+   * counts in {@link MemoryRepository.getMemoryTotals}.
+   */
+  listBinnedMemory(ownerGaii: string, opts: { limit: number; prefix?: string; skip?: number }): Promise<BinnedMemoryRow[]>;
+
+  /**
+   * Remove these keys of one holder for good, each with its archived earlier versions. Only what is in the
+   * bin goes: a key put back meanwhile stays. The caller is services/memory/bin-room.ts, which ends the
+   * grace window of the oldest deletes when the bin is full. Returns how many went.
+   */
+  purgeBinnedMemory(ownerGaii: string, keys: string[]): Promise<number>;
 }
+
+/** One record in the bin, without its value. */
+export interface BinnedMemoryRow { key: string; byteSize: number; createdAt: string; deletedAt: string }

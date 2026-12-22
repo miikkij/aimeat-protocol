@@ -78,12 +78,14 @@ describe('writes at one moment', () => {
   });
 });
 
-describe('who pays past the quota', () => {
+// Until 2026-12-22 the owner paid in morsels for what the builders wrote past the quota; since then a write
+// that adds is refused, whoever writes, and nobody pays (Jouni, 2026-12-22).
+describe('a full space', () => {
   const full = async () => {
     const f = await appSpaceFixture({ rows: [BOARD], config: { appSpaceQuotaMb: 1 } });
     await f.setBalance(ALICE, 1000);
     const filled = await uploadSpaceFile(f.deps, { caller: f.owner(), appId: f.appId, path: 'fill.png', data: Buffer.alloc(MB - 40, 1), mimeType: 'image/png' });
-    expect(filled.ok && filled.overage_morsels).toBe(0);
+    expect(filled.ok).toBe(true);
     return f;
   };
 
@@ -96,12 +98,13 @@ describe('who pays past the quota', () => {
     expect(await ownRows(f, 'board')).toEqual([]);
   });
 
-  it('a person\'s row within the quota is stored, and the owner\'s own row past it is stored and billed', async () => {
+  it('a person\'s row within the quota is stored, and the owner\'s own row past it is refused and costs nothing', async () => {
     const f = await full();
     expect(codeOf(await append(f, f.person('bob'), 'board', [{ body: { t: 1 } }]))).toBe('ok');
     const own = await append(f, f.owner(), 'board', [{ body: { text: 'x'.repeat(80) } }]);
-    expect(own).toMatchObject({ ok: true, overage_morsels: f.config.storageOverageMorselsPerGbMonth });
-    expect(await f.balance(ALICE)).toBe(1000 - f.config.storageOverageMorselsPerGbMonth);
+    expect(own).toMatchObject({ ok: false, status: 413, code: 'QUOTA_EXCEEDED' });
+    expect(await f.balance(ALICE)).toBe(1000);
+    expect(await ownRows(f, 'board')).toHaveLength(1);
   });
 });
 
@@ -142,25 +145,26 @@ describe('the per-minute limit', () => {
 });
 
 describe('a new version of a file (C1)', () => {
-  it('in an app space costs nothing when it takes no more room, and is billed when it grows past the quota', async () => {
+  it('in an app space is stored when it takes no more room, and is refused when it grows past the quota (Jouni, 2026-12-22)', async () => {
     const f = await appSpaceFixture({ config: { appSpaceQuotaMb: 1 } });
     await f.setBalance(ALICE, 500);
     const up = (bytes: number) => uploadSpaceFile(f.deps, { caller: f.owner(), appId: f.appId, path: 'art/ship.png', data: Buffer.alloc(bytes, 1), mimeType: 'image/png' });
-    expect(await up(0.9 * MB)).toMatchObject({ ok: true, overage_morsels: 0 });
-    expect(await up(0.9 * MB)).toMatchObject({ ok: true, overage_morsels: 0 });
-    expect(await f.balance(ALICE)).toBe(500);
-    expect(await up(1.2 * MB)).toMatchObject({ ok: true, overage_morsels: f.config.storageOverageMorselsPerGbMonth });
+    expect(await up(0.9 * MB)).toMatchObject({ ok: true });
+    expect(await up(0.9 * MB)).toMatchObject({ ok: true });
+    expect(await up(1.2 * MB)).toMatchObject({ ok: false, status: 413, code: 'QUOTA_EXCEEDED' });
     // Over the quota already: the same size again adds nothing.
-    const after = await f.balance(ALICE);
-    expect(await up(1.2 * MB)).toMatchObject({ ok: true, overage_morsels: 0 });
-    expect(await f.balance(ALICE)).toBe(after);
+    f.config.appSpaceQuotaMb = 2;
+    expect(await up(1.2 * MB)).toMatchObject({ ok: true });
+    f.config.appSpaceQuotaMb = 1;
+    expect(await up(1.2 * MB)).toMatchObject({ ok: true });
+    expect(await f.balance(ALICE)).toBe(500);
   });
 
   it('in a person\'s storage is not refused at the limit, and a second file still is', async () => {
     const f = await appSpaceFixture({ config: { storageQuotaMb: 1 } });
     const put = (key: string, bytes: number) => writeStorageFile(f.deps, ALICE_GHII, { key, data: Buffer.alloc(bytes, 1), mimeType: 'image/png', visibility: 'private' });
-    expect(await put('photo.png', 0.9 * MB)).toMatchObject({ ok: true, overageMorsels: 0 });
-    expect(await put('photo.png', 1_000_000)).toMatchObject({ ok: true, overageMorsels: 0 });
+    expect(await put('photo.png', 0.9 * MB)).toMatchObject({ ok: true });
+    expect(await put('photo.png', 1_000_000)).toMatchObject({ ok: true });
     expect(await put('other.png', 0.5 * MB)).toMatchObject({ ok: false, status: 413, code: 'QUOTA_EXCEEDED' });
     expect((await f.storage.getStorageFileMeta(ALICE_GHII, 'photo.png'))?.size).toBe(1_000_000);
   });

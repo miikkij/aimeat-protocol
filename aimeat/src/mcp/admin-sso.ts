@@ -11,6 +11,8 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-22 — aimeat_admin_owner_disable takes `stop_paid_contracts` (services/owner/operator-close.ts,
+ *     the same service as POST /v1/admin/owners/:name/disable; Jouni, 2026-12-22).
  *   2026-12-15 — aimeat_admin_sso_update changes the MCP half live, as a person does; create and update
  *     name the agent that acts, so binding an organism the operator does not hold tells its owners;
  *     create takes `restore` (the developer's decisions of 2026-12-15).
@@ -40,8 +42,9 @@ import {
 } from '../services/sso/connections.js';
 import { buildSsoOverview, buildSsoConnectionRow } from '../services/sso/overview.js';
 import {
-  resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL, deactivateOwnerByOperator, reactivateOwnerByOperator,
+  resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL, reactivateOwnerByOperator,
 } from '../services/owner/lifecycle.js';
+import { closeOwnerByOperator } from '../services/owner/operator-close.js';
 import { resetTotpByOperator } from '../services/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { emitChange } from '../services/event-bus.js';
@@ -135,16 +138,17 @@ export function registerAdminSsoTools(
   mcp.registerTool('aimeat_admin_owner_disable', { description: descriptionFor('aimeat_admin_owner_disable'),
     inputSchema: zodShapeFor('aimeat_admin_owner_disable'),
     annotations: annotationsFor('aimeat_admin_owner_disable') },
-    async ({ name }) => {
+    async ({ name, stop_paid_contracts }) => {
       const by = await operatorName();
       if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
-      const r = await deactivateOwnerByOperator(storage, name, by, { config, actorGaii: agentGaii });
+      const r = await closeOwnerByOperator(storage, config, { target: name, by, actorGaii: agentGaii, stopPaidContracts: stop_paid_contracts });
       if (!r.ok) return refuse(`${r.code}: ${r.message}`);
       emitChange('ghii');
-      const result = r.result!;
+      const result = r.result;
       return text({
         name, disabled: true,
         sessions_revoked: result.sessionsRevoked, pats_revoked: result.patsRevoked, grants_revoked: result.grantsRevoked,
+        paid_contracts_stopped: r.paidContractsStopped, buyers_told: r.buyersTold,
         ...(result.incomplete.length ? { incomplete: result.incomplete } : {}),
       });
     });

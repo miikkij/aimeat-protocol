@@ -115,8 +115,8 @@ export async function organismArchiveOp(
       // An unarchive returns rows to their principals' key counts (and, on PostgreSQL, bytes), so it
       // asks the same limits a write asks, and is rolled back whole when it would pass one
       // (secaudit2026nov08 round 14). The limits asked are those of the unarchiving account, in person
-      // and through its agents: another member's rows come back without asking that member's count or
-      // charging that member overage, because the member cannot unarchive and the creator cannot change
+      // and through its agents: another member's rows come back without asking that member's count,
+      // because the member cannot unarchive and the creator cannot change
       // the member's count (secaudit2026nov08b round 15, other-principal-ceiling-refuses-and-charges).
       const target = v.target;
       const own = (await archivedOwnersUnder(storage, target)).filter(o => isSameOwner(o, caller.principal));

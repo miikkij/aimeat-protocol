@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description AIMEAT Memory Service — key-value memory CRUD, search, file management.
  * @version-history
+ *   2026-12-22 — The three updates and deleteMemory take agentGaii: that agent's entry, never the owner's.
+ *   2026-12-22 — createMemory takes expectedVersion (0 = the key must be free).
+ *   2026-12-22 — An upload refused for full storage is said in the reader's language (refusal-words.js).
  *   2026-11-10 — listFilesPage: one page of the stored files.
  *   2026-11-10 — listMemoriesMetaPage: one page of a key space (prefix, sort, offset, limit).
  *   v1.1.0 — 2026-06-10 — Add getMemory(key) single-entry read (GET /v1/memory/:key).
@@ -18,6 +21,7 @@
  *                          (wish-useampi-tiedostos-il-yksi-oletus-ja-tallentaja-voi-valita-s-).
  */
 import { api, apiGet, apiPost, apiDelete } from '/js/api.js';
+import { uploadRefusalText } from '/js/refusal-words.js';
 import { swallowed } from '/js/swallowed.js';
 import { t } from '/js/i18n.js';
 import { authHeaders } from '/js/services/auth.js';
@@ -168,9 +172,12 @@ export async function librarianSearch(query, limit, scope) {
  * Create a new memory entry.
  * @param {string} [agentGaii] Owner-session only — store the entry under one of
  *   the owner's own agents (the agent's GAII) instead of the owner's GHII.
+ * @param {number} [expectedVersion] The version this write replaces; 0 = nothing may be stored under the
+ *   key yet. Another version there answers VERSION_CONFLICT. Left out, the write replaces what is there.
  */
-export async function createMemory(key, value, visibility, tags, groupId, agentGaii) {
+export async function createMemory(key, value, visibility, tags, groupId, agentGaii, expectedVersion) {
   const body = { key, value, visibility: visibility || 'private' };
+  if (typeof expectedVersion === 'number') body.expected_version = expectedVersion;
   if (tags) body.tags = Array.isArray(tags) ? tags : tags.split(',').map(t => t.trim()).filter(Boolean);
   if (visibility === 'group' && groupId) body.group_id = groupId;
   if (agentGaii) body.agent = agentGaii;
@@ -178,6 +185,14 @@ export async function createMemory(key, value, visibility, tags, groupId, agentG
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/**
+ * The address of one entry. With `agentGaii` (the owner's session only) it is that agent's entry and no
+ * other; without it the owner's own entry answers first, then an agent's.
+ */
+function entryUrl(key, agentGaii) {
+  return `/v1/memory/${encodeURIComponent(key)}${agentGaii ? `?agent=${encodeURIComponent(agentGaii)}` : ''}`;
 }
 
 /** Update (PUT) a memory entry value. */
@@ -188,27 +203,27 @@ export async function updateMemory(key, value, version) {
   });
 }
 
-/** Update multiple fields on a memory entry (must include version). */
-export async function updateMemoryFull(key, fields) {
-  return api(`/v1/memory/${encodeURIComponent(key)}`, {
+/** Update multiple fields on a memory entry (must include version). `agentGaii`: see entryUrl. */
+export async function updateMemoryFull(key, fields, agentGaii) {
+  return api(entryUrl(key, agentGaii), {
     method: 'PUT',
     body: JSON.stringify(fields),
   });
 }
 
-/** Update visibility on a memory entry. */
-export async function updateMemoryVisibility(key, visibility, version, groupId) {
+/** Update visibility on a memory entry. `agentGaii`: see entryUrl. */
+export async function updateMemoryVisibility(key, visibility, version, groupId, agentGaii) {
   const body = { visibility, version };
   if (visibility === 'group' && groupId) body.group_id = groupId;
-  return api(`/v1/memory/${encodeURIComponent(key)}`, {
+  return api(entryUrl(key, agentGaii), {
     method: 'PUT',
     body: JSON.stringify(body),
   });
 }
 
-/** Update tags on a memory entry. */
-export async function updateMemoryTags(key, tags, version) {
-  return api(`/v1/memory/${encodeURIComponent(key)}`, {
+/** Update tags on a memory entry. `agentGaii`: see entryUrl. */
+export async function updateMemoryTags(key, tags, version, agentGaii) {
+  return api(entryUrl(key, agentGaii), {
     method: 'PUT',
     body: JSON.stringify({ tags, version }),
   });
@@ -222,9 +237,9 @@ export async function updateFileTags(key, tags) {
   });
 }
 
-/** Delete a memory entry. */
-export async function deleteMemory(key) {
-  return apiDelete(`/v1/memory/${encodeURIComponent(key)}`);
+/** Delete a memory entry. `agentGaii`: see entryUrl. */
+export async function deleteMemory(key, agentGaii) {
+  return apiDelete(entryUrl(key, agentGaii));
 }
 
 /** List files. Returns array. */
@@ -309,11 +324,8 @@ export async function uploadFilePresigned(file, key, mimeType, visibility, tags,
   const resp = await fetch(uploadTarget(uploadUrl), {
     method: 'PUT', headers: { 'Content-Type': mime }, body: file,
   });
-  const payload = await resp.json().catch(() => null);   // eslint-disable-line aimeat/no-silent-catch -- a non-JSON error body falls back to the status line below
-  if (!resp.ok) {
-    throw new Error(payload?.message || t('profile.files.uploadHttpFailed', { name: file.name, status: resp.status }));
-  }
-  return payload;
+  if (!resp.ok) throw new Error(await uploadRefusalText(resp, t('profile.files.uploadHttpFailed', { name: file.name, status: resp.status })));
+  return resp.json().catch(() => null);   // eslint-disable-line aimeat/no-silent-catch -- a stored file whose answer is not JSON is stored all the same
 }
 
 /** Upload a file (base64). Small files only — prefer uploadFilePresigned(). */

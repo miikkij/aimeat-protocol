@@ -13,18 +13,52 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
+ *     read past the first page with `skip` (services/memory/bin-room.ts).
+ *   v1.3.0 — 2026-12-22 — binnedMemoryBytes and memoryTotalsOver: how much a holder holds, for the quota
+ *     (services/quota.ts, services/quota/over-quota.ts).
  *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page: LIMIT and a keyset after (holder, key).
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
 import type Database from 'better-sqlite3';
-import type { TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
+import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
+import { globPrefix } from '../../../key-prefix.js';
 
 /** What these methods use of SqliteStorage. */
 interface HolderHost { db: Database.Database }
 
 export const memoryHolderMethods = {
+  async binnedMemoryBytes(this: HolderHost, ownerGaii: string): Promise<number> {
+    // Every row of the owner counts in the kept total here, the archived ones too.
+    const row = this.db.prepare('SELECT COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii = ? AND deletedAt IS NOT NULL').get(ownerGaii) as { b: number };
+    return row.b;
+  },
+
+  async memoryTotalsOver(this: HolderHost, minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>> {
+    return this.db.prepare('SELECT ownerGaii, bytes FROM memory_totals WHERE bytes > ? ORDER BY bytes DESC, ownerGaii LIMIT ?')
+      .all(minBytes, Math.max(1, Math.floor(limit))) as Array<{ ownerGaii: string; bytes: number }>;
+  },
+
+  async listBinnedMemory(this: HolderHost, ownerGaii: string, opts: { limit: number; prefix?: string; skip?: number }): Promise<BinnedMemoryRow[]> {
+    return this.db.prepare(
+      `SELECT key, COALESCE(byteSize, 0) AS byteSize, createdAt, deletedAt FROM memory
+       WHERE ownerGaii = ? AND deletedAt IS NOT NULL${opts.prefix ? ' AND key GLOB ?' : ''} ORDER BY deletedAt, key LIMIT ? OFFSET ?`,
+    ).all(ownerGaii, ...(opts.prefix ? [globPrefix(opts.prefix)] : []), Math.max(1, Math.floor(opts.limit)), Math.max(0, Math.floor(opts.skip ?? 0))) as BinnedMemoryRow[];
+  },
+
+  async purgeBinnedMemory(this: HolderHost, ownerGaii: string, keys: string[]): Promise<number> {
+    const row = this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ? AND deletedAt IS NOT NULL');
+    const history = this.db.prepare('DELETE FROM memory_history WHERE ownerGaii = ? AND key = ?');
+    let gone = 0;
+    for (const key of keys) {
+      if (row.run(ownerGaii, key).changes === 0) continue;
+      history.run(ownerGaii, key);
+      gone++;
+    }
+    return gone;
+  },
 
   async reassignMemoryOwner(this: HolderHost, fromOwner: string, toOwner: string, keys: string[]): Promise<string[]> {
     if (keys.length === 0 || fromOwner === toOwner) return [];

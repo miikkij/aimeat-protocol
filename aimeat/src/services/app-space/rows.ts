@@ -11,8 +11,8 @@
  *   (data-map/app-space-rows.ts) is read on every call: its schema is checked by the code that checks
  *   a workspace row (workspace-rows/row-schema.ts checkRowBodies), its index fields go to the same
  *   three columns (workspace-rows/row-space.ts columnsForBody), and its limits hold for everyone but
- *   the per-minute one, which builders do not meet. Past the app's byte quota the app's owner pays, so
- *   only the builders write there; a person using the app is refused.
+ *   the per-minute one, which builders do not meet. Past the app's byte quota a row that adds is
+ *   refused, whoever appends it; a space that drops its oldest rows goes on when it gives up as much.
  *
  *   ONE ROW PER PERSON. A space that declares `onePerUser` names each person's row from the person,
  *   with a keyed hash (the node's pseudonym key, classification/pseudonymise.ts), so the unique index
@@ -30,11 +30,9 @@
  * @usage const out = await appendSpaceRows({ storage, config }, { caller, appClaim, appId, space: 'scores', rows: [{ body }] });
  * @version-history
  *   v1.1.0 — 2026-12-22 — Security review portion 30. The limits, the author of a repeated row id and
- *     the write are one step (F-4dedf8a1b9, F-448cf789ee); a person who does not build the app is
- *     refused past the app's quota, where the owner had paid for every such row (F-7b2703bbcd); the
- *     per-minute limit counts a replaced and a removed row (F-8735af51f2). The refusal at a full space
- *     says that the row was not stored and cost nothing, and it asks whether the write lies past the
- *     limit, not whether it costs: a write past it is free inside a GB already paid for (./quota.ts).
+ *     the write are one step (F-4dedf8a1b9, F-448cf789ee); a row that adds past the app's quota is
+ *     refused, where the owner had paid in morsels for every such row (F-7b2703bbcd); the
+ *     per-minute limit counts a replaced and a removed row (F-8735af51f2).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import { createHmac, randomUUID } from 'node:crypto';
@@ -45,8 +43,7 @@ import { decideAppRows, type AppRowsAsk } from './rows-access.js';
 import type { AppRowSpaceDecl } from '../data-map/app-space-rows.js';
 import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../workspace-rows/row-space.js';
 import { checkRowBodies } from '../workspace-rows/row-schema.js';
-import { checkAppSpaceQuota } from './quota.js';
-import { chargeOverage } from '../quota.js';
+import { appSpaceUsage, checkAppSpaceQuota } from './quota.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { pseudonymKey } from '../classification/pseudonymise.js';
 import { emitAppSpaceChange } from '../event-bus.js';
@@ -143,12 +140,17 @@ async function giveBackWrites(w: Writer, rows: number): Promise<void> {
 }
 
 /** What an append wrote, before the answer is made. */
-interface Appended { ok: true; written: number; kept: number; dropped: number; overageMorsels: number }
+interface Appended { ok: true; written: number; kept: number; dropped: number }
+
+/** Thrown inside the write's transaction to take back an append that grew a space already over its quota. */
+class SpaceFullRollback extends Error {
+  constructor(readonly refusal: Refusal) { super(refusal.message); }
+}
 
 export async function appendSpaceRows(
   deps: Deps, ask: Ask & { rows: Array<{ rowId?: unknown; occurredAt?: unknown; body?: unknown }> },
 ): Promise<{
-  ok: true; side: string; space: string; written: number; kept: number; row_ids: string[]; dropped: number; overage_morsels: number;
+  ok: true; side: string; space: string; written: number; kept: number; row_ids: string[]; dropped: number;
 } | Refusal> {
   const { storage, config } = deps;
   if (!Array.isArray(ask.rows) || ask.rows.length === 0) return refusal(400, 'NO_ROWS', 'Pass at least one row to append, as rows: [{ body: { ... } }].');
@@ -230,7 +232,7 @@ export async function appendSpaceRows(
       if (decl.onePerUser && !beats(decl.keep, r.rank, old.rank)) { kept++; continue; }
       toWrite.push(r);
     }
-    if (!toWrite.length) return { ok: true, written: 0, kept, dropped: 0, overageMorsels: 0 };
+    if (!toWrite.length) return { ok: true, written: 0, kept, dropped: 0 };
 
     const adding = toWrite.filter(r => !stored.has(r.rowId)).length;
     if (adding > 0 && decl.whenFull === 'refuse') {
@@ -243,17 +245,20 @@ export async function appendSpaceRows(
     const addBytes = toWrite.reduce((n, r) => n + r.bytes, 0);
     const replacingBytes = toWrite.reduce((n, r) => n + (stored.get(r.rowId)?.bytes ?? 0), 0);
     const quota = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes });
-    // The excess is the app owner's to pay, so only the app's builders write past the quota (Jouni,
-    // 2026-12-22). A person using the app is refused there, also inside a GB the owner has paid for, in
-    // words that say nothing of the owner's balance.
-    if (!d.builder && (!quota.allowed || quota.billed)) {
-      return refusal(413, 'QUOTA_EXCEEDED', 'This app\'s own space is full, so it takes no new rows from the people who use it. The row was not stored, and it cost the app\'s owner nothing. The app\'s owner or its builders make room: they remove rows, keys or files the app no longer needs, or ask the operator to raise the quota.');
-    }
-    if (!quota.allowed) return refusal(413, quota.code ?? 'QUOTA_EXCEEDED', quota.reason ?? 'The app space quota is exceeded.');
+    // Past the quota nobody adds (Jouni, 2026-12-22). A person using the app cannot make room, so their
+    // words name who can; the builders read how full it is.
+    const full = quota.allowed ? null : d.builder
+      ? refusal(413, quota.code ?? 'QUOTA_EXCEEDED', quota.reason ?? 'The app space quota is exceeded.')
+      : refusal(413, 'QUOTA_EXCEEDED', 'This app\'s own space is full, so it takes no new rows. The row was not stored. The app\'s owner or its builders make room: they remove rows, keys or files the app no longer needs, or ask the operator for more room.');
+    // A space that drops its oldest rows may give up as much as it takes, which only the write shows.
+    if (full && decl.whenFull !== 'drop-oldest') return full;
     await storage.appendAppRows(toWrite);
-    if (quota.overageMorsels > 0) await chargeOverage(storage, app.ownerGhii, quota.overageMorsels, 'storage_overage');
     const dropped = decl.whenFull === 'drop-oldest' ? await storage.trimAppRows(app.appId, side, decl.name, maxRows) : 0;
-    return { ok: true, written: toWrite.length, kept, dropped, overageMorsels: quota.overageMorsels };
+    if (full && (await appSpaceUsage(storage, app.appId)).bytes > quota.app.bytes) throw new SpaceFullRollback(full);
+    return { ok: true, written: toWrite.length, kept, dropped };
+  }).catch((err: unknown) => {
+    if (err instanceof SpaceFullRollback) return err.refusal;
+    throw err;
   });
 
   // The minute is taken before the write, so calls at one moment share it, and what was not written
@@ -272,7 +277,7 @@ export async function appendSpaceRows(
   if (!out.ok) return out;
   if (out.written) emitAppSpaceChange(app.appId, decl.name, side, d.closed ? 'builders' : decl.audience);
   return {
-    ok: true, side, space: decl.name, written: out.written, kept: out.kept, row_ids: batch.map(r => r.rowId), dropped: out.dropped, overage_morsels: out.overageMorsels,
+    ok: true, side, space: decl.name, written: out.written, kept: out.kept, row_ids: batch.map(r => r.rowId), dropped: out.dropped,
   };
 }
 

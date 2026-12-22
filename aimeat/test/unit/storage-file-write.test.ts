@@ -1,13 +1,13 @@
 /**
  * @file test/unit/storage-file-write.test.ts
  * @description The one write behind POST /v1/storage and aimeat_storage_upload. What is pinned here
- *   is what the two copies disagreed about before they became one: the account-wide quota and the
- *   overage charge that follows it (present on the HTTP door, absent on the tool, so the same upload
- *   was billed through one and free through the other), the anonymous key fence, and the presigned
+ *   is what the two copies disagreed about before they became one: the account-wide quota
+ *   (present on the HTTP door, absent on the tool), the anonymous key fence, and the presigned
  *   token meta, which used to drop `group_id` and land a group file bound to no group.
  * @structure Three describes: writeStorageFile(), mintStorageUploadUrl() and removeStorageFile().
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-file-write.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-22 — A write past the account quota is refused, not charged (Jouni, 2026-12-22).
  *   v1.2.0 — 2026-11-04 — The write and the mint refuse visibility 'group' with no group id.
  *   v1.1.1 — 2026-10-29 — The fake storage answers getMemory: the quota now asks whether the owner keeps
  *     files in storage of their own (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
@@ -39,7 +39,6 @@ const config = {
     baseUrl: 'https://node.example',
     storageMaxFileSizeMb: 10,
     storageQuotaMb: 1,
-    storageOverageMorselsPerGbMonth: 100,
 } as unknown as AimeatConfig;
 
 const createStorageFile = vi.fn(async (f: StorageFileRecord) => f);
@@ -74,13 +73,12 @@ beforeEach(() => {
 });
 
 describe('writeStorageFile', () => {
-    it('stores the file and reports no overage inside the quota', async () => {
+    it('stores the file inside the quota', async () => {
         const out = await writeStorageFile(deps, OWNER, { key: 'notes/a.txt', data: bytes(64), mimeType: 'text/plain' });
         expect(out.ok).toBe(true);
         expect(stored().key).toBe('notes/a.txt');
         expect(stored().ownerGaii).toBe(OWNER);
         expect(stored().visibility).toBe('private');
-        expect(out.ok && out.overageMorsels).toBe(0);
     });
 
     it('fences an anonymous principal out of every key but anonymous/', async () => {
@@ -100,19 +98,20 @@ describe('writeStorageFile', () => {
         expect(createStorageFile).not.toHaveBeenCalled();
     });
 
-    it('refuses when the ACCOUNT quota is passed and the balance cannot cover the overage', async () => {
+    it('refuses when the ACCOUNT quota is passed', async () => {
         const out = await writeStorageFile(deps, OWNER, { key: 'big.bin', data: bytes(2 * 1024 * 1024) });
         expect(out).toMatchObject({ ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account' });
         expect(createStorageFile).not.toHaveBeenCalled();
     });
 
-    it('charges the overage when the balance covers it, the step the tool door skipped entirely', async () => {
+    // Until 2026-12-22 this write was stored against 100 morsels; morsels have no part in storage (Jouni, 2026-12-22).
+    it('refuses past the ACCOUNT quota whatever the balance, and takes nothing from it', async () => {
         getGHIIByOwner.mockResolvedValue({ morselBalance: 500 });
         const out = await writeStorageFile(deps, OWNER, { key: 'big.bin', data: bytes(2 * 1024 * 1024) });
-        expect(out.ok).toBe(true);
-        expect(out.ok && out.overageMorsels).toBe(100);
-        expect(debitBalance).toHaveBeenCalledWith(OWNER, 100);
-        expect(addTransaction).toHaveBeenCalledWith(expect.objectContaining({ type: 'storage_overage', amount: -100 }));
+        expect(out).toMatchObject({ ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account' });
+        expect(createStorageFile).not.toHaveBeenCalled();
+        expect(debitBalance).not.toHaveBeenCalled();
+        expect(addTransaction).not.toHaveBeenCalled();
     });
 
     it('refuses a workspace-visible file that names no workspace', async () => {

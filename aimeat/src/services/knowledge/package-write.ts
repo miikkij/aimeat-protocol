@@ -15,8 +15,8 @@
  *
  *   THE WHOLE SET IS MEASURED FIRST. writeMemoryRecord measures one record at a time, so the fifth
  *   entry over the key ceiling would land after four were stored. The ceilings are asked once over
- *   every planned record before the first write (memoryCeilings with measureOnly, which charges no
- *   overage: each write charges its own), so a refused package leaves nothing behind.
+ *   every planned record before the first write (memoryCeilings), so a refused package leaves nothing
+ *   behind.
  *
  *   A NEW PACKAGE IS NEW KEYS. The records are written with expectedVersion 0, so a key that already
  *   holds a record is refused rather than replaced.
@@ -52,7 +52,7 @@ export async function writePackageRecords(
     for (const r of records) fresh.set(r.key, await deps.storage.getMemory(caller.targetGaii, r.key));
     const taken = records.find(r => fresh.get(r.key));
     if (taken) return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: `The key "${taken.key}" already holds a record; a new package writes new keys only.` };
-    const measured = await memoryCeilings(deps, caller.targetGaii, records.map(r => ({ key: r.key, value: r.value })), fresh, { measureOnly: true });
+    const measured = await memoryCeilings(deps, caller.targetGaii, records.map(r => ({ key: r.key, value: r.value })), fresh);
     if (!measured.ok) return { ok: false, status: measured.refusal.status, code: measured.refusal.code, message: measured.refusal.message };
 
     const written: MemoryRecord[] = [];

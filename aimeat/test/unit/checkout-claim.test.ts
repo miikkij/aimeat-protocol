@@ -11,6 +11,8 @@
  *     for it, never for a line fulfilled as a task.
  * @usage cd aimeat && pnpm exec vitest run test/unit/checkout-claim.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The key of a checkout that is marked for it holds the amount and the currency too
+ *     (security review portion 34).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit S8-03, S8-04).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -76,6 +78,13 @@ describe('Stripe charges carry an Idempotency-Key', () => {
         expect(keys[0]).toBe(stripeIdempotencyKey('checkout', 'chk_1', 'pm_card_visa'));
         expect(keys[1]).toBe(keys[0]);
         expect(keys[2]).not.toBe(keys[0]);
+    });
+
+    it('for a checkout whose key holds its terms, another amount, another currency or a card that is also kept is another key', async () => {
+        const args = { buyerGhii: BUYER, amount: 2_000_000, currency: 'EUR', reference: 'chk_1', fee: 0, instrument: 'pm_card_visa', seller, keyTerms: true };
+        for (const other of [{}, { amount: 3_000_000 }, { currency: 'USD' }, { saveForLater: true }]) await handler.collect({} as never, { ...args, ...other } as never);
+        const keys = fetched.map(f => f.headers['Idempotency-Key']).filter(k => !k?.endsWith('-customer'));
+        expect(new Set(keys).size).toBe(4);
     });
 
     it('a renewal sends the key of its period', async () => {

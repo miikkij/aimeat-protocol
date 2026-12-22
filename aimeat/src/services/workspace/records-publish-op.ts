@@ -11,6 +11,7 @@
  * @usage
  *   const r = await publishRecordsBatchOp(deps, caller, { organismId, ws, namespace, instances });
  * @version-history
+ *   2026-12-22 — The room of direct values is held while they are written (services/quota/room.ts).
  *   2026-12-13 — A direct value's level meets the rules every other memory write applies: a node that
  *     shows content to signed-in accounts only stores public as members, a content label's audience cap
  *     fails that record alone, and a caller the node's publish gate asks about (an agent without
@@ -41,6 +42,7 @@ import { isRaiseToPublic } from '../publish-gate.js';
 import { memoryCapRefusal, memoryWriterAsk, fileMemoryPublishRequest } from '../memory/publish-gate.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { memoryCeilings, type PlannedWrite } from '../memory/ceilings.js';
+import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { type AiProvenanceLevel, type AiProvenanceMethod } from '../../models/ai-provenance-schemas.js';
@@ -260,13 +262,16 @@ export async function publishRecordsBatchOp(
 
     // Direct values are new bytes that were never a draft, so the draft write's memory ceilings were
     // never asked of them: asked here, of whoever will hold the keys, before anything is written.
+    // The room they take is held until they are written (services/quota/room.ts).
+    const taken: Array<() => Promise<void>> = [];
+    const release = async (): Promise<void> => { for (const r of taken.splice(0)) await r(); };
     if (directValues && ids.length) {
-        const over = await directValueCeilings(deps, caller, { organismId, ws, namespace }, directValues, args.dryRun === true);
-        if (over) return over;
+        const over = await directValueCeilings(deps, caller, { organismId, ws, namespace }, directValues, args.dryRun ? null : taken).catch(async (err: unknown) => { await release(); throw err; });
+        if (over) { await release(); return over; }
     }
     const expMap = args.expectedVersions && typeof args.expectedVersions === 'object' ? args.expectedVersions : undefined;
     const { results: stored, refusal } = ids.length
-        ? await H.publishDraftsBatch(organismId, ws, namespace, ids, publisher, expMap, directValues, { createOnly: args.createOnly === true, dryRun: args.dryRun === true })
+        ? await H.publishDraftsBatch(organismId, ws, namespace, ids, publisher, expMap, directValues, { createOnly: args.createOnly === true, dryRun: args.dryRun === true }).finally(release)
         : { results: [] as BatchPublishItemResult[], refusal: undefined };
     // The whole batch is one namespace, so a space the manifest does not declare refuses all of it.
     if (refusal) return refusal;
@@ -385,7 +390,9 @@ async function filePublishAsk(
 async function directValueCeilings(
     deps: WorkspaceOpsDeps, caller: WorkspaceOpsCaller,
     at: { organismId: string; ws: string | undefined; namespace: string },
-    directValues: Record<string, { value: unknown }>, dryRun: boolean,
+    directValues: Record<string, { value: unknown }>,
+    /** Takes the release of the room each holder's records were given; the caller calls them all. Null for a dry run, which takes none. */
+    taken: Array<() => Promise<void>> | null,
 ): Promise<WorkspaceOpRefusal | null> {
     const { storage, config } = deps;
     const { ot, refusal } = await readPublishSpace(storage, at.organismId, at.ws, at.namespace, { nodeId: config.nodeId });
@@ -415,11 +422,15 @@ async function directValueCeilings(
         if (versioned) add(caller.principal, id, `${nsPrefix}${id}.version.next`, dv.value, null);
     }
     for (const [target, set] of sets) {
-        const out = await memoryCeilings({ storage, config }, target, set.planned, set.known, { measureOnly: dryRun });
+        const out = await memoryCeilings({ storage, config }, target, set.planned, set.known);
         if (!out.ok) {
             const at2 = out.refusal.index !== undefined ? `Record "${set.ids[out.refusal.index]}": ` : '';
             return refuse(out.refusal.status, out.refusal.code, `${at2}${out.refusal.message} Nothing was written.`);
         }
+        if (!taken) continue;
+        const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, target, out.measured.addedBytes, ownerGhiiOf(target) === caller.ownerGhii ? caller : null));
+        if (!room.ok) return refuse(413, 'QUOTA_EXCEEDED', `${room.reason} Nothing was written.`);
+        taken.push(room.release);
     }
     return null;
 }

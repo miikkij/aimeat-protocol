@@ -15,7 +15,8 @@
  * @structure respondMeteredRefusal · meteredRefusalText
  * @version-history
  *   v1.6.0 — 2026-12-22 — `seller_deactivated`: 403 ACCOUNT_DISABLED, the code a buyer with no account
- *                         here gets for the same reason (exchange/party-buy.ts; Jouni, 2026-12-22).
+ *                         here gets for the same reason (exchange/party-buy.ts; Jouni, 2026-12-22). Two
+ *                         sentences: the operator stopped the contracts, or the call is a new purchase.
  *   v1.5.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-07-28 — Split out when the metered chokepoint stopped writing HTTP itself.
  *   v1.1.0 — 2026-08-10 — PaywallResponder + createRefusalRecorder: a refusal can be captured
@@ -54,11 +55,17 @@ export function meteredRefusalText(outcome: Refusal, label: string, config?: Aim
       return { status: 402, code: 'ENTITLEMENT_INACTIVE',
         message: `Your EXCHANGE entitlement for ${label} is ${e.state} (contract ${e.contractRef}).` };
     }
-    case 'seller_deactivated':
+    case 'seller_deactivated': {
+      const closed = `The seller is not available now: the account that sells ${label} was deactivated on ${outcome.since}`;
+      const ref = outcome.entitlement.contractRef;
+      // `newMoney`: the call is a new purchase (a price per call, the next block, the next month).
       return { status: 403, code: 'ACCOUNT_DISABLED',
-        message: `The seller is not available now: the account that sells ${label} was deactivated on ${outcome.since}. `
-          + `Nothing was charged. Your contract stays (${outcome.entitlement.contractRef}), and it works again when the `
-          + 'operator of this server reactivates that account.' };
+        message: outcome.newMoney
+          ? `${closed}, and this call would be a new purchase from it. Nothing was charged. Your contract stays (${ref}): `
+            + 'what you have already paid for works to its end, and you can buy more when the operator of this server reactivates that account.'
+          : `${closed}, and the operator of this server stopped its contracts. Nothing was charged. Your contract stays (${ref}), `
+            + 'and it works again when the operator lets the contracts run or reactivates that account.' };
+    }
     case 'refused_rate': {
       const e = outcome.entitlement;
       return { status: 429, code: 'RATE_LIMITED',

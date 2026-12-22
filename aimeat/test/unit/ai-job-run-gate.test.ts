@@ -48,7 +48,7 @@ const ECO = `eco:tool#alice@${NODE}`;
 const base = {
     nodeId: NODE, aiJobSlots: 1, aiJobMaxChain: 3, aiJobMaxQueued: 10, aiJobMaxQueuedPerOwner: 10,
     aiJobMaxPromptBytes: 1_000_000, aiJobLogRetentionDays: 7, sttMaxMb: 1, classificationMode: 'off',
-    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024, memoryOverageMorselsPerMbMonth: 0,
+    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024,
 };
 const single = { ...base, port: 40001 } as unknown as AimeatConfig;
 const procA = { ...base, port: 40001, nodeProcesses: 'multiple' } as unknown as AimeatConfig;

@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-22 — aimeat_admin_owner_disable forwards stop_paid_contracts (Jouni, 2026-12-22).
  *   2026-12-16 — aimeat_capabilities_list with network: GET /v1/federation/network-directory (federation phase C.3).
  *   2026-12-15 -- aimeat_knowledge_get reads GET /v1/knowledge/:id/entries: the package with its entries and their
  *     values, as the node MCP tool answers. GET /v1/knowledge/:id answered the manifest only.
@@ -564,7 +565,10 @@ export const coreTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_admin_owner_disable',
-        handler: ({ client }, input) => client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/disable`),
+        handler: ({ client }, input) => {
+            const stop = optionalBoolean(input, 'stop_paid_contracts');
+            return client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/disable`, stop === undefined ? {} : { stop_paid_contracts: stop });
+        },
     },
     {
         name: 'aimeat_admin_owner_enable',

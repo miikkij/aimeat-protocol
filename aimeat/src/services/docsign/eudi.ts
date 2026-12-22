@@ -610,7 +610,7 @@ export async function answerWalletResponse(ctx: DocsignCtx, s: WalletSession, fo
     await recordWalletSignature(ctx, s.requestId, s.signer, s.sha256, wallet, `${base}-signed.pdf`);
   } catch (err) {
     // The request moved on between the check above and the seal: the stored PDF is no signature's,
-    // so it goes. The overage charge, if the write made one, is not refunded (quota.ts has no refund).
+    // so it goes.
     const removed = await removeStorageFile({ storage: ctx.storage, config: ctx.config }, s.signer, key);
     if (!removed.ok) logger.warn('docsign: the signed PDF of a refused wallet answer could not be removed', { request: s.requestId, key, code: removed.code });
     await refuse(err instanceof DocsignError ? err.code : 'DOCSIGN_ERROR', err instanceof Error ? err.message : String(err));

@@ -19,6 +19,7 @@
  *   import OrganismsTab from '/views/profile/organisms-tab.js';
  *   <OrganismsTab session={session} showToast={showToast} onStats={onStats} />
  * @version-history
+ *   v2.43.2 -- 2026-12-22 -- A refused import is said in the reader's language, as a failure.
  *   v2.43.1 -- 2026-12-13 -- The visibility select's fallback label is "Visibility".
  *   v2.43.0 -- 2026-12-05 -- A link from another page can open a workspace on one of its spaces (session key aimeat.ws.openSpace, read once).
  *   v2.42.2 -- 2026-11-27 -- An organism's counts (workspaces, members, agents) draw the folder,
@@ -114,6 +115,7 @@ import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
 const html = htm.bind(h);
 import { t, tOr } from '/js/i18n.js';
+import { refusalMessage } from '/js/refusal-words.js';
 import { useConfirm } from '/components/Modal.js';
 import { SettingsPage } from '/components/SettingsPage.js';
 import { FigureStrip } from '/components/FigureStrip.js';
@@ -333,11 +335,11 @@ export default function OrganismsTab({ session, showToast, onStats }) {
     try {
       const res = await fetch('/v1/organisms/import', { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/zip' }, body: file });
       const body = await res.json();
-      if (!res.ok) throw new Error(body?.error?.message || 'Import failed');
+      if (!res.ok) throw new Error(refusalMessage(body, 'Import failed'));
       showToast(t('organisms.orgImported') || 'Organism imported');
       await loadData();
       if (body.data?.organism_id) setOpenId(body.data.organism_id);
-    } catch (e) { showToast((e && e.message) || 'Import failed'); }
+    } catch (e) { showToast((e && e.message) || 'Import failed', true); }
     finally { setImportingOrg(false); }
   };
 

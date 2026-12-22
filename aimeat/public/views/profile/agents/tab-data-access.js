@@ -5,6 +5,12 @@
  * @description Data Access tab: shared tags, memory areas, knowledge packages,
  *   and effective scope summary.
  * @version-history
+ *   v1.37.3 -- 2026-12-22 -- A stored key's save and delete name this agent. With the same key at the owner
+ *     they changed the owner's record, and the agent's stayed as it was.
+ *   v1.37.2 -- 2026-12-22 -- A new key whose name is taken does not replace the stored value without a word:
+ *     the form asks (memory-tab/entry-exists.js).
+ *   v1.37.1 -- 2026-12-22 -- A stored value's editor opens on one read of the record and saves on that
+ *     read's version, so a change the agent makes meanwhile is refused, not written over.
  *   v1.37.0 -- 2026-10-02 -- The new key's visibility Select has its visible label (profile.memory.visLabel), translated options (knowledge.visibility.*) and the question mark that explains it: memory.visibility (components/HelpTip.js).
  *   v1.36.1 -- 2026-09-26 -- A stored value scrolls after 300px again, as main's
  *     .pf-agd-memory-preview did (Code scroll="medium"; fix pass).
@@ -78,7 +84,10 @@ import { t } from '/js/i18n.js';
 import { apiGet, apiPatch } from '/js/api.js';
 import { timeAgo } from '/js/utils.js';
 import { getDirectives, getDataAccessOverview, upsertDirectives } from '/js/services/agent-directives.js';
-import { updateMemoryFull, deleteMemory, createMemory } from '/js/services/memory.js';
+import { getMemory, updateMemoryFull, deleteMemory } from '/js/services/memory.js';
+import { createEntry, EntryExists } from '../memory-tab/entry-exists.js';
+import { refusalMessage } from '/js/refusal-words.js';
+import { editDraft } from '../memory-tab/record-values.js';
 import * as skillsService from '/js/services/skills.js';
 import { useConfirm } from '/components/Modal.js';
 import { swallowed } from '/js/swallowed.js';
@@ -150,6 +159,8 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
   // Stored-key inline value editing.
   const [editingKey, setEditingKey] = useState(null);
   const [editValue, setEditValue] = useState('');
+  const [keyThere, setKeyThere] = useState(null);   // { key, version } of a stored key the new one would replace
+  const [editVersion, setEditVersion] = useState(null);   // the version the editor's text was read at
   const [savingKey, setSavingKey] = useState(false);
   // Stored-key creation form.
   const [addingKey, setAddingKey] = useState(false);
@@ -406,11 +417,20 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
     setExpandedValue(await fetchMemoryValue(mk.key));
   }
 
-  function startEditKey(mk) {
-    setExpandedKey(mk.key);
-    setEditingKey(mk.key);
-    // expandedValue holds the freshly-fetched value text; seed the editor from it.
-    setEditValue(typeof expandedValue === 'string' && expandedValue !== '...' ? expandedValue : '');
+  // The editor opens on one read of the record, and the save names the version of that read. The list's
+  // version moves on while a person types: named with the older text, it let the save write over a change
+  // the agent had made meanwhile.
+  async function startEditKey(mk) {
+    try {
+      const record = (await getMemory(mk.key, { agent: agent?.gaii || agentName }))?.data;
+      const draft = editDraft(record);
+      setEditValue(draft.value);
+      setEditVersion(draft.version);
+      setExpandedKey(mk.key);
+      setEditingKey(mk.key);
+    } catch (err) {
+      showToast(refusalMessage(err, t('profile.agents.detail.data_access.saveValueError')), true);
+    }
   }
 
   function cancelEditKey() {
@@ -425,7 +445,7 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
       // raw string.
       let parsed;
       try { parsed = JSON.parse(editValue); } catch { parsed = editValue; }   // eslint-disable-line aimeat/no-silent-catch -- a browser API refusing here IS the answer
-      await updateMemoryFull(mk.key, { value: parsed, version: mk.version });
+      await updateMemoryFull(mk.key, { value: parsed, version: editVersion }, agent?.gaii || agentName);
       showToast(t('profile.agents.detail.data_access.valueSaved'));
       setEditingKey(null);
       await loadData({ showSpinner: false });
@@ -439,7 +459,7 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
   function handleDeleteKey(mk) {
     confirm(t('profile.agents.detail.data_access.confirmDeleteKey', { key: mk.key }), async () => {
       try {
-        await deleteMemory(mk.key);
+        await deleteMemory(mk.key, agent?.gaii || agentName);
         showToast(t('profile.agents.detail.data_access.keyDeleted'));
         if (expandedKey === mk.key) { setExpandedKey(null); setExpandedValue(null); }
         setEditingKey(null);
@@ -450,7 +470,8 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
     }, { danger: true });
   }
 
-  async function handleCreateKey() {
+  /** Store the new key; `version` is the one it replaces, when the person chose to replace a stored key. */
+  async function handleCreateKey(version) {
     const key = newKeyName.trim();
     if (!key || creatingKey) return;
     setCreatingKey(true);
@@ -462,7 +483,9 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
       // Store under the AGENT's GAII (not the owner GHII) so the entry belongs
       // to the agent being viewed.
       const gaii = agent?.gaii || agentName;
-      await createMemory(key, parsed, newKeyVis, undefined, undefined, gaii);
+      const found = await createEntry({ key, value: parsed, visibility: newKeyVis, agent: gaii }, version);
+      setKeyThere(found === null ? null : { key, version: found });
+      if (found !== null) return;
       showToast(t('profile.agents.detail.data_access.keyCreated'));
       setAddingKey(false);
       setNewKeyName('');
@@ -655,15 +678,17 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
           `}
           <${Action} small onClick=${() => setAddingKey(!addingKey)}>+ ${t('profile.agents.detail.data_access.addKey')}<//>`)}>
           ${addingKey && html`<${Space} below="small"><${Fields}>
-            <${TextField} value=${newKeyName} onInput=${setNewKeyName}
+            <${TextField} value=${newKeyName} onInput=${(v) => { setNewKeyName(v); setKeyThere(null); }}
               placeholder=${t('profile.agents.detail.data_access.keyNamePlaceholder')} />
             <${Select} label=${t('profile.memory.visLabel')} help="memory.visibility" value=${newKeyVis} onChange=${setNewKeyVis}
               options=${['private', 'owner', 'public'].map(v => [v, t('knowledge.visibility.' + v)])} />
             <${TextArea} rows=${5} value=${newKeyValue} onInput=${setNewKeyValue}
               placeholder=${t('profile.agents.detail.data_access.keyValuePlaceholder')}
               disabled=${creatingKey} />
+            ${keyThere && html`<${EntryExists} name=${keyThere.key} onOpen=${async () => { await loadData({ showSpinner: false }); startEditKey(keyThere); }}
+              onReplace=${() => handleCreateKey(keyThere.version)} />`}
             <${FormActions}>
-              <${Loud} control disabled=${creatingKey || !newKeyName.trim()} onClick=${handleCreateKey}>
+              <${Loud} control disabled=${creatingKey || !newKeyName.trim()} onClick=${() => handleCreateKey()}>
                 ${creatingKey ? t('profile.agents.detail.data_access.saving') : t('common.save')}
               <//>
               <${Action} small disabled=${creatingKey} onClick=${() => setAddingKey(false)}>${t('common.cancel')}<//>

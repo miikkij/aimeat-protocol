@@ -25,8 +25,9 @@
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
- *   2026-12-22 — A purchase from a deactivated seller answers ACCOUNT_DISABLED with the words every other
- *     surface gives (metered-response.ts), nothing charged (Jouni, 2026-12-22).
+ *   2026-12-22 — A purchase that would take new money for a deactivated seller, or by a contract the
+ *     operator stopped, answers ACCOUNT_DISABLED with the words every other surface gives
+ *     (metered-response.ts), nothing charged (Jouni, 2026-12-22).
  *   2026-12-18 — The seller run's slot is taken by the runner when the run leaves the buying run's
  *     seller queue (invoke.ts), so a purchase waiting there holds none; the runner gets `slotAccount`.
  *   2026-12-18 — A chain of purchases goes PURCHASE_CHAIN_MAX_DEPTH deep at most, refused before anything

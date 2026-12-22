@@ -13,6 +13,7 @@
  * @structure MAX_BYTES · titleOf(value) · useSpaceTitles() → { titleFor(row), want(rows) }
  * @usage const titles = useSpaceTitles(); titles.want(coverLatestRows(ctx)); titles.titleFor(s.latest)
  * @version-history
+ *   2026-12-22 -- An agent's record is named by its own title; with the same key at the owner it had the owner's.
  *   2026-11-27 -- Initial: a key space row names its newest record by title.
  */
 import { useState, useRef } from 'preact/hooks';
@@ -41,10 +42,13 @@ export function titleOf(value) {
 }
 
 const versionOf = (row) => String(row?.version ?? row?.updated_at ?? row?.created_at ?? '');
+/** The agent that holds the row's record, or undefined when it is the person's own. */
+const holderOf = (row) => (String(row?.owner_gaii ?? '').includes('#') ? row.owner_gaii : undefined);
+const idOf = (row) => `${holderOf(row) ?? ''} ${row.key}`;
 
 export function useSpaceTitles() {
-  const [titles, setTitles] = useState({});   // key → { ver, title }
-  const asked = useRef(new Map());            // key → the version a read was started for
+  const [titles, setTitles] = useState({});   // holder and key → { ver, title }
+  const asked = useRef(new Map());            // holder and key → the version a read was started for
 
   /** Read the titles of the rows not read yet at their version; idempotent, so a render may call it. */
   const want = (rows) => {
@@ -52,17 +56,18 @@ export function useSpaceTitles() {
       const key = row?.key;
       if (!key) continue;
       const ver = versionOf(row);
-      if (asked.current.get(key) === ver) continue;
+      const id = idOf(row);
+      if (asked.current.get(id) === ver) continue;
       if (!(Number(row.bytes) <= MAX_BYTES)) continue;
-      asked.current.set(key, ver);
-      memoryService.getMemory(key, { soft: true }).then(
-        (r) => setTitles((prev) => ({ ...prev, [key]: { ver, title: titleOf(r?.data?.value) } })),
+      asked.current.set(id, ver);
+      memoryService.getMemory(key, { soft: true, agent: holderOf(row) }).then(
+        (r) => setTitles((prev) => ({ ...prev, [id]: { ver, title: titleOf(r?.data?.value) } })),
         (err) => swallowed('memory-tab: space title', err));
     }
   };
 
   /** The row's title, the one read for an older version while the new one loads, or null. */
-  const titleFor = (row) => (row?.key ? titles[row.key]?.title || null : null);
+  const titleFor = (row) => (row?.key ? titles[idOf(row)]?.title || null : null);
 
   return { titleFor, want };
 }

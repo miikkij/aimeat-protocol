@@ -12,6 +12,10 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
+ *     read past the first page with `skip` (services/memory/bin-room.ts).
+ *   v1.3.0 — 2026-12-22 — binnedMemoryBytes and memoryTotalsOver: how much a holder holds, for the quota
+ *     (services/quota.ts, services/quota/over-quota.ts).
  *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page: LIMIT and a keyset after (holder, key).
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag,
  *     answered from the partial GIN index of migration 0151.
@@ -21,15 +25,53 @@
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { jsonb } from '../helpers.js';
-import type { TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
+import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
+import { likePrefix } from '../../../key-prefix.js';
 
 /** What these methods use of PostgresKyselyStorage: `db` is the open transaction when there is one. */
 interface HolderHost { readonly db: Kysely<DB> }
+
+const iso = (t: Date | string): string => new Date(t).toISOString();
 
 /** Keys per statement, so one move of a large workspace stays under the parameter limit. */
 const BATCH = 500;
 
 export const memoryHolderMethods = {
+  async binnedMemoryBytes(this: HolderHost, ownerGaii: string): Promise<number> {
+    // An archived row counts no bytes in the kept total (migration 0125), so it is left out here too.
+    const r = await this.db.selectFrom('Memory').select(sql<string>`coalesce(sum("byteSize"), 0)`.as('b'))
+      .where('ownerGaii', '=', ownerGaii).where('deletedAt', 'is not', null).where('archived', '=', false).executeTakeFirst();
+    return Number(r?.b ?? 0);
+  },
+
+  async memoryTotalsOver(this: HolderHost, minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>> {
+    const rows = await this.db.selectFrom('MemoryTotals')
+      .select(['ownerGaii', sql<string>`sum("bytes")`.as('b')])
+      .groupBy('ownerGaii').having(sql<boolean>`sum("bytes") > ${minBytes}`)
+      .orderBy('b', 'desc').orderBy('ownerGaii').limit(Math.max(1, Math.floor(limit))).execute();
+    return rows.map(r => ({ ownerGaii: r.ownerGaii, bytes: Number(r.b) }));
+  },
+
+  async listBinnedMemory(this: HolderHost, ownerGaii: string, opts: { limit: number; prefix?: string; skip?: number }): Promise<BinnedMemoryRow[]> {
+    let q = this.db.selectFrom('Memory').select(['key', 'byteSize', 'archived', 'createdAt', 'deletedAt'])
+      .where('ownerGaii', '=', ownerGaii).where('deletedAt', 'is not', null);
+    if (opts.prefix) q = q.where('key', 'like', likePrefix(opts.prefix));
+    const rows = await q.orderBy('deletedAt').orderBy(sql`"key" COLLATE "C"`).limit(Math.max(1, Math.floor(opts.limit))).offset(Math.max(0, Math.floor(opts.skip ?? 0))).execute();
+    // An archived row counts no bytes in the kept total here (binnedMemoryBytes above).
+    return rows.map(r => ({ key: r.key, byteSize: r.archived ? 0 : r.byteSize, createdAt: iso(r.createdAt), deletedAt: iso(r.deletedAt!) }));
+  },
+
+  async purgeBinnedMemory(this: HolderHost, ownerGaii: string, keys: string[]): Promise<number> {
+    let gone = 0;
+    for (let i = 0; i < keys.length; i += BATCH) {
+      const rows = await this.db.deleteFrom('Memory')
+        .where('ownerGaii', '=', ownerGaii).where('key', 'in', keys.slice(i, i + BATCH)).where('deletedAt', 'is not', null)
+        .returning('key').execute();
+      if (rows.length) await this.db.deleteFrom('MemoryVersion').where('ownerGaii', '=', ownerGaii).where('key', 'in', rows.map(r => r.key)).execute();
+      gone += rows.length;
+    }
+    return gone;
+  },
 
   async reassignMemoryOwner(this: HolderHost, fromOwner: string, toOwner: string, keys: string[]): Promise<string[]> {
     if (keys.length === 0 || fromOwner === toOwner) return [];

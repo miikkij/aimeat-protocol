@@ -23,6 +23,7 @@
  * @structure startMoveIn() · receiveMoveConfirmed() · confirmArrived() · moveStatus()
  * @usage const out = await startMoveIn(deps, caller.ownerGhii);
  * @version-history
+ *   2026-12-22 — A moved record asks for its room as it is written (services/quota/room.ts).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -42,6 +43,7 @@ import type { MoveDeps } from './move-home.js';
 import { pullFiles } from './move-files.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { memoryCeilings } from '../memory/ceilings.js';
+import { memoryRoom, writeInRoom } from '../quota/room.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -200,12 +202,15 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
       const fits = await memoryCeilings({ storage: deps.storage, config: deps.config }, owner, [{ key, value: r.value }]);
       if (!fits.ok) { refused++; keptBack.push({ owner: str(r.owner), key, kind: 'record' }); continue; }
       const now = new Date().toISOString();
-      const made = await deps.storage.createMemoryIfAbsent({
+      // No writer is named: the copy runs by itself, and a record that does not fit is kept back and
+      // reported rather than given the room of what the person deleted here.
+      const stored = await writeInRoom(deps, memoryRoom(deps, owner, fits.measured.addedBytes), () => deps.storage.createMemoryIfAbsent({
         ownerGaii: owner, key, value: r.value, visibility: (str(r.visibility) || 'private') as MemoryRecord['visibility'],
         tags: Array.isArray(r.tags) ? r.tags as string[] : [], ttlHours: typeof r.ttl_hours === 'number' ? r.ttl_hours : null,
         version: 1, createdAt: str(r.created_at) || now, updatedAt: now,
-      } as MemoryRecord);
-      if (made) records++;
+      } as MemoryRecord));
+      if (!stored.ok) { refused++; keptBack.push({ owner: str(r.owner), key, kind: 'record' }); continue; }
+      if (stored.value) records++;
       // A record of that key here already: the one at the old home stays there.
       else keptBack.push({ owner: str(r.owner), key, kind: 'record' });
     }

@@ -17,6 +17,8 @@
  *     aimeat_admin_federation_join runs too: it signs with the node's own key and names its target (every node
  *     from 3.27.0 refused the join without), takes `tier` and `url` (genesis_url still read), and every refusal
  *     says what to do next.
+ *   2026-12-22 — GET /v1/admin/stats answers `over_quota`, the accounts past their memory or file quota
+ *     (services/quota/over-quota.ts; Jouni, 2026-12-22).
  *   2026-11-14 — POST /v1/admin/federation/join trims the address with stripTrailingSlashes, not a
  *     regex that is quadratic on many trailing slashes (CodeQL js/polynomial-redos).
  *   2026-10-27 — secaudit2026oct26: POST /v1/admin/restore hands the restoring actor to restoreBackup,
@@ -83,6 +85,7 @@ import { ROOMS } from '../../services/home/rooms.js';
 import { backupOwner, backupAgent, backupMemories, BACKUP_OMITTED, BACKUP_WITHHELD_NOTE, readableBackupMemories } from '../../services/node-admin/backup-projection.js';
 import { restoreBackup } from '../../services/node-admin/restore.js';
 import { presentWorkCost } from '../../services/morsel.js';
+import { accountsOverQuota } from '../../services/quota/over-quota.js';
 import { sendTrustNotice, type TrustAdvisoryType } from '../../services/federation/trust-notice.js';
 
 export function adminMonitoringRouter(
@@ -174,6 +177,7 @@ export function adminMonitoringRouter(
                 total: actions.length,
                 categories: [...new Set(actions.map(a => a.category).filter(Boolean))],
             },
+            over_quota: await accountsOverQuota(storage, config),
         }));
     });
 

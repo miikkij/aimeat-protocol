@@ -26,6 +26,8 @@
  *   if (refund.outcome === 'failed' || refund.outcome === 'not_possible') await recordUndeliveredPayment(ctx, {...});
  *   throw new CommerceError('FULFILLMENT_FAILED', 502, `... ${refundSentence(refund, session.id)}`);
  * @version-history
+ *   2026-12-22 — settleUndeliveredPayment says how it ended: `delivered` or `returned`; refundSentence says
+ *     when the held payment still pays for the open checkout (security review portion 34, change-prover).
  *   2026-12-22 — One record for each payment, not for each checkout; the reason is stored as one plain line
  *     and shown to the operator as code, who gets a bounded number of messages for one seller
  *     (payment-record.ts); `amount` for a payment returned in part; settleUndeliveredPayment
@@ -71,9 +73,13 @@ export async function refundCollected(
 /**
  * The sentence the buyer reads about their money. Only `refunded` says the payment came back; a
  * payment taken and not returned says so, and says what to do, with the checkout reference the
- * seller's record is filed under.
+ * seller's record is filed under. `paysAgain` is for a checkout that stays open and keeps the payment
+ * (commerce/collect-payment.ts): completing it again charges nothing more.
  */
-export function refundSentence(refund: RefundOutcome, sessionId: string): string {
+export function refundSentence(refund: RefundOutcome, sessionId: string, opts: { paysAgain?: boolean } = {}): string {
+  const again = opts.paysAgain
+    ? 'While this checkout is open and its items are the same, you can complete it again: this payment then pays for it, and nothing more is charged. Do not open a new checkout for the same order until this is settled.'
+    : 'Do not pay for this checkout again until it is settled.';
   switch (refund.outcome) {
     case 'refunded':
       return 'The payment was refunded.';
@@ -82,12 +88,12 @@ export function refundSentence(refund: RefundOutcome, sessionId: string): string
     case 'not_possible':
       return 'The payment was taken and this payment method cannot return it, so the money was NOT refunded. '
         + `Contact the seller, or the people who run this server, and give them the checkout reference ${sessionId}: `
-        + 'the seller has a record of this payment. Do not pay for this checkout again until it is settled.';
+        + `the seller has a record of this payment. ${again}`;
     case 'failed':
     default:
       return 'The payment was taken and the refund did not go through, so the money was NOT returned. '
         + `Contact the seller, or the people who run this server, and give them the checkout reference ${sessionId}: `
-        + 'the seller has a record of this payment. Do not pay for this checkout again until it is settled.';
+        + `the seller has a record of this payment. ${again}`;
   }
 }
 
@@ -192,15 +198,18 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
 }
 
 /**
- * The payment of an undelivered record delivered the order at a later try: the record says so, and no
- * longer tells the seller to return the money. Does nothing when there is no open record of it. Never
- * throws: the order is delivered, and a record that could not be closed is logged.
+ * What an undelivered record waited for has happened: its payment `delivered` the order at a later try,
+ * or its money is with the buyer again (`returned`, as the payment provider says it). The record says so,
+ * and no longer tells the seller to act. Does nothing when there is no open record of it. Never throws: a
+ * record that could not be closed is logged.
  */
-export async function settleUndeliveredPayment(storage: Storage, sellerGhii: string, sessionId: string, trackingCode: string): Promise<void> {
+export async function settleUndeliveredPayment(
+  storage: Storage, sellerGhii: string, sessionId: string, trackingCode: string, how: 'delivered' | 'returned' = 'delivered',
+): Promise<void> {
   try {
     await changePaymentRecord(storage, sellerGhii, UNDELIVERED_PREFIX, sessionId, trackingCode, paymentOf, cur => (
-      cur.status === 'open' ? { ...cur, status: 'delivered', settledAt: new Date().toISOString() } : null));
+      cur.status === 'open' ? { ...cur, status: how, settledAt: new Date().toISOString() } : null));
   } catch (err) {
-    logger.warn('[commerce] the undelivered-payment record of a delivered order could not be closed', { session: sessionId, trackingCode, error: String(err) });
+    logger.warn('[commerce] the record of an undelivered payment that is settled could not be closed', { session: sessionId, trackingCode, error: String(err) });
   }
 }

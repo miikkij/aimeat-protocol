@@ -24,11 +24,14 @@
  *   axes. A record written into the owner's namespace with `visibility:'public'` is exactly as
  *   public as it was before.
  * @structure resolveWriteTarget(req, config, ownerScopeRequested) → { gaii, delegatedOwnerWrite, reservedAllowed } | denial ·
- *   resolveMcpWriteTarget(args) → { gaii } | denial · hasWriteAsOwner · hasWriteReserved
+ *   resolveMcpWriteTarget(args) → { gaii } | denial · namedAgentTarget(storage, auth, own, agent) → { gaii } | denial ·
+ *   hasWriteAsOwner · hasWriteReserved
  * @usage
  *   const t = resolveWriteTarget(req, config, body.owner_scope === true);
  *   if ('deny' in t) { res.status(403).json(error(...t.deny)); return; }
  * @version-history
+ *   v1.5.0 — 2026-12-22 — namedAgentTarget: the rule for POST /v1/memory's `agent`, moved here from
+ *     routes/memory/crud.ts, so `?agent=` on /v1/memory/:key asks the same one.
  *   v1.4.1 — 2026-12-15 — resolveWriteTarget and resolveMcpWriteTarget ask one ownerScopeOutcome, which
  *     the two copies had written twice and once let drift (portion 15 coherence remark 18). Each still
  *     renders its own refusal; no change in behaviour.
@@ -51,6 +54,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { VerifiedToken } from '../auth/jwt.js';
+import type { Storage } from '../storage/interface.js';
 import { resolveIdentity, isOwnerInPerson, parseGAII, isValidGHII } from '../utils/gaii.js';
 import { appMayWriteKey } from '../utils/reserved-keys.js';
 import { serviceAsk } from './permission-ask.js';
@@ -161,6 +165,21 @@ export function resolveWriteTarget(
         delegatedOwnerWrite: true,
         reservedAllowed: hasWriteReserved(req.auth!.scopes),
     };
+}
+
+/**
+ * May this caller name `agent` as the holder of the record it writes, deletes or puts back? The caller's
+ * own identity is itself. Any other: the owner in person, for an agent of their own. An agent, an app and
+ * a visitor from another node name nobody else. The one rule for POST /v1/memory's `agent` and for
+ * `?agent=` on /v1/memory/:key; the caller of this function renders the refusal in its own words.
+ */
+export async function namedAgentTarget(
+    storage: Pick<Storage, 'getAgent'>, auth: WriteTargetAuth, own: string, agent: string,
+): Promise<{ gaii: string } | { deny: 'not-in-person' | 'not-own-agent' }> {
+    if (agent === own) return { gaii: own };
+    if (!isOwnerInPerson(auth)) return { deny: 'not-in-person' };
+    const target = await storage.getAgent(agent);
+    return target && target.owner === auth.owner ? { gaii: agent } : { deny: 'not-own-agent' };
 }
 
 /**

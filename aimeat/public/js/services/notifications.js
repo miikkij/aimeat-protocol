@@ -10,6 +10,7 @@
  *   the page may run with the owner's session (isRunnableActionEndpoint).
  * @usage import * as notif from '/js/services/notifications.js';
  * @version-history
+ *   2026-12-22 — A day in a notice's words is written as the reader writes a date (readerVars).
  *   2026-12-15 — The notice of what keeps working after a password reset, in its two longer forms
  *     (owner_tokens_kept_more, owner_tokens_kept_others), shares the explanation of owner_tokens_kept (HELP_ALIAS).
  *   2026-12-08 — A fan-out step's consent request (approval_workflow_step_*_each) shares the explanation of the
@@ -205,6 +206,8 @@ export function bodyOf(n) { const i = storedI18n(n); return (i?.key && saidNotic
  */
 function readerVars(key, vars) {
   const out = { ...vars };
+  // A day the sender named as YYYY-MM-DD, as the reader writes a date (the day itself, in no time zone).
+  for (const [name, v] of Object.entries(out)) if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) out[name] = fmtDate(v, { timeZone: 'UTC' });
   // A service notice stored before it carried `contact` still names whom to ask: it is always the operators.
   if (String(key).startsWith('operator_service') && !out.contact) out.contact = 'support@operators';
   if (typeof vars.scope_words === 'string' && vars.scope_words) {

@@ -13,6 +13,8 @@
  *   Money is 6-decimal micro-units; morsels are whole units of pacing, never a price. The two never mix.
  * @usage import { exchangeTools } from './definitions/exchange.js';
  * @version-history
+ *   2026-12-22 — aimeat_exchange_proposal_decide names CONTRACT_CHANGED and PURCHASE_LIMIT_NOT_SET and what
+ *     to do about each (security review portion 36).
  *   2026-11-24 — aimeat_app_tool_invoke on the `appdev` surface, to try an app's tools while building
  *     it (wish-v2-surfaces-kuntoon).
  *   2026-11-21 — aimeat_app_tool_invoke's description says to load the app's bound skill and read the
@@ -100,7 +102,7 @@ export const exchangeTools = [
     },
     {
         name: 'aimeat_exchange_accept',
-        description: 'Accept a contract on an offering → mint a durable METERED ENTITLEMENT for YOU (the caller\'s own identity is the consumer — you can never accept on someone else\'s behalf). The per-call PRICE is read AUTHORITATIVELY from the provider\'s extension action, so you cannot undercut the provider or be charged a price you did not accept; you choose only your BUDGET cap (your own spend ceiling) and a contract ref. Re-accepting the same capability keeps prior spend (renegotiation, not a meter reset). Money is 6-decimal micro-units; a contract in morsels counts whole morsels of pacing, which pace use and are never a price. After this, calling /v1/ext/{ext}/{action} is metered against the budget.',
+        description: 'Accept a contract on an offering → mint a durable METERED ENTITLEMENT for YOU (the caller\'s own identity is the consumer — you can never accept on someone else\'s behalf). The per-call PRICE is read AUTHORITATIVELY from the provider\'s extension action, so you cannot undercut the provider or be charged a price you did not accept; you choose only your BUDGET cap (your own spend ceiling) and a contract ref. Re-accepting the same capability keeps prior spend (renegotiation, not a meter reset), and on the same plan also the period or block that is already paid for; on another plan `replaced_plan` in the answer says what was given up. A contract that costs money needs the daily purchase limit your owner sets for you (PURCHASE_LIMIT_NOT_SET without one; give your owner the address in the refusal), or your owner accepts it and you use it; with a limit, every call of yours that costs money counts against it. Money is 6-decimal micro-units; a contract in morsels counts whole morsels of pacing, which pace use and are never a price. After this, calling /v1/ext/{ext}/{action} is metered against the budget.',
         caller: 'agent',
         visibility: agentEverywhere,
         // accept mints a durable metered entitlement (idempotent per (consumer, ext, action): re-accepting
@@ -301,7 +303,7 @@ export const exchangeTools = [
     },
     {
         name: 'aimeat_exchange_proposal_decide',
-        description: 'Decide a renegotiation proposal: `accept` (as the counterparty → supersede the live contract at the agreed terms; the old one is archived to history), `decline` (as the counterparty → no change), or `withdraw` (as the proposer → cancel your own pending proposal). Mutual consent is the authority — a proposed price only binds once the OTHER party accepts.',
+        description: 'Decide a renegotiation proposal: `accept` (as the counterparty → supersede the live contract at the agreed terms; the old one is archived to history), `decline` (as the counterparty → no change), or `withdraw` (as the proposer → cancel your own pending proposal). Mutual consent is the authority — a proposed price only binds once the OTHER party accepts. CONTRACT_CHANGED means the proposal was made on an earlier contract and changed nothing: propose again on the contract as it is now. PURCHASE_LIMIT_NOT_SET means you would raise what your owner can be charged and have no daily purchase limit: the owner sets one, or accepts it themselves.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Decide Renegotiation Proposal', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

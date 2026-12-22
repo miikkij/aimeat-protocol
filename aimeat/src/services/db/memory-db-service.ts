@@ -45,8 +45,8 @@ export interface BulkWriteItem {
   aiProvenanceId?: string;
 }
 
-/** Hard quota numbers for a bulk write (same limits the single-write route enforces). Overage-morsel
- *  charging is NOT applied in bulk — an entry that would exceed the total quota is failed, not charged. */
+/** Hard quota numbers for a bulk write (same limits the single-write route enforces): an entry that would
+ *  grow the total past the quota fails. */
 export interface BulkWriteQuota {
   maxKeysPerOwner: number;
   maxValueSizeBytes: number;
@@ -112,8 +112,7 @@ export class MemoryDbService {
    * + one key-count, instead of per-entry round-trips) and the valid rows are committed together
    * (one transaction on a backend with the bulk primitive). Enforces the SAME hard limits as the single
    * write (per-value size, key count, total-bytes quota) and the injected schema validation; a failing
-   * entry is recorded and skipped without aborting the batch. Overage-morsel charging is not applied in
-   * bulk (an over-quota entry fails). Protocol guards (reserved-key, anonymous namespace, archive,
+   * entry is recorded and skipped without aborting the batch. Protocol guards (reserved-key, anonymous namespace, archive,
    * workspace access) are the route's responsibility and run before this is called.
    */
   async writeMany(ownerGaii: string, items: BulkWriteItem[], opts: BulkWriteOptions): Promise<BulkWriteResult> {
@@ -147,7 +146,8 @@ export class MemoryDbService {
       }
       const existingBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value ?? null), 'utf8') : 0;
       const projected = runningBytes - existingBytes + valueBytes;
-      if (projected > opts.quota.totalQuotaBytes) { results.push({ key, status: 'failed', reason: 'memory quota exceeded' }); continue; }
+      // An entry that adds nothing passes, also over the quota, as the single write's does (services/quota.ts).
+      if (projected > runningBytes && projected > opts.quota.totalQuotaBytes) { results.push({ key, status: 'failed', reason: 'memory quota exceeded' }); continue; }
 
       staged.push({
         key,

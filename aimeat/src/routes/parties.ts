@@ -33,6 +33,8 @@
  *   - POST /v1/admin/parties/:owner/:name/stop, /resume   the operator, for abuse (D2.9)
  * @usage app.use(partiesRouter(config, storage))
  * @version-history
+ *   2026-12-22 — POST /v1/parties/token answers a party with a purchase while the owner's account is closed
+ *     (Jouni, 2026-12-22).
  *   2026-11-04 — The /me endpoints declare the credential strategy acceptCredential('party') instead of
  *     calling partyOf() first in each handler; same answers (codebase analysis 2026-11-03, item B8).
  *   v1.1.0 — 2026-11-01 — The one-time share link: POST /v1/parties/:name/invite, the recipient's
@@ -103,7 +105,9 @@ export function partiesRouter(config: AimeatConfig, storage: Storage): Router {
             cred = user ? { form: 'basic', owner: user.owner, name: user.name, key: body.client_secret } : { form: 'malformed', reason: 'client_id is <owner>/<party name>, for example alice/matti.' };
         }
         if (!cred || cred.form === 'token' || cred.form === 'url-key') { oauthError(401, 'invalid_client', 'Send client_id <owner>/<party name> and client_secret the party key, as a form, JSON or HTTP Basic.'); return; }
-        const v = await verifyParty(deps, cred);
+        // A party with a purchase gets its token while the owner's account is closed: the token opens what
+        // the key opens, which is then the purchase and nothing else.
+        const v = await verifyParty(deps, cred, { boughtReads: true });
         if (!v.ok) { oauthError(v.status === 403 ? 400 : 401, v.status === 403 ? 'unauthorized_client' : 'invalid_client', v.message); return; }
         if (!takeReadSlot(v.ctx.party.uid, Math.max(1, config.partyReadsPerMinute))) {
             res.setHeader('Retry-After', '60');

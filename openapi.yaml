@@ -345,8 +345,9 @@ components:
         Tableau send to an OData feed. Accepted only on the data package reads, the OData feed, the
         package files under /v1/pub and /v1/parties/me; a wrong key on the OData feed answers 401 with
         `WWW-Authenticate: Basic realm="aimeat"`. Never a sign-in to this node. While the owner's
-        account is deactivated, every party key and token of it answers 403 ACCOUNT_DISABLED; they
-        work again when the operator reactivates the account.
+        account is deactivated, every party key and token of it answers 403 ACCOUNT_DISABLED, except on
+        a data package the party bought, which it reads to the end of what it paid; they work again when
+        the operator reactivates the account.
     PartyTokenAuth:
       type: http
       scheme: bearer
@@ -2345,7 +2346,7 @@ components:
             - ACCESS_DENIED: Insufficient permissions
             - NOT_FOUND: Resource not found
             - INSUFFICIENT_MORSELS: Morsel balance too low for the pacing this act takes
-            - QUOTA_EXCEEDED: Memory/storage quota exceeded
+            - QUOTA_EXCEEDED: Memory/storage quota exceeded. When a memory, file or app space quota is full, `details.quota` has the figures: `setting` (the operator's setting that holds the limit), `used_bytes`, `quota_bytes` and `adding_bytes`
             - RATE_LIMITED: Too many requests
             - VERSION_CONFLICT: Optimistic lock failure
             - INVALID_INPUT: Request validation failed
@@ -2985,8 +2986,9 @@ components:
           type: string
           description: >
             Owner-session only — target GAII to store this entry under one of
-            the owner's own agents instead of the owner's GHII. Ignored for
-            agent sessions. The agent must belong to the calling owner.
+            the owner's own agents instead of the owner's GHII. The agent must
+            belong to the calling owner. An agent or an app that names another
+            agent is refused with 403 FORBIDDEN.
           example: claude#alice@aimeat-fi-001-genesis
         ai_provenance_id:
           type: string
@@ -11402,6 +11404,20 @@ components:
         The language version of the front page template to act on, as a two-letter language code
         such as `fi` or `en`. Leave it out for the default page. A value that is not a two-letter
         code is refused with 422 `TEMPLATE_LANG_INVALID`, never read as the default page.
+    NamedMemoryAgent:
+      name: agent
+      in: query
+      required: false
+      schema:
+        type: string
+      description: >
+        The one agent whose record is meant (its GAII), for the owner in person and an agent of
+        their own, by the rule `POST /v1/memory` has for its `agent`. No other record answers for
+        it: a key that agent does not hold is 404, also when the owner or another agent holds it.
+        403 FORBIDDEN for an agent or an app that names somebody else, for a visitor from another
+        node, and for another owner's agent. An empty or repeated `agent` is 400. Without it the
+        owner's own record answers first, then one of their agents'.
+      example: claude#alice@aimeat-fi-001-genesis
     RelayClaim:
       name: X-Relay-Claim
       in: header
@@ -24314,7 +24330,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '413':
-          description: Memory quota exceeded
+          description: 'QUOTA_EXCEEDED: the value would grow what is stored past the memory quota. Nothing is stored; the message says how full it is and what to do. A value that adds nothing and a delete pass, also over the quota.'
         '422':
           description: >
             Nothing was written. UNDECLARED_SPACE: a workspace record whose space the workspace manifest does
@@ -25280,10 +25296,13 @@ paths:
         first, each with the moment it stops being takeable back. Its own path
         rather than a flag on the listing: "what do I have" and "what did I
         throw away" are different questions, and a flag would put the bin one
-        typo away from every AI-facing material assembly.
+        typo away from every AI-facing material assembly. With `agent`, the
+        owner in person sees the bin of that agent of theirs instead of their own.
       tags: [Memory]
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/NamedMemoryAgent'
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -25455,6 +25474,7 @@ paths:
             The reach `DELETE /v1/memory/{key}` has with the same parameter: the
             owner's other agents, and, holding `memory:write-as-owner`, the
             owner's own identity. Whoever could remove a record can put it back.
+        - $ref: '#/components/parameters/NamedMemoryAgent'
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -25563,6 +25583,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: '#/components/parameters/NamedMemoryAgent'
       requestBody:
         required: true
         content:
@@ -25633,6 +25654,14 @@ paths:
         `POST /v1/memory/{key}/restore` is the way back.
 
 
+        A deleted record takes no room in the memory quota. Records and deleted
+        records together hold at most two quotas: a write of the account holder
+        in person past that removes the oldest deleted records for good before
+        their time is over, and so does a write of an agent or an app with
+        `memory:purge`. Any other write is refused there (413 QUOTA_EXCEEDED)
+        and removes nothing.
+
+
         This node deliberately had no delete for most of its life: a value could
         be emptied but never removed, so nothing could be lost by accident. The
         grace window is how that caution survives having a delete. A grace of 0
@@ -25678,7 +25707,9 @@ paths:
             type: string
           description: >
             Operator-only override — target identity (GHII/GAII) whose memory
-            entry should be deleted. Ignored for non-operator sessions.
+            entry should be deleted. Ignored for non-operator sessions. Not
+            together with `agent` (400).
+        - $ref: '#/components/parameters/NamedMemoryAgent'
         - name: owner_scope
           in: query
           required: false
@@ -25942,8 +25973,8 @@ paths:
         key-count are read in a single round-trip each and the valid rows are committed together, instead
         of issuing N separate POST /v1/memory requests. Enforces the SAME per-value-size, key-count and
         total-quota limits and schema validation as the single write; a failing entry is recorded in
-        `failed[]` and skipped without aborting the batch. Overage-morsel charging is NOT applied (an
-        over-quota entry fails). Scope: the caller's own flat keyspace only — `organism.*` keys
+        `failed[]` and skipped without aborting the batch (an entry that would grow the total
+        past the quota fails, and its reason says how full it is). Scope: the caller's own flat keyspace only — `organism.*` keys
         (workspace-guarded) and ecosystem principals are refused here and use their dedicated paths.
         Accepted agent writes receive the same inferred provenance as individual memory writes.
         Memory rows and newly created provenance records commit together; rejected entries create neither.
@@ -25993,7 +26024,10 @@ paths:
       responses:
         '200':
           description: >-
-            Summary: { created, updated, skipped, failed[] }. An EXCHANGE listing source whose changed
+            Summary: { created, updated, skipped, failed[], quota? }. `quota` is there when entries did not
+            fit in the memory: `setting` (the operator's setting that holds the limit), `used_bytes` and
+            `quota_bytes` after the batch, `entries` (how many did not fit) and `adding_bytes` (their size). An
+            EXCHANGE listing source whose changed
             text would publish an ODPS document past a schema maxLength is not written and is listed
             under failed[] with a reason starting "ODPS_FIELD_TOO_LONG:". An entry that would make a record
             public, by a caller with nobody on this node to ask, is listed under failed[] with a reason
@@ -26080,7 +26114,8 @@ paths:
       responses:
         '200':
           description: >-
-            Import summary: { created, updated, skipped, failed[{ key, reason }] }. A workspace record
+            Import summary: { created, updated, skipped, failed[{ key, reason }], quota? }. `quota` is there
+            when entries did not fit in the memory, with the fields POST /v1/memory/bulk gives. A workspace record
             whose space the workspace manifest does not declare is not written and is listed under
             failed[] with a reason starting "UNDECLARED_SPACE:" (see components/responses/UndeclaredSpace).
             An EXCHANGE listing source whose changed text would publish an ODPS document past a schema
@@ -27504,7 +27539,7 @@ paths:
           description: >
             `AI_JOB_PROMPT_TOO_LARGE` — the prompt and its inputs came to more than the cap.
             `QUOTA_EXCEEDED` — `result_key` is a new key and the account is at its memory key limit,
-            or the account is already over its memory quota with no balance for the overage. Refused
+            or the account's memory quota is full. Refused
             at the start, before the model is called. An answer over the per-value size limit can
             only be known once the model has answered, so it fails the job instead.
           content:
@@ -33380,11 +33415,24 @@ paths:
         `aimeat_exchange_accept` keys it. Body: `{ offering_id?, ext?, action?, contract_ref?,
         cap_units?, plan_id?, app_id?, escrow_party? }`. Response `data`: `{ entitlement: {...} }`. An
         ext-action offering whose provider does not own the extension answers 409
-        OFFERING_PROVIDER_MISMATCH. While the seller's account is deactivated, every use of a contract
-        that costs the buyer anything answers 403 ACCOUNT_DISABLED, on every address it is used at
-        (the package's rows, OData and file, the extension action, the app tool, the capability) and
-        over MCP: nothing is counted or charged, the contract stays, and it works again when the account
-        is reactivated.
+        OFFERING_PROVIDER_MISMATCH. While the seller's account is deactivated, what the buyer has already
+        paid for (a running month, a block of calls) works to its end, and a call that would take new
+        money (a price for each call, the next block, the next month) answers 403 ACCOUNT_DISABLED, on
+        every address the contract is used at (the package's rows, OData and file, the extension action,
+        the app tool, the capability) and over MCP: nothing is counted or charged and the contract stays.
+        When the operator stopped the account's paid contracts too, every use that costs the buyer
+        anything answers so. All of it works again when the account is reactivated.
+        Accepting the plan the contract is already on (to raise the budget, for one) keeps the period or
+        the block that is paid for. Accepting another plan starts it anew, and `entitlement.replaced_plan`
+        says what was left of the paid one: `{ model: bundle, calls_remaining }` or `{ model: subscription,
+        valid_until }`. A call that fails gives its charge and its pacing back; the price of a period or a
+        block goes back only when no other call used it, and then the period or block ends with it. An
+        agent's calls that cost money count against the daily purchase limit its owner set for it (PUT
+        /v1/agents/{name}/purchase-limit), and a call past it is 403 PURCHASE_LIMIT_REACHED with nothing
+        charged. An agent with no limit is refused a contract that costs money here, 403
+        PURCHASE_LIMIT_NOT_SET, and at the next call under one it accepted before; a contract the owner
+        accepted in person it uses within the owner's cap. Calls inside a period or block paid for
+        earlier are not asked.
       tags: [Commerce]
       security:
         - BearerAuth: []
@@ -33661,7 +33709,9 @@ paths:
         Either party renegotiates instead of blindly revoking + re-accepting. A consumer renegotiates their
         own contract; a PROVIDER renegotiates a specific consumer's contract (pass `consumer_gaii`). Propose a
         new per-call price and/or a new budget cap + a note. A message is delivered to the counterparty
-        (Profile > Messages); nothing changes until they accept. Mutual consent is the authority. Body:
+        (Profile > Messages); nothing changes until they accept. Mutual consent is the authority. An agent that proposes a higher
+        price or a higher cap for its owner needs a daily purchase limit, else 403 PURCHASE_LIMIT_NOT_SET;
+        a caller that is no party to the contract hears 404. Body:
         `{ ext, action, consumer_gaii?, new_price_per_call?, new_cap_units?, note? }`. Returns `{ proposal }`.
       tags: [Commerce]
       security: [{ BearerAuth: [] }]
@@ -33691,7 +33741,7 @@ paths:
     post:
       operationId: exchangeAcceptProposal
       summary: Accept a proposed contract change — supersede (EXCHANGE / TARGET-045)
-      description: "The COUNTERPARTY accepts: the old contract is archived to history (with its final spend + period) and a fresh one takes effect at the agreed terms. Returns `{ proposal, entitlement }`. A contract the consumer paused stays paused when the provider accepts; a revoked contract answers 409 CONTRACT_ENDED, and the consumer starts a new one by accepting the offering again."
+      description: "The COUNTERPARTY accepts: the old contract is archived to history (with its final spend + period) and a fresh one takes effect at the agreed terms. Returns `{ proposal, entitlement }`. A contract the consumer paused stays paused when the provider accepts; a revoked contract answers 409 CONTRACT_ENDED, and the consumer starts a new one by accepting the offering again. A proposal changes only the agreement it was made on: when the contract has ended and been accepted anew, or has other terms since, the answer is 409 CONTRACT_CHANGED and nothing changes. An agent that accepts a higher price or a higher cap for its owner needs a daily purchase limit, else 403 PURCHASE_LIMIT_NOT_SET. One decision ends a proposal: any later one answers 404."
       tags: [Commerce]
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
@@ -38428,7 +38478,7 @@ paths:
         '404':
           description: NOT_FOUND — `ai_provenance_id` names no provenance record of the caller's own.
         '413':
-          description: Storage quota exceeded, or the file exceeds the per-file size limit
+          description: 'QUOTA_EXCEEDED: the file would grow what is stored past the storage quota (the message says how full it is and what to do; a smaller replacement passes, also over the quota), or the file exceeds the per-file size limit'
 
     get:
       operationId: listStorage
@@ -43052,8 +43102,10 @@ paths:
         session completes, and each line has its `tollMorsels`; a morsel is pacing, never a
         price. Sessions expire after one hour (commerce.session_ttl_minutes); an unfinished session
         is removed a day after that, and a completed one is kept. A line's input and the whole
-        session answer to the memory value limit, and a new session to the account's memory key
-        limit and quota (413 QUOTA_EXCEEDED). Opening checkouts is counted per account with the
+        session answer to the memory value limit (413 QUOTA_EXCEEDED). A buyer whose memory is full
+        still opens a checkout; the checkouts such an account opens in 24 hours hold at most two
+        memory values together, removed ones included (413 QUOTA_EXCEEDED). Inputs over 4 kB in a
+        free checkout need ordinary room in the buyer's memory. Opening checkouts is counted per account with the
         memory write rate (429 RATE_LIMITED). An app-tool or
         ext-call item whose extension serves an app with access `members-only` answers 403
         MEMBERS_ONLY for a buyer who is not a member, before any session opens or anything is
@@ -43723,6 +43775,10 @@ paths:
                           url: { type: string }
                           stripe_session: { type: string }
                           handler: { type: string, enum: [com.stripe.checkout] }
+                          already_paid:
+                            type: boolean
+                            enum: [true]
+                            description: An earlier payment of this checkout, which the seller still holds, pays for it as it is. `url` is then `return_url` with that payment as `stripe_session`; completing with it charges nothing more.
         '400':
           description: INVALID_CHECKOUT - return_url is not an http(s) address
         '403':
@@ -43730,7 +43786,9 @@ paths:
         '404':
           description: SESSION_NOT_FOUND
         '409':
-          description: SESSION_NOT_OPEN or NOTHING_TO_PAY
+          description: SESSION_NOT_OPEN, NOTHING_TO_PAY, or EARLIER_PAYMENT_HELD (an earlier payment of this checkout is with the seller, does not pay for it as it is now, and could not be returned; the message says what to do)
+        '502':
+          description: EARLIER_PAYMENT_HELD - the payment provider does not answer about an earlier payment of this checkout; try again in a minute
   /v1/commerce/subscriptions:
     get:
       x-aimeat-scope: { word: 'wallet:read' }
@@ -43840,7 +43898,11 @@ paths:
         account the operator deactivated is not paid (403 ACCOUNT_DISABLED, also when a session with a
         price is opened or changed). A payment made on a card page of a checkout that can no longer be
         completed (cancelled, changed, paid already) is refunded, and the refusal says so; a checkout
-        whose card page was paid is completed also after its expiry. A checkout that changed while this
+        whose card page was paid is completed also after its expiry. A payment that was taken, delivered
+        nothing and could not be returned stays on the open checkout: the next completion uses it, or
+        returns it when the items, the total or the seller changed, before anything new is charged. When
+        it cannot be returned then, the answer is 409 EARLIER_PAYMENT_HELD and nothing new is charged
+        (502 with the same code while the payment provider does not answer about it). A checkout that changed while this
         request was completing it answers 409 SESSION_CHANGED and charges nothing. A
         retry whose payment is the one that was refunded (the same card page, or the same charge
         answered again) is refused with 402 PAYMENT_REFUNDED; paying again completes it, and a card
@@ -47464,6 +47526,13 @@ paths:
     get:
       operationId: getAdminStats
       summary: System statistics (operator)
+      description: >
+        Agents by trust, the action categories, and `over_quota`: how many accounts hold more than their
+        memory quota (`quota.memory_mb`) or file quota (`quota.storage_mb`), as `{ accounts, principals,
+        limits: { memory_bytes, storage_bytes }, over: [{ principal, account, memory_bytes?,
+        storage_bytes? }] }`, the fullest first and at most 50 named. A write that adds is refused for
+        them (413 QUOTA_EXCEEDED); what they hold stays. A quota is asked of each person, agent and
+        connected app by itself.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -49776,10 +49845,10 @@ paths:
         or full collaborator both sides. The app's own token writes only for a person who is a writer of
         its side; another app's token, an ecosystem app, a visitor from another node and the operator
         never write. A value at most `quota.memory_max_value_size_kb`; 422 `SECRET_IN_VALUE` for a value
-        holding an API key, a token or a private key; 413 `QUOTA_EXCEEDED` past the key limit, or past a
-        byte limit when the app's owner cannot pay for what the write adds there (`overage_morsels`: per
-        GB started, never again for what is already stored); 409 `VERSION_CONFLICT` when
-        `expected_version` does not match.
+        holding an API key, a token or a private key; 413 `QUOTA_EXCEEDED` past the key limit, or for a value
+        that would grow the space past a byte limit (one that adds nothing passes, also over the limit),
+        and the message says how full it is; 409 `VERSION_CONFLICT` when `expected_version` does not
+        match.
       tags: [Apps]
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
@@ -49811,7 +49880,6 @@ paths:
                           side: { type: string, enum: [live, draft] }
                           key: { type: string }
                           version: { type: integer }
-                          overage_morsels: { type: integer }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
@@ -49873,7 +49941,7 @@ paths:
                 mime_type: { type: string }
                 side: { type: string, enum: [live, draft] }
       responses:
-        '201': { description: '`{ side, file, overage_morsels }`' }
+        '201': { description: '`{ side, file }`' }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
@@ -49920,7 +49988,7 @@ paths:
           application/octet-stream:
             schema: { type: string, format: binary }
       responses:
-        '201': { description: '`{ side, file: { path, size, mime_type, created_at }, overage_morsels }`' }
+        '201': { description: '`{ side, file: { path, size, mime_type, created_at } }`' }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
@@ -50178,10 +50246,9 @@ paths:
         members (the app's roster) or builders. A space with `onePerUser` keeps one row per person and
         an append replaces it; with `keep` higher or lower the better `rankBy` value stays, and `kept`
         counts the rows that did not beat it. The space's `schema` binds every body; one bad row writes
-        nothing. The bytes count in the app space quota. Past it the app's owner pays for the builders'
-        rows, and a row of anybody else is refused 413 `QUOTA_EXCEEDED`: it is not stored and the owner
-        pays nothing for it. The owner makes room by removing content or has the operator raise the
-        quota. A person's rows a minute count every row written, a replaced one and one removed since too.
+        nothing. The bytes count in the app space quota. When the space is full, rows that add to it are
+        refused 413 `QUOTA_EXCEEDED`, whoever appends them, and nothing is stored: the owner makes room by
+        removing content or asks the operator for more. A person's rows a minute count every row written, a replaced one and one removed since too.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -50209,7 +50276,7 @@ paths:
                       occurred_at: { type: string }
                 side: { type: string, enum: [live, draft] }
       responses:
-        '201': { description: '`{ side, space, written, kept, row_ids, dropped, overage_morsels }`' }
+        '201': { description: '`{ side, space, written, kept, row_ids, dropped }`' }
         '400': { description: 'INVALID_INPUT, NO_ROWS, BATCH_TOO_LARGE or INVALID_ROW' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, SCOPE_DENIED or ROW_NOT_YOURS' }
@@ -62082,17 +62149,36 @@ paths:
         ecosystem apps), personal access tokens, app grants, in-flight device authorizations, MCP
         OAuth refresh tokens and access tokens (each agent's credentials from before now stay refused
         after /enable), live connect-tunnel sockets and the open MCP sessions of the account and its
-        agents, on every process. The account, its knowledge and its memberships remain. What it sells
-        under a contract waits: the buyer is refused and charged nothing. Reversible with /enable; an operator cannot deactivate themselves.
+        agents, on every process. The account, its knowledge and its memberships remain. Reversible with
+        /enable; an operator cannot deactivate themselves.
+
+        The account sells nothing new, and what its buyers have already paid for under a contract works
+        to its end. `stop_paid_contracts: true`, for an account closed for abuse, stops those contracts
+        too: each call answers 403 ACCOUNT_DISABLED, nothing is counted or charged, and each buyer with
+        an account here gets one notification for this closing. On an account that is closed already,
+        `true` or `false` changes only this and leaves who closed the account as it was. Opening the
+        account ends the stop. A closing by a directory, by the end of an outsider's term or by a home
+        node never sets it.
       tags: [Admin]
       parameters:
         - name: name
           in: path
           required: true
           schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stop_paid_contracts:
+                  type: boolean
+                  description: Stop (true) or let run (false) what buyers have already paid for. Absent, it is not touched, and a new closing stops nothing.
       responses:
-        '200': { description: 'Deactivated, with counts of what was ended' }
-        '400': { description: You cannot deactivate your own account }
+        '200':
+          description: 'Deactivated, with counts of what was ended (`sessions_revoked`, `pats_revoked`, `grants_revoked`; zeros when only `stop_paid_contracts` changed), `paid_contracts_stopped` (whether they are stopped now) and `buyers_told`'
+        '400': { description: 'You cannot deactivate your own account, or `stop_paid_contracts` is not true or false' }
         '403': { description: Operator role required }
         '404': { description: Owner not found }
 
@@ -62100,7 +62186,7 @@ paths:
     post:
       operationId: adminOwnerEnable
       summary: Reactivate a deactivated account (operator)
-      description: Clears the flag only — credentials ended by deactivation stay dead; the person signs in fresh.
+      description: Clears the flag only — credentials ended by deactivation stay dead; the person signs in fresh. A stop of the account's paid contracts ends with it.
       tags: [Admin]
       parameters:
         - name: name
@@ -66998,7 +67084,7 @@ paths:
         person or through one of its agents, past the node's memory key limit
         (`memoryMaxKeysPerAgent`) or memory quota (`memoryQuotaMb`) answers 413 QUOTA_EXCEEDED naming
         that setting, and nothing is brought back. Rows of other members come back without asking
-        their limits, and those members are not charged overage for them: a member cannot unarchive,
+        their limits: a member cannot unarchive,
         and the account that does cannot change another member's count.
       tags: [Organisms]
       security:
@@ -96753,6 +96839,27 @@ paths:
                                 capturedAt: { type: string, format: date-time }
                                 counts: { type: object, additionalProperties: { type: integer } }
                                 totalRows: { type: integer }
+                          over_quota:
+                            type: object
+                            description: The accounts that hold more than their memory or file quota. A write that adds is refused for them (413 QUOTA_EXCEEDED); what they hold stays.
+                            properties:
+                              accounts: { type: integer }
+                              principals: { type: integer, description: 'The people, agents and connected apps over a quota; a quota is asked of each by itself' }
+                              limits:
+                                type: object
+                                properties:
+                                  memory_bytes: { type: integer }
+                                  storage_bytes: { type: integer }
+                              over:
+                                type: array
+                                description: The fullest first, at most 50
+                                items:
+                                  type: object
+                                  properties:
+                                    principal: { type: string }
+                                    account: { type: string }
+                                    memory_bytes: { type: integer, description: Only when it is over the memory quota }
+                                    storage_bytes: { type: integer, description: Only when it is over the file quota }
         '403':
           description: Operator only
 
@@ -107061,6 +107168,9 @@ paths:
                                   type: string
                                   nullable: true
                                   description: The operator who deactivated it.
+                                paid_contracts_stopped:
+                                  type: boolean
+                                  description: The operator stopped what the closed account's buyers had already paid for; false while the account is in use.
                                 managed_by:
                                   type: string
                                   nullable: true

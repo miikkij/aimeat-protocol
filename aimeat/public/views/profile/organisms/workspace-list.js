@@ -10,6 +10,7 @@
  * @structure WorkspaceList
  * @usage import { WorkspaceList } from '/views/profile/organisms/workspace-list.js';
  * @version-history
+ *   v1.23.1 -- 2026-12-22 -- A refused import is said in the reader's language, as a failure.
  *   v1.23.0 -- 2026-12-05 -- A workspace whose creator's account was erased, or who left, says "by
  *     former member"; a locked one says the place's owners and admins decide who may read it.
  *   v1.22.0 -- 2026-11-27 -- A workspace row says what is inside before it is opened: what it holds by
@@ -85,6 +86,7 @@ import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
 const html = htm.bind(h);
 import { t, tn } from '/js/i18n.js';
+import { refusalMessage } from '/js/refusal-words.js';
 import { useConfirm } from '/components/Modal.js';
 import { FoldSection } from '/components/FoldSection.js';
 import { Mermaid } from '/components/Mermaid.js';
@@ -352,11 +354,11 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
     try {
       const res = await fetch(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/import`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/zip' }, body: file });
       const body = await res.json();
-      if (!res.ok) throw new Error(body?.error?.message || 'Import failed');
+      if (!res.ok) throw new Error(refusalMessage(body, 'Import failed'));
       showToast(t('organisms.imported') || 'Workspace imported');
       await load();
       if (body.data?.ws) onOpen(body.data.ws);
-    } catch (e) { showToast((e && e.message) || 'Import failed'); }
+    } catch (e) { showToast((e && e.message) || 'Import failed', true); }
     finally { setBusy(false); }
   };
   // What a row says before the workspace is opened: what is in it by kind (documents first), its

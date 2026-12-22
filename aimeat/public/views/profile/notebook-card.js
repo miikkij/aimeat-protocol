@@ -15,6 +15,7 @@
  * @usage html`<${NoteCard} note=${note} showToast=${showToast} orgNames=${orgNames} settings=${settings}
  *                autoEnrich=${auto} onChanged=${loadInbox} onOrgsChanged=${loadOrgNames} onDelete=${handleDelete} />`
  * @version-history
+ *   v1.20.1 -- 2026-12-22 -- An AI step's result that could not be stored in the note says why (a full memory).
  *   v1.20.0 -- 2026-11-27 -- One way on per note (Suggest placement); Enrich, Split and Delete are in
  *     the More menu (CardMenu inline): four equal buttons stood on every note.
  *   v1.19.1 -- 2026-11-27 -- No emoji: the New organism and New workspace choices say their words
@@ -260,7 +261,9 @@ export default function NoteCard({ note, showToast, orgNames, settings, autoEnri
   // ── Enrich: plan → run steps → fold into the note ──
 
   async function persistNote(value) {
-    try { await createMemory(note.key, value, 'private'); } catch (err) { swallowed('notebook-card: persistNote', err); }
+    // The result stays on the card, but it is not stored: the person hears it before they leave the page.
+    try { await createMemory(note.key, value, 'private'); }
+    catch (err) { showToast(err.message || t('profile.notebook.saveFailed'), true); }
   }
 
   async function handleEnrich() {

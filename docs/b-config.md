@@ -183,10 +183,10 @@ Defaults as shipped in `.env.example`.
 | `morsel_policy.pacing_pack_morsels` | `AIMEAT_PACING_PACK_MORSELS` | `0` | Morsels in one pacing pack that users can buy with money; 0 sells no pack |
 | `morsel_policy.pacing_pack_price` | `AIMEAT_PACING_PACK_PRICE` | `0` | Money price of one pack in 6-decimal micro-units (1 EUR = 1000000); 0 sells no pack |
 | `morsel_policy.pacing_pack_currency` | `AIMEAT_PACING_PACK_CURRENCY` | `EUR` | Currency of the pack price: `EUR` or `USD` |
-| `quota.memory_mb` | `AIMEAT_MEMORY_QUOTA_MB` | `10` | Memory in MB, for each owner and for each agent separately |
+| `quota.memory_mb` | `AIMEAT_MEMORY_QUOTA_MB` | `10` | Memory in MB, for each owner and for each agent separately. A write that adds past it is refused with `QUOTA_EXCEEDED`; what is stored stays, and a smaller replacement and a delete pass |
 | `quota.memory_max_keys_per_agent` | `AIMEAT_MEMORY_MAX_KEYS` | `1000` | Memory keys, for each owner and for each agent separately; query the target node for its configured limit |
 | `quota.memory_max_value_size_kb` | `AIMEAT_MEMORY_MAX_VALUE_SIZE_KB` | `1024` | One memory value |
-| `quota.storage_mb` | `AIMEAT_STORAGE_QUOTA_MB` | `100` | Files in MB, for each owner and for each agent separately |
+| `quota.storage_mb` | `AIMEAT_STORAGE_QUOTA_MB` | `100` | Files in MB, for each owner and for each agent separately. Past it as for memory above |
 | `quota.storage_max_file_size_mb` | `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `10` | One file |
 | `quota.app_max_size_mb` | `AIMEAT_APP_MAX_SIZE_MB` | `5` | One published app |
 | `work.queue_max_pending` | `AIMEAT_WORK_QUEUE_MAX_PENDING` | `10` | Pending work items per agent |

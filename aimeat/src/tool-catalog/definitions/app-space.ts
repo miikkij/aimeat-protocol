@@ -11,7 +11,7 @@
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
  *   v1.3.1 — 2026-12-22 — The adopt, promote and rows texts say what an agent needs, how a copy is known
- *     and what stops a person's row (security review portion 30).
+ *     and what stops a row; a full space refuses a write that adds (security review portion 30; Jouni, 2026-12-22).
  *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt: an app's content moved into its space (app space phase 5).
  *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage takes by_part and side (app space phase 4).
  *   v1.1.0 — 2026-12-08 — aimeat_app_space_rows_append, _rows_read and _rows_delete: the row spaces.
@@ -144,7 +144,7 @@ export const appSpaceTools = [
     },
     {
         name: 'aimeat_app_space_usage',
-        description: `${WHAT} What the space holds (keys, files and bytes of both sides, as the quota counts them), what every app space of the owner holds together, and the operator's limits: bytes per app, keys per app, bytes per owner, the file size and the value size; for an app that belongs to an organism the shared ceiling is the organism's (\`shared_by\`). Past a byte limit the app's owner pays in morsels for what the builders' writes add, per GB started, and a user's row is refused; the key limit is a wall. With \`by_part\`: the space part by part on one side (\`side\`), the keys grouped by first segment, the files by first folder and the row spaces, each with who reads it, its count, bytes and last change, and the space's last read and write and its unused mark (nobody read it in 12 months). Same as GET /v1/apps/{appId}/space/usage and GET /v1/apps/{appId}/space/overview.`,
+        description: `${WHAT} What the space holds (keys, files and bytes of both sides, as the quota counts them), what every app space of the owner holds together, and the operator's limits: bytes per app, keys per app, bytes per owner, the file size and the value size; for an app that belongs to an organism the shared ceiling is the organism's (\`shared_by\`). Past a limit a write that adds is refused (QUOTA_EXCEEDED), whoever writes; one that adds nothing and a delete always pass. With \`by_part\`: the space part by part on one side (\`side\`), the keys grouped by first segment, the files by first folder and the row spaces, each with who reads it, its count, bytes and last change, and the space's last read and write and its unused mark (nobody read it in 12 months). Same as GET /v1/apps/{appId}/space/usage and GET /v1/apps/{appId}/space/overview.`,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'App Space Usage', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -158,7 +158,7 @@ export const appSpaceTools = [
     },
     {
         name: 'aimeat_app_space_rows_append',
-        description: `${ROWS} Appends rows in the caller's own name (the person's, also when their agent or the app writes): \`rows\`, at most 100, each { body, row_id?, occurred_at? }. A space with onePerUser keeps one row per person and an append replaces it; with keep "higher" or "lower" the better rank stays and \`kept\` counts the rows that did not beat it. Refused: ROW_SPACE_NOT_FOUND (the map declares no such space), FORBIDDEN (the space takes rows from members or builders only), SCHEMA_VALIDATION_FAILED (a body does not meet the space's schema; nothing is written), ROW_NOT_YOURS (the row id is another person's), ROW_EXISTS (the space does not edit rows), RATE_LIMITED (rows written per person per minute, replaced and removed ones too), SPACE_FULL, ROW_TOO_LARGE, SECRET_IN_VALUE, QUOTA_EXCEEDED (the app's space is full: the row is not stored and costs nothing until the owner removes content or has the operator raise the quota; only the builders write past that, at the owner's cost). Same as POST /v1/apps/{appId}/space/rows/{space}.`,
+        description: `${ROWS} Appends rows in the caller's own name (the person's, also when their agent or the app writes): \`rows\`, at most 100, each { body, row_id?, occurred_at? }. A space with onePerUser keeps one row per person and an append replaces it; with keep "higher" or "lower" the better rank stays and \`kept\` counts the rows that did not beat it. Refused: ROW_SPACE_NOT_FOUND (the map declares no such space), FORBIDDEN (the space takes rows from members or builders only), SCHEMA_VALIDATION_FAILED (a body does not meet the space's schema; nothing is written), ROW_NOT_YOURS (the row id is another person's), ROW_EXISTS (the space does not edit rows), RATE_LIMITED (rows written per person per minute, replaced and removed ones too), SPACE_FULL, ROW_TOO_LARGE, SECRET_IN_VALUE, QUOTA_EXCEEDED (the app's space is full: the row is not stored, whoever appends it, until the owner removes content or the operator gives more room). Same as POST /v1/apps/{appId}/space/rows/{space}.`,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Append App Space Rows', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

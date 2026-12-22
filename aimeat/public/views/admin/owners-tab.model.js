@@ -21,6 +21,7 @@
  * @structure decorate · summarise · counts · search · FILTERS · PAGE
  * @usage imported by owners-tab.js; tested by test/unit/owners-tab-model.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-22 — contractsStopped, canStopContracts and canRunContracts (Jouni, 2026-12-22).
  *   v1.1.0 — 2026-12-13 — A row carries `homeGhii`, the home GHII of a member account (federation phase 2).
  *   2026-12-13 — canErase: an account already deactivated can be erased (DELETE /v1/admin/owners/:name).
  *   v1.0.0 — 2026-09-12 — Initial (the Owners page in the poster face).
@@ -72,6 +73,10 @@ export function decorate(owners, me) {
         // The node refuses deactivating yourself.
         canDisable: !you && !disabledAt,
         canEnable: !you && !!disabledAt,
+        // What its buyers have paid for runs on after a closing, unless the operator stopped it too.
+        contractsStopped: !!disabledAt && o.paid_contracts_stopped === true,
+        canStopContracts: !you && !!disabledAt && o.paid_contracts_stopped === false,
+        canRunContracts: !you && !!disabledAt && o.paid_contracts_stopped === true,
         // The node erases only an account already deactivated, and never yours.
         canErase: !you && !!disabledAt,
       };

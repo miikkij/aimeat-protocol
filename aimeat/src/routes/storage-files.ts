@@ -407,7 +407,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             mimeType = contentType || 'application/octet-stream';
         }
 
-        // The key fence, the two size ceilings, the record shape, the overage charge and the change
+        // The key fence, the two size ceilings, the record shape and the change
         // events are the shared write (services/stored-files/write.ts). This handler parses the
         // request and renders the answer; the decisions belong to every door that stores a file.
         const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, gaii, {
@@ -427,7 +427,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             res.status(written.status).json(error(config.nodeId, written.code, written.message));
             return;
         }
-        const { file, overageMorsels } = written;
+        const { file } = written;
 
         // 202 when the file was stored at the level it had and making it public waits for the owner.
         res.status(written.publishRequest ? 202 : 201).json(success(config.nodeId, {
@@ -444,7 +444,6 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             visibility: file.visibility,
             federate: file.federate ?? false,
             created_at: file.createdAt,
-            overage_charged: overageMorsels > 0 ? overageMorsels : undefined,
             // Ready-to-embed, owner-addressed URL. Embedding this in a workspace document scopes the file
             // to that workspace's members on save (never the public internet) — use it, not /v1/storage/<key>.
             embed_url: pubEmbedUrl(file.ownerGaii, file.key),

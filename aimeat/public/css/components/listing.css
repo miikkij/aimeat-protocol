@@ -13,6 +13,8 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.44.0 — 2026-12-22 — A row's actions wrap in a narrow list that keeps its columns, as they do in one
+ *     that stacks: the third action of a closed account ran past a 390px window.
  *   v1.42.1 — 2026-12-08 — The row's rule across the gap is also off while components/List.js
  *     measures the cells (.listing--measuring), so the rule no longer reads as content past the cell.
  *   v1.43.0 — 2026-12-13 — name-desc-state-mark-when-when-doors (admin identity list): the mark column and
@@ -809,6 +811,9 @@
 :where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row > div:where(:not(.listing-open)):first-child { padding-top: .7rem; }
 :where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row:not(.is-open) > div:last-child { padding-bottom: .7rem; border-bottom: 1px solid var(--border); }
 :where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row > .listing-doors { justify-content: flex-start; padding-top: .1rem; flex-wrap: wrap; }
+/* A listing that keeps its columns wraps a row's actions too: three of them on one line ran past the
+   edge of a phone, where nothing scrolls to them. */
+:where(.listing--narrow).listing--cols > .listing-row > .listing-doors { flex-wrap: wrap; row-gap: .5rem; }
 /* A state word or a tag alone in a stacked cell keeps its own width: stretched across the list's
    full width it read as a coloured band, not as a word. */
 :where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row > div:where(:not(.listing-open)) > :is(.poster-status, .poster-chip) { justify-self: start; }

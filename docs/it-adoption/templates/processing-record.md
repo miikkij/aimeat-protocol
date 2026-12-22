@@ -73,7 +73,7 @@ The five registers below are drafted for the installation with the operator as c
 | Data subjects | Account holders (draft) | same |
 | Personal data | What the person writes, saves and generates in apps only they and their own agents can read (draft) | same |
 | Special categories | [ORGANIZATION] *Whether people may store them; if yes, the Article 9(2) basis.* | Regulated domains: `aimeat/src/data/compliance-domains.ts` |
-| Retention | Until the person deletes it or their account (draft). A deleted record stays restorable for `AIMEAT_MEMORY_DELETE_GRACE_DAYS` (7 unless set) and in older backups until they expire | same, `aimeat/.env.example`, [backup and restore](../../operations/backup-and-restore.md) |
+| Retention | Until the person deletes it or their account (draft). A deleted record stays restorable for `AIMEAT_MEMORY_DELETE_GRACE_DAYS` (7 unless set; the oldest less, when deleted records fill more than one memory quota) and in older backups until they expire | same, `aimeat/.env.example`, [backup and restore](../../operations/backup-and-restore.md) |
 
 ## Part C: activities drafted per organism and per app
 

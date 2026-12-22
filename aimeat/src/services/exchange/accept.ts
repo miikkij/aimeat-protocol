@@ -18,6 +18,9 @@
  *   const out = await acceptContract({ storage, config }, { consumerGaii, owner, offeringId, capUnits, ... });
  *   if (!out.ok) → answer out.status with out.code and out.message; else contractView(config, out.entitlement)
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A contract view states `replaced_plan`: what the buyer had paid for under the plan
+ *     the new one replaced (security review portion 36, F-56c366dc65). An agent with no daily purchase
+ *     limit is refused a contract that costs money when it accepts (F-987ece5bd2).
  *   v1.0.0 — 2026-12-16 — Moved out of routes/exchange.ts (the acceptance and `view`) and mcp/exchange.ts
  *     (its copy of both), so the two surfaces mint by one rule and answer one view, `callers` included
  *     (security review portion 17, coherence C4, C6).
@@ -27,6 +30,7 @@ import type { Storage } from '../../storage/interface.js';
 import { commerceFeePercent } from '../marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';
 import { createEntitlement, readContractForCall, type MeteredEntitlement } from '../metered/entitlements.js';
+import { agentAcceptRefusal } from '../metered/agent-contract-limit.js';
 import {
   resolveExtActionPricing, resolveOfferingPricing, getOffering, budgetFloorText, presentContractTerms,
 } from './market.js';
@@ -55,6 +59,12 @@ export function contractView(config: AimeatConfig, e: MeteredEntitlement) {
     contract_ref: e.contractRef,
     escrow_party: e.escrowParty,
     state: e.state,
+    // Accepting ANOTHER plan ends what was paid for under the one before it: what that was, so the buyer
+    // reads it in the answer. Accepting the same plan again keeps it, and then this is absent.
+    ...(e.droppedPaid ? {
+      replaced_plan: e.droppedPaid.model === 'bundle' ? { model: 'bundle', calls_remaining: e.droppedPaid.callsRemaining }
+        : { model: 'subscription', valid_until: e.droppedPaid.validUntil },
+    } : {}),
     budget: {
       cap_units: e.budget.capUnits,
       spent_units: e.budget.spentUnits,
@@ -114,6 +124,9 @@ export async function acceptContract({ storage, config }: Deps, input: AcceptInp
     if (capUnits !== null && capUnits < minCharge) {
       return { ok: false, status: 400, code: 'BUDGET_TOO_LOW', message: budgetFloorText(capUnits, minCharge, priced.unit, priced.currency) };
     }
+    // An agent with no daily purchase limit holds no contract that costs money (services/metered/agent-contract-limit.ts).
+    const noLimit = await agentAcceptRefusal({ storage, config }, { consumerGaii, unit: priced.unit, currency: priced.currency, charge: minCharge });
+    if (noLimit) return { ok: false, ...noLimit };
     // A paying contract made by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7).
     const teamHeld = await teamAgentGate({ storage, config }, consumerGaii, 'pay',
       { contract: priced.ext, action: priced.action, plan: planId ?? '', cap: capUnits }, `accept a paid contract for ${priced.ext}/${priced.action}`);
@@ -150,6 +163,8 @@ export async function acceptContract({ storage, config }: Deps, input: AcceptInp
   if (capUnits !== null && capUnits < minCharge) {
     return { ok: false, status: 400, code: 'BUDGET_TOO_LOW', message: budgetFloorText(capUnits, minCharge, unit, currency) };
   }
+  const noLimit = await agentAcceptRefusal({ storage, config }, { consumerGaii, unit, currency, charge: minCharge });
+  if (noLimit) return { ok: false, ...noLimit };
   const providerGhii = `${extRec.installedBy}@${config.nodeId}`;
   // Keyed by the stored name, which is the name a settled call carries.
   const stored = extRec.name;

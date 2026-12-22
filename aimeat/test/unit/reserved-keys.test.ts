@@ -59,6 +59,8 @@
  *   v1.x — 2026-08-16 — `chat.` is the sixth. A conversation is what the person said and what the
  *     agent did for them; an app-grant token able to append to one could put words in either
  *     mouth, including instructions the next turn would read as the person's own.
+ *   v1.x — 2026-12-22 — The EXCHANGE market keys join the inventory, with a case of their own (security
+ *     review portion 36, F-7e38adabc2).
  *   v1.3.0 — 2026-08-31 — `ai.jobs.` joins the inventory. The list assertion went RED on the day the
  *     prefix was added, which is the assertion doing its job: this test exists so the set can only
  *     change on purpose.
@@ -67,7 +69,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     RESERVED_OWNER_KEY_PREFIXES, isReservedServerKey, appMayWriteKey,
-    SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES, isServerWrittenKey, serverWrittenKeyRefusal, isServiceOwnedKey,
+    SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES, isServerWrittenKey, serverWrittenKeyRefusal, isServiceOwnedKey, writtenKeyRefusal,
 } from '../../src/utils/reserved-keys.js';
 
 /** The two records the August 2026 audit found unprotected, by their real production key names. */
@@ -75,7 +77,7 @@ const ACCOUNTANTS_KEY = 'finance.accountants';
 const PSP_KEY = 'commerce.psp';
 
 describe('the list holds every prefix the server reads and acts on', () => {
-    it('carries all thirty-one, and a removal is a test failure rather than a silent regression', () => {
+    it('carries all thirty-four, and a removal is a test failure rather than a silent regression', () => {
         // `messages.organize.` (2026-09-13): the owner's archive and rules for their Messages list.
         // The server composes the list with it, so an app that could write it could archive the
         // message warning the owner about that very app.
@@ -122,8 +124,11 @@ describe('the list holds every prefix the server reads and acts on', () => {
         // owner's AI key, and the ontology what every extraction prompt asks for.
         // `dataproducts.` (2026-11-01, data products): a schedule fires as its maker and reads every
         // source the definition names, an extension action among them.
+        // `exchange.offering.`, `exchange.need.` and `exchange.bid.` (2026-12-22): accepting a listing or a
+        // bid makes a contract from the record, so an app or an agent that could write one could sell
+        // the owner's product at a price of its own (security review portion 36, F-7e38adabc2).
         expect([...RESERVED_OWNER_KEY_PREFIXES].sort()).toEqual(
-            ['agent-goals.', 'agent-workplace.', 'agents.connectors.', 'agents.proposals.', 'ai-usage.', 'ai.apikey.', 'ai.jobs.', 'ai.policy.', 'ai.providers.', 'ai.roles.', 'ai.routing.', 'apptool.iface.', 'audit.', 'chat.', 'classification.policy.', 'commerce.', 'contentclass.', 'crews.llm.', 'dataproducts.', 'decide.', 'ext.trial.', 'federation.work.', 'finance.', 'messages.organize.', 'notifications.', 'openrouter.', 'packages.install-requests.', 'profile.', 'publish.requests.', 'signals.', 'workflows.'],
+            ['agent-goals.', 'agent-workplace.', 'agents.connectors.', 'agents.proposals.', 'ai-usage.', 'ai.apikey.', 'ai.jobs.', 'ai.policy.', 'ai.providers.', 'ai.roles.', 'ai.routing.', 'apptool.iface.', 'audit.', 'chat.', 'classification.policy.', 'commerce.', 'contentclass.', 'crews.llm.', 'dataproducts.', 'decide.', 'exchange.bid.', 'exchange.need.', 'exchange.offering.', 'ext.trial.', 'federation.work.', 'finance.', 'messages.organize.', 'notifications.', 'openrouter.', 'packages.install-requests.', 'profile.', 'publish.requests.', 'signals.', 'workflows.'],
         );
     });
 
@@ -135,6 +140,22 @@ describe('the list holds every prefix the server reads and acts on', () => {
         // which asserted the hole: an owner PAT wrote the policy past the classification service.
         expect(appMayWriteKey(['owner'], 'classification.policy.owner')).toBe(false);
         expect(isReservedServerKey('classification.results.2026-09')).toBe(false);
+    });
+
+    it('refuses an app and an agent an EXCHANGE listing, need or bid, in the agent\'s own namespace too; the owner in person and memory:write-reserved keep it', () => {
+        for (const key of ['exchange.offering.off-1', 'exchange.need.need-1', 'exchange.bid.need-1.bid-1']) {
+            expect(isReservedServerKey(key)).toBe(true);
+            expect(appMayWriteKey(['app'], key)).toBe(false);
+            expect(appMayWriteKey(['agent'], key, true)).toBe(false);
+            expect(appMayWriteKey(['agent'], key)).toBe(false);
+            expect(appMayWriteKey(['agent'], key, true, true)).toBe(true);
+            expect(appMayWriteKey(['owner'], key)).toBe(true);
+            expect(writtenKeyRefusal(key, { roles: ['agent'], scopes: ['*'] })?.code).toBe('RESERVED_KEY');
+            expect(writtenKeyRefusal(key, { roles: ['agent'], scopes: ['memory:write-reserved'] })).toBeNull();
+            expect(writtenKeyRefusal(key, { roles: ['owner'], scopes: [] })).toBeNull();
+        }
+        expect(appMayWriteKey(['agent'], 'exchange.timing.x')).toBe(true);
+        expect(writtenKeyRefusal('notes.exchange.offering.x', { roles: ['agent'], scopes: [] })).toBeNull();
     });
 
     it('refuses a granted app and a delegated agent the install requests, and leaves the rest of `packages.` alone', () => {

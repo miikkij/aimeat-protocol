@@ -99,6 +99,9 @@ export type AccountEventKind =
   | 'payment_sent'
   | 'contract_started'
   | 'contract_ended'
+  /** The operator stopped the paid contracts of a closed account; told to each buyer
+   *  (services/account/contracts-stopped-notice.ts). `data.seller` whose, `data.name` which products. */
+  | 'contracts_stopped'
   /** A data space participant asks for a data package and the agreement waits for the owner's approval
    *  (services/dataspace/negotiation.ts). `data.name` the package, `data.who` the participant id. */
   | 'dataspace_request'

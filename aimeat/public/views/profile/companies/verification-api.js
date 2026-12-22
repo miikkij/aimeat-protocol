@@ -13,10 +13,12 @@
  *   setSignatoryAccount · removeSignatory
  * @usage import { checkCompany } from './verification-api.js';
  * @version-history
+ *   v1.0.2 — 2026-12-22 — An extract refused for full storage is said in the reader's language (refusal-words.js).
  *   v1.0.1 — 2026-12-06 — The route file is named at its new path (routes/company/company-verification.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #17).
  */
 import { api, apiPost, apiPatch, apiDelete } from '/js/api.js';
+import { uploadRefusalText } from '/js/refusal-words.js';
 
 const at = (id) => `/v1/companies/${encodeURIComponent(id)}`;
 const view = (r) => r?.data?.verification ?? null;
@@ -48,7 +50,7 @@ export async function proposeFromExtract(id, file) {
   const uploadUrl = mint?.data?.upload_url;
   if (!uploadUrl) throw new Error('The server gave no upload address.');
   const resp = await fetch(uploadTarget(uploadUrl), { method: 'PUT', headers: { 'Content-Type': mime }, body: file });
-  if (!resp.ok) throw new Error(`Upload failed (HTTP ${resp.status})`);
+  if (!resp.ok) throw new Error(await uploadRefusalText(resp, `Upload failed (HTTP ${resp.status})`));
   return apiPost(`${at(id)}/signatories/proposal`, { storage_key: key }).then(view);
 }
 

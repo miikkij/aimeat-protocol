@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-22 — The two storage overage prices in morsels are removed (Jouni, 2026-12-22).
  *   2026-12-17 — UsageWatchConfig mixed in (config/usage-watch.ts).
  *   2026-12-13 — The federation role, sign-in, member account, open join, book, audience and
  *     availability fields moved verbatim to FederationPeeringConfig (config/types-federation.ts; max-file-lines).
@@ -425,7 +426,7 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   /**
    * An app's own space (services/app-space/): the bytes one app's memory and files may hold, both
    * sides together; the keys one app may hold; the bytes every app space of one owner may hold
-   * together. Past a byte limit the app's owner pays the excess at the storage overage rate.
+   * together. A write that adds past a limit is refused.
    */
   appSpaceQuotaMb: number;
   appSpaceMaxKeys: number;
@@ -463,8 +464,6 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
    */
   appAssetProbe: boolean;
   agentPortingFeeMorsels: number;
-  memoryOverageMorselsPerMbMonth: number;
-  storageOverageMorselsPerGbMonth: number;
   maxOperatorMintPerDay: number;
   boardPostBaseCost: number;
   boardPostCostPerKb: number;

@@ -20,7 +20,7 @@
  *   an operator's own Stripe account, and after the buyer's one-press confirmation on another seller's
  *   (commerce/card-adult-ask.ts). A line that renews (auto_renew) keeps the card for the renewals
  *   (setup_future_usage off_session).
- * @structure STRIPE_CHECKOUT_HANDLER_ID · stripeExpiresAt · openStripeCheckout · CardPageFacts · readCardPage ·
+ * @structure STRIPE_CHECKOUT_HANDLER_ID · stripeExpiresAt · paidReturnUrl · openStripeCheckout · CardPageFacts · readCardPage ·
  *   stripeCheckoutHandler
  * @usage
  *   const { url } = await openStripeCheckout(config, session, psp, returnUrl);
@@ -29,6 +29,7 @@
  *   v1.1.0 — 2026-12-22 — A page whose payment was refunded in full is not payment (PAYMENT_REFUNDED); an
  *     error of Stripe or of the seller's key on the read is a 502, never "not paid"; readCardPage; the
  *     page's metadata names the node (security review portion 34, F-7c6074e12b, F-4a8f4b62e6).
+ *     paidReturnUrl, which a checkout paid already answers too (session-card-page.ts).
  *   v1.0.4 — 2026-11-28 — The card page's expiry stays under 24 hours (stripeExpiresAt): a session
  *     lifetime of a day or more made Stripe refuse every card page, as it refused the membership
  *     bought without an account on real Stripe test mode.
@@ -75,6 +76,11 @@ function withParams(url: string, params: Record<string, string>): string {
   return u.toString().replace(encodeURIComponent('{CHECKOUT_SESSION_ID}'), '{CHECKOUT_SESSION_ID}');
 }
 
+/** Where the person comes back to after paying: `returnUrl` with the checkout and the payment that completes it. */
+export function paidReturnUrl(returnUrl: string, sessionId: string, payment: string): string {
+  return withParams(returnUrl, { aimeat_checkout: sessionId, stripe_session: payment });
+}
+
 /**
  * Open Stripe's hosted card page for an open money session. `returnUrl` is where the person comes
  * back: with `aimeat_checkout=<id>&stripe_session=<cs id>` after paying, with `cancelled=1` when they
@@ -101,7 +107,7 @@ export async function openStripeCheckout(
     'line_items[0][price_data][currency]': session.currency.toLowerCase(),
     'line_items[0][price_data][unit_amount]': String(amount),
     'line_items[0][price_data][product_data][name]': title,
-    success_url: withParams(returnUrl, { aimeat_checkout: session.id, stripe_session: '{CHECKOUT_SESSION_ID}' }),
+    success_url: paidReturnUrl(returnUrl, session.id, '{CHECKOUT_SESSION_ID}'),
     cancel_url: withParams(returnUrl, { aimeat_checkout: session.id, cancelled: '1' }),
     client_reference_id: session.id,
     'metadata[aimeat_session]': meta.aimeat_session,

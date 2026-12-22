@@ -80,7 +80,6 @@ const config = {
     aiJobMaxPromptBytes: 1_000_000, aiJobLogRetentionDays: 7, sttMaxMb: 1,
     // The ceilings the shared memory write asks about, since the job's answer is written through it.
     memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024,
-    memoryOverageMorselsPerMbMonth: 0,
 } as unknown as AimeatConfig;
 
 interface Watched { storage: Storage; writes: Array<{ key: string; value: unknown }>; fileReads: string[] }

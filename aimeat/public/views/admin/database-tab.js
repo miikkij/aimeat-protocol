@@ -15,6 +15,8 @@
  *   - Waiting                     -- the box before the second snapshot, with the capture action
  *   - DatabaseTab (default)       -- the two sections
  * @version-history
+ *   v3.1.0 -- 2026-12-22 -- A line names the accounts past their memory or file quota, whose writes that
+ *     add are refused (`over_quota`; Jouni, 2026-12-22).
  *   v3.0.0 -- 2026-09-27 -- Library components only: Section, Beside with the TrendLine, FigureStrip,
  *     SearchLine and the filter Tabs, the tables as a List with the share Meter, Box for the wait;
  *     admin-database.css goes. The line (formerly Line here) is components/TrendLine.js.
@@ -228,6 +230,10 @@ export default function DatabaseTab() {
     // holds: the job keeps thirty days. The label says which.
     cell('snapshots', num(snapshots.length), D('snapshots'), D('subSnapshots')),
   ]} />
+        ${data.over_quota?.accounts > 0 && html`<${Note} kind="state" tone="attention">${D('overQuota', {
+    n: num(data.over_quota.accounts),
+    who: [...new Set(data.over_quota.over.map(o => o.account))].slice(0, 10).join(', ') + (data.over_quota.accounts > 10 ? ' …' : ''),
+  })}<//>`}
       <//>
 
       <${Section} num="02" title=${D('whereTitle')}>

@@ -5,6 +5,7 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-22 — aimeat_memory_delete and aimeat_memory_restore say that a full bin ends the time earlier.
  *   2026-12-15 — aimeat_memory_read's owner_scope says a private record answers READ_AS_OWNER_REQUIRED, even one
  *     the agent wrote, and aimeat_memory_list's says `omitted` counts what it left out (seventh chat walk).
  *   2026-12-14 — aimeat_memory_write says where a write without owner_scope lands and that owner_scope
@@ -809,7 +810,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_memory_delete',
-        description: 'Delete one of your memory entries. It is NOT gone at once: it leaves every read immediately (by key, in lists, in searches) and stays takeable back for a grace window the node sets, after which it is removed for good. The answer tells you the moment that window closes. Use aimeat_memory_restore to change your mind. This node deliberately had no delete for a long time - a value could be emptied but never removed - and the window is how that caution survives.',
+        description: 'Delete one of your memory entries. It is NOT gone at once: it leaves every read immediately (by key, in lists, in searches) and stays takeable back for a grace window the node sets, after which it is removed for good. The answer tells you the moment that window closes. Deleted entries take no room in the quota, but when they fill one more quota the oldest go earlier, as your owner writes or an agent with memory:purge does. Use aimeat_memory_restore to change your mind. This node deliberately had no delete for a long time - a value could be emptied but never removed - and the window is how that caution survives.',
         caller: 'agent',
         visibility: agentEverywhere,
         // destructiveHint TRUE even though a delete is takeable back for the grace window: the client
@@ -827,7 +828,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_memory_restore',
-        description: 'Put back a memory entry you deleted, whole, as long as the grace window has not closed. Refused once the entry has been removed for good, which is the honest answer to whether you can still have it. Also refused, saying what to do, when putting it back is your owner\'s decision (a crew definition with a browser site list, the welcome page open to anyone).',
+        description: 'Put back a memory entry you deleted, whole, as long as the grace window has not closed and it was not removed earlier to make room. Refused once the entry has been removed for good, which is the honest answer to whether you can still have it. Also refused, saying what to do, when putting it back is your owner\'s decision (a crew definition with a browser site list, the welcome page open to anyone).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Restore Deleted Memory Entry', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

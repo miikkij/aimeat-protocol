@@ -34,6 +34,7 @@
  *   const res = await appendToDocument({ storage, config }, caller,
  *     { organismId, wsId, space: 'notes', id: 'doc-x', markdown: '## Found\n\n…' });
  * @version-history
+ *   2026-12-22 — The write takes its room before it lands (services/quota/room.ts).
  *   2026-12-13 — The memory ceilings are measured for the identity the draft is stored under, not for
  *     the editor (security audit 2026-12-13, F-4b1d9dd599). The agent policy reads the act from the key,
  *     as the draft write does, so an edit of a document under `meta.` waits where that write waits
@@ -68,6 +69,7 @@ import { readWorkspaceManifest } from './meta.js';
 import { resolveSpace, type WriteObjectType } from './write-items.js';
 import { archivedRefusal } from './write-guards.js';
 import { memoryCeilings } from '../memory/ceilings.js';
+import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { isHtmlPageValue } from '../html-page.js';
 import { findWorkspaceRecord, writeWorkspaceRecord } from './write.js';
@@ -326,9 +328,6 @@ async function editDocument(
         if (!ceiling.ok) {
             throw new WorkspaceDocError(ceiling.refusal.code, ceiling.refusal.status, ceiling.refusal.message);
         }
-        // The memory bands from what the check measured, as on every other write (services/quota-alarm.ts).
-        void checkMemoryQuotaAlarm(deps.config, deps.storage, holder, ceiling.measured);
-
         // Provenance is stamped against the bytes that end up stored, the way PATCH /v1/memory does
         // it: the merged document is what a reader gets, and a statement about only the added block
         // would describe something nobody can read back. No caller declaration is accepted here —
@@ -353,6 +352,9 @@ async function editDocument(
         // 7. The swap. The draft keeps whatever identity already holds it — an append is not the act
         //    that should move a record between owners, and moving it is not something a
         //    compare-and-swap against the OTHER owner's row could do atomically anyway.
+        // The room is asked for once more, so edits at the same moment do not each take the last of it.
+        const room = await reserveRoom(deps, memoryRoom(deps, holder, ceiling.measured.addedBytes, holder === ownerGhii ? caller : null));
+        if (!room.ok) throw new WorkspaceDocError('QUOTA_EXCEEDED', 413, room.reason);
         const outcome = await writeWorkspaceRecord(deps, {
             key: draftKey,
             value: next,
@@ -362,7 +364,10 @@ async function editDocument(
             principal: caller.principal,
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
             onLanded: () => storeHeldProvenance(storage, held),
-        });
+        }).finally(room.release);
+        // The memory bands from what the check measured, as on every other write (services/quota-alarm.ts).
+        // After the write: the warning is a record that takes room too.
+        void checkMemoryQuotaAlarm(deps.config, deps.storage, holder, ceiling.measured);
         if (!outcome.written) { lastVersion = outcome.version; continue; }
 
         emitChange('organisms');

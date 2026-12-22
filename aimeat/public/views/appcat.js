@@ -21,6 +21,8 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-22 — A longer failure stays in the notice until it can be read (components/Toast.js toastMs), an
+ *     error is drawn for its whole six seconds (it faded at three), and the next notice starts its own time.
  *   2026-12-21 — Your apps opens with the apps that had page errors (errors-box.js ErrorsBox).
  *   2026-12-16 — Open details write ?app=<owner>/<file> into the address, as the deep link does, so a
  *     reload and the header's page tour see the app's page and not the list.
@@ -70,7 +72,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { IndexFrame } from '/components/IndexFrame.js';
-import { ToastBox } from '/components/Toast.js';
+import { ToastBox, toastMs } from '/components/Toast.js';
 import { onAuthChange, authLoaded, getSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
@@ -294,7 +296,9 @@ export default function AppCat() {
   const shownNotice = cat.notice;
   useEffect(() => {
     if (!shownNotice) return undefined;
-    const tm = setTimeout(clearNotice, shownNotice.kind === 'error' ? 6500 : 3500);
+    // A longer message stays as long as the toast draws it (components/Toast.js toastMs).
+    const failed = shownNotice.kind === 'error';
+    const tm = setTimeout(clearNotice, Math.max(failed ? 6500 : 3500, toastMs(shownNotice.text, shownNotice.kind, failed)));
     return () => clearTimeout(tm);
   }, [shownNotice]);
 
@@ -370,5 +374,5 @@ export default function AppCat() {
     <//>
     <${DialogHost} />
     ${cat.detail && Detail ? html`<${Detail} app=${cat.detail} onClose=${closeDetail} />` : null}
-    ${cat.notice ? html`<div onClick=${clearNotice}><${ToastBox} toast=${{ msg: cat.notice.text, type: cat.notice.kind }} role="status" /></div>` : null}`;
+    ${cat.notice ? html`<div onClick=${clearNotice}><${ToastBox} toast=${{ msg: cat.notice.text, type: cat.notice.kind, id: cat.notice.at }} hold=${cat.notice.kind === 'error'} role="status" /></div>` : null}`;
 }

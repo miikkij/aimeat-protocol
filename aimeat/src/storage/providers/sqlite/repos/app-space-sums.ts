@@ -13,11 +13,12 @@
  *   `_` is LIKE's any-character, so `appspace_x` would count as `appspace.x`.
  *
  *   WHAT IS COUNTED. `keys` counts the live keys (not archived, not deleted); `keyBytes` every row
- *   under the prefix, as the memory totals (schema-memory-totals.ts) count a principal's bytes, so a
- *   key's kept versions and a deleted key not yet purged still take room.
+ *   under the prefix that is not deleted, a key's kept versions included. A deleted key makes room at
+ *   once: a full space refuses what adds, so its owner must be able to make room (services/app-space/quota.ts).
  * @structure sumSpaces(db, where, param) · spaceContentByOwner(db, owners)
  * @usage return sumSpaces(this.db, 'ownerGhii = ? AND organismId IS NULL', ownerGhii);
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A deleted key not yet purged takes no room (Jouni, 2026-12-22).
  *   v1.0.0 — 2026-12-09 — Initial: the space totals counted every memory row and file of the owner
  *     `app:<id>`, also outside the prefixes (app space phase 5).
  */
@@ -42,7 +43,7 @@ export function sumSpaces(db: Database.Database, where: string, param: string): 
       SELECT 'app:' || appId || '~draft' FROM apps
     )
     SELECT
-      (SELECT COALESCE(SUM(byteSize), 0) FROM memory WHERE ownerGaii IN (SELECT o FROM spaces) AND ${KEY_IN}) AS mb,
+      (SELECT COALESCE(SUM(byteSize), 0) FROM memory WHERE ownerGaii IN (SELECT o FROM spaces) AND ${KEY_IN} AND deletedAt IS NULL) AS mb,
       (SELECT COUNT(*) FROM memory WHERE ownerGaii IN (SELECT o FROM spaces) AND ${KEY_IN} AND archived = 0 AND deletedAt IS NULL) AS mk,
       (SELECT COALESCE(SUM(size), 0) FROM storage_files WHERE ownerGaii IN (SELECT o FROM spaces) AND ${FILE_IN}) AS fb,
       (SELECT COALESCE(SUM(bytes), 0) FROM app_rows WHERE appId IN (SELECT appId FROM apps)) AS rb
@@ -57,7 +58,7 @@ export function spaceContentByOwner(db: Database.Database, owners: string[]): {
   if (!owners.length) return { keys: [], files: [] };
   const marks = owners.map(() => '?').join(',');
   const keys = db.prepare(`SELECT ownerGaii AS o, SUM(CASE WHEN archived = 0 AND deletedAt IS NULL THEN 1 ELSE 0 END) AS k,
-      COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii IN (${marks}) AND ${KEY_IN} GROUP BY ownerGaii`)
+      COALESCE(SUM(CASE WHEN deletedAt IS NULL THEN byteSize ELSE 0 END), 0) AS b FROM memory WHERE ownerGaii IN (${marks}) AND ${KEY_IN} GROUP BY ownerGaii`)
     .all(...owners, KP.length, KP) as Array<{ o: string; k: number; b: number }>;
   const files = db.prepare(`SELECT ownerGaii AS o, COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM storage_files
       WHERE ownerGaii IN (${marks}) AND ${FILE_IN} GROUP BY ownerGaii`)

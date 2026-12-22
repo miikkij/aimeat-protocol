@@ -1,0 +1,97 @@
+/**
+ * @file src/services/memory/bin-room.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description How much the bin of deleted records may hold beside the quota.
+ *
+ *   A delete makes room at once: what lies in the bin does not count in what a write is measured against
+ *   (services/quota.ts). Without a bound of its own, writing and deleting in turn kept many times the
+ *   quota on the node, each of it ready to be put back (security review portion 34, change-prover). So an
+ *   account's live records and its bin together hold at most two quotas. A write that passes that
+ *   removes the oldest deleted records for good, once it is made: a write that was refused, or that added
+ *   nothing, removes none (services/quota/room.ts). A delete is never refused, and gives nothing up:
+ *   whoever deletes and goes on writing gives up the oldest of what was deleted before its time is over,
+ *   and the texts that name the time say so.
+ *
+ *   ONLY FOR A WRITER WHO MAY REMOVE FOR GOOD: the account holder in person, or an agent or app with
+ *   `memory:purge` (services/quota/room.ts mayEndBinned). `memory:delete` promises that every delete can be
+ *   taken back (security DNA invariant 8), and an agent that deletes and then writes until the bin is
+ *   full would otherwise end that for all of it. Such a write is refused, and the bin stays.
+ *
+ *   WHAT GOES WITH A RECORD. Its earlier versions, and the comments of a workspace document whose last copy
+ *   it was, as when the hourly sweep ends the time (services/memory-bin-sweep.ts). Records a law or a
+ *   contract keeps are never in the bin (services/memory/bin.ts refuses their delete).
+ *
+ *   A CHECKOUT OF TODAY STAYS, removed or not: the size a full account may open in a day is counted from
+ *   it (services/quota/purchase-records.ts).
+ * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · afterBinnedDropped
+ * @usage const keys = await dropOldestBinned(storage, holder, bytes); // in the write's transaction
+ *   await afterBinnedDropped(deps, holder, keys);                      // after it committed
+ * @version-history
+ *   v1.1.0 — 2026-12-22 — dropOldestBinned reads on past the records that stay (change-prover).
+ *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
+import { dropThreadsOfPurgedDocuments, type PurgedDocument } from '../workspace/document-purge.js';
+import { logger } from '../../utils/logger.js';
+
+/** Live records and the bin together hold at most this many quotas: one is the quota, the rest is the bin's. */
+export const BIN_QUOTAS = 2;
+
+/** The key prefix of a buyer's checkout sessions (commerce/session-record.ts SESSION_KEY_PREFIX). */
+export const CHECKOUT_PREFIX = 'commerce.session.';
+const DAY_MS = 24 * 3_600_000;
+/** Records read from the bin at a time. */
+const PASS = 500;
+
+/** Whether a record is a checkout opened in the last 24 hours. */
+export function isTodaysCheckout(r: { key: string; createdAt: string }, now = Date.now()): boolean {
+  return r.key.startsWith(CHECKOUT_PREFIX) && Date.parse(r.createdAt) > now - DAY_MS;
+}
+
+/**
+ * Remove the oldest deleted records of one holder for good until `bytes` are free, or nothing is left
+ * that may go. Runs in the transaction of the write that needs the room. Answers the keys that went.
+ */
+export async function dropOldestBinned(storage: Storage, holder: string, bytes: number): Promise<string[]> {
+  const gone: string[] = [];
+  let left = bytes;
+  /** The rows read so far that stay: the next page starts after them. */
+  let stay = 0;
+  while (left > 0) {
+    const rows = await storage.listBinnedMemory(holder, { limit: PASS, skip: stay });
+    const keys: string[] = [];
+    for (const r of rows) {
+      if (left <= 0) break;
+      if (!(r.byteSize > 0) || isTodaysCheckout(r)) continue;
+      keys.push(r.key);
+      left -= r.byteSize;
+    }
+    if (keys.length) {
+      await storage.purgeBinnedMemory(holder, keys);
+      gone.push(...keys);
+    }
+    if (rows.length < PASS) break;
+    stay += rows.length - keys.length;
+  }
+  return gone;
+}
+
+/** What follows once the removal is committed: the comments of ended documents, and a line in the log. */
+export async function afterBinnedDropped(deps: { storage: Storage; config: AimeatConfig }, holder: string, keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  logger.info('memory bin: the oldest deleted records were removed to make room', { event: 'memory.bin.room', holder, removed: keys.length });
+  const docs = new Map<string, PurgedDocument>();
+  for (const key of keys) {
+    const at = workspaceDocCopyOfKey(key);
+    if (!at) continue;
+    const base = `organism.${at.organismId}.w.${at.ws}.${at.rest}`;
+    if (!docs.has(base)) docs.set(base, { organismId: at.organismId, ws: at.ws, base, key });
+  }
+  if (!docs.size) return;
+  await dropThreadsOfPurgedDocuments(deps.storage, deps.config, [...docs.values()]).catch((err: unknown) => {
+    logger.warn('memory bin: the comment threads of removed documents stay', { holder, error: String(err) });
+  });
+}

@@ -10,6 +10,7 @@
  *   live-updates on its own (profile.js, which normally bridges SSE, is not mounted here).
  * @structure DocSolo (default export)
  * @version-history
+ *   2026-12-22 — The next message starts its own time in the toast (components/Toast.js useToastState).
  *   2026-10-16 — The page shows its AI label (the views draw it), and a save carries the editor's "An AI made this" declaration.
  *   2026-10-16 — An HTML page opens in its frame and is edited as HTML (views/profile/organisms/html-page.js).
  *   2026-10-16 — A failed read says the document could not be loaded, with Retry, instead of
@@ -34,7 +35,7 @@ import { HtmlPageView, HtmlPageEditor } from './profile/organisms/html-page.js';
 import * as htmlPages from '/js/services/html-pages.js';
 import { aiDeclarationFor } from '/js/page-authorship.js';
 import { SoloWindow } from '/components/SoloWindow.js';
-import { ToastBox } from '/components/Toast.js';
+import { ToastBox, useToastState } from '/components/Toast.js';
 import { swallowed } from '/js/swallowed.js';
 import { LoadFailed } from '/js/load-state.js';
 
@@ -55,9 +56,8 @@ export default function DocSolo() {
   const [ot, setOt] = useState(null);
   const [mode, setMode] = useState('view');
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState(null);
-
-  const showToast = useCallback((msg) => { setToast(msg); setTimeout(() => setToast(c => (c === msg ? null : c)), 3000); }, []);
+  const [toast, say] = useToastState();
+  const showToast = useCallback((msg) => say(msg, 'info'), [say]);
 
   const load = useCallback(async () => {
     if (!session || !org || !ws || !type || !id) { setDoc(null); return; }
@@ -130,6 +130,6 @@ export default function DocSolo() {
         : (isHtml
           ? html`<${HtmlPageView} key=${'hview-' + doc.id} orgId=${org} wsId=${ws} space=${type} page=${doc} busy=${busy} onEdit=${() => setMode('edit')} onPublish=${publish} />`
           : html`<${DocumentView} key=${'view-' + doc.id} page=${doc} busy=${busy} onEdit=${() => setMode('edit')} onPublish=${publish} onWikiLink=${() => { }} />`)}
-      <${ToastBox} toast=${toast ? { msg: toast, type: 'info' } : null} />
+      <${ToastBox} toast=${toast} />
     <//>`;
 }

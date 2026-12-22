@@ -10,22 +10,19 @@
  *     owner together;
  *   - `quota.app_space_organism_mb` (AIMEAT_APP_SPACE_ORGANISM_QUOTA_MB, 10 240): every app space of the
  *     apps bound to one organism together, in place of the owner's limit for such an app (spec §19,
- *     rule 8). The excess is still billed to the app's owner, its responsible person and named payer.
+ *     rule 8).
  *   The value size stays `quota.memory_max_value_size_kb` and the file size `quota.storage_max_file_size_mb`.
  *
- *   PAST A BYTE LIMIT, THE APP'S OWNER PAYS for what the write adds there, in morsels at the storage
- *   overage rate (`storageOverageMorselsPerGbMonth`, per GB started; ../quota/overage-units.ts), from the
- *   owner's own balance; a write the balance cannot cover is refused. The key limit is a wall: a value can hold 1024 kB, so the remedy is to
- *   fold small keys into one record, and nothing is billed. The payer is the app's owner as the
- *   identity row names it, never the space owner string, which is no account (services/quota.ts
- *   payingAccountOf would find nobody). services/quota.ts asks this file for a file written in an app
- *   space and its chargeOverage bills the app's owner; this file imports nothing from it (no cycle).
+ *   PAST A LIMIT A WRITE THAT ADDS IS REFUSED, whoever writes, with nothing stored and nobody paying
+ *   (Jouni, 2026-12-22). A write that does not grow the space, a smaller replacement and a delete always
+ *   pass, also over the limit. Past the key limit the remedy is to fold small keys into one record: a
+ *   value can hold 1024 kB. services/quota.ts asks this file for a file written in an app space; this
+ *   file imports nothing from it (no cycle).
  * @structure appSpaceUsage · sharedAppSpaceUsage · checkAppSpaceQuota · AppSpaceQuotaResult
  * @usage const q = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes, newKeys: 1 });
  * @version-history
- *   v1.4.0 — 2026-12-22 — A write pays for what it adds past a limit; each one paid the whole excess
- *     again (Jouni, 2026-12-22). `billed` says that a write lies past a limit where the owner pays,
- *     also when it starts no new GB.
+ *   v1.4.0 — 2026-12-22 — A write that adds past a limit is refused; it was let through against morsels
+ *     from the app owner's balance (Jouni, 2026-12-22).
  *   v1.3.0 — 2026-12-09 — appSpaceUsage reads appSpaceTotalsFor, which counts only the space's own keys
  *     and files (the `appspace.` and `appspace/` prefixes); it read the space owner's memory totals and
  *     every file of the owner (app space phase 5).
@@ -37,11 +34,9 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
-import { localAccountOf } from '../../utils/gaii.js';
-import { startedUnits } from '../quota/overage-units.js';
+import { quotaFullWords } from '../quota/full-words.js';
 
 const MB = 1024 * 1024;
-const GB = 1024 * MB;
 
 /** What one app space holds: both sides, memory, files and rows. */
 export interface AppSpaceUsage {
@@ -69,13 +64,6 @@ export async function appSpaceUsage(storage: Storage, appId: string): Promise<Ap
 
 export interface AppSpaceQuotaResult {
   allowed: boolean;
-  /** Morsels billed to the app's owner for the write: for the GB it starts past a limit, else 0. */
-  overageMorsels: number;
-  /**
-   * The write grows the space past a byte limit where the owner pays, whether or not it starts a new
-   * GB. Only the app's builders write there (./rows.ts).
-   */
-  billed: boolean;
   app: { bytes: number; quotaBytes: number; keys: number; maxKeys: number };
   owner: { bytes: number; quotaBytes: number };
   code?: 'QUOTA_EXCEEDED';
@@ -125,28 +113,23 @@ export async function checkAppSpaceQuota(
   const newKeys = ask.newKeys ?? 0;
   if (newKeys > 0 && usage.keys + newKeys > config.appSpaceMaxKeys) {
     return {
-      ...base, allowed: false, overageMorsels: 0, billed: false, code: 'QUOTA_EXCEEDED',
+      ...base, allowed: false, code: 'QUOTA_EXCEEDED',
       reason: `This app space holds ${usage.keys} keys and may hold ${config.appSpaceMaxKeys} (the operator setting quota.app_space_max_keys). One value may hold ${config.memoryMaxValueSizeKb} kB, so fold small keys into one record, put large content in a file, or delete keys the app no longer needs.`,
     };
   }
-  if (delta <= 0) return { ...base, allowed: true, overageMorsels: 0, billed: false };
-  // The limit the space is further past decides, before the write and after it.
-  const before = Math.max(usage.bytes - appQuota, ownerUsage.bytes - ownerQuota);
-  if (before + delta <= 0) return { ...base, allowed: true, overageMorsels: 0, billed: false };
-
-  const billed = config.storageOverageMorselsPerGbMonth > 0;
-  const overageMorsels = startedUnits(before, before + delta, GB) * config.storageOverageMorselsPerGbMonth;
-  if (overageMorsels === 0) return { ...base, allowed: true, overageMorsels: 0, billed };
-  const payer = localAccountOf(ask.app.ownerGhii);
-  const balance = payer ? (await storage.getGHIIByOwner(payer))?.morselBalance ?? 0 : 0;
-  if (!payer || balance < overageMorsels) {
-    const which = usage.bytes + delta > appQuota
-      ? `this app's space would hold ${(usage.bytes + delta) / MB | 0} MB of the ${config.appSpaceQuotaMb} MB one app may hold (quota.app_space_mb)`
-      : `${ownerUsage.whose} would hold ${(ownerUsage.bytes + delta) / MB | 0} MB of the ${ownerUsage.quotaMb} MB they may hold together (${ownerUsage.setting})`;
+  // What adds nothing passes, also over a limit: a smaller value, a replacement, a delete.
+  if (delta <= 0) return { ...base, allowed: true };
+  if (usage.bytes + delta > appQuota) {
     return {
-      ...base, allowed: false, overageMorsels, billed, code: 'QUOTA_EXCEEDED',
-      reason: `App space quota exceeded: ${which}. What this write adds past it costs the app's owner ${overageMorsels} morsels and the balance is ${balance}. Delete what the app no longer needs, or ask the operator to raise the setting.`,
+      ...base, allowed: false, code: 'QUOTA_EXCEEDED',
+      reason: quotaFullWords('App space quota exceeded for this app', usage.bytes, config.appSpaceQuotaMb, delta, 'quota.app_space_mb'),
     };
   }
-  return { ...base, allowed: true, overageMorsels, billed };
+  if (ownerUsage.bytes + delta > ownerQuota) {
+    return {
+      ...base, allowed: false, code: 'QUOTA_EXCEEDED',
+      reason: quotaFullWords(`App space quota exceeded for ${ownerUsage.whose} together`, ownerUsage.bytes, ownerUsage.quotaMb, delta, ownerUsage.setting),
+    };
+  }
+  return { ...base, allowed: true };
 }

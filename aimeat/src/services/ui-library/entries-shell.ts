@@ -10,6 +10,7 @@
  * @structure SHELL_ENTRIES
  * @usage import { SHELL_ENTRIES } from './entries-shell.js';
  * @version-history
+ *   v1.9.0 — 2026-12-22 — Toast: useToastState, newToast and toastMs; a long message holds itself.
  *   v1.8.1 — 2026-11-15 — Card and Modal summaries name links, buttons and actions, not doors.
  *   v1.8.0 — 2026-11-01 — DataTable's `stack` and `form` (the data product wizard's columns, WP9c).
  *   v1.7.0 — 2026-09-30 — NodeUpdateNotice: the operator's new-version tag and its dialog.
@@ -318,10 +319,10 @@ export const SHELL_ENTRIES: UiEntryWritten[] = [
         summary: 'A passing word in a box at the foot of the screen, drawn in the poster face, above an open dialog too.',
         module: '/components/Toast.js', sheet: '/css/components/toast.css',
         data: {
-            shape: 'const { showToast, ToastContainer } = useToast(); showToast(message, kind) · ToastBox({ toast, hold, role }) · normalizeToastType(kind)',
+            shape: 'const { showToast, ToastContainer } = useToast(); showToast(message, kind) · const [toast, showToast] = useToastState({ hold }); ToastBox({ toast, hold, role }) · newToast(message, kind) · toastMs(message, kind, hold) · normalizeToastType(kind)',
             fields: {
                 message: 'what happened', kind: 'success | error | info | warning (true means error)',
-                toast: 'ToastBox: { msg, type }, for a view that keeps its own toast state', hold: 'ToastBox: the pill that stays six seconds (the home and the pop-out windows)',
+                toast: 'ToastBox: the first value of useToastState, for a view that hands showToast down to its parts; its id makes the next message a new element, which starts its own time', hold: 'ToastBox: the pill that stays six seconds (the home and the pop-out windows)',
                 role: 'ToastBox: what a screen reader is told (status, or alert for a failure)',
             },
         },
@@ -330,7 +331,7 @@ export const SHELL_ENTRIES: UiEntryWritten[] = [
             { name: 'success', class: 'toast-success', prop: 'showToast(msg) | toast.type="success"', when: 'it worked' },
             { name: 'error', class: 'toast-error', prop: 'showToast(msg, "error")', when: 'it did not work' },
             { name: 'warn', class: 'toast-warn', prop: 'showToast(msg, "warning")', when: 'it worked, with something to look at' },
-            { name: 'hold', class: 'toast-hold', prop: 'ToastBox hold', when: 'the pill that stays six seconds' },
+            { name: 'hold', class: 'toast-hold', prop: 'ToastBox hold', when: 'the pill that stays six seconds; a message longer than 60 characters takes it by itself' },
         ], example: {},
     },
     {

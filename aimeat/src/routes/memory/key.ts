@@ -4,6 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — PUT, DELETE, restore and the bin listing take `?agent=`: the owner in person acts on that
+ *     agent's record alone, by POST /v1/memory's rule on `agent`. An edit in an agent's view changed the
+ *     owner's record of the same key (security review portion 30).
+ *   2026-12-22 — The way back after a delete says that a full bin ends it earlier (services/memory/bin-room.ts).
+ *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
+ *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
  *   2026-12-15 — GET /v1/memory/:key with owner_scope or ?agent= answers 403 READ_AS_OWNER_REQUIRED, with
  *     memory:read-as-owner and the allow address, for a same-owner record only its visibility hides,
  *     instead of 404 (seventh chat walk: an agent could not read back its own owner_scope record).
@@ -93,7 +99,7 @@
  */
 
 import { recordValueRead } from '../../services/value/signal-buffer.js';
-import type { Router } from 'express';
+import type { Request, Response, Router } from 'express';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory/bin.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -104,7 +110,7 @@ import { enqueueMemoryReplication } from '../../services/memory/replication.js';
 import { emitRecordChange } from '../../services/event-bus.js';
 import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
 import { ecoMayReadKey, ecoMayWriteKey } from '../../services/ecosystem/access.js';
-import { appMayWriteKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../../services/secret/records.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
@@ -125,12 +131,32 @@ import { denyScope403 } from '../../auth/deny.js';
 import { riskForRead } from '../../services/content/risk-read.js';
 import { contentRiskTextOf } from '../../services/content/risk-intake.js';
 import { originListRefusal } from '../../utils/origin-list.js';
+import { namedAgentTarget } from '../../services/write-target.js';
 
 /** How many times PUT /v1/memory/cors/:key reads the record again after another write of it. */
 const CORS_ATTEMPTS = 10;
 
 export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, memoryDb, stats, peers, resolve, workspaceAccess } = ctx;
+
+  /**
+   * `?agent=` on a write, a delete, a restore and the bin: the one agent whose record is meant, by the
+   * rule POST /v1/memory asks for its `agent`. `{}` when none is named; null when the answer is sent.
+   */
+  async function namedAgent(req: Request, res: Response): Promise<{ gaii?: string } | null> {
+    const agent = req.query.agent;
+    if (agent === undefined) return {};
+    // An empty or repeated `agent` names nobody, and it is never read as "the owner's record".
+    if (typeof agent !== 'string' || !agent) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', '`agent` names one agent by its full identity (name#owner@node).'));
+      return null;
+    }
+    const named = await namedAgentTarget(storage, req.auth!, resolve(req), agent);
+    if ('gaii' in named) return named;
+    res.status(403).json(error(config.nodeId, 'FORBIDDEN', named.deny === 'not-in-person'
+      ? 'Only the owner in person may name another agent\'s memory record' : 'You can only name your own agents'));
+    return null;
+  }
 
   // GET /v1/memory/:key — read a memory entry
   // BEFORE `/v1/memory/:key`, AND THAT IS THE WHOLE REASON IT SITS HERE. Express matches in
@@ -144,7 +170,9 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // typo away from every AI-facing material assembly, which is the mistake the whole exclusion
   // machinery exists to prevent.
   router.get('/v1/memory/deleted', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), async (req, res) => {
-    const gaii = resolve(req);
+    const named = await namedAgent(req, res);
+    if (!named) return;
+    const gaii = named.gaii ?? resolve(req);
     const graceMs = config.memoryDeleteGraceDays * 86_400_000;
     // What is in the bin is still content: a key this reader may not see is not listed (TARGET-082).
     const rows = await readerFor({ storage, config }, req.auth)
@@ -322,6 +350,12 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Anonymous agents can only delete keys prefixed with "anonymous."'));
       return;
     }
+    const named = await namedAgent(req, res);
+    if (!named) return;
+    if (named.gaii && req.query.owner !== undefined) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Name one holder: `agent` for your own agent, or `owner` as the operator.'));
+      return;
+    }
 
     // WHO MAY REMOVE WHAT lives in services/memory/bin.ts, because the tool surfaces ask the same
     // question and a second copy here is the drift this codebase keeps paying for. What stays in
@@ -339,6 +373,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       ownerName: req.auth!.owner as string,
       key,
       ownerScope: isOwnerSession || req.query.owner_scope === 'true',
+      ...(named.gaii ? { onlyIn: named.gaii } : {}),
       ownerOverride: (ownerOverride && roles.includes('operator')) ? ownerOverride : null,
       roles,
       // An agent's reach to a record under its owner's own identity is decided from these in the
@@ -373,8 +408,11 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
     // THE WAY BACK IS IN THE ANSWER. A person who has just deleted something by mistake should not
     // have to go looking for how to undo it, and an agent reading this envelope learns the route
-    // without being told. `restorable_until` is the promise the sweeper keeps.
+    // without being told. `restorable_until` is the promise the sweeper keeps; only a bin that holds
+    // more than one more quota gives up its oldest earlier (services/memory/bin-room.ts).
     const graceDays = outcome.graceDays;
+    // The same holder on the way back, or the restore would look for the owner's own record first.
+    const holder = named.gaii ? `?agent=${encodeURIComponent(named.gaii)}` : '';
     res.json(success(config.nodeId, {
       deleted: true,
       key,
@@ -382,9 +420,9 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       grace_days: graceDays,
     }, [
       ...(graceDays > 0
-        ? [{ description: 'Changed your mind — put it back', method: 'POST', url: `/v1/memory/${encodeURIComponent(key)}/restore` }]
+        ? [{ description: 'Changed your mind — put it back, until then or until the bin is full', method: 'POST', url: `/v1/memory/${encodeURIComponent(key)}/restore${holder}` }]
         : []),
-      { description: 'See everything waiting to be removed', method: 'GET', url: '/v1/memory/deleted' },
+      { description: 'See everything waiting to be removed', method: 'GET', url: `/v1/memory/deleted${holder}` },
       { description: 'List remaining memory keys', method: 'GET', url: '/v1/memory' },
     ]));
     // No change event from here: deleteMemoryRecord tells the streams, scoped to the record's owner
@@ -402,8 +440,11 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   router.post('/v1/memory/:key/restore', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, async (req, res) => {
     const gaii = resolve(req);
     const key = decodeURIComponent(req.params.key as string);
+    const named = await namedAgent(req, res);
+    if (!named) return;
     const out = await restoreMemoryRecord({ storage, config }, {
       caller: gaii, ownerName: req.auth!.owner as string, key,
+      ...(named.gaii ? { onlyIn: named.gaii } : {}),
       // Same reach as the delete beside it, and for the same reason: whoever could remove a
       // sibling's key has to be able to put it back, or the undo is narrower than the act.
       ownerScope: isOwnerInPerson(req.auth) || req.query.owner_scope === 'true',
@@ -426,8 +467,9 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
         'There is nothing of that name waiting to be put back. Either it was never deleted, or it has already been removed for good.'));
       return;
     }
-    emitResourceUpdated(gaii, `aimeat://memory/${encodeURIComponent(key)}`);
-    emitResourceListChanged(gaii);
+    const holder = named.gaii ?? gaii;
+    emitResourceUpdated(holder, `aimeat://memory/${encodeURIComponent(key)}`);
+    emitResourceListChanged(holder);
     // The change event is restoreMemoryRecord's, scoped as the delete's is.
     res.json(success(config.nodeId, { restored: true, key }, [
       { description: 'Read it', method: 'GET', url: `/v1/memory/${encodeURIComponent(key)}` },
@@ -467,7 +509,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // Reserved-key guard (DNA invariant #2): apps may not overwrite server-trusted owner keys
     // (openrouter.*/ai-usage.*/profile.*). See utils/reserved-keys.ts.
     if (!appMayWriteKey(req.auth!.roles, key)) {
-      res.status(403).json(error(config.nodeId, 'RESERVED_KEY', `The key "${key}" is managed by the account owner and cannot be written by an app.`));
+      res.status(403).json(error(config.nodeId, 'RESERVED_KEY', reservedKeyRefusalText(key)));
       return;
     }
     // A record that holds a credential is shown redacted here and written only by its own door.
@@ -483,9 +525,12 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // eco: namespace, and a visitor's owner name names no account here.
     const ownerScopeWrite = (isOwnerInPerson(req.auth) || req.query.owner_scope === 'true')
       && !req.auth!.roles.includes('ecosystem') && !isForeignPrincipal(req.auth);
-    let existing = await storage.getMemory(gaii, key);
-    let effectiveGaii = gaii;
-    if (!existing && ownerScopeWrite) {
+    // An agent the owner named: that agent's record alone, whatever the owner or a sibling holds here.
+    const named = await namedAgent(req, res);
+    if (!named) return;
+    let effectiveGaii = named.gaii ?? gaii;
+    let existing = await storage.getMemory(effectiveGaii, key);
+    if (!existing && ownerScopeWrite && !named.gaii) {
       const agents = await storage.getAgentsByOwner(req.auth!.owner as string);
       for (const agent of agents) {
         const found = await storage.getMemory(agent.gaii, key);
@@ -526,7 +571,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // From here the write is the shared one (services/memory/write.ts), the same sequence POST
     // /v1/memory and aimeat_memory_write run: the archive guard (record, workspace, organism), the
     // undeclared-space refusal, the schema lock, the ODPS and legacy-pacing refusals, the three
-    // ceilings with the overage charge, the provenance statement, the version-checked write and
+    // ceilings, the provenance statement, the version-checked write and
     // everything a write sets off (Tracked Response, EXCHANGE reconcile, workflow trigger, ecosystem
     // push, automation recipes, replication, live events). This route carried its own copy until
     // 2026-10-16 and had none of the guard or the after-effects, so an archived record changed on a

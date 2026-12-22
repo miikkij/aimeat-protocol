@@ -17,6 +17,7 @@
  *   import * as chat from '/js/services/chat.js';
  *   for await (const u of chat.streamTurn(threadId, 'build me pong')) { … }
  * @version-history
+ *   v1.7.1 — 2026-12-22 — A file refused for full storage is said in the reader's language (refusal-words.js).
  *   v1.7.0 — 2026-11-02 — streamTurn sends the browser's time zone, so the chat's turn note carries the
  *     person's local time (crew68 answered "02:42 UTC" at 04.42 Finnish time).
  *   v1.6.0 — 2026-11-02 — stopTurn(): Stop is POST /v1/chat/threads/:id/stop; a closed stream no longer
@@ -36,6 +37,7 @@ import { api, apiGet } from '/js/api.js';
 import { authHeaders, getNodeUrl } from '/js/services/auth.js';
 import { getLocale, t } from '/js/i18n.js';
 import { resolvedTimeZone } from '/js/display-prefs.js';
+import { uploadRefusalText } from '/js/refusal-words.js';
 
 const enc = encodeURIComponent;
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -210,7 +212,7 @@ export async function speakToText(file) {
     // Plain fetch, deliberately not api(): the presigned token IS the capability, so no
     // Authorization header, and a retry on a consumed one-shot token answers 409 TOKEN_USED.
     const put = await fetch(uploadTarget(uploadUrl), { method: 'PUT', headers: { 'Content-Type': mime }, body: file });
-    if (!put.ok) throw new Error(`The recording could not be stored (${put.status}).`);
+    if (!put.ok) throw new Error(await uploadRefusalText(put, `The recording could not be stored (${put.status}).`));
 
     const res = await api('/v1/ai/transcribe', {
         method: 'POST',
@@ -249,7 +251,7 @@ export async function uploadAttachment(file) {
     }
 
     const put = await fetch(uploadTarget(uploadUrl), { method: 'PUT', headers: { 'Content-Type': mime }, body: file });
-    if (!put.ok) throw new Error(`The file could not be stored (${put.status}).`);
+    if (!put.ok) throw new Error(await uploadRefusalText(put, `The file could not be stored (${put.status}).`));
     return key;
 }
 

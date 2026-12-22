@@ -15,6 +15,7 @@
  *   import * as pkgService from '/js/services/packages.js';
  *   const res = await pkgService.listPackages({ status: 'published' });
  * @version-history
+ *   v1.7.1 — 2026-12-22 — A refused import is said in the reader's language where its code has words.
  *   v1.7.0 — 2026-10-31 — setPrice, getSales, refundSale, listPurchases, and the checkout calls Buy
  *     makes (openCheckout, cardPage, completeCheckout): a package its author sells to accounts.
  *   v1.6.0 — 2026-10-16 — listFederationTemplates removed: it called the peer-signed GET, which an owner
@@ -31,6 +32,7 @@
  */
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '/js/api.js';
 import { authHeaders } from '/js/services/auth.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 // ── Packages ──
 export const listPackages = (params) => apiGet('/v1/packages' + buildQuery(params));
@@ -120,7 +122,7 @@ export async function importPackageZip(file) {
   if (!res.ok) {
     // eslint-disable-next-line aimeat/no-silent-catch -- the body is read only to enrich an error already being reported
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error?.message || `Import failed: ${res.status}`);
+    throw new Error(refusalMessage(body, `Import failed: ${res.status}`));
   }
   return res.json();
 }

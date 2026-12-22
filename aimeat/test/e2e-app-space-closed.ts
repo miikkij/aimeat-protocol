@@ -163,9 +163,10 @@ const page = (file: string, body: string) => ['<!DOCTYPE html><html lang="en"><h
       assert(await balance() === before, `the owner paid for a user's row: ${before} → ${await balance()}`);
       const after = await rowsOf('board');
       assert(after.length === rows + 1 && !after.some(r => r.row_id === 'over'), 'the refused row is not stored');
-      // The same file again takes no more room, so it is neither refused nor billed.
+      // The same file again takes no more room, so it is not refused.
       const again = await fetch(`${BASE}${at('/files/art/fill.png')}`, { method: 'PUT', headers: { ...auth(alice.token), 'Content-Type': 'image/png' }, body: Buffer.alloc(1024 * 1024 - 2000, 2) });
-      assert(again.status === 201 && (await again.json() as { data: { overage_morsels: number } }).data.overage_morsels === 0, `a new version of the file: ${again.status}`);
+      // The answer has no charge to name since 2026-12-22: morsels have no part in storage (Jouni, 2026-12-22).
+      assert(again.status === 201 && !JSON.stringify(await again.json()).includes('overage'), `a new version of the file: ${again.status}`);
       assert(await balance() === before, 'the owner paid for a file that takes no more room');
     } finally {
       assert((await setting('quota.app_space_mb', 2048)).status === 200, 'set the quota back');

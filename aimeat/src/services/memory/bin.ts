@@ -21,6 +21,10 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-22 — `onlyIn`: a delete and a restore look in the one namespace the owner named, with no
+ *     fallback to the owner's or another agent's record of the same key (security review portion 30).
+ *   2026-12-22 — An EXCHANGE listing, need or bid is reserved now, and removing one asks what it asked
+ *     before: no reserved word (isMarketKey; security review portion 36, F-7e38adabc2).
  *   2026-12-16 — A restore of a workspace document's copy files the document back into its space's
  *     section index at the place its delete took it out of (records-delete-op.ts afterDocumentKeyBack);
  *     it came back in no section (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
@@ -121,7 +125,7 @@ import { emitResourceListChanged } from '../resource-events.js';
 import { logger } from '../../utils/logger.js';
 import { checkDeleteGuard, getNamespacePolicy, parseWorkspaceRecordKey } from '../write-guards.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
-import { isServiceOwnedKey, isOwnerRemovableServiceKey, isReservedServerKey, serverWrittenKeyRefusal, appMayWriteKey } from '../../utils/reserved-keys.js';
+import { isMarketKey, isServiceOwnedKey, isOwnerRemovableServiceKey, isReservedServerKey, serverWrittenKeyRefusal, appMayWriteKey } from '../../utils/reserved-keys.js';
 import { isGEAI, isOwnerInPerson, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { settleRequestsForBinnedRecord } from '../publish-requests/store.js';
 import { scopeIsCovered, WRITE_AS_OWNER_SCOPE, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
@@ -187,6 +191,11 @@ export interface MemoryBinRequest {
    * button came to point at a record it could never touch.
    */
   ownerScope?: boolean;
+  /**
+   * The one namespace to look in: an agent the owner in person named (services/write-target.ts
+   * namedAgentTarget decides who may name it). No other principal's record answers for it.
+   */
+  onlyIn?: string;
   /** An operator naming somebody else's namespace outright. Callers gate the role themselves. */
   ownerOverride?: string | null;
   /**
@@ -225,11 +234,14 @@ function ownerIdentityBehind(deps: MemoryBinDeps, req: MemoryBinRequest): string
  * Whether these scopes let the caller remove or put back THIS key under the owner's own identity.
  * The two words are the write's (services/write-target.ts resolveMcpWriteTarget), so an agent
  * removes under its owner exactly what it may write there: `memory:write-as-owner`, and
- * `memory:write-reserved` as well for a key the server reads and trusts.
+ * `memory:write-reserved` as well for a key the server reads and trusts. An EXCHANGE listing, need or bid
+ * is removed without the second word: deleting the record is how it leaves the public list
+ * (services/exposure/sources-market.ts), and no contract is made from one that is gone.
  */
-function mayActUnderOwner(req: MemoryBinRequest): boolean {
+function mayActUnderOwner(req: MemoryBinRequest, act: 'delete' | 'restore'): boolean {
   const scopes = req.scopes ?? [];
   if (!scopeIsCovered(scopes, WRITE_AS_OWNER_SCOPE)) return false;
+  if (act === 'delete' && isMarketKey(req.key)) return true;
   return !isReservedServerKey(req.key) || scopes.includes(WRITE_RESERVED_SCOPE);
 }
 
@@ -237,8 +249,9 @@ function mayActUnderOwner(req: MemoryBinRequest): boolean {
  *  none — and the caller says NOT_FOUND without distinguishing "not there" from "not yours", which
  *  would turn either route into a way to ask whether somebody else's key exists. */
 async function locate(
-  deps: MemoryBinDeps, req: MemoryBinRequest, look: (gaii: string) => Promise<boolean>,
+  deps: MemoryBinDeps, req: MemoryBinRequest, act: 'delete' | 'restore', look: (gaii: string) => Promise<boolean>,
 ): Promise<string | null> {
+  if (req.onlyIn) return await look(req.onlyIn) ? req.onlyIn : null;
   const first = req.ownerOverride || req.caller;
   if (await look(first)) return first;
   if (req.ownerOverride || !req.ownerScope) return null;
@@ -251,16 +264,16 @@ async function locate(
   // This lookup was missing until 2026-10-12: an agent that wrote records under its owner with
   // owner_scope could list and rewrite them and was answered NOT_FOUND on deleting them.
   const ownerGhii = ownerIdentityBehind(deps, req);
-  if (ownerGhii && mayActUnderOwner(req) && await look(ownerGhii)) return ownerGhii;
+  if (ownerGhii && mayActUnderOwner(req, act) && await look(ownerGhii)) return ownerGhii;
   for (const agent of await deps.storage.getAgentsByOwner(req.ownerName)) {
     if (await look(agent.gaii)) return agent.gaii;
   }
   return null;
 }
 
-/** The refusal an app grant gets for a reserved owner key, or null. Only role app is asked. */
-function appReservedKeyRefusal(roles: readonly string[], key: string): string | null {
-  if (!roles.includes('app') || appMayWriteKey([...roles], key)) return null;
+/** The refusal an app grant gets for a reserved owner key, or null. Only role app is asked; it removes an EXCHANGE record as before. */
+function appReservedKeyRefusal(roles: readonly string[], key: string, act: 'delete' | 'restore'): string | null {
+  if (!roles.includes('app') || appMayWriteKey([...roles], key) || (act === 'delete' && isMarketKey(key))) return null;
   return `The key "${key}" is managed by the account owner, and an app does not remove it or put it back. The owner does that in person.`;
 }
 
@@ -281,7 +294,7 @@ export async function bulkDeleteKeyRefusal(
     return { ok: false, code: 'SECRET_RECORD', message: secretRecordBinRefusal(req.key, 'delete').message, status: 403 };
   }
   if (isKycKey(req.key)) return { ok: false, code: 'KYC_RETAINED', message: KYC_RETAINED_MESSAGE, status: 403 };
-  const appRefusal = appReservedKeyRefusal(req.roles, req.key);
+  const appRefusal = appReservedKeyRefusal(req.roles, req.key, 'delete');
   if (appRefusal) return { ok: false, code: 'RESERVED_KEY', message: appRefusal, status: 403 };
   const parts = parseWorkspaceRecordKey(req.key);
   if (!parts || parts.role === 'draft') return null;
@@ -352,7 +365,7 @@ async function binRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, act: 'dele
   // identity is the owner's own, neither removes it nor puts an older copy back, as PUT refuses to
   // write it (appMayWriteKey). The bin skipped the rule, so an app holding memory:delete removed the
   // owner's secret host setting (secaudit2026oct26, memory-bin:app-grant-delete-restore-skips-reserved-owner-keys).
-  const appRefusal = appReservedKeyRefusal(req.roles ?? [], req.key);
+  const appRefusal = appReservedKeyRefusal(req.roles ?? [], req.key, act);
   if (appRefusal) return { ok: false, code: 'RESERVED_KEY', message: appRefusal, status: 403 };
   const operatorOverride = !!req.ownerOverride && (req.roles ?? []).includes('operator');
   if (!operatorOverride) {
@@ -405,7 +418,7 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
 
   // Its visibility is read on the way, because it decides who is told the record is gone.
   let visibility: string | undefined;
-  const found = await locate(deps, req, async gaii => {
+  const found = await locate(deps, req, 'delete', async gaii => {
     const record = await deps.storage.getMemory(gaii, req.key);
     if (record) visibility = record.visibility;
     return !!record;
@@ -562,7 +575,7 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
     if (record) { visibility = record.visibility; binned = record.value; }
     return !!record;
   };
-  const found = await locate(deps, req, inBin);
+  const found = await locate(deps, req, 'restore', inBin);
   // Under another of the person's principals: an operator service's agent puts back only under its
   // entry's prefixes (services/operator-services/write-fence.ts).
   const fenced = found && found !== req.caller && !req.ownerOverride ? await operatorServiceWriteRefusal(deps.storage, deps.config, req.caller, req.key) : null;

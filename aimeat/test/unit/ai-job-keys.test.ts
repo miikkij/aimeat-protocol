@@ -54,7 +54,6 @@ const config = {
     aiJobMaxPromptBytes: 1_000_000, aiJobLogRetentionDays: 7,
     // The ceilings the shared memory write asks about, since the scheduled ai job writes through it.
     memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024,
-    memoryOverageMorselsPerMbMonth: 0,
 } as unknown as AimeatConfig;
 
 /** One of each kind the rule covers: a prefix the node acts on, a credential record, a key only the node writes. */

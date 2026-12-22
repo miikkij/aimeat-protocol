@@ -14,6 +14,7 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-22 — binnedMemoryBytes and memoryTotalsOver, for the quota (services/quota.ts, services/quota/over-quota.ts).
  *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo: only the rows last written
  *     at or before that time (the erasure's sweep after the commit spares the name's next holder).
  *   2026-12-17 — deleteMemoryIfVersion: the delete that the record-cas read decided, bound to the version
@@ -285,6 +286,10 @@ export interface MemoryRepository {
    * small row set instead of counting and summing every row of the writer.
    */
   getMemoryTotals(ownerGaii: string): Promise<MemoryTotals>;
+  /** How many of the bytes {@link getMemoryTotals} counts lie in the bin: a deleted record keeps them there until the purge. */
+  binnedMemoryBytes(ownerGaii: string): Promise<number>;
+  /** The principals whose kept total is over `minBytes`, the fullest first, at most `limit`: one grouped read of the kept totals. */
+  memoryTotalsOver(minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>>;
   /**
    * Fold each principal's kept-total rows into one, and drop the principals whose rows sum to zero
    * (PostgreSQL keeps a row per changing statement; SQLite keeps one per principal and answers 0). The

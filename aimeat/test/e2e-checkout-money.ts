@@ -11,12 +11,15 @@
  *     - a line that fails after another was delivered gives its own price back and no more (F-4e17898991);
  *     - a seller whose account is deactivated sells nothing, over REST and MCP, and an open checkout is
  *       not charged; after the account opens again the same checkout completes (F-c8c06bc260, F-22861b3a43).
+ *     - a buyer and a seller whose memory is full buy and sell as before, and an ordinary write of theirs
+ *       is refused (services/quota/purchase-records.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=checkout-money
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A purchase of an account whose memory is full.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
-import { registerOwner, setupOperator } from './helpers/owner-login.js';
+import { ownerToken, registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 
 type Body = Record<string, any>;
@@ -159,6 +162,44 @@ await test('while the seller is deactivated nothing opens and nothing is charged
     const done = await pay(id, card);
     assert(done.status === 200 && done.body.data.session.fulfillment.results[0].result.answer === 42, `after: ${show(done)}`);
     assert((await books(card)).charged === TOOL_PRICE, 'charged once');
+});
+
+await test('a buyer and a seller whose memory is full: a note is refused, and a purchase opens, changes and is paid, over REST and MCP', async () => {
+    const setting = (value: number) => call('/v1/admin/config', { token: op.token, method: 'PUT', body: { changes: [{ path: 'quota.memory_mb', value }] } });
+    const note = (who: { token: string }, key: string, kb: number) => call('/v1/memory', { token: who.token, body: { key, value: 'x'.repeat(kb * 1024), visibility: 'private' } });
+    seller.token = await ownerToken(BASE, seller.name);   // the deactivation above ended the earlier one
+    assert((await setting(3)).status === 200, 'room for three megabytes');
+    try {
+        for (const who of [buyer, seller]) for (const key of ['full.a', 'full.b']) { const r = await note(who, key, 700); assert([200, 201].includes(r.status), `fill ${key}: ${show(r)}`); }
+        assert((await setting(1)).status === 200, 'lower the quota');
+        for (const who of [buyer, seller]) expectRefusal(await note(who, 'full.c', 1), 413, 'QUOTA_EXCEEDED');
+
+        const card = `card-full-${stamp}`;
+        const s = await open([paidCall()]);
+        assert(s.status === 201, `open: ${show(s)}`);
+        const id = s.body.data.session.id as string;
+        const changed = await call(`/v1/commerce/checkout-sessions/${id}`, { token: buyer.token, method: 'PATCH', body: { items: [paidCall(), tool('good')] } });
+        assert(changed.status === 200 && changed.body.data.session.items.length === 2, `change: ${show(changed)}`);
+        const over = await callTool(mcp, 'aimeat_checkout_open', { currency: 'EUR', items: [paidCall()] });
+        assert(!over.isError, `MCP: ${over.text.slice(0, 300)}`);
+
+        const done = await pay(id, card);
+        assert(done.status === 200 && done.body.data.session.status === 'completed', `complete: ${show(done)}`);
+        assert((await books(card)).charged === CALL_PRICE + TOOL_PRICE, 'the card paid for both');
+        const r = await useToken((await readBack(id)).fulfillment.results[0].result.pay_token as string);
+        assert(r.status === 200, `the bought call runs: ${show(r)}`);
+        const order = ((await call('/v1/commerce/orders?limit=200', { token: seller.token })).body.data.orders as Body[]).find(x => x.id === id);
+        assert(order?.total === CALL_PRICE + TOOL_PRICE, `the seller's order: ${JSON.stringify(order).slice(0, 300)}`);
+
+        // What a person needs to get out: sign in, take the data, delete, and then there is room.
+        const again = await ownerToken(BASE, buyer.name);
+        const taken = await call('/v1/memory/export', { token: again });
+        assert(taken.status === 200, `export: ${show(taken)}`);
+        assert((await call('/v1/memory/full.a', { token: again, method: 'DELETE' })).status === 200, 'delete');
+        assert([200, 201].includes((await note(buyer, 'full.c', 1)).status), 'and a note is stored again');
+    } finally {
+        assert((await setting(10)).status === 200, 'the quota is the default again');
+    }
 });
 
 finish();

@@ -14,6 +14,8 @@
  *   getTemplateProposal/deleteTemplateProposal; templateProposalKey()
  * @usage import { proposeTemplate, listTemplateProposals } from './template-proposals.js';
  * @version-history
+ *   2026-12-22 — A proposal takes its room before it is stored (services/quota/room.ts), and the session
+ *     that asks is named: the account holder in person makes room in the bin with it.
  *   v1.2.0 — 2026-11-27 — A template carries an optional `recipe` (models/template-recipe.ts): an upsert
  *     with one replaces it, an upsert without one keeps the stored one, and setTemplateRecipe() replaces
  *     or removes it alone, on the record's version and under the same memory ceilings
@@ -35,6 +37,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
 import { memoryCeilings } from '../memory/ceilings.js';
+import { memoryRoom, reserveRoom, type RoomWriter } from '../quota/room.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import type { ContributionProof } from '../../models/contribution-proof.js';
 import { resolveAppFilename } from './app-ref.js';
@@ -107,7 +110,7 @@ function ownerGhiiOf(callerGaii: string, config: AimeatConfig): { owner: string;
 
 /** Upsert a proposal (same id replaces — proposals are meant to improve over time). */
 export async function proposeTemplate(
-    storage: Storage, config: AimeatConfig, callerGaii: string, input: ProposeTemplateInput,
+    storage: Storage, config: AimeatConfig, callerGaii: string, input: ProposeTemplateInput, writer?: RoomWriter,
 ): Promise<{ manifest: TemplateProposalManifest; updated: boolean } | { error: string; status?: number; code?: string }> {
     const who = ownerGhiiOf(callerGaii, config);
     if (!who) return { error: 'Could not resolve the caller to an owner' };
@@ -130,6 +133,7 @@ export async function proposeTemplate(
     // Written on the version that was read (record-cas.ts): a proof attached meanwhile is read again
     // and carried over, not written over with the copy read before it.
     let refusal = null as { error: string; status?: number; code?: string } | null;
+    const room = proposalRoom({ storage, config }, who.ownerGhii, key, writer);
     const written = await updateMemoryRecord(storage, who.ownerGhii, key, async (existing) => {
         const existingValue = existing?.value as TemplateProposalManifest | null;
         const now = new Date().toISOString();
@@ -165,8 +169,7 @@ export async function proposeTemplate(
         // A proposal is a memory record of the owner's, so it answers to the value size, the key count
         // and the byte budget every memory write answers to, and is refused before it is written
         // (secaudit 2026-10 last items, F3).
-        const ceilings = await memoryCeilings({ storage, config }, who.ownerGhii, [{ key, value: manifest }]);
-        refusal = ceilings.ok ? null : { error: ceilings.refusal.message, status: ceilings.refusal.status, code: ceilings.refusal.code };
+        refusal = await room.take(manifest);
         if (refusal) return UNCHANGED;
 
         return {
@@ -175,10 +178,33 @@ export async function proposeTemplate(
             tags: ['template', 'template-proposal', `model:${manifest.model}`, ...(manifest.tier ? [`tier:${manifest.tier}`] : [])],
             ttlHours: null,
         };
-    });
+    }).finally(room.release);
     if (!written) return refusal ?? { error: 'The proposal was not written' };
     // A first write is version 1; a write over an existing proposal is a later one.
     return { manifest: written.value as TemplateProposalManifest, updated: written.version > 1 };
+}
+
+/**
+ * The memory ceilings of one proposal, asked for the value each try of its write would store, and the room
+ * it takes until the write is over (services/quota/room.ts). `take` answers the refusal, or null. `writer`
+ * is the session that asks, for the room in the bin; left out, no deleted record is given up for it.
+ */
+function proposalRoom(deps: { storage: Storage; config: AimeatConfig }, holder: string, key: string, writer: RoomWriter | null = null): {
+    take: (value: unknown) => Promise<{ error: string; status: number; code: string } | null>; release: () => Promise<void>;
+} {
+    let release: () => Promise<void> = async () => { /* nothing was taken yet */ };
+    return {
+        take: async (value) => {
+            await release();
+            const ceilings = await memoryCeilings(deps, holder, [{ key, value }]);
+            if (!ceilings.ok) return { error: ceilings.refusal.message, status: ceilings.refusal.status, code: ceilings.refusal.code };
+            const room = await reserveRoom(deps, memoryRoom(deps, holder, ceilings.measured.addedBytes, writer));
+            if (!room.ok) return { error: room.reason, status: 413, code: 'QUOTA_EXCEEDED' };
+            release = room.release;
+            return null;
+        },
+        release: () => release(),
+    };
 }
 
 /**
@@ -187,12 +213,13 @@ export async function proposeTemplate(
  * read, and refused by the memory ceilings before it is written, as proposeTemplate is.
  */
 export async function setTemplateRecipe(
-    storage: Storage, config: AimeatConfig, callerGaii: string, id: string, recipe: TemplateRecipe | null,
+    storage: Storage, config: AimeatConfig, callerGaii: string, id: string, recipe: TemplateRecipe | null, writer?: RoomWriter,
 ): Promise<{ manifest: TemplateProposalManifest } | Refusal> {
     const who = ownerGhiiOf(callerGaii, config);
     if (!who || !ID_RE.test(id)) return { error: 'No such template proposal', status: 404, code: 'NOT_FOUND' };
     const key = templateProposalKey(id);
     let refusal: Refusal | null = null;
+    const room = proposalRoom({ storage, config }, who.ownerGhii, key, writer);
     const written = await updateMemoryRecord(storage, who.ownerGhii, key, async (existing) => {
         const current = existing?.value as TemplateProposalManifest | null | undefined;
         if (!current) {
@@ -202,11 +229,10 @@ export async function setTemplateRecipe(
         const manifest: TemplateProposalManifest = { ...current, updatedAt: new Date().toISOString() };
         if (recipe) manifest.recipe = recipe;
         else delete manifest.recipe;
-        const ceilings = await memoryCeilings({ storage, config }, who.ownerGhii, [{ key, value: manifest }]);
-        refusal = ceilings.ok ? null : { error: ceilings.refusal.message, status: ceilings.refusal.status, code: ceilings.refusal.code };
+        refusal = await room.take(manifest);
         if (refusal) return UNCHANGED;
         return { value: manifest };
-    });
+    }).finally(room.release);
     if (!written) return refusal ?? { error: 'The recipe was not written' };
     return { manifest: written.value as TemplateProposalManifest };
 }

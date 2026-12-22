@@ -70,6 +70,14 @@ restore brings them back; the sweep that removes its last copy removes them too
 out of its space's section index and keeps where it stood for the same window, so a restore files it
 back in that section at the same place (`aimeat/src/services/workspace/member-changes.ts`).
 
+**When the window ends early.** A deleted record takes no room in the memory quota, so the bin has a
+bound of its own: records and deleted records together hold at most two quotas. A write past that
+removes the oldest deleted records for good first, when the account holder makes it in person or an
+agent or app holding `memory:purge` does. Any other write is refused there and the bin stays, because
+`memory:delete` promises that each delete can be taken back
+(`aimeat/src/services/memory/bin-room.ts`, `aimeat/src/services/quota/room.ts`). A delete is never
+refused for it.
+
 **What skips the window, by design:** workspace rows, a whole workspace, deleting an organism and
 removing a Design Book part (all four need the `memory:purge` permission, an organism `organism:write`
 beside it, and an agent that holds it never starts a task without the person's OK); stored files;

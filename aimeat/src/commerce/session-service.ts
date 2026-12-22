@@ -20,6 +20,8 @@
  *   bookSessionlessSale · settleSessionlessSale
  * @usage import { createSession, completeSession } from '../commerce/session-service.js';
  * @version-history
+ *   2026-12-22 -- A session is stored through writeSessionWithinCeilings (session-record.ts), in the name
+ *     of the session that asks (`writer`), and a new one is marked `chargeTerms` (types.ts).
  *   v3.3.0 -- 2026-12-22 -- A deactivated seller's items open and change no checkout (seller-open.ts); a new
  *     session keeps an empty list of card pages, so only a page the node opened completes it; the
  *     completion moved to session-complete.ts, session-fulfil.ts and session-close.ts, whose headers say
@@ -97,8 +99,9 @@ import { recordAccountEvent } from '../services/account/events.js';
 import { logger } from '../utils/logger.js';
 import { settlePurchase, type BookingStep } from './settle-purchase.js';
 import { emitRecordChange } from '../services/event-bus.js';
+import type { RoomWriter } from '../services/quota/room.js';
 import {
-  sessionRecordKey as sessionKey, sessionRecordTtlHours, sessionLineInputRefusal, sessionCeilingRefusal, takeCheckoutOpenTurn, prepareSessionRemoval,
+  sessionRecordKey as sessionKey, sessionRecordTtlHours, sessionLineInputRefusal, writeSessionWithinCeilings, takeCheckoutOpenTurn, prepareSessionRemoval,
 } from './session-record.js';
 import { expireOverdueSession, changeOpenSession } from './session-claim.js';
 import { readStoredSession, resolveOne, agentStage, legacyMorselSessionRefusal, requireOpen } from './session-shared.js';
@@ -186,6 +189,11 @@ export async function createSession(
     attribution?: CheckoutAttribution;
     /** Refuse, before anything is stored, a line with no money price (the ACP and UCP surfaces). */
     requireMoney?: boolean;
+    /**
+     * The session that opens it, for the ordinary write of a free checkout (session-record.ts). Left
+     * out, no deleted record is given up for it: a purchase in money needs none.
+     */
+    writer?: RoomWriter;
   },
 ): Promise<CheckoutSessionRecord> {
   // Refused before anything is resolved or stored (commerce/session-record.ts): a line input larger
@@ -215,15 +223,16 @@ export async function createSession(
     // No card page is open yet. An absent list is read as a checkout from before the node kept the
     // pages, which a page the seller made on their own Stripe could complete (F-46fb32636b).
     cardPages: [],
+    // A charge's key covers its amount and terms (types.ts). A checkout from before that keeps the old key.
+    chargeTerms: true,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + sessionTtlMs(config)).toISOString(),
   };
-  // The record answers to the memory value limit, the key limit and the byte quota, as a memory
-  // write does, and lives for the session's lifetime plus a day (commerce/session-record.ts).
-  const ceiling = await sessionCeilingRefusal(storage, config, session);
-  if (ceiling) throw ceiling;
-  await putRecord(storage, session.buyerGhii, sessionKey(session.id), session, sessionRecordTtlHours(session));
+  // The record answers to the memory value limit and, in a full account, to the room kept for
+  // purchases, and lives for the session's lifetime plus a day (commerce/session-record.ts).
+  await writeSessionWithinCeilings(storage, config, session,
+    () => putRecord(storage, session.buyerGhii, sessionKey(session.id), session, sessionRecordTtlHours(session)), args.writer ?? null);
   agentStage(storage, config, session, 'created');
   return session;
 }
@@ -361,6 +370,8 @@ export async function updateSessionItems(
   config: AimeatConfig,
   session: CheckoutSessionRecord,
   rawItems: SellableRef[],
+  /** The session that changes it, as createSession's `writer`. */
+  writer?: RoomWriter,
 ): Promise<CheckoutSessionRecord> {
   requireOpen(session);
   legacyMorselSessionRefusal(session);
@@ -368,12 +379,11 @@ export async function updateSessionItems(
   if (inputRefusal) throw inputRefusal;
   const { items, sellerOwner, sellerGhii, total, pacing } = await resolveItems(storage, config, rawItems, session.buyerOwner, session.currency);
   // The changed record answers to the same limits as a new one (commerce/session-record.ts).
-  const ceiling = await sessionCeilingRefusal(storage, config, { ...session, items, sellerOwner, sellerGhii, total, pacingMorsels: pacing });
-  if (ceiling) throw ceiling;
+  const changed: CheckoutSessionRecord = { ...session, items, sellerOwner, sellerGhii, total, pacingMorsels: pacing };
   // Written on the stored session while it is still open (session-claim.ts changeOpenSession).
-  const updated = await changeOpenSession(storage, session, sessionKey(session.id), cur => ({
+  const updated = await writeSessionWithinCeilings(storage, config, changed, () => changeOpenSession(storage, session, sessionKey(session.id), cur => ({
     ...cur, items, sellerOwner, sellerGhii, total, pacingMorsels: pacing, updatedAt: new Date().toISOString(),
-  }));
+  })), writer ?? null);
   agentStage(storage, config, updated, 'updated');
   return updated;
 }

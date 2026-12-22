@@ -12,7 +12,11 @@
  *   CheckoutSessionRecord · PaymentContext · PaymentResult · RefundOutcome · PaymentHandler
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
- *   2026-12-22 — CheckoutSessionRecord: pendingPayment, returnedPayments, undelivered, closing and
+ *   2026-12-22 — PendingPayment names its seller and account, and a session keeps every one of them
+ *     (pendingPayments), a payment the seller holds too (`taken`); collect takes `repeat`, `keyTerms` and
+ *     `chargeKey`, a handler can say whether it still `holds` a payment, and a session is marked
+ *     `chargeTerms` (security review portion 34, change-prover).
+ *   2026-12-22 — CheckoutSessionRecord: pendingPayments, returnedPayments, undelivered, closing and
  *     stoppedAt; PendingPayment and UndeliveredLines; chargeSaved takes `again` and refund takes
  *     `refundKey` (security review portion 34).
  *   2026-11-27 — Sellable.platformFee (false: no fee on the line) and the collect's trackingCode on
@@ -171,11 +175,23 @@ export interface PacingReceipt {
 }
 
 /**
- * A charge whose outcome the payment provider did not give: what to send again to learn it. A repeated
- * request with the same idempotency key gets the first charge's answer, so nothing is charged twice.
+ * A payment of a purchase that is not settled. Two kinds:
+ *   - a charge whose outcome the payment provider did not give: what to send again to learn it. A
+ *     repeated request with the same idempotency key gets the first charge's answer, so nothing is
+ *     charged twice;
+ *   - with `taken`, a payment that was made, that delivered nothing and that did not go back to the buyer:
+ *     the seller holds it. It pays for the purchase or goes back before anything else is charged.
  */
 export interface PendingPayment {
   handler: string;
+  /** Set on a payment the seller holds. Its `chargeKey` is then the tracking code, and `instrument` is empty. */
+  taken?: { trackingCode: string; saved?: SavedPayment };
+  /**
+   * The seller the charge was made for, and a digest of the payment key it was made with: the key names
+   * the seller's account at the provider and its test or live mode. The cart can move to another seller,
+   * and a seller can change their key; the charge is asked about where it was made, or not at all.
+   */
+  seller: { ghii: string; owner: string; account: string };
   /** The payment method the charge named; the idempotency key is built from it. */
   instrument: string;
   attempt?: number;
@@ -248,14 +264,25 @@ export interface CheckoutSessionRecord {
    * An empty list says that no page was opened; absent, the checkout is older than 2026-12-22.
    */
   cardPages?: string[];
-  /** A card charge whose outcome the provider did not give, asked about before anything else is charged (commerce/collect-payment.ts). */
-  pendingPayment?: PendingPayment;
+  /**
+   * The payments of this checkout that are not settled: a card charge whose outcome the provider did not
+   * give, and a payment the seller holds for nothing (`taken`). Each stays until it has an answer, and is
+   * asked about before anything else is charged (commerce/collect-payment.ts).
+   */
+  pendingPayments?: PendingPayment[];
+  /**
+   * The amount, the currency and whether the card is kept are part of the idempotency key of this
+   * checkout's card charge. Written when the checkout is opened, since 2026-12-22. A checkout without it
+   * keeps the key it was opened with, so a charge an earlier version made, and got no answer about, is
+   * found again under that key instead of made twice.
+   */
+  chargeTerms?: true;
   /**
    * The charge a `completing` session is about to make: its handler, and what the charge is known by (a
    * card's payment method and attempt, a stablecoin proof's nonce and payer). Read when the completion
    * stopped before it said what came of the charge (commerce/session-close.ts).
    */
-  charging?: { handler: string; instrument?: string; attempt?: number; saveForLater?: boolean; nonce?: string; payer?: string };
+  charging?: { handler: string; account?: string; instrument?: string; attempt?: number; saveForLater?: boolean; nonce?: string; payer?: string };
   /** The seller each card page was opened for, when the cart moved to another seller later the page is still theirs. */
   cardPageSellers?: Record<string, string>;
   /**
@@ -387,6 +414,20 @@ export interface PaymentHandler {
      */
     attempt?: number;
     /**
+     * This charge may have been made before. A keyed rail answers the first charge again, also when its
+     * money went back since, so the handler asks the provider whether it is still held and throws
+     * ReturnedPaymentError when it is not. A handler that sees by itself that the answer is a repeated
+     * one asks without this.
+     */
+    repeat?: boolean;
+    /**
+     * Put the amount, the currency and `saveForLater` into the charge's idempotency key
+     * (CheckoutSessionRecord.chargeTerms). Left out, the key is the reference, the attempt and the card.
+     */
+    keyTerms?: boolean;
+    /** The idempotency key of the charge that is asked about again, as it was first sent. */
+    chargeKey?: string;
+    /**
      * What the buyer is paying FOR, as the URL they were quoted at. Optional and additive: a
      * checkout session is the usual answer and the handler derives it from `reference`, so nothing
      * that omits this changes.
@@ -407,6 +448,12 @@ export interface PaymentHandler {
      */
     saveForLater?: boolean;
   }): Promise<{ trackingCode: string; saved?: SavedPayment }>;
+  /**
+   * OPTIONAL: whether the seller still holds a payment this handler took, as the provider says it now:
+   * false when all of it went back to the buyer. Throws when the provider does not answer. A handler
+   * without it (a stablecoin transfer) cannot see money the seller sent back by hand.
+   */
+  holds?(ctx: PaymentContext, args: { trackingCode: string; seller: { ghii: string; owner: string; psp?: unknown } }): Promise<boolean>;
   /**
    * OPTIONAL: charge a payment method saved at an earlier collect, with the buyer not present (an
    * automatic renewal). Throws when the charge fails or the bank asks the buyer to confirm it.
@@ -448,15 +495,6 @@ export interface PaymentHandler {
      */
     refundKey?: string;
   }): Promise<RefundOutcome>;
-  /**
-   * OPTIONAL: whether a collected payment is still with the seller, not refunded in full. Asked before
-   * a payment found again is taken as payment (commerce/collect-payment.ts). Throws when the provider
-   * does not answer.
-   */
-  stillHeld?(ctx: PaymentContext, args: {
-    trackingCode: string;
-    seller?: { ghii: string; owner: string; psp?: unknown };
-  }): Promise<boolean>;
   /**
    * OPTIONAL hold rail (the covered-bid / escrow-by-deferred-capture primitives). `authorize`
    * places a hold on the buyer's instrument WITHOUT moving money; `capture` settles up to the

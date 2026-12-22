@@ -29,6 +29,9 @@
  *   const iface = await ensureInterfaceVersion(storage, providerGhii, appId, tool, { inputSchema, outputSchema, binding });
  *   const pinned = await getInterfaceVersion(storage, providerGhii, appId, tool, ent.surface.ifaceVersion);
  * @version-history
+ *   2026-12-22 — A version is read from the copy in the account's service namespace (./frozen-interfaces.ts):
+ *     the seller in person could write the public record again after the sale, and a contract then ran
+ *     another capability or lost the data versions it covered (security review portion 36).
  *   2026-12-17 — listInterfaceVersions reads the provider's own namespace only; it read every account's
  *     records under the key, so any account could plant a frozen version the paywall's internal pass
  *     accepted (F-f3f1bab4ba). A version is created only where none is stored, and the latest pointer
@@ -43,6 +46,7 @@ import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { freezeInterface, frozenInterface } from './frozen-interfaces.js';
 
 /** One frozen, content-addressed version of a sellable app-tool interface — the integration contract. */
 export interface AppToolInterface {
@@ -114,8 +118,14 @@ export async function ensureInterfaceVersion(
       key: versionKey(base, nextVersion), ownerGaii: providerGhii, value: candidate,
       visibility: 'public', tags: ['apptool-interface'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
     });
-    if (created) { iface = candidate; break; }
-    const taken = (await storage.getMemory(providerGhii, versionKey(base, nextVersion)))?.value as AppToolInterface | undefined;
+    // Kept where only the node writes (./frozen-interfaces.ts): the copy a contract is held to.
+    if (created) {
+      iface = await freezeInterface(storage, providerGhii, versionKey(base, nextVersion), candidate);
+      if (iface.schemaHash === hash) break;
+      iface = null;   // the seller removed the public record of a version that is sold: its number stays taken
+      continue;
+    }
+    const taken = await getInterfaceVersion(storage, providerGhii, appId, tool, nextVersion);
     if (taken?.schemaHash === hash) { iface = taken; break; }
   }
   if (!iface) throw new Error(`interface ${appId}/${tool}: no free version number after 16 tries`);
@@ -130,13 +140,18 @@ export async function ensureInterfaceVersion(
   return iface;
 }
 
-/** One frozen interface version, or null. */
+/**
+ * One frozen interface version, or null: the kept copy, whatever the seller has written into the public
+ * record since. A version with no copy yet is kept as it is read now.
+ */
 export async function getInterfaceVersion(
   storage: Storage, providerGhii: string, appId: string, tool: string, version: number,
 ): Promise<AppToolInterface | null> {
-  const base = ifaceKeyBase(providerGhii, appId, tool);
-  const rec = await storage.getMemory(providerGhii, versionKey(base, version));
-  return rec ? (rec.value as AppToolInterface) : null;
+  const key = versionKey(ifaceKeyBase(providerGhii, appId, tool), version);
+  const kept = await frozenInterface(storage, providerGhii, key);
+  if (kept) return kept;
+  const rec = await storage.getMemory(providerGhii, key);
+  return rec ? freezeInterface(storage, providerGhii, key, rec.value as AppToolInterface) : null;
 }
 
 /** The current (highest) interface version, or null if the tool was never snapshot. */
@@ -146,9 +161,7 @@ export async function getLatestInterface(
   const base = ifaceKeyBase(providerGhii, appId, tool);
   const ptr = await storage.getMemory(providerGhii, latestKey(base));
   const version = (ptr?.value as { version?: number } | undefined)?.version;
-  if (!version) return null;
-  const rec = await storage.getMemory(providerGhii, versionKey(base, version));
-  return rec ? (rec.value as AppToolInterface) : null;
+  return version ? getInterfaceVersion(storage, providerGhii, appId, tool, version) : null;
 }
 
 /** Every snapshot version for a tool, oldest first (for the provider console's version history). */
@@ -160,9 +173,11 @@ export async function listInterfaceVersions(
   // under the same key in its own namespace is no version of this provider's tool, and the paywall
   // trusts this list (F-f3f1bab4ba).
   const { items } = await storage.listAllMemory({ prefix: `${base}.v`, ownerPrefix: providerGhii, limit: 500 });
-  return items
-    .filter(r => r.ownerGaii === providerGhii)
-    .map(r => r.value as AppToolInterface)
-    .filter(v => v && typeof v.ifaceVersion === 'number')
+  const kept = await Promise.all(items
+    .filter(r => r.ownerGaii === providerGhii && (r.value as AppToolInterface | null)?.ifaceVersion !== undefined)
+    // Each as it is kept: the paywall accepts what a version binds, so a rewritten one binds nothing new.
+    .map(r => getInterfaceVersion(storage, providerGhii, appId, tool, Number(r.key.slice(`${base}.v`.length)))));
+  return kept
+    .filter((v): v is AppToolInterface => !!v && typeof v.ifaceVersion === 'number')
     .sort((a, b) => a.ifaceVersion - b.ifaceVersion);
 }

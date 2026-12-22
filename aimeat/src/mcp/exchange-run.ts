@@ -21,6 +21,9 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-22 — aimeat_exchange_proposal_decide runs decideProposal (services/exchange/proposals.ts), as the
+ *     three REST routes do: one decision ends a proposal, and one made on an earlier contract answers
+ *     CONTRACT_CHANGED (security review portion 36: F-f979f0818b, F-f9beb1c15d).
  *   2026-12-16 — aimeat_exchange_work runs services/exchange/work-start.ts, which POST /v1/exchange/work runs
  *     too, and aimeat_exchange_proposals answers proposalView (services/exchange/proposals.ts), the view of
  *     GET /v1/exchange/proposals. A refusal keeps its code; its sentence is the REST one (portion 17
@@ -120,7 +123,7 @@ import {
 import { deliverWork } from '../services/exchange/work-deliver.js';
 import { startWork } from '../services/exchange/work-start.js';
 import {
-    getProposal, listProposalsForOwner, supersedeWithProposal, putProposal, CONTRACT_ENDED_TEXT, proposalView,
+    decideProposal, listProposalsForOwner, proposalView,
 } from '../services/exchange/proposals.js';
 import { takeDesignations } from '../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../services/call-timing.js';
@@ -359,29 +362,14 @@ export function registerExchangeRunTools(
             annotations: annotationsFor('aimeat_exchange_proposal_decide'),
         },
         async ({ proposal_id, decision }) => {
-            const p = await getProposal(storage, proposal_id);
-            if (!p || p.status !== 'pending') return fail('NOT_FOUND: no such pending proposal');
-            if (decision === 'withdraw') {
-                if (p.proposerOwner !== owner) return fail('FORBIDDEN: only the proposer may withdraw');
-                p.status = 'withdrawn'; p.resolvedAt = new Date().toISOString(); await putProposal(storage, p);
-                return ok({ proposal_id: p.proposalId, status: p.status });
-            }
-            // accept / decline are the COUNTERPARTY's calls.
-            if (p.counterpartyOwner !== owner) return fail(`FORBIDDEN: only the counterparty (${p.counterpartyOwner}) may ${decision} this proposal`);
-            if (decision === 'decline') {
-                p.status = 'declined'; p.resolvedAt = new Date().toISOString(); await putProposal(storage, p);
-                await notify(p.proposerOwner, 'EXCHANGE — contract change declined', `${owner} declined your proposed change to ${p.capabilityLabel}. The contract is unchanged.`);
-                return ok({ proposal_id: p.proposalId, status: p.status });
-            }
-            const ent = await supersedeWithProposal(storage, p);
-            if (!ent) return fail('CONTRACT_GONE: the contract no longer exists');
-            if (ent === 'ended') return fail(`CONTRACT_ENDED: ${CONTRACT_ENDED_TEXT}`);
-            p.status = 'accepted'; p.resolvedAt = new Date().toISOString(); await putProposal(storage, p);
-            await notify(p.proposerOwner, 'EXCHANGE — contract change accepted',
-                `${owner} accepted your proposed change to ${p.capabilityLabel}. The new contract is in effect; the previous one is in your contract history.`);
+            // POST /v1/exchange/proposals/:id/{accept,decline,withdraw} run the same function.
+            const done = await decideProposal({ storage, config }, { id: proposal_id, owner, principal: callerGaii, decision });
+            if (!done.ok) return fail(`${done.code}: ${done.message}`);
+            if (done.notice) await notify(done.notice.to, done.notice.subject, done.notice.body);
+            const ent = done.entitlement;
             return ok({
-                proposal_id: p.proposalId, status: p.status,
-                entitlement: { ext: ent.ext, action: ent.action, price_per_call: ent.pricePerCall, unit: ent.unit, state: ent.state, cap_units: ent.budget.capUnits },
+                proposal_id: done.proposal.proposalId, status: done.proposal.status,
+                ...(ent ? { entitlement: { ext: ent.ext, action: ent.action, price_per_call: ent.pricePerCall, unit: ent.unit, state: ent.state, cap_units: ent.budget.capUnits } } : {}),
             });
         },
     );

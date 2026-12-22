@@ -13,6 +13,7 @@
  *   import { registerCoreAdminTools } from './core-admin.js';
  *   registerCoreAdminTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes);
  * @version-history
+ *   2026-12-22 — aimeat_admin_stats answers `over_quota`, as GET /v1/admin/stats does (Jouni, 2026-12-22).
  *   2026-12-16 — aimeat_admin_organism_owner_add runs repairOrganismOwnership (services/organism/ownership.ts),
  *     which POST /v1/admin/organisms/:id/ownership runs too: it emits `organisms`, so the operator's open
  *     page refreshes after a repair from a chat, and a missing organism answers `NOT_FOUND: Organism not
@@ -93,6 +94,7 @@ import { importToolList } from '../services/ai-tools-inventory/import.js';
 import { inviteToConnect } from '../services/ai-tools-inventory/invite.js';
 import { askToolsQuestionAgain, toolsQuestionStanding } from '../services/team/tools-question.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
+import { accountsOverQuota } from '../services/quota/over-quota.js';
 
 export function registerCoreAdminTools(
     mcp: McpServer,
@@ -146,6 +148,7 @@ export function registerCoreAdminTools(
                         uptime_seconds: Math.floor(process.uptime()),
                         counts: { agents: agents.length, active_agents_24h: activeAgents, actions: actions.length, boards: boards.length, work_items: allWork.length },
                         economy: { total_morsels_in_circulation: totalMorsels },
+                        over_quota: await accountsOverQuota(storage, config),
                     }),
                 }],
             };

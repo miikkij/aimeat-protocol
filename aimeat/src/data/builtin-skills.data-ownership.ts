@@ -32,6 +32,8 @@
  *     (security review portion 32).
  *   2026-12-22 — A data product can publish figures in place of rows (\`aggregate\`).
  *   2026-12-22 — A data product keeps the columns its readers rely on (SHAPE_CHANGED, consumers, reads).
+ *   2026-12-22 — Section 4: the bin holds at most one more quota, and who pushes the oldest out of it.
+ *   2026-12-22 — Section 4: a record in the bin takes no room in the memory quota (Jouni, 2026-12-22).
  *   2026-12-21 — Section 6: the sweep after the erasure also takes the person's workflow runs and their logs,
  *     and a run that was worked on when the erasure removed it is not saved again and starts no further step
  *     (workflow/run-store.ts, workflow/dispatch-authority.ts).
@@ -389,7 +391,10 @@ What an export leaves out, and why:
 - \`aimeat_memory_delete\` moves a record to the bin, and so do \`aimeat_workspace_object_delete\` and
   the batch delete of workspace records (all three need \`memory:delete\`). The answer says until when it can come back
   (\`restorable_until\`): tell the person that date. The operator sets the window; zero means a delete
-  is final at once. A workspace document's comments stay while any copy of it can come back, return
+  is final at once. A record in the bin takes no room in the memory quota, so a person whose memory is
+  full makes room by removing what is no longer needed. When the bin holds more than one more quota, the
+  oldest in it go before that date as the person writes on; your own writes do that only with
+  \`memory:purge\`, and are refused there without it. A workspace document's comments stay while any copy of it can come back, return
   with a restore, and go when its last copy leaves the bin. A restored document also returns to its
   place in its section.
 - \`aimeat_memory_restore\` with the same \`key\` puts it back, while the window is open. It needs

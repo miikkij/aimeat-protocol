@@ -26,6 +26,10 @@
  *   - EraseOwnerDialog (owners-tab.erase.js) — the typed confirmation before an erase
  *
  * @version-history
+ *   v3.4.0 — 2026-12-22 — The deactivate question offers to stop the account's paid contracts too, off by
+ *     default (owners-tab.contracts.js), and a deactivated row sets or lifts it later (Jouni, 2026-12-22).
+ *     Every act says what it did in the site's toast, in view at any scroll place, and the focus goes to
+ *     the account's row; the choice stands under the question's first sentence, so a low window shows it.
  *   v3.3.0 — 2026-12-13 — A member account of a person of another node is marked with its home GHII, and
  *     the mark says that its erasure, closing and opening follow the home (federation phase 2).
  *   v3.2.0 — 2026-12-13 — A deactivated account's row offers the erase, behind a typed confirmation
@@ -50,12 +54,13 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import { h, Fragment } from 'preact';
-import { useState, useMemo } from 'preact/hooks';
+import { useState, useMemo, useRef, useEffect } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { date as fmtDate } from '/js/format.js';
-import { num, dt, Row, Badge, Empty, useToast, Toast } from './shared.js';
+import { num, dt, Row, Badge, Empty } from './shared.js';
+import { useToast } from '/components/Toast.js';
 import { useConfirm } from '/components/Modal.js';
 import { Section } from '/components/Section.js';
 import { Verdict } from '/components/Readings.js';
@@ -74,6 +79,7 @@ import { Row as Line, Stack } from '/components/Layout.js';
 import { grantRole, revokeRole, disableOwner, enableOwner, eraseOwner } from '/js/services/admin.js';
 import { decorate, summarise, counts, search, FILTERS, PAGE } from './owners-tab.model.js';
 import { HandoverBeforeClose } from './owners-tab.handover.js';
+import { StopContractsChoice } from './owners-tab.contracts.js';
 import { EraseOwnerDialog } from './owners-tab.erase.js';
 
 const R = (key, params) => t('dashboard.roster.' + key, params);
@@ -87,6 +93,20 @@ const FILTER_LABEL = { all: 'fAll', operators: 'fOperators', agents: 'fAgents', 
 /** The day alone. The clock time moves to the row's title, where a date's hour is worth having. */
 const day = (iso) => (iso ? fmtDate(iso) : '—');
 
+const EVERY_ID = 'adm-own-every';
+const rowId = (name) => `adm-own-${name}`;
+
+/**
+ * Where the focus goes when the act's own button is gone from the row: the account's name, whose row then
+ * shows the buttons it has now, or the picked filter when the account is not in the list any more. Without
+ * it the focus falls to the page's body and a keyboard starts from the top.
+ */
+const focusRow = (name) => {
+  const el = document.getElementById(rowId(name))?.querySelector('button')
+    || document.querySelector(`#${EVERY_ID} [role="radio"][aria-checked="true"], #${EVERY_ID} [role="tab"][aria-selected="true"]`);
+  if (el instanceof HTMLElement) el.focus();
+};
+
 /** "72 agents", "1 agent", "no agent" — the phrase, not a bare number. */
 function agentWords(count) {
   if (!count) return R('agentsNone');
@@ -94,18 +114,21 @@ function agentWords(count) {
 }
 
 /** One row: the numeral, the name with its chips, the agent count, the day, the doors. */
-function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onErase }) {
+function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onContracts, onErase }) {
   const doors = [];
   if (row.canGrant) doors.push(html`<${Action} small key="grant" onClick=${() => onGrant(row)}>${R('grantLabel')}<//>`);
   if (row.canRevoke) doors.push(html`<${Action} small key="revoke" onClick=${() => onRevoke(row)}>${R('askRevokeBtn')}<//>`);
   if (row.canDisable) doors.push(html`<${Action} small key="off" tone="danger" onClick=${() => onDisable(row)}>${R('offLabel')}<//>`);
   if (row.canEnable) doors.push(html`<${Action} small key="on" onClick=${() => onEnable(row)}>${R('askOnBtn')}<//>`);
+  if (row.canStopContracts) doors.push(html`<${Action} small key="stop" onClick=${() => onContracts(row, true)}>${R('stopContractsBtn')}<//>`);
+  if (row.canRunContracts) doors.push(html`<${Action} small key="run" onClick=${() => onContracts(row, false)}>${R('runContractsBtn')}<//>`);
   if (row.canErase) doors.push(html`<${Action} small key="erase" tone="danger" onClick=${() => onErase(row)}>${R('eraseBtn')}<//>`);
 
   const marks = html`
     ${row.you && html`<${Mark} tone="sun">${R('you').toLowerCase()}<//>`}
     ${row.operator && html`<${Mark} tone="coral">${R('operator').toLowerCase()}<//>`}
     ${row.disabledAt && html`<${Mark} tone="coral" title=${dt(row.disabledAt)}>${R('offChip', { date: day(row.disabledAt) })}<//>`}
+    ${row.contractsStopped && html`<${Mark} tone="coral" title=${R('contractsChipHint')}>${R('contractsChip')}<//>`}
     ${row.homeGhii
       ? html`<${Mark} title=${R('memberHint', { ghii: row.homeGhii })}>${R('memberChip')} · ${row.homeGhii}<//>`
       : row.managedBy && html`<${Mark} title=${t('dashboard.ownerManagedHint')}>${row.managedBy}<//>`}`;
@@ -113,7 +136,7 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
   return html`
     <${Item} quietDoors hover selected=${open} faded=${!!row.disabledAt}>
       <${Num}><${Figure} small n=${String(index).padStart(2, '0')} /><//>
-      <${Name} onOpen=${onOpen} meta=${row.display} end=${marks}>${row.name}<//>
+      <${Name} id=${rowId(row.name)} onOpen=${onOpen} meta=${row.display} end=${marks}>${row.name}<//>
       <${Num} dim=${!row.agents}>${row.agents}<//>
       <${When} title=${dt(row.createdAt)}>${day(row.createdAt)}<//>
       ${doors.length
@@ -123,7 +146,9 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
 }
 
 export default function OwnersTab({ data, session, reload, switchPage }) {
-  const [toast, showErr, , clearToast] = useToast();
+  // The site's toast, not the message at the top of an admin page: the acts are on rows far down a long
+  // page, and that message lay above the part of the page the operator sees.
+  const { showToast, ToastContainer } = useToast();
   const { confirm, ConfirmUI } = useConfirm();
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -141,16 +166,32 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
     return newestFirst ? [...list].reverse() : list;
   }, [rows, filter, query, newestFirst]);
 
+  // The account an act was on: the list that follows draws other buttons in its row, so the focus is put
+  // there once that list is on the page.
+  const acted = useRef(null);
+  useEffect(() => {
+    if (acted.current) focusRow(acted.current);
+    acted.current = null;
+  }, [data.owners]);
+
   if (!rows.length) return html`<${Empty} text=${t('dashboard.noOwnersFound')} />`;
 
   const shown = all ? found : found.slice(0, PAGE);
   const activeAgents = data.dash?.counts?.active_agents_24h ?? 0;
   const agentTotal = data.dash?.counts?.agents ?? 0;
 
-  /** Run one write, say what went wrong if it did, and let the shell re-read the list. */
-  async function act(fn) {
-    try { await fn(); reload(); }
-    catch (e) { showErr(e.message); }
+  /** Run one write on `name`, say what it did or what went wrong, and let the shell re-read the list. */
+  async function act(name, fn, done) {
+    try {
+      await fn();
+      showToast(R(done, { name }));
+      acted.current = name;
+      setOpen(name); // the row shows the buttons it has now, also where a narrow list hides them
+      reload();
+    } catch (e) {
+      showToast(e.message, true);
+      focusRow(name);
+    }
   }
 
   function askGrant(row) {
@@ -160,22 +201,24 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
     ? R('askGrantCountOne')
     : R('askGrantCount', { count: figures.operators, next: figures.operators + 1 })}<//>
     <//>`;
-    confirm(body, () => act(() => grantRole(row.name, 'operator')),
+    confirm(body, () => act(row.name, () => grantRole(row.name, 'operator'), 'doneGrant'),
       { title: R('askGrantTitle'), confirmLabel: R('grantLabel') });
   }
 
   function askRevoke(row) {
-    confirm(R('askRevokeBody', { name: row.name }), () => act(() => revokeRole(row.name, 'operator')),
+    confirm(R('askRevokeBody', { name: row.name }), () => act(row.name, () => revokeRole(row.name, 'operator'), 'doneRevoke'),
       { title: R('askRevokeTitle'), confirmLabel: R('askRevokeBtn') });
   }
 
   function askDisable(row) {
+    let stop = false;
     const lead = row.agents === 0
       ? R('askOffBodyNone')
       : row.agents === 1 ? R('askOffBodyOne') : R('askOffBody', { agents: agentWords(row.agents) });
     const body = html`<${Stack}>
       <${Mark} tone="coral">${row.name}<//>
       ${lead}
+      <${StopContractsChoice} onChange=${(on) => { stop = on; }} />
       <${Box}><${Facts} flush rows=${[
     { k: R('askOffRowAgents'), v: R('askOffRowAgentsVal', { count: row.agents }) },
     { k: R('askOffRowTokens'), v: R('askOffRowTokensVal') },
@@ -184,12 +227,19 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
       <${HandoverBeforeClose} owner=${row.name} />
       <${Note} kind="hint">${R('askOffNote')}<//>
     <//>`;
-    confirm(body, () => act(() => disableOwner(row.name)),
+    confirm(body, () => act(row.name, () => disableOwner(row.name, stop ? { stopPaidContracts: true } : {}), stop ? 'doneOffStopped' : 'doneOff'),
       { title: R('askOffTitle'), confirmLabel: R('offLabel'), danger: true });
   }
 
+  /** The same choice later, while the account is deactivated: it changes the contracts and nothing else. */
+  function askContracts(row, stop) {
+    confirm(R(stop ? 'stopContractsBody' : 'runContractsBody', { name: row.name }),
+      () => act(row.name, () => disableOwner(row.name, { stopPaidContracts: stop }), stop ? 'doneStopped' : 'doneRun'),
+      { title: R(stop ? 'stopContractsBtn' : 'runContractsBtn'), confirmLabel: R(stop ? 'stopContractsBtn' : 'runContractsBtn'), danger: stop });
+  }
+
   function askEnable(row) {
-    confirm(R('askOnBody', { name: row.name }), () => act(() => enableOwner(row.name)),
+    confirm(R('askOnBody', { name: row.name }), () => act(row.name, () => enableOwner(row.name), 'doneOn'),
       { title: R('askOnTitle'), confirmLabel: R('askOnBtn') });
   }
 
@@ -203,8 +253,6 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
 
   return html`
     <${Fragment}>
-      ${toast && html`<${Toast} ...${toast} onDismiss=${clearToast} />`}
-
       <${Section} first num="01" title=${R('who')}
         doors=${html`<${Action} small soft onClick=${() => {
     document.getElementById(ACTS_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -232,7 +280,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
     { key: 'off', n: num(figures.off), tone: figures.off ? 'notice' : undefined, label: R('stripOff'), sub: R('stripOffSub') },
   ]} />
 
-      <${Section} num="02" title=${R('every')}
+      <${Section} id=${EVERY_ID} num="02" title=${R('every')}
         doors=${html`<${Action} small soft onClick=${() => setNewestFirst(v => !v)}>
           ${newestFirst ? R('orderOldest') : R('orderNewest')}<//>`}>
         <${Line} wrap align="end" gap="large" below="medium">
@@ -252,7 +300,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
               open=${open === row.name}
               onOpen=${() => setOpen(open === row.name ? null : row.name)}
               onGrant=${askGrant} onRevoke=${askRevoke} onDisable=${askDisable} onEnable=${askEnable}
-              onErase=${setErasing} />`)}
+              onContracts=${askContracts} onErase=${setErasing} />`)}
         <//>
 
         ${found.length > PAGE && html`
@@ -268,6 +316,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
           <//>
           <${SettingBox} label=${R('offLabel')} irreversible>
             <p>${R('offBody')}</p>
+            <p>${R('offContracts')}</p>
             <p><b>${R('offRule')}</b></p>
           <//>
           <${SettingBox} label=${R('eraseBtn')} irreversible>
@@ -277,9 +326,10 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
         <//>
       <//>
 
+      <${ToastContainer} />
       <${ConfirmUI} />
       <${EraseOwnerDialog} row=${erasing} onClose=${() => setErasing(null)}
-        onErase=${(row) => act(() => eraseOwner(row.name))} />
+        onErase=${(row) => act(row.name, () => eraseOwner(row.name), 'doneErased')} />
     <//>
   `;
 }

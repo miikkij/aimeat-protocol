@@ -11,6 +11,8 @@
  *   - chunked-upload methods: create/get/addChunk/delete for resumable uploads
  *
  * @version-history
+ *   2026-12-22 — fileTotalsOver: who holds more than a number of bytes, for the operator's count of accounts
+ *     over their quota (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content` for new content on a checked version
  *     (finding f-portionm2-public-bytes-replace).
  *   2026-12-08 — listStorageFilesPage: one page under a prefix, for an app space's files (services/app-space/files.ts).
@@ -66,6 +68,9 @@ export interface FileRepository {
   /** Total storage bytes + file count across MANY owner identities in ONE DB-side aggregate (the
    *  owner-scope footprint for the usage summary; replaces listStorageFiles-then-sum per identity). */
   sumStorageBytesForOwners(ownerGaiis: string[]): Promise<{ bytes: number; count: number }>;
+  /** The principals whose files hold over `minBytes`, the fullest first, at most `limit`. A file kept in
+   *  the storage its owner connected (`owner:` reference) is not counted, as the storage quota counts. */
+  fileTotalsOver(minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>>;
   /** Font files across every owner, metadata only (no bytes), in ONE bounded query: a key ending in
    *  .woff2, .woff, .ttf or .otf, or a font type. The newest `limit` rows, and `total`, how many
    *  matched, from the same query (a window count). `excludeOwner` leaves one principal out, the

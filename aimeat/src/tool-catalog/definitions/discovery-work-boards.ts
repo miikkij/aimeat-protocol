@@ -10,6 +10,7 @@
  *     review portion 32, F-ea477821ed, F-b74aa5bba3).
  *   2026-12-22 — aimeat_admin_incident_resolve names the incident of type erased_group_members (security
  *     review portion 32).
+ *   2026-12-22 — aimeat_admin_owner_disable takes `stop_paid_contracts` (Jouni, 2026-12-22).
  *   2026-12-15 — aimeat_storage_upload's `federate` says the file list shows the mark too.
  *   2026-12-15 — aimeat_admin_incident_resolve names the incident of usernames an erasure keeps reserved
  *     and its action "retry" (F-2eeac82ed3).
@@ -444,7 +445,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_stats',
-        description: 'Operator-only. View node-wide statistics: uptime, counts of agents/active-agents/actions/boards/work-items, and total morsels in circulation. Returns an operator-role error for non-operators. For per-agent detail use aimeat_admin_agents; for node settings use aimeat_admin_config.',
+        description: 'Operator-only. View node-wide statistics: uptime, counts of agents/active-agents/actions/boards/work-items, total morsels in circulation, and over_quota: how many accounts hold more than their memory or file quota, and which (a write that adds is refused for them). Returns an operator-role error for non-operators. For per-agent detail use aimeat_admin_agents; for node settings use aimeat_admin_config.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Node Stats', readOnlyHint: true },
@@ -629,7 +630,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_owner_disable',
-        description: 'Operator-only. Deactivate an account on this node: the person\'s knowledge, memberships and history remain, but every credential acting in their name — sessions, agents\' tokens, access tokens, app grants — stops immediately and nothing new can be minted. Reversible with aimeat_admin_owner_enable. You cannot deactivate your own account. This tool is the manual way to offboard; an organisation\'s directory does the same automatically over SCIM.',
+        description: 'Operator-only. Deactivate an account on this node: the person\'s knowledge, memberships and history remain, but every credential acting in their name — sessions, agents\' tokens, access tokens, app grants — stops immediately and nothing new can be minted. What buyers have already paid for under a contract keeps working to its end, unless stop_paid_contracts is true. Reversible with aimeat_admin_owner_enable. You cannot deactivate your own account. This tool is the manual way to offboard; an organisation\'s directory does the same automatically over SCIM.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Deactivate Account', readOnlyHint: false, destructiveHint: true, idempotentHint: true },
@@ -637,6 +638,7 @@ export const discoveryWorkBoardsTools = [
         surfaces: ['admin'],
         input: {
             name: { type: 'string', required: true, description: 'The owner name to deactivate.' },
+            stop_paid_contracts: { type: 'boolean', description: 'For an account closed for abuse: true also stops the contracts its buyers have already paid for, and tells each buyer once. Leave it out and they run to their end. On an account that is closed already, true or false changes only this. Opening the account ends the stop.' },
         },
     },
     {

@@ -62,7 +62,6 @@ const config = {
     aiJobMaxPromptBytes: 1_000_000, aiJobLogRetentionDays: 7, sttMaxMb: 1, classificationMode: 'off',
     // The ceilings the shared memory write asks about, since the scheduled ai job writes through it.
     memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024,
-    memoryOverageMorselsPerMbMonth: 0,
 } as unknown as AimeatConfig;
 
 /** An owner namespace in a map, the audio file's metadata, and a note of every memory write. */

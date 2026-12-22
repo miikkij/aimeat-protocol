@@ -6,6 +6,7 @@
  *   prompt, and upload/publish the resulting HTML. Extracted from portfolio.js
  *   to satisfy max-file-lines.
  * @version-history
+ *   v1.4.4 -- 2026-12-22 -- A refused upload is said in the reader's language where its code has words.
  *   v1.4.3 -- 2026-12-02 -- The loading line reads common.loading; the key `loading` does not exist, so it showed the bare word.
  *   v1.4.2 -- 2026-10-27 -- Its text fields stop at the server's input limits (js/input-limits.js; wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.4.1 -- 2026-09-28 -- No escHtml() on the error text: preact escapes text itself, so an
@@ -25,6 +26,7 @@ import { useState, useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { refusalMessage } from '/js/refusal-words.js';
 import { handleImgError } from '/js/utils.js';
 import { apiGet, apiPut } from '/js/api.js';
 import TagCloud from '/js/components/tag-cloud.js';
@@ -272,7 +274,7 @@ export function PortfolioBuilder({ session, navigate }) {
         setUploadStatus({ ok: true, msg: t('portfolio.builder.uploadSuccess') });
         setPastedHtml('');
       } else {
-        setUploadStatus({ ok: false, msg: result.error?.message || 'Upload failed' });
+        setUploadStatus({ ok: false, msg: refusalMessage(result, 'Upload failed') });
       }
     } catch (err) {
       setUploadStatus({ ok: false, msg: err.message || 'Network error' });

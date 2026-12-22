@@ -134,7 +134,6 @@ async function main() {
     // The node also stores a text derivative of a text file (content classification), so an object is
     // found by its bytes, not by counting.
     const holding = (bucket: string, body: string) => s3.objects(bucket).filter(k => s3.get(bucket, k)?.body.toString() === body);
-    const overages = async (token: string) => ((await call('/v1/wallet/transactions?type=storage_overage', { token })).body.data?.transactions ?? []).length as number;
     try {
         console.log('\n=== Stored files in an S3 store ===\n');
 
@@ -260,17 +259,17 @@ async function main() {
         await test('a person\'s own bucket takes their files, outside the node\'s quota, and they move them home and disconnect', async () => {
             const con = await call('/v1/file-store', { token: B.token, method: 'PUT', body: { ...ownStore, reason: 'my project archive' } });
             assert(con.status === 200 && con.body.data.outcome === 'connected' && con.body.data.view.taking_new_files === true, JSON.stringify(con.body));
-            // The node's quota is 1 MB here: a larger file on the node's store is charged as overage,
-            // one in the person's own storage is not.
+            // The node's quota is 1 MB here: a larger file on the node's store is refused (charged as overage
+            // until 2026-12-22; Jouni, 2026-12-22), one in the person's own storage is stored.
             const big = 'B'.repeat(1_200_000);
             const upB = await upload(B.token, 'archive/big.txt', big);
             assert(upB.status === 201, `own-store upload over the node quota: ${upB.status} ${JSON.stringify(upB.body.error)}`);
             assert(holding(OWN_BUCKET, big).every(k => k.startsWith(`aimeat/${B.name}@${NODE_ID}/`)) && holding(OWN_BUCKET, big).length === 1,
                 `own bucket: ${s3.objects(OWN_BUCKET).join(', ')}`);
-            assert(await overages(B.token) === 0, 'the own-store file was charged as node storage');
             const upA = await upload(A.token, 'archive/big.txt', big);
-            assert(upA.status === 201 && await overages(A.token) === 1, `the same size on the node's store was not counted: ${upA.status}, ${await overages(A.token)} charges`);
-            await call('/v1/storage/archive/big.txt', { token: A.token, method: 'DELETE' });
+            assert(upA.status === 413 && upA.body.error?.code === 'QUOTA_EXCEEDED', `the same size on the node's store was not counted: ${upA.status} ${JSON.stringify(upA.body.error)}`);
+            const nothing = await call('/v1/storage/archive/big.txt', { token: A.token });
+            assert(nothing.status === 404, `the refused file: ${nothing.status}`);
             const blocked = await call('/v1/file-store', { token: B.token, method: 'DELETE' });
             assert(blocked.status === 409 && blocked.body.error?.code === 'FILES_IN_STORE', `disconnect with files: ${blocked.status}`);
             const home = await call('/v1/file-store/move', { token: B.token, body: { direction: 'home' } });

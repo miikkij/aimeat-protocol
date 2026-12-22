@@ -44,7 +44,7 @@ describe.each(names)('%s: archived keys have a ceiling of their own', (provider)
   /** Three live keys and four archived keys per principal, so the loop reaches both in a few writes. */
   const cfg = (over: Partial<AimeatConfig> = {}) => ({
     nodeId: NODE, memoryDeleteGraceDays: 30, memoryMaxKeysPerAgent: 3, memoryMaxArchivedKeysPerAgent: 4,
-    memoryMaxValueSizeKb: 1024, memoryQuotaMb: 1, memoryOverageMorselsPerMbMonth: 10, ...over,
+    memoryMaxValueSizeKb: 1024, memoryQuotaMb: 1, ...over,
   }) as AimeatConfig;
   const put = (owner: string, key: string, value: unknown) => storage.setMemory({
     key, ownerGaii: owner, value, visibility: 'private', tags: [], ttlHours: null, version: 1,

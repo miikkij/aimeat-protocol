@@ -222,7 +222,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
 
-    // The per-file ceiling, the account quota, the overage charge, the change events and the
+    // The per-file ceiling, the account quota, the change events and the
     // provenance decision are the shared write (services/stored-files/write.ts), as on
     // POST /v1/storage. This door wrote its own copy until 2026-10-08, which took no statement about
     // how the bytes were made.

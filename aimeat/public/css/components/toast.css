@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.2.0 — 2026-12-22 — .toast-read: a longer failure stays twelve seconds.
  *   v1.1.0 — 2026-09-26 — The frame reads --shape-frame-heavy and --shape-frame-colour, the corner --shape-corner (a move: the AIMEAT values equal the old ones). The offset shadows (6px) have no shape value and stay.
  *   v1.0.0 — 2026-09-24 — Moved unchanged from css/theme.css (lines 1711-1745), so theme.css
  *     holds tokens only (UI consolidation, a move).
@@ -42,8 +43,11 @@
 .toast.error, .toast-error { box-shadow: 6px 6px 0 var(--accent); }
 .toast.error::before, .toast-error::before { content: '✗'; color: var(--accent-text); }
 .toast-warn { background: var(--sun); color: var(--on-sun); border-color: var(--on-sun); box-shadow: 6px 6px 0 var(--text); }
-/* A message that has to be read, not glanced at, stays up longer: the view holds it for six seconds. */
+/* A message that has to be read, not glanced at, stays up six seconds: a whole sentence, or a view that
+   holds it (components/Toast.js toastMs). */
 .toast-hold { animation: toastIn 0.3s ease, toastOut 0.4s ease 5.6s forwards; }
+/* A failure that says what to do about it: twelve seconds (components/Toast.js toastMs). */
+.toast-read { animation: toastIn 0.3s ease, toastOut 0.4s ease 11.6s forwards; }
 @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(16px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
 @keyframes toastOut { from { opacity: 1; } to { opacity: 0; pointer-events: none; } }
 

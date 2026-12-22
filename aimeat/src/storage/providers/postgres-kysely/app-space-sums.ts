@@ -13,11 +13,12 @@
  *   any-character, so `appspace_x` would count as `appspace.x`.
  *
  *   WHAT IS COUNTED. `keys` counts the live keys (not archived, not deleted); `keyBytes` every row
- *   under the prefix, as "MemoryTotals" (migration 0125) counts a principal's bytes, so a key's kept
- *   versions and a deleted key not yet purged still take room.
+ *   under the prefix that is not deleted, a key's kept versions included. A deleted key makes room at
+ *   once: a full space refuses what adds, so its owner must be able to make room (services/app-space/quota.ts).
  * @structure sumSpaces(db, filter) · spaceContentByOwner(db, owners)
  * @usage return sumSpaces(this.db, { ownerGhii });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A deleted key not yet purged takes no room (Jouni, 2026-12-22).
  *   v1.0.0 — 2026-12-09 — Initial: the space totals counted every memory row and file of the owner
  *     `app:<id>`, also outside the prefixes (app space phase 5).
  */
@@ -47,7 +48,7 @@ export async function sumSpaces(
     )
     SELECT
       (SELECT coalesce(sum(m."byteSize"), 0) FROM "Memory" m
-        WHERE m."ownerGaii" IN (SELECT o FROM spaces) AND left(m."key", ${KP.length}) = ${KP}) AS mb,
+        WHERE m."ownerGaii" IN (SELECT o FROM spaces) AND left(m."key", ${KP.length}) = ${KP} AND m."deletedAt" IS NULL) AS mb,
       (SELECT count(*) FROM "Memory" m
         WHERE m."ownerGaii" IN (SELECT o FROM spaces) AND left(m."key", ${KP.length}) = ${KP}
           AND m."archived" = false AND m."deletedAt" IS NULL) AS mk,
@@ -66,7 +67,7 @@ export async function spaceContentByOwner(db: Kysely<DB>, owners: string[]): Pro
   if (!owners.length) return { keys: [], files: [] };
   const keys = await sql<{ o: string; k: string; b: string }>`
     SELECT "ownerGaii" AS o, count(*) FILTER (WHERE "archived" = false AND "deletedAt" IS NULL) AS k,
-           coalesce(sum("byteSize"), 0) AS b
+           coalesce(sum("byteSize") FILTER (WHERE "deletedAt" IS NULL), 0) AS b
     FROM "Memory" WHERE "ownerGaii" = ANY(${owners}) AND left("key", ${KP.length}) = ${KP} GROUP BY "ownerGaii"`.execute(db);
   const files = await sql<{ o: string; n: string; b: string }>`
     SELECT "ownerGaii" AS o, count(*) AS n, coalesce(sum("size"), 0) AS b

@@ -20,9 +20,9 @@
  *
  *   WHAT THE WRITE COST BEFORE. It went to `storage.setMemory` directly, so the proof record
  *   answered to none of memory's rules: no archive guard, no value-size ceiling, no key ceiling,
- *   no byte quota and no overage charge. A proofs record grows by one entry per run on a tool
- *   built to be called after every run, and it is public, so it was an unbounded public record
- *   nobody paid for. Going through services/memory/write.ts fixes all of that in one place, and
+ *   no byte quota. A proofs record grows by one entry per run on a tool
+ *   built to be called after every run, and it is public, so it was an unbounded public record.
+ *   Going through services/memory/write.ts fixes all of that in one place, and
  *   brings the write's fan-out (live update, replication, provenance) with it.
  *
  *   WHAT STAYS AT THE DOOR. How the answer is rendered: the MCP tool prints text, a route would

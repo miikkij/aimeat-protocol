@@ -15,6 +15,7 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.19.3 — 2026-12-22 — A faded row's own buttons are not faded: they looked disabled.
  *   v1.19.2 — 2026-12-20 — A faded row's meta cells start from the text colour, as its name's small line does: from the dim grey they read 2.74:1.
  *   v1.19.1 — 2026-12-20 — A faded row's parts at opacity .62 (was .6), at 4.5:1 on white.
  *   v1.19.0 — 2026-12-13 — A stacked row's labels stand in a column of their own at the left, and each
@@ -204,7 +205,8 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .listing-row.is-selected > div:not(.listing-open) { background: var(--bg-dim); }
 /* A thing that is past: .62 (outdated to-dos, revoked ecosystem apps; a retired contract drew .72).
    Not .6: the faded name read at 4.48:1 on white, under the 4.5 small text needs. */
-.listing-row.is-faded > div:not(.listing-open) { opacity: .62; }
+.listing-row.is-faded > div:not(.listing-open):not(.listing-doors) { opacity: .62; }
+/* The row's own buttons keep their full strength: faded they read as disabled, and they work. */
 /* The line under a faded name starts from the text colour, so the fade leaves it near 4.9:1; from the
    dim grey it fell to 2.74:1. */
 .listing-row.is-faded .listing-name small, .listing-row.is-faded > .list-meta-cell { color: var(--text); }

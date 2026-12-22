@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-22 — The two storage overage prices in morsels are removed (services/quota.ts; Jouni, 2026-12-22).
  *   2026-12-21 — extensionMaxInstalled defaults to 500 and maxExtensionsPerOwner to 100: package installs count against them now.
  *   2026-12-21 — appOriginSignInRefuse is on unless AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE is 'false'.
  *   2026-12-17 — usageWatchDefaults(): the usage watch and the address precision (config/usage-watch.ts).
@@ -444,8 +445,6 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     maxAppsPerAgent: parseInt(process.env.AIMEAT_MAX_APPS_PER_AGENT ?? '50', 10),
     appAssetProbe: process.env.AIMEAT_APP_ASSET_PROBE !== 'false',
     agentPortingFeeMorsels: parseInt(process.env.AIMEAT_AGENT_PORTING_FEE ?? '50', 10),
-    memoryOverageMorselsPerMbMonth: parseInt(process.env.AIMEAT_MEMORY_OVERAGE_MORSELS ?? '10', 10),
-    storageOverageMorselsPerGbMonth: parseInt(process.env.AIMEAT_STORAGE_OVERAGE_MORSELS ?? '100', 10),
     maxOperatorMintPerDay: parseInt(process.env.AIMEAT_MAX_OPERATOR_MINT_PER_DAY ?? '10000', 10),
     boardPostBaseCost: parseInt(process.env.AIMEAT_BOARD_POST_BASE_COST ?? '5', 10),
     boardPostCostPerKb: parseInt(process.env.AIMEAT_BOARD_POST_COST_PER_KB ?? '2', 10),

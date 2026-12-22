@@ -609,8 +609,8 @@ await test('22. Download after delete → 404', async () => {
     assert(status === 404, `expected 404, got ${status}`);
 });
 
-// ─── Phase 7: Quota & Overage ───
-console.log('\nPhase 7 — Quota & Overage');
+// ─── Phase 7: Quota ───
+console.log('\nPhase 7 — Quota');
 
 await test('23. Upload exceeding 10MB single-file limit → 413', async () => {
     // Create a base64 string representing >10MB of data

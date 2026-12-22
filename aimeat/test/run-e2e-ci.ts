@@ -20,8 +20,9 @@
  *   2026-12-22 -- Add e2e-dataproduct-figures.ts: a data product of figures gives its readers no rows.
  *   2026-12-22 -- Add e2e-dataproduct-contract.ts: a data product's shape changes only when somebody accepts it.
  *   2026-12-22 -- Add e2e-dataproduct-extension-audience.ts: what an extension action read decides the product's audience.
+ *   2026-12-22 -- Add e2e-memory-agent-target.ts: an owner acts on one named agent's record (security review portion 30).
  *   2026-12-22 -- Add e2e-checkout-money.ts: a checkout charges for what the buyer gets (security review portion 34).
- *   2026-12-22 -- Add e2e-overage-charges.ts, e2e-seller-deactivated.ts and e2e-redirect-app-deleted.ts
+ *   2026-12-22 -- Add e2e-quota-full.ts, e2e-seller-deactivated.ts and e2e-redirect-app-deleted.ts
  *     (the decisions of 2026-12-22 on security review portion 30).
  *   2026-12-22 -- Add e2e-app-shared-host.ts: sign-in and draft link of an app with no address of its own.
  *   2026-12-22 -- Add e2e-party-access-ends.ts: where an outside party's access ends (security review portion 30).
@@ -1014,8 +1015,8 @@ const ALL_SUITES = [
     // What an app space keeps closed and counts: an app the operator hid, list cursors, people's rows at the
     // quota, one row id under a race, what an agent adopts and releases (security review portion 30, 2026-12-22).
     'test/e2e-app-space-closed.ts',
-    // Past a memory or file quota a write pays for what it adds, once: REST, MCP and a copy, read in the wallet (2026-12-22).
-    'test/e2e-overage-charges.ts',
+    // Past a memory or file quota a write that adds is refused on every surface, and nobody pays (2026-12-22).
+    'test/e2e-quota-full.ts',
     // A key's and a file's live event for the readers of that part, and the app spaces in the owner's
     // data export (app space phase 5, 2026-12-09).
     'test/e2e-app-space-live-export.ts',
@@ -1414,6 +1415,8 @@ const ALL_SUITES = [
     'test/e2e-exchange-projection.ts',
     // Which copy of a need or an offering counts when another account stores one under the same id.
     'test/e2e-exchange-copies.ts',
+    // Whose product a listing opens, the refund of a paid month, and an agent's daily limit on a contract.
+    'test/e2e-exchange-contract-money.ts',
     // The MCP half of EXCHANGE (act-on-exchange tools). It existed unregistered, so nothing was
     // guarding the metered app-tool call an MCP client makes — which is how a stale session token
     // silently broke every one of them.
@@ -1488,6 +1491,9 @@ const ALL_SUITES = [
     // The memory bin answers to the write path's rules: a crew site list, the welcome page switch and a
     // workspace workflow's record (review in portions, unit M1).
     'test/e2e-memory-bin-rules.ts',
+    // `?agent=` on PUT, DELETE and restore of /v1/memory/:key: the owner changes one named agent's
+    // record, never their own record of the same key (security review portion 30).
+    'test/e2e-memory-agent-target.ts',
     // Stored file uploads keep their ceilings under load: parallel chunks, the chunk index and a raw
     // body over the per-file ceiling (review in portions, unit M2).
     'test/e2e-storage-upload-limits.ts',

@@ -6,6 +6,10 @@
  * @version-history
  *   2026-12-22 — The listing and the search show a notice of a direct message without the message to a
  *     caller who may not read the owner's messages (security review portion 32, F-70a23f8c4b).
+ *   2026-12-22 — POST's rule on `agent` is namedAgentTarget (services/write-target.ts), which PUT and DELETE
+ *     of /v1/memory/:key ask too; same answers.
+ *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
+ *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
  *   2026-12-15 — GET /v1/memory with owner_scope or ?agent= answers `omitted` and `note` when it left out
  *     same-owner records the caller may not read as the owner (seventh chat walk).
  *   2026-12-13 — POST /v1/memory refusing owner_scope to an agent answers `details.allow_url`, where its
@@ -101,8 +105,8 @@ import { emitResourceUpdated, emitResourceListChanged } from '../../services/res
 import { cached, TTL } from '../../services/cache.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { ecoMayWriteKey } from '../../services/ecosystem/access.js';
-import { appMayWriteKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
-import { resolveWriteTarget } from '../../services/write-target.js';
+import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { namedAgentTarget, resolveWriteTarget } from '../../services/write-target.js';
 import { resolveIdentity, isForeignPrincipal, isOwnerInPerson, localAccountName } from '../../utils/gaii.js';
 import { exchangeOutcome } from '../../services/exchange/projection.js';
 import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone, MEMORY_LIST_MAX_LIMIT } from './shared.js';
@@ -189,7 +193,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // directory + match inputs). A granted app must not poison those; the owner manages them via the
     // owner-only routes (/v1/openrouter/settings, /v1/ghii).
     if (typeof key === 'string' && !appMayWriteKey(req.auth!.roles, key, target.delegatedOwnerWrite, target.reservedAllowed)) {
-      res.status(403).json(error(config.nodeId, 'RESERVED_KEY', `The key "${key}" is managed by the account owner and cannot be written by an app.`));
+      res.status(403).json(error(config.nodeId, 'RESERVED_KEY', reservedKeyRefusalText(key)));
       return;
     }
 
@@ -198,18 +202,14 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // lands under the owner's GHII instead of the agent it belongs to. Mirrors
     // the ownership validation in GET /v1/memory?agent=. Restricted to owner
     // sessions so an agent cannot write into a sibling agent's namespace.
-    if (agentParam && agentParam !== gaii) {
-      const isOwnerSession = isOwnerInPerson(req.auth);
-      if (!isOwnerSession) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only owner sessions may store memory under a specific agent'));
+    if (agentParam) {
+      const named = await namedAgentTarget(storage, req.auth!, gaii, agentParam);
+      if ('deny' in named) {
+        res.status(403).json(error(config.nodeId, 'FORBIDDEN', named.deny === 'not-in-person'
+          ? 'Only owner sessions may store memory under a specific agent' : 'You can only write memory to your own agents'));
         return;
       }
-      const targetAgent = await storage.getAgent(agentParam);
-      if (!targetAgent || targetAgent.owner !== req.auth!.owner) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You can only write memory to your own agents'));
-        return;
-      }
-      gaii = agentParam;
+      gaii = named.gaii;
     }
 
     // Anonymous namespace enforcement: anonymous agents can only write to anonymous.* keys

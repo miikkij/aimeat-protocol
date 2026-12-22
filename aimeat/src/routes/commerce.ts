@@ -19,6 +19,9 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-22 — The card page route uses or returns a payment the seller still holds from an earlier try
+ *     before it opens a page (`already_paid`, or 409 EARLIER_PAYMENT_HELD); opening and changing a session
+ *     name the writer, so an owner's own checkout makes room in their bin (security review portion 34).
  *   2026-12-16 — GET /v1/commerce/payout reads the card rail and the invoice choice through readPspStatus
  *     (commerce/psp-record.ts), which aimeat_commerce_psp_status reads too; the answer is the same
  *     (portion 17 coherence remark 20).
@@ -115,6 +118,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 const AppToolsPublishBody = z.object(zodShapeFor('aimeat_app_tools_publish')).omit({ app_id: true }).strict();
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../commerce/stripe-checkout.js';
 import { rememberCardPage } from '../commerce/session-claim.js';
+import { settleBeforeCardPage } from '../commerce/session-card-page.js';
 import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
 import { appCheckoutReach, checkoutSpendRefusal, notOwnMessage, NOT_OWN_CODE, type CartLine } from '../commerce/app-checkout-reach.js';
 
@@ -487,6 +491,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         note: parsed.data.note,
         currency: parsed.data.currency,
         attribution,
+        writer: callerOf(req, config.nodeId, storage).auth,
       });
       res.status(201).json(success(config.nodeId, { session }, [
         { description: 'Complete checkout', method: 'POST', url: `/v1/commerce/checkout-sessions/${session.id}/complete` },
@@ -527,7 +532,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
       let session = await loadOwnSession(req);
       session = parsed.data.cancel === true
         ? await cancelSession(storage, session, config)
-        : await updateSessionItems(storage, config, session, parsed.data.items!);
+        : await updateSessionItems(storage, config, session, parsed.data.items!, callerOf(req, config.nodeId, storage).auth);
       res.json(success(config.nodeId, { session }));
     } catch (err) { sendCommerceError(res, config, err); }
   });
@@ -655,7 +660,15 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
       const session = await loadOwnSession(req);
       const spend = await checkoutSpendRefusal(storage, { roles: [...caller.roles], scopes: [...caller.scopes], appGrantId: req.auth!.app_grant ?? null }, session, STRIPE_CHECKOUT_HANDLER_ID);
       if (spend) throw spend;
-      const page = await openStripeCheckout(config, session, await readPsp(storage, session.sellerGhii), returnUrl);
+      // A payment of an earlier try that the seller still holds is used or returned before a new page.
+      const ready = await settleBeforeCardPage({ config, storage }, session, returnUrl);
+      if (ready.paid) {
+        res.json(success(config.nodeId, { url: ready.paid.url, stripe_session: ready.paid.stripeSession, handler: STRIPE_CHECKOUT_HANDLER_ID, already_paid: true }, [
+          { description: 'An earlier payment pays for this checkout: complete with this stripe_session, nothing more is charged', method: 'POST', url: `/v1/commerce/checkout-sessions/${encodeURIComponent(session.id)}/complete` },
+        ]));
+        return;
+      }
+      const page = await openStripeCheckout(config, ready.session, await readPsp(storage, session.sellerGhii), returnUrl);
       // The webhook completes the checkout only from a page the node opened (stripe-checkout-complete.ts).
       await rememberCardPage(storage, session, page.stripeSession);
       res.json(success(config.nodeId, { url: page.url, stripe_session: page.stripeSession, handler: STRIPE_CHECKOUT_HANDLER_ID }, [

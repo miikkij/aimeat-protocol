@@ -30,6 +30,7 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-22 — A draft write takes its room before it lands (services/quota/room.ts).
  *   2026-12-14 — publishWorkspaceOp takes `onGate: 'ask'` (the node MCP tool only): with the publish
  *     review gate on it files the approval POST /v1/organisms/:id/publish files
  *     (services/organism/publish-approval.ts), or answers the same actor's pending one for the same
@@ -179,6 +180,7 @@ import { filePublishApproval, publishGateOf } from '../organism/publish-approval
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
 import type { RowObjectType } from '../workspace-rows/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './write-guards.js';
+import { memoryRoom, reserveRoom, valueBytesOf } from '../quota/room.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { entryTitle } from '../structure/overview.js';
 import {
@@ -674,11 +676,16 @@ export async function writeWorkspaceDraftsOp(
             });
         lastProvenanceId = provenanceId ?? lastProvenanceId;
         const prev = await findWorkspaceRecord(storage, key);
+        // The batch was measured above; each write takes its room once more, so writes at the same moment
+        // do not each take the last of it (services/quota/room.ts).
+        const adds = valueBytesOf(v) - (prev?.ownerGaii === caller.ownerGhii ? valueBytesOf(prev.value) : 0);
+        const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, caller.ownerGhii, adds, caller));
+        if (!room.ok) return refuse(413, 'LIMIT_EXCEEDED', `${batch ? `items[${written.length}]: ` : ''}${room.reason}${written.length ? ` The ${written.length} before it were written.` : ''}`);
         const outcome = await writeWorkspaceRecord({ storage, config }, {
             key, value: v, owner: caller.ownerGhii, prev, aiProvenanceId: provenanceId, principal: caller.principal,
             ...(args.ifVersion !== undefined ? { ifVersion: args.ifVersion } : {}),
             onLanded: () => storeHeldProvenance(storage, held),
-        });
+        }).finally(room.release);
         if (!outcome.written) {
             return refuse(409, 'VERSION_CONFLICT',
                 `Draft at ${key} is at version ${outcome.version}, not ${args.ifVersion ?? 'absent'}; nothing was written. Read it again and retry.`,

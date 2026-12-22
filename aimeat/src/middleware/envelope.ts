@@ -14,6 +14,8 @@
  *   - error: build an ok:false envelope with a code/message and default docs hints
  *
  * @version-history
+ *   2026-12-22 — A QUOTA_EXCEEDED for full storage carries `details.quota` (the setting and the figures), read
+ *     back from the one sentence that says them (services/quota/full-words.ts).
  *   2026-10-16 — request_id is the id of the request the envelope answers (X-Request-Id and the log
  *     lines), not a second random id; outside a request it is still a fresh one (QA audit E1-05, F5-09).
  *   v1.2.0 — 2026-08-11 — Every error() carries the support@operators next-action. A caller that
@@ -27,6 +29,7 @@ import { currentRequestId } from '../utils/request-context.js';
 import type { AiProvenance } from '../models/ai-provenance-schemas.js';
 
 import { nextStepFor } from './message-audience.js';
+import { quotaDetailsOf } from '../services/quota/full-words.js';
 
 /**
  * The request id an envelope carries: the id of the HTTP request it answers, so the id a caller
@@ -134,7 +137,8 @@ export function error(nodeId: string, code: string, message: string, httpStatus?
     node: nodeId,
     timestamp: new Date().toISOString(),
     request_id: envelopeRequestId(),
-    error: { code, message, details },
+    // A full quota's figures go with every such refusal, so a page says it in the reader's language.
+    error: { code, message, details: details ?? quotaDetailsOf(code, message) },
     hints: {
       next_actions: [
         // The FLOOR: when a route has not said where to go, the code usually can. 696 of the 855

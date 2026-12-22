@@ -20,6 +20,8 @@
  *     overage, change events) and answers the key, size and counts. An agent may export now.
  *   2026-12-18 — app.json records `access`, who may open the app ('signed-in' or 'organism:<id>';
  *     absent for anyone), so a restore keeps it (security review portion 24, the owner's decision).
+ *   2026-12-22 — A backup refused for a full storage names the download, which stores nothing (security
+ *     review portion 34).
  */
 import { ZipArchive } from 'archiver';
 import type { Storage, AppRecord } from '../storage/interface.js';
@@ -185,9 +187,9 @@ export interface AppsBackupStored {
 /**
  * Builds the backup ZIP and keeps it as a PRIVATE storage file under the owner's GHII, key
  * `backups/apps-<owner>-<YYYY-MM-DD>.zip`. A second export on the same day replaces the first.
- * The write goes through writeStorageFile, so the per-file limit, the account quota and its overage
- * charge apply exactly as on POST /v1/storage; a refusal from there is returned unchanged and nothing
- * is stored.
+ * The write goes through writeStorageFile, so the per-file limit and the account quota
+ * apply exactly as on POST /v1/storage; a refusal from there is returned (one for a full storage also
+ * names the download) and nothing is stored.
  *
  * `ownerGhii` is the caller's resolved owner bucket (resolveGhii), never a raw token subject: an
  * agent's `sub` is its GAII, and the file must land where the owner lists their own files.
@@ -205,6 +207,10 @@ export async function exportAppsBackupToStorage(
   const written = await writeStorageFile({ storage, config }, ownerGhii, {
     key, data: result.buffer, mimeType: 'application/zip', visibility: 'private',
   });
+  // A person whose files are full still takes their apps with them: the download stores nothing.
+  if (!written.ok && written.code === 'QUOTA_EXCEEDED') {
+    return { ...written, message: `${written.message} The same backup can be downloaded without storing it here: on the App Catalog page, or with GET /v1/apps/backup.` };
+  }
   if (!written.ok) return written;
   return {
     ok: true,

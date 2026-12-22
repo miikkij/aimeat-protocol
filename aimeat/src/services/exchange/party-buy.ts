@@ -57,6 +57,9 @@
  *   const done = await completePartyPurchase(deps, purchaseId, { handler: 'test.money', instrument: 'x' });
  *   const r = await completePartyPurchaseFromStripe(deps, sellerGhii, purchaseId, stripeSessionId);
  * @version-history
+ *   2026-12-22 -- A renewal tops the contract up from what it holds when it is written, and undoing one takes
+ *     back what it added: two renewals at once added one, and a running read or a failed renewal wrote an
+ *     earlier copy over a paid one (security review portion 36, F-8982a083ee, F-8158e52bc6).
  *   2026-12-22 -- A new party of a removed party's name does not get the reads or the time the removed one
  *     had paid for: a contract is topped up only for the party whose share names it (security review
  *     portion 30).
@@ -95,7 +98,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CheckoutSessionRecord } from '../../commerce/types.js';
 import { getOffering, type Offering } from './market.js';
 import {
-    createEntitlement, readContractForCall, persistEntitlement, revokeEntitlement,
+    changeEntitlement, createEntitlement, readContractForCall, revokeEntitlement, withoutPrepaid,
     type MeteredEntitlement, type PricingSpec, type DatapackageSurface,
 } from '../metered/entitlements.js';
 import { PER_MONTH_SECONDS } from './datapackage.js';
@@ -507,13 +510,17 @@ export async function completePartyPurchase(
         const partyShares = await partySharesOf(storage, stored.providerGhii, party, config.nodeId);
         const own = before && before.state !== 'revoked'
             && partyShares.some(c => shareMetaOf(c).contract?.entitlementId === before.entitlementId) ? before : null;
-        const pricing = prepaidPricing(stored, o, own?.pricing ?? null, Date.now());
+        // Topped up from what the contract holds when it is written: a read that runs now, or another paid
+        // renewal of the same party, is not written over.
         const ent = await createEntitlement(storage, {
             consumerGaii: ref, providerGhii: o.providerGhii, ext: o.ext, action: o.action,
             capabilityLabel: `${surface.packageName} v${surface.ifaceVersion}`, unit: 'money', pricePerCall: o.basePrice,
-            currency: stored.currency, pricing, capUnits: null, contractRef: `offering:${o.offeringId}`, surface, tollMorsels: 0,
+            currency: stored.currency, pricing: live => prepaidPricing(stored, o, live, Date.now()), capUnits: null, contractRef: `offering:${o.offeringId}`, surface, tollMorsels: 0,
             createdBy: `exchange:purchase:${id}`, carrySpend: own,
         });
+        const { pricing } = ent;
+        made.contract.written = ent;
+        made.contract.added = stored.model === 'per_month' ? { ms: stored.quantity * PER_MONTH_SECONDS * 1000 } : { calls: stored.quantity };
 
         // The share: the live one this party's contract has, else a new one bound to the purchase.
         let share = partyShares
@@ -586,7 +593,11 @@ interface DeliveryWrites {
     /** The party it made (a renewal makes none). */
     partyName?: string;
     /** The contract as it was before this attempt topped it up (null: there was none), at its coordinate. */
-    contract?: { before: MeteredEntitlement | null; ext: string; action: string };
+    contract?: {
+        before: MeteredEntitlement | null; ext: string; action: string;
+        /** The contract as this attempt wrote it, and what it added to it; absent when it did not get that far. */
+        written?: MeteredEntitlement; added?: { calls: number } | { ms: number };
+    };
     /** The share it granted (a renewal through a live share grants none). */
     share?: ConsentRecord;
 }
@@ -606,8 +617,19 @@ async function undoDelivery(storage: Storage, providerGhii: string, ref: string,
         await step('share', () => setShareMeta(storage, share, { endedReason: 'The purchase that made this share could not be delivered.' }, 'revoked'));
     }
     if (made.contract) {
-        const { before, ext, action } = made.contract;
-        await step('contract', () => (before ? persistEntitlement(storage, before) : revokeEntitlement(storage, ref, ext, action)));
+        const { before, ext, action, written, added } = made.contract;
+        await step('contract', async () => {
+            if (!written || !added) return;
+            if (!before) { await revokeEntitlement(storage, ref, ext, action); return; }
+            // What this attempt added goes; what a read or another renewal wrote beside it stays.
+            await changeEntitlement(storage, { consumerGaii: ref, ext, action }, live => {
+                if (!live || live.state === 'revoked') return null;
+                const toppedUp = before.state !== 'revoked' && before.pricing.model === live.pricing.model;
+                const pricing = toppedUp ? withoutPrepaid(live.pricing, added, Date.now()) : before.pricing;
+                const untouched = live.updatedAt === written.updatedAt && live.budget.calls === written.budget.calls;
+                return untouched ? { ...before, pricing } : { ...live, pricing, updatedAt: new Date().toISOString() };
+            });
+        });
     }
     if (made.partyName) {
         const name = made.partyName;

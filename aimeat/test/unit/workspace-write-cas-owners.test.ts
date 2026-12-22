@@ -117,9 +117,9 @@ describe('a document edit is measured for the draft\'s holder (F-4b1d9dd599)', (
     await put(storage, `bob@${NODE}`, `${ROOT}.shared.docs.d1.draft`, { title: 'bob', markdown: 'bob '.repeat(200) });
   });
 
-  it('refuses an edit that takes the holder past its byte budget, though the editor could pay for it', async () => {
-    // Bob holds about 1 kB against a budget of about 1 kB and cannot pay overage; alice can.
-    const config = { ...base, memoryQuotaMb: 0.0011, memoryOverageMorselsPerMbMonth: 1, memoryMaxValueSizeKb: 1024 } as unknown as AimeatConfig;
+  it('refuses an edit that takes the holder past its byte budget', async () => {
+    // Bob holds about 1 kB against a budget of about 1 kB.
+    const config = { ...base, memoryQuotaMb: 0.0011, memoryMaxValueSizeKb: 1024 } as unknown as AimeatConfig;
     await expect(appendToDocument({ storage: storage as never, config }, alice, { ...target, markdown: 'x'.repeat(600) }))
       .rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' });
     expect(String(((await storage.getMemory(`bob@${NODE}`, `${ROOT}.shared.docs.d1.draft`))?.value as { markdown: string }).markdown)).not.toContain('x');

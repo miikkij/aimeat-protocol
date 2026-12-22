@@ -77,7 +77,7 @@ export interface AppSpaceStatsRepository {
    * transaction ends: a write counts what the spaces hold and then adds to it, and two at one moment
    * would both count the total from before either. PostgreSQL takes a transaction-scoped advisory
    * lock; on SQLite the open transaction is that lock. Called inside `transaction()` only
-   * (services/app-space/write-lock.ts, the one caller).
+   * (services/app-space/write-lock.ts, and services/quota/room.ts for one holder's memory or files).
    */
   lockAppSpaceWrites(scope: string): Promise<void>;
 }

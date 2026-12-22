@@ -41,7 +41,6 @@ import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk, type AppSpaceDecision, type AppSpaceSide } from './access.js';
 import { audienceOfPart } from '../data-map/app-space-parts.js';
 import { checkAppSpaceQuota } from './quota.js';
-import { chargeOverage } from '../quota.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { announceSpacePart } from './part-live.js';
@@ -137,7 +136,7 @@ export function secretInSpaceValue(json: string): Refusal | null {
 
 export async function writeSpaceKey(
   deps: Deps, ask: Ask & { key: string; value: unknown; expectedVersion?: number },
-): Promise<{ ok: true; side: string; key: string; version: number; overage_morsels: number } | Refusal> {
+): Promise<{ ok: true; side: string; key: string; version: number } | Refusal> {
   if (!isSpaceKey(ask.key)) return badKey(ask.key);
   const kept = reserved(ask.key);
   if (kept) return kept;
@@ -153,18 +152,18 @@ export async function writeSpaceKey(
     app: d.app, side: d.side, key: ask.key, value: ask.value, json, principal: ask.caller.principal,
     scopes: ask.caller.scopes, writtenByApp: ownApp ? d.app.appId : undefined, expectedVersion: ask.expectedVersion,
   });
-  return out.ok ? { ok: true, side: d.side, key: ask.key, version: out.version, overage_morsels: out.overageMorsels } : out;
+  return out.ok ? { ok: true, side: d.side, key: ask.key, version: out.version } : out;
 }
 
 /**
  * Store one key of a space whose write was already decided: the value size, the version, the quota,
- * provenance, the compare-and-swap write, the overage charge and the change event. The write above
+ * provenance, the compare-and-swap write and the change event. The write above
  * and the promote (./promote.ts) call it; nothing else does.
  */
 export async function storeSpaceKey(deps: Deps, a: {
   app: AppIdentityRow; side: AppSpaceSide; key: string; value: unknown; json?: string; principal: string;
   scopes?: readonly string[]; writtenByApp?: string; expectedVersion?: number;
-}): Promise<{ ok: true; version: number; overageMorsels: number } | Refusal> {
+}): Promise<{ ok: true; version: number } | Refusal> {
   const { storage, config } = deps;
   const json = a.json ?? JSON.stringify(a.value);
   const size = Buffer.byteLength(json, 'utf8');
@@ -174,7 +173,7 @@ export async function storeSpaceKey(deps: Deps, a: {
   const owner = appSpaceOwner(a.app.appId, a.side);
   const key = SPACE_KEY_PREFIX + a.key;
   // The count of the space and the write are one step, so two writes never both fit under one limit.
-  const out = await withSpaceWriteLock(storage, a.app, async (): Promise<{ ok: true; version: number; overageMorsels: number } | Refusal> => {
+  const out = await withSpaceWriteLock(storage, a.app, async (): Promise<{ ok: true; version: number } | Refusal> => {
     const existing = await storage.getMemoryMeta(owner, key);
     if (a.expectedVersion !== undefined && (existing?.version ?? 0) !== a.expectedVersion) {
       return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: `The key is at version ${existing?.version ?? 0}, not ${a.expectedVersion}. Read it again and write on the version you read.` };
@@ -200,8 +199,7 @@ export async function storeSpaceKey(deps: Deps, a: {
     const stored = existing ? await storage.setMemoryIfVersion(record, existing.version) : await storage.createMemoryIfAbsent(record);
     if (!stored) return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'Another write changed the key at the same moment. Read it again and write on the version you read.' };
     await storeHeldProvenance(storage, held);
-    if (quota.overageMorsels > 0) await chargeOverage(storage, a.app.ownerGhii, quota.overageMorsels, 'storage_overage');
-    return { ok: true, version: record.version, overageMorsels: quota.overageMorsels };
+    return { ok: true, version: record.version };
   });
   if (out.ok) await announceSpacePart(storage, { app: a.app, side: a.side }, 'keys', a.key);
   return out;

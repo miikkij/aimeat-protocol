@@ -8,8 +8,9 @@
  *   fields + a fork-vs-scaffold instruction so a buyer/next-builder knows how to start),
  *   aimeat_app_template_delete. Thin wrappers over services/app/template-proposals.ts.
  * @structure registerAppTemplateProposalTools()
- * @usage registerAppTemplateProposalTools(mcp, storage, config, () => agentGaii);
+ * @usage registerAppTemplateProposalTools(mcp, storage, config, () => agentGaii, caller);
  * @version-history
+ *   2026-12-22 — A proposal names the session that writes it (services/quota/room.ts RoomWriter).
  *   2026-11-27 — _list carries each template's `recipe`; _get's how_to_start comes from
  *     services/appdev/template-start.ts, which GET /v1/appdev/templates/:id answers too, and names how
  *     to build from the recipe (wish-omistaja-tekee-omia-sovelluspohjia-ja-aloittaa-seuraavan-app).
@@ -35,6 +36,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import type { CallerContext } from '../services/caller-context.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import {
@@ -56,6 +58,8 @@ export function registerAppTemplateProposalTools(
     storage: Storage,
     config: AimeatConfig,
     getAgentGaii: () => string,
+    /** The session's caller: its scopes say whether a write of its may make room in a full bin. */
+    caller?: () => CallerContext,
 ): void {
     const agentGaii = getAgentGaii();
 
@@ -67,7 +71,7 @@ export function registerAppTemplateProposalTools(
             annotations: annotationsFor('aimeat_app_template_propose'),
         },
         async (input) => {
-            const result = await proposeTemplate(storage, config, agentGaii, input);
+            const result = await proposeTemplate(storage, config, agentGaii, input, caller?.().auth);
             // A memory ceiling refusal carries its code (F3): `QUOTA_EXCEEDED: ...`, as REST answers.
             if ('error' in result) return errText(result.code ? `${result.code}: ${result.error}` : result.error);
             return text({ id: result.manifest.id, updated: result.updated, key: `template.catalog.${result.manifest.id}.manifest` });

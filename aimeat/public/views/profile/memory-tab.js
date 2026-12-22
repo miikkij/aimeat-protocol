@@ -5,6 +5,18 @@
  * @description Profile tab for memory entries and file management — CRUD, search,
  *   visibility cycling, tag editing, sharing rules, and file upload with drag-and-drop.
  * @version-history
+ *   v3.8.5 -- 2026-12-22 -- In an agent's view a save, a visibility or tag change, a delete and the bulk acts
+ *     name that agent (shownAgent). With the same key at the owner they changed the owner's record.
+ *   v3.8.4 -- 2026-12-22 -- "+ New entry" does not replace a stored entry of the same name without a word:
+ *     the form asks (memory-tab/entry-exists.js). The new entry goes to the memory that is shown; made in
+ *     an agent's view, it went to the owner's own.
+ *   v3.8.3 -- 2026-12-22 -- Edit opens on one read of the record (openEdit), and an open record's value is
+ *     read again when its version changes (memory-tab/record-values.js). The dialog took the first value
+ *     read and the row's newest version, so a second save wrote the old text over the new one, and a
+ *     change an agent made while the page was open was lost the same way.
+ *   v3.8.2 -- 2026-12-22 -- Every write says a refusal (refusalOf, took). A save, a delete, a visibility or a
+ *     tag change the server refused threw past the page: nothing was said, and the console had the error.
+ *     The edit dialog stays open with the typed text and shows the refusal itself.
  *   v3.8.1 -- 2026-11-27 -- `memFolds`, `toggleMemFold`, `openMemFold` in the ctx: the cover's closed rows.
  *   v3.8.0 -- 2026-11-27 -- The cover's records are named by title: useSpaceTitles
  *     (memory-tab/space-titles.js) reads the value of each drawn row's newest record once per version
@@ -113,6 +125,8 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import * as memoryService from '/js/services/memory.js';
+import { refusalMessage } from '/js/refusal-words.js';
+import { createEntry } from './memory-tab/entry-exists.js';
 import { apiGet } from '/js/api.js';
 import { listAgents } from '/js/services/agents.js';
 import { getKeyPermissions, listConsents, grantConsent, revokeConsent } from '/js/services/consent.js';
@@ -135,6 +149,7 @@ import { loadBrowseHome, initBrowseRemote, initDiscover, closeBrowse } from './m
 import { renderMemoryView, coverLatestRows } from './memory-tab/cover.js';
 import { useSpaceTitles } from './memory-tab/space-titles.js';
 import { useKeyPages, prefixOf, todayFrom } from './memory-tab/key-pages.js';
+import { useRecordValues, editDraft } from './memory-tab/record-values.js';
 import { swallowed } from '/js/swallowed.js';
 import { useLoadState } from '/js/load-state.js';
 
@@ -157,6 +172,9 @@ export default function MemoryTab({ session, showToast, onStats }) {
   const [editingFileTags, setEditingFileTags] = useState(null);
   const [agents, setAgents] = useState([]);
   const [selectedAgent, setSelectedAgent] = useState('');
+  // Whose record every write of the page names: the picked agent's. Without a pick the node finds it, the
+  // owner's own record first, as the list shows it.
+  const shownAgent = selectedAgent || undefined;
   const [fedConsents, setFedConsents] = useState({});   // { memoryKey: consentId }
   const [allConsents, setAllConsents] = useState([]);   // every active consent — drives the per-row shield
   const [togglingFed, setTogglingFed] = useState(null);
@@ -195,13 +213,12 @@ export default function MemoryTab({ session, showToast, onStats }) {
   const spaceTitles = useSpaceTitles();
   const [fullList, setFullList] = useState(false);
   const [fullLoaded, setFullLoaded] = useState(false);   // true once "Load all contents" pulls values
-  const [valueCache, setValueCache] = useState({});       // key → value (lazy-fetched in meta mode)
-  const [loadingValueKeys, setLoadingValueKeys] = useState(new Set());
   // Server-side content search (matches key + value + tags) — separate from the instant client filter.
   const [searchInput, setSearchInput] = useState('');
   const [searchResults, setSearchResults] = useState(null);  // null = not searching; array = results
   const [searchScopePrefix, setSearchScopePrefix] = useState('');  // optional namespace/group scope
   const [searchLoading, setSearchLoading] = useState(false);
+  const searched = useRef(null);                                   // { q, prefix } of the results on the page
   const [discoverEntries, setDiscoverEntries] = useState(null);
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverError, setDiscoverError] = useState(null);
@@ -282,7 +299,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
     if (!memFilterMounted.current) { memFilterMounted.current = true; return; }
     // Another agent's list (or the archived set) is a different list: start it from "loading", so a
     // failed read shows as one instead of leaving the previous list under the new choice.
-    if (session) { setFullList(true); setMemories(null); memLoad.reset(); loadFull(); }
+    if (session) { setFullList(true); setMemories(null); memLoad.reset(); loadFull(); searchAgain(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedAgent, memArchived]);
 
@@ -375,7 +392,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
     // memory: the cover's summary, not every key (memory-tab/key-pages.js)
     if (ov.memory?.summary) pages.applySummary(ov.memory);
     else pages.loadSummary();
-    setValueCache({});
+    clearValues();
     // files: the first FILES_FIRST and the count of all of them; "show more" reads the next pages
     const fileList = userFiles(ov.files?.files);
     setFiles(fileList);
@@ -408,6 +425,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
   // Refresh what the page shows: the summary and the open key space or record, or the whole list
   // once a part of the page needed every key.
   async function loadMemories() {
+    searchAgain();
     if (!fullList) { pages.refreshOpen(view, spaceOfId); return; }
     return loadFull();
   }
@@ -442,7 +460,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
         setMemories(items);
         memLoad.ok();
         setMemQuota(quota);
-        setValueCache({});
+        clearValues();
         if (!memArchived) onStats?.({ memory: items.length });
       }
     } catch (err) {
@@ -463,35 +481,22 @@ export default function MemoryTab({ session, showToast, onStats }) {
     } catch (err) { swallowed('memory-tab: loadFullContents', err); }
   }
 
-  // Lazy value fetch (meta mode): on row expand, fetch the value once and cache it.
-  async function ensureValue(key) {
-    if (fullLoaded || valueCache[key] !== undefined) return;
-    setLoadingValueKeys(prev => new Set(prev).add(key));
+  // The record that is open (a record page or an opened row) and its value (memory-tab/record-values.js):
+  // the value is read again when the row's version changes, whoever changed the record.
+  const openKey = view.kind === 'record' ? view.key : expandedMem;
+  const rowOf = (key) => (memories || []).find(m => m.key === key) || (searchResults || []).find(m => m.key === key) || pages.knownRow(key);
+  const { valueOf, keepValues, clearValues, readRecord, loadingValueKeys } = useRecordValues({
+    openKey, openVersion: openKey ? rowOf(openKey)?.version : undefined, fullLoaded, selectedAgent,
+  });
+
+  /** Open the edit dialog on the record as it is now: its text and its version come from one read. */
+  async function openEdit(key) {
     try {
-      const resp = await memoryService.getMemory(key, { soft: true, agent: selectedAgent || undefined });
-      setValueCache(prev => ({ ...prev, [key]: resp?.data?.value ?? null }));
-    } catch (err) { swallowed('memory-tab: ensureValue', err);
-      setValueCache(prev => ({ ...prev, [key]: null }));
-    } finally {
-      setLoadingValueKeys(prev => { const n = new Set(prev); n.delete(key); return n; });
-    }
+      const record = await readRecord(key);
+      if (record?.exists) setEditModal(editDraft(record));
+      else { showToast(t('profile.memory.gone'), true); loadMemories(); }
+    } catch (e) { showToast(refusalMessage(e, t('profile.error')), true); }
   }
-
-  // AN OPEN ROW KEEPS ITS VALUE.
-  //
-  // The click that opens an entry fetches the value once, and that was the only fetch there was. The
-  // list underneath is re-read on live updates and on filter changes, and those reads carry metadata
-  // WITHOUT values (fullLoaded goes false), so an entry a person had open — reading a long chat
-  // transcript, say — lost its text mid-read and showed a placeholder with nothing able to refill
-  // it. Tying the fetch to "what is open" rather than to the click makes the row self-healing.
-  useEffect(() => {
-    if (!expandedMem) return;
-    ensureValue(expandedMem);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- ensureValue reads live state by design
-  }, [expandedMem, fullLoaded, selectedAgent]);
-
-  // The effective value for a row: from the full list, the lazy cache, or undefined (still loading).
-  const valueOf = (m) => (fullLoaded ? m.value : valueCache[m.key]);
 
   // Clipboard text for a single entry's value: pretty JSON for objects, the raw string otherwise.
   // Empty string when the value isn't loaded yet (the Copy-value button is hidden in that case).
@@ -505,6 +510,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
   async function runServerSearch(query, prefix) {
     const q = (query ?? searchInput).trim();
     setSearchScopePrefix(prefix || '');
+    searched.current = q ? { q, prefix: prefix || undefined } : null;
     if (!q) { setSearchResults(null); return; }
     setSearchLoading(true);
     try {
@@ -512,14 +518,27 @@ export default function MemoryTab({ session, showToast, onStats }) {
       const list = Array.isArray(results) ? results : [];
       setSearchResults(list);
       // Search results carry their values — cache them so expanding a result shows the value at once.
-      setValueCache(prev => { const next = { ...prev }; for (const r of list) next[r.key] = r.value; return next; });
+      keepValues(list);
     } catch (e) {
       showToast(e.message || t('profile.error'), true);
       setSearchResults([]);
     } finally { setSearchLoading(false); }
   }
 
+  /** The search on the page again after a change: its rows carry the versions a write names. */
+  async function searchAgain() {
+    const last = searched.current;
+    if (!last) return;
+    try {
+      const list = await memoryService.searchMemory(last.q, selectedAgent || undefined, last.prefix);
+      if (searched.current !== last) return;   // cleared, or another search, meanwhile
+      setSearchResults(list);
+      keepValues(list);
+    } catch (err) { swallowed('memory-tab: searchAgain', err); }
+  }
+
   function clearServerSearch() {
+    searched.current = null;
     setSearchInput('');
     setSearchResults(null);
     setSearchScopePrefix('');
@@ -578,27 +597,50 @@ export default function MemoryTab({ session, showToast, onStats }) {
     setFilesMoreLoading(false);
   }
 
-  async function handleCreateMemory(key, value, visibility, tags, groupId) {
+  /**
+   * Store the new entry in the memory that is shown (the owner's, or the picked agent's). Answers the
+   * version of an entry already stored under the name, which the form then asks about; null otherwise.
+   */
+  async function handleCreateMemory(entry, version) {
     try {
-      await memoryService.createMemory(key, value, visibility, tags, groupId);
+      const there = await createEntry({ ...entry, agent: shownAgent }, version);
+      if (there !== null) return there;
       showToast(t('profile.memory.saved'));
       setShowMemForm(false);
       await loadMemories();
     } catch (e) {
       showToast(e.message || t('profile.memory.saveFailed'), true);
     }
+    return null;
+  }
+
+  /**
+   * One write of the page: '' when the server took it, else its refusal in the reader's language. Every
+   * write below goes through it, because the services throw on a refusal (js/api.js).
+   */
+  async function refusalOf(write) {
+    try {
+      const resp = await write();
+      return resp?.ok === false ? refusalMessage(resp, t('profile.error')) : '';
+    } catch (e) { return refusalMessage(e, t('profile.error')); }
+  }
+  /** The same with the refusal in the toast: true when the server took the write. */
+  async function took(write) {
+    const refused = await refusalOf(write);
+    if (refused) showToast(refused, true);
+    return !refused;
   }
 
   async function handleDeleteMemory(key) {
     confirm(t('profile.memory.deleteConfirm') + ': ' + key + '?', async () => {
-      const resp = await memoryService.deleteMemory(key);
-      if (resp.ok === false) { showToast(resp.error?.message || t('profile.error'), true); return; }
+      if (!await took(() => memoryService.deleteMemory(key, shownAgent))) return;
       showToast(t('profile.memory.deleted'));
       setExpandedMem(null);
       loadMemories();
     }, { danger: true });
   }
 
+  /** Save the edit dialog. Answers the refusal, which the dialog shows and stays open with; '' when saved. */
   async function handleSaveEdit(key, value, visibility, version, groupId) {
     // The editor works on text; a value that parses as JSON is stored as the parsed
     // object (not a string of JSON) so readers get back what the writer stored.
@@ -607,11 +649,12 @@ export default function MemoryTab({ session, showToast, onStats }) {
     if (/^[[{]/.test(s)) { try { v = JSON.parse(s); } catch { /* modal validates; keep raw as fallback */ } }   // eslint-disable-line aimeat/no-silent-catch -- modal validates; keep raw as fallback
     const body = { value: v, visibility, version };
     if (visibility === 'group' && groupId) body.group_id = groupId;
-    const resp = await memoryService.updateMemoryFull(key, body);
-    if (resp.ok === false) { showToast(resp.error?.message || t('profile.error'), true); return; }
+    const refused = await refusalOf(() => memoryService.updateMemoryFull(key, body, shownAgent));
+    if (refused) return refused;
     showToast(t('profile.memory.updated'));
     setEditModal(null);
     loadMemories();
+    return '';
   }
 
   async function handleUploadFiles(fileItems, visibility, tags, store) {
@@ -643,8 +686,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
 
   async function handleDeleteFile(key) {
     confirm(t('profile.files.deleteConfirm'), async () => {
-      const resp = await memoryService.deleteFile(key);
-      if (resp.ok === false) { showToast(resp.error?.message || t('profile.error'), true); return; }
+      if (!await took(() => memoryService.deleteFile(key))) return;
       showToast(t('profile.files.deleted'));
       loadFiles();
     }, { danger: true });
@@ -653,7 +695,8 @@ export default function MemoryTab({ session, showToast, onStats }) {
   async function loadKeyPerms(key) {
     try {
       const result = await getKeyPermissions(key);
-      setKeyRulesPopover({ key, rules: result.rules, visibility: result.visibility });
+      // The rules are the person's for the key; the visibility is the shown record's, not its namesake's.
+      setKeyRulesPopover({ key, rules: result.rules, visibility: rowOf(key)?.visibility || result.visibility });
     } catch (err) { swallowed('memory-tab', err); setKeyRulesPopover(null); }
   }
 
@@ -661,8 +704,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
   // picked in the row's share panel, which is where a group gets its reach.
   async function handleQuickVis(m, newVis) {
     if (newVis === (m.visibility || 'private')) return;
-    const resp = await memoryService.updateMemoryVisibility(m.key, newVis, m.version);
-    if (resp.ok === false) showToast(resp.error?.message || t('profile.error'), true);
+    await took(() => memoryService.updateMemoryVisibility(m.key, newVis, m.version, undefined, shownAgent));
     loadMemories();
   }
 
@@ -672,8 +714,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
   async function applyVis(m, newVis, groupId) {
     setVisPopoverFor(null);
     if (newVis === (m.visibility || 'private') && !groupId) return;
-    const resp = await memoryService.updateMemoryVisibility(m.key, newVis, m.version, groupId);
-    if (resp.ok === false) showToast(resp.error?.message || t('profile.error'), true);
+    await took(() => memoryService.updateMemoryVisibility(m.key, newVis, m.version, groupId, shownAgent));
     loadMemories();
   }
 
@@ -685,6 +726,8 @@ export default function MemoryTab({ session, showToast, onStats }) {
   // Bulk edit: checkbox-select rows, then change visibility (or delete) for all at once.
   const [selectedKeys, setSelectedKeys] = useState(new Set());
   const [bulkVis, setBulkVis] = useState('private');
+  // Another agent's memory is another list: neither a ticked key nor a search result stays for the next.
+  const pickAgent = (gaii) => { setSelectedKeys(new Set()); setKeyRulesPopover(null); setSearchResults(null); setSelectedAgent(gaii); };
   const toggleSelected = (key) => setSelectedKeys(prev => {
     const next = new Set(prev);
     if (next.has(key)) next.delete(key); else next.add(key);
@@ -698,7 +741,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
     let ok = 0, fail = 0;
     for (const m of targets) {
       try {
-        const resp = await memoryService.updateMemoryVisibility(m.key, vis, m.version, groupId);
+        const resp = await memoryService.updateMemoryVisibility(m.key, vis, m.version, groupId, shownAgent);
         if (resp.ok === false) fail++; else ok++;
       } catch (err) { swallowed('memory-tab', err); fail++; }
     }
@@ -712,7 +755,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
     confirm((t('profile.memory.bulkDeleteConfirm') || 'Delete {n} memory entries? This cannot be undone.').replace('{n}', String(n)), async () => {
       let ok = 0;
       for (const key of selectedKeys) {
-        try { const r = await memoryService.deleteMemory(key); if (r.ok !== false) ok++; } catch (err) { swallowed('memory-tab: bulkDelete', err); }
+        try { const r = await memoryService.deleteMemory(key, shownAgent); if (r.ok !== false) ok++; } catch (err) { swallowed('memory-tab: bulkDelete', err); }
       }
       showToast((t('profile.memory.bulkDeleted') || '{n} deleted').replace('{n}', String(ok)));
       setSelectedKeys(new Set());
@@ -722,25 +765,18 @@ export default function MemoryTab({ session, showToast, onStats }) {
   }
 
   async function handleUpdateMemoryTags(key, tags, version) {
-    const resp = await memoryService.updateMemoryTags(key, tags, version);
-    if (resp.ok === false) { showToast(resp.error?.message || t('profile.error'), true); return; }
-    loadMemories();
+    await took(() => memoryService.updateMemoryTags(key, tags, version, shownAgent));
+    loadMemories();   // also after a refusal: a record changed meanwhile is then shown as it is
   }
 
   async function handleUpdateFileTags(key, tags) {
-    const resp = await memoryService.updateFileTags(key, tags);
-    if (resp.ok === false) { showToast(resp.error?.message || t('profile.error'), true); return; }
-    loadFiles();
+    if (await took(() => memoryService.updateFileTags(key, tags))) loadFiles();
   }
 
   async function handleUpdateFileVisibility(key, newVis) {
     // Optimistic update
     setFiles(prev => prev?.map(f => (f.key || f.name) === key ? { ...f, visibility: newVis } : f));
-    const resp = await memoryService.updateFileVisibility(key, newVis);
-    if (resp.ok === false) {
-      showToast(resp.error?.message || t('profile.error'), true);
-      loadFiles(); // Revert on error
-    }
+    if (!await took(() => memoryService.updateFileVisibility(key, newVis))) loadFiles(); // Revert on error
   }
 
   function groupLabel(g) {
@@ -786,7 +822,8 @@ export default function MemoryTab({ session, showToast, onStats }) {
     if (v.kind === 'page' && v.id === 'archived') setMemArchived(true);
     else if (v.kind !== 'page' && memArchived) setMemArchived(false);
     if (v.kind === 'page' && v.id === 'all') goFull();
-    if (v.kind === 'record') { ensureValue(v.key); if (!fullList) pages.ensureRecord(v.key); }
+    // Its row is read again also when a page already had it: that row may be from before a change.
+    if (v.kind === 'record' && !fullList) pages.ensureRecord(v.key, true);
     if (v.kind === 'space' && !fullList) {
       const space = spaceOfId(v.id);
       if (space && !prefixOf(space.g)) goFull();
@@ -811,14 +848,14 @@ export default function MemoryTab({ session, showToast, onStats }) {
     // the poster face
     view, pickView, titleFor: spaceTitles.titleFor, spaceSort, setSpaceSort: pickSpaceSort, showRaw, setShowRaw, sysOpen, setSysOpen, showSearch, setShowSearch,
     memFolds, toggleMemFold: (id) => setMemFolds(f => ({ ...f, [id]: !f[id] })), openMemFold: (id) => setMemFolds(f => ({ ...f, [id]: true })),
-    staleAll, setStaleAll: showAllStale, moreOpen, fullList, keyPages: pages, toggleMore, agents, selectedAgent, setSelectedAgent, cart, cartOrgs, removeCartItem, clearCart, mainTab,
+    staleAll, setStaleAll: showAllStale, moreOpen, fullList, keyPages: pages, toggleMore, agents, selectedAgent, setSelectedAgent: pickAgent, cart, cartOrgs, removeCartItem, clearCart, mainTab,
     // entries
     memories, valueOf, valueCopyText, sortBy, setSortBy, memTagFilter, setMemTagFilter, filterText, setFilterText,
-    expandedMem, setExpandedMem, ensureValue, selectedKeys, toggleSelected, setSelectedKeys, visPopoverFor,
+    expandedMem, setExpandedMem, selectedKeys, toggleSelected, setSelectedKeys, visPopoverFor,
     setVisPopoverFor, keyHasRules, loadKeyPerms, fedConsents, inCart, memCartItem, fileCartItem, toggleCartItem,
     addCartItems, applyVis, groups, handleQuickVis, fullLoaded, loadingValueKeys, editingMemTags, setEditingMemTags,
     ...sharing,
-    keyRulesPopover, setKeyRulesPopover, handleUpdateMemoryTags, setEditModal, togglingFed, handleStopSharing,
+    keyRulesPopover, setKeyRulesPopover, handleUpdateMemoryTags, openEdit, togglingFed, handleStopSharing,
     handleShareToFederation, doPull, doPush, handleDeleteMemory, memQuota, loadFullContents,
     ...backup, searchInput, setSearchInput,
     runServerSearch, searchScopePrefix, setSearchScopePrefix, searchLoading, searchResults, clearServerSearch,

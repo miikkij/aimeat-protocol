@@ -13,6 +13,8 @@
  * @structure meta · AppDataSection({ d })
  * @usage loaded by the detail view: import('./sections/appdata.js')
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A full limit is marked on its own figure, and the sentence of what that means
+ *     stands under both.
  *   v1.1.0 — 2026-12-09 — For the owner, one line says how much of the app is still in personal storage
  *     (GET .../space/adopt) and what to say to the AI to move it (app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
@@ -94,9 +96,15 @@ export default function AppDataSection({ d }) {
 
   const v = st.data;
   const shared = v.shared_by?.kind === 'organism' ? x('appdata.sharedOrganism', { org: d.app.organism?.name || '' }) : x('appdata.sharedOwner');
+  // A limit that is full says so on its own figure; what that means stands under both.
+  const appFull = v.usage.bytes >= v.limits.app_bytes;
+  const sharedFull = v.owner_usage.bytes >= v.limits.owner_bytes;
+  const keys = tn('appcat.appdata.figKeys', v.usage.keys, { n: num(v.usage.keys), max: num(v.limits.app_keys) });
   const figures = [
-    { key: 'app', n: fmtBytes(v.usage.bytes), of: ' / ' + fmtBytes(v.limits.app_bytes), label: x('appdata.figApp'), sub: tn('appcat.appdata.figKeys', v.usage.keys, { n: num(v.usage.keys), max: num(v.limits.app_keys) }) },
-    { key: 'shared', n: fmtBytes(v.owner_usage.bytes), of: ' / ' + fmtBytes(v.limits.owner_bytes), label: shared, sub: x('appdata.figPays', { who: d.app.owner }) },
+    { key: 'app', n: fmtBytes(v.usage.bytes), of: ' / ' + fmtBytes(v.limits.app_bytes), label: x('appdata.figApp'),
+      sub: appFull ? `${x('appdata.full')} · ${keys}` : keys, tone: appFull ? 'notice' : undefined },
+    { key: 'shared', n: fmtBytes(v.owner_usage.bytes), of: ' / ' + fmtBytes(v.limits.owner_bytes), label: shared,
+      sub: sharedFull ? x('appdata.full') : undefined, tone: sharedFull ? 'notice' : undefined },
     { key: 'read', n: v.last_read_at ? date(v.last_read_at) : x('appdata.never'), label: x('appdata.figRead'),
       sub: v.unused_at ? x('appdata.unused') : v.last_write_at ? x('appdata.changed', { when: date(v.last_write_at) }) : '', tone: v.unused_at ? 'notice' : undefined },
   ];
@@ -123,6 +131,9 @@ export default function AppDataSection({ d }) {
     ${lede}${tabs}
     ${side === 'live' ? away : null}
     <${FigureStrip} wrap items=${figures} />
+    ${appFull || sharedFull
+      ? html`<${Note} kind="state" tone="attention" role="status">${x('appdata.figFull', { who: d.app.owner })}<//>`
+      : html`<${Note} kind="hint">${x('appdata.figFull', { who: d.app.owner })}<//>`}
     ${list('keys', v.keys)}
     ${list('files', v.files)}
     ${list('rows', v.rows)}

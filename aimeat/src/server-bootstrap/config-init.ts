@@ -12,6 +12,9 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-22 — After the node listens, EXCHANGE listings and contracts that name another account's
+ *     product become one incident (services/exchange/offering-source-check.ts; security review portion
+ *     36, F-7e38adabc2).
  *   2026-12-19 — Balance events are installed on the storage at boot (services/wallet/balance-events.ts).
  *   2026-11-26 — The Consul watch runs the operator-services sweep after a change (services/operator-services/sweep.ts).
  *   2026-11-19 — A stored `hooks.<name>.when_missing` row loads into the running config (services/hooks/when-missing.ts).
@@ -79,7 +82,9 @@ import { settleWorkspaceSchemasAtStart } from '../services/workspace/schema-relo
 import { settleRefreshCookieWindowAtStart } from '../services/owner/session.js';
 import { settleSettingIncidentsAtStart } from '../services/config/setting-incidents.js';
 import { settleDefaultCapsAtStart } from '../services/classification/default-caps.js';
+import { reportForgedOfferingsAtStart } from '../services/exchange/offering-source-check.js';
 import { bindAppAuditConfig } from '../services/app/audit-archive.js';
+import { queueAfterListen } from './after-listen.js';
 import type { Storage } from '../storage/interface.js';
 import { installFileStores } from '../services/file-store/file-store-resolver.js';
 import { logger } from '../utils/logger.js';
@@ -261,6 +266,9 @@ export async function initializeConfig(
   // ran before keeps what it has, and each cap waits for the operator on the Security page. Before the
   // anonymous identity is made (service-init.ts), so that account is not taken as evidence. Never throws.
   await settleDefaultCapsAtStart(config, storage);
+  // EXCHANGE listings and contracts that name another account's product become one incident on the
+  // Security page. It reads every listing and contract, so it runs once the node listens. Every start.
+  queueAfterListen('forged offerings', () => reportForgedOfferingsAtStart(storage, config));
   // The app audit log reads the operator's default limit from this config object, live.
   bindAppAuditConfig(config);
   // The last day an https node reads the old refresh cookie name, set once when no source gave it,

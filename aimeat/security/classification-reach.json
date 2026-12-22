@@ -695,6 +695,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's payout address."
     },
+    "src/services/account/contracts-stopped.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-22 (security review portion 30), the node's own read: the operator's stops of a closed account's paid contracts (a closing date and a flag each) under the node's own service namespace, for the operator's list of accounts; no content."
+    },
     "src/services/account/event-task-keep.ts": {
       "reads": {
         "getMemory": 1
@@ -1176,6 +1182,12 @@
       },
       "why": "Reviewed 2026-12-20 (app error reports), the node's own read: the owner's error record for one of their own apps (signals.errors.app.*), read for that owner alone after ownAppErrors checked the app is theirs. It holds error messages, page addresses and counts the node itself wrote, redacted of e-mail addresses, long numbers and tokens. No workspace or file content."
     },
+    "src/services/app/frozen-interfaces.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-22 (security review portion 36), the node's own read: the public interface versions of sold tools and data packages (a schema and a capability id), copied once into the seller's service namespace so a contract is held to them. Nothing is answered to a caller."
+    },
     "src/services/app/legal.ts": {
       "reads": {
         "getMemory": 1
@@ -1275,7 +1287,7 @@
     },
     "src/services/app/tool-interfaces.ts": {
       "reads": {
-        "getMemory": 4,
+        "getMemory": 2,
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tool interface schema snapshots and the latest pointer. 2026-12-17 (security review portion 25): one more read of the same records, the slot a frozen version is created in only when free, in the provider's own namespace."
@@ -2368,6 +2380,12 @@
       },
       "why": "Reviewed 2026-12-03, moved from routes/exchange-market.ts 2026-12-16, the node's own read: the seller's sealed selling key (commerce.psp), read to answer an offering's money_mode (live, test or none) on REST and MCP; the key is never answered. No content."
     },
+    "src/services/exchange/offering-source-check.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-22 (security review portion 36), the node's own read: the public EXCHANGE listing records, read at start for the coordinate each names, to report to the operator the ones that name another account's product. Only ids, account names and coordinates leave it."
+    },
     "src/services/exchange/party-buy.ts": {
       "reads": {
         "getMemory": 1
@@ -2390,7 +2408,7 @@
     "src/services/exchange/proposals.ts": {
       "reads": {
         "getMemory": 1,
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Contract-proposal state records."
     },
@@ -3171,10 +3189,10 @@
     },
     "src/services/metered/entitlements.ts": {
       "reads": {
-        "getMemory": 2,
-        "listAllMemory": 1
+        "getMemory": 3,
+        "listAllMemoryPages": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Entitlement, grant and history records."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Entitlement, grant and history records. 2026-12-22 (security review portion 36): the third read is the same record, read before a change of it is written on its version."
     },
     "src/services/moderation/review.ts": {
       "reads": {
@@ -3841,6 +3859,13 @@
         "listMemory": 1
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4.3), the node's own read: publish request records under the reserved prefix publish.requests., which only the filing path writes. They hold ids, a title and the change asked for, never the content being published."
+    },
+    "src/services/quota/purchase-records.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-22, the node's own read: the sizes and dates of a buyer's checkout sessions for the bound on what a full account opens in a day, and the size of the session a change replaces. No content leaves the file."
     },
     "src/services/quota.ts": {
       "reads": {

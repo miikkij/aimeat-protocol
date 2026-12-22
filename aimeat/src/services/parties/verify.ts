@@ -21,6 +21,8 @@
  *   compared in constant time. A wrong key for a known party is counted (./activity.ts). The share is
  *   decided after this, per read (./read-gate.ts). While the owner's account is deactivated, a party
  *   that matched answers 403 ACCOUNT_DISABLED, and reads again after reactivation (nothing is deleted).
+ *   A package the party bought is read to the end of what it paid for (`boughtReads`), unless the
+ *   operator stopped the account's paid contracts (services/account/contracts-stopped.ts).
  *
  *   PARTY_TOKEN_ROUTES (./contract.ts) names the endpoints that take a party, so the global auth
  *   middleware leaves a party token alone there (no req.auth, no anonymous identity) and answers 401
@@ -28,6 +30,8 @@
  * @structure PartyCredential · PartyContext · PartyVerdict · partyCredentialOf · verifyParty · RequestLike
  * @usage const cred = partyCredentialOf(req, { urlKeyOwner }); if (cred) { const v = await verifyParty(deps, cred); }
  * @version-history
+ *   v1.4.0 — 2026-12-22 — `boughtReads`: a purchase is read to its end while the owner's account is closed
+ *     (Jouni, 2026-12-22).
  *   v1.3.0 — 2026-11-08 — A party of a deactivated account answers 403 ACCOUNT_DISABLED until the account
  *     is reactivated (secaudit2026nov08 round 14, older item O3).
  *   v1.2.0 — 2026-11-01 — A key a DSP transfer minted (`share` set) is admitted only where the caller
@@ -44,6 +48,8 @@ import { readParties } from './store.js';
 import { verifyPartyToken } from './token.js';
 import { noteFailedAttempt, noteKeyUse } from './activity.js';
 import { deactivatedSince } from '../account/deactivated.js';
+import { paidContractsStopped } from '../account/contracts-stopped.js';
+import { partySharesOf, shareMetaOf, standingShares } from './shares.js';
 
 /** The parts of a request this reads; an Express request fits. Not the Express type: a service takes none. */
 export interface RequestLike {
@@ -68,6 +74,8 @@ export interface PartyContext {
     form: 'basic' | 'token' | 'url-key';
     /** The one share the key reads, for a key a DSP transfer minted (plan D8.4); ./read-gate.ts holds it there. */
     keyShare?: string;
+    /** The day (YYYY-MM-DD) the owner's account was closed: the party reads what it bought, nothing else. */
+    ownerClosedSince?: string;
 }
 
 export type PartyVerdict =
@@ -123,9 +131,11 @@ function matchingKey(party: PartyRecord, given: string, nowMs: number): PartyKey
  * A key a DSP transfer minted reads its one share and nothing else, so it is refused (401) unless the
  * caller is a data read that takes it (`transferKeys`): /v1/parties/me, the token endpoint and the
  * EXCHANGE buy never do.
+ * `boughtReads`: the caller is a data read or the token endpoint, so a party with a purchase passes while
+ * the owner's account is closed, with `ownerClosedSince` set; the read gate then admits the purchase only.
  */
 export async function verifyParty(
-    deps: { storage: Storage; config: AimeatConfig }, cred: PartyCredential, opts: { transferKeys?: boolean } = {},
+    deps: { storage: Storage; config: AimeatConfig }, cred: PartyCredential, opts: { transferKeys?: boolean; boughtReads?: boolean } = {},
 ): Promise<PartyVerdict> {
     const { storage, config } = deps;
     const now = Date.now();
@@ -164,8 +174,10 @@ export async function verifyParty(
     const ownerGhii = `${owner}@${config.nodeId}`;
     // A party reads its owner's data, so it waits while the owner's account is deactivated, as the
     // owner's own credentials and background work do. Nothing is deleted: reactivation lets it read again.
+    // What the party PAID for goes on to its end (Jouni, 2026-12-22), where the caller reads it.
     const deactivated = await deactivatedSince(storage, ownerGhii);
-    if (deactivated) return { ok: false, status: 403, code: 'ACCOUNT_DISABLED', message: OWNER_DEACTIVATED(deactivated) };
+    const bought = !!deactivated && !!opts.boughtReads && await readsAPurchase(deps, ownerGhii, party);
+    if (deactivated && !bought) return { ok: false, status: 403, code: 'ACCOUNT_DISABLED', message: OWNER_DEACTIVATED(deactivated) };
     if (party.status !== 'active') {
         return {
             ok: false, status: 403, code: 'PARTY_STOPPED',
@@ -178,5 +190,12 @@ export async function verifyParty(
         return { ok: false, status: 401, code: 'INVALID_PARTY_CREDENTIAL', message: 'This token reads the data of one Dataspace Protocol transfer, at the address its data address names, and nothing else.' };
     }
     noteKeyUse(storage, ownerGhii, party.uid, key.id);
-    return { ok: true, ctx: { owner, ownerGhii, party, partyRef: partyRefOf(owner, party.name, config.nodeId), keyId: key.id, form: cred.form, ...(key.share ? { keyShare: key.share } : {}) } };
+    return { ok: true, ctx: { owner, ownerGhii, party, partyRef: partyRefOf(owner, party.name, config.nodeId), keyId: key.id, form: cred.form, ...(key.share ? { keyShare: key.share } : {}), ...(deactivated ? { ownerClosedSince: deactivated } : {}) } };
+}
+
+/** Does the party hold a live share a purchase made, whose contract the operator did not stop with the account? */
+async function readsAPurchase(deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, party: PartyRecord): Promise<boolean> {
+    if (await paidContractsStopped(deps.storage, ownerGhii)) return false;
+    const shares = await partySharesOf(deps.storage, ownerGhii, party, deps.config.nodeId);
+    return (await standingShares(deps.storage, ownerGhii, shares.filter(c => shareMetaOf(c).contract))).length > 0;
 }

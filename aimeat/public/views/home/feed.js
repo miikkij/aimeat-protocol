@@ -11,6 +11,8 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-22: operator_acted for a stop of a closed account's paid contracts, and for its end, and
+ *     contracts_stopped, the buyer's line about the same stop.
  *   2026-11-20: ai_acted_without_asking (what an AI did without asking, on which permission, and since
  *     when the "Allow always" setting or the agent's page allowed it) and ai_standing_changed, both
  *     filed under access (services/ai-standing/).
@@ -191,6 +193,8 @@ export function line(item) {
       }
       if (d.area === 'account' && d.action === 'disable') return tr('home.feed.operatorAccountDisabled', 'An operator deactivated your account.');
       if (d.area === 'account' && d.action === 'enable') return tr('home.feed.operatorAccountEnabled', 'An operator turned your account back on.');
+      if (d.area === 'account' && d.action === 'contracts-stop') return tr('home.feed.operatorContractsStopped', 'An operator stopped the contracts people had paid for in your EXCHANGE listings.');
+      if (d.area === 'account' && d.action === 'contracts-run') return tr('home.feed.operatorContractsRun', 'An operator let the contracts people had paid for in your EXCHANGE listings work again.');
       if (d.area === 'role' && d.action === 'grant') return tr('home.feed.operatorRoleGranted', 'An operator gave you the operator role of this installation.');
       if (d.area === 'role' && d.action === 'revoke') return tr('home.feed.operatorRoleRevoked', 'An operator took the operator role of this installation away from you.');
       // The operator's stop of every agent, and its real drill (services/agent/stop-all.ts).
@@ -270,6 +274,9 @@ export function line(item) {
       return tr('home.feed.contractStarted', 'A contract started: {name}.').replace('{name}', d.name || '');
     case 'contract_ended':
       return tr('home.feed.contractEnded', 'A contract ended: {name}.').replace('{name}', d.name || '');
+    case 'contracts_stopped':
+      return tr('home.feed.contractsStopped', 'The operator of this server stopped your contracts with {seller}, whose account is closed: {name}. Nothing is charged for them.')
+        .replace('{seller}', d.seller || '').replace('{name}', d.name || '');
     case 'dataspace_request':
       return tr('home.feed.dataspaceRequest', '{who} asks to use {name} through a data space. Approve or decline it.')
         .replace('{who}', d.who || '').replace('{name}', d.name || '');
@@ -417,7 +424,7 @@ export function kindCategory(kind) {
   if (['agent_task_failed', 'workflow_run_failed', 'ai_budget_reached', 'checkout_cancelled',
     'agent_removed', 'two_factor_reset_by_operator', 'session_token_reused', 'agent_device_takeover'].includes(k)) return 'trouble';
   if (['payment_received', 'payment_sent', 'checkout_completed', 'app_tool_paid', 'ai_spend_daily',
-    'contract_started', 'contract_ended'].includes(k)) return 'money';
+    'contract_started', 'contract_ended', 'contracts_stopped'].includes(k)) return 'money';
   if (['consent_granted', 'consent_revoked', 'dataspace_request', 'app_granted', 'app_revoked', 'organism_joined',
     'organism_left', 'organism_member_joined', 'two_factor_armed', 'two_factor_removed',
     'passkey_added', 'passkey_removed', 'password_changed', 'memory_accessed_by_operator', 'operator_acted', 'operator_admin_granted', 'scope_words_kept', 'app_scope_words_kept', 'agent_permissions_added', 'ai_acted_without_asking', 'ai_standing_changed'].includes(k)) return 'access';

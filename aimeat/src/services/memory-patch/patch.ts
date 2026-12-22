@@ -23,6 +23,9 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-22 — Near the quota the write and its question are one step (services/quota/room.ts).
+ *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
+ *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
  *   2026-12-15 — A patch takes a provenance declaration (`declaredProvenance`) or an existing record's id
  *     (`declaredProvenanceId`), stamped on the merged value as POST /v1/memory stamps a whole value; a
  *     declaration the caller may not make is refused 403 SCOPE_DENIED before anything is read. The answer
@@ -77,7 +80,8 @@ import { memoryCapRefusal } from '../memory/publish-gate.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { tallyWriterOf } from '../data-map/tally-writer.js';
-import { checkMemoryQuota, chargeOverage } from '../quota.js';
+import { checkMemoryQuota } from '../quota.js';
+import { memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
@@ -89,7 +93,7 @@ import { nodeContext } from '../node/context.js';
 import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
 import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
 import { ecoMayWriteKey } from '../ecosystem/access.js';
-import { appMayWriteKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { crewSitesWriteRefusal } from '../crews/def-store.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
@@ -227,7 +231,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
     const misaddressed = agentKeyRefusal(key);
     if (misaddressed) return fail(400, misaddressed.code, misaddressed.message);
     if (!appMayWriteKey(auth.roles, key, target.delegatedOwnerWrite, target.reservedAllowed)) {
-        return fail(403, 'RESERVED_KEY', `The key "${key}" is managed by the account owner and cannot be written by an app.`);
+        return fail(403, 'RESERVED_KEY', reservedKeyRefusalText(key));
     }
     if (isSecretRecordKey(key)) return fail(403, 'SECRET_RECORD', secretRecordWriteRefusal(key).message);
     if (isAnonymousGaii(gaii) && !key.startsWith('anonymous.')) {
@@ -268,7 +272,6 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
     let record: MemoryRecord | null = null;
     let created = false;
     let lastConflictVersion: number | undefined;
-    let overageMorsels = 0;
     let mergedSize = 0;
     let keyCountForAlarm: number | undefined;
     let bytesForAlarm = 0;
@@ -353,9 +356,9 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             }
         }
         const existingSize = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
+        const measuredAt = performance.now();
         const quotaCheck = await checkMemoryQuota(config, storage, gaii, mergedSize, existingSize);
         if (!quotaCheck.allowed) return fail(413, 'QUOTA_EXCEEDED', quotaCheck.reason!);
-        overageMorsels = quotaCheck.overageMorsels;
         bytesForAlarm = quotaCheck.currentBytes - existingSize + mergedSize;
 
         // The MERGED value is what gets stored, so the merged value is what the schema must accept. A
@@ -445,13 +448,14 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
                 version: existing.version, created_at: existing.createdAt, updated_at: existing.updatedAt,
             } };
         }
-        if (existing) {
-            record = await storage.setMemoryIfVersion(candidate, existing.version);
-            lastConflictVersion = existing.version;
-        } else {
-            record = await storage.createMemoryIfAbsent(candidate);
-            created = record !== null;
-        }
+        // Asked once more as it is written when the namespace is nearly full (services/quota/room.ts).
+        const landed = await writeInRoom({ storage, config },
+            memoryRoom({ storage, config }, gaii, mergedSize - existingSize, { ...auth, federated: isForeignPrincipal(auth) }, { bytes: quotaCheck.currentBytes, at: measuredAt }),
+            () => existing ? storage.setMemoryIfVersion(candidate, existing.version) : storage.createMemoryIfAbsent(candidate));
+        if (!landed.ok) return fail(413, 'QUOTA_EXCEEDED', landed.reason);
+        record = landed.value;
+        if (existing) lastConflictVersion = existing.version;
+        else created = record !== null;
     }
 
     if (!record) {
@@ -465,7 +469,6 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             .catch(err => logger.warn('memory patch: history prune failed', { key, error: String(err) }));
     }
     classifyAfterWrite({ storage, config }, gaii, key, record.value);
-    if (overageMorsels > 0) await chargeOverage(storage, gaii, overageMorsels, 'memory_overage');
     void checkMemoryQuotaAlarm(config, storage, gaii, {
         ...(keyCountForAlarm !== undefined ? { keyCount: keyCountForAlarm } : {}),
         usedBytes: bytesForAlarm,

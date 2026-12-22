@@ -12,6 +12,8 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-22 -- POST /v1/admin/owners/:name/disable takes `stop_paid_contracts`, off unless given
+ *     (services/owner/operator-close.ts), and GET /v1/admin/owners answers `paid_contracts_stopped` (Jouni, 2026-12-22).
  *   2026-12-21 -- Mounts admin/owner-connector.ts: the operator gives one person's connector its anchor and
  *     moves their named agents onto a key, when agents.operator_anchors is on.
  *   2026-12-15 -- The setup token's "TOTP armed" test is twoStepArmed (services/passkeys.ts), not written inline (coherence R13).
@@ -82,6 +84,7 @@
  *   v1.2.0 — 2026-07-16 — GET /v1/admin/owners rosters via getAgentsByOwners (one IN, was per-owner)
  */
 import { Router } from 'express';
+import { z } from 'zod';
 import { FEDERATION_PROVIDER } from '../services/federation/member-account/lookup.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -100,7 +103,10 @@ import { issueJWT, generateSessionId } from '../auth/jwt.js';
 import type { ConfigProvenance } from '../services/config/provenance.js';
 import type { ConsulConfigService } from '../services/consul-config.js';
 import { emitChange } from '../services/event-bus.js';
-import { deactivateOwnerByOperator, reactivateOwnerByOperator } from '../services/owner/lifecycle.js';
+import { reactivateOwnerByOperator } from '../services/owner/lifecycle.js';
+import { closeOwnerByOperator } from '../services/owner/operator-close.js';
+import { stoppedClosings } from '../services/account/contracts-stopped.js';
+import { validateBody } from '../models/schemas.js';
 import { resetTotpByOperator } from '../services/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { readFileSync } from 'node:fs';
@@ -130,6 +136,9 @@ import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { sumPlatformFees } from '../commerce/platform-fee.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { twoStepArmed } from '../services/passkeys.js';
+
+/** The body of POST /v1/admin/owners/:name/disable: none, or the choice about its paid contracts. */
+const OwnerDisableSchema = z.object({ stop_paid_contracts: z.boolean().optional() }).optional();
 
 export function adminRouter(
     config: AimeatConfig,
@@ -582,6 +591,8 @@ export function adminRouter(
                 if (typeof home === 'string') homeGhiiOf.set(g.ownerName, home);
             }
         }
+        // One read for the whole list, and only when an account in it is closed.
+        const stoppedFor = owners.some(o => o.disabledAt) ? await stoppedClosings(storage) : new Map<string, string>();
         const result = owners.map(o => ({
             name: o.name,
             // `?? null` like disabled_at and managed_by below: without it the key vanishes from the
@@ -593,6 +604,7 @@ export function adminRouter(
             created_at: o.createdAt,
             disabled_at: o.disabledAt ?? null,
             disabled_by: o.disabledBy ?? null,
+            paid_contracts_stopped: !!o.disabledAt && stoppedFor.get(o.name) === o.disabledAt,
             managed_by: o.managedBy ?? null,
             home_ghii: o.managedBy?.startsWith('federation:') ? homeGhiiOf.get(o.name) ?? null : null,
         }));
@@ -603,22 +615,28 @@ export function adminRouter(
     // knowledge remain, every credential acting in its name stops now, nothing new is minted.
     // An operator may deactivate another operator (offboarding is real), never themselves — a node
     // must not be able to lock out the person holding its keys with one mistyped call.
-    router.post('/v1/admin/owners/:name/disable', requireAuth(), requireOperator(storage), async (req, res) => {
+    // `stop_paid_contracts` also stops what its buyers have paid for, or lets it run again; without it
+    // a paid contract runs to its end (services/owner/operator-close.ts).
+    router.post('/v1/admin/owners/:name/disable', requireAuth(), requireOperator(storage), validateBody(OwnerDisableSchema, config.nodeId), async (req, res) => {
         const name = req.params.name as string;
-        const r = await deactivateOwnerByOperator(storage, name, req.auth!.owner,
-            { config, actorGaii: resolveIdentity(req.auth!, config.nodeId) });
+        const r = await closeOwnerByOperator(storage, config, {
+            target: name, by: req.auth!.owner, actorGaii: resolveIdentity(req.auth!, config.nodeId),
+            stopPaidContracts: (req.body as z.infer<typeof OwnerDisableSchema>)?.stop_paid_contracts,
+        });
         if (!r.ok) {
             res.status(r.status).json(error(config.nodeId, r.code, r.message));
             return;
         }
         emitChange('ghii');
-        const result = r.result!;
+        const result = r.result;
         res.json(success(config.nodeId, {
             name,
             disabled: true,
             sessions_revoked: result.sessionsRevoked,
             pats_revoked: result.patsRevoked,
             grants_revoked: result.grantsRevoked,
+            paid_contracts_stopped: r.paidContractsStopped,
+            buyers_told: r.buyersTold,
             ...(result.incomplete.length ? { incomplete: result.incomplete } : {}),
         }));
     });

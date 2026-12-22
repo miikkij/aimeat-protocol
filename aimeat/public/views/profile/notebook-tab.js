@@ -14,6 +14,7 @@
  *   - NotebookTab (default export): strip, inbox list → NoteCard with the capture box, librarian search, automatic steps fold
  * @usage html`<${NotebookTab} session=${session} showToast=${showToast} onStats=${onStats} />`
  * @version-history
+ *   v1.21.1 -- 2026-12-22 -- A refused delete of a note says why; it threw past the page.
  *   v1.21.0 -- 2026-11-27 -- The inbox is section 01 (nb-inbox) and the capture box opens in place from
  *     its "Write a note" action (open while the inbox is empty); the librarian is 02 (nb-librarian);
  *     the three switches are a FoldSection, 03 (nb-auto), whose row says how many are on. A figure
@@ -219,8 +220,8 @@ export default function NotebookTab({ session, showToast, onStats }) {
 
   function handleDelete(key) {
     confirm(t('profile.notebook.deleteConfirm'), async () => {
-      const resp = await memoryService.deleteMemory(key);
-      if (resp?.ok === false) { showToast(resp.error?.message || t('profile.error'), true); return; }
+      try { await memoryService.deleteMemory(key); }
+      catch (e) { showToast(e.message || t('profile.error'), true); return; }
       showToast(t('profile.notebook.deleted'));
       loadInbox();
     }, { danger: true });

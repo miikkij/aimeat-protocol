@@ -8,6 +8,9 @@
  *   Extracted from memory-tab.js to satisfy max-file-lines. Every part is a component of the kit
  *   that gets data; the file writes no class.
  * @version-history
+ *   v2.4.3 -- 2026-12-22 -- The create form keeps the typed text when the name is taken and offers to open
+ *     the stored entry or to replace it (entry-exists.js).
+ *   v2.4.2 -- 2026-12-22 -- The edit dialog says why a save was refused and stays open with the typed text.
  *   v2.4.1 -- 2026-11-27 -- A collection row's remove draws the close Glyph instead of the ✕ letter;
  *     Open in new tab draws the external Glyph after its words instead of ↗.
  *   v2.4.0 -- 2026-11-27 -- No emoji before a word in a control: the collection's heading and "Copy URL
@@ -77,6 +80,7 @@ import { getNodeUrl } from '/js/services/auth.js';
 import { listWorkspaces, addWorkspaceSources } from '/js/services/organisms.js';
 import { Modal } from '/components/Modal.js';
 import { FilePreview } from '/components/FilePreview.js';
+import { ErrorNote } from '/components/ErrorNote.js';
 import { Action, Loud, Icon, Actions, Glyph } from '/components/Action.js';
 import { Mark, Code } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
@@ -91,6 +95,7 @@ import { TagInput } from '/components/TagInput.js';
 import { FileDrop } from '/components/FileDrop.js';
 import { fileIcon, fileCategory, fileBytesUrl, fetchFileBytes, encKeyPath } from './file-helpers.js';
 import { FileFacts } from './file-facts.js';
+import { EntryExists } from './entry-exists.js';
 import { inertBlob } from './inert-blob.js';
 import { swallowed } from '/js/swallowed.js';
 import { getMyFileStore } from '/js/services/file-store.js';
@@ -217,7 +222,13 @@ export function CartTray({ cart, nodeUrl, orgs, onRemove, onClear, showToast }) 
     <//>`;
 }
 
-export function MemoryForm({ onSave, onCancel }) {
+/**
+ * @param {{ onSave: (entry: { key: string, value: string, visibility: string, tags: string }, version?: number) => Promise<number|null>,
+ *   onOpen: (key: string) => void, onCancel: () => void }} props onSave answers the version of an entry that
+ *   already has the name, and the form then offers to open that entry (onOpen) or to replace it
+ */
+export function MemoryForm({ onSave, onOpen, onCancel }) {
+  const [there, setThere] = useState(/** @type {{ key: string, version: number } | null} */ (null));
   const [key, setKey] = useState('');
   const [value, setValue] = useState('');
   const [vis, setVis] = useState('private');
@@ -231,14 +242,20 @@ export function MemoryForm({ onSave, onCancel }) {
     ['members', t('knowledge.visibility.members')],
     ['public', t('profile.memory.visPublic')],
   ];
+  const save = async (version) => {
+    if (!key || !value) return;
+    const found = await onSave({ key, value, visibility: vis, tags }, version);
+    setThere(found === null ? null : { key, version: found });
+  };
   return html`
     <${Fields}>
-      <${TextField} label=${t('profile.memory.keyLabel')} placeholder=${t('profile.memory.keyPlaceholder')} value=${key} onInput=${setKey} />
+      <${TextField} label=${t('profile.memory.keyLabel')} placeholder=${t('profile.memory.keyPlaceholder')} value=${key} onInput=${(v) => { setKey(v); setThere(null); }} />
       <${TextArea} label=${t('profile.memory.valueLabel')} rows=${3} placeholder=${t('profile.memory.valuePlaceholder')} value=${value} onInput=${setValue} />
       <${Select} label=${t('profile.memory.visLabel')} help="memory.visibility" value=${vis} onChange=${setVis} options=${visOptions} />
       <${TextField} label=${t('profile.memory.tagsLabel')} placeholder=${t('profile.memory.tagsPlaceholder')} value=${tags} onInput=${setTags} />
+      ${there ? html`<${EntryExists} name=${there.key} tagged onOpen=${() => onOpen(there.key)} onReplace=${() => save(there.version)} />` : null}
       <${FormActions}>
-        <${Loud} onClick=${() => { if (!key || !value) return; onSave(key, value, vis, tags, undefined); }}>${t('profile.memory.saveBtn')}<//>
+        <${Loud} onClick=${() => save()}>${t('profile.memory.saveBtn')}<//>
         <${Action} small onClick=${onCancel}>${t('profile.memory.cancelBtn')}<//>
       <//>
     <//>`;
@@ -389,6 +406,20 @@ export function FileUploadForm({ onUpload, onCancel }) {
 export function EditMemoryModal({ memKey, initialValue, initialVisibility, initialVersion, isJson, onSave, onCancel }) {
   const [value, setValue] = useState(initialValue);
   const [vis, setVis] = useState(initialVisibility || 'private');
+  const saving = useRef(false);   // one save at a time; the button is not disabled, which would take the focus away
+  // Why the server did not take the last save; the text stays as typed. It goes at the next press, so the
+  // same refusal again is announced again.
+  const [refused, setRefused] = useState('');
+  const refusedRef = useRef(null);
+  useEffect(() => { if (refused) refusedRef.current?.scrollIntoView({ block: 'nearest' }); }, [refused]);
+  const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    setRefused('');
+    try {
+      setRefused(await onSave(value, vis, initialVersion, undefined));   // '' when saved: the page has closed the dialog
+    } finally { saving.current = false; }
+  };
 
   // Broken JSON in a memory key crashes the agent that reads it — validate before save.
   // Validation applies when the stored value was an object, or the draft clearly is one.
@@ -408,11 +439,12 @@ export function EditMemoryModal({ memKey, initialValue, initialVisibility, initi
     <${Modal} open=${true} onClose=${onCancel} title=${`${t('profile.memory.editTitle')}: ${memKey}`} size="lg"
       footer=${html`
         <${Action} onClick=${onCancel}>${t('profile.cancel')}<//>
-        <${Loud} control disabled=${!canSave} onClick=${() => onSave(value, vis, initialVersion, undefined)}>${t('profile.save')}<//>`}>
+        <${Loud} control disabled=${!canSave} onClick=${save}>${t('profile.save')}<//>`}>
       <${Stack}>
         <${Select} label=${t('profile.memory.visLabel')} help="memory.visibility" fit value=${vis} onChange=${setVis} options=${visOptions} />
         <${TextArea} label=${t('profile.memory.valueLabel')} rows=${14} value=${value} onInput=${setValue}
           message=${jsonError ? { text: `${t('profile.memory.invalidJson')} — ${jsonError}`, error: true } : null} />
+        <div ref=${refusedRef}>${refused ? html`<${ErrorNote} text=${refused} />` : null}</div>
       <//>
     <//>`;
 }

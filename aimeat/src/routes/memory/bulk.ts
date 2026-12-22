@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — POST /v1/memory/bulk and /import answer `quota` with the figures when entries did not fit
+ *     in the memory, so a page can say the cause (fullMemory).
+ *   2026-12-22 — A batch hands its session's roles and scopes on: they say whether it may push deleted
+ *     records out of a full bin (services/quota/room.ts; security review portion 34).
  *   2026-12-13 — A batch write and an import name their keys in the memory change event (decision 7 of
  *     2026-12-13).
  *   2026-12-13 — POST /v1/memory/import restores a workspace record's whole version history again: the
@@ -136,7 +140,7 @@
 
 import type { Router } from 'express';
 import { ZipArchive } from 'archiver';
-import type { MemoryRecord } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireExternalPrincipal, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
@@ -185,6 +189,29 @@ import { signedInOnly } from '../../config/visibility.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { teamDeleteGate } from '../../services/team/action-gate.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
+import { sizeWords, type QuotaFigures } from '../../services/quota/full-words.js';
+import type { AimeatConfig } from '../../config.js';
+
+/**
+ * Why entries of a batch did not fit, as values: `data.quota` of the answer, the figures a single write's
+ * refusal has in `error.details.quota`, so a page says the cause once and in the reader's language. The
+ * memory in use is read after the batch, so it counts the entries that did fit; `adding_bytes` is the size
+ * of the `entries` that did not. Undefined when the quota refused none.
+ */
+async function fullMemory(
+  storage: Storage, config: AimeatConfig, gaii: string, items: BulkWriteItem[],
+  result: { items: { key: string; reason?: string }[] },
+): Promise<(QuotaFigures & { entries: number }) | undefined> {
+  const refused = new Set(result.items.filter(i => i.reason === 'memory quota exceeded').map(i => i.key));
+  if (refused.size === 0) return undefined;
+  return {
+    setting: 'quota.memory_mb',
+    used_bytes: (await storage.getMemoryTotals(gaii)).bytes - await storage.binnedMemoryBytes(gaii),
+    quota_bytes: config.memoryQuotaMb * 1024 * 1024,
+    adding_bytes: items.filter(i => refused.has(i.key)).reduce((sum, i) => sum + Buffer.byteLength(JSON.stringify(i.value ?? null), 'utf8'), 0),
+    entries: refused.size,
+  };
+}
 
 export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // Data-access redesign (Phase 1): the batched write/import + owner-scope reads run through the
@@ -210,7 +237,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // POST /v1/memory/bulk — write MANY entries in one request (agent auth). Net-new batched write: the
   // service batches the existing-key lookup + byte-sum + key-count and commits the valid rows together,
   // enforcing the SAME per-value-size / key-count / total-quota limits + schema validation as the single
-  // POST /v1/memory (overage-morsel charging excluded — an over-quota entry fails). Scope guards: this
+  // POST /v1/memory (an entry that would grow the total past the quota fails). Scope guards: this
   // path is for the caller's OWN flat keyspace — `organism.*` keys (workspace-guarded) and ecosystem
   // principals go through their dedicated guarded paths and are refused here.
   router.post('/v1/memory/bulk', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), async (req, res) => {
@@ -327,7 +354,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const result = await writeMemoryBatch({ storage, config, memoryDb }, {
-      principal: resolve(req), targetGaii: gaii,
+      principal: resolve(req), targetGaii: gaii, session: callerOf(req, config.nodeId, storage).auth,
       ...(publishAsk.kind === 'ask' ? { publishRequester: publishAsk.requester } : {}),
     }, items, {
       mode,
@@ -357,8 +384,13 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     if (result.created + result.updated > 0) emitRecordChangePriorUnknownAt(items.map(i => i.key), 'memory', gaii, ...items.map(i => i.visibility));
     stats?.increment('memory_writes');
 
+    // An entry past the quota reads how full the memory is and what to do, as a single write's refusal does.
+    const quota = await fullMemory(storage, config, gaii, items, result);
+    const full = quota
+      ? `memory quota exceeded: ${sizeWords(quota.used_bytes)} of ${config.memoryQuotaMb} MB is used, and this entry would add to it. Remove something that is no longer needed, or ask the operator of this server for more room (the setting quota.memory_mb).`
+      : '';
     const failed = [...preFailed.map(f => ({ key: f.key, reason: f.reason })),
-                    ...result.items.filter(i => i.status === 'failed').map(i => ({ key: i.key, reason: i.reason ?? 'failed' }))];
+                    ...result.items.filter(i => i.status === 'failed').map(i => ({ key: i.key, reason: i.reason === 'memory quota exceeded' ? full : i.reason ?? 'failed' }))];
     // 202 when an entry was stored below public and waits for the owner (batch-guards.ts batchPublishAnswer).
     const published = batchPublishAnswer(result);
     res.status(published.status).json(success(config.nodeId, {
@@ -367,6 +399,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       updated: result.updated,
       skipped: result.skipped,
       failed,
+      ...(quota ? { quota } : {}),
     }));
   });
 
@@ -555,7 +588,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const result = await writeMemoryBatch({ storage, config, memoryDb }, {
-      principal: resolve(req), targetGaii: gaii,
+      principal: resolve(req), targetGaii: gaii, session: callerOf(req, config.nodeId, storage).auth,
       ...(publishAsk.kind === 'ask' ? { publishRequester: publishAsk.requester } : {}),
     }, items, {
       // Renamed targets are all-new, so 'overwrite' still yields 'created' for them.
@@ -595,12 +628,14 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     emitRecordChangePriorUnknownAt(items.map(i => i.key), 'memory', gaii, ...items.map(i => i.visibility));
     // 202 when an entry was stored below public and waits for the owner (batch-guards.ts batchPublishAnswer).
     const published = batchPublishAnswer(result);
+    const quota = await fullMemory(storage, config, gaii, items, result);
     res.status(published.status).json(success(config.nodeId, {
       ...published.fields,
       created: result.created,
       updated: result.updated,
       skipped: result.skipped,
       failed,
+      ...(quota ? { quota } : {}),
     }));
   });
 

@@ -25,6 +25,8 @@
  *   const all = await listAllEntitlementsForMerge(storage);   // { key, value } — the key matters
  *   await mergeOwnerEntitlements(storage, group, { dryRun });
  * @version-history
+ *   2026-12-22 — A right of an erased account is not folded into the contract of the next holder of its name
+ *     (change-prover on security review portion 36).
  *   2026-10-27 — listAllEntitlementsForMerge reads the two service namespaces only (serviceRows): a
  *     record of the same key shape in an account's own memory was grouped with real ones and could be
  *     picked as the survivor (secaudit2026oct26, listAllEntitlements:any-namespace-entitlement-records).
@@ -37,6 +39,7 @@ import {
   entitlementKey, grantKey, archiveEntitlement, persistEntitlement, serviceRows,
   NS_ENTITLEMENT, NS_GRANT_PUBLIC, type MeteredEntitlement,
 } from '../metered/entitlements.js';
+import { heldSince, madeByEarlierHolder } from '../metered/holder.js';
 
 /**
  * Every live right on the node, contracts and grants alike — the input to the owner-key migration,
@@ -47,9 +50,14 @@ export async function listAllEntitlementsForMerge(storage: Storage): Promise<Arr
     serviceRows(storage, NS_ENTITLEMENT, 'entitlement.'),
     serviceRows(storage, NS_GRANT_PUBLIC, 'entgrant.'),
   ]);
-  return [...bought, ...granted]
-    .filter(r => r.value)
-    .map(r => ({ key: r.key, value: r.value as MeteredEntitlement }));
+  const out: Array<{ key: string; value: MeteredEntitlement }> = [];
+  for (const r of [...bought, ...granted]) {
+    const value = r.value as MeteredEntitlement | null;
+    // A right of an earlier holder of the name is not folded into the present one's (metered/holder.ts). Their
+    // erasure ended it, so one that still runs is this holder's own, whatever its date.
+    if (value && !(value.state === 'revoked' && await madeByEarlierHolder(storage, value))) out.push({ key: r.key, value });
+  }
+  return out;
 }
 
 /**
@@ -98,11 +106,14 @@ export async function mergeOwnerEntitlements(
   const live = records.find(r => r.key === liveKey)?.value ?? null;
   const newest = live ?? (ordered[ordered.length - 1] as MeteredEntitlement);
 
+  const since = Math.max(await heldSince(storage, newest.consumerGaii), await heldSince(storage, newest.providerGhii));
+
   // The survivor carries the newest TERMS and everyone's HISTORY.
   const survivor: MeteredEntitlement = {
     ...newest,
     consumerGaii: ownerGhiiOf(newest.consumerGaii),
-    createdAt: oldest.createdAt,
+    // Never before the accounts themselves: a contract older than its party is read as an earlier holder's.
+    createdAt: new Date(oldest.createdAt).getTime() < since ? new Date(since).toISOString() : oldest.createdAt,
     budget: {
       capUnits: newest.budget.capUnits,
       spentUnits: ordered.reduce((n, e) => n + (absorbedAlready(newest, e) ? 0 : e.budget.spentUnits), 0),

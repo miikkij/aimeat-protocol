@@ -42,7 +42,7 @@ describe.each(names)('%s: restore and unarchive ask the memory limits', (provide
   const fresh = () => { n++; const name = `al${RUN}${tag}${n}`; return { name, ghii: `${name}@${NODE}` }; };
   const cfg = (over: Partial<AimeatConfig> = {}) => ({
     nodeId: NODE, memoryDeleteGraceDays: 30, memoryMaxKeysPerAgent: 3, memoryMaxValueSizeKb: 1024,
-    memoryQuotaMb: 1, memoryOverageMorselsPerMbMonth: 10, ...over,
+    memoryQuotaMb: 1, ...over,
   }) as AimeatConfig;
   const put = (owner: string, key: string, value: unknown) => storage.setMemory({
     key, ownerGaii: owner, value, visibility: 'private', tags: [], ttlHours: null, version: 1,

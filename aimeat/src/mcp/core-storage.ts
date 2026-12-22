@@ -220,7 +220,6 @@ export function registerCoreStorageTools(
                     store: choiceIdOf(parseBlobRef(file.blobRef)?.storeId),
                     // The record the file carries: attached, declared or stamped by the shared write.
                     ...provenanceItemBlock(prov),
-                    ...(written.overageMorsels > 0 ? { overage_charged: written.overageMorsels } : {}),
                     // To embed this image in a workspace document, use embed_markdown / embed_url — NOT the raw
                     // /v1/storage/<key> path. Saving it into a document scopes the file to that workspace's
                     // members (visibility:'workspace'); it is never exposed to the public internet.

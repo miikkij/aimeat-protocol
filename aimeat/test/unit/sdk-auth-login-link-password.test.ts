@@ -9,6 +9,8 @@
  *   field first. Before, the consent page forced the emailed link on every node, and on aimeat.io a
  *   person reached the password field only through Create account and back.
  * @version-history
+ *   v1.0.3 — 2026-12-22 — The consent page's call may also carry `notice`, the sentence that the code that
+ *     asks is not the app's published version; the node still decides where the dialog opens.
  *   v1.0.2 — 2026-12-21 — The consent page's call takes the tab the app asked for ('register' or 'key').
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-30 — Initial.
@@ -58,7 +60,8 @@ describe('the emailed-link step and the password', () => {
     const page = readFileSync(join(root, 'public', 'views', 'app-grant.js'), 'utf-8');
     expect(page).not.toMatch(/linkFirst:\s*true/);
     // The tab is 'register' or 'key' (the invitation-code step) when the app asked, else none.
-    expect(page).toMatch(/showLoginModal\(tab \? \{ tab, i18n \} : \{ i18n \}\)/);
+    // Beside it only the words, and the sentence about a draft (v1.0.3).
+    expect(page).toMatch(/showLoginModal\(\{ i18n, \.\.\.\(tab \? \{ tab \} : \{\}\), \.\.\.\(notice \? \{ notice \} : \{\}\) \}\)/);
     expect(page).toMatch(/prompt === 'create' \? 'register' : prompt === 'key' \? 'key' : ''/);
   });
 });

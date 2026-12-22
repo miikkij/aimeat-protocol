@@ -8,6 +8,8 @@
  *   the owner's grant list, and revoke. Translated 1:1 from the SQLite/Prisma implementations — `scopes`
  *   is a native Postgres text[] column; timestamps are ISO on the record, Date in the column.
  * @version-history
+ *   v1.10.0 — 2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its
+ *     ceiling in one statement (security review portion 36, F-fba1bbb00d).
  *   v1.9.0 — 2026-12-17 — listAppGrantsForApp: the live grants of one app in one SELECT (security review
  *     portion 24, F-09ff51d90a).
  *   v1.8.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session
@@ -23,7 +25,7 @@
  *   v1.1.0 — 2026-07-25 — Add getAppGrantByOwnerAndApp for the one-live-grant-per-(owner, app)
  *     invariant (migration 0012 dedupes + enforces it with a partial unique index).
  */
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { AppGrantRecord } from '../../../interface.js';
 import type { AppGrant } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
@@ -98,6 +100,21 @@ export const appGrantMethods = {
     if (Object.keys(data).length === 0) return this.getAppGrant(grantId);
     const rows = await this.db.updateTable('AppGrant').set(data as never).where('grantId', '=', grantId).returningAll().execute();
     return rows[0] ? toGrant(rows[0]) : null;
+  },
+  async addAppGrantSpend(this: PostgresKyselyStorage, grantId: string, morsels: number): Promise<boolean> {
+    try {
+      const r = await this.db.updateTable('AppGrant').set({ spentMorsels: sql`"spentMorsels" + ${morsels}` } as never)
+        .where('grantId', '=', grantId)
+        .where(sql<boolean>`("spendCapMorsels" IS NULL OR "spentMorsels" + ${morsels} <= "spendCapMorsels")`)
+        .executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    } catch (err) { throw dbError('addAppGrantSpend', err); }
+  },
+  async giveBackAppGrantSpend(this: PostgresKyselyStorage, grantId: string, morsels: number): Promise<void> {
+    try {
+      await this.db.updateTable('AppGrant').set({ spentMorsels: sql`GREATEST(0, "spentMorsels" - ${morsels})` } as never)
+        .where('grantId', '=', grantId).execute();
+    } catch (err) { throw dbError('giveBackAppGrantSpend', err); }
   },
   async setAppGrantScopesIf(this: PostgresKyselyStorage, grantId: string, expected: readonly string[], next: string[]): Promise<boolean> {
     try {

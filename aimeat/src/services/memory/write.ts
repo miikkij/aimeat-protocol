@@ -29,6 +29,10 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-22 — Near the quota the write and its question are one step, so writes at the same moment do not
+ *     each take the last room (services/quota/room.ts; security review portion 34).
+ *   2026-12-22 — An EXCHANGE listing, need or bid is refused to an agent and an app (writtenKeyRefusal;
+ *     security review portion 36, F-7e38adabc2).
  *   2026-12-15 — The directory refresh on profile.<x>.interests|location falls back to
  *     notifyDirectoryChange (services/directory.ts) when the caller passes no onDirectoryChange, so
  *     aimeat_memory_write refreshes it as POST /v1/memory does (portion 15 coherence C1).
@@ -193,6 +197,7 @@ import type { MemoryRecord, AiProvenanceRecordRow } from '../../storage/interfac
 import { validateMemoryWrite } from '../schema-validator.js';
 import { writerAudienceAuth } from '../csm/readers.js';
 import { memoryCeilings } from './ceilings.js';
+import { heldWhenMeasured, memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm } from '../quota-alarm.js';
 import { isKeyArchived } from '../archive.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai/provenance.js';
@@ -219,7 +224,7 @@ import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
-import { isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { canonicalAppToolsKey } from '../app/tools-key.js';
@@ -312,11 +317,10 @@ export async function writeMemoryRecord(
     }
     // A key the node writes itself (utils/reserved-keys.ts SERVER_WRITTEN_KEYS) is refused here for
     // every principal, the owner included, and in every namespace: the server reads it wherever it
-    // is, so an agent writing into its own is the same act as an app writing into the owner's.
-    if (isServerWrittenKey(input.key)) {
-        const refusal = serverWrittenKeyRefusal(input.key);
-        return { ok: false, status: 403, code: refusal.code, message: refusal.message };
-    }
+    // is, so an agent writing into its own is the same act as an app writing into the owner's. An
+    // EXCHANGE listing, need or bid is refused to an agent and an app, in its own namespace too.
+    const written = writtenKeyRefusal(input.key, caller);
+    if (written) return { ok: false, status: 403, code: written.code, message: written.message };
     // A key under `agents.` names the agent by its name. One that carries the identity there is
     // stored where nothing reads it (utils/agent-key-address.ts), so it is refused before it lands.
     const misaddressed = agentKeyRefusal(input.key);
@@ -507,15 +511,11 @@ export async function writeMemoryRecord(
     // path passes its whole set to the same function, which is what stops fifty small records each
     // passing on their own while the batch lands over the byte line.
     // The record read above is handed in, so the ceilings do not read it a second time (item C3).
+    const measuredAt = performance.now();
     const ceiling = await memoryCeilings({ storage, config }, caller.targetGaii, [{ key: input.key, value: input.value }], new Map([[input.key, existing]]));
     if (!ceiling.ok) {
         return { ok: false, status: ceiling.refusal.status, code: ceiling.refusal.code, message: ceiling.refusal.message };
     }
-
-    // Warn the owner at 80% and 95%, while reshaping is still cheap. Both numbers came back from the
-    // check, so this costs no extra query, and it is fire-and-forget: a warning must never fail the
-    // write it is warning about.
-    void checkMemoryQuotaAlarm(config, storage, caller.targetGaii, ceiling.measured);
 
     // 3. The optimistic lock is compared against the record in the TARGET namespace, which is why it
     //    comes after the target is resolved and not before.
@@ -640,7 +640,9 @@ export async function writeMemoryRecord(
         // A context and its ontology keep the version each write replaces (context/history-keys.ts).
         ...(keepsHistory(input.key) ? { trackable: true } : {}),
     };
-    const record = await storage.transaction(async () => {
+    // Asked once more as it is written when the namespace is nearly full (services/quota/room.ts).
+    const room = memoryRoom({ storage, config }, caller.targetGaii, ceiling.measured.addedBytes, caller, heldWhenMeasured(ceiling.measured, measuredAt));
+    const stored = await writeInRoom({ storage, config }, room, () => storage.transaction(async () => {
         let landed: MemoryRecord | null;
         if (input.expectedVersion === undefined) {
             landed = await storage.setMemory(prepared);
@@ -651,7 +653,13 @@ export async function writeMemoryRecord(
         }
         if (landed) await storeHeldProvenance(storage, held);
         return landed;
-    });
+    }));
+    // Warn the owner at 80% and 95%, while reshaping is still cheap. Both numbers came back from the
+    // check, so this costs no extra query, and it is fire-and-forget: a warning must never fail the
+    // write it is warning about. After the write, because the warning is a record that takes room too.
+    void checkMemoryQuotaAlarm(config, storage, caller.targetGaii, ceiling.measured);
+    if (!stored.ok) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', message: stored.reason };
+    const record = stored.value;
     if (!record) {
         const current = (await storage.getMemory(caller.targetGaii, input.key))?.version ?? 0;
         return {

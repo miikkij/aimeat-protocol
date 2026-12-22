@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-22 — disableOwner takes `stopPaidContracts` (Jouni, 2026-12-22).
  *   2026-12-13 — eraseOwner (DELETE /v1/admin/owners/:name): erase an account already deactivated.
  *   2026-12-15 — Anchors: getAnchors, trustAnchor, untrustAnchor, syncAnchors, revokeAnchorVouch (federation phase 5.5).
  *   2026-12-13 — Networks: getNetworks, inviteToNetwork, withdrawNetworkMember, publishNetworkRules, syncNetworks.
@@ -90,7 +91,13 @@ export const getOwnerDetail  = (name)   => apiGet(`/v1/owners/${encodeURICompone
 export const grantRole       = (owner, role) => apiPost('/v1/admin/roles/grant', { owner, role });
 export const revokeRole      = (owner, role) => apiPost('/v1/admin/roles/revoke', { owner, role });
 // Account lifecycle (BR-04): deactivate ends every credential now; reactivate lets the person back in.
-export const disableOwner    = (name) => apiPost(`/v1/admin/owners/${encodeURIComponent(name)}/disable`);
+/**
+ * `stopPaidContracts`: also stop (true) or let run (false) what its buyers have paid for; absent, not touched.
+ * @param {string} name
+ * @param {{ stopPaidContracts?: boolean }} [options]
+ */
+export const disableOwner    = (name, { stopPaidContracts } = {}) => apiPost(`/v1/admin/owners/${encodeURIComponent(name)}/disable`,
+  stopPaidContracts === undefined ? {} : { stop_paid_contracts: stopPaidContracts });
 export const enableOwner     = (name) => apiPost(`/v1/admin/owners/${encodeURIComponent(name)}/enable`);
 export const eraseOwner      = (name) => apiDelete(`/v1/admin/owners/${encodeURIComponent(name)}`);
 

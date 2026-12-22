@@ -7,6 +7,7 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
  *     provenance, tags and creation time (finding f-portionm2-public-bytes-replace).
  *   2026-12-08 — listStorageFilesPage: one page under a prefix, compared as characters.
@@ -210,6 +211,15 @@ export const fileMethods = {
       .select([sql<number>`coalesce(sum(size),0)`.as('bytes'), sql<number>`count(*)`.as('count')])
       .where('ownerGaii', 'in', ownerGaiis).executeTakeFirst();
     return { bytes: Number(r?.bytes ?? 0), count: Number(r?.count ?? 0) };
+  },
+
+  async fileTotalsOver(this: PostgresKyselyStorage, minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>> {
+    const rows = await this.db.selectFrom('StorageFile')
+      .select(['ownerGaii', sql<string>`sum(size)`.as('b')])
+      .where(sql<boolean>`("blobRef" is null or "blobRef" not like 'owner:%')`)
+      .groupBy('ownerGaii').having(sql<boolean>`sum(size) > ${minBytes}`)
+      .orderBy('b', 'desc').orderBy('ownerGaii').limit(Math.max(1, Math.floor(limit))).execute();
+    return rows.map(r => ({ ownerGaii: r.ownerGaii, bytes: Number(r.b) }));
   },
 
   async listFontFilesAcrossOwners(this: PostgresKyselyStorage, opts: { limit: number; excludeOwner?: string }): Promise<{ total: number; items: StorageFileRecord[] }> {

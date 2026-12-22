@@ -22,6 +22,8 @@
  * @structure PartyReadTarget · PartyReadVerdict · shareOfUnversionedRead · shareReader · partyReadVerdict
  * @usage const v = await partyReadVerdict(deps, ctx, { name, version, what: 'rows' }); if (!v.ok) refuse(v);
  * @version-history
+ *   2026-12-22 — While the owner's account is closed, a party with a purchase reads through the purchased
+ *     share only; any other package answers 403 ACCOUNT_DISABLED as before (Jouni, 2026-12-22).
  *   2026-11-08 — shareReader and shareOfUnversionedRead are exported, so the party and visitor listings
  *     build the reader the read builds; a Dataspace agreement's share on a share offer reads only while
  *     the share it stood on is live (secaudit2026nov08 round 14).
@@ -37,7 +39,7 @@ import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { DatapackageReader } from '../datapackage/audience.js';
 import { bare } from '../datapackage/contract.js';
-import type { PartyContext } from './verify.js';
+import { OWNER_DEACTIVATED, type PartyContext } from './verify.js';
 import { packageOfPattern, partySharesOf, shareMetaOf, standingShares, type ShareContract } from './shares.js';
 import { logPartyRead, takeReadSlot } from './activity.js';
 import { contractVersionHashes } from '../exchange/datapackage.js';
@@ -107,7 +109,10 @@ export async function partyReadVerdict(
 
     // A key a DSP transfer minted reads the one share its agreement made (plan D8.4).
     const shares = (await partySharesOf(storage, ctx.ownerGhii, ctx.party, config.nodeId))
-        .filter(c => packageOfPattern(c.dataPattern) === target.name && (!ctx.keyShare || c.id === ctx.keyShare));
+        .filter(c => packageOfPattern(c.dataPattern) === target.name && (!ctx.keyShare || c.id === ctx.keyShare))
+        // While the owner's account is closed the party reads what it bought, through that share only.
+        .filter(c => !ctx.ownerClosedSince || !!shareMetaOf(c).contract);
+    if (ctx.ownerClosedSince && !shares.length) return refuse(403, 'ACCOUNT_DISABLED', OWNER_DEACTIVATED(ctx.ownerClosedSince), null);
     // A Dataspace agreement's share on a share offer stands only while that share is live (./shares.ts).
     const live = await standingShares(storage, ctx.ownerGhii, shares);
     if (!live.length) {

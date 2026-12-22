@@ -8,8 +8,11 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
- *   2026-12-22 — A copy over the caller's own record counts the difference, and what a copy adds past the
- *     memory quota is charged; it counted both sizes and charged nothing (Jouni, 2026-12-22).
+ *   2026-12-22 — Near the quota the write and its question are one step (services/quota/room.ts).
+ *   2026-12-22 — A copy asks writtenKeyRefusal: an agent or an app copies no EXCHANGE listing, need or
+ *     bid into its own namespace (security review portion 36, F-7e38adabc2).
+ *   2026-12-22 — A copy over the caller's own record counts the difference; it counted both sizes
+ *     (Jouni, 2026-12-22).
  *   2026-12-16 — A copy reads its source through the rule GET /v1/memory/:gaii/:key asks first
  *     (services/app/tools-manifest-reach.ts): the tool manifest of an app the operator hid and the
  *     workspace links of an app behind an access code answer 404 to anyone but the app's account and
@@ -56,11 +59,12 @@ import type { MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
-import { checkMemoryQuota, chargeOverage } from '../../services/quota.js';
+import { checkMemoryQuota } from '../../services/quota.js';
+import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitRecordChange } from '../../services/event-bus.js';
-import { isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -116,8 +120,9 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     }
     // The porting path writes its pointer as a PUBLIC record, so this door could copy another
     // identity's into the caller's own namespace under the same key. Refused like every write door.
-    if (isServerWrittenKey(key)) {
-      const refusal = serverWrittenKeyRefusal(key);
+    // So is an EXCHANGE listing, need or bid by an agent or an app, which a copy of a public one would be.
+    const refusal = writtenKeyRefusal(key, req.auth!);
+    if (refusal) {
       res.status(403).json(error(config.nodeId, refusal.code, refusal.message));
       return;
     }
@@ -171,10 +176,11 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const sourceBytes = Buffer.byteLength(JSON.stringify(sourceRecord.value), 'utf8');
-    // A copy over a record of the caller's own replaces it, so only the difference counts, and what it
-    // adds past the quota is charged below, as for every memory write (services/memory/ceilings.ts).
+    // A copy over a record of the caller's own replaces it, so only the difference counts, and one that
+    // adds past the quota is refused, as every memory write is (services/quota.ts).
     const existing = await storage.getMemory(callerGaii, key);
     const replacedBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
+    const measuredAt = performance.now();
     const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes, replacedBytes);
     if (!quotaCheck.allowed) {
       // 413, the status every other memory write answers for the same condition (DATA-26): 429 is a
@@ -272,7 +278,9 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       }
     }
 
-    await storage.setMemory({
+    // Asked once more as it is written when the namespace is nearly full (services/quota/room.ts).
+    const room = memoryRoom({ storage, config }, callerGaii, sourceBytes - replacedBytes, req.auth!, { bytes: quotaCheck.currentBytes, at: measuredAt });
+    const landed = await writeInRoom({ storage, config }, room, () => storage.setMemory({
       key,
       ownerGaii: callerGaii,
       value,
@@ -282,9 +290,9 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       version: newVersion,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
-    });
+    }));
+    if (!landed.ok) { res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', landed.reason)); return; }
 
-    await chargeOverage(storage, callerGaii, quotaCheck.overageMorsels, 'memory_overage');
     recordMemoryTouch({ ownerGaii: callerGaii, key, writerPrincipal: callerGaii, kind: 'write' });
     // Write-time classification of the copy (TARGET-082 V3): scheduled, never awaited.
     classifyAfterWrite({ storage, config }, callerGaii, key, value);

@@ -11,13 +11,30 @@
  *   metered-call gateway (G2) on every call. Memory-backed (no new table — per
  *   docs/coding-guidelines/memory-contracts.md; keeps the node holding only refined data, EXCHANGE's
  *   design principle), stored under a system namespace and never client-readable.
- * @structure MeteredEntitlement · entitlementKey · readEntitlementForCall · listEntitlementsByConsumer /
- *   ByProvider · createEntitlement · authorizeAndCharge · pauseEntitlement · revokeEntitlement
+ *
+ *   EVERY CHANGE IS MADE ON THE STORED RECORD'S VERSION (changeSlot). A call, a renewal, a new acceptance,
+ *   a pause and a revocation of one contract happen at the same time, and a write of the copy one of them
+ *   read earlier took back what the others had written: a revoked contract came back, and a paid month was
+ *   gone. A call is counted, and its limits are checked, in one such write before any money moves
+ *   (reserveSpend); the arithmetic is pure and lives in ./meter.ts.
+ * @structure entitlementKey · readEntitlementForCall · listEntitlementsByConsumer / ByProvider · createEntitlement ·
+ *   reserveSpend · commitSpend · refundSpend · authorizeAndCharge · pauseEntitlement · revokeEntitlement ·
+ *   issueGrant · revokeGrant · changeEntitlement · persistEntitlement · archiveEntitlement and its lists;
+ *   the types (./entitlement-types.ts) and the meter (./meter.ts) are re-exported
  * @usage
  *   await createEntitlement(storage, { consumerGaii, providerGhii, ext, action, priceMoney, budget, contractRef, ... });
- *   const gate = await authorizeAndCharge(storage, consumerGaii, ext, action, priceMicros);
- *   if (!gate.ok) return res.status(402)...;
+ *   const r = await reserveSpend(storage, ent, { caller, expectCharge });
+ *   if (r.ok) { ...move the money...; await commitSpend(storage, r.reservation); }   // or refundSpend
  * @version-history
+ *   2026-12-22 — A right or a list line of an earlier holder of an account name is not the present one's
+ *     (./holder.ts), and a change of terms is decided on the contract it replaces (changeTerms; change-prover
+ *     on portion 36, F-f979f0818b).
+ *   2026-12-22 — A call is reserved on the stored version before money moves, and taken back as a change of
+ *     the record as it is then (reserveSpend, commitSpend, refundSpend); the refund of the call that opened
+ *     a period or a block ends it. Accepting the same plan again keeps what is paid for. Every write goes
+ *     through changeSlot. Lists read every page. A right of another seller than the coordinate's is no
+ *     right. The types moved to ./entitlement-types.ts and the arithmetic to ./meter.ts (security review
+ *     portion 36: F-559e9a9ae7, F-8158e52bc6, F-56c366dc65, F-5e84c0855d, F-f25a68e802).
  *   2026-11-01 — SellableSurface gains DatapackageSurface: a data package sold as a metered feed, its
  *     Table Schemas pinned as an interface version (plan doc-mvwxcas3dom3, D5.1). A contract of an
  *     outside party (consumer `party:...`) records no account event for the party, which has no account.
@@ -57,9 +74,17 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
+import { sameSeller, sellerIsProvider } from './coordinate.js';
+import { heldSince, isEarlierHolders, madeByEarlierHolder } from './holder.js';
+import type { EntitlementUnit, MeteredEntitlement, PricingSpec, SellableSurface, SpendReservation } from './entitlement-types.js';
+import { checkCall, countCall, hasPaidTerm, samePlan, uncountCall, type CallRefusal } from './meter.js';
+
+export type * from './entitlement-types.js';
+export { computeCharge, budgetAllows, withoutPrepaid, CALLER_ROWS_MAX, CALLER_OVERFLOW } from './meter.js';
 
 /** System namespace — server-side only, never surfaced to a client (mirrors `ext-pay-token`). */
 export const NS_ENTITLEMENT = 'metered-entitlement';
@@ -78,210 +103,6 @@ const NS_HISTORY = 'metered-entitlement-history';
  */
 export const NS_GRANT_PUBLIC = 'metered-grant';
 const NS_GRANT = NS_GRANT_PUBLIC;
-
-/** The unit an entitlement is priced + budgeted in. Kept single-unit-per-entitlement so money micros and
- *  morsels are NEVER conflated (commerce `money.ts` micros ≠ morsel counts). `money` prices are integer
- *  6-decimal MICRO-units; `morsels` prices are whole morsels. Slice-1 uses `morsels` (fully in-repo,
- *  atomic settlement); the `money` rail (Stripe Connect, EE) is the identical seam. */
-export type EntitlementUnit = 'money' | 'morsels';
-
-/**
- * The PRICING MODEL — what triggers a charge, orthogonal to the settlement rail (unit). Carries its own
- * mutable state so the gateway can advance it per call. Amounts are in the entitlement's `unit`.
- *   - `per_call`      — charge `pricePerCall` every call (the base model).
- *   - `bundle`        — buy a block of `blockSize` calls for `blockPrice`; each call draws down
- *     `callsRemaining`; hitting 0 refills (charges another `blockPrice`).
- *   - `subscription`  — pay `periodPrice` per `periodSeconds` window; within the period calls are free but
- *     rate-limited to `callsPerWindow` per `windowSeconds`; period expiry renews (charges again).
- */
-export type PricingSpec =
-  | { model: 'per_call' }
-  | { model: 'bundle'; blockSize: number; blockPrice: number; callsRemaining: number }
-  | {
-      model: 'subscription'; periodSeconds: number; periodPrice: number;
-      callsPerWindow: number; windowSeconds: number;
-      validUntil: string; windowStart: string; windowCount: number;
-    };
-
-/** What to charge for ONE call + the advanced pricing state to persist (computed by {@link computeCharge}). */
-export interface ChargeDecision {
-  allowed: boolean;
-  reason?: string;      // when !allowed, e.g. 'rate_limited'
-  chargeUnits: number;  // amount to settle for THIS call (0 within a bundle quota / subscription period)
-  pricing: PricingSpec; // updated state to persist on commit
-}
-
-/** Per-entitlement spend ceiling, expressed in the entitlement's `unit`. `capUnits: null` = uncapped. */
-export interface EntitlementBudget {
-  capUnits: number | null;
-  spentUnits: number;
-  calls: number;
-}
-
-/**
- * The sellable surface a contract binds to when it is NOT a raw extension action — an app-tool a provider
- * app sells cross-app (TARGET-045 Gap 1). The metered coordinate (`ext`/`action`) stays the shared key; this
- * pins the immutable INTERFACE VERSION so the metered call routes to the frozen snapshot's binding even after
- * the provider ships a new app version. `null`/absent = the classic ext-action surface.
- */
-export interface AppToolSurface {
-  kind: 'app-tool';
-  ownerName: string;
-  appId: string;
-  tool: string;
-  ifaceVersion: number;
-}
-
-/**
- * The sellable surface for AGENT WORK (TARGET-045 Gap 2) — a provider agent sells a TASK TYPE it performs.
- * Unlike a data/app-tool call (synchronous), agent work is ASYNC: a task is started, the agent delivers, and
- * the per-task price is metered ON DELIVERY. The metered coordinate is `agentwork:{owner}/{agent}` + taskType.
- */
-export interface AgentWorkSurface {
-  kind: 'agent-work';
-  ownerName: string;
-  agentName: string;
-  taskType: string;
-  /**
-   * Set only when the listing was projected from an APP-TOOL manifest's unbound (task-shape) tool
-   * rather than from the agent's own offers doc. It is what lets a reconcile scoped to that app find
-   * this listing again: the metered coordinate is `agentwork:{owner}/{agent}`, which carries no trace
-   * of the app, so without this the source could create a listing it could never retire.
-   */
-  appId?: string;
-}
-
-/**
- * The sellable surface for a DATA PACKAGE (plan doc-mvwxcas3dom3, D5.1): one owner's package sold as a
- * metered feed. The coordinate is `datapkg:{owner}/{name}` + `read`, and a metered call is one data
- * read (an OData entity set, a row window, the CSV of a resource). `ifaceVersion` pins the package's
- * Table Schemas at accept time (services/exchange/datapackage.ts): the contract reads the versions whose
- * schemas are that interface, so a schema change leaves the contract on the versions it was signed for.
- */
-export interface DatapackageSurface {
-  kind: 'datapackage';
-  ownerName: string;
-  packageName: string;
-  ifaceVersion: number;
-  /** How the source sells it: a month of reads, or each read. */
-  model: 'per_month' | 'per_read';
-}
-
-/**
- * The sellable surface for a sold AI FUNCTION (services/ai-functions/sale.ts): one run per call, on the
- * author's AI. The coordinate is `aifn:{owner}/{name}` + `run`; `version` is the one listed, while a run
- * takes the function's current version, as a caller with no pin does.
- */
-export interface AiFunctionSurface {
-  kind: 'ai-function';
-  ownerName: string;
-  name: string;
-  version: string;
-}
-
-/** The sellable surface a contract binds to when it is not a raw ext-action. */
-export type SellableSurface = AppToolSurface | AgentWorkSurface | DatapackageSurface | AiFunctionSurface;
-
-/**
- * What makes an entitlement a GRANT rather than a purchase: the provider decided this consumer may
- * call, and the provider carries it. Present only on grants — its absence is what "this is a bought
- * contract" means, on every read path.
- *
- * `pricePerCall` on a grant is 0, so nothing settles and the consumer is billed in neither half of the
- * price. That would also make the provider's cost invisible (a zero meter reads the same at one call
- * and at a million), so the LIST price is kept here and accumulated per call: `carriedUnits` is what
- * the provider gave away, in the listing's own unit.
- */
-export interface EntitlementGrant {
-  /** The provider owner who issued it — the only principal who may revoke it. */
-  grantedBy: string;
-  /** What one call WOULD have cost at the listing price, in the entitlement's `unit`. */
-  listPricePerCall: number;
-  /** Accumulated `listPricePerCall` across the calls this grant has served. The carried cost. */
-  carriedUnits: number;
-  /** Ceiling on `carriedUnits` — how much the provider is willing to carry. `null` = no ceiling. */
-  capCarriedUnits: number | null;
-  /** Free-text reason the provider recorded (e.g. the app role this represents). */
-  note: string;
-  /** The app + role this grant stands for, when an app issued it on an approval. Lets a demotion in
-   *  that app find and withdraw exactly the grants the approval created. */
-  reason: { appId: string; role: string } | null;
-  issuedAt: string;
-}
-
-/**
- * What ONE principal did under a right that belongs to their owner.
- *
- * The bill goes to the human either way — they hold the balance — but "who used this" is a different
- * question from "who pays for it", and collapsing the two throws away the answer to the first. An
- * owner looking at 118 calls should be able to see that their composer agent made all of them.
- */
-export interface CallerUsage {
-  calls: number;
-  /** Settled in the entitlement's unit. Always 0 under a grant, where nothing settles. */
-  spentUnits: number;
-  /** List price this caller consumed under a grant — the provider's carried cost, attributed. */
-  carriedUnits: number;
-  lastUsedAt: string;
-}
-
-/**
- * How many distinct callers are tracked before the rest are folded into one bucket. A fleet owner can
- * run more agents than anyone wants inside a single memory record; the total is never wrong, only the
- * attribution of the long tail.
- */
-export const CALLER_ROWS_MAX = 100;
-/** Where callers past {@link CALLER_ROWS_MAX} are counted, so the rows still sum to the total. */
-export const CALLER_OVERFLOW = 'other';
-
-/** The stored shape of one entitlement (the `value` of the memory record). */
-export interface MeteredEntitlement {
-  entitlementId: string;
-  /** Who may call: an app GEAI, an owner GHII, or a full GAII. Verified against the caller on every charge. */
-  consumerGaii: string;
-  /** The consuming app id ("owner/filename") when the consumer is an app — powers the per-app cost surface (G3). */
-  appId: string | null;
-  /** Who gets paid (the seller GHII). */
-  providerGhii: string;
-  /** Provider capability coordinates. Slice-1 = an extension action; a hop = one (ext, action) pair. */
-  ext: string;
-  action: string;
-  /** Human/machine label, e.g. `fi.ytunnus.validate`. */
-  capabilityLabel: string;
-  /** The unit price + budget are expressed in. */
-  unit: EntitlementUnit;
-  /** Base per-call price, in `unit` (micros for money, whole morsels for morsels). Charged directly for
-   *  `per_call`; the reference/base for other models (bundle/subscription set their own amounts). */
-  pricePerCall: number;
-  /** Currency when `unit === 'money'` (e.g. EUR/USD); ignored for morsels. */
-  currency: string | null;
-  /** The pricing model + its mutable state. Defaults to `{ model: 'per_call' }`. */
-  pricing: PricingSpec;
-  budget: EntitlementBudget;
-  /** Platform cut override (0–100). `null` = use the node's configured marketplace fee. */
-  rakePercent: number | null;
-  /**
-   * Morsels burned per call to PACE this contract, pinned at accept time like the price is. Null
-   * means the capability declared none and the node's default applies. A burn, never revenue: it
-   * bounds the call RATE, which is the one thing a money budget cannot do.
-   */
-  tollMorsels?: number | null;
-  /** The sellable surface when this contract is for an app-tool (Gap 1) or agent-work (Gap 2); absent for a
-   *  raw ext-action. App-tool calls route to the pinned interface binding; agent-work settles on delivery. */
-  surface?: SellableSurface | null;
-  /** Set when the provider carries this access instead of billing it — see {@link EntitlementGrant}. */
-  grant?: EntitlementGrant | null;
-  /** Per-principal breakdown of {@link EntitlementBudget}. Keyed by the exact caller GAII/GHII. */
-  callers?: Record<string, CallerUsage>;
-  /** The contract this entitlement was minted under (an EXCHANGE contract or a `wsengage.*` id). */
-  contractRef: string;
-  /** Who carries the trust-ramp / escrow risk, per the contract. */
-  escrowParty: 'consumer' | 'provider' | null;
-  state: 'active' | 'paused' | 'exhausted' | 'revoked';
-  createdAt: string;
-  createdBy: string;
-  updatedAt: string;
-}
 
 /** Deterministic, dot-safe key: a call `(consumer, ext, action)` maps to exactly one entitlement, so the
  *  gateway does an O(1) `getMemory` lookup (no scan). GAII contains `@`/`#` — hashing sidesteps key-segment
@@ -305,6 +126,56 @@ export function grantKey(consumerGaii: string, ext: string, action: string): str
 function coordinateHash(consumerGaii: string, ext: string, action: string): string {
   const owner = ownerGhiiOf(consumerGaii);
   return createHash('sha256').update(`${owner}|${ext}|${action}`).digest('hex').slice(0, 32);
+}
+
+/** One contract or grant slot: whose, at which coordinate, and which of the two key spaces. */
+export interface EntitlementSlot { consumerGaii: string; ext: string; action: string; grant?: boolean }
+
+/** Tries a change of one slot takes before it gives up: many calls of one contract may run at once. */
+const CHANGE_ATTEMPTS = 200;
+const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
+
+/**
+ * Change the record under `ns`/`key` from the value it holds when it is written. `change` gets the live value
+ * (null when there is none) and answers the new one, or null to write nothing; it runs again on the newer
+ * value when another writer got there first, so it depends only on what it is given. Answers the value
+ * as stored after the change, or null when nothing was written.
+ */
+async function changeSlot(
+  storage: Storage, ns: string, key: string, change: (live: MeteredEntitlement | null) => MeteredEntitlement | null,
+): Promise<MeteredEntitlement | null> {
+  for (let attempt = 0; attempt < CHANGE_ATTEMPTS; attempt++) {
+    const rec = await storage.getMemory(ns, key);
+    const value = change((rec?.value ?? null) as MeteredEntitlement | null);
+    if (!value) return null;
+    const record: MemoryRecord = {
+      key, ownerGaii: ns, value, visibility: 'private', tags: ['metered-entitlement'], ttlHours: null,
+      version: (rec?.version ?? 0) + 1, createdAt: value.createdAt, updatedAt: value.updatedAt,
+    };
+    const written = rec ? await storage.setMemoryIfVersion(record, rec.version) : await storage.createMemoryIfAbsent(record);
+    if (written) return value;
+    // Spread out, more at each lost try, so many calls at once do not go on losing to each other.
+    await wait(Math.floor(Math.random() * Math.min(250, 4 * (attempt + 1) ** 2)));
+  }
+  throw new Error(`The contract ${key} kept changing while it was written; nothing was written`);
+}
+
+/** changeSlot by who holds the right and at which coordinate. For a caller that changes a live contract's own fields. */
+export async function changeEntitlement(
+  storage: Storage, slot: EntitlementSlot, change: (live: MeteredEntitlement | null) => MeteredEntitlement | null,
+): Promise<MeteredEntitlement | null> {
+  const key = (slot.grant ? grantKey : entitlementKey)(slot.consumerGaii, slot.ext, slot.action);
+  return changeSlot(storage, slot.grant ? NS_GRANT : NS, key, change);
+}
+
+/**
+ * Write a whole entitlement over whatever its slot holds. Only for a caller that has decided the whole
+ * value: the owner-key merge (services/entitlement/merge.ts). Everything else changes the live one
+ * (changeEntitlement), because a copy read earlier takes back what was written since.
+ */
+export async function persistEntitlement(storage: Storage, value: MeteredEntitlement): Promise<void> {
+  // A grant lives in its own slot; writing it to the contract key is what would destroy a purchase.
+  await changeEntitlement(storage, { consumerGaii: value.consumerGaii, ext: value.ext, action: value.action, grant: !!value.grant }, () => value);
 }
 
 /** Read the grant covering this exact call, whatever state it is in (revoked ones still read back). */
@@ -334,6 +205,12 @@ export async function readContractForCall(
  * Every metered surface reaches this one function, which is why the grant needs no per-route wiring:
  * app-tool REST, the MCP twin, the raw extension door and agent-work delivery all read it.
  *
+ * A RIGHT IS THE SELLER'S TO GIVE. The grant or the contract counts only when its provider is the account
+ * that sells at this coordinate: the one the coordinate names, else `providerOwner` (who installed the
+ * extension). A contract made with somebody else, from a forged listing or from an earlier holder of the
+ * extension's name, set the price and took the money for a product another account delivered (security
+ * review portion 36, F-f25a68e802). A surface that reads a raw extension coordinate passes providerOwner.
+ *
  * COST: two keyed `getMemory` lookups per metered call instead of one, on the busiest path EXCHANGE
  * has. Both are O(1) by key, and the alternative — teaching every surface to ask twice — is how the
  * free-door bugs above got in. Use {@link readContractForCall} on paths that only ever mean the
@@ -341,11 +218,15 @@ export async function readContractForCall(
  * more importantly, cannot mistake a gift for terms.
  */
 export async function readEntitlementForCall(
-  storage: Storage, consumerGaii: string, ext: string, action: string,
+  storage: Storage, consumerGaii: string, ext: string, action: string, providerOwner?: string | null,
 ): Promise<MeteredEntitlement | null> {
+  // A right of an earlier holder of the buyer's or the seller's account name is nobody's (./holder.ts).
+  const holds = async (e: MeteredEntitlement | null): Promise<boolean> =>
+    !!e && sellerIsProvider(e.providerGhii, ext, providerOwner) && !await madeByEarlierHolder(storage, e);
   const granted = await readGrantForCall(storage, consumerGaii, ext, action);
-  if (granted && granted.state === 'active') return granted;
-  return readContractForCall(storage, consumerGaii, ext, action);
+  if (granted?.state === 'active' && await holds(granted)) return granted;
+  const bought = await readContractForCall(storage, consumerGaii, ext, action);
+  return await holds(bought) ? bought : null;
 }
 
 /**
@@ -365,101 +246,192 @@ export async function listAllEntitlements(storage: Storage): Promise<MeteredEnti
 
 /**
  * The records under `prefix` in the service namespace `ns`, and nowhere else. The service writes its
- * rows only there (persistEntitlement, archiveEntitlement), while the key prefixes are open to any
+ * rows only there (changeSlot, archiveEntitlement), while the key prefixes are open to any
  * memory writer, so a record of the same key shape in another namespace is not the service's
  * (the a2apeer rule, services/a2a/foreign.ts). ownerPrefix narrows the scan in the database; the exact
  * test keeps out a namespace that only starts with the same letters, such as the history namespace,
  * which starts with the contract namespace's name.
+ *
+ * EVERY row, in pages: what ends contracts, moves an app or keeps a buyer's data version decides on this
+ * list, and it stopped at the first 5000 rows of the node in the order of a hashed key (security review
+ * portion 36, F-5e84c0855d).
  */
 export async function serviceRows(storage: Storage, ns: string, prefix: string): Promise<MemoryRecord[]> {
-  const { items } = await storage.listAllMemory({ prefix, ownerPrefix: ns, limit: 5000 });
+  const { items } = await listAllMemoryPages(storage, { prefix, ownerPrefix: ns });
   return items.filter(r => r.ownerGaii === ns);
 }
 
-/** Every entitlement a consumer holds (for the app cost/contract surface, G3). Filtered prefix scan. */
+/**
+ * Every entitlement a consumer holds (for the app cost/contract surface, G3). Filtered prefix scan. For an
+ * account that is every right it pays for, the ones its own agents and apps accepted included: they are
+ * kept in the account's slot, and the list of the person who pays left them out (security review portion
+ * 36, F-9c63994a6d). An agent asking for itself gets the ones it accepted.
+ */
 export async function listEntitlementsByConsumer(storage: Storage, consumerGaii: string): Promise<MeteredEntitlement[]> {
-  return (await listAllEntitlements(storage)).filter(v => v.consumerGaii === consumerGaii);
+  const account = ownerGhiiOf(consumerGaii) === consumerGaii;
+  const theirs = await sinceHeld(storage, consumerGaii);
+  return (await listAllEntitlements(storage)).filter(v => (account ? ownerGhiiOf(v.consumerGaii) : v.consumerGaii) === consumerGaii && theirs(v));
 }
 
 /** Every entitlement a provider sells or carries (for the provider/earnings view). Filtered prefix scan. */
 export async function listEntitlementsByProvider(storage: Storage, providerGhii: string): Promise<MeteredEntitlement[]> {
-  return (await listAllEntitlements(storage)).filter(v => v.providerGhii === providerGhii);
+  const theirs = await sinceHeld(storage, providerGhii);
+  return (await listAllEntitlements(storage)).filter(v => v.providerGhii === providerGhii && theirs(v));
 }
 
 /** Every entitlement a consuming app holds (the per-app cost/contract surface, G3). Filtered prefix scan. */
 export async function listEntitlementsByApp(storage: Storage, appId: string): Promise<MeteredEntitlement[]> {
-  return (await listAllEntitlements(storage)).filter(v => v.appId === appId);
+  const theirs = await sinceHeld(storage, appId.split('/')[0] ?? '');
+  return (await listAllEntitlements(storage)).filter(v => v.appId === appId && theirs(v));
 }
 
 /** Every grant a provider has issued — "who am I carrying, and what has it cost me?". */
 export async function listGrantsByProvider(storage: Storage, providerGhii: string): Promise<MeteredEntitlement[]> {
+  const theirs = await sinceHeld(storage, providerGhii);
   const items = await serviceRows(storage, NS_GRANT, 'entgrant.');
-  return items.map(r => r.value as MeteredEntitlement).filter(v => v && !!v.grant && v.providerGhii === providerGhii);
+  return items.map(r => r.value as MeteredEntitlement).filter(v => v && !!v.grant && v.providerGhii === providerGhii && theirs(v));
+}
+
+/**
+ * For a list one account asks for by its name: was this contract made while the account held it? An earlier
+ * holder's lines are not the present one's to read (./holder.ts). The other party's own list keeps them.
+ */
+async function sinceHeld(storage: Storage, account: string): Promise<(v: { createdAt: string }) => boolean> {
+  const since = await heldSince(storage, account);
+  return v => new Date(v.createdAt).getTime() >= since;
+}
+
+export interface CreateEntitlementInput {
+  consumerGaii: string; appId?: string | null; providerGhii: string; ext: string; action: string; capabilityLabel?: string;
+  unit: EntitlementUnit; pricePerCall: number; currency?: string | null;
+  /**
+   * The plan accepted, in its state before the first charge; or, from a caller that sells in advance, the
+   * state the buyer has now paid for. A function builds that state from the one the contract holds when it
+   * is written (null without `carrySpend`, or when the rail or the seller is another), so a call or another
+   * renewal that finishes at the same moment is not written over.
+   */
+  pricing?: PricingSpec | null | ((live: PricingSpec | null) => PricingSpec);
+  capUnits?: number | null; rakePercent?: number | null; contractRef: string; surface?: SellableSurface | null;
+  tollMorsels?: number | null;
+  escrowParty?: 'consumer' | 'provider' | null; createdBy: string; carrySpend?: MeteredEntitlement | null;
 }
 
 /** Mint (or overwrite) an entitlement — called by the contract-acceptance flow after both sides agree.
  *  One `(consumer, ext, action)` triple has one entitlement; re-minting replaces it (e.g. renegotiated price),
- *  carrying spend forward only when explicitly asked — and only when the rail is unchanged (see below). */
-export async function createEntitlement(
-  storage: Storage,
-  input: {
-    consumerGaii: string; appId?: string | null; providerGhii: string; ext: string; action: string; capabilityLabel?: string;
-    unit: EntitlementUnit; pricePerCall: number; currency?: string | null; pricing?: PricingSpec | null;
-    capUnits?: number | null; rakePercent?: number | null; contractRef: string; surface?: SellableSurface | null;
-    tollMorsels?: number | null;
-    escrowParty?: 'consumer' | 'provider' | null; createdBy: string; carrySpend?: MeteredEntitlement | null;
-  },
-): Promise<MeteredEntitlement> {
+ *  carrying spend forward only when explicitly asked — and only when the rail and the seller are unchanged
+ *  (see below). What the buyer paid for in advance (the rest of a period or a block) stays when the same plan
+ *  is accepted again; another plan starts anew, and `droppedPaid` says what was given up. */
+export async function createEntitlement(storage: Storage, input: CreateEntitlementInput): Promise<MeteredEntitlement> {
   const now = new Date().toISOString();
-  // `spentUnits` is denominated in the entitlement's OWN unit, so it only means anything while the
-  // rail stays the same. A capability priced on both rails projects two offerings against one
-  // `(consumer, ext, action)` triple, so accepting the second one re-mints the first — and carrying
-  // a money balance onto a morsel contract multiplies it by a million. Measured on a live listing:
-  // 22 calls that settled 220 000 EUR micro-units (0.22 EUR) came back as 220 000 morsels next to a
-  // "1 morsel per call" price. A rail change is a new meter, the same reading exchange-proposals
-  // already applies to a renegotiation.
-  const prev = input.carrySpend ?? null;
-  const sameRail = !!prev && prev.unit === input.unit
-    && (input.unit !== 'money' || (prev.currency ?? 'EUR') === (input.currency ?? 'EUR'));
-  if (prev && !sameRail) {
+  const nowMs = Date.now();
+  const freshId = randomUUID();
+  /** A contract with another seller, or of an earlier holder of either name, that this one takes the slot of. */
+  const replaced: { other: MeteredEntitlement | null } = { other: null };
+  const since = Math.max(await heldSince(storage, input.consumerGaii), await heldSince(storage, input.providerGhii));
+  const stored = await changeEntitlement(storage, { consumerGaii: input.consumerGaii, ext: input.ext, action: input.action }, (live) => {
+    // `spentUnits` is denominated in the entitlement's OWN unit, so it only means anything while the
+    // rail stays the same. A capability priced on both rails projects two offerings against one
+    // `(consumer, ext, action)` triple, so accepting the second one re-mints the first — and carrying
+    // a money balance onto a morsel contract multiplies it by a million. Measured on a live listing:
+    // 22 calls that settled 220 000 EUR micro-units (0.22 EUR) came back as 220 000 morsels next to a
+    // "1 morsel per call" price. A rail change is a new meter, the same reading exchange-proposals
+    // already applies to a renegotiation.
+    const sameContract = !!live && sameSeller(live.providerGhii, input.providerGhii) && !isEarlierHolders(live, since);
+    replaced.other = live && !sameContract ? live : null;
+    const sameRail = sameContract && live.unit === input.unit
+      && (input.unit !== 'money' || (live.currency ?? 'EUR') === (input.currency ?? 'EUR'));
+    // The meter carries over only when the caller asks, and then from the contract as it is now, not from
+    // the copy the caller read. A contract with another seller is a new one with a meter of its own.
+    const prev = input.carrySpend && sameContract ? live : null;
+    const carried = prev && sameRail ? prev.budget : { spentUnits: 0, calls: 0 };
+    const paid = sameRail && hasPaidTerm(live.pricing, nowMs) ? live.pricing : null;
+    const asked = typeof input.pricing === 'function' ? input.pricing(prev && sameRail ? prev.pricing : null) : input.pricing;
+    // A plan arrives with nothing paid in it. The buyer who accepts the plan they are in the middle of has
+    // paid for the rest of the period or block, so that is what the contract keeps.
+    const keepsPaid = !!paid && !!prev && (!asked || (samePlan(asked, paid) && !hasPaidTerm(asked, nowMs)));
+    // A bundle's callsRemaining was bought in the old unit, so it does not survive a rail change either.
+    const pricing = keepsPaid ? paid : asked ?? (prev && sameRail ? prev.pricing : null) ?? { model: 'per_call' as const };
+    // The state written may also be the live one with the caller's top-up; its term goes on with it.
+    const termGoesOn = !!live?.term && !!paid && samePlan(pricing, paid) && hasPaidTerm(pricing, nowMs);
+    // The same terms accepted again go on with the agreement; one after the contract had ended is a new one.
+    const goesOn = !!prev && sameRail && prev.state !== 'revoked' && prev.pricePerCall === input.pricePerCall && samePlan(pricing, prev.pricing);
+    const dropped = paid && !keepsPaid && !(samePlan(pricing, paid) && hasPaidTerm(pricing, nowMs));
+    return {
+      entitlementId: prev?.entitlementId || freshId,
+      consumerGaii: input.consumerGaii,
+      appId: input.appId ?? prev?.appId ?? null,
+      providerGhii: input.providerGhii,
+      ext: input.ext,
+      action: input.action,
+      capabilityLabel: input.capabilityLabel || `${input.ext}/${input.action}`,
+      unit: input.unit,
+      pricePerCall: input.pricePerCall,
+      currency: input.unit === 'money' ? (input.currency ?? 'EUR') : null,
+      pricing,
+      ...(termGoesOn ? { term: live.term } : {}),
+      // A call still running in the period or block that ends here finds it, and is refunded or not by it.
+      ...(live && (termGoesOn ? live.priorTerm : live.term ?? live.priorTerm)
+        ? { priorTerm: termGoesOn ? live.priorTerm : live.term ? { id: live.term.id, calls: live.term.calls } : live.priorTerm } : {}),
+      ...(dropped ? {
+        droppedPaid: paid.model === 'bundle' ? { model: 'bundle' as const, callsRemaining: paid.callsRemaining }
+          : { model: 'subscription' as const, validUntil: (paid as Extract<PricingSpec, { model: 'subscription' }>).validUntil },
+      } : {}),
+      surface: input.surface ?? prev?.surface ?? null,
+      budget: { capUnits: input.capUnits ?? null, spentUnits: carried.spentUnits, calls: carried.calls },
+      rakePercent: input.rakePercent ?? null,
+      // Captured at signature, like the price: a provider raising their pacing later governs NEW contracts.
+      tollMorsels: input.tollMorsels ?? prev?.tollMorsels ?? null,
+      contractRef: input.contractRef,
+      escrowParty: input.escrowParty ?? null,
+      state: 'active',
+      // Absent stays absent while the agreement goes on, so a proposal made on it before still names it.
+      ...(goesOn ? (prev.agreedAt ? { agreedAt: prev.agreedAt } : {}) : { agreedAt: now }),
+      createdAt: prev?.createdAt || now,
+      createdBy: prev?.createdBy || input.createdBy,
+      updatedAt: now,
+    };
+  });
+  const value = stored!;
+  const was = input.carrySpend ?? null;
+  if (was && (was.unit !== value.unit || (was.currency ?? null) !== (value.currency ?? null))) {
     logger.info('Entitlement re-minted on a different rail: spend meter reset', {
       ext: input.ext, action: input.action, consumer: input.consumerGaii,
-      from: `${prev.unit}${prev.currency ? ':' + prev.currency : ''}`,
-      to: `${input.unit}${input.currency ? ':' + input.currency : ''}`,
-      droppedSpentUnits: prev.budget.spentUnits, droppedCalls: prev.budget.calls,
+      from: `${was.unit}${was.currency ? ':' + was.currency : ''}`, to: `${value.unit}${value.currency ? ':' + value.currency : ''}`,
+      droppedSpentUnits: was.budget.spentUnits, droppedCalls: was.budget.calls,
     });
   }
-  const carried = sameRail ? prev.budget : { spentUnits: 0, calls: 0 };
-  const value: MeteredEntitlement = {
-    entitlementId: input.carrySpend?.entitlementId || randomUUID(),
-    consumerGaii: input.consumerGaii,
-    appId: input.appId ?? input.carrySpend?.appId ?? null,
-    providerGhii: input.providerGhii,
-    ext: input.ext,
-    action: input.action,
-    capabilityLabel: input.capabilityLabel || `${input.ext}/${input.action}`,
-    unit: input.unit,
-    pricePerCall: input.pricePerCall,
-    currency: input.unit === 'money' ? (input.currency ?? 'EUR') : null,
-    // A bundle's callsRemaining was bought in the old unit, so it does not survive a rail change either.
-    pricing: input.pricing ?? (sameRail ? prev.pricing : null) ?? { model: 'per_call' },
-    surface: input.surface ?? input.carrySpend?.surface ?? null,
-    budget: {
-      capUnits: input.capUnits ?? null,
-      spentUnits: carried.spentUnits,
-      calls: carried.calls,
-    },
-    rakePercent: input.rakePercent ?? null,
-    // Captured at signature, like the price: a provider raising their pacing later governs NEW contracts.
-    tollMorsels: input.tollMorsels ?? input.carrySpend?.tollMorsels ?? null,
-    contractRef: input.contractRef,
-    escrowParty: input.escrowParty ?? null,
-    state: 'active',
-    createdAt: input.carrySpend?.createdAt || now,
-    createdBy: input.carrySpend?.createdBy || input.createdBy,
-    updatedAt: now,
-  };
-  await persistEntitlement(storage, value);
+  // The contract with another seller that stood in this slot stays in the buyer's and that seller's history.
+  if (replaced.other) await archiveEntitlement(storage, replaced.other, 'superseded', null);
+  noteContractStarted(storage, value);
+  return value;
+}
+
+/** What a change of terms decides on the live contract: the new one, or why nothing is written. */
+export type TermsChange<R extends string> = { to: MeteredEntitlement } | { refuse: R };
+
+/**
+ * Replace a live contract by one on other terms, decided on the contract as it is when it is written, and keep
+ * the one it replaced in the history. `decide` runs again when another writer got there first, so a call that
+ * pays for a month at the same moment keeps it.
+ */
+export async function changeTerms<R extends string>(
+  storage: Storage, slot: EntitlementSlot, proposalId: string, decide: (live: MeteredEntitlement | null) => TermsChange<R>,
+): Promise<{ entitlement: MeteredEntitlement } | { refuse: R }> {
+  const seen: { before: MeteredEntitlement | null; refuse: R | null } = { before: null, refuse: null };
+  const written = await changeEntitlement(storage, slot, (live) => {
+    const d = decide(live);
+    seen.refuse = 'refuse' in d ? d.refuse : null;
+    seen.before = live;
+    return 'to' in d ? d.to : null;
+  });
+  if (!written) return { refuse: seen.refuse! };
+  await archiveEntitlement(storage, seen.before!, 'superseded', proposalId);
+  noteContractStarted(storage, written);
+  return { entitlement: written };
+}
+
+/** Tell both parties that a contract began. */
+function noteContractStarted(storage: Storage, value: MeteredEntitlement): void {
   // Both parties to the contract. A contract is an agreement between two accounts and each of them
   // acquired an obligation; telling only the buyer would leave the seller to notice they had sold
   // something by watching their balance.
@@ -473,133 +445,85 @@ export async function createEntitlement(
       data: { name: contractLabel },
     });
   }
-  return value;
+}
+
+/** Why a call was not counted: one of the contract's own limits, or the contract changed since it was read. */
+export type ReserveRefusal = CallRefusal | 'changed' | 'gone';
+export type ReserveOutcome =
+  | { ok: true; reservation: SpendReservation }
+  | { ok: false; reason: ReserveRefusal; entitlement: MeteredEntitlement | null };
+
+/**
+ * Count one call on the contract `ent` was read from, BEFORE any money moves: the limits are checked on the
+ * value that is written, so of two calls at once the second sees the first (the budget, a grant's ceiling, the
+ * rate window, the last call of a block). `expectCharge` is what the caller decided on; when the contract would
+ * charge something else by now (a renewal, a new price, the block ran out), nothing is counted and the answer
+ * is `changed`, so the caller reads again and decides again.
+ *
+ * After the money is booked, commitSpend; when it could not move or the work failed, refundSpend.
+ */
+export async function reserveSpend(
+  storage: Storage, ent: MeteredEntitlement, opts: { caller?: string | null; expectCharge?: number },
+): Promise<ReserveOutcome> {
+  const out: { answer: ReserveOutcome } = { answer: { ok: false, reason: 'gone', entitlement: null } };
+  await changeEntitlement(storage, { consumerGaii: ent.consumerGaii, ext: ent.ext, action: ent.action, grant: !!ent.grant }, (live) => {
+    const nowMs = Date.now();
+    out.answer = { ok: false, reason: live ? 'changed' : 'gone', entitlement: live };
+    if (!live || live.entitlementId !== ent.entitlementId || live.unit !== ent.unit || live.currency !== ent.currency) return null;
+    const checked = checkCall(live, nowMs);
+    if (!checked.ok) { out.answer = { ok: false, reason: checked.reason, entitlement: live }; return null; }
+    if (opts.expectCharge !== undefined && opts.expectCharge !== checked.decision.chargeUnits) return null;
+    const { next, reservation } = countCall(live, checked.decision, nowMs, opts.caller ?? null);
+    out.answer = { ok: true, reservation: { ...reservation, entitlement: next } };
+    return next;
+  });
+  return out.answer;
 }
 
 /**
- * Authorize a single metered call and record its spend against the budget.
- *
- * Returns `{ ok: true, entitlement }` when the entitlement is `active` and the (money) price fits under the
- * remaining cap; the caller (the G2 gateway) then executes and settles. The budget counter is incremented
- * here so an exhausted entitlement flips to `exhausted` and stops authorising.
- *
- * CONCURRENCY: this is a read-modify-write on a memory record — under heavy simultaneous calls on the SAME
- * entitlement the cap can be marginally overshot. The cap is an *authorization ceiling*, not a fund gate:
- * every actual payment still moves through the atomic debit/credit settle path per call, so no funds are
- * lost — only the ceiling can be exceeded by a few in-flight calls. A dedicated atomic counter (or table)
- * is deferred to G5. The per-call price is read from the entitlement itself (`pricePerCall`, in its `unit`).
+ * The money of a counted call is booked: other calls may use the period or block it opened. False when the
+ * contract no longer holds that opening (its hold lapsed, or another plan was accepted meanwhile): the caller
+ * then gives the money back. A call that opened nothing has nothing to confirm.
  */
+export async function commitSpend(storage: Storage, reservation: SpendReservation | null | undefined): Promise<boolean> {
+  if (!reservation?.opened || reservation.charge <= 0) return true;
+  let held = false;
+  await changeEntitlement(storage, reservation, (live) => {
+    held = !!live?.term && live.term.id === reservation.termId;
+    if (!held || !live!.term!.opening) return null;
+    return { ...live!, term: { id: live!.term!.id, calls: live!.term!.calls }, updatedAt: new Date().toISOString() };
+  });
+  return held;
+}
+
+/**
+ * Take a counted call back: its money could not move, or the work failed. Answers how much of the charge the
+ * buyer gets back, which is the whole charge or nothing: a period or block that other calls use as well stays
+ * open and paid for (./meter.ts uncountCall). A contract that was revoked, paused or replaced meanwhile stays so.
+ */
+export async function refundSpend(storage: Storage, reservation: SpendReservation | null | undefined): Promise<{ refund: number }> {
+  if (!reservation || reservation.takenBack) return { refund: 0 };
+  let refund = reservation.opened ? 0 : reservation.charge;
+  await changeEntitlement(storage, reservation, (live) => {
+    if (!live) return null;
+    const back = uncountCall(live, reservation, Date.now());
+    refund = back.refund;
+    return back.next;
+  });
+  reservation.takenBack = true;
+  return { refund };
+}
+
+/** Authorize one call on this right and count its charge, with no money rail beside it: the limits and the count of reserveSpend. */
 export async function authorizeAndCharge(
   storage: Storage, consumerGaii: string, ext: string, action: string,
 ): Promise<{ ok: true; entitlement: MeteredEntitlement } | { ok: false; reason: string }> {
   const ent = await readEntitlementForCall(storage, consumerGaii, ext, action);
   if (!ent) return { ok: false, reason: 'no_entitlement' };
-  if (ent.state !== 'active') return { ok: false, reason: ent.state }; // paused | exhausted | revoked
-  const price = Math.max(0, ent.pricePerCall);
-  const nextSpent = ent.budget.spentUnits + price;
-  if (ent.budget.capUnits !== null && nextSpent > ent.budget.capUnits) {
-    // Freeze it so the surface reflects the exhaustion; this call is denied.
-    if (ent.state === 'active') {
-      ent.state = 'exhausted';
-      ent.updatedAt = new Date().toISOString();
-      await persistEntitlement(storage, ent);
-    }
-    return { ok: false, reason: 'budget_exhausted' };
-  }
-  ent.budget.spentUnits = nextSpent;
-  ent.budget.calls += 1;
-  if (ent.budget.capUnits !== null && nextSpent >= ent.budget.capUnits) ent.state = 'exhausted';
-  ent.updatedAt = new Date().toISOString();
-  await persistEntitlement(storage, ent);
-  return { ok: true, entitlement: ent };
-}
-
-/**
- * Compute what THIS call costs + the advanced pricing state, per the entitlement's pricing model. Pure —
- * no mutation, no I/O (`nowMs` is passed in so it stays testable). The gate uses the result to check the
- * budget, settle `chargeUnits`, and then {@link commitSpend} the advanced `pricing`. `allowed:false` means
- * the call is refused without charge (a subscription rate-limit window is full).
- */
-export function computeCharge(ent: MeteredEntitlement, nowMs: number): ChargeDecision {
-  const p = ent.pricing ?? { model: 'per_call' };
-  if (p.model === 'bundle') {
-    if (p.callsRemaining > 0) {
-      return { allowed: true, chargeUnits: 0, pricing: { ...p, callsRemaining: p.callsRemaining - 1 } };
-    }
-    // Quota drained → refill: charge one more block and consume a call from it.
-    return { allowed: true, chargeUnits: Math.max(0, p.blockPrice), pricing: { ...p, callsRemaining: Math.max(0, p.blockSize - 1) } };
-  }
-  if (p.model === 'subscription') {
-    const nowIso = new Date(nowMs).toISOString();
-    let validUntil = p.validUntil, windowStart = p.windowStart, windowCount = p.windowCount, charge = 0;
-    if (nowMs >= new Date(validUntil).getTime()) {           // period expired → renew (charge the period fee)
-      charge = Math.max(0, p.periodPrice);
-      validUntil = new Date(nowMs + p.periodSeconds * 1000).toISOString();
-      windowStart = nowIso; windowCount = 0;
-    }
-    if (nowMs >= new Date(windowStart).getTime() + p.windowSeconds * 1000) { // rate window rolled over
-      windowStart = nowIso; windowCount = 0;
-    }
-    if (windowCount >= p.callsPerWindow) {                   // rate limit hit — refuse without charge
-      return { allowed: false, reason: 'rate_limited', chargeUnits: 0, pricing: { ...p, validUntil, windowStart, windowCount } };
-    }
-    return { allowed: true, chargeUnits: charge, pricing: { ...p, validUntil, windowStart, windowCount: windowCount + 1 } };
-  }
-  return { allowed: true, chargeUnits: Math.max(0, ent.pricePerCall), pricing: { model: 'per_call' } };
-}
-
-/** Peek: would a charge of `chargeUnits` fit under the cap right now? (No mutation — the G2 gate checks this
- *  BEFORE moving money, then calls {@link commitSpend} only after settlement succeeds, so a failed debit
- *  never leaves a phantom spend.) */
-export function budgetAllows(ent: MeteredEntitlement, chargeUnits: number): boolean {
-  if (ent.state !== 'active') return false;
-  return ent.budget.capUnits === null || ent.budget.spentUnits + Math.max(0, chargeUnits) <= ent.budget.capUnits;
-}
-
-/** Commit one call AFTER settlement succeeded: add `chargeUnits` to spend, bump calls, advance the pricing
- *  state, flip to `exhausted` at the cap. (Read-modify-write — see the concurrency note on {@link authorizeAndCharge}.) */
-export async function commitSpend(
-  storage: Storage, ent: MeteredEntitlement, chargeUnits: number, pricing?: PricingSpec,
-  /** The exact principal that made this call. The bill is the owner's; the call is theirs. */
-  callerGaii?: string,
-): Promise<MeteredEntitlement> {
-  const charged = Math.max(0, chargeUnits);
-  const carried = ent.grant ? Math.max(0, ent.grant.listPricePerCall) : 0;
-  ent.budget.spentUnits += charged;
-  ent.budget.calls += 1;
-  // A grant settles nothing, so its spend meter never moves; the provider's cost is the list price
-  // they chose not to charge, accumulated here. Without it "what is this costing me?" has no answer.
-  if (ent.grant) ent.grant.carriedUnits += carried;
-  if (callerGaii) recordCaller(ent, callerGaii, 1, charged, carried);
-  if (pricing) ent.pricing = pricing;
-  if (ent.budget.capUnits !== null && ent.budget.spentUnits >= ent.budget.capUnits) ent.state = 'exhausted';
-  ent.updatedAt = new Date().toISOString();
-  await persistEntitlement(storage, ent);
-  return ent;
-}
-
-/** Roll back one call's spend by `chargeUnits` (the gate calls this when the sandbox script throws AFTER
- *  settlement, in lockstep with the money refund). Floors at 0 and un-exhausts if this frees headroom. Does
- *  NOT rewind the pricing quota/window (a thrown call still consumed its slot — conservative). No-op if gone. */
-export async function refundSpend(
-  storage: Storage, consumerGaii: string, ext: string, action: string, chargeUnits: number,
-  callerGaii?: string,
-): Promise<void> {
-  const e = await readEntitlementForCall(storage, consumerGaii, ext, action);
-  if (!e) return;
-  const charged = Math.max(0, chargeUnits);
-  const carried = e.grant ? Math.max(0, e.grant.listPricePerCall) : 0;
-  e.budget.spentUnits = Math.max(0, e.budget.spentUnits - charged);
-  e.budget.calls = Math.max(0, e.budget.calls - 1);
-  // Undelivered work costs the provider nothing to carry either.
-  if (e.grant) e.grant.carriedUnits = Math.max(0, e.grant.carriedUnits - carried);
-  // The caller's own row rolls back in lockstep, or the breakdown stops summing to the total.
-  if (callerGaii) recordCaller(e, callerGaii, -1, -charged, -carried);
-  if (e.state === 'exhausted' && (e.budget.capUnits === null || e.budget.spentUnits < e.budget.capUnits)) {
-    e.state = 'active';
-  }
-  e.updatedAt = new Date().toISOString();
-  await persistEntitlement(storage, e);
+  const r = await reserveSpend(storage, ent, {});
+  if (!r.ok) return { ok: false, reason: r.reason === 'budget' ? 'budget_exhausted' : r.reason === 'inactive' ? ent.state : r.reason };
+  await commitSpend(storage, r.reservation);
+  return { ok: true, entitlement: r.reservation.entitlement };
 }
 
 /** Pause (owner off-switch) — stops authorising without losing the record/spend history. */
@@ -630,43 +554,47 @@ export async function issueGrant(
   },
 ): Promise<MeteredEntitlement> {
   const now = new Date().toISOString();
-  const prev = await readGrantForCall(storage, input.consumerGaii, input.ext, input.action);
-  const carriedForward = prev?.grant && prev.unit === input.unit ? prev.grant.carriedUnits : 0;
-  const value: MeteredEntitlement = {
-    entitlementId: prev?.entitlementId || randomUUID(),
-    consumerGaii: input.consumerGaii,
-    appId: input.appId ?? prev?.appId ?? null,
-    providerGhii: input.providerGhii,
-    ext: input.ext,
-    action: input.action,
-    capabilityLabel: input.capabilityLabel || `${input.ext}/${input.action}`,
-    unit: input.unit,
-    // Zero by construction: this is the whole point. A grant that charged anything would be a discount.
-    pricePerCall: 0,
-    currency: input.unit === 'money' ? (input.currency ?? 'EUR') : null,
-    pricing: { model: 'per_call' },
-    surface: input.surface ?? prev?.surface ?? null,
-    budget: { capUnits: null, spentUnits: 0, calls: prev?.budget.calls ?? 0 },
-    rakePercent: null,
-    tollMorsels: input.tollMorsels ?? null,
-    grant: {
-      grantedBy: input.grantedBy,
-      listPricePerCall: Math.max(0, Math.floor(input.listPricePerCall)),
-      carriedUnits: carriedForward,
-      capCarriedUnits: input.capCarriedUnits ?? null,
-      note: (input.note ?? '').slice(0, 500),
-      reason: input.reason ?? null,
-      issuedAt: prev?.grant?.issuedAt || now,
-    },
-    contractRef: `grant:${input.grantedBy}`,
-    escrowParty: null,
-    state: 'active',
-    createdAt: prev?.createdAt || now,
-    createdBy: input.grantedBy,
-    updatedAt: now,
-  };
-  await persistEntitlement(storage, value);
-  return value;
+  const freshId = randomUUID();
+  const since = Math.max(await heldSince(storage, input.consumerGaii), await heldSince(storage, input.providerGhii));
+  const issued = await changeEntitlement(storage, { ...input, grant: true }, (live) => {
+    // Another provider's grant at this coordinate, or an earlier holder's, is not one this provider carried.
+    const prev = live && sameSeller(live.providerGhii, input.providerGhii) && !isEarlierHolders(live, since) ? live : null;
+    const carriedForward = prev?.grant && prev.unit === input.unit ? prev.grant.carriedUnits : 0;
+    return {
+      entitlementId: prev?.entitlementId || freshId,
+      consumerGaii: input.consumerGaii,
+      appId: input.appId ?? prev?.appId ?? null,
+      providerGhii: input.providerGhii,
+      ext: input.ext,
+      action: input.action,
+      capabilityLabel: input.capabilityLabel || `${input.ext}/${input.action}`,
+      unit: input.unit,
+      // Zero by construction: this is the whole point. A grant that charged anything would be a discount.
+      pricePerCall: 0,
+      currency: input.unit === 'money' ? (input.currency ?? 'EUR') : null,
+      pricing: { model: 'per_call' },
+      surface: input.surface ?? prev?.surface ?? null,
+      budget: { capUnits: null, spentUnits: 0, calls: prev?.budget.calls ?? 0 },
+      rakePercent: null,
+      tollMorsels: input.tollMorsels ?? null,
+      grant: {
+        grantedBy: input.grantedBy,
+        listPricePerCall: Math.max(0, Math.floor(input.listPricePerCall)),
+        carriedUnits: carriedForward,
+        capCarriedUnits: input.capCarriedUnits ?? null,
+        note: (input.note ?? '').slice(0, 500),
+        reason: input.reason ?? null,
+        issuedAt: prev?.grant?.issuedAt || now,
+      },
+      contractRef: `grant:${input.grantedBy}`,
+      escrowParty: null,
+      state: 'active',
+      createdAt: prev?.createdAt || now,
+      createdBy: input.grantedBy,
+      updatedAt: now,
+    };
+  });
+  return issued!;
 }
 
 /**
@@ -674,61 +602,17 @@ export async function issueGrant(
  * whatever the consumer bought for themselves, which for most of them is nothing.
  */
 export async function revokeGrant(storage: Storage, consumerGaii: string, ext: string, action: string): Promise<boolean> {
-  const g = await readGrantForCall(storage, consumerGaii, ext, action);
-  if (!g || !g.grant) return false;
-  g.state = 'revoked';
-  g.updatedAt = new Date().toISOString();
-  await persistEntitlement(storage, g);
-  return true;
+  return !!(await changeEntitlement(storage, { consumerGaii, ext, action, grant: true }, live =>
+    (live?.grant ? { ...live, state: 'revoked', updatedAt: new Date().toISOString() } : null)));
 }
 
 /** The consumer's own off-switch acts on what the consumer BOUGHT — a grant is the provider's to withdraw. */
 async function flip(
   storage: Storage, consumerGaii: string, ext: string, action: string, state: MeteredEntitlement['state'],
 ): Promise<boolean> {
-  const ent = await readContractForCall(storage, consumerGaii, ext, action);
-  if (!ent) return false;
-  ent.state = state;
-  ent.updatedAt = new Date().toISOString();
-  await persistEntitlement(storage, ent);
-  return true;
-}
-
-/**
- * Attribute one call (or roll one back, with negative deltas) to the principal that made it.
- *
- * A right belongs to the owner and the bill goes to their balance; this is the other half of the
- * question. Rows are capped so one owner's fleet cannot grow a memory record without bound — past
- * {@link CALLER_ROWS_MAX} distinct callers the rest accumulate under {@link CALLER_OVERFLOW}, so the
- * rows still sum to `budget`, only the long tail loses its name.
- */
-function recordCaller(ent: MeteredEntitlement, callerGaii: string, calls: number, spent: number, carried: number): void {
-  const rows = (ent.callers ??= {});
-  const key = rows[callerGaii] || Object.keys(rows).length < CALLER_ROWS_MAX ? callerGaii : CALLER_OVERFLOW;
-  const row = rows[key] ?? { calls: 0, spentUnits: 0, carriedUnits: 0, lastUsedAt: '' };
-  row.calls = Math.max(0, row.calls + calls);
-  row.spentUnits = Math.max(0, row.spentUnits + spent);
-  row.carriedUnits = Math.max(0, row.carriedUnits + carried);
-  row.lastUsedAt = new Date().toISOString();
-  rows[key] = row;
-}
-
-export async function persistEntitlement(storage: Storage, value: MeteredEntitlement): Promise<void> {
-  // A grant lives in its own slot; writing it to the contract key is what would destroy a purchase.
-  const isGrant = !!value.grant;
-  await storage.setMemory({
-    key: isGrant
-      ? grantKey(value.consumerGaii, value.ext, value.action)
-      : entitlementKey(value.consumerGaii, value.ext, value.action),
-    ownerGaii: isGrant ? NS_GRANT : NS,
-    value,
-    visibility: 'private',
-    tags: ['metered-entitlement'],
-    ttlHours: null,
-    version: 1,
-    createdAt: value.createdAt,
-    updatedAt: value.updatedAt,
-  });
+  return !!(await changeEntitlement(storage, { consumerGaii, ext, action }, live =>
+    // A revoked contract stays revoked: pausing one would say that it can go on.
+    (live ? { ...live, state: live.state === 'revoked' ? 'revoked' : state, updatedAt: new Date().toISOString() } : null)));
 }
 
 /** An archived (past) contract — a superseded entitlement snapshot kept for the history view. */
@@ -771,16 +655,18 @@ export async function archiveEntitlement(
 
 /** Past (archived) contracts a consumer held — newest first. */
 export async function listEntitlementHistoryByConsumer(storage: Storage, consumerGaii: string): Promise<EntitlementHistoryEntry[]> {
+  const theirs = await sinceHeld(storage, consumerGaii);
   const items = await serviceRows(storage, NS_HISTORY, 'me-hist.');
   return items.map(r => r.value as EntitlementHistoryEntry)
-    .filter(v => v && v.archivedId && v.consumerGaii === consumerGaii)
+    .filter(v => v && v.archivedId && v.consumerGaii === consumerGaii && theirs(v))
     .sort((a, b) => (a.archivedAt < b.archivedAt ? 1 : -1));
 }
 
 /** Past (archived) contracts a provider sold — newest first. */
 export async function listEntitlementHistoryByProvider(storage: Storage, providerGhii: string): Promise<EntitlementHistoryEntry[]> {
+  const theirs = await sinceHeld(storage, providerGhii);
   const items = await serviceRows(storage, NS_HISTORY, 'me-hist.');
   return items.map(r => r.value as EntitlementHistoryEntry)
-    .filter(v => v && v.archivedId && v.providerGhii === providerGhii)
+    .filter(v => v && v.archivedId && v.providerGhii === providerGhii && theirs(v))
     .sort((a, b) => (a.archivedAt < b.archivedAt ? 1 : -1));
 }

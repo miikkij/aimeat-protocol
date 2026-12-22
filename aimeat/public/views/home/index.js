@@ -16,6 +16,7 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-22: The next message starts its own time in the toast (components/Toast.js useToastState).
  *   2026-12-20: The home has one h1, visually hidden: the menu word "Home" (WCAG 1.3.1, 2.4.6).
  *   2026-12-13: A visitor from another server (session `federated`) gets the visitor's page
  *     (visitor.js) in place of the account's home, whose owner-only reads answered the visitor
@@ -120,7 +121,7 @@ import { PageIntro } from '/components/PageIntro.js';
 import { ErrorNote } from '/components/ErrorNote.js';
 import { ActionRow } from '/components/ActionRow.js';
 import { Loud } from '/components/Action.js';
-import { ToastBox } from '/components/Toast.js';
+import { ToastBox, useToastState } from '/components/Toast.js';
 import { HomeJourney } from './journey.js';
 import NewsBand from '/views/home/news-band.js';
 import { HomeSettingsDialog } from '/views/home/settings-dialog.js';
@@ -189,7 +190,7 @@ function AccountHome({ navigate }) {
   // "connected" with (any AI of theirs has reached this node), so the two never disagree.
   const connected = !!state?.initialized || !!journey?.stages?.find((s) => s.id === 'connect')?.done;
   const [settingsOpen, setSettingsOpen] = useState(addressAsksForSettings);
-  const [toast, setToast] = useState('');
+  const [toast, say] = useToastState({ hold: true });
   // The wish waiting in this tab, in step with the wish card's own removal (wish-task.js).
   const [wish] = useWaitingWish();
 
@@ -239,10 +240,7 @@ function AccountHome({ navigate }) {
 
   // One line of feedback, and only for things that went wrong: the steps themselves report by
   // changing, which is louder than a message that fades.
-  const showToast = useCallback((msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 6000);
-  }, []);
+  const showToast = useCallback((msg) => say(msg, 'error'), [say]);
 
   const openSettings = useCallback(() => setSettingsOpen(true), []);
 
@@ -377,6 +375,6 @@ function AccountHome({ navigate }) {
       <${HomeSettingsDialog} open=${settingsOpen} onClose=${closeSettings}
         session=${session} showToast=${showToast}
         sections=${initialized ? homeSections : []} fold=${fold} />
-      <${ToastBox} toast=${toast ? { msg: toast, type: 'error' } : null} hold role="status" />
+      <${ToastBox} toast=${toast} hold role="status" />
     <//>`;
 }

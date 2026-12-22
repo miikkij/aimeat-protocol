@@ -18,11 +18,13 @@
  *   deletionDone · downloadAgreementPdf
  * @usage import { myAgreements, sendSignedCopy } from '/js/services/agreements.js';
  * @version-history
+ *   2026-12-22 — A signed copy refused for full storage is said in the reader's language (refusal-words.js).
  *   2026-10-27 — decideCopy sends uploaded_at, the copy the operator saw (secaudit2026oct26).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p, D5).
  */
 import { api, apiGet, apiPost, apiPatch } from '/js/api.js';
 import { authHeaders } from '/js/services/auth.js';
+import { uploadRefusalText } from '/js/refusal-words.js';
 
 const BASE = '/v1/compliance/agreements';
 const at = (id) => `${BASE}/${encodeURIComponent(id)}`;
@@ -66,7 +68,7 @@ export async function sendSignedCopy(id, file, kind, party) {
   const uploadUrl = mint?.data?.upload_url;
   if (!uploadUrl) throw new Error('The server gave no upload address.');
   const resp = await fetch(uploadTarget(uploadUrl), { method: 'PUT', headers: { 'Content-Type': mime }, body: file });
-  if (!resp.ok) throw new Error(`Upload failed (HTTP ${resp.status})`);
+  if (!resp.ok) throw new Error(await uploadRefusalText(resp, `Upload failed (HTTP ${resp.status})`));
   return apiPost(`${at(id)}/signed-copy`, { storage_key: key, kind, ...(party ? { party } : {}) }).then((r) => r?.data);
 }
 

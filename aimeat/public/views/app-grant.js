@@ -89,7 +89,7 @@
  *     screen is one step behind it, and the gear in the app opens it as before.
  *   v1.14.0 — 2026-12-22 — Every screen of the window says when the code that asks is a draft or other code
  *     than the app's published version, and that somebody with the right to edit the app may have
- *     written it (`unpublished` on the request; Jouni, 2026-12-22).
+ *     written it (`unpublished` on the request; Jouni, 2026-12-22). The sign-in dialog says it too.
  */
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -120,9 +120,12 @@ const tr = (key, fallback, vars) => {
   return s;
 };
 
-/** Whose code asks, when it is not the app's published version; nothing for a published app. */
+/** Whose code asks, when it is not the app's published version; '' for a published app. */
+const unpublishedWords = (request) => (request?.unpublished
+  ? tr('appGrant.unpublishedNotice', 'This is not the published version of {app}. It may be a draft, for example. Anyone with the right to edit the app may have written it.', { app: request.app_name })
+  : '');
 const unpublishedNotice = (request) => (request?.unpublished
-  ? html`<${Box} tone="edge"><${Note} kind="lead">${tr('appGrant.unpublishedNotice', 'This is a draft of {app} or other code that is not its published version, and somebody with the right to edit the app may have written it.', { app: request.app_name })}<//><//>`
+  ? html`<${Box} tone="edge"><${Note} kind="lead">${unpublishedWords(request)}<//><//>`
   : null);
 
 export default function AppGrant() {
@@ -151,17 +154,20 @@ export default function AppGrant() {
     // landed signed out (v27 P1). An app that asked for the create-account form (prompt=create) gets
     // the dialog open on it (v1.7.0).
     let prompt = '';
+    let notice = '';
     try {
       const res = await api(`/v1/app-grants/request/${encodeURIComponent(requestId)}`);
       prompt = res.data?.prompt || '';
-      // The screen under the dialog says it when the code that asks is a draft (v1.14.0).
+      // The dialog says it on every step when the code that asks is a draft: it covers the screen
+      // under it, which says the same once the dialog is closed (v1.14.0).
+      notice = unpublishedWords(res.data);
       setState((s) => (s.status === 'login' ? { ...s, request: res.data } : s));
     } catch (err) { swallowed('app-grant: the request before sign-in', err); }
     // The page's own strings go with it, so the dialog's first paint is not English (v1.10.1). An app
     // that asked for the code key field (prompt=key) gets the dialog open on it (v1.12.0).
     const i18n = tPrefix('modal.');
     const tab = prompt === 'create' ? 'register' : prompt === 'key' ? 'key' : '';
-    if (!showLoginModal(tab ? { tab, i18n } : { i18n })) window.location.href = '/v1/profile';
+    if (!showLoginModal({ i18n, ...(tab ? { tab } : {}), ...(notice ? { notice } : {}) })) window.location.href = '/v1/profile';
   }
 
   // The mailed link opens in another tab and signs the person in there. That tab stores the session,

@@ -99,6 +99,7 @@ e2e-ecosystem-capabilities
 e2e-einvoice-operator
 e2e-evals
 e2e-event-targets
+e2e-exchange-contract-money
 e2e-exchange-mcp
 e2e-exposure-conflicts
 e2e-exposure-report
@@ -148,7 +149,6 @@ e2e-operator-service-phase2
 e2e-organism-app-wall
 e2e-organism-approvals-mcp
 e2e-organism-directory-groups
-e2e-overage-charges
 e2e-owner-export-job
 e2e-owner-load-limits
 e2e-package-distribution
@@ -170,6 +170,7 @@ e2e-publish-gate-shared
 e2e-publish-gate-updates
 e2e-purpose-access-request
 e2e-purpose-owner-reach
+e2e-quota-full
 e2e-quote-to-payment
 e2e-receivers
 e2e-redirect-app-deleted

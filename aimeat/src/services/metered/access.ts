@@ -26,11 +26,22 @@
  *   to the caller that paid for it, and no node-side analytics or AI path reads it on the way. A change
  *   that makes one read it adds that code path to NODE_SIDE_READERS_OF_EXCHANGED_DATA
  *   (services/data-intermediation/art12.ts), which the compliance report's Article 12 row (a) states.
- * @structure MeteredOutcome · authoriseMeteredCall · providerOwnerOfCoordinate
+ * @structure MeteredOutcome · authoriseMeteredCall (decideMeteredCall · decideOnce · chargeCounted) · appSpendRefusal
  * @usage
  *   const outcome = await authoriseMeteredCall({ config, storage, caller, product });
  *   if (outcome.kind === 'settled') { try { …invoke… } catch { await outcome.refund(); } }
  * @version-history
+ *   v1.8.1 — 2026-12-22 — A failed call gives an app's ceiling the price back only when the settlement gave it
+ *     back; the pacing goes back every time (change-prover on portion 36).
+ *   v1.8.0 — 2026-12-22 — The call is counted on the stored contract before anything is charged, and decided
+ *     again when the contract changed (reserveSpend; F-8158e52bc6). A right of another seller counts as
+ *     none (F-f25a68e802). An agent's money charge counts against its daily purchase limit (F-987ece5bd2),
+ *     and every morsel a hosted app's call takes counts against the app's ceiling before it is taken
+ *     (F-fba1bbb00d). A failed call gives its pacing back (F-c7d30e7182). providerOwnerOfCoordinate moved
+ *     to ./coordinate.ts. Security review portion 36.
+ *   v1.7.1 — 2026-12-22 — `seller_deactivated`: a paid contract runs to its end while its seller's account is
+ *     closed; a call that takes new money is refused (`newMoney`), and every paid call once the operator
+ *     stopped the account's contracts too (account/contracts-stopped.ts) (Jouni, 2026-12-22).
  *   v1.7.0 — 2026-12-22 — `seller_deactivated`: a paid contract waits while its seller's account is
  *     deactivated, refused before the metering, the pacing and the settlement. A grant and a contract
  *     that costs the buyer nothing go on (Jouni, 2026-12-22).
@@ -73,10 +84,13 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { logger } from '../../utils/logger.js';
 import {
-  readEntitlementForCall, budgetAllows, computeCharge,
-  type MeteredEntitlement,
+  readEntitlementForCall, reserveSpend, refundSpend,
+  type MeteredEntitlement, type SpendReservation,
 } from './entitlements.js';
+import { checkCall, type CallRefusal } from './meter.js';
+import { providerOwnerOfCoordinate } from './coordinate.js';
 import {
   settleMeteredCharge, chargePacing, resolvePacingToll,
   type SettlementResult, type BeneficiaryAccrual,
@@ -84,10 +98,12 @@ import {
 import { commerceFeePercent } from '../marketplace-fee.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
 import { isPartyRef } from '../parties/contract.js';
-import type { UsageActorKind, UsageOutcome, UsageSurface } from '../../storage/interface.js';
+import type { AppGrantRecord, UsageActorKind, UsageOutcome, UsageSurface } from '../../storage/interface.js';
 import { usageActorOfRoles } from '../caller-facts.js';
 import { noteMemberUse } from '../federation/member-act/money.js';
 import { deactivatedSince } from '../account/deactivated.js';
+import { paidContractsStopped } from '../account/contracts-stopped.js';
+import { reserveAgentCall } from './agent-contract-limit.js';
 
 /** The permission a hosted app needs before it may draw on its owner's contracts. */
 export const SPEND_SCOPE = 'contract:spend';
@@ -122,8 +138,12 @@ export type MeteredOutcome =
   | { kind: 'app_cap_reached'; capMorsels: number; spentMorsels: number }
   /** A right exists but is not usable right now. */
   | { kind: 'inactive'; entitlement: MeteredEntitlement }
-  /** The seller's account is deactivated (`since`, YYYY-MM-DD): the paid contract waits. Nothing was charged. */
-  | { kind: 'seller_deactivated'; entitlement: MeteredEntitlement; since: string }
+  /**
+   * The seller's account is deactivated (`since`, YYYY-MM-DD) and nothing was charged. `newMoney`: this call
+   * would take new money for it, while what the buyer paid for before goes on working. Without it: the
+   * operator stopped the account's paid contracts as well, so the contract waits.
+   */
+  | { kind: 'seller_deactivated'; entitlement: MeteredEntitlement; since: string; newMoney?: boolean }
   | { kind: 'refused_rate'; entitlement: MeteredEntitlement }
   | { kind: 'refused_budget'; entitlement: MeteredEntitlement }
   /** A provider's grant has reached the ceiling they were willing to carry. */
@@ -215,21 +235,6 @@ function recordMeteredDecision(args: {
 }
 
 /**
- * The owner selling at a coordinate, when the coordinate says so. `apptool:alice/app.html` and
- * `agentwork:alice/bot` both name their seller; a bare extension name does not, so that door supplies it.
- */
-export function providerOwnerOfCoordinate(coordExt: string): string | null {
-  for (const prefix of ['apptool:', 'agentwork:', 'aifn:']) {
-    if (coordExt.startsWith(prefix)) {
-      const rest = coordExt.slice(prefix.length);
-      const slash = rest.indexOf('/');
-      return slash > 0 ? rest.slice(0, slash) : rest || null;
-    }
-  }
-  return null;
-}
-
-/**
  * When the spend permission began to exist. A grant given BEFORE this could not have been asked for
  * it, so refusing it now would revoke access the owner already granted, without asking them anything.
  */
@@ -291,9 +296,12 @@ export async function appSpendRefusal(
  *      who pays (see `metered-entitlements.ts`).
  *   3. STATE, RATE, CEILINGS — the contract's own limits, and a grant's separate carried ceiling.
  *      They write nothing, so a call they refuse is refused before anything is charged.
- *   4. PACING — charged before the settlement, so a paced-out call is refused before a payment moves.
+ *   4. COUNT — the call is counted on the stored contract, and the same limits are checked on the value
+ *      that is written. Whatever refuses the call after this takes the count back.
+ *   5. THE OWNER'S LIMITS — an agent's daily purchase limit in money, an app's ceiling in morsels.
+ *   6. PACING — charged before the settlement, so a paced-out call is refused before a payment moves.
  *      On a grant the provider carries it. When the settlement then refuses, the pacing is given back.
- *   5. SETTLE + ATTRIBUTE — move the value, apply the rake, advance the meter, record WHO called.
+ *   7. SETTLE — move the value and apply the rake.
  */
 export interface MeteredCallArgs {
   config: AimeatConfig;
@@ -352,8 +360,12 @@ export async function authoriseMeteredCall(args: MeteredCallArgs): Promise<Meter
       break;
     default:
       // Every refusal kind. This is the half that had no record anywhere before: a refused call is
-      // demand that was not served, and it is the most actionable row in the whole stream.
-      recordMeteredDecision({ ...shared, outcome: 'refused', reason: outcome.kind });
+      // demand that was not served, and it is the most actionable row in the whole stream. A refusal by the
+      // agent's daily purchase limit is named as that, so its owner finds which of their agents wait for one.
+      recordMeteredDecision({
+        ...shared, outcome: 'refused',
+        reason: outcome.kind === 'refused_product' && outcome.refusal.code.startsWith('PURCHASE_LIMIT') ? outcome.refusal.code.toLowerCase() : outcome.kind,
+      });
       break;
   }
   return outcome;
@@ -367,7 +379,26 @@ function costsTheBuyer(config: AimeatConfig, ent: MeteredEntitlement): boolean {
   return price > 0 || resolvePacingToll(config, ent.tollMorsels) > 0;
 }
 
+/** How long a call waits for the contract to settle down: another call paying for its period, or many at once. */
+const CONTRACT_WAIT_MS = 20_000;
+const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
+
+/**
+ * Decide until the decision holds. A decision is made on the contract as it was read and then counted on the
+ * stored one; when that one changed in between, or another call is paying for its period or block right
+ * now, nothing was counted or charged, and the call is decided again on what the contract is by then.
+ */
 async function decideMeteredCall(args: MeteredCallArgs): Promise<MeteredOutcome> {
+  const until = Date.now() + CONTRACT_WAIT_MS;
+  for (;;) {
+    const outcome = await decideOnce(args);
+    if (outcome.kind !== 'again') return outcome;
+    if (Date.now() >= until) return { kind: 'settlement_failed', entitlement: outcome.entitlement, reason: 'contract_busy' };
+    await pause(10 + Math.floor(Math.random() * 40));
+  }
+}
+
+async function decideOnce(args: MeteredCallArgs): Promise<MeteredOutcome | { kind: 'again'; entitlement: MeteredEntitlement }> {
   const { config, storage, caller, product, session } = args;
 
   // 1. Own capability → free. Before the lookup: a provider holding a contract against themselves
@@ -385,17 +416,18 @@ async function decideMeteredCall(args: MeteredCallArgs): Promise<MeteredOutcome>
   //    out of its own extension — the door answered SCOPE_DENIED for a call that was free.)
   //    `no_right` means no charge is authorised here; the caller's door decides what to offer, and
   //    every path that actually charges re-checks the permission (see below and paywall.ts step 3.9).
-  const ent = await readEntitlementForCall(storage, caller, product.ext, product.action);
+  //
+  //    A right made with another seller than the one whose product this is counts as none, and a grant of
+  //    another seller gives way to the contract the caller bought (readEntitlementForCall).
+  const ent = await readEntitlementForCall(storage, caller, product.ext, product.action, providerOwner);
   if (!ent) return { kind: 'no_right' };
 
-  // 2a. A paid contract waits while its seller's account is deactivated, whatever it sells (a data
-  //     package, an extension action, an app tool, a function, agent work): nobody answers for the sale
-  //     then, as for a buyer with no account here (exchange/party-buy.ts). Asked before the limits, the
-  //     pacing and the settlement, so nothing is counted or charged. The contract is not touched, and it
-  //     works again when the account opens. What costs the buyer nothing goes on: the data a deactivated
-  //     account left to the node's people stays.
-  if (ent.state === 'active' && costsTheBuyer(config, ent)) {
-    const since = await deactivatedSince(storage, ent.providerGhii);
+  // 2a. The operator closed the seller's account AND stopped its paid contracts (an account closed for
+  //     abuse): every call that costs the buyer waits, whatever it sells. Asked before the limits, the
+  //     pacing and the settlement, so nothing is counted or charged. The contract is not touched. What
+  //     costs the buyer nothing goes on: the data a deactivated account left to the node's people stays.
+  if (costsTheBuyer(config, ent)) {
+    const since = await paidContractsStopped(storage, ent.providerGhii);
     if (since) return { kind: 'seller_deactivated', entitlement: ent, since };
   }
 
@@ -412,38 +444,97 @@ async function decideMeteredCall(args: MeteredCallArgs): Promise<MeteredOutcome>
   if (productRefusal) return { kind: 'refused_product', entitlement: ent, refusal: productRefusal };
   const appGrant = session?.appGrantId ? await storage.getAppGrant(session.appGrantId) : null;
 
-  // 3. Limits: the contract's state, its rate window, a grant's carried ceiling and the budget. They
-  //    read the entitlement and write nothing, so they are asked BEFORE the pacing below: a call they
-  //    refuse leaves no pacing rows and moves no morsels (secaudit 2026-10-31,
-  //    f-secaudit2026oct31-extra-metered-pacing-order). They were asked after it, and a refused call
-  //    kept its pacing charge.
-  if (ent.state !== 'active') return { kind: 'inactive', entitlement: ent };
+  // 3. Limits: the contract's state, its rate window, a grant's carried ceiling and the budget
+  //    (./meter.ts checkCall). They read the entitlement and write nothing, so they are asked BEFORE the
+  //    pacing below: a call they refuse leaves no pacing rows and moves no morsels (secaudit 2026-10-31,
+  //    f-secaudit2026oct31-extra-metered-pacing-order). They are asked again, on the stored contract, when
+  //    the call is counted at step 4.
+  const checked = checkCall(ent, Date.now());
+  if (!checked.ok) return refusedByContract(checked.reason, ent);
+  const charge = checked.decision.chargeUnits;
 
-  const decision = computeCharge(ent, Date.now());
-  if (!decision.allowed) return { kind: 'refused_rate', entitlement: ent };
-
-  // A grant's ceiling is on what the PROVIDER carries. The consumer spends nothing, so the ordinary
-  // budget check below can never fire on one, and "carry them up to 500 morsels" would mean nothing.
-  if (ent.grant && ent.grant.capCarriedUnits !== null
-      && ent.grant.carriedUnits + ent.grant.listPricePerCall > ent.grant.capCarriedUnits) {
-    return { kind: 'refused_grant_cap', entitlement: ent };
+  // 3a. What the buyer has paid for works to its end although the seller's account is closed. A call that
+  //     takes NEW MONEY for a closed seller is a new sale, and nobody answers for it: a price per call, the
+  //     next block, the next month (commerce/seller-open.ts asks the same of a purchase). Pacing is no money.
+  if (ent.unit === 'money' && charge > 0) {
+    const since = await deactivatedSince(storage, ent.providerGhii);
+    if (since) return { kind: 'seller_deactivated', entitlement: ent, since, newMoney: true };
   }
-
-  if (!budgetAllows(ent, decision.chargeUnits)) return { kind: 'refused_budget', entitlement: ent };
 
   // 3b. An outside party (services/parties/) has no account to charge and no morsel balance: it paid
   //     its contract in advance at the purchase (services/exchange/party-buy.ts). A call inside what it
   //     paid is settled at 0 with no pacing (the party's own rate limit paces it); a call that would
   //     charge again (a new month, a new block) is refused and the party buys again (plan D5.4).
-  if (isPartyRef(caller)) {
-    if (decision.chargeUnits > 0) return { kind: 'prepaid_ended', entitlement: ent };
-    const settled = await settleMeteredCharge({ config, storage, ent, caller, product, charge: 0, newPricing: decision.pricing });
-    if (settled.kind === 'insufficient') return { kind: 'prepaid_ended', entitlement: ent };
-    if (settled.kind === 'failed') return { kind: 'settlement_failed', entitlement: ent, reason: settled.reason };
-    return { kind: 'settled', entitlement: ent, charged: 0, refund: settled.refund, accrue: settled.accrue };
-  }
+  const party = isPartyRef(caller);
+  if (party && charge > 0) return { kind: 'prepaid_ended', entitlement: ent };
 
-  // 4. Pacing, on every call the limits allow. The one brake that bounds RATE rather than total
+  // 4. Count the call on the stored contract, before anything moves. Of calls that run at once, each sees
+  //    the ones counted before it, so the budget, a grant's ceiling, the rate window and a prepaid block
+  //    hold; the check and the write were apart, and parallel calls passed all four (security review
+  //    portion 36, F-8158e52bc6). From here on, whatever refuses the call takes the count back.
+  const counted = await reserveSpend(storage, ent, { caller, expectCharge: charge });
+  if (!counted.ok) {
+    return counted.reason === 'changed' || counted.reason === 'gone' ? { kind: 'again', entitlement: ent }
+      : refusedByContract(counted.reason, counted.entitlement ?? ent);
+  }
+  const { reservation } = counted;
+  /** What was taken for this call beside the price, newest last; given back when the call is refused or fails. */
+  const taken: Array<() => Promise<unknown>> = [];
+  const giveBack = async (): Promise<void> => {
+    for (const undo of taken.splice(0).reverse()) {
+      // One that cannot be given back does not keep the others.
+      await undo().catch((err: unknown) => logger.error('[metered-access] a limit or pacing taken for a call could not be given back', { product: product.label, caller, error: String(err) }));
+    }
+  };
+  const refuse = async (answer: MeteredOutcome): Promise<MeteredOutcome> => {
+    await giveBack();
+    await refundSpend(storage, reservation);
+    return answer;
+  };
+  try {
+    return await chargeCounted({ args, ent, reservation, appGrant, party, taken, refuse, giveBack });
+  } catch (err) {
+    // Nothing may stay counted or taken for a call that never ran.
+    await refuse({ kind: 'settlement_failed', entitlement: ent, reason: 'settlement_failed' });
+    throw err;
+  }
+}
+
+/** A contract's own refusal as the outcome a surface renders. */
+function refusedByContract(reason: CallRefusal, ent: MeteredEntitlement): MeteredOutcome | { kind: 'again'; entitlement: MeteredEntitlement } {
+  switch (reason) {
+    case 'opening': return { kind: 'again', entitlement: ent };
+    case 'inactive': return { kind: 'inactive', entitlement: ent };
+    case 'rate': return { kind: 'refused_rate', entitlement: ent };
+    case 'grant_cap': return { kind: 'refused_grant_cap', entitlement: ent };
+    case 'budget': return { kind: 'refused_budget', entitlement: ent };
+  }
+}
+
+/**
+ * Charge a call that is counted on its contract: the limits its owner set for the agent or the app, the
+ * pacing, and the price. Each is taken in one step that checks and counts together, and each is given back
+ * when a later one refuses.
+ */
+async function chargeCounted(c: {
+  args: MeteredCallArgs; ent: MeteredEntitlement; reservation: SpendReservation; appGrant: AppGrantRecord | null; party: boolean;
+  taken: Array<() => Promise<unknown>>; refuse: (answer: MeteredOutcome) => Promise<MeteredOutcome>; giveBack: () => Promise<void>;
+}): Promise<MeteredOutcome> {
+  const { args, ent, reservation, appGrant, taken, refuse, giveBack } = c;
+  const { config, storage, caller, product } = args;
+  const { charge } = reservation;
+
+  // 5. The daily purchase limit the owner set for this agent holds for a contract call as it does for a
+  //    checkout; ./agent-contract-limit.ts has the three cases.
+  const limit = await reserveAgentCall({ storage, config }, { caller, roles: args.session?.roles, ent, charge });
+  if (limit.refusal) {
+    const { status, code, message } = limit.refusal;
+    return refuse({ kind: 'refused_product', entitlement: ent, refusal: { statusCode: status, code, message } });
+  }
+  const releaseLimit = limit.release;
+  taken.push(releaseLimit);
+
+  // 6. Pacing, on every call the limits allow. The one brake that bounds RATE rather than total
   //    spend, which is the property a money budget does not have.
   //    Part of the pacing burns, the operator share goes where the fee policy sends it, and the rest
   //    is credited to the provider. A grant covers both halves of a price, so the provider pays the
@@ -454,38 +545,58 @@ async function decideMeteredCall(args: MeteredCallArgs): Promise<MeteredOutcome>
   //    counted as carried), so the provider pays it here; with the toll alone a granted
   //    call of such a source burned nothing and the brake was off.
   const tollOnlyGrant = !!ent.grant && ent.unit === 'morsels' && ent.tollMorsels === 0 && ent.grant.listPricePerCall > 0;
-  const toll = tollOnlyGrant ? ent.grant!.listPricePerCall : resolvePacingToll(config, ent.tollMorsels);
+  const toll = c.party ? 0 : tollOnlyGrant ? ent.grant!.listPricePerCall : resolvePacingToll(config, ent.tollMorsels);
+
+  //    The ceiling the owner set for this app is on every morsel its call takes from them: the pacing and a
+  //    morsel contract's amount together. Counted before they are taken, in one statement, so calls that
+  //    run at once do not each pass it. Under a grant the provider pays, so nothing counts. Money is in
+  //    micro-units and is not counted here: a money contract is held by its own cap.
+  const appToll = appGrant && !ent.grant ? toll : 0;
+  const appPrice = appGrant && !ent.grant && ent.unit === 'morsels' ? charge : 0;
+  const appMorsels = appToll + appPrice;
+  let giveBackToApp: (morsels: number) => Promise<void> = async () => {};
+  if (appGrant && appMorsels > 0) {
+    if (!await storage.addAppGrantSpend(appGrant.grantId, appMorsels)) {
+      const now = await storage.getAppGrant(appGrant.grantId);
+      return refuse({ kind: 'app_cap_reached', capMorsels: now?.spendCapMorsels ?? appGrant.spendCapMorsels ?? 0, spentMorsels: now?.spentMorsels ?? 0 });
+    }
+    giveBackToApp = async (morsels) => { if (morsels > 0) await storage.giveBackAppGrantSpend(appGrant.grantId, morsels); };
+  }
+  const uncountApp = () => giveBackToApp(appMorsels);
+  taken.push(uncountApp);
+
   const paced = await chargePacing({
     config, storage, caller, label: product.label, amount: toll,
     payer: ent.grant ? ent.providerGhii : null,
     providerGhii: ent.grant ? null : ent.providerGhii,
     feePercent: ent.rakePercent ?? commerceFeePercent(config),
   });
-  if (!paced) return { kind: 'insufficient', entitlement: ent, needed: toll, carried: !!ent.grant };
+  if (!paced) return refuse({ kind: 'insufficient', entitlement: ent, needed: toll, carried: !!ent.grant });
+  taken.push(paced.reverse);
 
-  // 5. Move it, and record who caused it.
-  const settled: SettlementResult = await settleMeteredCharge({
-    config, storage, ent, caller, product, charge: decision.chargeUnits, newPricing: decision.pricing,
-  });
-  // The settlement's own atomic debit (or the money rail) is the decision here, so it can only refuse
-  // after the pacing above was charged. The pacing is given back on that refusal, because the call
-  // does not run and the answer tells the caller nothing was charged.
-  if (settled.kind === 'insufficient') {
-    await paced.reverse();
-    return { kind: 'insufficient', entitlement: ent, needed: settled.needed, carried: false };
-  }
-  if (settled.kind === 'failed') {
-    await paced.reverse();
-    return { kind: 'settlement_failed', entitlement: ent, reason: settled.reason };
-  }
-  // What the app spent of its owner's money, so the ceiling means something on the next call. Only
-  // morsels are counted against it: a money charge is denominated in micro-units and the two are not
-  // the same number, so summing them into one ceiling would be the bug this file already fixed once.
-  if (appGrant && settled.charged > 0 && ent.unit === 'morsels') {
-    await storage.updateAppGrant(appGrant.grantId, { spentMorsels: (appGrant.spentMorsels ?? 0) + settled.charged });
-  }
+  // 7. Move the price. The settlement's own atomic debit (or the money rail) is the decision here, so it
+  //    can only refuse after the pacing above was charged. Everything taken is given back on that refusal,
+  //    because the call does not run and the answer tells the caller nothing was charged.
+  const settled: SettlementResult = await settleMeteredCharge({ config, storage, ent, caller, product, charge, reservation });
+  if (settled.kind === 'insufficient') return refuse({ kind: 'insufficient', entitlement: ent, needed: settled.needed, carried: false });
+  if (settled.kind === 'failed') return refuse({ kind: 'settlement_failed', entitlement: ent, reason: settled.reason });
+
+  // The agent's day and the app's ceiling get the price back only when the price goes back, which the
+  // settlement decides: a month or a block that stays open stays paid and stays counted.
+  taken.splice(taken.indexOf(releaseLimit), 1);
+  taken.splice(taken.indexOf(uncountApp), 1);
+  let refunded = false;
   return {
-    kind: 'settled', entitlement: ent, charged: settled.charged,
-    refund: settled.refund, accrue: settled.accrue,
+    kind: 'settled', entitlement: reservation.entitlement, charged: settled.charged, accrue: settled.accrue,
+    // The work failed: the price goes back as the settlement decides, and with it what was taken beside it,
+    // the pacing included, as a call without a contract gives it back (extension-access/paywall.ts).
+    refund: async () => {
+      if (refunded) return;
+      refunded = true;
+      const back = await settled.refund();
+      if (back > 0) await releaseLimit();
+      await giveBackToApp(appToll + (back > 0 ? appPrice : 0));
+      await giveBack();
+    },
   };
 }

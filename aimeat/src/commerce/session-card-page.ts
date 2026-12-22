@@ -30,21 +30,31 @@
  *   A PAGE WITHOUT A PURCHASE (returnOrphanPage). The buyer removed the checkout, or its record's
  *   lifetime ended, and the page was paid after that. The page names the node that opened it, so this
  *   node returns the money of its own pages and leaves another node's alone.
- * @structure cardPageOf · notOurCardPage · PaidPageRefused · refusePaidPage · returnOrphanPage
+ *   A PAYMENT THE SELLER HOLDS. A page's payment that could not go back stays on an open checkout
+ *   (`pendingPayments`, commerce/collect-payment.ts), as one of a failed delivery does. Before a new page
+ *   is opened, settleBeforeCardPage uses it or returns it: a person cannot pay on a second page while the
+ *   first payment is with the seller. When it pays for the checkout as it is, the answer is the address the
+ *   person comes back to after paying, with that payment as the instrument, so nobody pays again.
+ * @structure cardPageOf · notOurCardPage · PaidPageRefused · refusePaidPage · settleBeforeCardPage · returnOrphanPage
  * @usage
  *   const page = cardPageOf(session, handlerId, instrument);
  *   if (page) return refusePaidPage(ctx, session, key, page, refusal);   // always throws
+ *   const ready = await settleBeforeCardPage(ctx, session, returnUrl);   // before a page is opened
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A page's payment that did not go back stays on the checkout, and no new page is
+ *     opened before it is used or returned: settleBeforeCardPage (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34, F-4a8f4b62e6, F-46fb32636b).
  */
-import type { CheckoutSessionRecord, PaymentContext, RefundOutcome } from './types.js';
+import type { CheckoutSessionRecord, PaymentContext, PendingPayment, RefundOutcome } from './types.js';
 import { CommerceError } from './errors.js';
 import { PaymentError, getPaymentHandler } from './payment-handlers.js';
-import { STRIPE_CHECKOUT_HANDLER_ID, readCardPage, type CardPageFacts } from './stripe-checkout.js';
+import { STRIPE_CHECKOUT_HANDLER_ID, readCardPage, paidReturnUrl, type CardPageFacts } from './stripe-checkout.js';
 import { temporaryFailure } from './late-card-page.js';
-import { refundCollected, refundSentence, recordUndeliveredPayment } from './undelivered-payment.js';
+import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
+import { heldPayment, settleHeldPayments } from './collect-payment.js';
+import { claimSessionForCompletion, releaseSessionClaim } from './session-claim.js';
 import { readPsp } from './psp-record.js';
-import { sessionRecordTtlHours } from './session-record.js';
+import { sessionRecordTtlHours, sessionRecordKey } from './session-record.js';
 import { readStoredSession } from './session-shared.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -66,6 +76,8 @@ export function cardPageOf(session: CheckoutSessionRecord, handlerId: string | u
 export function notOurCardPage(session: CheckoutSessionRecord, handlerId: string | undefined, instrument: unknown): PaymentError | null {
   if (handlerId !== STRIPE_CHECKOUT_HANDLER_ID || typeof instrument !== 'string' || !session.cardPages) return null;
   if (session.cardPages.includes(instrument)) return null;
+  // The payment the seller holds, as settleBeforeCardPage named it: collectPayment asks about it first.
+  if (session.pendingPayments?.some(p => p.taken?.trackingCode === instrument)) return null;
   return new PaymentError('PAYMENT_MISMATCH', 409, 'That card payment was not made on a card page of this checkout. Open the card page of this checkout to pay.');
 }
 
@@ -102,6 +114,10 @@ export async function refusePaidPage(ctx: PaymentContext, session: CheckoutSessi
   if (stored.receipt?.trackingCode === facts.payment) throw refusal;
 
   const payment = facts.payment;
+  const held = heldPayment(ctx, {
+    handler: STRIPE_CHECKOUT_HANDLER_ID, seller: { ghii: sellerGhii, owner: localAccountName(sellerGhii), psp },
+    amount: facts.amount, currency: facts.currency || session.currency, trackingCode: payment,
+  });
   type Turn = 'mine' | 'busy' | RefundOutcome['outcome'];
   let turn: Turn = 'busy';
   await updateMemoryRecord(ctx.storage, session.buyerGhii, key, rec => {
@@ -114,7 +130,7 @@ export async function refusePaidPage(ctx: PaymentContext, session: CheckoutSessi
     const back = facts.refunded || (!before && (cur.refundedTrackingCodes ?? []).includes(payment));
     if (before && !back && Date.now() - Date.parse(before.at) < RETURN_STALE_MS) return UNCHANGED;
     turn = back ? 'refunded' : 'mine';
-    return sessionWrite(withReturn(cur, payment, back ? 'refunded' : undefined));
+    return sessionWrite(withReturn(cur, held, back ? 'refunded' : undefined));
   });
   const settled = turn as Turn;
   if (settled === 'busy') {
@@ -125,17 +141,26 @@ export async function refusePaidPage(ctx: PaymentContext, session: CheckoutSessi
   const outcome = await giveBack(ctx, { sellerGhii, psp, facts, session: { ...session, sellerGhii }, reason: `${refusal.code}: ${refusal.message}` });
   await updateMemoryRecord(ctx.storage, session.buyerGhii, key, rec => {
     const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
-    return cur ? sessionWrite(withReturn(cur, payment, outcome)) : UNCHANGED;
+    return cur ? sessionWrite(withReturn(cur, held, outcome)) : UNCHANGED;
   });
+  // A failed delivery left this payment with the seller, and it has gone back now.
+  if (outcome === 'refunded') await settleUndeliveredPayment(ctx.storage, sellerGhii, session.id, payment, 'returned');
   logger.warn('[commerce] a paid card page came back for a checkout that cannot be completed with it', { session: session.id, code: refusal.code, status: stored.status, refund: outcome });
   throw new PaidPageRefused(refusal, outcome, pageSentence(outcome, session.id));
 }
 
-/** The session with one payment marked as returned, or as being returned. A new page then has a key of its own (updatedAt). */
-function withReturn(cur: CheckoutSessionRecord, payment: string, outcome: RefundOutcome['outcome'] | undefined): CheckoutSessionRecord {
+/**
+ * The session with one payment marked as returned, or as being returned. A new page then has a key of its
+ * own (updatedAt). One that did not go back stays on the list of a checkout that is not completed.
+ */
+function withReturn(cur: CheckoutSessionRecord, held: PendingPayment, outcome: RefundOutcome['outcome'] | undefined): CheckoutSessionRecord {
   const now = new Date().toISOString();
+  const payment = held.chargeKey;
+  const others = (cur.pendingPayments ?? []).filter(p => p.taken?.trackingCode !== payment);
+  const pending = !outcome ? cur.pendingPayments ?? []
+    : cur.status !== 'completed' && (outcome === 'failed' || outcome === 'not_possible') ? [...others, held] : others;
   return {
-    ...cur, updatedAt: now,
+    ...cur, updatedAt: now, pendingPayments: pending.length ? pending : undefined,
     refundedTrackingCodes: [...(cur.refundedTrackingCodes ?? []).filter(c => c !== payment), payment].slice(-20),
     returnedPayments: { ...(cur.returnedPayments ?? {}), [payment]: { at: cur.returnedPayments?.[payment]?.at ?? now, ...(outcome ? { outcome } : {}) } },
   };
@@ -144,6 +169,32 @@ function withReturn(cur: CheckoutSessionRecord, payment: string, outcome: Refund
 const sessionWrite = (next: CheckoutSessionRecord) => ({
   value: next as unknown as Record<string, unknown>, visibility: 'owner' as const, tags: ['commerce'], ttlHours: sessionRecordTtlHours(next),
 });
+
+/**
+ * Before a card page is opened for a checkout: use or return the payments the seller holds from earlier
+ * tries, under the same claim a completion takes, so the two never run at once. Answers the session to
+ * open the page for, or `paid`: the address with the held payment that completes the checkout as it is.
+ * Throws EARLIER_PAYMENT_HELD when one could not go back.
+ */
+export async function settleBeforeCardPage(ctx: PaymentContext, asked: CheckoutSessionRecord, returnUrl: string): Promise<{
+  session: CheckoutSessionRecord; paid?: { url: string; stripeSession: string };
+}> {
+  if (asked.status !== 'open' || asked.total <= 0 || !asked.pendingPayments?.some(p => p.taken)) return { session: asked };
+  const key = sessionRecordKey(asked.id);
+  await claimSessionForCompletion(ctx.storage, asked, key);
+  let session = await readStoredSession(ctx.storage, asked.buyerGhii, asked.id) ?? asked;
+  let settled: Awaited<ReturnType<typeof settleHeldPayments>> | null = null;
+  try {
+    settled = await settleHeldPayments(ctx, session);
+  } finally {
+    if (settled) session = { ...session, pendingPayments: settled.pending.length ? settled.pending : undefined };
+    await releaseSessionClaim(ctx.storage, session, key);
+  }
+  if (settled.refusal) throw settled.refusal;
+  const code = settled.pays?.taken?.trackingCode;
+  session = await readStoredSession(ctx.storage, asked.buyerGhii, asked.id) ?? session;
+  return code ? { session, paid: { url: paidReturnUrl(returnUrl, session.id, code), stripeSession: code } } : { session };
+}
 
 /** Return the payment of one card page, or keep it as undelivered for the seller and the operator. */
 async function giveBack(ctx: PaymentContext, a: {

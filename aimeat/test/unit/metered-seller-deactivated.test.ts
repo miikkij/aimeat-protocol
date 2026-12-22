@@ -3,15 +3,19 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The metered chokepoint (services/metered/access.ts) while the seller's account is
- *   deactivated: a contract that costs the buyer anything answers `seller_deactivated` before the
- *   limits, the pacing and the settlement, and the contract record stays byte for byte as it was. A
- *   grant and a contract that costs nothing go on. An extension's own purchase (ctx.buy) answers the
- *   same code. Real in-memory SQLite. The surfaces are in test/e2e-seller-deactivated.ts.
+ *   deactivated. What the buyer has paid for (a running month, a block with calls left) and what only
+ *   paces work to their end. A call that would take new money for the seller, and every call that costs
+ *   the buyer anything once the operator stopped the contracts too, answers `seller_deactivated` before
+ *   the pacing and the settlement, and the contract record stays byte for byte as it was. A grant and a
+ *   contract that costs nothing go on in both. An extension's own purchase (ctx.buy) answers the same
+ *   code. Real in-memory SQLite. The surfaces are in test/e2e-seller-deactivated.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/metered-seller-deactivated.test.ts
  * @version-history
+ *   v2.0.0 — 2026-12-22 — A paid contract runs to its end, and the operator can stop it (Jouni,
+ *     2026-12-22). In v1 every paid contract waited while the account was closed.
  *   v1.0.0 — 2026-12-22 — Initial (Jouni, 2026-12-22).
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -20,6 +24,9 @@ import { authoriseMeteredCall } from '../../src/services/metered/access.js';
 import { persistEntitlement, readContractForCall, type MeteredEntitlement } from '../../src/services/metered/entitlements.js';
 import { meteredRefusalText } from '../../src/services/extension-access/metered-response.js';
 import { buyForExtension } from '../../src/services/extension/purchase.js';
+import { setPaidContractsStopped } from '../../src/services/account/contracts-stopped.js';
+import { registerPaymentHandler, resetPaymentHandlers } from '../../src/commerce/payment-handlers.js';
+import { testMoneyPaymentHandler } from '../../src/commerce/test-money-handler.js';
 
 const NODE = 'meter-node';
 const BUYER = `bob@${NODE}`;
@@ -62,27 +69,72 @@ const month = () => ({
   validUntil: new Date(Date.now() + 86_400_000).toISOString(), windowStart: new Date().toISOString(), windowCount: 1,
 });
 
+const EUR = { unit: 'money' as const, currency: 'EUR', tollMorsels: 0 };
+const block = (callsRemaining: number) => ({ model: 'bundle' as const, blockSize: 10, blockPrice: 20_000, callsRemaining });
+/** What the buyer has already paid for, and what paces and costs no money. */
+const PAID: Array<[string, Partial<MeteredEntitlement>]> = [
+  ['a paid month', { ...EUR, pricePerCall: 0, pricing: month() }],
+  ['a block of calls with some left', { ...EUR, pricePerCall: 0, pricing: block(4) }],
+  ['pacing alone', { pricePerCall: 0 }],
+  ['a contract of the time when a price was in morsels', {}],
+];
+/** Each call here takes new money for the seller. */
+const NEW_MONEY: Array<[string, Partial<MeteredEntitlement>]> = [
+  ['a price per call', { ...EUR, pricePerCall: 10_000 }],
+  ['a price per call inside a budget the buyer set', { ...EUR, pricePerCall: 10_000, budget: { capUnits: 1_000_000, spentUnits: 0, calls: 0 } }],
+  ['the next block', { ...EUR, pricePerCall: 0, pricing: block(0) }],
+  ['the next month', { ...EUR, pricePerCall: 0, pricing: { ...month(), validUntil: '2026-12-21T00:00:00.000Z' } }],
+];
+const stop = (on: boolean) => setPaidContractsStopped(storage, 'sally', NODE, on, 'op');
+
+async function refusedWithNothingMoved(words: RegExp): Promise<void> {
+  const before = await stored();
+  const out = await call();
+  expect(out).toMatchObject({ kind: 'seller_deactivated', since: '2026-12-20' });
+  expect(await stored()).toEqual(before);
+  expect(await balances()).toEqual([100, 100]);
+  const said = meteredRefusalText(out as never, 'paidext/run', config);
+  expect(said).toMatchObject({ status: 403, code: 'ACCOUNT_DISABLED' });
+  expect(said.message).toMatch(/not available now.*Nothing was charged\. Your contract stays/s);
+  expect(said.message).toMatch(words);
+}
+
 describe('a paid contract of a deactivated seller', () => {
-  it.each([
-    ['a price per call', {}],
-    ['pacing alone', { pricePerCall: 0 }],
-    ['a block of calls with some left', { pricePerCall: 0, tollMorsels: 0, pricing: { model: 'bundle' as const, blockSize: 10, blockPrice: 20, callsRemaining: 4 } }],
-    ['a paid month', { pricePerCall: 0, tollMorsels: 0, pricing: month() }],
-  ])('%s: refused with nothing counted or charged, and works again when the account opens', async (_what, terms) => {
+  beforeEach(() => { registerPaymentHandler(testMoneyPaymentHandler()); });
+  afterEach(() => { resetPaymentHandlers(); });
+
+  it.each(PAID)('USE: %s works to its end while the account is closed', async (_what, terms) => {
     await contract(terms);
-    const before = await stored();
     await setDisabled(true);
-    const out = await call();
-    expect(out).toMatchObject({ kind: 'seller_deactivated', since: '2026-12-20' });
-    expect(await stored()).toEqual(before);
-    expect(await balances()).toEqual([100, 100]);
-    const said = meteredRefusalText(out as never, 'paidext/run', config);
-    expect(said).toMatchObject({ status: 403, code: 'ACCOUNT_DISABLED' });
-    expect(said.message).toMatch(/not available now.*Nothing was charged\. Your contract stays/s);
+    expect((await call()).kind).toBe('settled');
+    expect((await stored())!.budget.calls).toBe(1);
+  });
+
+  it.each(PAID)('%s: refused with nothing counted or charged when the operator stopped the contracts too, and works again when the stop is lifted', async (_what, terms) => {
+    await contract(terms);
+    await setDisabled(true);
+    await stop(true);
+    await refusedWithNothingMoved(/operator of this server stopped its contracts/);
+    await stop(false);
+    expect((await call()).kind).toBe('settled');
+  });
+
+  it.each(NEW_MONEY)('%s is a new sale: refused with nothing counted or charged, and works again when the account opens', async (_what, terms) => {
+    await contract(terms);
+    await setDisabled(true);
+    await refusedWithNothingMoved(/this call would be a new purchase/);
 
     await setDisabled(false);
     expect((await call()).kind).toBe('settled');
     expect((await stored())!.budget.calls).toBe(1);
+  });
+
+  it('a block runs out: its last calls work, and the call that would take the next block is refused', async () => {
+    await contract({ ...EUR, pricePerCall: 0, pricing: block(2) });
+    await setDisabled(true);
+    expect([(await call()).kind, (await call()).kind]).toEqual(['settled', 'settled']);
+    expect((await stored())!.pricing).toMatchObject({ callsRemaining: 0 });
+    await refusedWithNothingMoved(/this call would be a new purchase/);
   });
 
   it('what costs the buyer nothing goes on: a free contract, and a grant the seller carries', async () => {
@@ -94,6 +146,11 @@ describe('a paid contract of a deactivated seller', () => {
     } });
     expect((await call()).kind).toBe('settled');
     expect((await balances())[0]).toBe(100);
+    // The operator's stop is about what buyers pay for: the same two go on under it.
+    await stop(true);
+    expect((await call()).kind).toBe('settled');
+    await contract({ pricePerCall: 0, tollMorsels: 0 });
+    expect((await call()).kind).toBe('settled');
   });
 
   it('a contract the buyer ended says so, not that the seller is away', async () => {
@@ -128,6 +185,7 @@ describe('a paid contract of a deactivated seller', () => {
       runSellerAction: (async () => ({ kind: 'ok', result: { ran: true } })) as never,
     });
     await setDisabled(true);
+    await stop(true);
     const refused = await buy();
     expect(refused).toMatchObject({ ok: false, code: 'ACCOUNT_DISABLED' });
     expect((refused as { message: string }).message).toMatch(/Nothing was charged/);

@@ -10,8 +10,8 @@
  *   larger, and an app or an agent that wants to hand the file to a model or keep it has no use for
  *   base64 in a JSON answer anyway. Here the read is allowed up to the node's per-file storage limit
  *   (config.storageMaxFileSizeMb) plus the base64 and JSON overhead, the bytes are decoded, and the
- *   file is written through writeStorageFile, so the per-file ceiling, the account quota and the
- *   overage charge are the same ones every other upload meets.
+ *   file is written through writeStorageFile, so the per-file ceiling and the account quota
+ *   are the same ones every other upload meets.
  *
  *   TWO PROVIDERS, TWO SHAPES. Gmail answers `{ size, data }` with `data` in base64url and names
  *   neither the file nor its type (those are on the message's parts, so the caller passes them).

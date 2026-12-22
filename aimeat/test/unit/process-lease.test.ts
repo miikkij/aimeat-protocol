@@ -47,7 +47,7 @@ const OWNER = `alice@${NODE}`;
 const config = {
     nodeId: NODE, port: 40999, nodeProcesses: 'multiple', aiJobSlots: 2, aiJobMaxChain: 3, aiJobMaxQueued: 10, aiJobMaxQueuedPerOwner: 10,
     aiJobMaxPromptBytes: 1_000_000, aiJobLogRetentionDays: 7, sttMaxMb: 1, classificationMode: 'off',
-    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024, memoryOverageMorselsPerMbMonth: 0,
+    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024,
 } as unknown as AimeatConfig;
 
 function memoryStorage(): { storage: Storage; rows: Map<string, MemoryRecord> } {

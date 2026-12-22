@@ -16,6 +16,8 @@
  *   const stripe = fakeStripe();
  *   vi.mock('../../src/utils/url-validator.js', async orig => ({ ...(await orig<object>()), safeFetch: (u: string, i: RequestInit) => stripe.fetch(u, i) }));
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A known key with other parameters is refused 400 idempotency_error, as Stripe does.
+ *   v1.0.1 — 2026-12-22 — A repeated key answers with the header Idempotent-Replayed, as Stripe does.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
 type Obj = Record<string, unknown>;
@@ -24,7 +26,7 @@ export interface Charge { id: string; amount: number; amount_refunded: number; r
 export interface Intent { id: string; status: string; amount: number; currency: string; metadata: Record<string, string>; description: string; charge: Charge }
 export interface Page { id: string; amount: number; currency: string; metadata: Record<string, string>; paid: boolean; intent: Intent | null }
 /** One call the fake answers in another way: `lost` does the work and never answers, `down` is a 503. */
-export interface Failure { match: RegExp; how: 'lost' | 'down' | 'refuse'; times: number }
+export interface Failure { match: RegExp; how: 'lost' | 'down' | 'refuse'; times: number; /** Only for this card token. */ card?: string }
 
 export interface FakeStripe {
   fetch(url: string, init: RequestInit): Promise<Response>;
@@ -46,7 +48,7 @@ export function fakeStripe(): FakeStripe {
   let n = 0;
   const intents = new Map<string, Intent>();
   const pages = new Map<string, Page>();
-  const answered = new Map<string, { status: number; body: unknown }>();
+  const answered = new Map<string, { status: number; body: unknown; params: string }>();
   const calls: FakeStripe['calls'] = [];
   const failures: Failure[] = [];
 
@@ -110,15 +112,18 @@ export function fakeStripe(): FakeStripe {
       const form = Object.fromEntries(new URLSearchParams(String(init.body ?? '')));
       const key = (init.headers as Record<string, string> | undefined)?.['Idempotency-Key'] ?? null;
       calls.push({ method, path, form, key });
-      const failure = failures.find(f => f.times > 0 && f.match.test(`${method} ${path}`));
+      const failure = failures.find(f => f.times > 0 && f.match.test(`${method} ${path}`) && (!f.card || f.card === form.payment_method));
       if (failure) failure.times--;
       if (failure?.how === 'down') return new Response('<html>503</html>', { status: 503 });
       if (failure?.how === 'refuse') return new Response(JSON.stringify({ error: { type: 'invalid_request_error', message: 'refused' } }), { status: 400 });
       const before = key ? answered.get(key) : undefined;
+      if (before && before.params !== `${method} ${path} ${String(init.body ?? '')}`) {
+        return new Response(JSON.stringify({ error: { type: 'idempotency_error', message: 'Keys for idempotent requests can only be used with the same parameters they were first used with.' } }), { status: 400 });
+      }
       const answer = before ?? act(method, path, form);
-      if (key) answered.set(key, answer);
+      if (key) answered.set(key, { ...answer, params: `${method} ${path} ${String(init.body ?? '')}` });
       if (failure?.how === 'lost') throw new Error('The operation was aborted due to timeout');
-      return new Response(JSON.stringify(answer.body), { status: answer.status });
+      return new Response(JSON.stringify(answer.body), { status: answer.status, headers: before ? { 'Idempotent-Replayed': 'true' } : {} });
     },
     payPage(id) {
       const page = pages.get(id);

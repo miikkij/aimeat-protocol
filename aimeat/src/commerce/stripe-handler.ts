@@ -25,6 +25,13 @@
  * @structure STRIPE_HANDLER_ID · StripeAnswerError · stripeIdempotencyKey · stripePaymentHandler · stripeApi
  * @usage registerPaymentHandler(stripePaymentHandler(config));
  * @version-history
+ *   2026-12-22 — The amount, the currency and whether the card is kept are in the key of a checkout's
+ *     charge: Stripe refuses a known key with other parameters, so the same card could not pay for a changed
+ *     cart. Only where the caller says so (`keyTerms`), so a charge an earlier version made keeps its key;
+ *     `holds` says whether a payment is still with the seller (security review portion 34, change-prover).
+ *   2026-12-22 — A repeated charge whose money went back is no payment (chargeOnce, ReturnedPaymentError), for a
+ *     checkout and a renewal; a pending charge names its seller and account (security review portion 34,
+ *     change-prover).
  *   2026-12-22 — A charge Stripe does not answer is asked again with the same key and then a possible
  *     payment, not "not paid"; chargeSaved with `again` looks for the earlier charge first; a capture
  *     that was not answered is read back; no answer, 401, 403, 409 and 429 are 502 (security review portion
@@ -69,7 +76,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { PaymentHandler, PaymentContext, PendingPayment } from './types.js';
 import { sellerIsOperator, askBuyerCardAdult, type CardPaymentFacts } from './card-adult-ask.js';
 import { openPspSecret } from './psp-secrets.js';
-import { PaymentError } from './payment-handlers.js';
+import { PaymentError, ReturnedPaymentError } from './payment-handlers.js';
 import { PossiblePaymentError } from './possible-payment.js';
 import { bookPayable } from './payable-book.js';
 import { safeFetch } from '../utils/url-validator.js';
@@ -111,6 +118,15 @@ export function sellerKeyMode(config: EncryptionConfig, psp: unknown): 'live' | 
   return /^(sk|rk)_test_/.test(key) ? 'test' : 'live';
 }
 
+/** A digest of a payment key: it says whether two charges were made on one account and in one mode, and gives nothing of the key. */
+const keyMark = (key: string): string => createHash('sha256').update(`aimeat-psp:${key}`).digest('hex').slice(0, 16);
+
+/** keyMark of the seller's stored key, or null when none is stored or it cannot be opened. */
+export function sellerAccountMark(config: EncryptionConfig, psp: unknown): string | null {
+  const key = openPspSecret(config, (psp as { secretKey?: unknown } | undefined)?.secretKey);
+  return key ? keyMark(key) : null;
+}
+
 /** What the buyer reads when Stripe refuses for a reason on the seller's side or Stripe's own. */
 const STRIPE_SELLER_SIDE = 'The card payment could not be made, because the seller\'s payment setup did not accept it. Try again later, or ask the seller.';
 /** What the buyer reads when Stripe refuses this request and the reason is not one written for the buyer. */
@@ -142,6 +158,13 @@ export class StripeAnswerError extends PaymentError {
 export async function stripeApi(
   key: string, method: string, path: string, params?: Record<string, string>, version?: string, idempotencyKey?: string,
 ): Promise<Record<string, unknown>> {
+  return (await stripeRequest(key, method, path, params, version, idempotencyKey)).body;
+}
+
+/** stripeApi, with whether Stripe answered an earlier request with the same idempotency key (`Idempotent-Replayed`). */
+async function stripeRequest(
+  key: string, method: string, path: string, params?: Record<string, string>, version?: string, idempotencyKey?: string,
+): Promise<{ body: Record<string, unknown>; replayed: boolean }> {
   const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
   if (params) headers['Content-Type'] = 'application/x-www-form-urlencoded';
   if (version) headers['Stripe-Version'] = version;
@@ -189,7 +212,37 @@ export async function stripeApi(
     }
     throw new StripeAnswerError(status, res.status === 409 || res.status === 429 ? STRIPE_NO_ANSWER : status === 502 ? STRIPE_SELLER_SIDE : STRIPE_REFUSED, res.status, unknown);
   }
-  return body as unknown as Record<string, unknown>;
+  return { body: body as unknown as Record<string, unknown>, replayed: res.headers.get('idempotent-replayed') === 'true' };
+}
+
+/**
+ * One keyed charge, and the ONE place where a succeeded charge is accepted as payment. Stripe answers a
+ * repeated key with the first request's result as it was then: `succeeded`, also when the money went
+ * back since. So a repeated answer, or a charge the caller says may be one (`repeat`), is read again as it
+ * is now, and one whose money went back is a ReturnedPaymentError. A read Stripe does not answer leaves the
+ * outcome unknown, as the charge itself does.
+ */
+async function chargeOnce(
+  key: string, params: Record<string, string>, version: string | undefined, chargeKey: string, repeat: boolean,
+): Promise<Record<string, unknown>> {
+  return askTwice(async () => {
+    const { body: intent, replayed } = await stripeRequest(key, 'POST', 'payment_intents', params, version, chargeKey);
+    if (intent.status !== 'succeeded' || !(replayed || repeat)) return intent;
+    const held = await stillHeld(key, String(intent.id)).catch((err: unknown) => {
+      // Stripe took the charge and does not say whether it still has it: not known, never "not made".
+      if (err instanceof StripeAnswerError) throw new StripeAnswerError(502, STRIPE_NO_ANSWER, err.httpStatus, true);
+      throw err;
+    });
+    if (!held) throw new ReturnedPaymentError(String(intent.id));
+    return intent;
+  });
+}
+
+/** Whether the seller still has a payment, as Stripe says it now: it succeeded, and not all of it went back. */
+async function stillHeld(key: string, intentId: string): Promise<boolean> {
+  const now = await stripeApi(key, 'GET', `payment_intents/${encodeURIComponent(intentId)}?expand[]=latest_charge`);
+  const charge = now.latest_charge as { refunded?: unknown } | string | null | undefined;
+  return now.status === 'succeeded' && !(typeof charge === 'object' && !!charge && charge.refunded === true);
 }
 
 /** How long the second request of askTwice waits after the first. */
@@ -223,7 +276,7 @@ function chargeError(err: unknown, a: { reference: string; description: string; 
   return new PossiblePaymentError(a.reference, {
     chargeKey: a.chargeKey, description: a.description, amountMicros: a.amount, currency: a.currency,
     reason: err.httpStatus ? `Stripe answered ${err.httpStatus}` : 'Stripe did not answer in time',
-  }, a.pending);
+  }, a.pending ? [a.pending] : []);
 }
 
 /**
@@ -276,15 +329,24 @@ export async function recordCreditCardAdult(
  * reference for it, and, where the buyer supplies the card, a digest of that card token. The same
  * checkout paid with the same card gets the same key, so it is charged once however often the
  * request arrives; another card is a new attempt, so a declined card does not block a second one.
+ *
+ * `terms`, when the purchase can change between two charges, is in the digest: Stripe refuses a known key
+ * that comes with other parameters (idempotency_error), so a charge of another amount, in another currency
+ * or that also keeps the card is another charge, with a key of its own. A purchase opened before they were
+ * in it keeps the key without them (CheckoutSessionRecord.chargeTerms).
  */
-export function stripeIdempotencyKey(kind: string, reference: string, instrument?: string): string {
-  const card = instrument ? `-${createHash('sha256').update(instrument).digest('hex').slice(0, 16)}` : '';
+export function stripeIdempotencyKey(kind: string, reference: string, instrument?: string, terms: ChargeTerms | null = null): string {
+  const of = terms ? `${instrument}|${terms.amount}|${terms.currency.toUpperCase()}${terms.saveForLater ? '|keep' : ''}` : instrument;
+  const card = of ? `-${createHash('sha256').update(of).digest('hex').slice(0, 16)}` : '';
   return `aimeat-${kind}-${reference}${card}`.slice(0, 255);
 }
 
+/** What a charge is besides its card: the parameters a repeated request must not change. */
+export interface ChargeTerms { amount: number; currency: string; saveForLater?: boolean }
+
 /** The idempotency key of a checkout's card charge; `attempt` is counted after a refunded try, so the retry is a new charge. */
-export function checkoutChargeKey(reference: string, instrument: string, attempt?: number): string {
-  return stripeIdempotencyKey('checkout', attempt ? `${reference}-r${attempt}` : reference, instrument);
+export function checkoutChargeKey(reference: string, instrument: string, attempt?: number, terms: ChargeTerms | null = null): string {
+  return stripeIdempotencyKey('checkout', attempt ? `${reference}-r${attempt}` : reference, instrument, terms);
 }
 
 /**
@@ -316,7 +378,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
     title: 'Card payment on the seller\'s own Stripe account',
     currencies: [...MONEY_CURRENCIES],
 
-    async collect(ctx, { buyerGhii, amount, currency, reference, instrument, seller, saveForLater, attempt }) {
+    async collect(ctx, { buyerGhii, amount, currency, reference, instrument, seller, saveForLater, attempt, repeat, keyTerms, chargeKey: askedKey }) {
       if (typeof instrument !== 'string' || !instrument) {
         throw new PaymentError(
           'PAYMENT_INSTRUMENT_REQUIRED', 402,
@@ -334,7 +396,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       // bank at this first charge, with the buyer present, that later ones will come.
       // A retry after a refunded attempt is a new charge: Stripe answers a repeated key with the first
       // (refunded) intent. A retry after a timeout keeps the key and gets the first charge's result.
-      const chargeKey = checkoutChargeKey(reference, instrument, attempt);
+      const chargeKey = askedKey ?? checkoutChargeKey(reference, instrument, attempt, keyTerms ? { amount, currency, saveForLater } : null);
       const customer = saveForLater
         ? String((await stripeApi(key, 'POST', 'customers', { description: `AIMEAT buyer, checkout ${reference}` }, undefined, `${chargeKey}-customer`)).id)
         : null;
@@ -343,7 +405,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       // preview version its agentic commerce guide names, and clones the buyer's card from it.
       const isSpt = instrument.startsWith('spt_');
       const description = `AIMEAT checkout ${reference}`;
-      const intent = await askTwice(() => stripeApi(key, 'POST', 'payment_intents', {
+      const intent = await chargeOnce(key, {
         amount: String(stripeAmount),
         currency: currency.toLowerCase(),
         ...(isSpt ? { 'payment_method_data[shared_payment_granted_token]': instrument } : { payment_method: instrument }),
@@ -359,12 +421,13 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         ...(customer ? { customer, setup_future_usage: 'off_session' } : {}),
         // The charge comes back with the card's funding type, which a credit card's adult check reads.
         'expand[]': 'latest_charge',
-      }, isSpt ? SPT_STRIPE_VERSION : undefined, chargeKey)).catch((err: unknown) => {
+      }, isSpt ? SPT_STRIPE_VERSION : undefined, chargeKey, repeat === true).catch((err: unknown) => {
         // Not answered twice: the charge may exist. The error carries what to send again to learn it.
         throw chargeError(err, {
           reference, description, chargeKey, amount, currency,
           pending: {
             handler: STRIPE_HANDLER_ID, instrument, amount, currency, chargeKey, at: new Date().toISOString(),
+            seller: { ghii: seller?.ghii ?? '', owner: seller?.owner ?? '', account: keyMark(key) },
             ...(attempt ? { attempt } : {}), ...(saveForLater ? { saveForLater } : {}),
           },
         });
@@ -374,6 +437,10 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       }
       await recordCreditCardAdult(ctx, buyerGhii, cardFundingOf(intent), isStripeTestMode(intent), { seller, checkout: reference, payment: String(intent.id) });
       return { trackingCode: String(intent.id), ...(customer ? { saved: { customer, payment_method: instrument } } : {}) };
+    },
+
+    async holds(_ctx, { trackingCode, seller }) {
+      return stillHeld(sellerKey(config, seller), trackingCode);
     },
 
     // An automatic renewal: the card saved at the first payment, charged with the buyer not present.
@@ -392,7 +459,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       if (made) return { trackingCode: made };
       const description = `AIMEAT renewal ${reference}`;
       const chargeKey = stripeIdempotencyKey('renewal', reference);
-      const intent = await askTwice(() => stripeApi(key, 'POST', 'payment_intents', {
+      const intent = await chargeOnce(key, {
         amount: String(stripeAmount),
         currency: currency.toLowerCase(),
         customer,
@@ -405,7 +472,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         'metadata[aimeat_renewal]': reference.slice(0, 500),
         // The renewal's reference names the period, so the daily job that retries a charge Stripe
         // accepted but the node timed out on gets the first charge back instead of a second one.
-      }, undefined, chargeKey)).catch((err: unknown) => { throw chargeError(err, { reference, description, chargeKey, amount, currency }); });
+      }, undefined, chargeKey, false).catch((err: unknown) => { throw chargeError(err, { reference, description, chargeKey, amount, currency }); });
       if (intent.status !== 'succeeded') {
         throw new PaymentError('PAYMENT_NOT_CAPTURED', 402, `Stripe payment intent status: ${String(intent.status)}`);
       }
@@ -439,12 +506,6 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         logger.error(`[stripe] refund failed for ${trackingCode}: ${reason}`);
         return { outcome: 'failed', detail: `Stripe refused or did not answer the refund: ${reason}`.slice(0, 300) };
       }
-    },
-
-    async stillHeld(_ctx, { trackingCode, seller }) {
-      const intent = await stripeApi(sellerKey(config, seller), 'GET', `payment_intents/${encodeURIComponent(trackingCode)}?expand[]=latest_charge`);
-      const charge = intent.latest_charge as { refunded?: unknown } | string | null | undefined;
-      return intent.status === 'succeeded' && !(typeof charge === 'object' && !!charge && charge.refunded === true);
     },
 
     // ── Hold rail: authorize (manual capture) → capture | release ──

@@ -18,13 +18,16 @@
  *     - paid on a card page for a checkout that cannot be completed any more: the payment goes back
  *       (session-card-page.ts). A checkout past its expiry whose page was paid is completed.
  *   A payment that has to go back and does not is an undelivered payment: a record under the seller, a
- *   notice to them and a message to the operator (undelivered-payment.ts).
+ *   notice to them and a message to the operator (undelivered-payment.ts). While the session is open it
+ *   also stays in `pendingPayments`, and the next completion uses it or returns it before it charges.
  *
  *   The seller's account is asked after the lines are resolved, right before the claim
  *   (seller-open.ts): a deactivated seller is not paid.
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A payment the seller holds for nothing stays on the open session and pays for it, or
+ *     goes back, before a new charge (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Moved from session-service.ts, whose history has the earlier changes. New: the
  *     seller's account (F-22861b3a43), a paid card page of a checkout that cannot be completed
  *     (F-4a8f4b62e6), a partial delivery (F-4e17898991), a stopped completion (F-4abec88323), an expiry
@@ -33,12 +36,13 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { CheckoutSessionRecord, Sellable, PaymentContext, PaymentHandler, RefundOutcome, UndeliveredLines } from './types.js';
+import type { CheckoutSessionRecord, PendingPayment, Sellable, PaymentContext, PaymentHandler, RefundOutcome, UndeliveredLines } from './types.js';
 import type { X402PaymentPayload } from './x402-facilitator.js';
 import { checkoutBeneficiaryStep } from './checkout-shares.js';
-import { refundCollected, refundSentence, recordUndeliveredPayment } from './undelivered-payment.js';
-import { PossiblePaymentError, recordPossiblePaymentOf } from './possible-payment.js';
-import { collectPayment, type Collected } from './collect-payment.js';
+import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
+import { PossiblePaymentError } from './possible-payment.js';
+import { sellerAccountMark } from './stripe-handler.js';
+import { collectPayment, EarlierPaymentHeldError, heldPayment, settleHeldPayments, type Collected } from './collect-payment.js';
 import { getPaymentHandler, listPaymentHandlers, LEGACY_MORSEL_HANDLER_ID } from './payment-handlers.js';
 import { chargePacing, pacingReceipt, type PacingCharge } from '../services/metered/settlement.js';
 import { insufficientMorselsMessage } from './pacing-pack.js';
@@ -146,10 +150,11 @@ async function linesAsQuoted(storage: Storage, config: AimeatConfig, session: Ch
 }
 
 /** What the claimed session keeps about the charge it is about to make (session-close.ts reads it when this process stops). */
-function chargingOf(session: CheckoutSessionRecord, handler: PaymentHandler, instrument: unknown, saveForLater: boolean): CheckoutSessionRecord['charging'] {
+function chargingOf(session: CheckoutSessionRecord, handler: PaymentHandler, instrument: unknown, saveForLater: boolean, account: string | null): CheckoutSessionRecord['charging'] {
   const proof = (instrument as X402PaymentPayload | undefined)?.payload?.authorization;
   return {
     handler: handler.id,
+    ...(account ? { account } : {}),
     ...(typeof instrument === 'string' ? { instrument: instrument.slice(0, 500) } : {}),
     ...(session.collectAttempt ? { attempt: session.collectAttempt } : {}),
     ...(saveForLater ? { saveForLater } : {}),
@@ -239,7 +244,7 @@ async function completeSessionInner(
     const closed = asked.total > 0 || (asked.pacingMorsels ?? 0) > 0 ? await sellerMaySell(storage, asked.sellerGhii, { paid: !!page }) : null;
     if (closed) throw closed;
     // One completion claims the session before any money moves; a refusal below puts it back (QA audit S8-04).
-    await claimSessionForCompletion(storage, asked, key, { late: late.late && !!page, ...(handler ? { charging: chargingOf(asked, handler, instrument, saveForLater) } : {}) });
+    await claimSessionForCompletion(storage, asked, key, { late: late.late && !!page, ...(handler ? { charging: chargingOf(asked, handler, instrument, saveForLater, sellerAccountMark(config, sellables[0]?.psp)) } : {}) });
   } catch (err) {
     return refuse(err);
   }
@@ -285,18 +290,20 @@ async function completeSessionInner(
         buyerGhii: session.buyerGhii, amount: session.total, currency: session.currency, reference: session.id,
         fee: allLines.reduce((n, l) => n + l.fee, 0), instrument, seller,
         ...(saveForLater ? { saveForLater } : {}), ...(session.collectAttempt ? { attempt: session.collectAttempt } : {}),
-      }, { pending: session.pendingPayment, session, prepaid: !!page })
-      : { trackingCode: `comtx_free_${session.id}`, handler: null };
-    const refundedAgain = refundedPaymentRefusal(session, collected.trackingCode);
-    if (refundedAgain) throw refundedAgain;   // a payment this checkout refunded earlier (secaudit2026oct22)
+        ...(session.chargeTerms ? { keyTerms: true } : {}),
+      }, { pending: session.pendingPayments, session, prepaid: !!page })
+      // Free now: a payment the seller holds from before the items changed goes back. It never stops the delivery.
+      : { trackingCode: `comtx_free_${session.id}`, handler: null, stillHeld: session.pendingPayments?.length ? (await settleHeldPayments(ctx, session)).pending : [] };
+    // A payment this checkout refunded earlier (secaudit2026oct22). One the seller still holds is none.
+    const refundedAgain = collected.wasHeld ? null : refundedPaymentRefusal(session, collected.trackingCode);
+    if (refundedAgain) throw refundedAgain;
   } catch (err) {
-    // Settled or not is unknown: kept for the seller and the operator, and what to ask again is kept on
-    // the session, so the next completion asks about this charge before it makes another one.
-    const unknown = err instanceof PossiblePaymentError ? err : null;
-    if (unknown) await recordPossiblePaymentOf(ctx, session, unknown.pending?.handler ?? handler?.id ?? '', unknown);
+    // Settled or not is unknown, or the seller holds an earlier payment: what to ask again is kept on the
+    // session, so the next completion asks before it makes another charge.
+    const asking = (err instanceof PossiblePaymentError || err instanceof EarlierPaymentHeldError) && err.pending.length ? { pendingPayments: err.pending } : {};
     await paced.reverse();
     await releaseAgentPurchase(storage, session, caller);
-    await releaseSessionClaim(storage, unknown?.pending ? { ...session, pendingPayment: unknown.pending } : session, key);
+    await releaseSessionClaim(storage, { ...session, ...asking }, key);
     if (page && expiredAfterCollect(late, err)) return refuse(expired());
     return refuse(err);
   }
@@ -322,14 +329,22 @@ async function completeSessionInner(
       : { outcome: 'nothing_captured' };
     await paced.reverse();
     await releaseAgentPurchase(storage, session, caller);
-    await (refund.outcome === 'refunded' ? releaseAfterRefund(storage, session, key, collected.trackingCode) : releaseSessionClaim(storage, session, key));
+    // Taken and not returned: it stays on the session, and pays for it at the next try or goes back then.
+    // The money can still go back meanwhile, by a refund that was made and not answered or by the seller.
+    const held = handler && (refund.outcome === 'failed' || refund.outcome === 'not_possible')
+      ? heldPayment(ctx, { handler: handler.id, seller, amount: session.total, currency: session.currency, trackingCode: collected.trackingCode, saved: collected.saved })
+      : null;
+    const pending: PendingPayment[] = [...(collected.stillHeld ?? []), ...(held ? [held] : [])];
+    const reopened = { ...session, pendingPayments: pending.length ? pending : undefined };
+    await (refund.outcome === 'refunded' ? releaseAfterRefund(storage, reopened, key, collected.trackingCode) : releaseSessionClaim(storage, reopened, key));
+    if (collected.wasHeld && refund.outcome === 'refunded') await settleUndeliveredPayment(storage, session.sellerGhii, session.id, collected.trackingCode, 'returned');
     const e = err as { message?: string };
-    if (handler && (refund.outcome === 'failed' || refund.outcome === 'not_possible')) {
+    if (handler && held) {
       await recordUndeliveredPayment(ctx, {
         session, trackingCode: collected.trackingCode, rail: handler.id, refund, reason: e.message ?? 'unknown error',
       });
     }
-    const said = refundSentence(refund, session.id);
+    const said = refundSentence(refund, session.id, { paysAgain: true });
     // A limit the fulfilment refuses on (429, e.g. the pacing pack's daily PACING_PACK_CAP) keeps its
     // own code and status, so the buyer learns which limit it was and that a later try can succeed.
     // Any other failure stays FULFILLMENT_FAILED 502.
@@ -345,6 +360,8 @@ async function completeSessionInner(
   const items = session.items.slice(0, done.delivered);
   if (done.failed) {
     undelivered = await returnUndeliveredLines(ctx, { session, delivered: done.delivered, error: done.failed.error, handler, trackingCode: collected.trackingCode, seller });
+    // A held payment has now paid for a part and the rest went back, so nothing of it is owed any more.
+    if (collected.wasHeld && undelivered.refund === 'refunded') await settleUndeliveredPayment(storage, session.sellerGhii, session.id, collected.trackingCode);
     await releaseAgentPurchase(storage, { ...session, total: undelivered.amount }, caller);
     if (sumLines(undelivered.items).pacing > 0) {
       await paced.reverse();
@@ -400,7 +417,7 @@ async function completeSessionInner(
     items, total,
     ...(undelivered ? { undelivered, pacingMorsels: paced?.morsels ?? 0 } : {}),
     // What only a completion at work needs.
-    charging: undefined, pendingPayment: undefined, collectedTrackingCode: undefined, closing: undefined,
+    charging: undefined, pendingPayments: undefined, collectedTrackingCode: undefined, closing: undefined,
     receipt: {
       handler: handler?.id ?? 'none', charged: total, earned: total - totalFee, fee: totalFee, trackingCode: collected.trackingCode,
       ...(paced && paced.morsels > 0 ? { pacing: pacingReceipt(paced) } : {}),

@@ -16,6 +16,7 @@
  *   - PATCH /ucp/v1/checkout-sessions/:id        update line_items OR { cancel: true }
  *   - POST  /ucp/v1/checkout-sessions/:id/complete  ({ payment: { handler?, instrument? } })
  * @version-history
+ *   2026-12-22 — A changed cart names the session that changes it (services/quota/room.ts RoomWriter).
  *   v1.5.1 — 2026-10-27 — The UCP-Agent profile is read under a 256 KB ceiling (secaudit2026oct26, keyIsPublished:uncapped-body siblings).
  *   v1.5.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): commerce:buy (an app: contract:spend, which completeSession also asks) on POST /ucp/v1/checkout-sessions/:id/complete. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.4.0 — 2026-10-11 — Money only (ruling D4): a session opens in the request's money currency,
@@ -36,6 +37,7 @@ import { z } from 'zod';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
+import { callerOf } from '../middleware/caller.js';
 import { error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { safeFetch } from '../utils/url-validator.js';
@@ -231,7 +233,7 @@ export function commerceUcpRouter(config: AimeatConfig, storage: Storage): Route
       let session = await loadOwnSession(req);
       session = parsed.data.cancel === true
         ? await cancelSession(storage, session, config)
-        : await updateSessionItems(storage, config, session, toRefs(parsed.data.line_items!));
+        : await updateSessionItems(storage, config, session, toRefs(parsed.data.line_items!), callerOf(req, config.nodeId, storage).auth);
       res.json(ucpEnvelope(UCP_CAPABILITIES, { checkout_session: toUcpSession(session) }));
     } catch (err) { sendUcpError(res, config, err); }
   });

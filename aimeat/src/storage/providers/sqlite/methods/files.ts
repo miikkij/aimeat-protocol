@@ -8,6 +8,7 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
  *     provenance, tags and creation time (finding f-portionm2-public-bytes-replace).
  *   2026-12-08 — listStorageFilesPage: one page under a prefix, compared as characters.
@@ -154,6 +155,13 @@ export const fileMethods = {
 
   async sumStorageBytesForOwners(this: SqliteStorage, ownerGaiis: string[]): Promise<{ bytes: number; count: number }> {
     return sumStorageBytesForOwnersRepo(this.db, ownerGaiis);
+  },
+
+  async fileTotalsOver(this: SqliteStorage, minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>> {
+    return this.db.prepare(
+      `SELECT ownerGaii, SUM(size) AS bytes FROM storage_files WHERE blobRef IS NULL OR blobRef NOT LIKE 'owner:%'
+       GROUP BY ownerGaii HAVING SUM(size) > ? ORDER BY bytes DESC, ownerGaii LIMIT ?`,
+    ).all(minBytes, Math.max(1, Math.floor(limit))) as Array<{ ownerGaii: string; bytes: number }>;
   },
 
   async listStorageFiles(this: SqliteStorage, ownerGaii: string): Promise<StorageFileRecord[]> {

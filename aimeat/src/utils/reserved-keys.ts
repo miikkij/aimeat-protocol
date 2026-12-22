@@ -16,10 +16,15 @@
  *   docs/coding-guidelines/security-development-dna.md invariant #2.
  * @structure RESERVED_OWNER_KEY_PREFIXES · isReservedServerKey(key) ·
  *   SERVER_WRITTEN_KEYS · SERVER_WRITTEN_KEY_PREFIXES · SERVICE_OWNED_KEY_PREFIXES · SERVICE_OWNED_KEYS ·
+ *   MARKET_KEY_PREFIXES · isMarketKey(key) · writtenKeyRefusal(key, caller) · reservedKeyRefusalText(key) ·
  *   isServiceOwnedKey(key) · isServerWrittenKey(key) · serverWrittenKeyRefusal(key) ·
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-22 -- `exchange.offering.`, `exchange.need.` and `exchange.bid.` are reserved, in an agent's own
+ *     namespace too (MARKET_KEY_PREFIXES, writtenKeyRefusal, reservedKeyRefusalText): a listing written
+ *     past the EXCHANGE sold a product at a price nobody with exchange:write had set (security review
+ *     portion 36, F-7e38adabc2). The account holder in person writes and everyone removes as before.
  *   2026-12-17 -- `apptool.iface.` is reserved: the frozen versions of a sold tool, which a contract and
  *     the paywall act on (security review portion 25, F-f3f1bab4ba, F-21bf3e0d18).
  *   2026-12-16 -- `commerce.agent-limits` and `commerce.agent-spend` are service-owned keys, removable by the
@@ -181,6 +186,7 @@
  */
 
 import { isOwnerInPerson } from './gaii.js';
+import { WRITE_RESERVED_SCOPE } from './scope-coverage.js';
 
 /**
  * Owner-namespace key prefixes the server reads and trusts for behavior — never app-writable.
@@ -374,7 +380,30 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // F-21bf3e0d18). Only ensureInterfaceVersion writes it, straight to storage. Searched 2026-12-17:
   // nothing writes it through the memory API.
   'apptool.iface.',
+  // 2026-12-22: the EXCHANGE market records (services/exchange/market.ts): a listing, a need, a bid. The
+  // node ACTS on them: accepting a listing makes a contract at the price it states, and accepting a bid
+  // makes one for the need. A principal that wrote one through a memory route listed the owner's product
+  // at a price of its own without exchange:write (security review portion 36, F-7e38adabc2). The EXCHANGE
+  // routes and tools are the writers. Stricter than the rest of this list and looser at one point: an
+  // agent does not write one in its own namespace either (MARKET_KEY_PREFIXES below), and removing one
+  // stays with whoever may remove a memory record, which is how a listing leaves the public list.
+  'exchange.offering.',
+  'exchange.need.',
+  'exchange.bid.',
 ] as const;
+
+/**
+ * The market records again, for the one rule the other reserved prefixes do not have: a listing in an
+ * AGENT's own namespace sells in its owner's name too, so no namespace is free of the rule. Written by the
+ * EXCHANGE service, by the account holder in person, and by an agent the owner gave
+ * `memory:write-reserved`.
+ */
+export const MARKET_KEY_PREFIXES: readonly string[] = ['exchange.offering.', 'exchange.need.', 'exchange.bid.'];
+
+/** True iff `key` is an EXCHANGE listing, need or bid. */
+export function isMarketKey(key: unknown): boolean {
+  return typeof key === 'string' && MARKET_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
 
 /**
  * Keys the node writes itself and no memory door accepts from any principal: not an app, not an
@@ -646,6 +675,27 @@ export function serverWrittenKeyRefusal(key: string): { code: 'RESERVED_KEY'; me
   };
 }
 
+/** What a memory route answers a principal that may not write a reserved key, and what writes it instead. */
+export function reservedKeyRefusalText(key: string): string {
+  return isMarketKey(key)
+    ? `"${key}" is an EXCHANGE listing, need or bid, and the EXCHANGE writes those, so that each sells what its account holds. `
+      + 'List with POST /v1/exchange/offerings, post a need with aimeat_exchange_need_post (POST /v1/exchange/needs), and bid with aimeat_exchange_bid (POST /v1/exchange/needs/{id}/bids).'
+    : `The key "${key}" is managed by the account owner and cannot be written by an app.`;
+}
+
+/**
+ * The key rules the one memory writer (services/memory/write.ts) asks whatever the route or tool: a key
+ * only the node writes, for everyone; and a market record, for everyone but the account holder in person
+ * and an agent holding `memory:write-reserved`. Null when the key may be written.
+ */
+export function writtenKeyRefusal(
+  key: string, caller: { roles: string[]; scopes?: readonly string[] | null },
+): { code: 'RESERVED_KEY'; message: string } | null {
+  if (isServerWrittenKey(key)) return serverWrittenKeyRefusal(key);
+  if (!isMarketKey(key) || appMayWriteKey(caller.roles, key, false, !!caller.scopes?.includes(WRITE_RESERVED_SCOPE))) return null;
+  return { code: 'RESERVED_KEY', message: reservedKeyRefusalText(key) };
+}
+
 /**
  * May a principal with these `roles` write `key`?
  *
@@ -675,7 +725,7 @@ export function appMayWriteKey(
 ): boolean {
   if (isServiceOwnedKey(key)) return false;
   if (isOwnerInPerson({ roles })) return true;
-  if (!roles.includes('app') && !delegatedOwnerWrite) return true;
+  if (!roles.includes('app') && !delegatedOwnerWrite && !isMarketKey(key)) return true;
   // The owner can hand even these over, deliberately and per agent — see WRITE_RESERVED_SCOPE in
   // services/write-target.ts for why that grant is NOT part of the '*' bundle.
   if (reservedAllowed) return true;

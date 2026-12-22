@@ -30,6 +30,8 @@
  *   const done = await closeCheckout(storage, config, key, { completed, order, bookings });
  *   await sweepStoppedCheckouts(storage, config);   // hourly, services/app/member-sweep.ts
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A stopped completion keeps every charge that has no answer, not the last one only
+ *     (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial: the end of completeSession, moved, and the stopped completions
  *     (security review portion 34, F-4abec88323).
  */
@@ -41,7 +43,8 @@ import { putRecord } from './platform-fee.js';
 import { settlePurchase, type BookingStep } from './settle-purchase.js';
 import { isMoneyCurrency } from './money.js';
 import { SESSION_KEY_PREFIX, sessionRecordTtlHours } from './session-record.js';
-import { STRIPE_HANDLER_ID, checkoutChargeKey } from './stripe-handler.js';
+import { STRIPE_HANDLER_ID, checkoutChargeKey, sellerAccountMark } from './stripe-handler.js';
+import { readPsp } from './psp-record.js';
 import { X402_HANDLER_ID } from './x402-handler.js';
 import { recordPossiblePayment } from './possible-payment.js';
 import { tellOperatorOfPayment, quoted } from './payment-record.js';
@@ -228,21 +231,37 @@ async function tellStopped(storage: Storage, config: AimeatConfig, s: CheckoutSe
   });
 }
 
-/** The card charge a stopped completion may have made, as the next completion asks about it (commerce/collect-payment.ts). */
-function chargeToAsk(s: CheckoutSessionRecord): PendingPayment | undefined {
+/**
+ * The card charge a stopped completion may have made, as the next completion asks about it
+ * (commerce/collect-payment.ts). `accountNow` is the seller's payment account today, for a completion
+ * that did not keep the one it charged.
+ */
+function stoppedCharge(s: CheckoutSessionRecord, accountNow: string | null = null): PendingPayment | null {
   const by = s.charging;
-  if (s.total <= 0 || by?.handler !== STRIPE_HANDLER_ID || !by.instrument) return s.pendingPayment;
+  if (s.total <= 0 || by?.handler !== STRIPE_HANDLER_ID || !by.instrument) return null;
   return {
     handler: by.handler, instrument: by.instrument, amount: s.total, currency: s.currency, at: s.updatedAt,
-    chargeKey: checkoutChargeKey(s.id, by.instrument, by.attempt),
+    seller: { ghii: s.sellerGhii, owner: s.sellerOwner, account: by.account ?? accountNow ?? '' },
+    chargeKey: checkoutChargeKey(s.id, by.instrument, by.attempt, s.chargeTerms ? { amount: s.total, currency: s.currency, saveForLater: by.saveForLater } : null),
     ...(by.attempt ? { attempt: by.attempt } : {}), ...(by.saveForLater ? { saveForLater: true } : {}),
   };
+}
+
+/**
+ * Every charge of a stopped completion that has no answer: the ones it was asking about when it stopped,
+ * and the one it may have made after them. A charge leaves the list only with an answer.
+ */
+function chargesToAsk(s: CheckoutSessionRecord, accountNow: string | null): PendingPayment[] | undefined {
+  const last = stoppedCharge(s, accountNow);
+  const before = (s.pendingPayments ?? []).filter(p => p.chargeKey !== last?.chargeKey || p.seller.ghii !== last.seller.ghii);
+  const all = last ? [...before, last] : before;
+  return all.length ? all : undefined;
 }
 
 /** Keep the payment a stopped completion may have made, for a rail that charges inside the completion. */
 async function keepPossibleCharge(storage: Storage, config: AimeatConfig, s: CheckoutSessionRecord): Promise<void> {
   const by = s.charging;
-  const card = by?.handler === STRIPE_HANDLER_ID ? chargeToAsk(s) : undefined;
+  const card = stoppedCharge(s);
   if (s.total <= 0 || !by || (!card && by.handler !== X402_HANDLER_ID)) return;
   const reason = 'The server stopped while it was charging.';
   await recordPossiblePayment({ config, storage }, {
@@ -272,6 +291,7 @@ export async function sweepStoppedCheckouts(storage: Storage, config: AimeatConf
       }
       if (age <= STOPPED_AFTER_MS) continue;
       const paid = !!s.collectedTrackingCode && s.total > 0;
+      const accountNow = sellerAccountMark(config, await readPsp(storage, s.sellerGhii));
       // Claimed on the record as it is now: a completion that ended meanwhile is left alone, and people
       // are told once.
       let mine = false;
@@ -281,7 +301,7 @@ export async function sweepStoppedCheckouts(storage: Storage, config: AimeatConf
         if (!mine) return UNCHANGED;
         const next: CheckoutSessionRecord = paid
           ? { ...cur!, stoppedAt: new Date(now).toISOString() }
-          : { ...cur!, status: 'open', charging: undefined, pendingPayment: chargeToAsk(cur!), updatedAt: new Date(now).toISOString() };
+          : { ...cur!, status: 'open', charging: undefined, pendingPayments: chargesToAsk(cur!, accountNow), updatedAt: new Date(now).toISOString() };
         return { value: next as unknown as Record<string, unknown>, ttlHours: sessionRecordTtlHours(next) };
       });
       if (!mine) continue;

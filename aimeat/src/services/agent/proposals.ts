@@ -32,6 +32,7 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-22 — A proposal takes its room before it is stored (services/quota/room.ts).
  *   2026-12-21 — The second read of the waiting list and the write run under one lock per owner
  *     (withKeyLock), for every proposal: two proposals of one name sent together made two on
  *     PostgreSQL, where the awaits between the read and the write interleave (nightly sweep).
@@ -102,6 +103,7 @@ import { readStanding, standingWordsFor } from '../ai-standing/settings.js';
 import { withCrewRuntimeScopes } from '../../data/crew-runtime-scopes.js';
 import { addItem, listItems, closeItem } from '../open-items.js';
 import { memoryCeilings } from '../memory/ceilings.js';
+import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { basicAgentsApprovalUrl, residentRunnable } from '../basic-agents.js';
@@ -663,26 +665,29 @@ export async function proposeAgent(
     // refused before anything is written: it is stored below with setMemory, which asks none of them.
     const ceilings = await memoryCeilings({ storage, config }, ownerGhii, [{ key: proposalKey(proposal.id), value: proposal }]);
     if (!ceilings.ok) return fail(ceilings.refusal.status, ceilings.refusal.code, ceilings.refusal.message);
+    const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, ownerGhii, ceilings.measured.addedBytes, principal));
+    if (!room.ok) return fail(413, 'QUOTA_EXCEEDED', room.reason);
+    try {
+      const item = await addItem(storage, ownerGhii, {
+        title: `Approve a new agent: ${proposal.display_name} — ${purpose.slice(0, 100)}`,
+        kind: 'decision',
+        origin: principal.sub,
+        by: principal.sub === owner ? 'person' : 'ai',
+      });
+      proposal.item_id = item?.id ?? null;
 
-    const item = await addItem(storage, ownerGhii, {
-      title: `Approve a new agent: ${proposal.display_name} — ${purpose.slice(0, 100)}`,
-      kind: 'decision',
-      origin: principal.sub,
-      by: principal.sub === owner ? 'person' : 'ai',
-    });
-    proposal.item_id = item?.id ?? null;
-
-    await storage.setMemory({
-      key: proposalKey(proposal.id),
-      ownerGaii: ownerGhii,
-      value: proposal as unknown as Record<string, unknown>,
-      visibility: 'owner',
-      tags: ['agent-proposal'],
-      ttlHours: null,
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
+      await storage.setMemory({
+        key: proposalKey(proposal.id),
+        ownerGaii: ownerGhii,
+        value: proposal as unknown as Record<string, unknown>,
+        visibility: 'owner',
+        tags: ['agent-proposal'],
+        ttlHours: null,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } finally { await room.release(); }
 
     logger.info('Agent proposed', {
       event: 'agent_v2.proposed', owner, name, by: principal.sub, item: proposal.item_id,

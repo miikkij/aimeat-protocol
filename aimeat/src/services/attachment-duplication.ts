@@ -12,6 +12,7 @@
  *   - requestStorageGrant(ctx, message, attachment) — recipient→origin signed grant + download
  * @usage import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
  * @version-history
+ *   2026-12-22 — A received file takes its room as it is stored (services/quota/room.ts).
  *   v1.9.0 -- 2026-12-15 -- An attachment of a message that came through a network's hub is granted by the sender's node to a member of that network (federation/network/relay-attachments.ts; phase 5.1, V6); the download is one function for both ways.
  *   v1.8.0 -- 2026-12-03 -- The grant request carries the ML-DSA-65 request signature (auth/pq-request.ts).
  *   v1.7.0 -- 2026-11-15 -- The storage-full notice opens the conversation the file came in (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -58,6 +59,7 @@ import type { PeerInfo } from './federation.js';
 import { sign } from '../auth/keypair.js';
 import { audienceProof } from './signed-node-request.js';
 import { checkStorageQuota } from './quota.js';
+import { fileRoom, reserveRoom } from './quota/room.js';
 import { notify } from './notify.js';
 import { logger } from '../utils/logger.js';
 import { parseGaiiLoose, localAccountName } from '../utils/gaii.js';
@@ -369,6 +371,11 @@ export async function duplicateMessageAttachments(
     if (!Buffer.isBuffer(bytes)) { result.push({ ...att, mode: 'reference', expired: true }); changed = true; continue; }
 
     const localKey = localKeyFor(message, att);
+    // The room is taken for the bytes as they came, which other files may have filled meanwhile. With
+    // none left the file stays a reference, and the sweep tries it again.
+    const room = await reserveRoom(ctx, fileRoom(ctx, recipientGhii, quota.addedBytes === 0 ? 0 : bytes.length,
+      others => checkStorageQuota(ctx.config, ctx.storage, recipientGhii, bytes.length, undefined, undefined, others)));
+    if (!room.ok) { result.push({ ...att, mode: 'reference' }); continue; }
     await ctx.storage.createStorageFile({
       key: localKey,
       ownerGaii: recipientGhii,
@@ -378,7 +385,7 @@ export async function duplicateMessageAttachments(
       data: bytes,
       tags: ['dm-attachment'],
       createdAt: new Date().toISOString(),
-    });
+    }).finally(room.release);
     result.push({ ...att, mode: 'duplicate', localKey });
     changed = true;
   }

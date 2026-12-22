@@ -410,7 +410,7 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         }
 
         // The shared write (services/stored-files/write.ts): the key fence, the per-file and account
-        // ceilings, the group or workspace binding, the overage charge and the change events, the
+        // ceilings, the group or workspace binding and the change events, the
         // same as POST /v1/storage and the MCP tool. This door used to create the file itself and
         // dropped the binding, so a chunked 'group' file was bound to no group (2026-09-29).
         const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, upload.ownerGaii, {

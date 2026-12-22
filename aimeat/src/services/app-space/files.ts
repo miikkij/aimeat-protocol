@@ -8,9 +8,9 @@
  *
  *   ONE WRITE PATH. A file is stored through writeStorageFile with the space as its owner
  *   (`app:<appId>` or `app:<appId>~draft`), so the per-file limit, the store, the bytes and the change
- *   events are the ones every file has. services/quota.ts asks the app space quota for such an owner
- *   and bills an overage to the app's owner; writeStorageFile refuses a text file holding a key and
- *   leaves out the side effects made for a person's namespace (stored-files/write.ts).
+ *   events are the ones every file has. services/quota.ts asks the app space quota for such an owner;
+ *   writeStorageFile refuses a text file holding a key and leaves out the side effects made for a
+ *   person's namespace (stored-files/write.ts).
  *
  *   FENCES (plan G1 to G3): every file is `private` and stored under `appspace/<path>`; the audience of
  *   a path comes from the app's data map, never from the file row.
@@ -162,7 +162,7 @@ export async function spaceFileDetails(
 /** Store one file whose bytes the caller sent. */
 export async function uploadSpaceFile(
   deps: Deps, ask: Ask & { path: string; data: Buffer; mimeType?: string },
-): Promise<{ ok: true; side: string; file: SpaceFileMeta; overage_morsels: number } | Refusal> {
+): Promise<{ ok: true; side: string; file: SpaceFileMeta } | Refusal> {
   if (!isSpacePath(ask.path)) return badPath(ask.path);
   const d = await decideAppSpace(deps, { ...ask, act: 'write', part: { kind: 'files', path: ask.path } });
   if (!d.ok) return d;
@@ -171,7 +171,7 @@ export async function uploadSpaceFile(
     provenance: writerOf(ask),
   });
   if (!out.ok) return out;
-  return { ok: true, side: d.side, file: metaOf(out.file, null), overage_morsels: out.overageMorsels };
+  return { ok: true, side: d.side, file: metaOf(out.file, null) };
 }
 
 /**

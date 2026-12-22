@@ -33,6 +33,8 @@
  * @structure Materialised · AgreementSale · materialiseAgreement · bookAgreementSale · endAgreement
  * @usage const m = await materialiseAgreement(deps, negotiation); if (!m.ok) terminate(m.message);
  * @version-history
+ *   2026-12-22 — An agreement's month or block is added to, and taken back from, the contract as it is when it
+ *     is written (security review portion 36, lead of F-8158e52bc6).
  *   2026-11-08 — endAgreement's keepKeys leaves the share's transfer keys to expire, for an agreement
  *     that ends because the share it stood on ended (secaudit2026nov08 round 14b).
  *   2026-11-08 — endAgreement's keepSlot takes back only one call's addition when another call made the
@@ -56,7 +58,7 @@ import { changeParty } from '../parties/store.js';
 import { UNCHANGED } from '../record-cas.js';
 import { getOffering } from '../exchange/market.js';
 import {
-    createEntitlement, persistEntitlement, readContractForCall, revokeEntitlement, type PricingSpec,
+    changeEntitlement, createEntitlement, readContractForCall, revokeEntitlement, withoutPrepaid, type PricingSpec,
 } from '../metered/entitlements.js';
 import { PER_MONTH_SECONDS } from '../exchange/datapackage.js';
 import { getPaymentHandler } from '../../commerce/payment-handlers.js';
@@ -95,19 +97,9 @@ function prepaid(model: 'per_month' | 'per_read', amount: number, plan: { callsP
  * block of reads. The other agreements stacked on the slot keep the rest.
  */
 async function takeBack(storage: Storage, ref: string, ext: string, model: 'per_month' | 'per_read'): Promise<void> {
-    const ent = await readContractForCall(storage, ref, ext, 'read');
-    if (!ent || ent.state === 'revoked' || !ent.pricing) return;
-    const p = ent.pricing;
-    if (model === 'per_read' && p.model === 'bundle') {
-        ent.pricing = { ...p, callsRemaining: Math.max(0, p.callsRemaining - PER_READ_BLOCK) };
-    } else if (model === 'per_month' && p.model === 'subscription') {
-        const until = Math.max(Date.now(), Date.parse(p.validUntil) - PER_MONTH_SECONDS * 1000);
-        ent.pricing = { ...p, validUntil: new Date(until).toISOString() };
-    } else {
-        return;
-    }
-    ent.updatedAt = new Date().toISOString();
-    await persistEntitlement(storage, ent);
+    const added = model === 'per_read' ? { calls: PER_READ_BLOCK } : { ms: PER_MONTH_SECONDS * 1000 };
+    await changeEntitlement(storage, { consumerGaii: ref, ext, action: 'read' }, live => (live && live.state !== 'revoked' && live.pricing
+        ? { ...live, pricing: withoutPrepaid(live.pricing, added, Date.now()), updatedAt: new Date().toISOString() } : null));
 }
 
 /** Is another agreement of the same participant on the same package live, besides `n`? */
@@ -164,15 +156,17 @@ export async function materialiseAgreement(deps: Deps, n: NegotiationRecord): Pr
         const plan = o.plans.find(p => p.id === 'per_month' && p.model === 'subscription') as { periodPrice?: number; callsPerWindow?: number; windowSeconds?: number } | undefined;
         const amount = surface.model === 'per_month' ? plan?.periodPrice ?? o.basePrice : o.basePrice;
         const before = await readContractForCall(storage, ref, o.ext, o.action);
-        const pricing = prepaid(surface.model, amount, plan, before?.state === 'revoked' ? null : before?.pricing ?? null);
+        // Topped up from what the slot holds when it is written, so a read or another agreement of the same
+        // participant that finishes at the same moment is not written over.
         const ent = await createEntitlement(storage, {
             consumerGaii: ref, providerGhii: o.providerGhii, ext: o.ext, action: o.action,
             capabilityLabel: `${surface.packageName} v${surface.ifaceVersion}`, unit: 'money', pricePerCall: o.basePrice,
-            currency: o.currency ?? 'EUR', pricing, capUnits: null, contractRef: `offering:${o.offeringId}`, surface, tollMorsels: 0,
+            currency: o.currency ?? 'EUR', pricing: live => prepaid(surface.model, amount, plan, live), capUnits: null, contractRef: `offering:${o.offeringId}`, surface, tollMorsels: 0,
             createdBy: `dsp:agreement:${n.agreementId}`, carrySpend: before && before.state !== 'revoked' ? before : null,
         });
         entitlementId = ent.entitlementId;
         contract = { offeringId: o.offeringId, entitlementId: ent.entitlementId, ifaceVersion: surface.ifaceVersion };
+        const { pricing } = ent;
         const gross = pricing.model === 'subscription' ? pricing.periodPrice : pricing.model === 'bundle' ? pricing.blockPrice : o.basePrice;
         sale = { gross, currency: o.currency ?? 'EUR', sellerGhii: o.providerGhii, buyerRef: ref, ext: o.ext, action: o.action, owner };
     }

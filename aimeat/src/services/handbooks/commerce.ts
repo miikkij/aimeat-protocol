@@ -7,6 +7,8 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-22 — The daily purchase limit and EXCHANGE contracts: what an agent accepts itself, and what its
+ *     owner accepted for it (security review portion 36, F-987ece5bd2).
  *   2026-12-12 — aimeat_offer_price_set also says who may buy: buyers without an account and their daily limit.
  *   2026-12-06 — An agent's send of an invoice or a quote waits only when the owner chose to approve each send.
  *   2026-12-06 — The monthly answer test on aimeat_visibility_settings_set, and quotes and payment
@@ -80,9 +82,10 @@ with). Then repeat the call. Tell the owner before you buy the pack: it spends m
 owner's FREE callable app tools (own: true, price null): no checkout, POST the input to the
 entry's webmcp.invoke.
 
-**Your daily purchase limit.** You pay in money only within the limit your owner set on your card,
-per currency; with no limit you do not spend money, and a checkout in money answers
-PURCHASE_LIMIT_NOT_SET. Read it before you buy: \`aimeat_memory_read { key: "commerce.agent-limits",
+**Your daily purchase limit.** You buy in money only within the limit your owner set on your card,
+per currency; with no limit you buy nothing yourself: a checkout in money, and accepting an EXCHANGE
+contract that costs money, answer PURCHASE_LIMIT_NOT_SET. A contract your owner accepted you may use
+within the budget they set for it. With a limit, every call of yours that costs money counts. Read it before you buy: \`aimeat_memory_read { key: "commerce.agent-limits",
 owner_scope: true }\` (per agent GAII and currency, in 6-decimal micro-units) and today's spending
 under \`commerce.agent-spend\`. Only the owner changes it, signed in, on the Agents page; give them
 that link. The limit counts money only; pacing is paced by the morsel balance itself.

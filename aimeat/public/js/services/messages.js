@@ -12,6 +12,7 @@
  *   listGroupInvitations / answerGroupInvitation
  * @usage import * as messages from '/js/services/messages.js';
  * @version-history
+ *   v1.8.1 -- 2026-12-22 -- An attachment refused for full storage is said in the reader's language (refusal-words.js).
  *   v1.8.0 -- 2026-10-26 -- reactToMessage: a mark on one message (POST/DELETE /v1/messages/:id/reactions).
  *   v1.7.0 -- 2026-10-21 -- Group chat: createGroup, getGroup, changeGroupMembers, leaveGroup,
  *     listGroupInvitations and answerGroupInvitation over /v1/messages/groups.
@@ -36,6 +37,7 @@
  */
 import { api, apiGet } from '/js/api.js';
 import { t } from '/js/i18n.js';
+import { uploadRefusalText } from '/js/refusal-words.js';
 
 const enc = encodeURIComponent;
 
@@ -241,10 +243,7 @@ export async function uploadAttachment(file, kindOverride) {
     headers: { 'Content-Type': mime },
     body: file,
   });
-  if (!resp.ok) {
-    const detail = await resp.json().catch(() => null);   // eslint-disable-line aimeat/no-silent-catch -- non-JSON error body falls back to the status line below
-    throw new Error(detail?.message || t('inbox.attachFailed', { name: file.name, status: resp.status }));
-  }
+  if (!resp.ok) throw new Error(await uploadRefusalText(resp, t('inbox.attachFailed', { name: file.name, status: resp.status })));
 
   const kind = kindOverride || (mime.startsWith('image/') ? 'image'
     : mime.startsWith('audio/') ? 'audio'

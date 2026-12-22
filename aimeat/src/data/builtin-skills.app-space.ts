@@ -13,9 +13,9 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
- *   v1.3.0 — 2026-12-22 — What an agent needs for the adopt tool, a copy known by its content, a person's
- *     row at a full space, a space of an app the operator hid (security review portion 30), and what a
- *     write past a limit costs (Jouni, 2026-12-22).
+ *   v1.3.0 — 2026-12-22 — What an agent needs for the adopt tool, a copy known by its content, a space
+ *     of an app the operator hid (security review portion 30), and that a full space refuses a write that
+ *     adds, whoever writes (Jouni, 2026-12-22).
  *   v1.2.0 — 2026-12-14 — A file address answers byte ranges (routes/apps/app-space.ts).
  *   v1.1.0 — 2026-12-13 — The upload address: the REST route, its hour, and the right asked again when
  *     the bytes arrive (services/upload/principal.ts).
@@ -124,11 +124,11 @@ removes every row they wrote.
 
 Operator settings, these by default: 2 GB and 10 000 keys per app (both sides together), 10 GB
 for all app spaces of one owner, or of one organism for an organism's apps; one value holds the
-node's value limit (1024 kB by default) and one file the node's file limit. Past a byte limit the
-app's owner pays in morsels, at the storage rate for each GB started, for what the builders' writes
-add, and never again for what is already stored. The rows of the people who use the app are refused
-there (\`QUOTA_EXCEEDED\`): the row is not stored and the owner pays nothing for it, until the owner
-removes content or has the operator raise the quota. The key limit is a wall, so fold small keys into one record. A row space holds 100 000 rows and takes 30 rows a minute
+node's value limit (1024 kB by default) and one file the node's file limit. When a space
+is full, a write that adds to it is refused (\`QUOTA_EXCEEDED\`), whoever writes: nothing is stored and
+nobody pays, and the owner removes content or asks the operator for more room. A write that adds
+nothing, a smaller replacement and a delete always pass. Past the key limit a new key is refused, so
+fold small keys into one record. A row space holds 100 000 rows and takes 30 rows a minute
 per person, a replaced and a removed row counted too. A value or a text file holding an API key or a token is refused (\`SECRET_IN_VALUE\`). \`aimeat_app_space_usage\`
 answers the use against every limit; with \`by_part: true\` and \`side\` it answers the space part by
 part with who reads each part, which is what to show the person.

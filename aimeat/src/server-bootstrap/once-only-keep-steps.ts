@@ -26,6 +26,8 @@
  *     asked social:read keep reading (security review portion 32, F-6e6b042596).
  *   2026-12-22 -- clearErasedGroupMembersOnce, after the erased lock holders: an account erased before
  *     that day leaves the group threads that still name it (security review portion 32, F-6630317ae2).
+ *   2026-12-22 -- freezeInterfaceVersionsOnce: the interface versions that contracts name are kept where only
+ *     the node writes (services/app/frozen-interfaces.ts; security review portion 36).
  *   2026-12-18 -- keepExtensionFilesWriteOnce: the apps published and the ecosystem apps approved before
  *     ctx.files.write asked them storage:write keep storing files through an extension (F-c93e56827c).
  *   2026-12-17 -- keepUnattendedActsForOnce: a schedule, a workflow or a data product saved before
@@ -187,6 +189,7 @@ import { startDistribution } from '../services/packages/distribution/distributio
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
 import { keepBoardReadersOnce } from '../services/boards/read-scope.js';
 import { queueAfterListen } from './after-listen.js';
+import { freezeInterfaceVersionsOnce } from '../services/app/frozen-interfaces.js';
 import { clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -355,6 +358,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // (services/workspace/lost-workspaces.ts). Not awaited: the finder reads every workspace's rows,
   // and no request needs its answer, so it runs in the background once the node listens.
   queueAfterListen('lost workspaces', () => reportLostWorkspacesOnce(storage, config));
+  // Every pinned interface version of a sold app tool or data package is kept where only the node writes,
+  // so a contract signed before the update is held to the version as it stands now
+  // (services/app/frozen-interfaces.ts). Awaited, so no version is written again before its copy is made.
+  await freezeInterfaceVersionsOnce(storage, config)
+    .catch(err => logger.error('Failed to keep the pinned interface versions of sold tools; the next boot tries again', { error: String(err) }));
   // The Agent v2 tasks, turns and push targets of agents and ecosystem apps deleted before 2026-12-13
   // are cleared, only where no record of the principal exists (services/agent/v2-orphan-rows.ts).
   // Awaited, so no principal created under an old name meets the old rows first.

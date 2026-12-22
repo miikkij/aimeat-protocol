@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-22 — registerAppTemplateProposalTools takes the session's caller, for the room in a full bin.
  *   2026-12-17 — registerInvokeTool gets the caller's account name, so a tool run with aimeat_invoke reads the caller's own things.
  *   2026-12-16 — registerAgentV2MessagingTools gets credentialIssuedAt, so a delivery target set over
  *     MCP records the request token's issue time (security review portion 19).
@@ -336,7 +337,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerKnowledgeTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerAppdevPitfallTools(mcp, storage, config, agentGaii, emitResourceUpdated, scopes, caller);
     registerAppdevResearchTools(mcp, storage, config, agentGaii, caller);
-    registerAppTemplateProposalTools(mcp, storage, config, agentGaii);
+    registerAppTemplateProposalTools(mcp, storage, config, agentGaii, caller);
     registerAppdevProofTools(mcp, storage, config, agentGaii, scopes, caller);
     registerSkillsTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerOperatorConfigTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);

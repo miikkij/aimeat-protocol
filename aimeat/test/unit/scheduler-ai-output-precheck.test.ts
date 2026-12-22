@@ -51,7 +51,7 @@ const GHII = `${OWNER}@${NODE}`;
 let storage: Storage;
 const config = {
     nodeId: NODE, baseUrl: 'http://localhost',
-    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024, memoryOverageMorselsPerMbMonth: 0,
+    memoryQuotaMb: 100, memoryMaxKeysPerAgent: 1000, memoryMaxValueSizeKb: 1024,
 } as unknown as AimeatConfig;
 
 beforeAll(async () => {

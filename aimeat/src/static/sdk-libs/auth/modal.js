@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.39.0 — 2026-12-22 — opts.notice: a sentence that stays on every step of the dialog. The window an app
+ *     signs in with says there that the code that asks is not the app's published version.
  *   v1.38.0 — 2026-12-22 — A screen reader reads the dialog's errors and progress lines (modal-speech.js),
  *     and Escape with something typed says that a second press closes, instead of doing nothing.
  *   v1.37.0 — 2026-12-21 — The code key step (modal-code-key.js): opts.tab 'key' opens the dialog on a
@@ -373,6 +375,9 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg></button>'
       + '</div>'
       + '</div>'
+      // What the person has to know before they sign in at all (opts.notice), on every step of the
+      // dialog: a step hides the headline and its line, never this.
+      + (opts.notice ? '<p class="aimeat-notice" role="note">' + escHtml(opts.notice) + '</p>' : '')
       // The masthead: one sentence in the poster face, and the line under it. Which tab is open
       // decides both.
       + '<h2 class="aimeat-headline" id="aimeat-dlg-title">'

@@ -173,7 +173,7 @@ export const MemoryWriteSchema = z.object({
     // VERSION_CONFLICT. aimeat_memory_write publishes it on every surface (secaudit 2026-10 follow-up, Part B).
     expected_version: z.number().int().nonnegative().optional(),
     // Owner-session only: target GAII to store this entry under one of the
-    // owner's own agents (instead of the owner's GHII). Ignored for agents.
+    // owner's own agents (instead of the owner's GHII). Anyone else who names another identity gets 403.
     agent: z.string().max(INPUT_LIMITS.id).optional(),
     /**
      * Attach an ALREADY-MINTED AI provenance record to this write (TARGET-058) — typically the one

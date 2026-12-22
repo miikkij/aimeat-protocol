@@ -10,6 +10,7 @@
  * @structure HEART_SVG, RULE_MARKS (the dialog's two marks) · MODAL_CSS (one string, injected by modal.js into its own <style>).
  * @usage import { MODAL_CSS } from './modal-styles.js';
  * @version-history
+ *   v1.11.0 — 2026-12-22 — The sentence that stays on every step (.aimeat-notice, modal.js opts.notice).
  *   v1.10.0 — 2026-12-22 — The line that says a second Escape closes (.aimeat-esc-note, modal-speech.js).
  *   v1.9.0 — 2026-12-21 — The scrim's top and height follow the visual viewport (modal-focus.js): on an
  *     iPhone the keyboard covered the username field and the dialog could not scroll it into view.
@@ -105,6 +106,7 @@ export var MODAL_CSS = [
   '.aimeat-lang.active{opacity:1;background:' + ink + ';color:' + paper + ';cursor:default}',
   '.aimeat-headline{margin:18px 0 0;font-family:' + poster + ';font-weight:var(--font-poster-weight,400);font-size:34px;',
     'line-height:var(--font-poster-leading,1);letter-spacing:var(--font-poster-tracking,.01em);color:' + ink + ';text-wrap:pretty}',
+  '.aimeat-notice{margin:16px 0 0;padding:8px 12px;border:2px solid ' + ink + ';border-left:6px solid ' + accent + ';font-size:14px;line-height:1.45;font-weight:600;color:' + ink + '}',
   '.aimeat-line{margin:10px 0 0;font-size:14px;line-height:1.5;font-weight:400;color:' + dim + '}',
   '.aimeat-tabs{display:flex;margin-top:18px;border-top:3px solid ' + ink + '}',
   '.aimeat-tab{appearance:none;flex:1;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 12px;',

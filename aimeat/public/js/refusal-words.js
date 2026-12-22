@@ -9,12 +9,16 @@
  *   with two exceptions that are already in the person's language: a 402 INSUFFICIENT_MORSELS, whose
  *   message api.js writes from the locale, and a 400 VALIDATION_ERROR, whose per-field messages the
  *   server writes in the request's language (js/field-errors.js).
- * @structure refusalCode(err) · refusalText(err, prefix, fallbackKey, vars) · refusalVars(details)
- *   · refusalMessage(err, fallback) · runOutcomeWords(outcome)
+ * @structure refusalCode(err) · quotaFullText(details) · quotaEntriesText(quota) ·
+ *   uploadRefusalText(resp, fallback) · refusalText(err, prefix, fallbackKey, vars) · refusalVars(details) · refusalMessage(err, fallback)
+ *   · runOutcomeWords(outcome)
  * @usage
  *   import { refusalText } from '/js/refusal-words.js';
  *   catch (e) { showToast(refusalText(e, 'contacts.refusal.', 'contacts.refusal.addFailed'), true); }
  * @version-history
+ *   v1.2.0 — 2026-12-22 — quotaFullText: a full memory, file store or app space in the reader's language with
+ *     its figures, on every page (api.js says it too); uploadRefusalText, the same for a presigned upload;
+ *     quotaEntriesText, the same for the entries of an import that did not fit.
  *   v1.1.0 — 2026-12-03 — refusalMessage: the one reading for a page with no words per code. About 30
  *     pages had an errText or fail helper of their own that read err.response.error.message first,
  *     which is the server's English sentence for an AI even where the code has words.
@@ -22,7 +26,9 @@
  *     runOutcomeWords is the one reading of a manual run's outcome for Scheduler and Offers.
  */
 import { t } from '/js/i18n.js';
+import { fmtBytes } from '/js/format.js';
 import { fieldErrorsOf } from '/js/field-errors.js';
+import { getSession } from '/js/services/auth.js';
 
 /**
  * The refusal's code from what api.js threw (err.code), from an `ok: false` envelope a service
@@ -34,10 +40,74 @@ export function refusalCode(err) {
   return String(err?.code || err?.error?.code || err?.response?.error?.code || '');
 }
 
+/** The refusal's details, from an `ok: false` envelope or from what api.js threw. */
+const detailsOf = (err) => err?.error?.details ?? err?.response?.error?.details;
+
 /** The words of `key`, or '' when the locale has none (t() answers the key itself then). */
 function wordsOf(key, vars) {
   const w = t(key, vars);
   return w && w !== key ? w : '';
+}
+
+/** What is full, by the operator's setting that holds the limit (`refusal.quotaFull.<word>`). */
+const FULL_OF = {
+  'quota.memory_mb': 'memory', 'quota.storage_mb': 'files',
+  'quota.app_space_mb': 'app', 'quota.app_space_owner_mb': 'ownerApps', 'quota.app_space_organism_mb': 'organismApps',
+};
+
+/**
+ * The sentence for a write refused because the memory, the files or an app's data are full: how full
+ * it is, that nothing was saved and what to do. The operator reads where the limit is raised; anyone
+ * else reads whom to ask, never the setting's name. '' when the refusal carries no such figures
+ * (`error.details.quota`, services/quota/full-words.ts): the code also answers a value that is too
+ * large or a full key count, and those keep their own sentence.
+ * @param {any} details the refusal's `error.details`
+ * @returns {string}
+ */
+export function quotaFullText(details) {
+  const q = details?.quota;
+  const what = FULL_OF[q?.setting];
+  if (!what) return '';
+  const full = wordsOf(`refusal.quotaFull.${what}`, {
+    used: fmtBytes(q.used_bytes), quota: fmtBytes(q.quota_bytes), adding: fmtBytes(q.adding_bytes),
+  });
+  return full ? `${full} ${makeRoomText(q.setting)}`.trim() : '';
+}
+
+/** What to do about a full quota: an operator reads which setting raises it, anyone else whom to ask. */
+function makeRoomText(setting) {
+  const roles = getSession()?.roles;
+  const operator = Array.isArray(roles) && roles.includes('operator');
+  return wordsOf(operator ? 'refusal.quotaFull.doOperator' : 'refusal.quotaFull.do', { setting });
+}
+
+/**
+ * Why entries of a batch did not fit in the memory, said once for the batch: how many, how full it is,
+ * their size and what to do. '' when the quota refused none.
+ * @param {{ setting: string, used_bytes: number, quota_bytes: number, adding_bytes: number, entries: number } | undefined} quota
+ *   `data.quota` of POST /v1/memory/import and /v1/memory/bulk
+ * @returns {string}
+ */
+export function quotaEntriesText(quota) {
+  if (!quota?.entries) return '';
+  const why = wordsOf(quota.entries === 1 ? 'refusal.quotaFull.entriesOne' : 'refusal.quotaFull.entries', {
+    n: quota.entries, used: fmtBytes(quota.used_bytes), quota: fmtBytes(quota.quota_bytes), adding: fmtBytes(quota.adding_bytes),
+  });
+  return why ? `${why} ${makeRoomText(quota.setting)}`.trim() : '';
+}
+
+/**
+ * The sentence for a refused presigned upload (PUT /v1/upload/{token}, whose answer is
+ * `{ success: false, error, message, details }`): the full storage in the reader's words, else the
+ * server's message, else the caller's own fallback.
+ * @param {Response} resp the refused answer, its body not yet read
+ * @param {string} fallback
+ * @returns {Promise<string>}
+ */
+export async function uploadRefusalText(resp, fallback) {
+  // A proxy in front of the node answers with a page of its own, which holds no sentence for the reader.
+  const body = (resp.headers.get('content-type') || '').includes('json') ? await resp.json() : null;
+  return quotaFullText(body?.details) || body?.message || fallback;
 }
 
 /**
@@ -56,6 +126,8 @@ export function refusalText(err, prefix, fallbackKey, vars) {
     const first = Object.values(fieldErrorsOf(err))[0];
     if (first) return first;
   }
+  const full = quotaFullText(detailsOf(err));
+  if (full) return full;
   if (code) {
     for (const p of [...(Array.isArray(prefix) ? prefix : [prefix]), 'refusal.']) {
       const own = wordsOf(p + code, vars);
@@ -99,7 +171,9 @@ export function refusalMessage(err, fallback) {
     const first = Object.values(fieldErrorsOf(err))[0];
     if (first) return first;
   }
-  const details = err?.error?.details ?? err?.response?.error?.details;
+  const details = detailsOf(err);
+  const full = quotaFullText(details);
+  if (full) return full;
   const filled = code ? wordsOf(`refusal.${code}`, refusalVars(details)) : '';
   const shared = /\{[a-zA-Z_]+\}/.test(filled) ? '' : filled;
   if (shared && code !== 'INSUFFICIENT_MORSELS') return shared;

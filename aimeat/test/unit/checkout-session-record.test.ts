@@ -4,13 +4,14 @@
  * SPDX-License-Identifier: MIT
  * @description The stored checkout session (commerce.session.{id}) carries a lifetime while it is
  *   unfinished and keeps none once completed, on every writer of the record; a line's input and the
- *   whole record answer to the memory value limit and the key limit (413); opening one is counted
+ *   whole record answer to the memory value limit (413); opening one is counted
  *   against the account (429); and the buyer removes an unfinished session, through the checkout
  *   service and through the memory delete code path, while a completed or completing one is kept
  *   with the reason. Usage cases: open, change, cancel, expire, a refused completion and a completed
  *   one, all as before. A spy rail stands in for the payment rail; nothing leaves the process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/checkout-session-record.test.ts
  * @version-history
+ *   2026-12-22 -- A session past the key limit opens (security review portion 34).
  *   2026-11-28 -- Initial (secaudit2026nov26).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -121,10 +122,12 @@ describe('the size of a stored checkout session', () => {
     expect((await getSession(storage, s.buyerGhii, s.id))?.items).toHaveLength(1);
   });
 
-  it('a new session past the account key limit is refused 413', async () => {
+  // Was "refused 413" until 2026-12-22: a purchase does not wait for room in the buyer's memory
+  // (services/quota/purchase-records.ts; checkout-full-memory.test.ts has the bound).
+  it('a new session past the account key limit opens', async () => {
     config = { ...config, memoryMaxKeysPerAgent: 2 };
     await open('keys'); await open('keys');
-    expect(await statusOf(open('keys'))).toBe(413);
+    expect((await open('keys')).status).toBe('open');
   });
 });
 

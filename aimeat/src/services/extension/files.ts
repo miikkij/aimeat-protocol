@@ -320,7 +320,7 @@ export function makeExtensionFiles(deps: {
             // the account; every other value is private, as before.
             const asked = opts?.visibility === 'public' ? 'public' : opts?.visibility === 'owner' ? 'owner' : 'private';
             // The file is stored by the shared write, as an upload is (services/stored-files/write.ts):
-            // the node's per-file limit, the account quota and its overage charge, the closed node's
+            // the node's per-file limit, the account quota, the closed node's
             // level, the label's audience cap and the publish gate asked about `publishers`, the hold on
             // new bytes for a file that is public already, the change events, the MCP resource
             // notifications (services/resource-events.ts, as an upload sends them), the file listeners (the

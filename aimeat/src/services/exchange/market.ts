@@ -19,6 +19,8 @@
  *   offeringStats (reputation) · offeringConsumers (provider data-lineage)
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
+ *   2026-12-22 — A record that names another account's product, whatever its kind, is no offering
+ *     (offeringNamesItsSource; security review portion 36, F-7e38adabc2).
  *   2026-12-11 — An offering, a need or a bid id is read from the row created first among those written
  *     for their own holder (firstWritten), and lists hold one row per id; putPublic keeps a row's
  *     creation time across rewrites. Another account's row under the same id stood in for the seller's
@@ -80,6 +82,8 @@ import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/p
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { resolveDatapackagePricing } from './datapackage.js';
+import { offeringNamesItsSource } from './offering-source.js';
+import { agentAcceptRefusal } from '../metered/agent-contract-limit.js';
 
 export type { AppToolSurface, AgentWorkSurface, SellableSurface };
 
@@ -444,15 +448,25 @@ const bidPrefix = (needId: string) => `exchange.bid.${needId}.`;
 /**
  * Whether a record is the one its writer service wrote: offerings, needs and bids are stored in the
  * namespace of the party they name (putOffering, putNeed, putBid), and that party's account name
- * matches the owner field beside it. The keys are not reserved, so an account can write a record
- * under the same key in its own namespace through the memory routes; such a record names nobody
- * here (secaudit2026oct26, exchange:cross-namespace-prefix-scan-trusts-value).
+ * matches the owner field beside it. The account holder in person may still write a record under these
+ * keys through the memory routes (utils/reserved-keys.ts MARKET_KEY_PREFIXES); such a record speaks for
+ * its own writer only (secaudit2026oct26, exchange:cross-namespace-prefix-scan-trusts-value).
  */
 function writtenFor(rec: { ownerGaii: string }, party: unknown, partyOwner: unknown): boolean {
   return typeof party === 'string' && !!party && rec.ownerGaii === party
     && (partyOwner === undefined || partyOwner === localAccountName(party));
 }
+/**
+ * And an offering sells what its provider holds: a record that names another account's product, or whose
+ * kind and coordinate disagree, is no offering, so it is not listed, not shown, not granted on and not
+ * accepted (./offering-source.ts; security review portion 36, F-7e38adabc2).
+ */
 const offeringOf = (rec: { ownerGaii: string; value: unknown }): Offering | null => {
+  const v = listingOf(rec);
+  return v && offeringNamesItsSource(v) ? v : null;
+};
+/** A listing record as its writer keeps it, whatever it names: for the account's own upkeep of its records, never to sell from. */
+const listingOf = (rec: { ownerGaii: string; value: unknown }): Offering | null => {
   const v = rec.value as Offering | null;
   return v && v.offeringId && writtenFor(rec, v.providerGhii, v.providerOwner) ? v : null;
 };
@@ -485,6 +499,7 @@ function firstWritten(rows: readonly MarketRow[], keyOf: (rec: MarketRow) => str
 }
 /** The key a row written for its own holder belongs under, from its value; null when it is not such a row. */
 const offeringKeyOf = (r: MarketRow): string | null => { const o = offeringOf(r); return o ? OFFERING_PREFIX + o.offeringId : null; };
+const listingKeyOf = (r: MarketRow): string | null => { const o = listingOf(r); return o ? OFFERING_PREFIX + o.offeringId : null; };
 const needKeyOf = (r: MarketRow): string | null => { const n = needOf(r); return n ? NEED_PREFIX + n.needId : null; };
 const bidKeyOf = (r: MarketRow): string | null => { const b = bidOf(r); return b && b.needId ? bidPrefix(b.needId) + b.bidId : null; };
 
@@ -530,10 +545,14 @@ export async function listOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
   return firstWritten(items, offeringKeyOf).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed');
 }
-/** Every offering including delisted ones — the reconcile needs to revive a listing rather than duplicate it. */
+/**
+ * Every listing record including delisted ones — the reconcile needs to revive a listing rather than duplicate
+ * it, the migration reads old ones, and the exposure report shows an account what it left public. Each is
+ * read by the account it belongs to; what is for sale is listOfferings and getOffering.
+ */
 export async function listAllOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
-  return firstWritten(items, offeringKeyOf).map(offeringOf).filter((v): v is Offering => !!v);
+  return firstWritten(items, listingKeyOf).map(listingOf).filter((v): v is Offering => !!v);
 }
 export async function deleteOffering(storage: Storage, id: string): Promise<boolean> {
   const o = await getOffering(storage, id);
@@ -804,6 +823,9 @@ export async function acceptBid(
     if (!priced.ok) return { ok: false, status: 400, code: priced.code, message: priced.message };
 
     const capUnits = input.capUnits ?? n.budgetCap;
+    // An agent with no daily purchase limit holds no contract that costs money (services/metered/agent-contract-limit.ts).
+    const noLimit = await agentAcceptRefusal(deps, { consumerGaii: input.consumerGaii, unit: priced.unit, currency: priced.currency, charge: priced.pricePerCall });
+    if (noLimit) return { ok: false, ...noLimit };
     // A paying contract made by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7).
     // The principal decides: a person's GHII is never held.
     const teamHeld = await teamAgentGate(deps, input.consumerGaii, 'pay',

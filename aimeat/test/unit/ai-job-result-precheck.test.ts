@@ -24,7 +24,7 @@ const NODE = 'aimeat-local-001-dev';
 const OWNER = `alice@${NODE}`;
 
 const config = {
-    nodeId: NODE, memoryQuotaMb: 1, memoryMaxKeysPerAgent: 3, memoryMaxValueSizeKb: 1024, memoryOverageMorselsPerMbMonth: 5,
+    nodeId: NODE, memoryQuotaMb: 1, memoryMaxKeysPerAgent: 3, memoryMaxValueSizeKb: 1024,
 } as unknown as AimeatConfig;
 
 function stub(opts: { rows?: Record<string, Partial<MemoryRecord>>; count?: number; bytes?: number; schemaType?: unknown } = {}): Storage {
@@ -33,6 +33,7 @@ function stub(opts: { rows?: Record<string, Partial<MemoryRecord>>; count?: numb
         findApplicableSchema: async () => (opts.schemaType === undefined ? null : { keyPattern: 'locked.*', schemaJson: { type: opts.schemaType } }),
         countMemory: async () => opts.count ?? 0,
         sumMemoryBytes: async () => opts.bytes ?? 0,
+        binnedMemoryBytes: async () => 0,
         getGHIIByOwner: async () => ({ morselBalance: 0 }),
         getOrganism: async () => null,
     } as unknown as Storage;
@@ -78,7 +79,7 @@ describe('the start refuses what the answer\'s write would refuse', () => {
         expect(await ask(stub({ count: 3, rows: { 'out.answer': {} } }))).toBeNull();
     });
 
-    it('an account over its byte quota with no balance for the overage is 413', async () => {
+    it('an account over its byte quota is 413', async () => {
         expect(await ask(stub({ bytes: 3 * 1024 * 1024 }))).toMatchObject({ status: 413, code: 'QUOTA_EXCEEDED' });
         expect(await ask(stub({ bytes: 512 * 1024 }))).toBeNull();
     });

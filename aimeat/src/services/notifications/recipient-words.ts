@@ -13,6 +13,7 @@
  * @structure recipientLocale · fillNotifTemplate · notifWords
  * @usage const words = await notifWords(storage, recipientGhii, input.i18n, { title, body });
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A day (YYYY-MM-DD) in the variables is written as the recipient's language writes a date.
  *   v1.1.0 — 2026-11-27 — fillNotifTemplate: a place with no value says nothing instead of keeping
  *     its braces.
  *   v1.0.0 — 2026-11-14 — Initial: notifications are written in the recipient's language
@@ -23,6 +24,7 @@ import { createT, toLocale, type Locale } from '../../i18n.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { readTeamRecord, teamDisplayName } from '../team/record.js';
+import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
 import type { NotifText } from '../notify.js';
 
 /** The language a person reads their notifications in: their account's locale, English without one. */
@@ -42,6 +44,16 @@ export async function recipientLocale(storage: Storage, recipientGhii: string): 
  */
 export function fillNotifTemplate(tpl: string, vars: Record<string, string | number> | undefined): string {
     return tpl.replace(/\{(\w+)\}/g, (_all, name: string) => (vars && name in vars ? String(vars[name]) : ''));
+}
+
+/** The variables with each day the sender named as YYYY-MM-DD written as the recipient writes a date. */
+async function withPersonDays(storage: Storage, recipientGhii: string, vars: Record<string, string | number>, locale: Locale): Promise<Record<string, string | number>> {
+    const days = Object.entries(vars).filter(([, v]) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)));
+    if (!days.length) return vars;
+    // Their region's way of writing a date, else their language's. A day has no time zone to move it.
+    const { region } = await displayPrefsFor(storage, localAccountName(recipientGhii));
+    const prefs = { locale, region: region ?? locale, timezone: null };
+    return { ...vars, ...Object.fromEntries(days.map(([k, v]) => [k, formatForPerson(prefs, String(v), { dateStyle: 'medium' })])) };
 }
 
 /**
@@ -70,9 +82,10 @@ export async function notifWords(
     const bodyKey = `notiftext.${i18n.key}.body`;
     const titleTpl = t(titleKey);
     const bodyTpl = t(bodyKey);
+    const said = await withPersonDays(storage, recipientGhii, vars, locale);
     return {
-        title: titleTpl !== titleKey ? fillNotifTemplate(titleTpl, vars) : fallback.title,
-        body: bodyTpl !== bodyKey ? fillNotifTemplate(bodyTpl, vars) : fallback.body,
+        title: titleTpl !== titleKey ? fillNotifTemplate(titleTpl, said) : fallback.title,
+        body: bodyTpl !== bodyKey ? fillNotifTemplate(bodyTpl, said) : fallback.body,
         i18n: { key: i18n.key, vars },
         locale,
     };

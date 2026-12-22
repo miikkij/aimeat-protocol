@@ -105,8 +105,8 @@ export interface MemoryWriteInput {
      * Some capabilities are a memory record underneath but have their own permission word at their
      * own door: a seller's PSP configuration and an app's tool manifest are gated on `commerce:sell`
      * and nothing else. Those tools used to call storage.setMemory directly, which is how they came
-     * to skip the archive guard, the value-size ceiling, the key ceiling, the byte quota and the
-     * overage charge — the whole reason this service exists. Naming the governing scope here lets
+     * to skip the archive guard, the value-size ceiling, the key ceiling and the byte quota
+     * — the whole reason this service exists. Naming the governing scope here lets
      * them come in through the front door without being told to hold a permission their owner never
      * granted them, and without a second implementation to keep in step.
      */

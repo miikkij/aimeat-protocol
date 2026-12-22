@@ -9,7 +9,7 @@
  *   2026-12-22 -- Federation: aimeat_admin_federation_join, joining another node at a chosen tier.
  *   2026-12-22 -- Security incidents: erased_group_members (security review portion 32).
  *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links;
- *     what a deactivated account sells under a contract waits.
+ *     a closed account's paid contracts run to their end, and stop_paid_contracts stops them.
  *   2026-12-21 -- Typical uses: where apps break (aimeat_admin_app_errors).
  *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
  *     _event_target_set, _delete, _test, aimeat_admin_operator_alerts).
@@ -175,7 +175,9 @@ person's slice) · \`aimeat_admin_statistics\` (what the node COUNTED: requests,
 memory, refusals, the day-by-day tallies, and the live gauges — give both \`from\` and \`to\` for a
 period, neither for the node's whole life, and read it both ways to tell a quiet period from a
 counter nothing writes) · \`aimeat_admin_stats\` (a different question: how many agents, actions,
-boards and work items the node HOLDS, and the morsels in circulation) · \`aimeat_admin_agents\`
+boards and work items the node HOLDS, the morsels in circulation, and \`over_quota\`: which accounts
+hold more than their memory or file quota, so a save that adds is refused for them until they remove
+something or you raise \`quota.memory_mb\` or \`quota.storage_mb\`) · \`aimeat_admin_agents\`
 (all agents; with \`view: "inventory"\` the AI tools the people of this server use, one row per
 program and no person in it: what registered or began a sign-in and never finished, what a person
 signed in with, what the server refused, and what people named in the team onboarding or the
@@ -614,8 +616,11 @@ immediately, the account and its knowledge remain, and \`aimeat_admin_owner_enab
 person back in without resurrecting the old credentials. Never works on your own account. This is
 the manual offboarding action; a connected directory does the same automatically over SCIM. While the
 account is deactivated, its schedules, workflow triggers and unattended extension runs are skipped
-with a log line that names the deactivation; nothing is deleted, and they run again after enable. What
-it sells under a contract waits too: the buyer is refused ACCOUNT_DISABLED and charged nothing.
+with a log line that names the deactivation; nothing is deleted, and they run again after enable. It
+sells nothing new, and what its buyers have already paid for under a contract works to its end. For an
+account closed for abuse, \`stop_paid_contracts: true\` stops those contracts too and tells each buyer
+once. Ask the operator first: these buyers have paid. On an account that is closed already, true or
+false changes only this, and enable ends it.
 \`aimeat_admin_owner_delete\` erases an account that is already deactivated, for good: the account,
 its agents, memory and sessions go, and an app others use stays in operator custody. An active
 account answers ACCOUNT_ACTIVE (deactivate it first), and your own account is refused. It cannot be

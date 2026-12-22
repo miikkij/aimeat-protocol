@@ -23,7 +23,7 @@
  *   const refusal = await resultWriteRefusal({ storage, config }, { ownerGhii, key, startedBy, op, json });
  *   if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message);
  * @version-history
- *   2026-12-22 — The byte quota is asked for a new key only: a write past the quota pays for what it adds
+ *   2026-12-22 — The byte quota is asked for a new key only: a write that adds past the quota is refused
  *     (services/quota.ts), and a replaced value may add nothing.
  *   2026-11-08 — The schema-type check skips the lock a CSM owns when the job's writer may not read that
  *     CSM, as the write does, so the refusal never names it (secaudit2026nov08b round 15).
@@ -102,9 +102,9 @@ export async function resultWriteRefusal(
             };
         }
     }
-    // A new key always adds to the account, so its first byte is asked about: past the quota it is refused
-    // when the balance cannot pay the next MB. An existing key may be replaced by a value that adds
-    // nothing, which is free over the quota too, so that one is left to the write.
+    // A new key always adds to the account, so its first byte is asked about: at the quota it is refused.
+    // An existing key may be replaced by a value that adds nothing, which passes over the quota too, so
+    // that one is left to the write.
     const quota = await checkMemoryQuota(config, storage, ownerGhii, existing ? 0 : 1, 0);
     if (!quota.allowed) {
         return { status: 413, code: 'QUOTA_EXCEEDED', message: `${where}: ${quota.reason ?? 'the memory quota is used up.'}` };

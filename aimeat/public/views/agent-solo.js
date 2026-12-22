@@ -10,6 +10,8 @@
  *   connection so the card live-updates independently.
  * @structure AgentSolo (default export)
  * @version-history
+ *   2026-12-22 -- The toast's state and time are components/Toast.js useToastState: a longer failure stays
+ *     twelve seconds, and the next message starts its own time.
  *   2026-09-27 -- The window is the SoloWindow component inside the Settings root, its sentences the
  *     quiet line, its toast the ToastBox; it writes no class (page group G9). The column is the
  *     document window's 920px (was 860px).
@@ -29,7 +31,7 @@ import { listTasks } from '/js/services/agent-tasks.js';
 import AgentCard from './profile/agents/agent-card.js';
 import { SettingsRoot } from '/components/SettingsFrame.js';
 import { SoloWindow } from '/components/SoloWindow.js';
-import { ToastBox } from '/components/Toast.js';
+import { ToastBox, useToastState } from '/components/Toast.js';
 import { swallowed } from '/js/swallowed.js';
 
 const html = htm.bind(h);
@@ -47,12 +49,7 @@ export default function AgentSolo() {
   const [allAgents, setAllAgents] = useState([]);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState(null);
-
-  const showToast = useCallback((msg, isErr = false) => {
-    setToast({ msg, isErr });
-    setTimeout(() => setToast(cur => (cur && cur.msg === msg ? null : cur)), 3000);
-  }, []);
+  const [toast, showToast] = useToastState();
 
   const load = useCallback(async () => {
     if (!session || !name) return;
@@ -133,7 +130,7 @@ export default function AgentSolo() {
           showToast=${showToast}
           allAgents=${allAgents}
         />
-        <${ToastBox} toast=${toast ? { msg: toast.msg, type: toast.isErr ? 'error' : 'success' } : null} />
+        <${ToastBox} toast=${toast} />
       <//>
     <//>
   `;

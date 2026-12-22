@@ -230,7 +230,7 @@ function secSources(ctx, n) {
       <${MorselPace} title=${x('paceTitle')} words=${`${x('paceBody', { pace, cap })} ${capWords} ${rowWords}`} pct=${pct} figure=${`${w.balance} / ${cap}`} />
       <${Space} above="large" below="tight"><${Label} block>${x('usesTitle')}<//><//>
       <${CardGrid}>
-        ${['work', 'tool', 'data', 'store', 'porting', 'overage'].map((k) => html`<${Card} key=${k} name=${x('use.' + k)} text=${x('useBody.' + k)} meta=${x('useSub.' + k)} />`)}
+        ${['work', 'tool', 'data', 'store', 'porting'].map((k) => html`<${Card} key=${k} name=${x('use.' + k)} text=${x('useBody.' + k)} meta=${x('useSub.' + k)} />`)}
       <//>
       <${Note} kind="hint">${x('hintSources')}<//>
     <//>`;

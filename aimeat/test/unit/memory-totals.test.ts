@@ -250,7 +250,7 @@ describe('memoryCeilings answers what the full count answered', () => {
       const configs = [
         config,
         { ...config, memoryMaxKeysPerAgent: 4 },
-        { ...config, memoryQuotaMb: 0.001, memoryOverageMorselsPerMbMonth: 10 },
+        { ...config, memoryQuotaMb: 0.001 },
       ];
       const planned = [[{ key: 'c.1', value: { i: 1, pad: 'q'.repeat(800) } }], [{ key: 'c.new', value: { fresh: true } }]];
       for (const cfg of configs) {

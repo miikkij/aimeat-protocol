@@ -9,6 +9,8 @@
  * @structure create / list / get / getDraft / evaluate / markReplied / cancel + importance flags
  * @usage import * as tracked from '/js/services/tracked-responses.js';
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A refused removal of a flag reaches the caller, as a refused flag does; the star
+ *     stayed off on the page while the node still held it.
  *   v1.0.0 — 2026-06-21 — Initial service (Tracked Responses + importance flags).
  */
 import { api, apiGet } from '/js/api.js';
@@ -81,9 +83,13 @@ export async function cancelTrackedResponse(id) {
 }
 
 // ── Lightweight "Important / needs reply" flag (Tier 1) — owner memory, no schema migration ──
+/** Throws when the node refuses it; a flag that is already gone counts as taken off. */
 export async function setMessageImportant(messageId, important) {
   if (important) return createMemory(flagKey(messageId), { important: true, at: new Date().toISOString() }, 'private');
-  return deleteMemory(flagKey(messageId)).catch(err => { swallowed('tracked-responses: setMessageImportant', err); });
+  return deleteMemory(flagKey(messageId)).catch(err => {
+    if (err?.status !== 404) throw err;
+    swallowed('tracked-responses: setMessageImportant', err);
+  });
 }
 
 export async function isMessageImportant(messageId) {

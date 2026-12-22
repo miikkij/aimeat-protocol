@@ -21,6 +21,7 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-22 — aimeat_checkout_open names its session as the writer (services/quota/room.ts RoomWriter).
  *   2026-12-16 — Portion 17 coherence remarks 18 to 20. aimeat_commerce_beneficiary_split_set and _splits
  *     answer each split's stored fields and the REST view (splitView) beside them, and
  *     aimeat_commerce_beneficiary_earnings each entry's stored fields and entryView (with `beneficiary`
@@ -409,7 +410,7 @@ export function registerCommerceTools(
             try {
                 const session = await createSession(storage, config, {
                     buyerOwner: owner, buyerIdentity: agentGaii, items, note, currency,
-                    attribution: agentAttribution({ gaii: agentGaii }),
+                    attribution: agentAttribution({ gaii: agentGaii }), writer: caller().auth,
                 });
                 return ok({ session });
             } catch (err) { return commerceFail(err); }

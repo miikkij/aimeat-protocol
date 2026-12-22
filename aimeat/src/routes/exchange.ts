@@ -23,6 +23,10 @@
  *   import { exchangeRouter } from './routes/exchange.js';
  *   app.use(exchangeRouter(config, storage));
  * @version-history
+ *   2026-12-22 — Proposing a change and deciding one run services/exchange/proposals.ts, which
+ *     aimeat_exchange_proposal_decide runs too: one decision ends a proposal, a proposal made on an earlier
+ *     contract answers CONTRACT_CHANGED, and a caller that is no party to the contract hears NOT_FOUND
+ *     (security review portion 36: F-f979f0818b, F-f9beb1c15d, F-dbcc71c66a).
  *   2026-12-16 — The proposal view moved to services/exchange/proposals.ts as it was; aimeat_exchange_proposals
  *     answers it too (portion 17 coherence remark 12).
  *   2026-12-16 — POST /v1/exchange/entitlements runs services/exchange/accept.ts, which
@@ -88,8 +92,7 @@ import { listPayables } from '../commerce/payable-book.js';
 import { resolveOfferingPricing, getOffering } from '../services/exchange/market.js';
 import { acceptContract, contractView } from '../services/exchange/accept.js';
 import {
-  type ContractProposal, newProposalId, putProposal, getProposal, listProposalsForOwner,
-  supersedeWithProposal, ownerOfGaii, CONTRACT_ENDED_TEXT, proposalView,
+  type ProposalDecision, decideProposal, listProposalsForOwner, proposalView, proposeChange,
 } from '../services/exchange/proposals.js';
 import { sendDirectMessage } from '../services/message/send.js';
 import type { PeerInfo } from '../services/federation.js';
@@ -492,33 +495,14 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     const action = typeof b.action === 'string' ? b.action : '';
     if (!ext || !action) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'ext and action are required'));
     const targetConsumer = typeof b.consumer_gaii === 'string' && b.consumer_gaii ? b.consumer_gaii : resolveIdentity(req.auth!, config.nodeId);
-    const ent = await readContractForCall(storage, targetConsumer, ext, action);
-    if (!ent) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such contract'));
-    const isConsumer = ownerOfGaii(ent.consumerGaii) === owner;
-    const isProvider = ownerOfGaii(ent.providerGhii) === owner;
-    if (!isConsumer && !isProvider) return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You are not a party to this contract'));
-    const proposedByRole: 'provider' | 'consumer' = isConsumer ? 'consumer' : 'provider';
-    const proposerGhii = proposedByRole === 'consumer' ? ent.consumerGaii : ent.providerGhii;
-    const counterpartyGhii = proposedByRole === 'consumer' ? ent.providerGhii : ent.consumerGaii;
-    const newPrice = typeof b.new_price_per_call === 'number' && Number.isFinite(b.new_price_per_call) && b.new_price_per_call >= 0 ? Math.floor(b.new_price_per_call) : null;
-    const newCap = typeof b.new_cap_units === 'number' && Number.isFinite(b.new_cap_units) && b.new_cap_units >= 0 ? Math.floor(b.new_cap_units) : null;
-    if (newPrice === null && newCap === null) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'Propose at least a new_price_per_call or new_cap_units'));
-    const now = new Date().toISOString();
-    const proposal: ContractProposal = {
-      proposalId: newProposalId(), consumerGaii: ent.consumerGaii, providerGhii: ent.providerGhii,
-      ext, action, capabilityLabel: ent.capabilityLabel, proposedByRole,
-      proposerGhii, proposerOwner: owner, counterpartyGhii, counterpartyOwner: ownerOfGaii(counterpartyGhii),
-      newPricePerCall: newPrice, newCapUnits: newCap, note: typeof b.note === 'string' ? b.note.slice(0, 2000) : '',
-      currentTerms: { unit: ent.unit, pricePerCall: ent.pricePerCall, pricingModel: (ent.pricing?.model ?? 'per_call'), capUnits: ent.budget.capUnits },
-      status: 'pending', createdAt: now, resolvedAt: null,
-    };
-    await putProposal(storage, proposal);
-    const priceLine = newPrice === null ? ''
-      : ent.unit === 'money' ? `price → ${newPrice} ${ent.currency ?? ''}/call` : `pacing → ${newPrice} morsels/call`;
-    const capLine = newCap !== null ? `budget cap → ${newCap}` : '';
-    await notify(owner, proposal.counterpartyOwner, 'EXCHANGE — contract change proposed',
-      `${owner} proposed a change to your contract for ${ent.capabilityLabel}: ${[priceLine, capLine].filter(Boolean).join(', ')}. ${proposal.note ? `Note: ${proposal.note}. ` : ''}Review it in the EXCHANGE app (Proposals) to accept or decline.`);
-    return res.status(201).json(success(config.nodeId, { proposal: proposalView(proposal) }));
+    const amount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+    const made = await proposeChange({ storage, config }, {
+      owner, principal: resolveIdentity(req.auth!, config.nodeId), ext, action, consumerGaii: targetConsumer,
+      newPricePerCall: amount(b.new_price_per_call), newCapUnits: amount(b.new_cap_units), note: typeof b.note === 'string' ? b.note : '',
+    });
+    if (!made.ok) return res.status(made.status).json(error(config.nodeId, made.code, made.message));
+    await notify(owner, made.notice.to, made.notice.subject, made.notice.body);
+    return res.status(201).json(success(config.nodeId, { proposal: proposalView(made.proposal) }));
   });
 
   /** GET /v1/exchange/proposals — every proposal the caller is party to (incoming + outgoing). */
@@ -527,41 +511,27 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     return res.json(success(config.nodeId, { proposals: list.map(proposalView), count: list.length }));
   });
 
-  /** POST /v1/exchange/proposals/:id/accept — the COUNTERPARTY accepts → supersede (archive old + mint new). */
-  router.post('/v1/exchange/proposals/:id/accept', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
+  /** Decide a proposal (services/exchange/proposals.ts, which aimeat_exchange_proposal_decide runs too). */
+  async function decide(req: Request, res: Response, decision: ProposalDecision) {
     const owner = req.auth!.owner;
-    const p = await getProposal(storage, typeof req.params.id === 'string' ? req.params.id : '');
-    if (!p || p.status !== 'pending') return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such pending proposal'));
-    if (p.counterpartyOwner !== owner) return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the counterparty may accept this proposal'));
-    const ent = await supersedeWithProposal(storage, p);
-    if (!ent) return res.status(409).json(error(config.nodeId, 'CONTRACT_GONE', 'The contract no longer exists'));
-    if (ent === 'ended') return res.status(409).json(error(config.nodeId, 'CONTRACT_ENDED', CONTRACT_ENDED_TEXT));
-    p.status = 'accepted'; p.resolvedAt = new Date().toISOString(); await putProposal(storage, p);
-    await notify(owner, p.proposerOwner, 'EXCHANGE — contract change accepted',
-      `${owner} accepted your proposed change to ${p.capabilityLabel}. The new contract is in effect; the previous one is in your contract history.`);
-    return res.status(200).json(success(config.nodeId, { proposal: proposalView(p), entitlement: view(config, ent) }));
-  });
+    const done = await decideProposal({ storage, config }, {
+      id: typeof req.params.id === 'string' ? req.params.id : '', owner, principal: resolveIdentity(req.auth!, config.nodeId), decision,
+    });
+    if (!done.ok) return res.status(done.status).json(error(config.nodeId, done.code, done.message));
+    if (done.notice) await notify(owner, done.notice.to, done.notice.subject, done.notice.body);
+    return res.json(success(config.nodeId, {
+      proposal: proposalView(done.proposal), ...(done.entitlement ? { entitlement: view(config, done.entitlement) } : {}),
+    }));
+  }
+
+  /** POST /v1/exchange/proposals/:id/accept — the COUNTERPARTY accepts → supersede (archive old + mint new). */
+  router.post('/v1/exchange/proposals/:id/accept', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req, res, 'accept'));
 
   /** POST /v1/exchange/proposals/:id/decline — the counterparty declines (no change). */
-  router.post('/v1/exchange/proposals/:id/decline', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
-    const owner = req.auth!.owner;
-    const p = await getProposal(storage, typeof req.params.id === 'string' ? req.params.id : '');
-    if (!p || p.status !== 'pending') return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such pending proposal'));
-    if (p.counterpartyOwner !== owner) return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the counterparty may decline this proposal'));
-    p.status = 'declined'; p.resolvedAt = new Date().toISOString(); await putProposal(storage, p);
-    await notify(owner, p.proposerOwner, 'EXCHANGE — contract change declined', `${owner} declined your proposed change to ${p.capabilityLabel}. The contract is unchanged.`);
-    return res.json(success(config.nodeId, { proposal: proposalView(p) }));
-  });
+  router.post('/v1/exchange/proposals/:id/decline', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req, res, 'decline'));
 
   /** POST /v1/exchange/proposals/:id/withdraw — the PROPOSER withdraws their own pending proposal. */
-  router.post('/v1/exchange/proposals/:id/withdraw', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
-    const owner = req.auth!.owner;
-    const p = await getProposal(storage, typeof req.params.id === 'string' ? req.params.id : '');
-    if (!p || p.status !== 'pending') return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such pending proposal'));
-    if (p.proposerOwner !== owner) return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the proposer may withdraw'));
-    p.status = 'withdrawn'; p.resolvedAt = new Date().toISOString(); await putProposal(storage, p);
-    return res.json(success(config.nodeId, { proposal: proposalView(p) }));
-  });
+  router.post('/v1/exchange/proposals/:id/withdraw', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req, res, 'withdraw'));
 
   /** GET /v1/exchange/entitlements/history — the caller-owner's PAST (archived/superseded) contracts as consumer. */
   router.get('/v1/exchange/entitlements/history', requireAuth(), requireScope('exchange:read'), async (req: Request, res: Response) => {

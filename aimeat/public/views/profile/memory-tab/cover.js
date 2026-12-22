@@ -17,6 +17,8 @@
  *   renderRecord · renderOther · renderPage · crumb · pageDoors · spaceTable · placeOfFile · fileRows
  * @usage import { renderMemoryView } from './memory-tab/cover.js';
  * @version-history
+ *   v1.37.4 -- 2026-12-22 -- The new-entry form can open the entry that has the typed name (onOpen).
+ *   v1.37.3 -- 2026-12-22 -- Edit opens on the record as it is now (ctx.openEdit), not on the shown value.
  *   v1.37.2 -- 2026-12-13 -- Label fallbacks are common nouns: Activity, Other readers, Owner.
  *   v1.37.1 -- 2026-12-02 -- The choice of whose memory is read stands a section's step above the table
  *     of key spaces: its column heads stood right on the drop-down.
@@ -487,7 +489,7 @@ function renderCover(ctx) {
           : c('lastByYou', 'You wrote {title}').replace('{title}', recordName(ctx, last, null))) : undefined },
     ]} />`}
     ${searchRow}
-    ${showMemForm ? html`<${SettingBox} label=${c('newEntry', '+ New entry')} irreversible><${MemoryForm} onSave=${handleCreateMemory} onCancel=${() => setShowMemForm(false)} groups=${groups} /><//>` : null}
+    ${showMemForm ? html`<${SettingBox} label=${c('newEntry', '+ New entry')} irreversible><${MemoryForm} onSave=${handleCreateMemory} onOpen=${ctx.openEdit} onCancel=${() => setShowMemForm(false)} groups=${groups} /><//>` : null}
     ${showFileForm ? html`<${SettingBox} label=${c('upload', 'Upload a file')} irreversible><${FileUploadForm} onUpload=${handleUploadFiles} onCancel=${() => setShowFileForm(false)} /><//>` : null}`;
   const railTitle = c('railTitle', 'In your memory');
   const shownStale = staleAll ? stale.items : stale.items.slice(0, 8);
@@ -602,7 +604,7 @@ function renderSpace(ctx, id) {
   };
   const sorts = [['updated', c('sortUpdated', 'by change')], ['alpha', c('sortAlpha', 'alphabetical')], ['size', c('sortSize', 'largest first')]];
   return renderPage(ctx, { id: 'space', crumbs: [{ label: s.label }], title: s.label, sub, doors, rail, children: html`
-    ${showMemForm ? html`<${SettingBox} label=${c('newEntry', '+ New entry')} irreversible><${MemoryForm} onSave=${handleCreateMemory} onCancel=${() => setShowMemForm(false)} groups=${groups} /><//>` : null}
+    ${showMemForm ? html`<${SettingBox} label=${c('newEntry', '+ New entry')} irreversible><${MemoryForm} onSave=${handleCreateMemory} onOpen=${ctx.openEdit} onCancel=${() => setShowMemForm(false)} groups=${groups} /><//>` : null}
     ${sharePanelFor ? html`<${SettingBox} label=${c('shareGroup', 'Share with a group')}>
       ${groups.length === 0 ? html`<${Note} kind="hint">${t('profile.memory.shNoGroups') || 'No sharing groups yet.'}<//>` : html`
         <${Fields}>
@@ -631,7 +633,7 @@ function renderSpace(ctx, id) {
 
 /* ── A record as a page ────────────────────────────────────────────────────────────────────── */
 function renderRecord(ctx, key) {
-  const { memories, showRaw, setShowRaw, valueCopyText, valueOf, setEditModal, handleQuickVis, editingMemTags, setEditingMemTags, handleUpdateMemoryTags, sharesCovering, revokeCoveringShare, openSharePanel, inCart, memCartItem, toggleCartItem, fedConsents, handleShareToFederation, handleStopSharing, togglingFed, session, doPull, doPush, handleDeleteMemory, showToast, NODE_URL, pickView, fullList, keyPages } = ctx;
+  const { memories, showRaw, setShowRaw, valueCopyText, valueOf, openEdit, handleQuickVis, editingMemTags, setEditingMemTags, handleUpdateMemoryTags, sharesCovering, revokeCoveringShare, openSharePanel, inCart, memCartItem, toggleCartItem, fedConsents, handleShareToFederation, handleStopSharing, togglingFed, session, doPull, doPush, handleDeleteMemory, showToast, NODE_URL, pickView, fullList, keyPages } = ctx;
   // The record's row: from the whole list, the search, or what the pages have read (key-pages.js),
   // which reads it by its key when nothing else had it.
   const known = fullList ? null : keyPages?.knownRow(key);
@@ -648,7 +650,7 @@ function renderRecord(ctx, key) {
   const doors = html`
     ${v !== undefined ? html`<${Action} small soft copy=${valueCopyText(m)} onCopied=${() => showToast(t('profile.memory.valueCopied') || 'Value copied')}>${t('profile.memory.copyValue') || 'Copy value'}<//>` : null}
     <${Action} small soft copy=${url} onCopied=${() => showToast(t('profile.files.urlCopied') || 'URL copied')}>${t('common.copyUrl') || 'Copy URL'}<//>
-    <${Action} small onClick=${() => setEditModal({ key, value: typeof v === 'object' && v !== null ? JSON.stringify(v, null, 2) : String(v ?? ''), visibility: m.visibility || 'private', version: m.version, isJson: typeof v === 'object' && v !== null })}>${t('profile.memory.editBtn') || 'Edit'}<//>`;
+    <${Action} small onClick=${() => openEdit(key)}>${t('profile.memory.editBtn') || 'Edit'}<//>`;
   // The record's own settings stand in the side column, over its rail.
   const aside = html`
     <${Choice} label=${c('visibility', 'Visibility')} help="memory.visibility"

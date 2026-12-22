@@ -54,8 +54,6 @@ function makeConfig(overrides: Partial<AimeatConfig> = {}): AimeatConfig {
     memoryQuotaMb: 10,
     storageQuotaMb: 100,
     microMemoryQuotaKb: 500,
-    memoryOverageMorselsPerMbMonth: 10,
-    storageOverageMorselsPerGbMonth: 100,
     maxOperatorMintPerDay: 10000,
     boardPostBaseCost: 5,
     boardPostCostPerKb: 2,

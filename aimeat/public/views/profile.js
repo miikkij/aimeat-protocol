@@ -33,6 +33,8 @@
  *     (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  *   2026-11-02 — The "Data you share" tab (views/profile/shared-data-tab.js, id 'sharedData'): every data
  *     package the person shares, who reads it, and the data products, moved from Offers (WP11).
+ *   2026-12-22 — The toast's state and time are components/Toast.js useToastState: a longer failure stays
+ *     twelve seconds, and the next message starts its own time.
  *   2026-10-31 — The AI tab hands its three cards (decision model, transparency, compliance) to the
  *     page as `extras`, so a buyer's simple view keeps them inside "Lisäasetukset" (v31 K58).
  *   2026-10-29 — The "Your own storage" tab (views/profile/storage-tab.js, id 'storage'): a person keeps
@@ -74,12 +76,12 @@
  *   v1.0.0 — prior — Profile SPA shell.
  */
 import { h } from 'preact';
-import { useState, useEffect, useCallback, useRef, useMemo } from 'preact/hooks';
+import { useState, useEffect, useCallback, useMemo } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { useViewCSS } from '/components/useViewCSS.js';
-import { normalizeToastType, ToastBox } from '/components/Toast.js';
+import { ToastBox, useToastState } from '/components/Toast.js';
 import { SettingsRoot } from '/components/SettingsFrame.js';
 import { getSession, onAuthChange } from '/js/services/auth.js';
 import { connect, disconnect, onUpdate, offUpdate } from '/lib/live-updates.js';
@@ -243,25 +245,13 @@ export default function Profile({ navigate, locale }) {
     agents: '-', ecosystem: '-', chatSessions: '-', balance: '-', memory: '-',
     services: '-', work: '-', apps: '-', files: '-', nodes: '-',
   });
-  const [toast, setToast] = useState(null);
+  // The page's one toast, drawn once below. showToast is passed down to every tab as a prop, so this shell
+  // keeps the state itself instead of using useToast()'s container.
+  const [toast, showToast] = useToastState();
   // The home composite (/v1/owner/home) already returns the full usage summary + agent list the Usage and
   // Agents cards render — thread them so those cards skip their own duplicate /v1/owner/usage + /v1/agents
   // mount fetch (they still re-fetch on live-update for freshness).
   const [homeExtras, setHomeExtras] = useState(null);
-  const toastTimer = useRef(null);
-
-  // NOTE: this is a toast pathway alongside /components/Toast.js's useToast()
-  // and the admin shell's useToast tuple. It keeps its own state (showToast is
-  // passed down to every tab as a prop) but now renders Toast.js's canonical
-  // bare <.toast.toast-{type}> markup and shares its kind normalization. The
-  // old <.pf.toast-container> wrapper was removed: its fixed+transform box
-  // became the containing block of the fixed .toast inside, collapsing it to
-  // a zero-width column (one character per line).
-  const showToast = useCallback((msg, kind) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast({ msg, type: normalizeToastType(kind) });
-    toastTimer.current = setTimeout(() => setToast(null), 3000);
-  }, []);
 
   const updateStats = useCallback((partial) => {
     setStats(prev => ({ ...prev, ...partial }));

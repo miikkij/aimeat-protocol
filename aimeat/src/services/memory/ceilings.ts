@@ -5,8 +5,8 @@
  * @description The three limits a memory write answers to, in one place.
  *
  *   A value may hold at most `memoryMaxValueSizeKb`. A principal may hold at most
- *   `memoryMaxKeysPerAgent` keys. And the bytes together must fit the owner's paid budget, with the
- *   excess charged as overage.
+ *   `memoryMaxKeysPerAgent` keys. And the bytes together must fit the principal's quota: a
+ *   write that would grow them past it is refused (services/quota.ts).
  *
  *   They were written out twice: once in services/memory/write.ts for a single record, and once in
  *   services/workspace/write-guards.ts for a workspace batch. The workspace path deliberately does
@@ -27,6 +27,10 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const kept = await flipWithinCeilings({ storage, config }, [owner], () => storage.restoreMemory(owner, key), words);
  * @version-history
+ *   2026-12-22 — memoryCeilings answers `addedBytes`, and a restore holds the principal's write lock
+ *     (services/quota/room.ts; security review portion 34).
+ *   2026-12-22 — Past the byte quota a set that adds is refused; it was let through against morsels, and
+ *     `measureOnly`, which left the charge out, is gone with it (Jouni, 2026-12-22).
  *   2026-12-01 — The key-limit refusal says that published workspace records hold keys too (PUBLISHED_RECORDS_COUNT).
  *   2026-11-28 — memoryCeilings takes `measureOnly`, which answers without charging overage, for a set
  *     measured before each record is written through writeMemoryRecord (secaudit2026nov26 F1).
@@ -49,7 +53,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { checkMemoryQuota, chargeOverage } from '../quota.js';
+import { checkMemoryQuota } from '../quota.js';
+import { quotaFullWords } from '../quota/full-words.js';
+import { lockMemoryRoom } from '../quota/room.js';
 import { PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
 import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../../storage/memory-totals.js';
 
@@ -70,6 +76,8 @@ export interface CeilingMeasurement {
     keyCount?: number;
     /** Bytes held after this write would land. */
     usedBytes: number;
+    /** What the set adds to what is held, for the write's own last question (services/quota/room.ts). */
+    addedBytes: number;
 }
 
 export type CeilingResult =
@@ -80,8 +88,8 @@ export type CeilingResult =
  * Do these writes fit?
  *
  * Refuses on the first value over the per-value ceiling, then on the key count if the set adds new
- * keys, then on the byte budget for the whole set. Charges the overage where the quota is measured,
- * because a caller that has to remember to charge it is a caller that will one day forget.
+ * keys, then on the byte budget for the whole set. A set that adds nothing passes the byte budget, also
+ * when the principal is over it already. Measures only, and writes nothing.
  */
 export async function memoryCeilings(
     deps: { storage: Storage; config: AimeatConfig },
@@ -89,12 +97,6 @@ export async function memoryCeilings(
     planned: PlannedWrite[],
     /** The records the caller already read by key (storage.getMemory, null for none), so they are not read twice. */
     known?: ReadonlyMap<string, MemoryRecord | null>,
-    /**
-     * `measureOnly`: answer whether the set fits and charge no overage. For a caller that measures a
-     * whole set before writing each record through writeMemoryRecord, which measures and charges each
-     * one again (services/knowledge/package-import.ts).
-     */
-    opts: { measureOnly?: boolean } = {},
 ): Promise<CeilingResult> {
     const { storage, config } = deps;
     const maxValueBytes = config.memoryMaxValueSizeKb * 1024;
@@ -153,17 +155,13 @@ export async function memoryCeilings(
     if (!quota.allowed) {
         return { ok: false, refusal: { status: 413, code: 'QUOTA_EXCEEDED', message: quota.reason ?? 'Storage quota exceeded' } };
     }
-    // Overage is charged where the quota is measured. It was billed on the HTTP path only, so a
-    // write over MCP consumed the space and nobody paid for it.
-    if (quota.overageMorsels > 0 && !opts.measureOnly) {
-        await chargeOverage(storage, targetGaii, quota.overageMorsels, 'memory_overage');
-    }
 
     return {
         ok: true,
         measured: {
             ...(keyCount !== undefined ? { keyCount: keyCount + newKeys } : {}),
             usedBytes: quota.currentBytes - replacing + additional,
+            addedBytes: additional - replacing,
         },
     };
 }
@@ -183,8 +181,8 @@ class CeilingRollback extends Error {
  * after it in the same transaction, so what the flip returned is measured by the same triggers that
  * count it on either provider (PostgreSQL counts no bytes for an archived row, SQLite counts every
  * row). A principal past a limit rolls the flip back. Only growth is refused: a principal the flip
- * did not grow is never refused for being over a limit already. Overage within the quota is charged
- * as a write's is. `owners` may name more principals than the flip touches.
+ * did not grow is never refused for being over a limit already. `owners` may name more principals than
+ * the flip touches.
  */
 export async function flipWithinCeilings<T>(
     deps: { storage: Storage; config: AimeatConfig },
@@ -195,16 +193,23 @@ export async function flipWithinCeilings<T>(
 ): Promise<{ ok: true; value: T } | { ok: false; refusal: CeilingRefusal }> {
     const { storage, config } = deps;
     const unique = [...new Set(owners)];
-    const overage: Array<[string, number]> = [];
     // A record archived and then deleted keeps its archived flag in the bin, so putting it back adds
     // to the archived keys; an unarchive only takes from them (secaudit2026nov08b round 15b).
     const archivedCeiling = archivedCeilingOf(config);
+    const quotaBytes = config.memoryQuotaMb * 1024 * 1024;
     try {
         const value = await storage.transaction(async () => {
             const before = new Map<string, { keys: number; bytes: number }>();
             const archivedBefore = new Map<string, number>();
+            /** What was in the bin of a principal whose kept total was past the quota; for another, a restore stays under it. */
+            const binnedBefore = new Map<string, number>();
+            // Two restores at one moment do not both take the last room (services/quota/room.ts). In one
+            // order, so two flips of the same principals never wait for each other.
+            for (const o of [...unique].sort()) await lockMemoryRoom(storage, o);
             for (const o of unique) {
-                before.set(o, await storage.getMemoryTotals(o));
+                const totals = await storage.getMemoryTotals(o);
+                before.set(o, totals);
+                if (totals.bytes > quotaBytes) binnedBefore.set(o, await storage.binnedMemoryBytes(o));
                 if (archivedCeiling !== null) archivedBefore.set(o, await archivedKeyCount(storage, o));
             }
             const out = await flip();
@@ -224,22 +229,22 @@ export async function flipWithinCeilings<T>(
                             + 'record holding an array or an object keyed by id, or ask the operator to raise the limit.',
                     });
                 }
-                if (now.bytes > was.bytes) {
-                    const quota = await checkMemoryQuota(config, storage, o, now.bytes - was.bytes, 0, was.bytes);
-                    if (!quota.allowed) {
+                // The kept total counts the bin, and a write's quota does not (services/quota.ts), so a
+                // restore grows what counts without changing the total. Read only past the quota.
+                if (now.bytes > quotaBytes) {
+                    const held = now.bytes - await storage.binnedMemoryBytes(o);
+                    const added = held - (was.bytes - (binnedBefore.get(o) ?? now.bytes - held));
+                    if (added > 0 && held > quotaBytes) {
                         throw new CeilingRollback({
                             status: 413, code: 'QUOTA_EXCEEDED',
-                            message: `${words.act} would take ${o} past its memory quota. ${quota.reason ?? ''} `
-                                + `The quota is the node setting memoryQuotaMb (AIMEAT_MEMORY_QUOTA_MB, ${config.memoryQuotaMb} MB), `
-                                + `which the operator sets on the Config tab. ${words.stays} Remove records you no longer need, or ask the operator to raise the quota.`,
+                            message: `${words.act} would take ${o} past its memory quota (memoryQuotaMb, AIMEAT_MEMORY_QUOTA_MB). ${words.stays} `
+                                + quotaFullWords('Memory quota exceeded', held - added, config.memoryQuotaMb, added, 'quota.memory_mb'),
                         });
                     }
-                    if (quota.overageMorsels > 0) overage.push([o, quota.overageMorsels]);
                 }
             }
             return out;
         });
-        for (const [o, morsels] of overage) await chargeOverage(storage, o, morsels, 'memory_overage');
         return { ok: true, value };
     } catch (err) {
         if (err instanceof CeilingRollback) return { ok: false, refusal: err.refusal };

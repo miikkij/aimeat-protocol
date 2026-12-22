@@ -10,6 +10,8 @@
  *            token hash, the live (owner, app) lookup, and listing by owner.
  * @usage import type { AppGrantRepository } from './repositories/app-grant.repository.js';
  * @version-history
+ *   2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its ceiling in
+ *     one statement (security review portion 36, F-fba1bbb00d).
  *   2026-12-17 — listAppGrantsForApp: the live grants of one app, compared as revokeAppGrantsForApp
  *     compares, so an unbind reads that app's grants rather than every grant of the node (security
  *     review portion 24, F-09ff51d90a).
@@ -53,6 +55,14 @@ export interface AppGrantRepository {
    */
   listAppGrants(): Promise<AppGrantRecord[]>;
   updateAppGrant(grantId: string, updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>): Promise<AppGrantRecord | null>;
+  /**
+   * Add `morsels` to what the app has spent, in one statement, only while the sum stays within the ceiling
+   * its owner set (no ceiling: always). True when it was added. Read-then-write lost the spend of calls
+   * that ran at once, and each of them passed the ceiling.
+   */
+  addAppGrantSpend(grantId: string, morsels: number): Promise<boolean>;
+  /** Give back morsels addAppGrantSpend counted, for a call that was refused or failed. Never below zero. */
+  giveBackAppGrantSpend(grantId: string, morsels: number): Promise<void>;
   /** The scope list written only if the stored one still equals `expected` (agent.repository.ts setAgentScopesIf). */
   setAppGrantScopesIf(grantId: string, expected: readonly string[], next: string[]): Promise<boolean>;
   /**

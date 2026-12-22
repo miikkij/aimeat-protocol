@@ -13,6 +13,7 @@
  *   publish-history-retention.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/datapackage-withdraw-race.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A withdrawal by an owner whose storage is full (security review portion 34).
  *   v1.1.0 — 2026-12-14 — The run is refused rather than published, the files it wrote are gone, the
  *     re-publish of stored bytes and the two kept uses are covered (the fix of the change-prover's finding).
  *   v1.0.0 — 2026-12-14 — Initial (change-prover run).
@@ -106,6 +107,14 @@ describe.each(PG_URL ? ['sqlite', 'postgres-kysely'] : ['sqlite'])('a withdrawal
         expect(!run.ok && run.code).toBe('PACKAGE_WITHDRAWN');
         expect((await trustedPackageOf(storage(), N, ALICE, name))?.trusted.withdrawnAt).toBeTruthy();
         expect((await storage().getStorageFileMeta(ALICE, descriptorKey(name, first.contentHash)))?.visibility).toBe('members');
+    });
+
+    it('an owner whose storage is full withdraws: the record says so, though the pointer has no room for the mark', async () => {
+        const name = unique('full');
+        expect((await publishPackage({ storage: storage(), config: config() }, ALICE, { name, changes: 'v1', visibility: 'public', resources: rows(1) }, byOwner)).ok).toBe(true);
+        const full = { ...config(), storageQuotaMb: 0 } as AimeatConfig;
+        expect(await withdrawPackage({ storage: storage(), config: full }, caller as never, 'alice', name, { purge: false })).toMatchObject({ ok: true, name });
+        expect((await trustedPackageOf(storage(), N, ALICE, name))?.trusted.withdrawnAt).toBeTruthy();
     });
 
     it('kept: the owner\'s own publish during a withdrawal restores the package', async () => {

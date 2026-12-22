@@ -30,6 +30,8 @@
  *   reserveMoneyRoom() · settleMoneyRoom()
  * @usage const out = await withMemberMoney(account, home, requestId, room, () => run());
  * @version-history
+ *   v1.3.0 — 2026-12-22 — isForwardedCall: the agent's daily purchase limit on a contract call does not ask a
+ *     forwarded call, whose limit is the room its home sends (security review portion 36, F-987ece5bd2).
  *   v1.2.0 — 2026-12-16 — The collector also notes the offerings the call used (noteMemberUse), for use-from.ts (phase A.4).
  *   v1.1.0 — 2026-12-16 — The collector is the relay agent's, not the account's; a refunded charge leaves it; the home
  *     reserves the room before the call leaves and settles it on the receipt (change-prover run of phase A.3).
@@ -70,6 +72,11 @@ export async function withMemberMoney<T>(
   } finally {
     if (open.get(a.relayGaii) === c) open.delete(a.relayGaii);
   }
+}
+
+/** Is `caller` running a forwarded call now? Its person's limits are the home server's to hold, and the call carries them. */
+export function isForwardedCall(caller: string): boolean {
+  return open.has(caller);
 }
 
 /** Why a charge of `amount` `currency` to `caller` is past its person's room at home, or null. */

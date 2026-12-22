@@ -8,6 +8,8 @@
  *   POST /v1/memory writes: memory:write before the far node is asked, the same key checks at the
  *   door, and then services/memory/write.ts writeMemoryRecord with the caller's own roles and scopes.
  * @version-history
+ *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
+ *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
  *   v1.14.0 — 2026-12-12 — push-home and list-home ask memory:read after the visitor check, as pull asks
  *     memory:write, so the peer's narrowed scope list reaches them (F-2549ad619a). A pulled record keeps
  *     only the text tags a write here accepts (pulledTags; F-db80c9f30b). Unit review 2026-12-10.
@@ -50,7 +52,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch, type PeerAnswer } from '../../utils/peer-fetch.js';
 import { homeIdentityOf, isForeignPrincipal, resolveIdentity } from '../../utils/gaii.js';
-import { appMayWriteKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { logger } from '../../utils/logger.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { ecoMayWriteKey } from '../../services/ecosystem/access.js';
@@ -92,7 +94,7 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
       return { code: 'DATA_AREA_DENIED', message: `Write to "${key}" is not permitted by this app's data-area allowlist` };
     }
     if (!appMayWriteKey(req.auth!.roles, key)) {
-      return { code: 'RESERVED_KEY', message: `The key "${key}" is managed by the account owner and cannot be written by an app.` };
+      return { code: 'RESERVED_KEY', message: reservedKeyRefusalText(key) };
     }
     return null;
   }

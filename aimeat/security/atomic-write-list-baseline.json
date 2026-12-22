@@ -6,7 +6,6 @@
     "src/services/appdev/kb.ts:setPitfallFlags|existing": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
     "src/services/classification/default-caps.ts:decideDefaultCap|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
     "src/services/credential-search-reindex.ts:reindexCredentialSearchTextOnce|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
-    "src/services/entitlement/erasure.ts:revokeAll|row": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
     "src/services/held-account-names.ts:openHeldNamesIncident|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
     "src/services/held-account-names.ts:resolveHeldName|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
     "src/services/incident-entries.ts:decideIncidentEntry|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",

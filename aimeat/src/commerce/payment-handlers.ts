@@ -11,11 +11,12 @@
  *   settles morsels: the session service charges the pacing itself (ruling
  *   decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
  * @structure registerPaymentHandler · getPaymentHandler · listPaymentHandlers ·
- *   resetPaymentHandlers (tests) · PaymentError · LEGACY_MORSEL_HANDLER_ID
+ *   resetPaymentHandlers (tests) · PaymentError · ReturnedPaymentError · LEGACY_MORSEL_HANDLER_ID
  * @usage
  *   registerPaymentHandler(stripePaymentHandler(config));
  *   const handler = getPaymentHandler('com.stripe.spt');
  * @version-history
+ *   2026-12-22 — ReturnedPaymentError (security review portion 34, change-prover).
  *   v3.0.0 — 2026-10-11 — The morsel payment handler is removed: a morsel is pacing, charged by the
  *                         session service beside the money price. LEGACY_MORSEL_HANDLER_ID names the id
  *                         a 3.x client may still send, so the checkout can refuse it with a reason.
@@ -47,6 +48,17 @@ export function resetPaymentHandlers(): void {
 export class PaymentError extends Error {
   constructor(public code: string, public statusCode: number, message: string) {
     super(message);
+  }
+}
+
+/**
+ * The provider answered a repeated charge with the first one, whose money went back to the buyer since:
+ * a refund the node made and got no answer about, or one the seller made by hand. It is no payment. A
+ * caller whose buyer asked to pay charges again under a new key (commerce/collect-payment.ts).
+ */
+export class ReturnedPaymentError extends PaymentError {
+  constructor(public trackingCode: string) {
+    super('PAYMENT_REFUNDED', 402, 'That payment went back to the card, so it does not pay for this. Pay again.');
   }
 }
 

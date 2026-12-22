@@ -237,7 +237,7 @@ describe('a completion that stops after the payment', () => {
     await agedBy(s.id, 90, { status: 'completing', charging: { handler: SPT, instrument: 'pm_first' } });
     await hourly();
     expect(await recordOf(shop.storage, ALICE, 'commerce.possible.')).toMatchObject([{ status: 'unconfirmed', description: `AIMEAT checkout ${s.id}` }]);
-    expect(await shop.read(s.id)).toMatchObject({ status: 'open', pendingPayment: { instrument: 'pm_first' } });
+    expect(await shop.read(s.id)).toMatchObject({ status: 'open', pendingPayments: [{ instrument: 'pm_first' }] });
   });
 
   it('USE: a completion at work is left alone', async () => {
@@ -279,8 +279,12 @@ describe('the records of payments that were not returned', () => {
     const s = await shop.open(['book']);
     shop.broken.set('book', 'gone');
     stripe.failures.push({ match: /POST refunds/, how: 'refuse', times: 99 });
+    // A second card is not charged while the seller holds the first payment, so the second one is a card
+    // page that was open since before the first try and is paid after it.
+    const page = await shop.page(s);
     await pay(s.id, 'pm_first');
-    await pay(s.id, 'pm_second');
+    stripe.payPage(page);
+    await completeSession(shop.storage, shop.config, await shop.read(s.id), 'com.stripe.checkout', page).catch(() => null);
     const kept = await recordOf(shop.storage, ALICE, 'commerce.undelivered.');
     expect(kept.map(k => k.trackingCode).sort()).toEqual([...stripe.intents.keys()].sort());
     // The first one keeps the key the seller was told, and a payment recorded again is not a new one.

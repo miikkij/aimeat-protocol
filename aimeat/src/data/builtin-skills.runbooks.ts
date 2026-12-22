@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-22 -- node-operations: aimeat_admin_stats names the accounts over a quota (Jouni, 2026-12-22).
  *   2026-12-20 -- manage-my-agents: a connected crew runtime counts what a proposal's tools need (scope_check).
  *   2026-12-20 -- manage-my-agents: a computer for agents with a crew definition gets crewaimeat by
  *     its README instead of the two commands.
@@ -161,7 +162,10 @@ show the owner what you found before acting.
 
 ## Answering "what's in my system?"
 1. \`aimeat_admin_stats\` — node totals: agents, active agents, actions, boards, work items,
-   morsels in circulation. For owners and memory, \`aimeat_admin_statistics\`.
+   morsels in circulation, and \`over_quota\`: how many accounts hold more than their memory or file
+   quota, and who. Such an account keeps everything it has, and a write that adds is refused until it
+   removes something or you raise \`quota.memory_mb\` or \`quota.storage_mb\`. For owners and memory,
+   \`aimeat_admin_statistics\`.
 2. \`aimeat_admin_agents\` (or \`aimeat_agents_list\` for your own owner) — who is registered,
    their owner, trust, the permissions their owner approved (\`default_scopes\`), last-seen. An
    agent's own morsel balance is always 0: the morsels are its owner's. With \`view: "inventory"\`: the AI programs that tried

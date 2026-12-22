@@ -15,6 +15,8 @@
  *   agent to its owner, so filing it under the agent left the payer's history unable to explain a
  *   debit), and names the caller as `initiatorGaii`. A positive charge always carries its rake. Money
  *   never leaves without delivery: every success hands back a `refund` the door calls if the work throws.
+ *   A refund and the right it paid for end together: the price of a period or a block goes back only when
+ *   the period or block ends with it (./meter.ts uncountCall).
  *
  *   THE THIRD PARTY. A provider may owe part of what they just earned to beneficiaries who are neither
  *   the consumer nor themselves (`commerce/beneficiary-split.ts`). That obligation is booked AFTER the
@@ -25,6 +27,9 @@
  *   contract from opposite ends: the door calls one of them, never both.
  * @structure settleMeteredCharge · resolvePacingToll · chargePacing · SettlementResult · BeneficiaryAccrual
  * @version-history
+ *   2026-12-22 — The call is counted on the contract before the money moves (`reservation`), so a meter that
+ *     cannot be written leaves no debt behind; the refund asks the meter first and gives the price of a
+ *     period or block back only when it ends (security review portion 36, F-559e9a9ae7, F-8158e52bc6).
  *   2026-12-16 — A money charge for a member account's forwarded call asks its person's room at home first, and its
  *     payable names the home server, which owes it on the statement (federation/member-act/money.ts, phase A.3).
  *   2026-11-04 — The money rail's beneficiary accrual books through settlePurchase, in one transaction
@@ -53,7 +58,7 @@ import type { Storage } from '../../storage/interface.js';
 import { percentFee } from '../../commerce/money.js';
 import { commerceFeePercent, resolveOperatorFeeGhii } from '../marketplace-fee.js';
 import { settleEntitlementMoney, refundEntitlementMoney } from '../entitlement/money.js';
-import { commitSpend, refundSpend, type MeteredEntitlement, type PricingSpec } from './entitlements.js';
+import { commitSpend, refundSpend, type MeteredEntitlement, type PricingSpec, type SpendReservation } from './entitlements.js';
 import type { DynamicDesignation, SplitResult } from '../../commerce/beneficiary-split.js';
 import { reverseAccrual } from '../../commerce/beneficiary-book.js';
 import { settlePurchase } from '../../commerce/settle-purchase.js';
@@ -71,9 +76,13 @@ import { notePayableBilledVia } from '../../commerce/payable-book.js';
  */
 export type BeneficiaryAccrual = (designations?: DynamicDesignation[]) => Promise<SplitResult | null>;
 
-/** What settling produced. `charged` may legitimately be 0 — a grant, or a bundle within its quota. */
+/**
+ * What settling produced. `charged` may legitimately be 0 — a grant, or a bundle within its quota. `refund`
+ * answers how much of the charge went back: 0 for a call inside a period or block paid for earlier, and for
+ * the call that opened one which other calls use as well (it stays open and paid for).
+ */
 export type SettlementResult =
-  | { kind: 'settled'; charged: number; refund: () => Promise<void>; accrue: BeneficiaryAccrual }
+  | { kind: 'settled'; charged: number; refund: () => Promise<number>; accrue: BeneficiaryAccrual }
   | { kind: 'insufficient'; needed: number }
   | { kind: 'failed'; reason: string };
 
@@ -203,11 +212,20 @@ export async function chargePacing(args: {
   };
 }
 
-/** Settle one call on whichever rail the right is denominated in, then advance its meter. */
+/**
+ * Move the value of one call on whichever rail the right is denominated in. The call is already counted on
+ * the contract (`reservation`, reserveSpend in ./entitlements.ts), so nothing is left to write after the
+ * money but the confirmation that a new period or block is paid. When the money does not move, the count
+ * is taken back here and nothing is charged.
+ */
 export async function settleMeteredCharge(args: {
   config: AimeatConfig; storage: Storage; ent: MeteredEntitlement; caller: string;
   product: { ext: string; action: string; label: string };
-  charge: number; newPricing: PricingSpec;
+  charge: number;
+  /** Not read any more: the pricing state after the call is on the contract since the call was counted. */
+  newPricing?: PricingSpec;
+  /** The call as it was counted. The metered decision (./access.ts) always passes it. */
+  reservation?: SpendReservation | null;
 }): Promise<SettlementResult> {
   return args.ent.unit === 'money' ? settleMoney(args) : settleMorsels(args);
 }
@@ -259,22 +277,31 @@ const ACCRUAL_FAILED = '[metered-settlement] beneficiary accrual failed; the pro
  * Morsel rail: a contract denominated in morsels is a contract on PACING, not a price (ruling D4,
  * 2026-10-11). The per-call amount is charged as pacing: the burn rate's share burns, the contract's
  * rake keeps going where the marketplace fee policy sends it, and the rest is credited to the
- * provider. Then the meter advances.
+ * provider.
  */
 async function settleMorsels(args: Args): Promise<SettlementResult> {
-  const { config, storage, ent, caller, product, charge, newPricing } = args;
+  const { config, storage, ent, caller, product, charge, reservation } = args;
   const price = Math.max(0, charge);
   const rakePct = ent.rakePercent ?? commerceFeePercent(config);
-  const paced = await chargePacing({
-    config, storage, caller, providerGhii: ent.providerGhii, amount: price,
-    label: `exchange:${product.ext}:${product.action}:${ent.contractRef}`, feePercent: rakePct,
-  });
-  if (!paced) return { kind: 'insufficient', needed: price };
+  let paced: PacingCharge | null;
   try {
-    await commitSpend(storage, ent, price, newPricing, caller);
+    paced = await chargePacing({
+      config, storage, caller, providerGhii: ent.providerGhii, amount: price,
+      label: `exchange:${product.ext}:${product.action}:${ent.contractRef}`, feePercent: rakePct,
+    });
   } catch (err) {
-    await paced.reverse();
+    await refundSpend(storage, reservation);
     throw err;
+  }
+  if (!paced) {
+    await refundSpend(storage, reservation);
+    return { kind: 'insufficient', needed: price };
+  }
+  const charged = paced;
+  if (!await confirmed(storage, reservation)) {
+    await charged.reverse();
+    await refundSpend(storage, reservation);
+    return { kind: 'failed', reason: CONTRACT_CHANGED };
   }
   return {
     kind: 'settled', charged: price,
@@ -283,50 +310,100 @@ async function settleMorsels(args: Args): Promise<SettlementResult> {
     // gets it on their MONEY sales.
     accrue: async () => null,
     refund: async () => {
-      await paced.reverse();
-      await refundSpend(storage, caller, product.ext, product.action, price, caller);
+      const back = await takeBack(storage, reservation, price);
+      if (back > 0) await charged.reverse();
+      return back;
     },
   };
 }
 
-/** Money rail: accrue a REAL currency obligation (buyer → provider, minus rake), then commit. */
+const CONTRACT_CHANGED = 'contract_changed';
+
+/** Confirm the paid period or block a call opened. False (never a throw) when the contract could not be written or holds another by now. */
+async function confirmed(storage: Storage, reservation: SpendReservation | null | undefined): Promise<boolean> {
+  try {
+    return (await commitSpend(storage, reservation)) !== false;
+  } catch (err) {
+    logger.error('[metered-settlement] a charge was booked and its period or block could not be confirmed; the charge goes back', {
+      entitlementId: reservation?.entitlementId, error: String(err),
+    });
+    return false;
+  }
+}
+
+/**
+ * Take the counted call back and answer how much money goes with it: the whole charge, or nothing when the
+ * period or block it paid for stays open for the other calls in it. A charge of 0 is a call inside a term
+ * paid for earlier, and moves nothing.
+ */
+async function takeBack(storage: Storage, reservation: SpendReservation | null | undefined, price: number): Promise<number> {
+  const back = await refundSpend(storage, reservation);
+  return reservation ? back.refund : price;
+}
+
+/** Money rail: accrue a REAL currency obligation (buyer → provider, minus rake). */
 async function settleMoney(args: Args): Promise<SettlementResult> {
-  const { config, storage, ent, caller, product, charge, newPricing } = args;
+  const { config, storage, ent, caller, product, charge, reservation } = args;
   const price = Math.max(0, charge);   // micro-units
   const currency = ent.currency ?? 'EUR';
   const rakePct = ent.rakePercent ?? commerceFeePercent(config);
   const reference = `exchange:${product.ext}:${product.action}:${ent.contractRef}`;
   let trackingCode = '';
   let providerNet = 0;
+  let bookedInFull = true;
 
   if (price > 0) {
     // A member account's forwarded call: its person's room at home is asked first (federation phase A.3).
     const overRoom = memberMoneyRefusal(caller, price, currency);
-    if (overRoom) return { kind: 'failed', reason: overRoom };
+    if (overRoom) {
+      await refundSpend(storage, reservation);
+      return { kind: 'failed', reason: overRoom };
+    }
     const settled = await settleEntitlementMoney(storage, config, {
       consumerGhii: ownerGhiiOf(caller), providerGhii: ent.providerGhii, priceMicros: price, currency, feePct: rakePct, reference,
     });
-    if (!settled.ok) return { kind: 'failed', reason: settled.reason };
+    if (!settled.ok) {
+      await refundSpend(storage, reservation);
+      return { kind: 'failed', reason: settled.reason };
+    }
     trackingCode = settled.trackingCode;
     // Booked for a forwarded call: the home server owes it on the statement, so the payable names it.
     const home = noteMemberMoney(caller, { id: trackingCode, amount: price, currency });
-    if (home) await notePayableBilledVia(storage, ent.providerGhii, trackingCode, home);
+    try {
+      if (home) await notePayableBilledVia(storage, ent.providerGhii, trackingCode, home);
+    } catch (err) {
+      logger.error('[metered-settlement] a booked charge could not be marked for the home server; it goes back', { label: product.label, error: String(err) });
+      bookedInFull = false;
+    }
     // What the accrual rail actually credited the provider. Taken from the settlement rather than
     // recomputed, so the two can never disagree about the rake.
     providerNet = settled.net;
   }
 
-  await commitSpend(storage, ent, price, newPricing, caller);
+  const giveMoneyBack = async (amount: number): Promise<void> => {
+    await refundEntitlementMoney(storage, config, { consumerGhii: ownerGhiiOf(caller), providerGhii: ent.providerGhii, priceMicros: amount, currency, trackingCode });
+    // A forwarded call's refunded charge leaves its receipt: the home does not owe it.
+    if (trackingCode) unnoteMemberMoney(caller, trackingCode);
+  };
+  if (!bookedInFull || !await confirmed(storage, reservation)) {
+    if (price > 0) await giveMoneyBack(price);
+    await refundSpend(storage, reservation);
+    return { kind: 'failed', reason: CONTRACT_CHANGED };
+  }
   return {
     kind: 'settled', charged: price,
     accrue: beneficiaryAccrualFor(args, {
       providerCut: providerNet, trackingCode, currency, reference,
     }),
     refund: async () => {
-      if (price > 0) await refundEntitlementMoney(storage, config, { consumerGhii: ownerGhiiOf(caller), providerGhii: ent.providerGhii, priceMicros: price, currency, trackingCode });
-      // A forwarded call's refunded charge leaves its receipt: the home does not owe it.
-      if (price > 0 && trackingCode) unnoteMemberMoney(caller, trackingCode);
-      await refundSpend(storage, caller, product.ext, product.action, price, caller);
+      // The meter first: it says whether the money goes back at all. A period or block other calls use as
+      // well stays open, and then its price stays paid and booked.
+      const back = await takeBack(storage, reservation, price);
+      if (back <= 0) {
+        if (price > 0) logger.info('[metered-settlement] a failed call opened a period or block that other calls use: it stays open and paid for', { label: product.label, currency });
+        return 0;
+      }
+      await giveMoneyBack(back);
       // Undo any beneficiary share booked for this call. Reachable: three of the call paths book
       // the share inside the same try whose catch refunds, so a failure after the booking (rendering
       // the response, for one) lands here with something real to reverse. Only touches entries still
@@ -334,6 +411,7 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
       // underlying call does not reach into that.
       if (trackingCode) await reverseAccrual(storage, trackingCode, ent.providerGhii);
       logger.warn('[metered-settlement] refunded a money charge (the call failed after payment)', { label: product.label, currency });
+      return back;
     },
   };
 }

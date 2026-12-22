@@ -7,11 +7,11 @@
  *   F-54b5ef2397: one run's writes started together each asked the quota alone, before any of them
  *   was stored, so together they stored past it. The quota is now asked about the run's writes not
  *   stored yet as well.
- *   Coherence C4: a write past the quota that the account's balance covers was stored and the
- *   overage never charged, while POST /v1/storage charges it.
+ *   Coherence C4: a write past the quota gets the answer POST /v1/storage gives, which is a refusal
+ *   since 2026-12-22 (Jouni, 2026-12-22).
  *
- *   Uses kept: writes that fit the quota together are all stored; a write past the quota with a
- *   balance is still stored.
+ *   Uses kept: writes that fit the quota together are all stored, and over the quota a smaller version
+ *   of a file is stored.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-files-quota-inflight.test.ts
  * @version-history
  *   2026-12-18 — Initial (security review portion 26, FY1).
@@ -51,7 +51,7 @@ describe('one run\'s ctx.files.write calls and the storage quota', () => {
     it('writes started together store no more than the quota allows', async () => {
         await account(0);
         const ctxFiles = files();
-        // Five writes of 300 kB at once against a 1 MB quota, with no balance to pay any overage.
+        // Five writes of 300 kB at once against a 1 MB quota.
         const out = await Promise.allSettled(Array.from({ length: 5 }, (_, i) => ctxFiles.write(`part${i}`, b64(300))));
         expect(out.filter(o => o.status === 'fulfilled').length).toBe(3);
         expect(await storedBytes()).toBeLessThanOrEqual(1024 * 1024);
@@ -68,16 +68,15 @@ describe('one run\'s ctx.files.write calls and the storage quota', () => {
     });
 });
 
-describe('a ctx.files.write past the quota that the balance covers', () => {
-    it('is stored, and the overage is charged as an upload charges it', async () => {
+// Until 2026-12-22 this write was stored and charged in morsels; past a quota a write is refused (Jouni, 2026-12-22).
+describe('a ctx.files.write past the quota with a balance of morsels', () => {
+    it('is refused as an upload is, and nothing is taken from the balance', async () => {
         await account(1000);
         const ctxFiles = files();
         await ctxFiles.write('first', b64(900));
-        const before = (await storage.getGHIIByOwner('alice'))!.morselBalance ?? 0;
-        const second = await ctxFiles.write('second', b64(300));
-        expect(second.size).toBe(307200);
-        const after = (await storage.getGHIIByOwner('alice'))!.morselBalance ?? 0;
-        expect(before - after).toBe(config.storageOverageMorselsPerGbMonth);
-        expect(await storedBytes()).toBe(1200 * 1024);
+        await expect(ctxFiles.write('second', b64(300))).rejects.toThrow(/Storage quota exceeded/);
+        expect((await storage.getGHIIByOwner('alice'))!.morselBalance).toBe(1000);
+        expect(await storedBytes()).toBe(900 * 1024);
+        expect((await ctxFiles.write('first', b64(800))).size).toBe(800 * 1024);
     });
 });

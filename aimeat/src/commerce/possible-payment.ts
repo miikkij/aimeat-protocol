@@ -40,7 +40,7 @@
  * @version-history
  *   2026-12-22 -- A card payment too (CardPossiblePayment, code PAYMENT_OUTCOME_UNKNOWN), a stablecoin
  *     transfer's hash, one record for each payment, and resolvePossiblePayment (security review portion
- *     34, F-8e15f49456, F-c409b47272).
+ *     34, F-8e15f49456, F-c409b47272). `pending` is a list, and an answer can be `returned` (change-prover).
  *   2026-11-10 -- The seller's notice opens the wallet (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.0.0 -- 2026-10-25 -- Initial (secaudit2026oct22, lead 4432).
  */
@@ -95,10 +95,11 @@ const paymentOf = (r: Record<string, unknown>): unknown => r.chargeKey ?? r.nonc
 /**
  * The provider did not say whether money moved. Status 502, code X402_SETTLE_UNKNOWN for a stablecoin
  * and PAYMENT_OUTCOME_UNKNOWN for a card; the message is the buyer's, in plain words, with the reference.
- * `pending` is what to send again to learn the outcome, for a rail that can be asked.
+ * `pending` is what to send again to learn the outcomes, for a rail that can be asked: every charge of the
+ * purchase that has no answer yet, when the error comes from collectPayment.
  */
 export class PossiblePaymentError extends PaymentError {
-  constructor(public reference: string, public possible: PossiblePayment, public pending?: PendingPayment) {
+  constructor(public reference: string, public possible: PossiblePayment, public pending: PendingPayment[] = []) {
     super(isCard(possible) ? 'PAYMENT_OUTCOME_UNKNOWN' : 'X402_SETTLE_UNKNOWN', 502, isCard(possible)
       ? 'The card payment provider did not answer in time, so it is not known whether the card was charged. '
         + 'Do not pay in another way yet. Try again in a minute: this server first asks about the same payment, so the card is charged at most once. '
@@ -229,16 +230,17 @@ export async function recordPossiblePayment(ctx: PaymentContext, input: Possible
 }
 
 /**
- * The provider answered about a possible card payment: `charged` (with the payment's tracking code) or
- * `not_charged`. Closes its record, when there is one. Never throws: the answer decides the purchase,
- * and a record that could not be closed is logged.
+ * The provider answered about a possible card payment: `charged` (with the payment's tracking code),
+ * `returned` (charged, and the money went back since) or `not_charged`. Closes its record, when there is
+ * one. Never throws: the answer decides the purchase, and a record that could not be closed is logged.
  */
 export async function resolvePossiblePayment(
-  storage: Storage, sellerGhii: string, reference: string, chargeKey: string, answer: { charged: boolean; trackingCode?: string },
+  storage: Storage, sellerGhii: string, reference: string, chargeKey: string,
+  answer: { status: 'charged' | 'returned' | 'not_charged'; trackingCode?: string },
 ): Promise<void> {
   try {
     await changePaymentRecord(storage, sellerGhii, POSSIBLE_PREFIX, reference, chargeKey, paymentOf, cur => (cur.status === 'unconfirmed'
-      ? { ...cur, status: answer.charged ? 'charged' : 'not_charged', ...(answer.trackingCode ? { trackingCode: answer.trackingCode } : {}), resolvedAt: new Date().toISOString() }
+      ? { ...cur, status: answer.status, ...(answer.trackingCode ? { trackingCode: answer.trackingCode } : {}), resolvedAt: new Date().toISOString() }
       : null));
   } catch (err) {
     logger.warn('[commerce] the record of a possible payment could not be closed', { reference, error: String(err) });

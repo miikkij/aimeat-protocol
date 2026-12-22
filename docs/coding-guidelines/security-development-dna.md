@@ -106,7 +106,8 @@ the owner restores it for `AIMEAT_MEMORY_DELETE_GRACE_DAYS` (seven by default). 
 come back asks `memory:purge`: wiping a workspace, removing workspace rows, deleting an organism (beside
 `organism:write`, which alone also renames, archives and leaves) and removing a Design Book part. An
 endpoint that `memory:delete` opens and that removes for good is a breach of this invariant, whatever its
-label says (Jouni, 2026-10-16). Two hard deletes stay outside it on purpose: a record's own time to
+label says (Jouni, 2026-10-16). The bin has a bound, one more memory quota, and only a writer who may
+purge pushes the oldest out of it (`services/quota/room.ts` `mayEndBinned`). Two hard deletes stay outside it on purpose: a record's own time to
 live, which the writer chose, and erasing an account or an agent, which removes the identity with its
 records. When a scope's real blast radius exceeds its label ("write your data" also lets an app
 redirect your AI key), fix the boundary (Invariant 2); don't rely on the label.

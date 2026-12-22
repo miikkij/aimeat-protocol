@@ -9,6 +9,8 @@
  * @structure appdevOverviewRouter(config, storage) → Router
  * @usage app.use(appdevOverviewRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-22 — A template write names its session, so the account holder in person makes room in a
+ *     full bin with it, as with every other write (services/quota/room.ts).
  *   2026-12-19 — GET /v1/appdev/overview takes ?needs=, what the app must do, and answers library_matches.
  *   2026-12-16 — The limits of POST /v1/appdev/templates and POST /v1/appdev/proofs are named
  *     ('appdev.templates', 'appdev.proofs'), so aimeat_app_template_propose and
@@ -120,7 +122,7 @@ export function appdevOverviewRouter(config: AimeatConfig, storage: Storage): Ro
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')));
       return;
     }
-    const result = await proposeTemplate(storage, config, resolveIdentity(req.auth!, config.nodeId), parsed.data as ProposeTemplateInput);
+    const result = await proposeTemplate(storage, config, resolveIdentity(req.auth!, config.nodeId), parsed.data as ProposeTemplateInput, callerOf(req, config.nodeId, storage).auth);
     if ('error' in result) {
       // A memory ceiling answers 413 QUOTA_EXCEEDED, as POST /v1/memory does; the rest are 400.
       res.status(result.status ?? 400).json(error(config.nodeId, result.code ?? 'INVALID_INPUT', result.error));
@@ -202,7 +204,7 @@ export function appdevOverviewRouter(config: AimeatConfig, storage: Storage): Ro
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')));
         return;
       }
-      const result = await setTemplateRecipe(storage, config, caller.principal, req.params.id as string, parsed.data.recipe);
+      const result = await setTemplateRecipe(storage, config, caller.principal, req.params.id as string, parsed.data.recipe, caller.auth);
       if ('error' in result) {
         res.status(result.status ?? 400).json(error(config.nodeId, result.code ?? 'INVALID_INPUT', result.error));
         return;
