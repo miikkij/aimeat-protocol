@@ -10,7 +10,8 @@
  *   5 and its buffer of 1), and fetch keeps such connections to use again. A suite that writes
  *   hundreds of rows straight into SQLite runs no event loop meanwhile (better-sqlite3 is synchronous
  *   behind the async methods), so it has not read that the node closed them. Its next request goes out
- *   on a closed connection and fails with ECONNRESET, which a suite prints as "fetch failed".
+ *   on a closed connection and fails with ECONNRESET (on Linux UND_ERR_SOCKET), which a suite prints as
+ *   "fetch failed".
  *   Measured on 2026-12-22 on a busy machine: 9 seconds in e2e-workspace-read-bounded and
  *   e2e-production-size, both red; e2e-notifications was red the same way in a pnpm ready run. After a
  *   block of 7 seconds 97 of 100 requests failed, and none after one turn of the event loop.

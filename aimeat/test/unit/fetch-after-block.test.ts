@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description The E2E suites' preload (test/helpers/fetch-after-block.ts), run as the runner runs it:
  *   a process of its own that stands still past the server's keep-alive time and then sends requests.
- *   Without the preload the same script loses requests to ECONNRESET, which shows the block is real.
+ *   Without the preload the same script loses requests, which shows the block is real. It sends 40 at a
+ *   time: of 10, Linux lost only one or two.
  *   A connection the server resets with no block before it still fails, with the preload too.
  * @usage cd aimeat && pnpm exec vitest run test/unit/fetch-after-block.test.ts
  * @version-history
@@ -32,7 +33,7 @@ const server = new Worker(\`
 \`, { eval: true, execArgv: [] });
 const port = await new Promise((r) => server.once('message', r));
 const send = async (path) => { await (await fetch('http://127.0.0.1:' + port + path, { method: 'POST', body: '{}' })).text(); };
-const batch = async (path) => (await Promise.allSettled(Array.from({ length: 10 }, () => send(path)))).filter((x) => x.status === 'rejected').map((x) => x.reason.cause?.code);
+const batch = async (path) => (await Promise.allSettled(Array.from({ length: 40 }, () => send(path)))).filter((x) => x.status === 'rejected').map((x) => x.reason.cause?.code);
 const before = await batch('/');
 const from = performance.now();
 while (performance.now() - from < 6000) await null;
@@ -54,13 +55,17 @@ function run(preload: string[]): Promise<{ before: string[]; after: string[]; re
 
 describe('a request right after the process stood still', () => {
     it('goes out on an open connection with the preload, and is lost without it', async () => {
-        const [bare, loaded] = await Promise.all([run([]), run(['--import', PRELOAD])]);
-        expect(bare.before).toEqual([]);
-        expect(bare.after).toContain('ECONNRESET');
+        // Three bare runs: how many requests one of them loses varies (3 to 38 of 40 on Linux).
+        const [loaded, ...bare] = await Promise.all([run(['--import', PRELOAD]), run([]), run([]), run([])]);
+        expect(bare.flatMap((b) => b.before)).toEqual([]);
+        const lost = bare.flatMap((b) => b.after);
+        expect(lost.length).toBeGreaterThan(0);
+        // The closed connection reads as ECONNRESET on Windows and as UND_ERR_SOCKET on Linux.
+        expect(lost.filter((code) => code !== 'ECONNRESET' && code !== 'UND_ERR_SOCKET')).toEqual([]);
         expect(loaded.before).toEqual([]);
         expect(loaded.after).toEqual([]);
         // What the server resets while the process is running is still a failure of the suite.
-        expect(loaded.reset).toHaveLength(10);
+        expect(loaded.reset).toHaveLength(40);
     }, 60_000);
 
     it('is what the runner starts every suite with', () => {
