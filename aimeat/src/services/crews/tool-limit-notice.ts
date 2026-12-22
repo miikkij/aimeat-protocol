@@ -39,7 +39,6 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
-import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
@@ -178,11 +177,7 @@ export async function holdToolLimitNoticesForErasure(account: ErasedAccount): Pr
   return release;
 }
 
-/** The agent was removed: what was told about its definition goes with it. */
+/** The agent was removed: what was told about its definition goes with it. A failure is the caller's to note (services/agent/clearing.ts). */
 export async function forgetToolLimitNotice(storage: Storage, ownerGhii: string, agentName: string): Promise<void> {
-  try {
-    await toldRecords(storage).delete(ownerGhii, agentName);
-  } catch (err) {
-    logger.warn('tool limit notice: record not removed with the agent', { agent: agentName, error: String(err) });
-  }
+  await toldRecords(storage).delete(ownerGhii, agentName);
 }

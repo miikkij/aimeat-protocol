@@ -44,6 +44,8 @@
  *   const r = await exchangeIdJag({ config, storage, namesResource }, { assertion, clientId, clientSecret, ip });
  *   res.status(r.ok ? 200 : r.status).json(r.ok ? r.body : { error: r.error, error_description: r.description });
  * @version-history
+ *   2026-12-22 — A new agent waits until a removed one of the name is cleared; the exchange is refused
+ *     until then (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.2.0 — 2026-12-15 — The per-issuer limit counts only statements whose signature verified against
  *     the issuer's keys; a request that cannot sign for the issuer counts only against its address and
  *     its client (F-fbf30a75a0). The connection's identity keys come from services/sso/identity-keys.ts
@@ -79,6 +81,7 @@ import { issuerKeys } from './jwks.js';
 import { groupCeiling } from './scopes.js';
 import { mcpAccessLive } from './trust.js';
 import { samlKey, scimExternalKey, scimUserKey } from '../identity-keys.js';
+import { removedNameRefusal } from '../../agents/free-name.js';
 
 /** The grant type an ID-JAG is redeemed with (RFC 7523). */
 export const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -199,6 +202,9 @@ async function managedAgent(
       const agent = same ? existing : await storage.updateAgent(gaii, { managedGroups: ceiling.groups });
       return agent ? { agent, created: false } : { refused: 'the agent went away while it was read' };
     }
+    // The next name would be another agent, so the exchange waits; the client asks again.
+    const nameHeld = await removedNameRefusal({ storage, config }, gaii);
+    if (nameHeld) return { refused: 'a removed agent of the name is not all cleared yet' };
     const hook = await executeHooks(config, storage, 'pre_agent_registration', { name, owner: ownerName, display_name: client.clientName, via: 'sso' });
     if (!hook.allowed) return { refused: `registration hook: ${hook.reason ?? 'denied'}` };
     const now = new Date().toISOString();

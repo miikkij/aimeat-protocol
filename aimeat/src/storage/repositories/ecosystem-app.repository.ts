@@ -8,6 +8,8 @@
  * @structure EcosystemAppRepository — EcosystemApp CRUD + EcoAuth handshake methods
  * @usage Part of the composed `Storage` interface (storage/interface.ts).
  * @version-history
+ *   2026-12-22 — takeAgentOffAutomationRecipes: a removed agent leaves its owner's recipes in one statement,
+ *     so an owner's save of the same recipe at that moment is kept (security review portion 31).
  *   2026-11-04 — setEcosystemAppScopesIf and swapEcosystemAppCapabilityApprovals are required: both
  *     providers implement them (codebase analysis 2026-11-03, item D-e).
  *   v1.3.0 — 2026-10-22 — swapEcosystemAppCapabilityApprovals: the owner's answers to another account's
@@ -49,4 +51,7 @@ export interface EcosystemAppRepository {
   upsertAutomationRecipe(recipe: EcoAutomationRecipe): Promise<EcoAutomationRecipe>;
   deleteAutomationRecipe(owner: string, app: string): Promise<boolean>;
   listAutomationRecipesByOwner(owner: string): Promise<EcoAutomationRecipe[]>;
+  /** Take the agent named `agent` out of every recipe of `owner`, in one statement that changes nothing
+   *  else but updatedAt. Answers how many recipes named it. */
+  takeAgentOffAutomationRecipes(owner: string, agent: string): Promise<number>;
 }

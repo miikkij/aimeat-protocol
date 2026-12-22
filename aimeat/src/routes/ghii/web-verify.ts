@@ -6,6 +6,8 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — A new app agent waits until a removed one is cleared; until then the code and the link
+ *     answer 503 RETRY and stay usable (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-15 — Both SIGN_IN_AT_HOME answers are refuseSignInAtHome(): one plain sentence that names
  *     the server to sign in on, with home_node and start_url in details; the JSON link's answer had
  *     no home. Same code and status.
@@ -147,6 +149,7 @@ import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-p
 import { evenAnswer } from '../../utils/even-answer.js';
 import { signInHomeOf } from '../../services/owner/session.js';
 import { refuseSignInAtHome } from '../../middleware/refusals.js';
+import { holdNameFree, removedNameRefusal } from '../../services/agents/free-name.js';
 
 /** The second-factor codes one sign-in link takes at GET /v1/ghii/magic-link/verify before it ends. */
 const LINK_CODE_TRIES = 5;
@@ -215,6 +218,8 @@ async function appAgentWithFreshKey(
         return { agent: { ...existing, defaultScopes }, privateKey: keys.privateKey, publicKey: keys.publicKey };
     }
     const gaii = buildGAII('app', ownerName, config.nodeId);
+    // Both callers asked before they spent the code or the link (appAgentHeld); an agent removed since is asked here.
+    await holdNameFree({ storage, config }, gaii);
     const agent = await storage.createAgent({
         name: 'app',
         owner: ownerName,
@@ -233,6 +238,12 @@ async function appAgentWithFreshKey(
         ...newAgentClearance(config),
     });
     return { agent, privateKey: keys.privateKey, publicKey: keys.publicKey };
+}
+
+/** Why the account's app agent cannot be made now, asked before a code or a link is spent; null when it can. */
+async function appAgentHeld(storage: Storage, config: AimeatConfig, ownerName: string) {
+    const gaii = buildGAII('app', ownerName, config.nodeId);
+    return await storage.getAgent(gaii) ? null : removedNameRefusal({ storage, config }, gaii);
 }
 
 export function registerWebVerifyRoutes(
@@ -520,6 +531,11 @@ export function registerWebVerifyRoutes(
             res.status(409).json(error(config.nodeId, 'EMAIL_CHANGED', EMAIL_CHANGED_MESSAGE));
             return;
         }
+        const appHeld = await appAgentHeld(storage, config, record.ownerName);
+        if (appHeld) {
+            res.status(appHeld.status).json(error(config.nodeId, appHeld.code, appHeld.message));
+            return;
+        }
 
         // Mark as verified
         const now = new Date().toISOString();
@@ -703,8 +719,10 @@ export function registerWebVerifyRoutes(
                 if (twoStepCovers(config, await storage.getOwner(ghiiRec.ownerName))) {
                     return { status: 403, code: TWO_STEP_SETUP_REQUIRED, message: TWO_STEP_SETUP_BY_LINK };
                 }
-                return null;
+                return appAgentHeld(storage, config, ghiiRec.ownerName);
             }
+            const appHeld = await appAgentHeld(storage, config, ghiiRec.ownerName);
+            if (appHeld) return appHeld;
             if (codeSent && !(await storage.reserveEmailVerificationAttempt(linkId, LINK_CODE_TRIES))) {
                 await storage.updateEmailVerification(linkId, { status: 'expired' });
                 return { status: 429, code: 'TOO_MANY_ATTEMPTS', message: LINK_CODES_USED_UP };
@@ -714,7 +732,7 @@ export function registerWebVerifyRoutes(
         });
         if (!redeemed.ok) {
             if (redeemed.code === 'REFUSED_BEFORE_SPEND') {
-                const ownWords = redeemed.refusal.code === TWO_STEP_SETUP_REQUIRED || redeemed.refusal.code === 'TOO_MANY_ATTEMPTS';
+                const ownWords = [TWO_STEP_SETUP_REQUIRED, 'TOO_MANY_ATTEMPTS', 'RETRY'].includes(redeemed.refusal.code);
                 res.status(redeemed.refusal.status).json(error(config.nodeId, redeemed.refusal.code, ownWords ? redeemed.refusal.message
                     : `${redeemed.refusal.message} Send it as the totp_code or backup_code query parameter with the same link.`));
             } else if (redeemed.code === 'ACCOUNT_DISABLED') {

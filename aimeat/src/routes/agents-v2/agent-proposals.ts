@@ -23,6 +23,9 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-22 — An approval of a removed agent's proposal records nobody as the one who registered the new
+ *     agent, and an approval that is taken back leaves no note of the defaults it gave; an approval waits
+ *     until a removed agent of the name is cleared (services/agents/free-name.ts; security review portion 31).
  *   2026-12-21 — An approved `crew_file` proposal's next_step says it runs the crew file of its name on
  *     its computer, never that it needs a crew definition (crewfive recommendation 08).
  *   2026-12-20 — Approval takes `seen_scopes`, the list the page showed, and refuses 409 SCOPES_CHANGED
@@ -110,12 +113,13 @@ import { logger } from '../../utils/logger.js';
 import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
-import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { applyPlaceDefault, undoPlaceDefault } from '../../services/place-agent-scopes.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { mayLoosenStart } from '../../services/agent/task-rules.js';
 import { startCallerOf } from '../agent-tasks/helpers.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
 import { approvingPat, patStillLive, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { removedNameRefusal } from '../../services/agents/free-name.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
 const VALID_RUN_MODES = ['resident', 'spawn'];
@@ -247,6 +251,11 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       res.status(reserved.status).json(error(config.nodeId, reserved.code, reserved.message));
       return;
     }
+    const nameHeld = await removedNameRefusal({ storage, config }, buildGAII(proposal.name, owner, config.nodeId));
+    if (nameHeld) {
+      res.status(nameHeld.status).json(error(config.nodeId, nameHeld.code, `${nameHeld.message} The proposal is still open.`));
+      return;
+    }
 
     // A PERMISSION THE OWNER DID NOT SEE IS NOT GIVEN. A waiting proposal can gain words after its page
     // was opened (proposed again once a crew runtime counted it, proposals.ts recheckWaiting), so a page
@@ -371,14 +380,16 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       runMode: runMode.run_mode as never,
       identityVersion: 2,
       // WHO ASKED, not who approved. `registeredBy` is the creation ledger and the fence the
-      // sibling-delete gate reads; the owner approving is recorded as an account event below.
-      registeredBy: proposal.proposed_by,
+      // sibling-delete gate reads; the owner approving is recorded as an account event below. Nobody
+      // when the proposer was removed since, as removing an agent leaves the ones it registered.
+      registeredBy: proposal.proposer_removed ? null : proposal.proposed_by,
       approvedByPat: viaPat,
     });
     // The token revoked while the agent was written: the agent holds nothing yet, so it is taken back
     // as a failed seed takes it back, and the proposal stays open for the person to approve.
     if (viaPat && !await patStillLive(storage, viaPat)) {
       await storage.deleteAgent(gaii);
+      await undoPlaceDefault(storage, config, gaii);
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', `${PAT_GONE}. Nothing was created, and the proposal is still open.`));
       return;
     }
@@ -411,6 +422,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
         // afterwards, so leaving it behind would recreate the exact state this path removes.
         try {
           await storage.deleteAgent(gaii);
+          await undoPlaceDefault(storage, config, gaii);
           if (target) await clearWanted({ config, storage }, owner, proposal.name);
         } catch (err) {
           logger.error('Agent proposal rollback failed; an agent may be left without a definition', {

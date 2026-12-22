@@ -6,6 +6,7 @@
  *   owner refresh-token sessions (rotating hashes, idle+absolute windows), and revocation. Translated
  *   1:1 from the Prisma implementation. Backs POST /v1/auth/token and the owner refresh flow.
  * @version-history
+ *   2026-12-22 — revokeSessionsByGaii takes issuedBefore (security review portion 31, round 11).
  *   v1.3.0 — 2026-12-12 — skippedTokenHash (migration 0160): read, matched by getSessionByRefreshHash,
  *     written by rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
  *     rotateSessionRefresh writes only on expectRefreshTokenHash when given, and answers whether it wrote.
@@ -98,8 +99,10 @@ export const sessionMethods = {
     return Number(r.numUpdatedRows ?? 0);
   },
 
-  async revokeSessionsByGaii(this: PostgresKyselyStorage, gaii: string): Promise<number> {
-    const r = await this.db.updateTable('Session').set({ revoked: true }).where('gaii', '=', gaii).where('revoked', '=', false).executeTakeFirst();
+  async revokeSessionsByGaii(this: PostgresKyselyStorage, gaii: string, issuedBefore?: string): Promise<number> {
+    let q = this.db.updateTable('Session').set({ revoked: true }).where('gaii', '=', gaii).where('revoked', '=', false);
+    if (issuedBefore !== undefined) q = q.where('issuedAt', '<=', new Date(issuedBefore));
+    const r = await q.executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0);
   },
 

@@ -15,6 +15,12 @@
  *   profile vocabulary of services/agent/profile-write.ts) are explained where they are applied.
  * @structure operatorAgentConfigure(deps, who, input) · OperatorConfigureResult
  * @version-history
+ *   2026-12-22 — An empty name or description and none are one value in the diff, the token and the write.
+ *   2026-12-22 — Every field of a confirmed proposal is compared in the write itself, in one write
+ *     (setAgentProfile against): two proposals confirmed side by side both applied, because only the
+ *     scopes were compared there.
+ *   2026-12-22 — The confirm token holds the state the proposal showed: a field changed in between is not
+ *     replaced, and the answer is a new proposal with `refused` (security review portion 31, F-f37e6fda39).
  *   2026-12-21 — A connector anchor's refusals (AGENT_IS_ANCHOR, ANCHOR_TAG_RESERVED) answer 409, as on
  *     the per-field routes, instead of the default 400.
  *   2026-12-16 — A proposed scope list is asked the rules every whole-list writer asks
@@ -30,15 +36,23 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
+import { mintConfirmToken, verifyConfirmToken, stateDigest, ConfirmTokenError } from '../operator/confirm.js';
 import { logger } from '../../utils/logger.js';
 import { checkScopeAddition, recordScopeAddition } from './scope-add.js';
 import { normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile, agentScopeListRefusal, type AgentProfileFields, type AgentWriteRefusal } from './profile-write.js';
 import type { CallerContext } from '../caller-context.js';
 import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
-import { setAgentClearance } from './clearance.js';
+import { recordClearanceChange, setAgentClearance } from './clearance.js';
+import type { AgentProfileState } from '../../storage/repositories/agent.repository.js';
 
 const CONFIGURE_ACTION = 'agent_configure';
+
+/** Why a confirmed change was not applied, beside the new proposal; the code of services/ai/settings-proposal.ts. */
+const CHANGED_SINCE_PROPOSAL = Object.freeze({
+    code: 'CHANGED_SINCE_PROPOSAL',
+    message: 'Nothing was changed. The agent changed after this change was proposed, so what the owner approved is out of date. '
+        + 'This is a new proposal against the agent as it is now: show it to the owner, and confirm it with its own confirm_token.',
+});
 
 interface AgentConfigChange {
     display_name?: string;
@@ -83,11 +97,14 @@ function profileFieldsOf(change: AgentConfigChange): AgentProfileFields {
     };
 }
 
+/** A field's value as every compare of this flow reads it: an empty text and none are one value. */
+const valueOf = (view: AgentConfigChange, key: keyof AgentConfigChange): unknown => view[key] || null;
+
 function diffOf(current: AgentConfigChange, proposed: AgentConfigChange): Record<string, { from: unknown; to: unknown }> {
     const diff: Record<string, { from: unknown; to: unknown }> = {};
     for (const key of Object.keys(proposed) as Array<keyof AgentConfigChange>) {
         if (proposed[key] === undefined) continue;
-        if (JSON.stringify(current[key]) !== JSON.stringify(proposed[key])) {
+        if (JSON.stringify(valueOf(current, key)) !== JSON.stringify(valueOf(proposed, key))) {
             diff[key] = { from: current[key], to: proposed[key] };
         }
     }
@@ -186,9 +203,12 @@ export async function operatorAgentConfigure(
         return { ok: true, data: { agent: agent_name, current, diff, note: 'Proposed values equal current state — nothing to apply.' } };
     }
 
-    // PROPOSE: no token -> the plan and a token bound to this exact payload.
+    /** What the proposal is made against: the fields it changes, as the agent has them. */
+    const shown = (view: AgentConfigChange) =>
+        Object.fromEntries((Object.keys(proposed) as Array<keyof AgentConfigChange>).map(k => [k, valueOf(view, k)]));
+    // PROPOSE: no token -> the plan and a token bound to this exact payload and to the state it shows.
     if (!confirm_token) {
-        const token = await mintConfirmToken(agentGaii, CONFIGURE_ACTION, { targetGaii, proposed });
+        const token = await mintConfirmToken(agentGaii, CONFIGURE_ACTION, { targetGaii, proposed }, shown(current));
         return { ok: true, data: {
             mode: 'proposal',
             agent: agent_name,
@@ -202,25 +222,47 @@ export async function operatorAgentConfigure(
     }
 
     // CONFIRM: verify the token binds to this exact payload, then apply.
+    let seen: string | undefined;
     try {
-        await verifyConfirmToken(confirm_token, agentGaii, CONFIGURE_ACTION, { targetGaii, proposed });
+        seen = await verifyConfirmToken(confirm_token, agentGaii, CONFIGURE_ACTION, { targetGaii, proposed });
     } catch (e) {
         if (e instanceof ConfirmTokenError) return coded(e.code, e.message, 400);
         throw e;
     }
+    // A field that changed after the proposal is not replaced: the answer is a new proposal. The owner in
+    // person confirms their own change, which always applies (as services/ai/operator-ai-config.ts).
+    const bound = seen !== undefined && !caller().inPerson;
+    const proposeAgain = async (): Promise<OperatorConfigureResult> => {
+        const again = await operatorAgentConfigure(deps, who, { ...input, confirm_token: undefined });
+        return again.ok ? { ok: true, data: { refused: CHANGED_SINCE_PROPOSAL, ...again.data } } : again;
+    };
+    if (bound && seen !== stateDigest(shown(current))) return proposeAgain();
 
     // ONE implementation: services/agent/profile-write.ts owns the same-owner check, the field rules
     // and the Hello Integration step-list re-derive a mode change owes, as PATCH /v1/agents/:name/tags
     // and /mode do.
     const profile = profileFieldsOf(proposed);
+    // A proposal another agent confirms is one write of every field, made only while each field it names
+    // still holds the value the owner was shown, so of two confirmed side by side one applies.
+    const against = bound ? {
+        shown: {
+            ...profileFieldsOf(shown(current) as AgentConfigChange) as AgentProfileState,
+            ...(proposed.clearance !== undefined ? { clearance: current.clearance } : {}),
+        },
+        ...(proposed.clearance !== undefined ? { clearance: proposed.clearance } : {}),
+    } : undefined;
     let after = agent;
-    if (Object.keys(profile).length > 0) {
+    if (against || Object.keys(profile).length > 0) {
         // The caller's identity goes along, so a mode change an agent makes is shown to the owner.
         // The addition rule is asked again on the list stored when the write lands, so a word the owner
         // removed after the check above read the agent is not put back (security review portion 18, C4).
         const wanted = proposed.scopes;
         const scopeRule = adder && wanted
             ? (held: readonly string[]): AgentWriteRefusal | null => {
+                // The list changed after the check above read it: the same new proposal.
+                if (bound && stateDigest([...held]) !== stateDigest(current.scopes)) {
+                    return { ok: false, code: 'CHANGED_SINCE_READ', message: CHANGED_SINCE_PROPOSAL.message };
+                }
                 const again = checkScopeAddition(adder!, { ...agent, defaultScopes: [...held] }, wanted);
                 if (again.ok) { scopesAdded = again.added; return null; }
                 const asked = (again.details.added as string[] | undefined) ?? [];
@@ -228,11 +270,12 @@ export async function operatorAgentConfigure(
                     message: `${again.message}${asked.length ? ` Asked to add: ${asked.join(', ')}.` : ''}` };
             }
             : undefined;
-        const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile, agentGaii, scopeRule);
-        if (!outcome.ok) return coded(outcome.code, withheldText(outcome));
+        const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile, agentGaii, scopeRule, against);
+        if (!outcome.ok) return outcome.code === 'CHANGED_SINCE_READ' ? proposeAgain() : coded(outcome.code, withheldText(outcome));
         after = outcome.agent;
     }
-    if (proposed.clearance !== undefined && 'clearance' in diff) {
+    if (against && 'clearance' in diff) recordClearanceChange(caller(), targetGaii, current.clearance ?? null, proposed.clearance ?? null);
+    else if (proposed.clearance !== undefined && 'clearance' in diff) {
         const set = await setAgentClearance({ storage, config }, caller(), agent_name, proposed.clearance);
         if (!set.ok) return coded(set.code, set.message, set.status);
         after = set.agent;

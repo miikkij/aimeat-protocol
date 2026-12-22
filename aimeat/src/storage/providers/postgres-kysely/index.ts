@@ -14,6 +14,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
  *   2026-12-23 — Work started inside a transaction that runs after its end uses the pool, and may open a
  *     transaction of its own. It inherited the ended one and every call failed (transaction-binding.ts).
  *   2026-12-22 — transaction() runs again after a lost deadlock when its caller asks (security review portion 32).
@@ -93,6 +94,7 @@ import { walletMethods } from './methods/wallet.js';
 import { sessionMethods } from './methods/sessions.js';
 import { schemaMethods } from './methods/schema.js';
 import { agentOnboardingMethods } from './methods/agent-onboarding.js';
+import { agentProfileMethods } from './methods/agent-profile.js';
 import { fileMethods } from './methods/files.js';
 import { organismMethods } from './methods/organisms.js';
 import { boardMethods } from './methods/boards.js';
@@ -350,6 +352,7 @@ Object.assign(
   sessionMethods,
   schemaMethods,
   agentOnboardingMethods,
+  agentProfileMethods,
   fileMethods,
   organismMethods,
   boardMethods,

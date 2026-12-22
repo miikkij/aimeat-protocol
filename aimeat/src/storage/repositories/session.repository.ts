@@ -8,6 +8,7 @@
  * @structure SessionRecord shape; SessionRepository interface (create/list/rotate/revoke).
  * @usage Implemented by each storage provider (SQLite, PostgreSQL) and composed into the Storage interface.
  * @version-history
+ * 2026-12-22 - revokeSessionsByGaii takes issuedBefore (security review portion 31, round 11).
  * v1.4.0 - 2026-12-12 - skippedTokenHash: the newer token a same-browser recovery skipped. The lookup
  *   finds a session by it, and a rotation writes it only when given (services/owner/session.ts).
  *   rotateSessionRefresh takes expectRefreshTokenHash and answers whether it wrote.
@@ -97,7 +98,10 @@ export interface SessionRepository {
    *
    * Scoped by `gaii` rather than by owner, because the sibling agents of the same person must keep
    * working; revokeAllSessions(owner) is the account-wide answer and a different question.
+   *
+   * With `issuedBefore` (an ISO time), only the sessions issued at that time or before it: a removal
+   * that is finished later must not sign out a new agent of the name.
    */
-  revokeSessionsByGaii(gaii: string): Promise<number>;
+  revokeSessionsByGaii(gaii: string, issuedBefore?: string): Promise<number>;
   isSessionRevoked(sessionId: string): Promise<boolean>;
 }

@@ -14,8 +14,11 @@
  * @structure followRelayAgents() · receivePersonMoved()
  * @usage const out = await receivePersonMoved(deps, message);
  * @version-history
+ *   2026-12-22 — A relay agent whose name a removal still clears is made at its first call instead
+ *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2): the account follows, and so do its relay agents.
  */
+import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { followMemberAccount } from '../federation/member-account/account.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER, findMemberAccountByPerson } from '../federation/member-account/lookup.js';
@@ -29,6 +32,7 @@ import { emitChange } from '../event-bus.js';
 import type { MoveMessage } from './move-wire.js';
 import { buildGAII, localAccountName } from '../../utils/gaii.js';
 import { ensureRelayAgent, relayAgentName } from '../federation/member-act/relay-agent.js';
+import { NameNotReadyError } from '../agents/free-name.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -46,7 +50,14 @@ export async function followRelayAgents(
     const oldGaii = buildGAII(relayAgentName(m.from), account, deps.config.nodeId);
     const old = await deps.storage.getAgent(oldGaii);
     if (!old) continue;
-    await ensureRelayAgent(deps.storage, deps.config, { account, homeAgent: m.to, homeNode: newHome, scopes: old.defaultScopes ?? [] });
+    try {
+      // Both routes that call this pass the node's whole config.
+      await ensureRelayAgent(deps.storage, deps.config as AimeatConfig, { account, homeAgent: m.to, homeNode: newHome, scopes: old.defaultScopes ?? [] });
+    } catch (err) {
+      if (!(err instanceof NameNotReadyError)) throw err;
+      // The new one is made at that agent's first call; the old one goes as below.
+      logger.warn('The relay agent of a moved agent is made at its first call', { account, homeAgent: m.to, error: err.message });
+    }
     const holds = (await deps.storage.getMemoryTotals(oldGaii)).keys > 0
       || (await deps.storage.listStorageFilesPage(oldGaii, { limit: 1 })).length > 0;
     if (!holds) await deps.storage.deleteAgent(oldGaii);

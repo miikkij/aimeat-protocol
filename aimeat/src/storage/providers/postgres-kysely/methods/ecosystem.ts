@@ -8,6 +8,7 @@
  *   Prisma implementation. jsonb columns (dataAreas/capabilities/automation/setup/validationResult/
  *   appCredentials/trigger/agents) go through the `jsonb()` helper on write and cast back on read.
  * @version-history
+ *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31). Parity with the SQLite repo.
  *   v1.3.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session gave
  *     the approval (migration 0163).
  *   v1.2.0 — 2026-10-22 — capabilityApprovals (migration 0112): read on the record, written only by
@@ -219,5 +220,12 @@ export const ecosystemMethods = {
   },
   async listAutomationRecipesByOwner(this: PostgresKyselyStorage, owner: string): Promise<EcoAutomationRecipe[]> {
     return (await this.db.selectFrom('EcoAutomationRecipe').selectAll().where('owner', '=', owner).execute()).map(toAutomationRecipe);
+  },
+  async takeAgentOffAutomationRecipes(this: PostgresKyselyStorage, owner: string, agent: string): Promise<number> {
+    // `jsonb - text` takes every element equal to the text out of an array of strings.
+    const r = await this.db.updateTable('EcoAutomationRecipe')
+      .set({ agents: sql`"agents" - ${agent}::text`, updatedAt: new Date() } as never)
+      .where('owner', '=', owner).where(sql<boolean>`"agents" @> ${jsonb([agent])}`).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0);
   },
 };

@@ -12,6 +12,8 @@
  * @structure GoalInputSchema · GoalPatchSchema · roundsFrom() · buildGoal() · applyPatch() · previewPatch()
  * @usage const goal = buildGoal(access, GoalInputSchema.parse(body), now);
  * @version-history
+ *   2026-12-22 — A goal whose coordinator agent was removed takes a change to something else; only a change
+ *     of the mode or the coordinator asks for one to be named (goals-agent-removed.ts).
  *   v1.3.0 — 2026-11-20 — baseline: what the work costs without AI, on create and change (value signals).
  *   v1.2.1 — 2026-11-20 — GoalPatchSchema is built with patchOf() (utils/zod-patch.ts); check:partial-defaults refuses .partial().
  *   v1.2.0 — 2026-11-08 — A change to the rounds keeps what it does not name: the Settings page's save
@@ -296,7 +298,8 @@ export function applyPatch(goal: GoalRecord, patch: GoalPatch, access: GoalAcces
   }
   if (patch.mode !== undefined) { next.mode = patch.mode; what.push('how work is shared'); }
   if (patch.coordinator !== undefined) { next.coordinator = patch.coordinator; what.push('the coordinator'); }
-  if (next.mode === 'coordinator' && !next.coordinator) throw new GoalError(400, 'INVALID_INPUT', 'A goal in coordinator mode names its coordinator.');
+  // A goal whose coordinator was removed has none (goals-agent-removed.ts); a change to something else goes through.
+  if (next.mode === 'coordinator' && !next.coordinator && (patch.mode !== undefined || patch.coordinator !== undefined)) throw new GoalError(400, 'INVALID_INPUT', 'A goal in coordinator mode names its coordinator.');
   if (patch.substitute !== undefined) { next.substitute = patch.substitute; what.push('the substitute'); }
   if (patch.permissions) { next.permissions = permissionsFrom(patch.permissions, goal.permissions); what.push('the coordinator\'s permissions'); }
   if (patch.agents || patch.skills || patch.any_agent !== undefined) {

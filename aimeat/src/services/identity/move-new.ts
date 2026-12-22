@@ -23,6 +23,8 @@
  * @structure startMoveIn() · receiveMoveConfirmed() · confirmArrived() · moveStatus()
  * @usage const out = await startMoveIn(deps, caller.ownerGhii);
  * @version-history
+ *   2026-12-22 — A move waits, 503 RETRY and nothing written, while a removed agent of a moved agent's
+ *     name is not all cleared here (movedNamesHeld; security review portion 31, round 11).
  *   2026-12-22 — A moved record asks for its room as it is written (services/quota/room.ts).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
@@ -44,6 +46,7 @@ import { pullFiles } from './move-files.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
+import { removedNameRefusal } from '../agents/free-name.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -102,6 +105,8 @@ export async function receiveMoveConfirmed(deps: MoveDeps, msg: MoveMessage): Pr
     }
     return { ok: true, accepted: true };
   }
+  const held = await movedNamesHeld(deps, localAccountName(move.ghii), msg.body.agents);
+  if (held) return held;
   await adoptHomeLog(deps.storage, move.ghii, log);
   // The member account becomes the person's home account, in the same row (W4).
   const record = await deps.storage.getGHII(move.ghii);
@@ -119,21 +124,45 @@ export async function receiveMoveConfirmed(deps: MoveDeps, msg: MoveMessage): Pr
   return { ok: true, accepted: true };
 }
 
+/** The agents of a move this node can make, with their identifiers here. */
+function movedAgents(deps: MoveDeps, ownerName: string, list: unknown): Array<{ a: Record<string, unknown>; name: string; publicKey: string; gaii: string }> {
+  return (Array.isArray(list) ? list as Array<Record<string, unknown>> : []).flatMap(a => {
+    const name = str(a.name);
+    const publicKey = str(a.public_key);
+    if (!/^[a-z0-9][a-z0-9._-]{0,62}$/i.test(name) || !publicKey) return [];
+    return [{ a, name, publicKey, gaii: `${name}#${ownerName}@${deps.config.nodeId}` }];
+  });
+}
+
+/**
+ * Why the move cannot be taken yet: this node still clears a removed agent of one of the names
+ * (services/agents/free-name.ts). Asked before anything of the move is written, so the next try starts
+ * from the beginning. Null when every agent of the move can be made.
+ */
+export async function movedNamesHeld(deps: MoveDeps, ownerName: string, list: unknown): Promise<Refusal | null> {
+  for (const { gaii } of movedAgents(deps, ownerName, list)) {
+    const held = await deps.storage.getAgent(gaii) ? null : await removedNameRefusal(deps, gaii);
+    if (held) return held;
+  }
+  return null;
+}
+
 /** The person's agents, made here with the keys they hold. An agent of the same name here stays as it is. */
 export async function makeAgents(deps: MoveDeps, ownerName: string, list: unknown): Promise<number> {
   let made = 0;
-  for (const a of Array.isArray(list) ? list : []) {
-    const name = str((a as Record<string, unknown>).name);
-    const publicKey = str((a as Record<string, unknown>).public_key);
-    if (!/^[a-z0-9][a-z0-9._-]{0,62}$/i.test(name) || !publicKey) continue;
-    const gaii = `${name}#${ownerName}@${deps.config.nodeId}`;
+  for (const { a, name, publicKey, gaii } of movedAgents(deps, ownerName, list)) {
     if (await deps.storage.getAgent(gaii)) continue;
-    const scopes = Array.isArray((a as Record<string, unknown>).scopes) ? ((a as Record<string, unknown>).scopes as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
+    if (await removedNameRefusal(deps, gaii)) {
+      // The person removed it here after movedNamesHeld was asked: it is not brought back.
+      logger.warn('An agent of a move was not made: the person removed it here in the meantime', { gaii });
+      continue;
+    }
+    const scopes = Array.isArray(a.scopes) ? (a.scopes as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
     const now = new Date().toISOString();
     await deps.storage.createAgent({
       name, owner: ownerName, gaii, publicKey,
-      displayName: str((a as Record<string, unknown>).display_name) || undefined,
-      description: str((a as Record<string, unknown>).description) || undefined,
+      displayName: str(a.display_name) || undefined,
+      description: str(a.description) || undefined,
       capabilities: [], trustScore: 50, morselBalance: 0,
       ...agentListingTags(deps.config as AimeatConfig, []),
       ...newAgentClearance(deps.config as AimeatConfig),

@@ -28,6 +28,7 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-22 — publish_pending_content reads the requests where they are kept now (publish-requests/records.ts).
  *   2026-12-17 — package_records carries the offers of the person's packages, which the erasure now
  *     pseudonymises, and only the records made since the person's account (secaudit portion 28, F-01817b7f39).
  *   2026-12-20 — app_design_spec_history: the kept earlier revisions of their apps' design specs, which
@@ -60,7 +61,6 @@ import { packageRecordsOf } from '../packages/sale/package-erasure.js';
 import { ledgerIds, readLine } from '../operator-services/ledger.js';
 import { exceptionsOfOwner } from '../classification/exceptions.js';
 import { heldContentOfOwner } from '../publish-requests/public-update-content.js';
-import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import type { WhoExports } from './erased-store-tables.js';
 import { externalMarkOf } from '../account/external.js';
 import { publicationRecordsOf } from '../federation/publications/store.js';
@@ -167,7 +167,7 @@ export async function* recordSections(
   }];
   yield ['operator_service_lines', await operatorServiceLines(storage, config.nodeId, who.name)];
   yield ['classification_exceptions', await exceptionsOfOwner(storage, config.nodeId, who.ghii)];
-  yield ['publish_pending_content', await heldContentOfOwner(deps, who.ghii, PUBLISH_REQUEST_PREFIX)];
+  yield ['publish_pending_content', await heldContentOfOwner(deps, who.ghii)];
   // The person's persistent identifier and its signed log (federation phase 4): the erasure forgets it.
   const copyId = (await storage.getGHII(who.ghii))?.externalIdentities?.person;
   yield ['person_log', { home: await storedHomeLog(storage, who.ghii), copy: copyId ? await remoteLogOf(storage, copyId) : null }];

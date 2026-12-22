@@ -30,6 +30,13 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-22 — The step node_agent_records clears what the node's own records say about the person's
+ *     agents (erasure-agent-records.ts; security review portion 31, round 10). The step shared_records
+ *     clears the records of other people, of apps and of the node that name the person
+ *     (erasure-shared-records.ts), living document answers and MCP grants among them.
+ *   2026-12-22 — The person's publish requests are deleted by step service_records: their records moved to
+ *     the account's service namespace (publish-requests/records.ts). The step classification_queue
+ *     removes the person's queue of content that waits for the classifier.
  *   2026-12-23 — keepAnOperator: an operator's erase refuses the last active operator, first in the
  *     transaction (operators.ts keepAnotherOperator; change-prover, security review portion 45).
  *   2026-12-23 — Steps security_incidents and operator_notices: the Security page's incidents and the record
@@ -283,6 +290,7 @@ import { removeWithClassificationAudit, flushClassificationAudit } from '../clas
 import { holdWriteBuffersForErasure } from './erasure-holds.js';
 import { eraseContentRiskOf } from '../content/risk-erasure.js';
 import { purgeExceptions } from '../classification/exceptions.js';
+import { forgetQueueOf } from '../classification-run/queue-record.js';
 import { eraseAppMembership } from '../app/member-erasure.js';
 import { eraseAppDesignSpecsOf } from '../app/design-spec.js';
 import { removeWholeApp } from '../app/lifecycle.js';
@@ -319,13 +327,14 @@ import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
-import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
 import { forgetExternalMark } from '../account/external.js';
 import { erasePublicationsOf } from '../federation/publications/store.js';
 import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
 import { forgetPendingErasure, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
+import { forgetAgentsInNodeRecords } from './erasure-agent-records.js';
+import { forgetAccountInSharedRecords } from './erasure-shared-records.js';
 import { step } from './erasure-step.js';
 import { sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
@@ -416,9 +425,9 @@ export async function eraseOwner(
     // 2. GHII-level data the per-identity cascade does not reach.
     // First the new content the person's agents and apps changed on public items, held under the node's
     // own identity until the person decided (publish-requests/public-update-content.ts). Read from the
-    // person's requests, which the next step deletes.
+    // person's requests, which step service_records below deletes.
     await step('publish_pending_updates', async () => {
-      const n = await dropHeldContentOfOwner({ storage, config: { nodeId } }, ghii, PUBLISH_REQUEST_PREFIX);
+      const n = await dropHeldContentOfOwner({ storage, config: { nodeId } }, ghii);
       return n > 0 ? `publish_pending_updates:${n}` : null;
     }, deletionLog, storage, failed);
     await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage, failed);
@@ -458,6 +467,19 @@ export async function eraseOwner(
     await step('classification_exceptions', async () => {
       await purgeExceptions(storage, nodeId, { owner: ghii });
       return 'classification_exceptions';
+    }, deletionLog, storage, failed);
+    // The queue of their content that waits for the classifier, a record of system@<node> named by their GHII.
+    await step('classification_queue', async () => (await forgetQueueOf(storage, nodeId, ghii) ? 'classification_queue' : null),
+      deletionLog, storage, failed);
+    // What the node's own records say about the person's agents, which are named by the account.
+    await step('node_agent_records', async () => {
+      const n = await forgetAgentsInNodeRecords({ storage, config }, name, logPseudonym);
+      return n ? `node_agent_records:${n}` : null;
+    }, deletionLog, storage, failed);
+    // App roles, node lists and other people's grants that name the person or an agent of theirs.
+    await step('shared_records', async () => {
+      const n = await forgetAccountInSharedRecords({ storage, config }, name);
+      return n ? `shared_records:${n}` : null;
     }, deletionLog, storage, failed);
     // The content risk marks of what they wrote into other people's places name them as the writer:
     // those entries get the pseudonym. Before the memberships go, which say where to look.

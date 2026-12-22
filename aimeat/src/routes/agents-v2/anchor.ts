@@ -13,6 +13,7 @@
  * @structure registerAgentV2AnchorRoute(router, config, storage)
  * @usage registerAgentV2AnchorRoute(router, config, storage);
  * @version-history
+ *   2026-12-22 — createAnchor() comes from services/agent/anchor-create.ts.
  *   2026-12-21 — Initial (crewfive recommendation 09).
  */
 import type { Router } from 'express';
@@ -23,7 +24,8 @@ import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { success, error } from '../../middleware/envelope.js';
-import { ANCHOR_SCOPES, createAnchor } from '../../services/agent/anchor.js';
+import { ANCHOR_SCOPES } from '../../services/agent/anchor.js';
+import { createAnchor } from '../../services/agent/anchor-create.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';

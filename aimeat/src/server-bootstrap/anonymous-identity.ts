@@ -9,6 +9,8 @@
  * @structure setupAnonymousIdentity(config, storage) · createAnonymousAgent(...)
  * @usage await setupAnonymousIdentity(config, storage);   // from initializeServices, when anonymous mode is on
  * @version-history
+ *   2026-12-22 — The shared agent is made when a removed one of the name is cleared
+ *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.1.0 — 2026-11-21 — The shared agent is seeded through seedStamped: a scope word ANONYMOUS_SCOPES
  *     gains or loses reaches a node that already has the agent, unless its scopes were changed there.
  *   v1.0.0 — 2026-11-04 — Moved unchanged out of service-init.ts, which had reached the 800-line limit
@@ -23,6 +25,7 @@ import { ANONYMOUS_SCOPES } from '../auth/anonymous-scopes.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
 import { seedStamped } from '../services/seed/stamped-seed.js';
+import { holdNameFree } from '../services/agents/free-name.js';
 
 /** Set up the anonymous owner + agent + GHII for anonymous mode. Normal auth still works alongside. */
 export async function setupAnonymousIdentity(config: AimeatConfig, storage: Storage): Promise<void> {
@@ -96,6 +99,7 @@ export async function setupAnonymousIdentity(config: AimeatConfig, storage: Stor
 
 /** Create the shared anonymous agent with the scopes the anonymous token is minted with. */
 async function createAnonymousAgent(config: AimeatConfig, storage: Storage, name: string, owner: string, gaii: string): Promise<void> {
+  await holdNameFree({ storage, config }, gaii);
   const kp = await generateKeyPair();
   await storage.createAgent({
     name,

@@ -11,6 +11,10 @@
  *   - balance ops: debitBalance, creditBalance, creditBalanceCapped (atomic)
  *
  * @version-history
+ *   2026-12-22 — deleteAgent takes `madeAt`: a removal deletes only the agent it read, never a new one of
+ *     the name (security review portion 31, rounds 10 and 11).
+ *   2026-12-22 — updateAgentProfileIf: the owner-managed fields written on the values that were read
+ *     (security review portion 31).
  *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), so the list is bounded (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed(names): the agents of given names, for the bundled-agent instances read
  *     (security review portion 23, F-7a0def8bfe).
@@ -28,6 +32,16 @@
  */
 import type { AgentRecord, GrantsToIdentityCleared } from '../interface.js';
 
+/** The fields of an agent its owner manages, as updateAgentProfileIf compares and writes them. */
+export interface AgentProfileState {
+  displayName?: string | null;
+  description?: string | null;
+  mode?: NonNullable<AgentRecord['mode']>;
+  tags?: string[];
+  defaultScopes?: string[];
+  clearance?: string | null;
+}
+
 export interface AgentRepository {
   createAgent(agent: AgentRecord): Promise<AgentRecord>;
   getAgent(gaii: string): Promise<AgentRecord | null>;
@@ -43,7 +57,19 @@ export interface AgentRepository {
    * condition is the value itself (services/scope/list-swap.ts).
    */
   setAgentScopesIf(gaii: string, expected: readonly string[], next: string[]): Promise<boolean>;
-  deleteAgent(gaii: string): Promise<boolean>;
+  /**
+   * Write the named owner-managed fields only while every field in `expected` still holds the value
+   * the caller read (null for none; an empty text or list also matches none; an agent with no stored
+   * mode is `interactive`). False when another writer changed one of them or the agent is gone, and then
+   * nothing is written. A caller that writes `defaultScopes` names the list it read in `expected`.
+   */
+  updateAgentProfileIf(gaii: string, expected: AgentProfileState, next: AgentProfileState): Promise<boolean>;
+  /**
+   * Delete the agent and everything stored under it. With `madeAt`, only while the record is the one
+   * made at that time, asked inside the same transaction: false when another agent has the name now, and
+   * then nothing of it is deleted.
+   */
+  deleteAgent(gaii: string, madeAt?: string): Promise<boolean>;
   /**
    * Clear every reference in which ANOTHER party named this GAII as the one it grants to: a consent
    * whose `recipient` is this exact GAII (revoked, so the grantor keeps the record), the organisms

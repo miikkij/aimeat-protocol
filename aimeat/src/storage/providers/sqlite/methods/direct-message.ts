@@ -8,6 +8,7 @@
  * @structure directMessageMethods
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — listIdentitiesNamedInConversations (security review portion 31, round 11).
  *   2026-12-22 — settleContactState (security review portion 37, F-244f9e874c).
  *   2026-12-16 — listDmsAddressedTo passes `before` on (security review portion 20).
  *   2026-12-22 — changeConversation, conversationIdInUse, listConversationRecords,
@@ -200,6 +201,10 @@ export const directMessageMethods = {
 
   async listConversationsInvitingMailbox(this: SqliteStorage, mailboxGhii: string, opts?: { limit?: number }): Promise<ConversationRecord[]> {
     return directMessageRepo.listConversationsInvitingMailbox(this.db, mailboxGhii, opts);
+  },
+
+  async listIdentitiesNamedInConversations(this: SqliteStorage, nodeId: string): Promise<{ conversationId: string; identity: string }[]> {
+    return directMessageRepo.listIdentitiesNamedInConversations(this.db, nodeId);
   },
 
   async getContact(this: SqliteStorage, ownerGhii: string, contactId: string): Promise<ContactConsentRecord | null> {

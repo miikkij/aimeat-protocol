@@ -21,6 +21,8 @@
  *   import { parseWelcomeMat } from './mat-parse.js';
  *   const parsed = parseWelcomeMat(req.body.paste);
  * @version-history
+ *   2026-12-22 — fromCodeBlock reads the blocks with llm-strip.ts fencedBlocks: a fence followed by a
+ *     long run of spaces took quadratic time.
  *   2026-11-16 — hasVisibleContent's script and style patterns end at `</script ...>` with any
  *     attributes or spaces before `>`, as a browser ends them (CodeQL bad tag filter).
  *   2026-10-31 — readWelcomeMatMeta reads the `<meta>` tags and the `<title>` in one linear pass
@@ -35,6 +37,7 @@
  *   v1.0.0 — 2026-08-07 — Initial (remake phase 2).
  */
 import { escapeHtml } from '../../utils/html-escape.js';
+import { fencedBlocks } from '../llm-strip.js';
 import { metaTags, metaContentOf, titleText, type MetaAttributes } from '../../utils/html-tag-scan.js';
 
 export const WELCOME_MAT_BEGIN = '<!-- AIMEAT WELCOME MAT BEGIN -->';
@@ -115,11 +118,8 @@ const idxOf = (hay: string, needle: string, from = 0): number =>
 function fromCodeBlock(raw: string): string | null {
     // Non-greedy body, so the FIRST complete block wins rather than everything between the first
     // and last fence in a reply that contains two.
-    const fenced = /```[ \t]*([a-zA-Z0-9]*)[ \t]*\r?\n([\s\S]*?)```/g;
-    let m: RegExpExecArray | null;
-    while ((m = fenced.exec(raw)) !== null) {
-        const langTag = (m[1] ?? '').toLowerCase();
-        const body = m[2] ?? '';
+    for (const { head, body } of fencedBlocks(raw, (h) => /^[a-zA-Z0-9]*$/.test(h.trim()))) {
+        const langTag = head.trim().toLowerCase();
         if (langTag && langTag !== 'html' && langTag !== 'htm') continue;   // a ```json block is not the page
         if (idxOf(body, '<html') >= 0 || idxOf(body, '<!doctype html') >= 0 || idxOf(body, '<body') >= 0) {
             return body.trim();

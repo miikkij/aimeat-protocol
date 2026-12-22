@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent registration routes (owner-authed create, pending list, consent HTML page). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — POST /v1/agents waits until a removed agent of the name is cleared
+ *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-13 — POST /v1/agents by a session on a personal access token records that token on the agent,
  *     and revoking the token ends the agent's credentials; a token revoked while the agent is written
  *     answers 401 and ends what it gave (services/owner/pat-approvals.ts; security review M3).
@@ -76,6 +78,7 @@ import { riskForRead, withRisk } from '../../services/content/risk-read.js';
 import { signInRiskItems } from '../../services/agent/sign-in-text.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
+import { removedNameRefusal } from '../../services/agents/free-name.js';
 
 export function registerRegistrationRoutes(
   router: Router, config: AimeatConfig, storage: Storage, dirnameAgents: string,
@@ -125,6 +128,11 @@ export function registerRegistrationRoutes(
     const reserved = serviceNameRefusal(config, name);
     if (reserved) {
       res.status(reserved.status).json(error(config.nodeId, reserved.code, reserved.message));
+      return;
+    }
+    const nameHeld = await removedNameRefusal({ storage, config }, gaii);
+    if (nameHeld) {
+      res.status(nameHeld.status).json(error(config.nodeId, nameHeld.code, nameHeld.message));
       return;
     }
 

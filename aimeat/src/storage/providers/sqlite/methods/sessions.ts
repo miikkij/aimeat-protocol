@@ -8,6 +8,7 @@
  * @structure sessionMethods
  * @usage Object.assign(SqliteStorage.prototype, sessionMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — revokeSessionsByGaii takes issuedBefore (security review portion 31, round 11).
  *   v1.1.0 — 2026-12-12 — skippedTokenHash: read, matched by getSessionByRefreshHash, written by
  *     rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
  *     rotateSessionRefresh writes only on expectRefreshTokenHash when given, and answers whether it wrote.
@@ -111,8 +112,9 @@ export const sessionMethods = {
     return result.changes;
   },
 
-  async revokeSessionsByGaii(this: SqliteStorage, gaii: string): Promise<number> {
-    const result = this.db.prepare('UPDATE sessions SET revoked = 1 WHERE gaii = ? AND revoked = 0').run(gaii);
+  async revokeSessionsByGaii(this: SqliteStorage, gaii: string, issuedBefore?: string): Promise<number> {
+    const result = this.db.prepare('UPDATE sessions SET revoked = 1 WHERE gaii = @gaii AND revoked = 0 AND (@at IS NULL OR issuedAt <= @at)')
+      .run({ gaii, at: issuedBefore ?? null });
     return result.changes;
   },
 

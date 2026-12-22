@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — POST /v1/agents/import waits until a removed agent of the name is cleared
+ *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-21 — PATCH /v1/agents/:name/scopes refuses a connector's anchor 409 AGENT_IS_ANCHOR: it keeps
  *     the two words it was made with (services/agent/anchor.ts).
  *   2026-12-16 — POST /v1/agents/import caps the trust score a bundle carries at 50, a new agent's
@@ -160,6 +162,7 @@ import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { isAnchor, anchorPermissionsMessage } from '../../services/agent/anchor.js';
+import { removedNameRefusal } from '../../services/agents/free-name.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
 /** The highest trust score an imported agent starts with: 50, a new agent's start (decision of 2026-12-16). */
@@ -277,6 +280,11 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     const reservedName = serviceNameRefusal(config, agentData.name);
     if (reservedName) {
       res.status(reservedName.status).json(error(config.nodeId, reservedName.code, reservedName.message));
+      return;
+    }
+    const nameHeld = await removedNameRefusal({ storage, config }, newGaii);
+    if (nameHeld) {
+      res.status(nameHeld.status).json(error(config.nodeId, nameHeld.code, nameHeld.message));
       return;
     }
 

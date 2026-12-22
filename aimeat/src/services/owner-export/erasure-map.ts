@@ -23,6 +23,9 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-22 — shared_records stays out of the export: records of other people and of apps that named the person.
+ *   2026-12-22 — node_agent_records stays out of the export: the node's own lists of agents by address.
+ *   2026-12-22 — classification_queue stays out of the export: a work list of keys, not the content.
  *   2026-12-23 — security_incidents and operator_notices stay out of the export: the node's own records (security
  *     review portion 45).
  *   2026-12-23 — matters: a matter the person started, and their note on each, are service records; the
@@ -53,6 +56,9 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   person_log: { sections: ['person_log'] },
   mandate_book: { sections: ['mandate_book'] },
   classification_exceptions: { sections: ['classification_exceptions'] },
+  classification_queue: { out: 'The node\'s list of content that waits for the classifier: it holds the keys of records the export carries in full.' },
+  shared_records: { out: 'An app\'s roles, the node\'s list of refused triggers and other people\'s grants are not the person\'s own records.' },
+  node_agent_records: { out: 'The node\'s own work lists of agents by address: which had a default once, which a stop left running, which a removal has still to clear. The agents themselves are in the export.' },
   content_risk: { out: 'The marks are the risk register of the place the person wrote into, kept by that place; the person\'s own writing is in their memory records.' },
   operator_service_lines: { sections: ['operator_service_lines'] },
   consents: { sections: ['ghii_consents_granted'] },

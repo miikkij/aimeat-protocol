@@ -11,6 +11,8 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-22 — A new agent is made when what a removed agent of the name had is cleared; until then the
+ *     approval answers 503 RETRY (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-16 — A re-approval of an agent an organisation's identity provider connected leaves out of
  *     the grant every word the agent did not hold that the organisation's groups do not give now
  *     (services/sso/ema/scopes.ts managedScopeCeiling); the approval goes through (security review
@@ -85,6 +87,7 @@ import { managedScopeCeiling } from '../../services/sso/ema/scopes.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../services/agent/sign-in-text.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
+import { removedNameRefusal } from '../../services/agents/free-name.js';
 
 /** Validate requested scopes against the node maximum (shared by consent + auto-approve). */
 export function scopesExceedNodeMax(config: AimeatConfig, finalScopes: string[]): string[] {
@@ -173,6 +176,8 @@ export async function approveDeviceAuth(
   // Check if agent already exists — if so, issue new JWT for existing agent
   const gaii = buildGAII(request.agentName, request.ownerName, config.nodeId);
   const existing = await storage.getAgent(gaii);
+  const nameHeld = existing ? null : await removedNameRefusal({ storage, config }, gaii);
+  if (nameHeld) return nameHeld;
   let keyPair: { privateKey: string; publicKey: string };
   const now = new Date().toISOString();
 

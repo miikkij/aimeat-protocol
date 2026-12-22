@@ -51,6 +51,9 @@
  *   noteAgentRefusal(req.auth, ['agent:write'], false, 'PATCH /v1/agents/:name/tags');
  *   const { refusals, request } = await readAgentAccess(storage, ownerGhii, 'concierge', agent.defaultScopes ?? ['*']);
  * @version-history
+ *   2026-12-22 — The two steps of forgetAgentAccess have the names of clearing.ts REMOVAL_STEPS (round 11).
+ *   2026-12-22 — forgetAgentAccess takes how far the clearing reaches (clearing.ts; security review portion 31, round 10).
+ *   2026-12-22 — forgetAgentAccess answers the keys it could not remove (forget-agent-grants.ts forgetRemovedAgent).
  *   v1.2.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-14 — holdAgentRefusalsForErasure: before the erasure cascade, the account's agents' notes in
  *     their windows are dropped and their writes in progress answer, and no refusal of the account's
@@ -85,6 +88,7 @@ import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
+import { clearStep, deleteFrom, type ClearingScope, type RemovalStep } from './clearing.js';
 
 export const AGENT_REFUSALS_SPEC = 'aimeat.agent-refusals/v1';
 export const AGENT_SCOPE_REQUEST_SPEC = 'aimeat.agent-scope-request/v1';
@@ -636,13 +640,22 @@ export async function declineRefusals(storage: Storage, gaii: string, needed?: s
   return declined;
 }
 
-/** The agent is gone: its refusals and its approval record go with it. Best effort. */
-export async function forgetAgentAccess(storage: Storage, ownerGhii: string, agentName: string): Promise<void> {
-  for (const key of [agentRefusalsKey(agentName), agentScopeRequestKey(agentName)]) {
-    try {
-      await storage.deleteMemory(ownerGhii, key);
-    } catch (err) {
-      logger.warn('agent-refusals: record not removed with the agent', { key, error: String(err) });
-    }
+/**
+ * The agent is removed: its refusals and its approval record go with it, as far as `scope` reaches
+ * (clearing.ts). Answers the steps left open. The refusals waiting in its windows are dropped first and
+ * its writes in progress answer: a note that read the agent before its record went would store the record
+ * again.
+ */
+export async function forgetAgentAccess(storage: Storage, ownerGhii: string, agentName: string, scope: ClearingScope = {}): Promise<RemovalStep[]> {
+  const gaii = `${agentName}#${ownerGhii}`;
+  for (const [key, slot] of slots) {
+    if (slot.gaii !== gaii) continue;
+    if (slot.timer) { clearTimeout(slot.timer); slot.timer = null; }
+    slots.delete(key);
   }
+  await chains.get(gaii);
+  const left: RemovalStep[] = [];
+  await clearStep(scope, left, 'refusals', () => deleteFrom(storage, ownerGhii, agentRefusalsKey(agentName), scope.before), { agent: gaii });
+  await clearStep(scope, left, 'scope request', () => deleteFrom(storage, ownerGhii, agentScopeRequestKey(agentName), scope.before), { agent: gaii });
+  return left;
 }

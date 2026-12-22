@@ -9,6 +9,7 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-22 — listIdentitiesNamedInConversations (security review portion 31, round 11).
  *   2026-12-22 — settleContactState (security review portion 37, F-244f9e874c).
  *   2026-12-22 — changeConversation (the row is locked for the change), conversationIdInUse,
  *     listConversationRecords, listAcceptedContacts and deleteReactionsOfMessage (security review portion 32). Parity with SQLite.
@@ -609,6 +610,16 @@ export const directMessageMethods = {
         WHERE e.v = ${mailboxGhii} OR right(e.v, ${suffix.length}) = ${suffix})`)
       .orderBy('updatedAt', 'desc').limit(limit).execute();
     return rows.map(toConversationRecord);
+  },
+
+  async listIdentitiesNamedInConversations(this: PostgresKyselyStorage, nodeId: string): Promise<{ conversationId: string; identity: string }[]> {
+    const { rows } = await sql<{ conversationId: string; identity: string }>`
+      SELECT "Conversation"."id" AS "conversationId", p.v AS "identity" FROM "Conversation", jsonb_array_elements_text("participants") AS p(v)
+      UNION SELECT "Conversation"."id", i.v FROM "Conversation", jsonb_array_elements_text(CASE WHEN jsonb_typeof("invited") = 'array' THEN "invited" ELSE '[]'::jsonb END) AS i(v)
+      UNION SELECT "Conversation"."id", "createdBy" FROM "Conversation"`.execute(this.db);
+    // Sorted here: the database's collation differs from SQLite's byte order.
+    const key = (r: { conversationId: string; identity: string }) => `${r.identity} ${r.conversationId}`;
+    return rows.filter(r => r.identity.endsWith(`@${nodeId}`)).sort((a, b) => (key(a) < key(b) ? -1 : 1));
   },
 
   // ── Contact consent (first-contact gate) ──

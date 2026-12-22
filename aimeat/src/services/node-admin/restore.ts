@@ -9,6 +9,8 @@
  * @structure restoreBackup(storage, body, actor?) · RestoreActor · RestoreOutcome
  * @usage const outcome = await restoreBackup(storage, req.body, actor);
  * @version-history
+ *   2026-12-22 — An agent whose name a removal still clears is a failure line that says to try again
+ *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-23 — Security review portion 45. The operator's agent restores every owner and agent row
  *     without the operator role and without a permission word it does not hold (`left_out` names them,
  *     F-0787340b79), and a memory record only into the agent whose list it stands in and never a key
@@ -34,6 +36,7 @@ import { isOperatorAccount } from '../../utils/operator-account.js';
 import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { isSecretRecordKey, isWorkspaceShareKey } from '../secret/records.js';
+import { holdNameFree } from '../agents/free-name.js';
 
 type Kind = 'owners' | 'agents' | 'actions' | 'boards' | 'memories' | 'transactions';
 type Counts = Record<Kind, number>;
@@ -200,7 +203,11 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
         ? { clearance: await clearanceBoundByApprover({ storage, config: actor!.config }, ownerGhiiOf(gaii), a.clearance ?? null, boundBy) }
         : {}),
     };
-    if (!await createOne('agents', row as never, gaii, r => storage.createAgent(r), () => gaii ? storage.getAgent(gaii) : null)) continue;
+    if (!await createOne('agents', row as never, gaii, async r => {
+      // Asked only when no agent has the name: a duplicate is told apart below, as before.
+      if (actor && gaii && !await storage.getAgent(gaii)) await holdNameFree({ storage, config: actor.config }, gaii);
+      return storage.createAgent(r);
+    }, () => gaii ? storage.getAgent(gaii) : null)) continue;
     tally(gaii, 'agents');
     if (dropped.length) out.left_out.push({ kind: 'agents', key: gaii, words: dropped });
   }

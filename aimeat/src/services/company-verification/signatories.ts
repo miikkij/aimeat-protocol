@@ -23,6 +23,9 @@
  *   removeSignatory · linkSignatoryAccount
  * @usage const p = await proposeSignatories(deps, caller, companyId, { storage_key });
  * @version-history
+ *   v1.0.2 — 2026-12-22 — An account erased while the model reads the extract ends the proposal with
+ *     ACCOUNT_GONE (ai/account-watch.ts; security review portion 31).
+ *   v1.0.1 — 2026-12-22 — The answer's JSON is found by llm-strip.ts jsonObjectIn, in linear time.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -34,8 +37,10 @@ import type {
 import { CompanyError, requireOwnCompany } from '../company/company-service.js';
 import { readOwnFile } from '../docsign/files.js';
 import { completeForOwner } from '../ai/completion.js';
+import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
+import { jsonObjectIn } from '../llm-strip.js';
 import { finnishBusinessId } from '../../utils/business-id.js';
 import { logger } from '../../utils/logger.js';
 import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
@@ -80,7 +85,7 @@ function extractPrompt(company: CompanyRecord): string {
 interface Reading { entries: SignatoryProposal['entries']; extractDate: string | null; businessId: string | null; ruleText: string | null; note: string | null; readBy: string | null }
 
 /** The model's reading of the extract, or an empty one that says why there is none. */
-async function readExtract(deps: VerificationDeps, caller: CallerContext, company: CompanyRecord, file: { data: Buffer; mimeType: string; owner: string; key: string }): Promise<Reading> {
+async function readExtract(deps: VerificationDeps, caller: CallerContext, company: CompanyRecord, file: { data: Buffer; mimeType: string; owner: string; key: string }, account: AccountWatch): Promise<Reading> {
   const none = (note: string): Reading => ({ entries: [], extractDate: null, businessId: null, ruleText: null, note, readBy: null });
   const isPdf = file.mimeType === 'application/pdf';
   if (!isPdf && !file.mimeType.startsWith('image/')) return none('The file is not a PDF or a picture, so no model read it. Type the signatories from the extract yourself.');
@@ -95,8 +100,8 @@ async function readExtract(deps: VerificationDeps, caller: CallerContext, compan
       prompt: extractPrompt(company), caller: 'owner', temperature: 0,
       ...(isPdf ? { files: [{ data: new Uint8Array(file.data), mediaType: 'application/pdf', filename: 'trade-register-extract.pdf' }] } : { images: [`data:${file.mimeType};base64,${file.data.toString('base64')}`] }),
     });
-    const m = /\{[\s\S]*\}/.exec(out.content);
-    const j = (m ? JSON.parse(m[0]) : {}) as Record<string, unknown>;
+    const m = jsonObjectIn(out.content);
+    const j = (m ? JSON.parse(m) : {}) as Record<string, unknown>;
     const rows = Array.isArray(j.signatories) ? j.signatories as unknown[] : [];
     const entries: SignatoryProposal['entries'] = [];
     for (const r of rows.slice(0, MAX_SIGNATORIES)) {
@@ -113,6 +118,7 @@ async function readExtract(deps: VerificationDeps, caller: CallerContext, compan
       note: entries.length ? text(j.notes, 600) : (text(j.notes, 600) ?? 'The model found no signatory in this file. Look at the extract and type the signatories yourself.'),
     };
   } catch (err) {
+    await account.mustBeThere();
     logger.info('company signatories: the model could not read the extract', { error: String((err as Error).message ?? err).slice(0, 200) });
     return none(`The model could not read this file (${String((err as Error).message ?? err).slice(0, 200)}). Type the signatories from the extract yourself.`);
   }
@@ -124,6 +130,7 @@ async function readExtract(deps: VerificationDeps, caller: CallerContext, compan
  * the extract; the file is read from the caller's own storage with the caller's own reach.
  */
 export async function proposeSignatories(deps: VerificationDeps, caller: CallerContext, companyId: string, body: { storage_key?: unknown }): Promise<{ company: CompanyRecord; signatories: CompanySignatories }> {
+  const account = watchAccount(deps.storage, caller.ownerGhii);
   const company = await requireOwnCompany(deps.storage, caller.ownerGhii, companyId);
   const key = typeof body.storage_key === 'string' ? body.storage_key.trim() : '';
   if (!key) throw new CompanyError('INVALID_INPUT', 400, 'storage_key is needed: the trade register extract as a file in your storage. Upload it first with aimeat_storage_upload, as a private file.');
@@ -135,7 +142,8 @@ export async function proposeSignatories(deps: VerificationDeps, caller: CallerC
   let file;
   try { file = await readOwnFile(deps, caller, key); }
   catch (err) { throw new CompanyError((err as { code?: string }).code ?? 'NOT_FOUND', (err as { status?: number }).status ?? 404, (err as Error).message); }
-  const reading = await readExtract(deps, caller, company, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key });
+  const reading = await readExtract(deps, caller, company, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key }, account);
+  await account.mustBeThere();
   const own = finnishBusinessId(company.businessId);
   const onExtract = reading.businessId ? (finnishBusinessId(reading.businessId) ?? reading.businessId) : null;
   const proposal: SignatoryProposal = {

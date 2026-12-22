@@ -28,10 +28,13 @@
  *   here.
  * @structure AgentProposal · RunModeCorrection · heldTaskWarnings() · proposalApprovalUrl() · proposalNextStep() · proposalRunModeFor() ·
  *   proposalScopesFor() · approvalPreview() · proposerIsOwnerSession() · proposeAgent() · listProposals() · readProposal() ·
- *   recordProposalDefinition() · settleProposal()
+ *   recordProposalDefinition() · settleProposal() · forgetProposer()
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-22 — forgetProposer() and `proposer_removed`: a proposal of a removed agent still waits for the
+ *     owner, and approving it gives no later agent of the proposer's name the right to remove the new
+ *     agent (security review portion 31).
  *   2026-12-22 — A proposal takes its room before it is stored (services/quota/room.ts).
  *   2026-12-21 — The second read of the waiting list and the write run under one lock per owner
  *     (withKeyLock), for every proposal: two proposals of one name sent together made two on
@@ -329,6 +332,12 @@ export interface AgentProposal {
   source_app?: BundledAgentSource | null;
   /** Who asked. A GAII, or the owner's own name when a person drafted it in their session. */
   proposed_by: string;
+  /**
+   * The agent that asked was removed while the proposal waited. An approval then records nobody as the
+   * one who registered the new agent: `proposed_by` is an address a later agent of the same name has too,
+   * and the one who registered an agent may remove it.
+   */
+  proposer_removed?: true;
   proposed_at: string;
   state: ProposalState;
   settled_at: string | null;
@@ -762,6 +771,20 @@ export async function listProposals(ctx: ProposalContext, owner: string): Promis
     .map(r => r.value as unknown as AgentProposal)
     .filter(p => p && typeof p.id === 'string')
     .sort((a, b) => (b.proposed_at ?? '').localeCompare(a.proposed_at ?? ''));
+}
+
+/** Mark the waiting proposals of a removed agent (AgentProposal.proposer_removed; services/agent/forget-agent-grants.ts). */
+export async function forgetProposer(ctx: ProposalContext, owner: string, gaii: string): Promise<void> {
+  const theirs = (p: AgentProposal | null) => p?.state === 'proposed' && p.proposed_by === gaii && !p.proposer_removed;
+  for (const p of await listProposals(ctx, owner)) {
+    if (!theirs(p)) continue;
+    await updateRecord<AgentProposal | null>(
+      ctx.storage, `${owner}@${ctx.config.nodeId}`, proposalKey(p.id),
+      v => (v && typeof v === 'object' ? v as AgentProposal : null),
+      cur => (cur && theirs(cur) ? { ...cur, proposer_removed: true as const } : UNCHANGED),
+      { tag: 'agent-proposal', visibility: 'owner' },
+    );
+  }
 }
 
 export async function readProposal(ctx: ProposalContext, owner: string, id: string): Promise<AgentProposal | null> {

@@ -11,6 +11,7 @@
  * @structure POST /v1/living/author — the owner, or their agent holding ai:use; returns { template, model }
  * @usage app.use(livingRouter(config, storage))
  * @version-history
+ *   v1.3.1 — 2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl).
  *   v1.3.0 — 2026-11-19 — POST /v1/living/author hands the caller to the service and admits the
  *     owner's agent or ecosystem app holding ai:use, planned and capped as that agent (the MCP tool
  *     aimeat_living_author runs the same service). An app grant stays refused (feature audit
@@ -70,7 +71,7 @@ export function livingRouter(config: AimeatConfig, storage: Storage): Router {
       res.json(success(config.nodeId, result));
     } catch (e) {
       if (e instanceof NotebookAiError) {
-        res.status(e.status).json(error(config.nodeId, e.code, e.message));
+        res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
         return;
       }
       res.status(500).json(error(config.nodeId, 'AUTHOR_FAILED', (e as Error).message));

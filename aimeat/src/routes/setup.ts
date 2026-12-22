@@ -15,6 +15,8 @@
  *   - POST /v1/setup/settings: save the server settings to a new .env and restart the node
  *
  * @version-history
+ *   2026-12-22 -- The first account waits until a removed agent of its app agent's name is cleared
+ *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-23 -- POST /v1/setup/init writes the account through createAccountRows: of two requests at
  *     once one makes the operator and the other is answered ALREADY_CONFIGURED, the welcome bonus is
  *     the person's and not the app agent's, and the account has its first feed row. Its token belongs
@@ -98,6 +100,7 @@ import { canRestart, requestRestart } from '../services/node/lifecycle.js';
 import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../services/setup-code.js';
 import { agentListingTags } from '../services/content-defaults.js';
 import { newAgentClearance } from '../services/agent/clearance.js';
+import { holdNameFree } from '../services/agents/free-name.js';
 
 const __dirname_setup = dirname(fileURLToPath(import.meta.url));
 
@@ -365,6 +368,8 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             const now = new Date().toISOString();
             const ghii = `${username}@${config.nodeId}`;
             const passwordHash = await hashPassword(password);
+            // Before the code and the account: this is a new name on the node, so nobody holds an agent of it.
+            await holdNameFree({ storage, config }, buildGAII('app', username, config.nodeId));
             // createAccountRows (services/owner/provisioning.ts), the writer every account goes
             // through, takes the code in one synchronous step, so of two requests carrying it only
             // one creates the first owner, and gives it back when the owner cannot be created. In

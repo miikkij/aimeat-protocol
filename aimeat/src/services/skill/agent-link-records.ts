@@ -9,6 +9,7 @@
  * @structure AgentSkillLink · getAgentSkillLinks · updateAgentSkillLinks
  * @usage import { getAgentSkillLinks } from './agent-link-records.js';
  * @version-history
+ *   2026-12-22 — agentSkillsKey is exported: the record goes with the agent (agent/forget-owner-records.ts).
  *   2026-12-16 — updateAgentSkillLinks in place of writeAgentSkillLinks: the record is written on the
  *     version that was read, so two links at the same moment keep both (security review portion 16).
  *   v1.0.0 — 2026-10-26 — Extracted from skills.ts (pure extraction; no behaviour change).
@@ -25,7 +26,7 @@ export interface AgentSkillLink {
   linkedBy: string;
 }
 
-const agentSkillsKey = (agentName: string): string => `agents.${agentName}.skills`;
+export const agentSkillsKey = (agentName: string): string => `agents.${agentName}.skills`;
 
 export async function getAgentSkillLinks(
   storage: Storage, config: AimeatConfig, ownerName: string, agentName: string,

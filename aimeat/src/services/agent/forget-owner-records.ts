@@ -1,0 +1,63 @@
+/**
+ * @file src/services/agent/forget-owner-records.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What the owner's own records say about one agent outside the AI settings, removed with the
+ *   agent (services/agents/remove-agent.ts). The AI settings are forget-ai-settings.ts.
+ *
+ *   These records are in the owner's namespace and name the agent by its name or its GAII, which is
+ *   rebuilt from the name. An agent's removal does not reach them, so until 2026-12-22 a new agent of
+ *   the same name had what the owner gave the removed one:
+ *     - the skills linked to it: `agents.<n>.skills`
+ *     - the workspace its finished work is shared to: `agent-workplace.<n>`
+ *     - how much money it may spend in a day: `commerce.agent-limits`
+ *     - which permissions it was seen using, which the offer to narrow `*` is made from: `scope-use.agents`
+ *   What it spent today (`commerce.agent-spend`) stays: it is what the money was used for, and the record
+ *   starts over at the next day.
+ * @structure forgetAgentOwnerRecords(storage, ownerGhii, agent)
+ * @usage await forgetAgentOwnerRecords(storage, ownerGhiiOf(agent.gaii), agent);
+ * @version-history
+ *   v1.3.0 — 2026-12-22 — The steps have the names of clearing.ts REMOVAL_STEPS (security review portion 31, round 11).
+ *   v1.2.0 — 2026-12-22 — Takes how far the clearing reaches (clearing.ts; security review portion 31, round 10).
+ *   v1.1.0 — 2026-12-22 — Answers the keys it could not clear, so the next start tries again.
+ *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, the search after F-a5a5de40fe).
+ */
+import type { AgentRecord, Storage } from '../../storage/interface.js';
+import { LIMITS_KEY } from '../../commerce/agent-purchase-limit.js';
+import { isValidAgentName } from '../../utils/gaii.js';
+import { isObj } from '../ai/provider-common.js';
+import { forgetToolLimitNotice } from '../crews/tool-limit-notice.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { flushScopeUse, SCOPE_USE_KEY } from '../scope/use.js';
+import { agentSkillsKey } from '../skill/agent-link-records.js';
+import { clearStep, deleteFrom, type ClearingScope, type RemovalStep } from './clearing.js';
+import { workplaceKey } from './ties.js';
+
+/** Remove them, as far as `scope` reaches (clearing.ts). One that fails does not keep the others: answers the steps left open. */
+export async function forgetAgentOwnerRecords(
+  storage: Storage, ownerGhii: string, agent: Pick<AgentRecord, 'name' | 'gaii'>, scope: ClearingScope = {},
+): Promise<RemovalStep[]> {
+  if (!isValidAgentName(agent.name)) return [];
+  const left: RemovalStep[] = [];
+  const step = (what: RemovalStep, run: () => Promise<unknown>) => clearStep(scope, left, what, run, { agent: agent.gaii });
+  await step('skill links', () => deleteFrom(storage, ownerGhii, agentSkillsKey(agent.name), scope.before));
+  await step('workplace', () => deleteFrom(storage, ownerGhii, workplaceKey(agent.name), scope.before));
+
+  /** Take `entry` out of the map `field` of a record that holds every agent's. */
+  const takeOut = (key: string, field: string, entry: string) => updateRecord<Record<string, unknown> | null>(
+    storage, ownerGhii, key, v => (isObj(v) ? v : null), cur => {
+      const map = cur?.[field];
+      if (!isObj(map) || !Object.hasOwn(map, entry)) return UNCHANGED;
+      const { [entry]: _gone, ...rest } = map;
+      void _gone;
+      return { ...cur, [field]: rest };
+    }, { tag: 'agent-removed', visibility: stored => stored?.visibility ?? 'private', tags: stored => stored?.tags ?? [] });
+  await step('purchase limit', () => takeOut(LIMITS_KEY, 'limits', agent.gaii));
+  await step('scope use', async () => {
+    // The words noted before the removal are written first, so no later flush writes them after this.
+    await flushScopeUse(storage);
+    await takeOut(SCOPE_USE_KEY, 'agents', agent.name);
+  });
+  await step('tool limit notice', () => forgetToolLimitNotice(storage, ownerGhii, agent.name));
+  return left;
+}

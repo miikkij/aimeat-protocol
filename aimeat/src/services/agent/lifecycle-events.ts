@@ -9,9 +9,9 @@
  *
  *   WHERE THE EVENTS COME FROM. An agent record is written by more than thirty code paths (device
  *   authorization, proposals, the basic agents, the chat agent, the scope editor, narrowing, the
- *   place default, stop and start, removal, account erasure, restore). They all end in five storage
+ *   place default, stop and start, removal, account erasure, restore). They all end in six storage
  *   methods, so the events are read there: watchAgentLifecycle() wraps createAgent, updateAgent,
- *   setAgentScopesIf, deleteAgent and deleteOwner on the storage the node serves with, compares the
+ *   setAgentScopesIf, updateAgentProfileIf, deleteAgent and deleteOwner on the storage the node serves with, compares the
  *   record before and after, and emits what changed. A code path added later is covered without a
  *   line of its own. `approved` is the one event the record cannot show, because an approval is a
  *   decision and not a field: the two code paths that take that decision call agentApproved().
@@ -29,6 +29,8 @@
  *   watchAgentLifecycle(storage);                       // once, at boot (server-bootstrap/process-buffers.ts)
  *   agentApproved(gaii, approvedBy, grantedScopes);     // where an approval is decided
  * @version-history
+ *   2026-12-22 — The watched deleteAgent passes `madeAt` on (security review portion 31, round 10).
+ *   2026-12-22 — updateAgentProfileIf is watched too: a confirmed proposal writes the scopes with it.
  *   v1.0.4 — 2026-12-17 — The last line and the sample are in the export's chosen format (security.siem_format).
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  *   v1.0.3 — 2026-12-07 — agentEventSample builds its invented account from a variable, so the scan
@@ -179,9 +181,17 @@ export function watchAgentLifecycle(storage: Storage): void {
         return written;
     };
 
+    const updateAgentProfileIf = original('updateAgentProfileIf');
+    if (updateAgentProfileIf) target.updateAgentProfileIf = async (...args: Parameters<Storage['updateAgentProfileIf']>): Promise<boolean> => {
+        const written = await updateAgentProfileIf(...args);
+        const [gaii, expected, next] = args;
+        if (written && next.defaultScopes) emitScopeChange(gaii, expected.defaultScopes ?? [], next.defaultScopes);
+        return written;
+    };
+
     const deleteAgent = original('deleteAgent');
-    if (deleteAgent) target.deleteAgent = async (gaii: string): Promise<boolean> => {
-        const deleted = await deleteAgent(gaii);
+    if (deleteAgent) target.deleteAgent = async (gaii: string, madeAt?: string): Promise<boolean> => {
+        const deleted = await deleteAgent(gaii, madeAt);
         if (deleted) emit('deleted', gaii);
         return deleted;
     };

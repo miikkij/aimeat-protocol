@@ -8,6 +8,7 @@
  * @structure ecosystemMethods
  * @usage Object.assign(SqliteStorage.prototype, ecosystemMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31).
  *   v1.2.0 — 2026-10-22 — swapEcosystemAppCapabilityApprovals (mirrors Postgres migration 0112).
  *   v1.1.0 — 2026-10-18 — setEcosystemAppScopesIf: the scope list written only if it still equals the list read (check:atomic-writes, boot migrations).
  *   v1.0.0 — 2026-10-05 — 17 methods (createEcosystemApp, getEcosystemApp, getEcosystemAppByOwnerAndApp, …)
@@ -86,5 +87,8 @@ export const ecosystemMethods = {
   },
   async listAutomationRecipesByOwner(this: SqliteStorage, owner: string): Promise<EcoAutomationRecipe[]> {
     return ecosystemAppRepo.listAutomationRecipesByOwner(this.db, owner);
+  },
+  async takeAgentOffAutomationRecipes(this: SqliteStorage, owner: string, agent: string): Promise<number> {
+    return ecosystemAppRepo.takeAgentOffAutomationRecipes(this.db, owner, agent);
   },
 };

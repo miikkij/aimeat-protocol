@@ -25,9 +25,17 @@
  *   read-modify-write race on every call, and the per-call record already exists under the
  *   `mcp-remote` surface. What the grant holds is the ceiling, not the tally.
  * @structure grantCannotNarrow · grantOwnerFor · invalidGrantExpiry · McpGrant · putMcpGrant ·
- *   listMcpGrants · removeMcpGrant · removeMcpGrantsOfServer · removeMcpGrantsOfOwner · resolveMcpAccess
+ *   listMcpGrants · removeMcpGrant · removeMcpGrantsOfServer · removeMcpGrantsOfOwner ·
+ *   removeMcpGrantsOfGrantee · removeMcpGrantsForAccount · resolveMcpAccess
  * @usage const verdict = await resolveMcpAccess({ storage, owner, server, grantee, tool, scopes });
  * @version-history
+ *   2026-12-22 — removeMcpGrantsForAccount(): the grants other owners wrote for an erased person, their
+ *     agents and their apps go with the account (security review portion 31, round 11).
+ *   2026-12-22 — removeMcpGrantsOfGrantee() takes `before`, for a retry (security review portion 31, round 10).
+ *   2026-12-22 — removeMcpGrantsOfGrantee() removes by the exact key: it also took the grants of an agent on
+ *     a node whose id continues this one after a dot (security review portion 31, round 9).
+ *   2026-12-22 — removeMcpGrantsOfGrantee(): the grants written for a removed agent go with it, so a new
+ *     agent of the same name does not have them (security review portion 31).
  *   2026-12-16 — A grant names its server by id (McpGrant.serverId, key `<owner>/<server id>/<grantee>`):
  *     an owner's own server and a node-wide or organism server of the same slug shared one grant row,
  *     so a grant written for one decided for the other. A grant written under the slug before decides as
@@ -292,6 +300,37 @@ export async function removeMcpGrantsOfOwner(storage: Storage, ownerGhii: string
   ]);
   for (const key of keys) await storage.deleteMemorySubtree(NS_MCP_GRANT, key);
   return keys.size;
+}
+
+/**
+ * Remove every grant written FOR a removed agent, by whichever owner, the ones in the bin as well
+ * (services/agent/forget-agent-grants.ts). A new agent of the same name starts as an agent with no
+ * grant. By the exact key: a grantee of a node whose id continues this one after a dot
+ * (`…@node.example`) has a key that begins with this one's. With `before`, a grant written after that time
+ * stays: it is of the next agent of the name. Answers how many went.
+ */
+export function removeMcpGrantsOfGrantee(storage: Storage, grantee: string, before?: string): Promise<number> {
+  return removeGrantsWhere(storage, g => g.grantee === grantee && !(before !== undefined && g.grantedAt > before));
+}
+
+/**
+ * Remove every grant written, by whichever owner, for an erased person, an agent of theirs or an app acting
+ * for them: the next account of the name starts with none (services/owner/erasure-shared-records.ts). The
+ * erased person's own grants go with removeMcpGrantsOfOwner. Answers how many went.
+ */
+export function removeMcpGrantsForAccount(storage: Storage, ghii: string): Promise<number> {
+  const node = ghii.slice(ghii.lastIndexOf('@') + 1);
+  return removeGrantsWhere(storage, g => g.ownerGhii !== ghii && [g.grantee, appGranteeAsGeai(g.grantee, node)]
+    .some(id => !!id && (id === ghii || id.endsWith(`#${ghii}`))));
+}
+
+async function removeGrantsWhere(storage: Storage, gone: (g: McpGrant) => boolean): Promise<number> {
+  const theirs = (r: { value: unknown }) => {
+    const g = r.value as McpGrant | null;
+    return g?.type === 'aimeat:McpGrant' && gone(g);
+  };
+  const keys = new Set([...await storage.listMemory(NS_MCP_GRANT), ...await storage.listDeletedMemory(NS_MCP_GRANT)].filter(theirs).map((r) => r.key));
+  return storage.bulkDeleteMemory([...keys].map((key) => ({ ownerGaii: NS_MCP_GRANT, key })));
 }
 
 export type McpAccess =

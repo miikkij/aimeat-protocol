@@ -31,6 +31,8 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-22 — A call whose removed relay agent is not all cleared answers 503 RETRY in its receipt and
+ *     runs nothing (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-17 — The forwarded tool runs with the member account's name as its owner (services/node/invoke.ts
  *     InvokeArgs.owner): aimeat_organism_list listed no private organism of the member account.
  *   2026-12-16 — A forwarded call of a tool its home node's role does not name is refused, CALL_NOT_IN_ROLE (federation phase D.2).
@@ -51,7 +53,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { checkNodeRequest } from '../../signed-node-request.js';
-import { isValidGHII, ownerGhiiOf } from '../../../utils/gaii.js';
+import { buildGAII, isValidGHII, ownerGhiiOf } from '../../../utils/gaii.js';
 import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
 import { roleCallsFor } from '../network/role-calls.js';
 import { coerceTier, tierCeiling } from '../tiers.js';
@@ -67,7 +69,8 @@ import { invokeNodeCapability } from '../../node/invoke.js';
 import { recordUsageCall } from '../../usage/usage-buffer.js';
 import { logger } from '../../../utils/logger.js';
 import { actSignedFields, inputHash, signReceipt, type ActBody, type ActReceipt } from './wire.js';
-import { ensureRelayAgent } from './relay-agent.js';
+import { ensureRelayAgent, relayAgentName } from './relay-agent.js';
+import { NameNotReadyError } from '../../agents/free-name.js';
 import { withLentHold } from './pacing.js';
 import { withMemberMoney } from './money.js';
 import { recordUsesFrom } from './use-from.js';
@@ -201,7 +204,10 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   const { body, peer, account } = act;
   const started = Date.now();
   const scopes = narrowedScopes(body, peer);
-  const relay = await ensureRelayAgent(storage, config, { account: account.name, homeAgent: body.agent, homeNode: peer.nodeId, scopes });
+  const relay = { name: relayAgentName(body.agent), gaii: buildGAII(relayAgentName(body.agent), account.name, config.nodeId) };
+  // A removed relay agent that is not all cleared makes no new one yet: the call is refused, and goes home signed.
+  const waits = await ensureRelayAgent(storage, config, { account: account.name, homeAgent: body.agent, homeNode: peer.nodeId, scopes })
+    .then(() => null, (err: unknown) => { if (err instanceof NameNotReadyError) return err; throw err; });
   const token = await issueJWT({
     sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes, relay: peer.nodeId,
   }, ACT_TOKEN_SECONDS);
@@ -209,9 +215,11 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   // ceiling leaves that home today; what the call used goes in the receipt (federation phase A.2).
   const hold = body.pacing_hold ?? 0;
   // Money the call is charged is collected for the receipt and held to the person's room at home (phase A.3).
-  const ran = await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id },
-    () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
-      () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name, owner: account.name })));
+  const ran = waits
+    ? { refused: true as const, status: waits.status, code: waits.code, message: waits.message }
+    : await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id },
+      () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
+        () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name, owner: account.name })));
   const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
     ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
     : ran.result.result;

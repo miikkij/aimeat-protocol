@@ -17,6 +17,7 @@
  *     5. aimeat_privacy_proof: read without an id and an action outside the four are refused INVALID_INPUT.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-handlers
  * @version-history
+ *   2026-12-22 — 2: a budget that is no number from 0 to 1000 is refused and the budget stays (F-205c85a6da).
  *   2026-12-15 — 9: a mode change an agent proposes and confirms through operator_agent_configure is shown to the
  *     owner as a notice, as PATCH /v1/agents/:name/mode shows it (change-prover finding on the configure route).
  *   2026-12-15 — 8: a value the catalog schema refuses (granularity weekly, per_page 150) is refused
@@ -93,6 +94,12 @@ await test('2. operator_ai_config: a budget alone is proposed and the budget sta
     assert(view.ok === true && view.data?.current?.daily_budget_usd === 3, `an empty call: ${short(view)}`);
     const applied = await cli('aimeat_operator_ai_config', ai.token, { daily_budget_usd: 1, confirm_token: proposal.data.confirm_token });
     assert(applied.ok === true && applied.data?.mode === 'applied' && await budgetOf() === 1, `the confirm: ${short(applied)}`);
+    // A budget that is no number from 0 to 1000 is refused here too, as POST /v1/ai/settings refuses it.
+    for (const usd of ['five', -1, 1001]) {
+        const r = await cli('aimeat_operator_ai_config', ai.token, { daily_budget_usd: usd });
+        assert(r.ok === false && JSON.stringify(r.error).includes('daily_budget_usd'), `a budget of ${short(usd)}: ${short(r)}`);
+    }
+    assert(await budgetOf() === 1, 'a refused budget was saved');
     const lesser = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clhal${STAMP}`, scopes: ['memory:read'] });
     for (const input of [{}, { daily_budget_usd: 7 }]) {
         const r = await cli('aimeat_operator_ai_config', lesser.token, input);

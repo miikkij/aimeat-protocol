@@ -8,6 +8,7 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-22 -- listIdentitiesNamedInConversations (security review portion 31, round 11).
  *   2026-12-22 -- settleContactState: a block is never written over (security review portion 37, F-244f9e874c).
  *   2026-12-22 -- conversationIdInUse, listConversationRecords, listAcceptedContacts and
  *     deleteReactionsOfMessage (security review portion 32). Parity with PostgreSQL.
@@ -720,6 +721,16 @@ export function listConversationsInvitingMailbox(db: Database.Database, mailboxG
   return rows.map(deserializeConversation)
     .filter(c => (c.invited ?? []).some(i => i === mailboxGhii || i.endsWith(`#${mailboxGhii}`)))
     .slice(0, limit);
+}
+
+/** @see DirectMessageRepository.listIdentitiesNamedInConversations */
+export function listIdentitiesNamedInConversations(db: Database.Database, nodeId: string): { conversationId: string; identity: string }[] {
+  const rows = db.prepare(`
+    SELECT conversations.id AS conversationId, p.value AS identity FROM conversations, json_each(conversations.participants) AS p
+    UNION SELECT conversations.id, i.value FROM conversations, json_each(conversations.invited) AS i WHERE conversations.invited IS NOT NULL
+    UNION SELECT conversations.id, createdBy FROM conversations`).all() as { conversationId: string; identity: string }[];
+  const key = (r: { conversationId: string; identity: string }) => `${r.identity} ${r.conversationId}`;
+  return rows.filter(r => r.identity.endsWith(`@${nodeId}`)).sort((a, b) => (key(a) < key(b) ? -1 : 1));
 }
 
 // ── Contact consent ──

@@ -27,6 +27,7 @@
  *   - startGroupConversation() — open a group and send its first message
  *   - changeGroupMembers() — the manager adds and removes
  *   - leaveGroupConversation() — a member leaves
+ *   - takeRemovedAgentOutOfGroups() — a removed agent's place goes to its owner
  *   - answerGroupInvitation() — an invitee accepts or declines
  *   - listGroupInvitations() — the open invitations of one mailbox
  *   - groupView() — the thread's membership as a reader is told it
@@ -34,6 +35,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.4.0 — 2026-12-22 — takeRemovedAgentOutOfGroups(): a removed agent's place goes to its owner, so a new
+ *     agent of the same name reads no group of the old one (security review portion 31).
  *   v1.3.0 — 2026-12-22 — Security review portion 32. Removing a person takes their agents out too, and names
  *     each (F-6fa58f7d09). Every change is made on the stored member list with the row held, so two
  *     changes that cross each other both hold (F-53679ba314). A change that adds somebody asks the team
@@ -65,6 +68,7 @@ import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '..
 import { notify } from '../notify.js';
 import { isSameOwner, localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
+import { isErasureReservation } from '../owner/erasure-pending.js';
 import { withoutMembers, managerAfter } from '../../utils/conversation-members.js';
 import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
 import { rateBuckets } from '../rate-buckets.js';
@@ -463,6 +467,36 @@ export async function leaveGroupConversation(ctx: DeliveryCtx, input: { actor: s
   const updated = await ctx.storage.changeConversation(convo.id, current => withoutMembers(current, goesWith(input.actor))) ?? convo;
   emitGroupChange(updated, [input.actor]);
   return { ok: true, conversation: updated, manager: updated.createdBy };
+}
+
+/**
+ * A removed agent leaves its groups (services/agent/forget-agent-grants.ts). Its place goes to its owner,
+ * whose mailbox the group's messages went to already, so the owner keeps the thread and a new agent of
+ * the same name reads none of it. A group the agent opened is the owner's from then on: a support thread
+ * keeps the one who opened it among its members (message/alias.ts refreshSupportParticipants). An open
+ * invitation of the agent goes, and one of the owner's when the owner takes the place. An owner with no
+ * account any more gets no place: the next holder of the name would read the thread.
+ */
+export async function takeRemovedAgentOutOfGroups(ctx: Pick<DeliveryCtx, 'storage'>, gaii: string): Promise<void> {
+  const ownerGhii = ownerGhiiOf(gaii);
+  const owner = await ctx.storage.getOwner(localAccountName(ownerGhii));
+  const keeps = !!owner && !isErasureReservation(owner);
+  const groups = [...await ctx.storage.listConversationsForParticipant(gaii), ...await ctx.storage.listConversationsInvitingMailbox(ownerGhii, { limit: 5000 })];
+  for (const id of new Set(groups.map(g => g.id))) {
+    let changed = false;
+    const updated = await ctx.storage.changeConversation(id, current => {
+      const member = current.participants.includes(gaii);
+      if (!member && !(current.invited ?? []).includes(gaii)) return null;
+      changed = true;
+      if (!member || !keeps) return withoutMembers(current, p => p === gaii);
+      return {
+        participants: [...new Set(current.participants.map(p => (p === gaii ? ownerGhii : p)))],
+        invited: (current.invited ?? []).filter(p => p !== gaii && p !== ownerGhii),
+        ...(current.createdBy === gaii ? { createdBy: ownerGhii } : {}),
+      };
+    });
+    if (updated && changed) emitGroupChange(updated);
+  }
 }
 
 export type AnswerInvitationResult = { ok: true; conversation: ConversationRecord; accepted: boolean; joined: string[] } | GroupFailure;

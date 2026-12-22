@@ -30,6 +30,7 @@
  *   - Phase 5: payout status and the payment secret · Phase 6: the AI budget · Phase 7: scope narrowing
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-owner-only-parity
  * @version-history
+ *   2026-12-22 — 6c: a budget that is no number from 0 to 1000 is refused on both surfaces (F-205c85a6da).
  *   2026-12-15 — Rule 2b: 3d reads bob's capability after the unvouch, and 7 reads the agent's scope list after the
  *     owner widens it.
  *   v1.1.1 — 2026-10-29 — 7b reads the refusal's code, SCOPE_ADDITION_REFUSED, and the word it names:
@@ -369,6 +370,18 @@ await test('6b. ai config: refused without memory:write-as-owner (SCOPE_DENIED) 
     const restBare = await rest('POST', '/v1/ai/settings', bare.token, { daily_budget_usd: 9 });
     assert(restBare.status === 403, `REST without memory:write-reserved: ${restBare.status}`);
     assert(await budgetOf() === 4, `a refused call moved the budget: ${await budgetOf()}`);
+});
+
+await test('6c. ai config: a budget that is text, below zero or over 1000 is refused on both surfaces, and the budget stays', async () => {
+    for (const usd of ['9', -1, 1001]) {
+        const mcp = await callTool(workerMcp, 'aimeat_operator_ai_config', { daily_budget_usd: usd });
+        assert(mcp.isError && mcp.text.includes('daily_budget_usd'), `node MCP, ${JSON.stringify(usd)}: ${mcp.text.slice(0, 300)}`);
+        const settings = await rest('POST', '/v1/ai/settings', worker.token, { daily_budget_usd: usd });
+        assert(settings.status === 400 && settings.body.error?.code === 'INVALID_BUDGET', `POST /v1/ai/settings, ${JSON.stringify(usd)}: ${settings.status} ${short(settings.body)}`);
+        const config = await rest('POST', '/v1/ai/config', worker.token, { daily_budget_usd: usd });
+        assert(config.status === 400, `POST /v1/ai/config, ${JSON.stringify(usd)}: ${config.status} ${short(config.body)}`);
+    }
+    assert(await budgetOf() === 4, `a refused budget was saved: ${await budgetOf()}`);
 });
 
 // ── Phase 7: an agent narrows a sibling's permissions, and never widens them ─────────────────────

@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy; createAgent writes
  *     credentialsValidAfter, pqPublicKey and pqPinnedAt (security review portion 45, F-685a2a8653, C5).
  *   2026-12-22 — deleteAgent locks the boards it changes first (board-threads.ts) (security review portion 32).
@@ -341,10 +342,13 @@ export const identityMethods = {
   /** Same cascade as deleteOwner, for one agent — matching SQLite, which has always run the full
    *  cascade here. This cleared only Memory until 2026-08-11, so disconnecting an agent left its
    *  tasks, messages, telemetry, directives, OAuth tokens and webhook log behind. */
-  async deleteAgent(this: PostgresKyselyStorage, gaii: string): Promise<boolean> {
+  async deleteAgent(this: PostgresKyselyStorage, gaii: string, madeAt?: string): Promise<boolean> {
     try {
       return await this.transaction(async () => {
         await lockBoardsOfDb(this.db, [gaii]);
+        // The row is locked with the answer: a delete beside this one waits, and then finds no such agent.
+        if (madeAt !== undefined && !await this.db.selectFrom('Agent').select('gaii').where('gaii', '=', gaii)
+          .where('createdAt', '=', new Date(madeAt) as never).forUpdate().executeTakeFirst()) return false;
         // The agent's work first, by the rule an erasure follows: open work is cancelled and what was
         // held for it goes back, to the requester or to this agent's owner, and what stays keeps the
         // agent's identity, because its owner is still here.

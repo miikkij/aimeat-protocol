@@ -9,6 +9,7 @@
  * @structure EcosystemApp CRUD + EcoAuth create/get/update/count/list/cleanup
  * @usage Wired into the SQLite Storage facade (providers/sqlite/index.ts).
  * @version-history
+ *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31). Parity with PostgreSQL.
  *   v1.0.0 — 2026-06-14 — Created for ecosystem-apps foundation (chunk 1).
  *   v1.1.0 — 2026-06-15 — Persist the app's declared `capabilities` + `automation` hints (JSON
  *     columns) on both eco_auth and ecosystem_apps for the eco-capability schedule kind.
@@ -296,4 +297,12 @@ export function deleteAutomationRecipe(db: Database.Database, owner: string, app
 export function listAutomationRecipesByOwner(db: Database.Database, owner: string): EcoAutomationRecipe[] {
   const rows = db.prepare('SELECT * FROM eco_automation_recipes WHERE owner = ?').all(owner) as Record<string, unknown>[];
   return rows.map(deserializeRecipe);
+}
+
+export function takeAgentOffAutomationRecipes(db: Database.Database, owner: string, agent: string): number {
+  return db.prepare(
+    `UPDATE eco_automation_recipes
+     SET agents = (SELECT json_group_array(value) FROM json_each(eco_automation_recipes.agents) WHERE value <> ?), updatedAt = ?
+     WHERE owner = ? AND EXISTS (SELECT 1 FROM json_each(eco_automation_recipes.agents) WHERE value = ?)`,
+  ).run(agent, new Date().toISOString(), owner, agent).changes;
 }

@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy, and createAgent every column
  *     updateAgent writes, through one map (AGENT_WRITERS) (security review portion 45, F-685a2a8653, C5).
  *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), LIMIT in the query (check:unbounded-lists).
@@ -412,8 +413,9 @@ export const identityMethods = {
     return updated;
   },
 
-  async deleteAgent(this: SqliteStorage, gaii: string): Promise<boolean> {
+  async deleteAgent(this: SqliteStorage, gaii: string, madeAt?: string): Promise<boolean> {
     const txn = this.db.transaction(() => {
+      if (madeAt !== undefined && !this.db.prepare('SELECT 1 FROM agents WHERE gaii = ? AND createdAt = ?').get(gaii, madeAt)) return false;
       // The agent's work first, by the rule an erasure follows (repos/work-erasure.ts): open work is
       // cancelled and what was held for it goes back, to the requester or to this agent's owner, and
       // what stays keeps the agent's identity, because its owner is still here.
@@ -429,7 +431,8 @@ export const identityMethods = {
       const result = this.db.prepare('DELETE FROM agents WHERE gaii = ?').run(gaii);
       return result.changes > 0;
     });
-    return txn();
+    // Immediate: the write lock is taken before `madeAt` is asked, so no other process changes the answer.
+    return txn.immediate();
   },
 
   /** @see AgentRepository.clearGrantsToIdentity */

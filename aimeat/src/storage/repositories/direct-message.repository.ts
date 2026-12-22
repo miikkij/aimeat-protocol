@@ -7,6 +7,8 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-22 -- listIdentitiesNamedInConversations, for the start step that clears what removed agents had
+ *     by name (security review portion 31).
  *   2026-12-22 -- settleContactState (security review portion 37, F-244f9e874c).
  *   2026-12-22 -- changeConversation, conversationIdInUse, listConversationRecords and
  *     deleteReactionsOfMessage (security review portion 32).
@@ -227,6 +229,10 @@ export interface DirectMessageRepository {
   /** The group threads with an open invitation for `mailboxGhii` or one of its agents, newest first,
    *  at most `limit` (default 100). */
   listConversationsInvitingMailbox(mailboxGhii: string, opts?: { limit?: number }): Promise<ConversationRecord[]>;
+  /** Every identity of the node `nodeId` (a person, an agent, an outside app) that a group thread names as a
+   *  participant, as invited or as the one who opened it, with the thread's id: each pair once, sorted by
+   *  the identity, whether or not the identity still exists. */
+  listIdentitiesNamedInConversations(nodeId: string): Promise<{ conversationId: string; identity: string }[]>;
 
   // ── Delivery telemetry (operator dashboard; no content/identities) ──
   appendMessageDeliveryLog(log: MessageDeliveryLog): Promise<void>;

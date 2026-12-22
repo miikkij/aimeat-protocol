@@ -19,6 +19,7 @@
  *   - POST   /v1/tracked-responses/:id/cancel        -- cancel + deregister
  * @usage app.use(trackedResponsesRouter(config, storage, peers));
  * @version-history
+ *   v1.2.1 — 2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl).
  *   v1.0.0 — 2026-06-21 — Initial Tracked Response routes (first Memory Contract instance).
  *   v1.1.0 — 2026-09-29 — The triage passes the caller's classification reader (TARGET-082).
  *   v1.2.0 — 2026-09-29 — TARGET-082 V4: GET /:id/draft passes the draft record through the caller's
@@ -69,7 +70,7 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
       const result = await triageMessage(storage, config, { gaii: viewerGaii, ownerName: req.auth!.owner as string, viewerGaii, text, reader: readerFor({ storage, config }, req.auth) });
       res.json(success(config.nodeId, result));
     } catch (e) {
-      if (e instanceof NotebookAiError) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
+      if (e instanceof NotebookAiError) { res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details)); return; }
       res.status(500).json(error(config.nodeId, 'TRIAGE_FAILED', (e as Error).message));
     }
   });
@@ -92,7 +93,7 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
       });
       res.json(success(config.nodeId, result));
     } catch (e) {
-      if (e instanceof NotebookAiError) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
+      if (e instanceof NotebookAiError) { res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details)); return; }
       res.status(500).json(error(config.nodeId, 'FILL_FAILED', (e as Error).message));
     }
   });

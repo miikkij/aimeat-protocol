@@ -18,6 +18,8 @@
  * @structure relayAgentName() · ensureRelayAgent()
  * @usage const relay = await ensureRelayAgent(storage, config, { account, homeAgent, homeNode, scopes });
  * @version-history
+ *   2026-12-22 — A removed relay agent is made again when it is all cleared; ensureRelayAgent throws
+ *     NameNotReadyError until then (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { createHash } from 'node:crypto';
@@ -25,6 +27,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { AgentRecord } from '../../../storage/types/identity.js';
 import { buildGAII, parseGaiiLoose } from '../../../utils/gaii.js';
+import { holdNameFree } from '../../agents/free-name.js';
 
 /** The local name of the agent that acts here for `homeAgent` (a GAII, or the person's GHII). */
 export function relayAgentName(homeAgent: string): string {
@@ -40,7 +43,7 @@ function sameScopes(a: readonly string[] | undefined, b: readonly string[]): boo
 
 /** The agent of `account` that acts for `homeAgent`, made on its first call; its scopes follow the call. */
 export async function ensureRelayAgent(
-  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>,
+  storage: Storage, config: AimeatConfig,
   args: { account: string; homeAgent: string; homeNode: string; scopes: string[] },
 ): Promise<AgentRecord> {
   const name = relayAgentName(args.homeAgent);
@@ -50,6 +53,7 @@ export async function ensureRelayAgent(
     if (sameScopes(found.defaultScopes, args.scopes)) return found;
     return (await storage.updateAgent(gaii, { defaultScopes: [...args.scopes] })) ?? found;
   }
+  await holdNameFree({ storage, config }, gaii);
   const label = parseGaiiLoose(args.homeAgent).agent || 'you';
   const now = new Date().toISOString();
   try {

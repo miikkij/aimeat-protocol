@@ -34,6 +34,8 @@
  *   await storage.createAgent({ ..., ...agentListingTags(config), ...newAgentClearance(config) });
  *   const out = await setAgentClearance({ storage, config }, callerOf(req, config.nodeId, storage), name, 'sisainen');
  * @version-history
+ *   2026-12-22 — recordClearanceChange, moved unchanged out of setAgentClearance: a confirmed proposal
+ *     writes the clearance with its other fields (operator-configure.ts) and records the same row.
  *   v1.2.0 — 2026-11-26 — Lowering the clearance of a required operator service's agent is refused with
  *     403 OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts); raising it stays open.
  *   v1.1.0 — 2026-10-25 — clearanceBoundByApprover(): the stricter of an agent's clearance and its
@@ -150,12 +152,17 @@ export async function setAgentClearance(
   const updated = await deps.storage.updateAgent(gaii, { clearance: next });
   if (!updated) return { ok: false, status: 500, code: 'UPDATE_FAILED', message: 'What the agent may read could not be saved. Try again in a moment.' };
 
+  recordClearanceChange(caller, gaii, from, next);
+  emitChange('agents');
+  return { ok: true, agent: updated, from, changed: true };
+}
+
+/** The audit row and the log line of a clearance that was changed, for each writer of one. */
+export function recordClearanceChange(caller: CallerContext, gaii: string, from: string | null, next: string | null): void {
   recordClassificationAudit({
-    scope: ownerGhii, ownerGaii: ownerGhii, kind: 'memory', key: `agent.clearance:${gaii}`, label: next ?? 'none',
+    scope: caller.ownerGhii, ownerGaii: caller.ownerGhii, kind: 'memory', key: `agent.clearance:${gaii}`, label: next ?? 'none',
     reader: caller.principal, readerKind: caller.inPerson ? 'human' : 'ai', action: 'changed',
     purpose: `${from ?? 'none'} → ${next ?? 'none'}`,
   });
   logger.info('Agent clearance changed', { event: 'agent.clearance', gaii, by: caller.principal, from, to: next });
-  emitChange('agents');
-  return { ok: true, agent: updated, from, changed: true };
 }

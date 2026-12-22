@@ -16,9 +16,13 @@
  *   refused whole by Central (401 CALLER_INVALID, reason `claims`), so the claim filters by the same
  *   patterns again before it signs (caller-attestation.ts).
  * @structure MSC_ROLES_NS · MSC_SERVICE_RE · MSC_ROLE_RE · MSC_CLAIM_ROLES_MAX · MscServiceLink · MscRoleGrant ·
- *   MscRolesRecord · readMscRoles · updateMscRoles · removeMscRoles · grantKey
+ *   MscRolesRecord · readMscRoles · updateMscRoles · forgetAgentMscRoles · forgetAccountMscRoles · removeMscRoles · grantKey
  * @usage const rec = await readMscRoles(storage, appId);
  * @version-history
+ *   v1.2.0 — 2026-12-22 — forgetAccountMscRoles(): the roles of an erased account and its agents go
+ *     (security review portion 31).
+ *   v1.1.0 — 2026-12-22 — forgetAgentMscRoles(): a removed agent's roles go with it, so a new agent of
+ *     the same name holds none (security review portion 31).
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -110,6 +114,35 @@ export async function updateMscRoles(
     return next === UNCHANGED ? UNCHANGED : { ...next, updatedAt: new Date().toISOString() };
   }, { tag: 'app-msc-roles' });
   return out ?? empty();
+}
+
+/**
+ * Take the roles of a removed agent off every app of the node (services/agent/forget-agent-grants.ts):
+ * the claim names an agent by its GAII, which a new agent of the same name has too.
+ */
+export async function forgetAgentMscRoles(storage: Storage, gaii: string): Promise<void> {
+  await forgetMscRoles(storage, s => s.kind === 'agent' && s.id === gaii);
+}
+
+/**
+ * Take the roles of an erased account and of its agents off every app of the node
+ * (services/owner/erasure-shared-records.ts). The claim refuses a role older than the account that holds
+ * the name now (claim.ts); the record still named the erased person. Answers how many apps did.
+ */
+export async function forgetAccountMscRoles(storage: Storage, name: string, ghii: string): Promise<number> {
+  return forgetMscRoles(storage, s => (s.kind === 'person' && s.id.toLowerCase() === name.toLowerCase()) || (s.kind === 'agent' && s.id.endsWith(`#${ghii}`)));
+}
+
+async function forgetMscRoles(storage: Storage, whose: (subject: MscRoleGrant['subject']) => boolean): Promise<number> {
+  const theirs = (g: MscRoleGrant) => whose(g.subject);
+  let apps = 0;
+  for (const rec of await storage.listMemory(MSC_ROLES_NS, { prefix: KEY_PREFIX })) {
+    const appId = rec.key.slice(KEY_PREFIX.length);
+    if (!parse(appId)(rec.value)?.grants.some(theirs)) continue;
+    await updateMscRoles(storage, appId, cur => (cur.grants.some(theirs) ? { ...cur, grants: cur.grants.filter(g => !theirs(g)) } : UNCHANGED));
+    apps++;
+  }
+  return apps;
 }
 
 /** Remove the record and its stored versions: the app is deleted. */

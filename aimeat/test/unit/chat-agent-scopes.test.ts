@@ -8,6 +8,7 @@
  *   empty list, an agent minted by the broken profile lookup is widened once, and a list the owner
  *   has touched is never touched back.
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The storage double answers the read of the removals still open; no case changed.
  *   v1.0.0 — 2026-08-22 — Initial, with the fix that gave the chat agent the scopes of the mode it
  *     registers in.
  */
@@ -24,10 +25,12 @@ function fakeConfig(maxAgentScopes: string[]): AimeatConfig {
     return { nodeId: NODE, maxAgentScopes, agentJwtTtlSeconds: 3600 } as unknown as AimeatConfig;
 }
 
-/** Just the two calls ensureChatAgent makes, and a place to look at what it wrote. */
+/** Just the calls ensureChatAgent makes, and a place to look at what it wrote. */
 function fakeStorage(existing: AgentRecord | null) {
     const state: { record: AgentRecord | null } = { record: existing };
     const storage = {
+        // No removed agent is waiting to be cleared (services/agents/free-name.ts).
+        getMemory: async () => null,
         getAgent: async (gaii: string) => (gaii === state.record?.gaii ? state.record : null),
         createAgent: async (record: AgentRecord) => { state.record = record; return record; },
         updateAgent: async (gaii: string, updates: Partial<AgentRecord>) => {

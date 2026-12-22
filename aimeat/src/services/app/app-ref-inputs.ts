@@ -22,6 +22,8 @@
  * @version-history
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  *   v1.1.0 — 2026-12-01 — The five aimeat_app_domain_* tools (services/app-domains/).
+ *   v1.1.1 — 2026-12-22 — The apps, the bindings and the exceptions of the AI settings tools are looked
+ *     up only within the number their own checks accept (security review portion 31, F-b684bcd262).
  */
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -78,9 +80,18 @@ export async function refBinding(ctx: AppRefCtx, value: unknown): Promise<unknow
   return resolved === v ? value : resolved;
 }
 
+/**
+ * The most entries of a map or a list whose app names are looked up, one database read each. It is
+ * the largest number one of these inputs may hold (200 role bindings, services/ai/roles.ts; the model
+ * rules take 100 apps and the generation rules 100 exceptions), so an input past it is refused by its
+ * own check, and comes back here as sent (security review portion 31, F-b684bcd262).
+ */
+const MAX_RESOLVED_ENTRIES = 200;
+
 /** An object whose keys are `owner/filename` (optionally `#suffix`), with each key resolved. */
 export async function refOwnerFilenameKeys(ctx: AppRefCtx, value: unknown): Promise<unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  if (Object.keys(value).length > MAX_RESOLVED_ENTRIES) return value;
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
     const hash = key.indexOf('#');
@@ -209,7 +220,7 @@ export const APP_REF_INPUTS: Readonly<Record<string, Step>> = {
   aimeat_ai_gen_rules_set: async (input, ctx) => {
     const rules = input.gen_rules;
     const list = rules && typeof rules === 'object' ? (rules as Input).exceptions : undefined;
-    if (!Array.isArray(list)) return;
+    if (!Array.isArray(list) || list.length > MAX_RESOLVED_ENTRIES) return;
     (rules as Input).exceptions = await Promise.all(list.map(async (e) => {
       if (!e || typeof e !== 'object' || typeof (e as Input).app !== 'string') return e;
       return { ...(e as Input), app: await refOwnerFilename(ctx, (e as Input).app) };

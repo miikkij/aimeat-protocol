@@ -36,6 +36,8 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-22 — setAgentProfile takes `against`: a confirmed proposal is one write, on the values the
+ *     owner was shown, so two confirmed side by side do not both apply (security review portion 31).
  *   2026-12-21 — agentScopeListRefusal keeps a connector's anchor at its two words for every whole-list
  *     writer (the configure route widened one), and setAgentTags and setAgentProfile refuse adding or
  *     removing the anchor tag (an agent hid itself from its owner's list by tagging itself; change
@@ -100,6 +102,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { AgentRecord, AgentTechnicalCapability, Storage } from '../../storage/interface.js';
+import type { AgentProfileState } from '../../storage/repositories/agent.repository.js';
 import { agentGaiiFromIdentifier, ownerGhiiOf } from '../../utils/gaii.js';
 import { requireUsableServer } from '../mcp-client/registry.js';
 import { emitChange } from '../event-bus.js';
@@ -130,7 +133,9 @@ export interface AgentWriteRefusal {
         // An agent an organisation's identity provider connected (services/sso/ema/scopes.ts).
         | 'ORGANISATION_MANAGED'
         // A connector's anchor: its permission list stays, and its tag is the anchor route's (./anchor.ts).
-        | 'AGENT_IS_ANCHOR' | 'ANCHOR_TAG_RESERVED';
+        | 'AGENT_IS_ANCHOR' | 'ANCHOR_TAG_RESERVED'
+        // A field the caller showed the owner changed before the write (setAgentProfile against).
+        | 'CHANGED_SINCE_READ';
     message: string;
     /** For ORGANISATION_MANAGED: `withheld`, the permissions the organisation's groups do not give. */
     details?: Record<string, unknown>;
@@ -463,6 +468,12 @@ export async function setAgentProfile(
      * refusal stops the whole write. Without it any list passes, as before.
      */
     scopeRule?: (held: readonly string[]) => AgentWriteRefusal | null,
+    /**
+     * A confirmed proposal: the fields as the owner was shown them, and the clearance to write with the
+     * others (its own rules are services/agent/clearance.ts's, asked before). Everything is one write,
+     * made only while each shown field still holds that value; else CHANGED_SINCE_READ, nothing written.
+     */
+    against?: { shown: AgentProfileState; clearance?: string | null },
 ): Promise<AgentWriteOutcome> {
     const target = await loadSameOwnerAgent(deps, callerOwner, identifier,
         'You can only configure agents owned by the same owner');
@@ -470,7 +481,7 @@ export async function setAgentProfile(
 
     const normalised = normaliseAgentProfile(deps.config, fields);
     if (!normalised.ok) return normalised;
-    if (Object.keys(normalised.updates).length === 0) {
+    if (Object.keys(normalised.updates).length === 0 && against?.clearance === undefined) {
         return { ok: false, code: 'INVALID_INPUT', message: 'No fields to change' };
     }
     // A required operator service's agent: its mode stays, and its list keeps every word the entry gave.
@@ -497,7 +508,14 @@ export async function setAgentProfile(
     // before the removal (security review portion 18, coherence C4). The list goes first, so a refused
     // list leaves every other field as it was.
     const { defaultScopes: nextScopes, ...rest } = normalised.updates;
-    if (nextScopes) {
+    if (against) {
+        const refused = nextScopes && scopeRule ? scopeRule(target.agent.defaultScopes ?? []) : null;
+        if (refused) return refused;
+        const next = { ...normalised.updates as AgentProfileState, ...(against.clearance !== undefined ? { clearance: against.clearance } : {}) };
+        if (!await deps.storage.updateAgentProfileIf(target.gaii, against.shown, next)) {
+            return { ok: false, code: 'CHANGED_SINCE_READ', message: 'The agent changed after it was read. Nothing was changed.' };
+        }
+    } else if (nextScopes) {
         const refused: { by: AgentWriteRefusal | null } = { by: null };
         const written = await changeScopeList(deps.storage, { kind: 'agent', id: target.gaii }, target.agent.defaultScopes ?? [], (held) => {
             refused.by = scopeRule ? scopeRule(held) : null;
@@ -505,7 +523,7 @@ export async function setAgentProfile(
         });
         if (!written) return refused.by ?? { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
     }
-    const updated = Object.keys(rest).length > 0
+    const updated = Object.keys(rest).length > 0 && !against
         ? await deps.storage.updateAgent(target.gaii, rest)
         : await deps.storage.getAgent(target.gaii);
     if (!updated) return { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };

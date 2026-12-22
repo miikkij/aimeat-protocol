@@ -35,8 +35,13 @@
  *   agentCapStanding · holdAgentCap · agentCapRefusal · addAgentSpend · writeAgentCap · agentAiView
  * @usage
  *   const agent = agentNameOf(caller.principal, caller.gaii);
- *   const key = agent ? await readAgentKey(storage, config, caller.gaii, agent, 'decide') : null;
+ *   const key = agent ? await readAgentKey(storage, config, caller.gaii, agent, 'decide', url) : null;
  * @version-history
+ *   2026-12-22 — readAgentKey asks for the address the call goes to (security review portion 31).
+ *   2026-12-22 — addAgentSpend keeps its sums in objects with no inherited names, so an app id such as
+ *     `__proto__` is one more row (security review portion 31, F-0856a54d03).
+ *   2026-12-22 — An OpenRouter key set for an agent is bound to OpenRouter, and a key set or removed
+ *     writes its account event (security review portion 31, F-0ab4094c3f, C8).
  *   2026-12-16 — agentCapStanding and holdAgentCap: the cap counts the agent's calls in flight, each
  *     holding its estimate or the average of the agent's calls today, so calls sent side by side no
  *     longer all pass it; one call alone passes as before (security review portion 19, F-a30c7e0db6).
@@ -57,12 +62,15 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
+import { encrypt, getEncryptionKey } from '../encryption.js';
 import { updatePrivateRecord } from '../private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { parseGAII, isValidAgentName } from '../../utils/gaii.js';
+import { nameMap } from '../../utils/name-map.js';
 import { payerOfPrincipal, askerOf, type AiPayer } from '../caller-facts.js';
+import { recordAiKeyChanged } from '../ai/settings-trail.js';
+import { OPENROUTER_HOST, openDecisionModelKey, openStoredKey } from '../ai/key-binding.js';
 
 /** The two models an agent may hold a key for. */
 export type AgentAiModel = 'decide' | 'openrouter';
@@ -119,14 +127,19 @@ function encryptionKeyOf(config: AimeatConfig): Buffer {
   return k;
 }
 
-/** The agent's own key, decrypted, or null. For the one caller that makes the outbound call. */
+/**
+ * The agent's own key, decrypted, or null. For the one caller that makes the outbound call, which says
+ * in `sendTo` the address of that call: a key given for another address is not answered
+ * (services/ai/key-binding.ts).
+ */
 export async function readAgentKey(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, agent: string, model: AgentAiModel,
+  storage: Storage, config: AimeatConfig, ownerGhii: string, agent: string, model: AgentAiModel, sendTo: string,
 ): Promise<string | null> {
-  const rec = await storage.getMemory(ownerGhii, agentKeyRecord(model, agent));
-  const encrypted = (rec?.value as { encrypted?: unknown } | undefined)?.encrypted;
-  if (typeof encrypted !== 'string' || !encrypted) return null;
-  return decrypt(encrypted, encryptionKeyOf(config));
+  const record = agentKeyRecord(model, agent);
+  const encKey = () => encryptionKeyOf(config);
+  return model === 'decide'
+    ? openDecisionModelKey(storage, config, encKey, ownerGhii, record, sendTo)
+    : openStoredKey(storage, encKey, ownerGhii, record, { type: 'openai-compatible', baseUrl: sendTo });
 }
 
 /**
@@ -135,7 +148,7 @@ export async function readAgentKey(
  */
 export async function writeAgentKey(
   storage: Storage, config: AimeatConfig, ownerGhii: string, agent: string, model: AgentAiModel,
-  input: { apiKey?: unknown; env?: unknown },
+  input: { apiKey?: unknown; env?: unknown }, acting: { by?: string } = {},
 ): Promise<void> {
   assertAgentName(agent);
   const key = agentKeyRecord(model, agent);
@@ -164,11 +177,19 @@ export async function writeAgentKey(
   // Merged into the record as stored, on its version (services/private-record.ts), so a key and an
   // environment name set at the same moment both persist. A record left with neither is emptied on
   // its version and then removed, unless another write gave it one of the two meanwhile.
+  let hadKey = false;
   const stored = await updatePrivateRecord(storage, ownerGhii, key, (cur) => {
+    hadKey = !!cur?.encrypted;
     if (!cur && encrypted == null && env == null) return UNCHANGED;
-    const next: { encrypted?: string; env?: string; set_at?: string } = { ...(cur ?? {}) };
-    if (encrypted === null) { delete next.encrypted; delete next.set_at; }
-    else if (encrypted !== undefined) { next.encrypted = encrypted; next.set_at = new Date().toISOString(); }
+    const next: { encrypted?: string; env?: string; set_at?: string; hosts?: string[] } = { ...(cur ?? {}) };
+    if (encrypted === null) { delete next.encrypted; delete next.set_at; delete next.hosts; }
+    else if (encrypted !== undefined) {
+      next.encrypted = encrypted;
+      next.set_at = new Date().toISOString();
+      // The page asks for the text model's OpenRouter key, so OpenRouter is where it goes and nowhere
+      // else (services/ai/key-binding.ts; security review portion 31, F-0ab4094c3f).
+      if (model === 'openrouter') next.hosts = [OPENROUTER_HOST];
+    }
     if (env === null) delete next.env;
     else if (env !== undefined) next.env = env;
     return next.encrypted || next.env ? next : {};
@@ -177,13 +198,23 @@ export async function writeAgentKey(
     const now = (await storage.getMemory(ownerGhii, key))?.value as { encrypted?: string; env?: string } | undefined;
     if (now && !now.encrypted && !now.env) await storage.deleteMemory(ownerGhii, key);
   }
+  if (encrypted || (encrypted === null && hadKey)) {
+    await recordAiKeyChanged(storage, ownerGhii, { action: encrypted ? 'set' : 'removed', provider: model, agent, by: acting.by });
+  }
   emitChange('agents', ownerGhii);
 }
 
-export async function clearAgentKey(storage: Storage, ownerGhii: string, agent: string, model: AgentAiModel): Promise<boolean> {
+export async function clearAgentKey(
+  storage: Storage, ownerGhii: string, agent: string, model: AgentAiModel, acting: { by?: string } = {},
+): Promise<boolean> {
   const key = agentKeyRecord(model, agent);
-  if (!(await storage.getMemory(ownerGhii, key))) return false;
+  const rec = await storage.getMemory(ownerGhii, key);
+  if (!rec) return false;
   await storage.deleteMemory(ownerGhii, key);
+  // A record that held only the name of a variable was no key.
+  if ((rec.value as { encrypted?: unknown } | null)?.encrypted) {
+    await recordAiKeyChanged(storage, ownerGhii, { action: 'removed', provider: model, agent, by: acting.by });
+  }
   emitChange('agents', ownerGhii);
   return true;
 }
@@ -286,13 +317,14 @@ export function addAgentSpend(
   perAgent: PerAgent | undefined, agent: string | null | undefined,
   call: { costUsd: number; tokens: number; app?: string },
 ): PerAgent {
-  const out: PerAgent = { ...(perAgent ?? {}) };
+  // Keyed by names a caller wrote (utils/name-map.ts), here and in `per_app`.
+  const out: PerAgent = nameMap(perAgent);
   if (!agent) return out;
   const add = (s: Spend | undefined): Spend => ({
     cost_usd: (s?.cost_usd ?? 0) + call.costUsd, calls: (s?.calls ?? 0) + 1, tokens: (s?.tokens ?? 0) + call.tokens,
   });
   const e = out[agent];
-  const perApp = { ...(e?.per_app ?? {}) };
+  const perApp = nameMap(e?.per_app);
   if (call.app) perApp[call.app] = add(perApp[call.app]);
   out[agent] = { ...add(e), ...(Object.keys(perApp).length ? { per_app: perApp } : {}) };
   return out;

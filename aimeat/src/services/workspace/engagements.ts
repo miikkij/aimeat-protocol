@@ -10,9 +10,11 @@
  *   the record is the source of truth an agent's processing loop obeys, making Retire a real
  *   off-switch even for a same-owner agent (which has no access grant to revoke).
  * @structure engagementKey / wsPrefix / readEngagement / listByWorkspace / retiredFromWorkspace /
- *   listByAgent / activateEngagement / retireEngagement
+ *   listByAgent / forgetAgentEngagements / activateEngagement / retireEngagement
  * @usage import { listByWorkspace, activateEngagement, retireEngagement } from './engagements.js';
  * @version-history
+ *   2026-12-22 — forgetAgentEngagements() takes `before`, for a retry (security review portion 31, round 10).
+ *   v1.3.0 — 2026-12-22 — forgetAgentEngagements(): a removed agent's engagements go with it (security review portion 31).
  *   v1.0.0 — 2026-07-03 — Initial engagement object: activate/retire lifecycle + by-workspace/by-agent reads.
  *   v1.1.0 — 2026-10-12 — retiredFromWorkspace(): the one statement of when an agent is off a
  *     workspace, for the record push (Jouni, 2026-10-12, on a retired agent whose worker still
@@ -125,6 +127,21 @@ export async function listByAgent(storage: Storage, owner: string, agentName: st
     .filter(heldByItsOwner)
     .map(r => r.value as WorkspaceEngagement)
     .filter(v => v && v.owner === owner && v.agentName === agentName);
+}
+
+/**
+ * Remove a removed agent's engagements, active and retired, in every workspace
+ * (services/agent/forget-agent-grants.ts). They name the agent by an address a new agent of the same name
+ * has too: an active one put the new agent at work in the workspace, and a retired one kept the
+ * workspace's records from it. With `before`, one written after that time stays.
+ */
+export async function forgetAgentEngagements(storage: Storage, ownerGhii: string, agentName: string, before?: string): Promise<void> {
+  const owner = localAccountName(ownerGhii);
+  for (const r of await storage.listMemory(ownerGhii, { prefix: 'wsengage.' })) {
+    const [, , , keyOwner, keyAgent] = r.key.split('.');
+    if (before !== undefined && r.updatedAt > before) continue;
+    if (keyOwner === owner && keyAgent === agentName) await storage.deleteMemory(ownerGhii, r.key);
+  }
 }
 
 /** Activate (adopt) — create or flip an engagement to `active`. Preserves the original `adoptedAt`

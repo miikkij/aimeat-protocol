@@ -23,11 +23,15 @@
  *   v1.2.0 -- 2026-11-08 -- A confirm token is spent once under its id (jti) in the node's storage, not
  *     under its text in one process's memory: a second process, or a second spelling of the signature,
  *     no longer applies it again (secaudit2026nov08 round 14).
+ *   v1.3.0 -- 2026-12-22 -- A token may carry the digest of the state the proposal showed
+ *     (mintConfirmToken `state`, stateDigest); verifyConfirmToken answers it, so a writer refuses a
+ *     change to a state that is no longer there (security review portion 31, F-f37e6fda39).
  */
 import { SignJWT } from 'jose';
 import { signFor, verifyFor, TokenPurposeError } from '../../auth/node-signer.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { spendOnce } from '../ephemeral-claims.js';
+import { stableStringify } from '../../utils/stable-json.js';
 
 let _privateKey: CryptoKey | null = null;
 let _publicKey: CryptoKey | null = null;
@@ -56,18 +60,30 @@ function payloadHash(payload: unknown): string {
     return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
-/** Mint a confirm token bound to (caller, action, exact payload). */
-export async function mintConfirmToken(sub: string, action: string, payload: unknown): Promise<string> {
+/** The digest of a stored state, the same for equal values whatever order a store returns their keys in. */
+export function stateDigest(state: unknown): string {
+    return createHash('sha256').update(stableStringify(state) ?? 'null').digest('hex');
+}
+
+/**
+ * Mint a confirm token bound to (caller, action, exact payload). `state`, when given, is what the
+ * proposal showed as the current state: its digest is signed into the token and verifyConfirmToken
+ * answers it, so the writer can tell that the state changed in between.
+ */
+export async function mintConfirmToken(sub: string, action: string, payload: unknown, state?: unknown): Promise<string> {
     if (!_privateKey) throw new Error('Confirm token keys not initialized');
-    return signFor('confirm', new SignJWT({ typ: 'confirm', action, phash: payloadHash(payload) })
+    return signFor('confirm', new SignJWT({ typ: 'confirm', action, phash: payloadHash(payload), ...(state !== undefined ? { shash: stateDigest(state) } : {}) })
         .setJti(randomUUID())
         .setSubject(sub)
         .setIssuedAt()
         .setExpirationTime(`${CONFIRM_TTL_SECONDS}s`), _privateKey);
 }
 
-/** Verify a confirm token against the caller + action + the payload being applied. */
-export async function verifyConfirmToken(token: string, sub: string, action: string, payload: unknown): Promise<void> {
+/**
+ * Verify a confirm token against the caller + action + the payload being applied. Answers the digest of
+ * the state the proposal was made against, when the token carries one (mintConfirmToken `state`).
+ */
+export async function verifyConfirmToken(token: string, sub: string, action: string, payload: unknown): Promise<string | undefined> {
     if (!_publicKey || !_privateKey) throw new Error('Confirm token keys not initialized');
 
     const now = Math.floor(Date.now() / 1000);
@@ -102,4 +118,5 @@ export async function verifyConfirmToken(token: string, sub: string, action: str
     const expMs = (claims.exp as number) * 1000;
     if (!await spendOnce('confirm-token', jti, Math.max(expMs, Date.now() + 1000))) throw used();
     usedTokens.set(jti, claims.exp as number);
+    return typeof claims.shash === 'string' ? claims.shash : undefined;
 }

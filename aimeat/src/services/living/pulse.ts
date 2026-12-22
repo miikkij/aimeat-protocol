@@ -25,6 +25,10 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-22 — A pulse's calls are held against what is really spent today, so the owner's calls in
+ *     flight neither refuse them nor stop the loop of the owners (ai/budget-hold.ts; portion 31, round 5).
+ *   2026-12-22 — A pulse whose account is erased meanwhile stops: no further section, no ledger line and
+ *     no config is written (ai/account-watch.ts; security review portion 31).
  *   2026-12-23 — The retirement mail and the reason of the push are written in the owner's language.
  *   2026-11-10 — The retire push names the document ('Your living document "<title>" stopped updating')
  *     in the owner's language, with the reason as its body; it read 'Living document retired'.
@@ -92,6 +96,7 @@ import { localAccountName, isGEAI, parseGAII } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { readsAsOwner, ownerScopeView } from '../owner/scope-read.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../caller-context.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { completeForOwner, AiCompletionError } from '../ai/completion.js';
 import { librarianSearch } from '../librarian.js';
 import { systemReader } from '../classification/reader.js';
@@ -480,7 +485,11 @@ export async function pulseInstanceServer(
   const foreignWriter = !!latestSpender && spenderOfOtherAccount({ storage, config }, ownerGaii, latestSpender);
   if (foreignWriter) spendHold = await livingSpendHold({ storage, config }, ownerGaii, configKey(loc), String(cfg.title || 'Living document'), cfg);
 
+  // Erased while a section is derived: no further section is asked for and the document is not written back.
+  const account = watchAccount(storage, ownerGaii);
+
   for (const sec of sections) {
+    await account.mustBeThere();
     const slot = String(sec.slot);
     if (foreignWriter && spendHold) {
       await addLedger(storage, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
@@ -537,7 +546,8 @@ export async function pulseInstanceServer(
       const srcList = active.map(s => `- ${s.text}${s.origin ? ` 〔${s.origin}〕` : ''}`).join('\n');
       const prompt = `Section: ${sec.section}\nScope: ${sec.desc || ''}\nDocument scope: ${charter.scope || ''}\n\nSources:\n${srcList}\n\nWrite the section.`;
       // The node's pulse writes the owner's living document with nobody else asking.
-      const r = await completeForOwner(storage, config, ownerGaii, { prompt, systemPrompt: DERIVE_SYSTEM, appId: 'living', caller: OWNER_CALLER.caller });
+      const r = await completeForOwner(storage, config, ownerGaii, { prompt, systemPrompt: DERIVE_SYSTEM, appId: 'living', caller: OWNER_CALLER.caller, besideRunning: true });
+      await account.mustBeThere();
       costUsd += r.usage.costUsd || 0;
       const md = (r.content || '').trim();
       const der = { slot, markdown: md, derivedFrom: active.map(s => s.id), producedAt: new Date().toISOString(), producedBy: 'pulse', pending: gated };
@@ -551,6 +561,7 @@ export async function pulseInstanceServer(
       rendered.push(`## ${sec.section}\n\n${md}`);
       derived++;
     } catch (e) {
+      await account.mustBeThere();
       await addLedger(storage, ownerGaii, loc, { event: 'derive-failed', slot, error: String((e as Error).message || e) });
       if (e instanceof AiCompletionError && (e.code === 'NO_OPENROUTER_KEY' || e.code === 'NO_API_KEY')) break;  // no key → stop this instance
     }
@@ -560,6 +571,7 @@ export async function pulseInstanceServer(
   const status = (cfg.status as Record<string, unknown>) || {};
   const pulses = (Number(status.pulses) || 0) + 1;
   const stopReason = await evaluateStop(storage, config, ownerGaii, charter as Record<string, unknown>, rendered.join('\n\n'), pulses);
+  await account.mustBeThere();
   const nextStatus: Record<string, unknown> = {
     ...status,
     version: (Number(status.version) || 1) + 1,
@@ -599,7 +611,7 @@ async function evaluateStop(
       const r = await completeForOwner(storage, config, ownerGaii, {
         prompt: `Stop condition: ${stopWhen}\n\nCurrent document:\n${renderedDoc.slice(0, 12000)}\n\nIs the stop condition met? Answer only YES or NO.`,
         systemPrompt: 'You judge whether a living document has met its stop condition. Answer with only YES or NO.',
-        appId: 'living', caller: OWNER_CALLER.caller,
+        appId: 'living', caller: OWNER_CALLER.caller, besideRunning: true,
       });
       if (/^\s*yes\b/i.test(r.content || '')) return `condition met: ${stopWhen}`;
     } catch (err) { logger.warn('evaluateStop: judge best-effort; do not retire on error', { error: String(err) }); }

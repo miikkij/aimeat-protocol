@@ -42,10 +42,14 @@
  *   nothing is written.
  * @structure PLACE_OWNER_KEEPS · PLACE_PLAN_PATH · placeAgentScopes(config) ·
  *   applyPlaceDefault(storage, config, gaii, held, within?) · givePlaceDefaultToEveryAgent(storage, config) ·
- *   placeDefaultAfterSettings(storage, config, paths)
+ *   forgetPlaceDefault(storage, config, gaii) · undoPlaceDefault(storage, config, gaii) · placeDefaultAfterSettings(storage, config, paths)
  * @usage defaultScopes: await applyPlaceDefault(storage, config, gaii, requested)   // a door that approves
  *   await givePlaceDefaultToEveryAgent(storage, config)                             // the boot step
  * @version-history
+ *   2026-12-22 — forgetPlaceDefaults(): an erased person's agents leave the record (security review portion 31, round 10).
+ *   2026-12-22 — forgetPlaceDefault(): a removed agent leaves the record, so a new agent of the same name
+ *     gets the place's default. undoPlaceDefault() does the same for an approval that made no agent after
+ *     all (security review portion 31).
  *   2026-12-04 — placeAgentScopes leaves out a word another word of the list covers (skills:write, which
  *     memory:write covers): the step never added it, so the list named a word no agent got.
  *   2026-11-20 — applyPlaceDefault also gives the owner's "Allow always" words, on every node, through
@@ -71,7 +75,8 @@ import { isSharedAnonymous } from './rest-scope-gates-migration.js';
 import { emitToolListChanged } from './resource-events.js';
 import { nodeContext } from './node/context.js';
 import { logger } from '../utils/logger.js';
-import { withStandingWords } from './ai-standing/settings.js';
+import { forgetStandingAgent, withStandingWords } from './ai-standing/settings.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
 
 /** The setting that makes a node a store place. */
 export const PLACE_PLAN_PATH = 'site.purchase_plan';
@@ -86,7 +91,7 @@ export const PLACE_OWNER_KEEPS: readonly string[] = [
 ];
 
 /** The record under `system@<nodeId>` that names the agents that have had the place's default. */
-const PLACE_DEFAULT_KEY = 'place.agent-default-applied';
+export const PLACE_DEFAULT_KEY = 'place.agent-default-applied';
 
 /** The words an agent has by default on a store place, or null elsewhere. */
 export function placeAgentScopes(config: AimeatConfig): string[] | null {
@@ -147,6 +152,38 @@ async function placeDefaultOf(
     const out = [...held];
     for (const w of place) if (!scopeIsCovered(out, w) && (!within || scopeIsCovered(within, w))) out.push(w);
     return out;
+}
+
+/**
+ * Forget that a removed agent had the place's default (services/agent/forget-agent-grants.ts), so a new
+ * agent of the same name is given it at its approval, as any new agent is.
+ */
+export async function forgetPlaceDefault(storage: Storage, config: AimeatConfig, gaii: string): Promise<void> {
+    await forgetPlaceDefaults(storage, config, g => g === gaii);
+}
+
+/** The same for every agent `theirs` names: an erased person's (services/owner/erasure-agent-records.ts). True when there was one. */
+export async function forgetPlaceDefaults(storage: Storage, config: AimeatConfig, theirs: (gaii: string) => boolean): Promise<boolean> {
+    let had = false;
+    await updateRecord(storage, `system@${config.nodeId}`, PLACE_DEFAULT_KEY, parseApplied, (cur) => {
+        had = Object.keys(cur).some(theirs);
+        return had ? Object.fromEntries(Object.entries(cur).filter(([g]) => !theirs(g))) : UNCHANGED;
+    }, { tag: PLACE_DEFAULT_KEY });
+    return had;
+}
+
+/**
+ * Take back what applyPlaceDefault noted for an agent that was not made after all (a definition that
+ * could not be stored, a token revoked meanwhile), so the next approval of the same name gives the
+ * defaults again. Never throws: the approval's own answer is what the caller reports.
+ */
+export async function undoPlaceDefault(storage: Storage, config: AimeatConfig, gaii: string): Promise<void> {
+    try {
+        await forgetPlaceDefault(storage, config, gaii);
+        await forgetStandingAgent(storage, ownerGhiiOf(gaii), gaii);
+    } catch (err) {
+        logger.warn(`[place-scopes] ${gaii}: what its undone approval noted is still there, so a new approval gives no default: ${(err as Error).message}`);
+    }
 }
 
 /** The place's words `held` lacks, in the place's order. */

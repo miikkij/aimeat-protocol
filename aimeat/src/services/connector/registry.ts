@@ -29,13 +29,15 @@
  *   A CONNECTOR WITH NO INSTALL ID is one older than 2026-09-01. It cannot be addressed, so it is
  *   not recorded; the routes that take no connector choice serve it as before.
  * @structure CONNECTORS_KEY · StoredConnector · ConnectorView · listConnectors() · connectorListAnswer() · findConnector() ·
- *   syncConnectors() · renameConnector() · forgetConnector() · setWanted() · clearWanted() ·
+ *   syncConnectors() · renameConnector() · forgetConnector() · setWanted() · clearWanted() · forgetPlacement() ·
  *   wantedInstalls() · recordPlacement() · liveConnectorOf() · principalsOnConnector() · mutateConnector() ·
  *   startConnectorRegistry()
  * @usage
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-22 — forgetPlacement(): a removed agent leaves the record, so a new agent of the same name is
+ *     not ordered to its computer (security review portion 31).
  *   2026-12-21 — A connector's view lists its anchors in `anchors` and not in `agents`
  *     (services/agent/anchor.ts; crewfive recommendation 09).
  *   2026-12-20 — A connector's view says `runs_crews`: whether its program runs crew definitions,
@@ -400,6 +402,24 @@ export function clearWanted(ctx: RegistryContext, owner: string, agentName: stri
     if (!(agentName in reg.wanted)) return { write: false, result: undefined };
     delete reg.wanted[agentName];
     return { write: true, result: undefined };
+  });
+}
+
+/**
+ * Take a removed agent out of the record: the connector it was ordered to, its place on every connector
+ * and the programs reported for it (services/agent/forget-agent-grants.ts). A new agent of the same name
+ * was ordered to the removed one's computer. The owner's decision on a program stays: it is on the
+ * program itself, whichever agent runs it.
+ */
+export function forgetPlacement(ctx: RegistryContext, owner: string, agentName: string): Promise<void> {
+  return mutate(ctx, owner, (reg) => {
+    let write = false;
+    if (Object.hasOwn(reg.wanted, agentName)) { delete reg.wanted[agentName]; write = true; }
+    for (const rec of reg.connectors) {
+      if (rec.agents.includes(agentName)) { rec.agents = rec.agents.filter(n => n !== agentName); write = true; }
+      if (rec.programs && Object.hasOwn(rec.programs, agentName)) { delete rec.programs[agentName]; write = true; }
+    }
+    return { write, result: undefined };
   });
 }
 

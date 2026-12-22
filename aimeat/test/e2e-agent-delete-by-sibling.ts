@@ -14,6 +14,8 @@
  *   whole fleet. The pair is the narrow thing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-delete-by-sibling
  * @version-history
+ *   2026-12-22 — A new agent of a removed one's name has neither the agent it proposed nor its goal
+ *     (security review portion 31).
  *   2026-12-15 — Rule 2b: the owner's agent list is read after the owner's delete.
  *   v1.0.0 — 2026-08-13 — Initial, with the route.
  */
@@ -233,6 +235,54 @@ async function run() {
         await siblingRegisters(concierge.token, o.owner, 'keeper');
         const resumed = (await notices()).find(n => n.i18n?.key === 'agent_standing_work_resumed' && n.i18n?.vars?.agent === 'keeper');
         assert(!!resumed && String(resumed.i18n.vars.schedules) === '1', `the owner is told what the new agent takes over: ${JSON.stringify(resumed)}`);
+    });
+
+    // A GAII is rebuilt from the name, so what a record gave the removed agent by name was the next
+    // agent's of that name (services/agent/forget-agent-grants.ts; security review portion 31).
+    await test('a new agent of a removed one\'s name may not delete the agent the removed one proposed', async () => {
+        const scout = await ownerRegisters(o.owner, o.ownerToken, 'scout', ['memory:read', 'memory:write', 'agent:delete']);
+        const p = await json('/v1/agents/v2/agent-proposals', {
+            method: 'POST', headers: { Authorization: `Bearer ${scout.token}` },
+            body: JSON.stringify({ name: 'scouthelper', purpose: 'Reads the sources and reports what changed.', scopes: ['memory:read'] }),
+        });
+        assert(p.status === 201, `propose: ${p.status} ${JSON.stringify(p.body?.error)}`);
+        const gone = await del('scout', o.ownerToken);
+        assert(gone.status === 200, `remove the proposer: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+        // The proposal still waits for the owner, who sees who asked, and the owner can approve it.
+        const waiting = await json('/v1/agents/v2/agent-proposals', { headers: auth });
+        const kept = (waiting.body.data.proposals ?? []).find((x: any) => x.id === p.body.data.proposal.id);
+        assert(kept?.state === 'proposed' && kept.proposed_by === scout.gaii, `the proposal: ${JSON.stringify({ state: kept?.state, by: kept?.proposed_by })}`);
+        const ok = await json(`/v1/agents/v2/agent-proposals/${p.body.data.proposal.id}/approve`, { method: 'POST', headers: auth, body: '{}' });
+        assert(ok.status === 201 || ok.status === 200, `approve: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+
+        const next = await ownerRegisters(o.owner, o.ownerToken, 'scout', ['memory:read', 'memory:write', 'agent:delete']);
+        const r = await del('scouthelper', next.token);
+        assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED', `the new scout deletes it: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        const list = await json('/v1/agents', { headers: auth });
+        assert((list.body.data.agents ?? []).some((a: any) => a.name === 'scouthelper'), 'the proposed agent is still there');
+    });
+
+    await test('a new agent of a removed one\'s name does not carry the goal the removed one coordinated', async () => {
+        const g = await json('/v1/goals', {
+            method: 'POST', headers: auth,
+            body: JSON.stringify({ statement: 'Summarise the week.', mode: 'coordinator', coordinator: 'scout', agents: ['scout', 'concierge'], works: [{ title: 'Collect the notes' }] }),
+        });
+        assert(g.status === 201 || g.status === 200, `goal: ${g.status} ${JSON.stringify(g.body?.error)}`);
+        const id = g.body.data.goal.id as string;
+        const read = async () => (await json(`/v1/goals/${id}`, { headers: auth })).body.data.goal;
+        assert((await read()).coordinator === 'scout', 'the goal names its coordinator');
+        assert((await del('scout', o.ownerToken)).status === 200, 'remove the coordinator');
+        await ownerRegisters(o.owner, o.ownerToken, 'scout', ['*']);
+        const now = await read();
+        assert(now.coordinator === null, `the coordinator after the removal: ${now.coordinator}`);
+        assert(JSON.stringify(now.participants.agents) === JSON.stringify(['concierge']), `who takes the works: ${JSON.stringify(now.participants.agents)}`);
+        // The owner goes on with the goal: a change that is not about the coordinator is taken, and a new one is named.
+        const title = await json(`/v1/goals/${id}`, { method: 'PATCH', headers: auth, body: JSON.stringify({ title: 'The week' }) });
+        assert(title.status === 200, `change the title: ${title.status} ${JSON.stringify(title.body?.error)}`);
+        const named = await json(`/v1/goals/${id}`, { method: 'PATCH', headers: auth, body: JSON.stringify({ mode: 'coordinator', coordinator: 'concierge' }) });
+        assert(named.status === 200, `name a new coordinator: ${named.status} ${JSON.stringify(named.body?.error)}`);
+        const after = await read();
+        assert(after.coordinator === 'concierge' && after.title === 'The week', `the goal: ${JSON.stringify({ c: after.coordinator, t: after.title })}`);
     });
 
     console.log('\nCleanup');

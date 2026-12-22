@@ -26,6 +26,8 @@
  * @structure moveWithKey(deps, ghii, input) · announceKeyMoves(deps)
  * @usage const out = await moveWithKey(deps, caller.ownerGhii, { move_key, log, agents });
  * @version-history
+ *   2026-12-22 — A move waits, 503 RETRY and nothing written, while a removed agent of a moved agent's
+ *     name is not all cleared here (move-new.ts movedNamesHeld; security review portion 31, round 11).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.3).
  */
 import { randomBytes } from 'node:crypto';
@@ -38,7 +40,7 @@ import { PERSON_LOG_KIND, verifyPersonLog, type PersonLog, type PersonLogEntry }
 import { adoptHomeLog, forgetHomeLog, forgetRemoteLog, keepRemoteLog, personOfId, remoteLogOf, storedHomeLog } from './person-store.js';
 import { daysFrom, listMoveIns, putMoveIn, MOVE_FORWARD_DAYS, type MoveIn } from './move-store.js';
 import { announceMove, type MoveDeps } from './move-home.js';
-import { makeAgents } from './move-new.js';
+import { makeAgents, movedNamesHeld } from './move-new.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -110,6 +112,8 @@ export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveIn
   const moved: PersonLog = { id: log.id, entries: [...log.entries, { text, signature, signer: 'move' }] };
   const check = await verifyPersonLog(moved);
   if (!check.ok) return refuse(400, check.code, check.message);
+  const held = await movedNamesHeld(deps, ownerName, agentList);
+  if (held) return held;
 
   // The account here becomes the person's home account, in its own row.
   if (own && own.id !== s.id) await forgetHomeLog(deps.storage, ghii);

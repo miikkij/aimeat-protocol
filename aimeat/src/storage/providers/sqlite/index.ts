@@ -15,6 +15,7 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
  *   2026-12-23 — Work started inside a transaction that runs after its end is outside it: it waits for an
  *     open transaction like any other write, and opens one of its own. It counted as inside (transaction-binding.ts).
  *   2026-12-16 — AIMEAT_SQLITE_REVERSE_UNORDERED=1 turns on reverse_unordered_selects, for a test
@@ -95,6 +96,7 @@ import { agentEnrolmentMethods } from './methods/agent-enrolment.js';
 import { agentDirectiveMethods, agentActivityMethods, agentWebhookMethods, sharingGroupMethods } from './methods/agent-misc.js';
 import { agentMessageMethods, disputeMethods, invitationMethods } from './methods/agent-msg-dispute-invite.js';
 import { agentOnboardingMethods } from './methods/agent-onboarding.js';
+import { agentProfileMethods } from './methods/agent-profile.js';
 import { agentTaskMethods } from './methods/agent-tasks.js';
 import { agentUsageMethods } from './methods/agent-usage.js';
 import { agentV2MessagingMethods } from './methods/agent-v2-messaging.js';
@@ -340,6 +342,7 @@ Object.assign(
   disputeMethods,
   invitationMethods,
   agentOnboardingMethods,
+  agentProfileMethods,
   agentTaskMethods,
   agentUsageMethods,
   agentV2MessagingMethods,

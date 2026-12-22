@@ -45,9 +45,10 @@
  *   when the holder changes, and the rows its ended credentials registered, deleted at a rekey and a
  *   migration too).
  * @structure newAgentKey · CredentialCut · CredentialCutResult · registeredByEndedCredential ·
- *   targetsTheCutEnds · endAgentCredentials
+ *   targetsTheCutEnds · endTargetsRegisteredBy · endAgentCredentials
  * @usage await endAgentCredentials(storage, gaii, { key: newPublicKey, holderChanged: true, tunnel: 'moved' });
  * @version-history
+ *   2026-12-22 — endTargetsRegisteredBy, for an agent whose record is gone (security review portion 31, round 11).
  *   2026-12-22 — The push devices the agent's ended credentials registered for its owner end too
  *     (security review portion 32).
  *   2026-12-16 — endTargetsItRegistered: a rekey and a migration end the delivery targets the agent's
@@ -138,6 +139,19 @@ function registeredByEndedCredential(target: AgentV2PushConfigRecord, gaii: stri
  */
 function targetsTheCutEnds(targets: AgentV2PushConfigRecord[], gaii: string, cut: CredentialCut, stamp: string): AgentV2PushConfigRecord[] {
   return targets.filter(t => (cut.holderChanged && t.principal === gaii) || registeredByEndedCredential(t, gaii, stamp));
+}
+
+/**
+ * End the delivery targets that credentials of the agent `gaii` issued before `stamp` registered, for a
+ * sibling too: the removal of an agent, whose own record is gone by then (stop-removed-agent.ts).
+ * Answers how many.
+ */
+export async function endTargetsRegisteredBy(storage: Storage, owner: string, gaii: string, stamp: string): Promise<number> {
+  let ended = 0;
+  for (const target of (await storage.listAgentV2PushConfigs(owner)).filter(t => registeredByEndedCredential(t, gaii, stamp))) {
+    if (await storage.deleteAgentV2PushConfig(owner, target.id)) ended++;
+  }
+  return ended;
 }
 
 /**

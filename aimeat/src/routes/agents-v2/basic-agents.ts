@@ -36,6 +36,9 @@
  * @structure registerBasicAgentsRoutes(router, config, storage)
  * @usage registerBasicAgentsRoutes(router, config, storage);
  * @version-history
+ *   2026-12-22 — A press that made no agents after all leaves no note of the defaults it gave, so the next
+ *     press gives them again (place-agent-scopes.ts undoPlaceDefault; security review portion 31). A name
+ *     whose removed agent is not all cleared is skipped, `removed_agent_not_cleared` (agents/free-name.ts).
  *   2026-12-13 — A press by a session on a personal access token records that token on each agent it
  *     offers, and revoking the token ends their credentials; a token revoked while they are written
  *     answers 401 and takes back what the press made (services/owner/pat-approvals.ts; security review M3).
@@ -76,9 +79,10 @@ import { recordAccountEvent } from '../../services/account/events.js';
 import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
-import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { applyPlaceDefault, undoPlaceDefault } from '../../services/place-agent-scopes.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
+import { removedNameRefusal } from '../../services/agents/free-name.js';
 
 // The capability name and the wait live with the sequence that uses them
 // (services/agent/enrolment-offer.ts). Re-exported here because the migration route imported them
@@ -207,6 +211,11 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
       }
 
       const gaii = buildGAII(template.name, owner, config.nodeId);
+      if (await removedNameRefusal({ storage, config }, gaii)) {
+        // A removed agent of the name is not all cleared yet: the next press makes this one.
+        skipped.push({ name: template.name, reason: 'removed_agent_not_cleared' });
+        continue;
+      }
       await storage.createAgent({
         name: template.name,
         owner,
@@ -289,6 +298,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
       for (const name of created) {
         try {
           await storage.deleteAgent(buildGAII(name, owner, config.nodeId));
+          await undoPlaceDefault(storage, config, buildGAII(name, owner, config.nodeId));
           rolledBack.push(name);
         } catch (err) {
           logger.error('Basic-agents rollback failed; an agent may be left without a definition', {
@@ -311,7 +321,10 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
     // The token revoked while the agents were written: what this press made is taken back, as a failed
     // seed takes it back, and a reused agent keeps its record with its approval ended.
     if (viaPat && !await patStillLive(storage, viaPat)) {
-      for (const name of created) await storage.deleteAgent(buildGAII(name, owner, config.nodeId));
+      for (const name of created) {
+        await storage.deleteAgent(buildGAII(name, owner, config.nodeId));
+        await undoPlaceDefault(storage, config, buildGAII(name, owner, config.nodeId));
+      }
       for (const name of reused) await endAgentApproval(storage, buildGAII(name, owner, config.nodeId), patApprovalHooks);
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', `${PAT_GONE}. Nothing was made.`));
       emitChange('agents');

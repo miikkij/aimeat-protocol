@@ -33,6 +33,7 @@
  * @structure moveLock · moveAppFor(storage, config, caller, ref, body) · moveLocked
  * @usage const out = await moveAppFor(storage, config, req.auth!, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-22 — The move lock's key is exported for the account erasure (security review portion 31).
  *   2026-12-16 — The filename rule is app-ref.ts APP_FILENAME_RE, not a copy (security review portion 23, remark 2).
  *   v1.0.0 — 2026-12-16 — Initial (wish-move-an-app-to-a-new-address-and-a-demo-server-s-privacy-lin).
  */
@@ -50,6 +51,8 @@ import { UNCHANGED, updateRecord } from '../record-cas.js';
 
 /** How long one owner's move holds the owner's move lock at most, should a move never finish. */
 const MOVE_LOCK_MS = 2 * 60 * 1000;
+/** The record's key names the owner, so the account erasure deletes it (services/owner/erasure-shared-records.ts). */
+export const moveLockKey = (owner: string): string => `apps.move-lock.${owner}`;
 
 /**
  * One move at a time per owner. Two moves at once onto each other (a to b and b to a) each found its
@@ -59,7 +62,7 @@ const MOVE_LOCK_MS = 2 * 60 * 1000;
  */
 async function moveLock(storage: Storage, nodeId: string, owner: string, take: boolean): Promise<boolean> {
   let took = false;
-  await updateRecord(storage, `system@${nodeId}`, `apps.move-lock.${owner}`,
+  await updateRecord(storage, `system@${nodeId}`, moveLockKey(owner),
     v => (v && typeof v === 'object' ? v as { until?: number } : {}),
     (cur) => {
       // Set on every attempt: a retry after a lost race must not keep the first attempt's answer.

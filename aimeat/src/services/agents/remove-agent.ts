@@ -21,14 +21,25 @@
  *   WHY IT IS A SERVICE. Until 2026-11-12 the whole operation was written in the route, and no MCP
  *   tool reached it: on aimeat.io the person's AI had proposed an agent, the person asked it to
  *   remove that agent again, and the only way was the Agents page. A tool that repeated the steps
- *   would be a second implementation of the order they run in (sign out, then delete), which is
- *   the part that matters.
+ *   would be a second implementation of the order they run in (entry, delete, clear), which is the
+ *   part that matters.
  * @structure AgentRemoveDeps · AgentRemoveCaller · AgentRemoved · removeAgent()
  * @usage
  *   const out = await removeAgent({ storage, config, closeMcpSessions: closeMcpSessionsForGaii },
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-22 — The order: an entry in the list of removals, then the record, then what names the agent. A
+ *     delete that fails changes nothing, and no reader of agents meets an agent that is half removed. The
+ *     delete acts on the record that was read, so of two removals at once the slower one leaves a new agent
+ *     of the name alone (services/agent/removal-entries.ts; security review portion 31, rounds 9 to 11).
+ *   2026-12-22 — It goes out of every record that lists agents and gives the listed ones something: a new
+ *     agent of the same name wrote the company's page unasked (services/agent/forget-agent-grants.ts).
+ *   2026-12-22 — Its skill links, workspace, purchase limit and permission-use record go too: a new agent of
+ *     the same name could spend within the removed one's limit (services/agent/forget-owner-records.ts).
+ *   2026-12-22 — The keys and the AI settings the owner kept for the agent go with it, so a new agent of
+ *     the same name starts without them (services/agent/forget-ai-settings.ts; security review portion
+ *     31, F-a5a5de40fe).
  *   2026-12-22 — The record of the tool-limit notice its owner got goes with it (services/crews/tool-limit-notice.ts).
  *   2026-12-15 — Its open work with another server is told to that server as cancelled after the deletion (federation phase 5.3, change-prover run).
  *   2026-12-13 — The open Agent v2 tasks the agent asked for are cancelled by deleteAgent, and their
@@ -57,9 +68,8 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { standingWorkOf, noticeStandingWork } from '../agent/standing-work.js';
 import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
-import { forgetAgentAccess } from '../agent/refusals.js';
-import { retireAgentNotices } from '../notifications/agent-gone.js';
-import { forgetToolLimitNotice } from '../crews/tool-limit-notice.js';
+import { confirmRemoval, dropRemovals, openRemoval, runRemoval } from '../agent/removal-entries.js';
+import type { ScheduleTurnedOff } from '../agent/stop-removed-agent.js';
 import { evictAgentTelemetry } from '../telemetry-buffer.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
@@ -103,7 +113,7 @@ export interface AgentRemoved {
     standing_work: Awaited<ReturnType<typeof standingWorkOf>>;
     receivers_kept: Awaited<ReturnType<typeof receiversMadeBy>>;
     /** The schedules somebody else made to give this agent work, which this turned off (they stay in the list). */
-    schedules_turned_off: { id: string; display_name: string }[];
+    schedules_turned_off: ScheduleTurnedOff[];
 }
 
 export type AgentRemoveResult =
@@ -143,15 +153,6 @@ export async function removeAgent(
         }
     }
 
-    // Sign it out BEFORE the record goes. An agent JWT lives 90 days, carries its own signature and
-    // is checked against the agent table by nothing at all, so a deleted agent used to keep acting:
-    // storage.getAgent returned null while the bearer authenticated perfectly. The owner pressing
-    // Delete cannot revoke by token hash (they never see the string), so the session id inside the
-    // token is the only handle, and it is only a handle while the row is still findable by GAII.
-    //
-    // Order matters: revoke, then delete. The other way round, a failure here would leave a live
-    // credential for a record nobody can look up any more.
-    //
     // First of all: the agent an operator service made for this person. Removing it is the person
     // turning the service off, remembered until they turn it on, and the line is written BEFORE the
     // delete; a ledger that cannot be written fails the removal here, with nothing changed
@@ -162,7 +163,11 @@ export async function removeAgent(
         if (required) return required;
         await noteAgentRemoved(storage, deps.config, agent);
     }
-    const endedSessions = await storage.revokeSessionsByGaii(agent.gaii);
+
+    // Another removal may have finished meanwhile, and the name may be a new agent's: nothing of that one
+    // is read or moved below.
+    const gone = (): AgentRemoveResult => ({ ok: false, status: 404, code: 'NOT_FOUND', message: `Agent "${agentName}" not found under owner "${ownerName}"` });
+    if ((await storage.getAgent(agent.gaii))?.createdAt !== agent.createdAt) return gone();
     // What the agent made that keeps standing: it stops with the agent, and a new agent under the
     // same name runs it again; the owner is told both (services/agent/standing-work.ts).
     const standing = await standingWorkOf(storage, ownerGhiiOf(agent.gaii), agent.gaii);
@@ -184,93 +189,74 @@ export async function removeAgent(
     const acrossOpen = await openAcrossOf(storage, [agent.gaii])
         .catch(err => { logger.warn('deleteAgent: open work with other servers not read', { gaii: agent.gaii, error: String(err) }); return []; });
 
-    const deleted = await storage.deleteAgent(agent.gaii);
+    const ended = { sessions: 0, mcp: 0, schedules: [] as ScheduleTurnedOff[] };
+    const done = (): AgentRemoveResult => ({
+        ok: true,
+        data: {
+            deleted: true, name: agentName, gaii: agent.gaii,
+            sessions_revoked: ended.sessions,
+            mcp_sessions_closed: ended.mcp,
+            standing_work: standing,
+            receivers_kept: receiversKept,
+            schedules_turned_off: ended.schedules,
+        },
+    });
+
+    // The entry first, then the record, then what names the agent (services/agent/removal-entries.ts). The
+    // record is whole until the delete: a delete that fails leaves an agent that has all it had, and the next
+    // removal starts from the beginning. Once the record is gone, the entry says what is still to clear.
+    const nodeId = deps.config.nodeId;
+    let entry = await openRemoval(storage, nodeId, agent);
+    const drop = () => dropRemovals(storage, nodeId, [entry]).catch(err => logger.warn('deleteAgent: the entry of a removal that did nothing stays until the next start', { gaii: agent.gaii, error: String(err) }));
+    let deleted: boolean;
+    try {
+        deleted = await storage.deleteAgent(agent.gaii, agent.createdAt);
+    } catch (err) {
+        // The store may have deleted it and lost the answer. When that cannot be read, the entry stays: it
+        // does nothing while the agent has a record.
+        const now = await storage.getAgent(agent.gaii).catch(() => { throw err; });
+        if (now) {
+            await drop();
+            throw err;
+        }
+        deleted = true;
+    }
     if (!deleted) {
+        // Another removal of this agent was faster, and that one does what follows a removal.
+        await drop();
+        const now = await storage.getAgent(agent.gaii);
+        if (!now) return done();
+        if (now.createdAt !== agent.createdAt) return gone();
         return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to delete agent' };
     }
+
+    // No credential of it counts from here on: a token of any kind counts only while the agent it names has a
+    // record made before it (auth/agent-alive.ts). A tunnel verifies its bearer once, at upgrade, and an open
+    // MCP session is a live socket too, so both are closed now and not at the agent's next call.
+    try { nodeContext().tunnel?.closeForGaii(agent.gaii); } catch (err) { logger.warn('deleteAgent: the tunnel did not close', { gaii: agent.gaii, error: String(err) }); }
+    try { ended.mcp = deps.closeMcpSessions(agent.gaii); } catch (err) { logger.warn('deleteAgent: the MCP sessions did not close', { gaii: agent.gaii, error: String(err) }); }
+    evictAgentTelemetry(agent.gaii);
+
+    // Its sessions, the schedules that gave it work, its questions in the bell and all that names it
+    // (services/agent/clearing.ts). The agent is removed whatever happens here: a step that failed stays on
+    // the entry, and the next start or the next agent of the name runs it.
+    try {
+        entry = await confirmRemoval(storage, nodeId, entry);
+        await runRemoval({ storage, config: deps.config }, entry, {
+            onStep: (what, answer) => {
+                if (what === 'sessions') ended.sessions = answer as number;
+                if (what === 'schedules') ended.schedules = answer as ScheduleTurnedOff[];
+            },
+        });
+    } catch (err) {
+        logger.error('deleteAgent: what the agent had by name was not all cleared; the next start tries again', { gaii: agent.gaii, error: String(err) });
+    }
+
     await announceTasksCancelled(storage, ownerName, askedOpen.map(t => t.taskId));
     await tellAcrossCancelled({ storage, config: deps.config }, acrossOpen, 'The agent was removed.');
-    // The schedules that gave it work and that somebody else made (the owner, on the approval page
-    // of a proposed agent, or a sibling) are turned off, and the answer names them. Left on, each
-    // would queue a task for an agent that no longer exists. The ones the agent made itself are its
-    // standing work above: they stop by themselves at their next fire, and run again as a new agent
-    // of the same name.
-    const schedulesOff = await turnOffSchedulesFor(storage, ownerGhiiOf(agent.gaii), agent.gaii);
-    evictAgentTelemetry(agent.gaii);
-    await forgetAgentAccess(storage, ownerGhiiOf(agent.gaii), agent.name);
-    await forgetToolLimitNotice(storage, ownerGhiiOf(agent.gaii), agent.name);
-    // Its open questions leave the bell: a button that calls the agent's address goes, and a notice
-    // with nothing left to press reads as outdated (services/notifications/agent-gone.ts). A new
-    // agent under the same name never receives what an old button gave.
-    await retireAgentNotices(storage, ownerGhiiOf(agent.gaii), agent.name);
-
-    // The MCP connection rows are per TOOL, upserted by every session, and each keeps the agent
-    // that opened the tool's first session. Left behind, a row would go on naming an agent that no
-    // longer exists (aimeat.io's Claude row did, for months). Best effort after the agent is gone:
-    // a row that survives a failure here shows as a stale tool row, which the page can carry.
-    try {
-        const rows = await storage.listChatInstances({ ownerName });
-        const mine = rows.filter(r => r.agentGaii === agent.gaii);
-        for (const r of mine) await storage.deleteChatInstance(r.id);
-        if (mine.length) emitChange('chat');
-    } catch (err) {
-        logger.warn('deleteAgent: connection rows not removed', { gaii: agent.gaii, error: String(err) });
-    }
-
-    // Revoking the sessions made the node refuse this agent; it did not tell the connector holding
-    // its socket. A tunnel verifies its bearer once, at upgrade, so without this the deleted agent
-    // kept a live socket reading `online` on `/local/status` until something happened to make a
-    // call. Same shape as deactivating an account (owner-lifecycle.ts §7), and outside any
-    // transaction for the same reason: closing a socket is not a storage write and cannot roll back.
-    try {
-        nodeContext().tunnel?.closeForGaii(agent.gaii);
-    } catch (err) {
-        logger.warn('deleteAgent: tunnel close failed', { gaii: agent.gaii, error: String(err) });
-    }
-
-    // An open MCP session held the same kind of live socket and was left standing. Its bearer is
-    // refused from the next request on (auth/agent-alive.ts, the agent question credentialRevoked
-    // asks), and an MCP OAuth access token carries no session row for revokeSessionsByGaii above to
-    // reach at all, so this is what takes the socket itself down (mcp/session-registry.ts).
-    const closedMcp = deps.closeMcpSessions(agent.gaii);
     await noticeStandingWork(storage, ownerGhiiOf(agent.gaii), agent.name, standing, 'stopped');
     await noticeReceiversKept(storage, ownerGhiiOf(agent.gaii), agent.name, receiversKept);
 
     emitChange('agents');
-    return {
-        ok: true,
-        data: {
-            deleted: true, name: agentName, gaii: agent.gaii,
-            sessions_revoked: endedSessions,
-            mcp_sessions_closed: closedMcp,
-            standing_work: standing,
-            receivers_kept: receiversKept,
-            schedules_turned_off: schedulesOff,
-        },
-    };
-}
-
-/**
- * Turn off the enabled agent_task schedules that give work to `gaii` and that `gaii` did not make,
- * in the account `ownerGhii`. Best effort, after the agent is gone: a schedule this misses fails
- * at its next fire with the reason (services/schedule/agent-task.ts) and is paused by the
- * scheduler's own failure rule.
- */
-async function turnOffSchedulesFor(storage: Storage, ownerGhii: string, gaii: string): Promise<{ id: string; display_name: string }[]> {
-    const off: { id: string; display_name: string }[] = [];
-    try {
-        const jobs = await storage.listScheduledJobs({ ownerScope: ownerGhii });
-        const now = new Date().toISOString();
-        for (const job of jobs) {
-            if (job.type !== 'agent_task' || job.agentGaii !== gaii || job.enabled === false || job.createdBy === gaii) continue;
-            nodeContext().scheduler?.removeJob(job.id);
-            // null, not undefined: the PostgreSQL provider skips an undefined field (scheduler.ts autoDisable).
-            await storage.updateScheduledJob(job.id, { enabled: false, nextRunAt: null as unknown as string | undefined, updatedAt: now });
-            off.push({ id: job.id, display_name: job.displayName ?? job.name ?? job.id });
-        }
-        if (off.length) emitChange('scheduler');
-    } catch (err) {
-        logger.warn('deleteAgent: schedules for the agent not turned off', { gaii, error: String(err) });
-    }
-    return off;
+    return done();
 }

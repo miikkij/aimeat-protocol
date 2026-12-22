@@ -24,10 +24,15 @@
  *   THE RECORD is service-owned (utils/reserved-keys.ts `company-page-writers.`), in the owner's own
  *   namespace: { writers: { <principal>: { allowedAt | declinedAt | waiting: { requestId, at } } } }.
  * @structure COMPANY_PAGE_WRITERS_PREFIX · COMPANY_PAGE_WRITE_SCOPE · companyPageIdOf · CompanyPageWriter ·
- *   companyPageWriteRefusal · allowCompanyPageWriter
+ *   companyPageWriteRefusal · allowCompanyPageWriter · forgetCompanyPageWriter
  * @usage
  *   const refused = await companyPageWriteRefusal(ctx, ownerGaii, companyId, writer);   // before the bytes are stored
  * @version-history
+ *   v1.1.1 — 2026-12-22 — forgetCompanyPageWriter() throws when its request could not be closed, so the
+ *     next start tries again.
+ *   v1.1.0 — 2026-12-22 — forgetCompanyPageWriter(): a removed agent leaves every company's list, and its
+ *     waiting request is closed. A new agent of the same name wrote the company's page unasked
+ *     (security review portion 31).
  *   v1.0.0 — 2026-11-01 — Initial (secaudit2026oct31w2 round 11).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -36,7 +41,7 @@ import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';
-import { readPublishRequest, effectiveState, approveUrl, type PublishRequester } from '../publish-requests/store.js';
+import { readPublishRequest, effectiveState, approveUrl, settleRequestsForRemovedAgent, type PublishRequester } from '../publish-requests/store.js';
 
 /** The record, in the owner's GHII namespace. Service-owned (utils/reserved-keys.ts). */
 export const COMPANY_PAGE_WRITERS_PREFIX = 'company-page-writers.';
@@ -145,6 +150,22 @@ export async function companyPageWriteRefusal(
         + `Try again, or use PUT /v1/companies/${companyId}/portfolio with company:write.`,
     };
   }
+}
+
+/**
+ * Take a removed agent off every company's list of this owner, allowed, declined and waiting alike, and
+ * close its request that still waits (services/agent/forget-agent-grants.ts).
+ */
+export async function forgetCompanyPageWriter(ctx: Ctx, ownerGhii: string, principal: string): Promise<void> {
+  for (const company of await ctx.storage.listCompanies({ ownerGhii, limit: 10_000 })) {
+    await writeWriters(ctx, ownerGhii, company.id, cur => {
+      if (!Object.hasOwn(cur.writers, principal)) return UNCHANGED;
+      const { [principal]: _gone, ...writers } = cur.writers;
+      void _gone;
+      return { writers };
+    });
+  }
+  await settleRequestsForRemovedAgent(ctx, ownerGhii, 'company-page-write', { writer: principal }, nameOf(principal), principal);
 }
 
 /** The owner allowed `principal` to change company `companyId`'s page (apply-company-page-write.ts). */

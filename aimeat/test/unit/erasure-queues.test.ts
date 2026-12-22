@@ -23,6 +23,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/erasure-queues.test.ts
  *   With PostgreSQL: node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/erasure-queues.test.ts
  * @version-history
+ *   v1.7.0 — 2026-12-22 — The classifier's stored queue (security review portion 31).
  *   2026-11-19 — eraseOwner takes the node's config (the app sweep and the log pseudonym read it).
  *   v1.6.0 — 2026-11-14 — The visibility and behaviour counters.
  *   v1.5.0 — 2026-11-14 — The agent telemetry buffer.
@@ -45,6 +46,7 @@ import { loadConfig } from '../../src/config.js';
 import { classifyAfterWrite, flushWriteClassification, setWriteClassifier } from '../../src/services/classify-on-write.js';
 import { installWriteClassifier } from '../../src/services/classification-queue-job.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
+import { drainQueue, enqueue, readQueue } from '../../src/services/classification-run/classifier.js';
 import { contentAfterStore, flushContentIntake } from '../../src/services/content/intake.js';
 import { getFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
 import { writeStorageFile } from '../../src/services/stored-files/write.js';
@@ -347,5 +349,42 @@ describe.each(names)('%s: an in-process queue and an account erasure', provider 
       await eraseDuring(s, p, held, flushBehaviour(s));
     } finally { held.restore(); }
     expect(await behaviour(p.aliceGhii)).toBeNull();
+  });
+
+  // ── The classifier's stored queue (services/classification-run/classifier.ts) ──
+  const NODE_RECORDS = `system@${NODE}`;
+  const queueOf = (ghii: string) => `classification.queue.of.${ghii}`;
+  const waitingFor = async (ghii: string) => (await readQueue(st(), NODE)).filter(i => i.scope === ghii).map(i => i.key);
+
+  it('classifier queue: the erased person\'s list and its name in the index go with the account, another person\'s stay', async () => {
+    const s = st();
+    const p = await people(s);
+    const deps = { storage: s, config: { nodeId: NODE } as AimeatConfig };
+    await enqueue(deps, [memoryTarget(p.aliceGhii, 'diary'), memoryTarget(p.star, 'notes'), memoryTarget(p.bobGhii, 'plan')]);
+    expect(await waitingFor(p.aliceGhii)).toEqual(['diary']);
+
+    await eraseOwner(s, NODE, p.alice, { nodeId: NODE } as AimeatConfig);
+
+    expect(await s.getMemory(NODE_RECORDS, queueOf(p.aliceGhii))).toBeNull();
+    expect(JSON.stringify((await s.getMemory(NODE_RECORDS, 'classification.queue.index'))?.value)).not.toContain(p.alice);
+    // POSITIVE CONTROL: bob's content still waits.
+    expect(await waitingFor(p.bobGhii)).toEqual(['plan']);
+  });
+
+  it('classifier queue: a drain that was working through the list when the account was erased does not write it back', async () => {
+    const s = st();
+    const p = await people(s);
+    const deps = { storage: s, config: { nodeId: NODE } as AimeatConfig };
+    await enqueue(deps, [memoryTarget(p.aliceGhii, 'diary'), memoryTarget(p.bobGhii, 'plan')]);
+    let erased = false;
+
+    await drainQueue(deps, async () => {
+      if (!erased) { erased = true; await eraseOwner(s, NODE, p.alice, { nodeId: NODE } as AimeatConfig); }
+      return null;
+    });
+
+    expect(erased).toBe(true);
+    expect(await s.getMemory(NODE_RECORDS, queueOf(p.aliceGhii))).toBeNull();
+    expect(JSON.stringify((await s.getMemory(NODE_RECORDS, 'classification.queue.index'))?.value)).not.toContain(p.alice);
   });
 });

@@ -28,11 +28,19 @@
  *   THE RECORD is service-owned (utils/reserved-keys.ts `living-spend-hold.`), one per config in the
  *   owner's GHII namespace: { spenders: { <principal>: { allowedAt?, allowedFor?, declinedAt?, waiting? } } }.
  * @structure LIVING_SPEND_HOLD_PREFIX · LIVING_AI_SCOPE · livingSpendHoldKey · livingConfigContent ·
- *   pulseSpender · spenderMayUseAi · livingSpendHold · allowLivingSpend
+ *   pulseSpender · spenderMayUseAi · livingSpendHold · forgetLivingSpender · forgetLivingSpenders ·
+ *   allowLivingSpend
  * @usage
  *   const held = await livingSpendHold(deps, holder, configKey, title, cfg);   // before the model is called
  *   if (held) { ...skip the derive, note held.requestId... }
  * @version-history
+ *   v1.3.2 -- 2026-12-22 -- forgetLivingSpenders(): the answers of every account are cleared, for a removed
+ *     agent and for an erased account; they stood in the account of the document's owner (security review
+ *     portion 31, round 11).
+ *   v1.3.1 -- 2026-12-22 -- forgetLivingSpender throws when its requests could not be closed, so the
+ *     next start tries again.
+ *   v1.3.0 -- 2026-12-22 -- forgetLivingSpender(): a removed agent leaves the owner's answers, so a new
+ *     agent of the same name does not spend the owner's AI on them (security review portion 31).
  *   v1.2.0 -- 2026-11-08 -- The owner's allowance for a writer of another account holds for the config
  *     content the owner was asked about (livingConfigContent: everything but the pulse's own `status`),
  *     not for the writer: when that writer publishes other content, the next pulse holds again and asks
@@ -49,6 +57,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { canonicalJson } from '../../utils/memory-content.js';
 import type { AimeatConfig } from '../../config.js';
 import { appSlug, isGEAI, isSameOwner, localAccountName, parseGAII, parseGaiiLoose } from '../../utils/gaii.js';
@@ -57,7 +66,7 @@ import { logger } from '../../utils/logger.js';
 import { flushWriteTallyBuffer } from '../data-map/write-tally-buffer.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';
-import { readPublishRequest, effectiveState } from '../publish-requests/store.js';
+import { readPublishRequest, effectiveState, settleRequestsForRemovedAgent } from '../publish-requests/store.js';
 
 /** The record, in the owner's GHII namespace. Service-owned (utils/reserved-keys.ts). */
 export const LIVING_SPEND_HOLD_PREFIX = 'living-spend-hold.';
@@ -143,6 +152,12 @@ export async function spenderMayUseAi(deps: Deps, spender: string, holder?: stri
   return true;
 }
 
+/** The owner's answers by config key: every config's, or those whose key starts with `configKey`. */
+async function holdsOf(deps: Deps, ownerGhii: string, configKey = ''): Promise<Map<string, Hold>> {
+  const rows = await deps.storage.listMemory(ownerGhii, { prefix: livingSpendHoldKey(configKey) });
+  return new Map(rows.map(r => [r.key.slice(LIVING_SPEND_HOLD_PREFIX.length), parseHold(r.value)]));
+}
+
 async function writeHold(deps: Deps, ownerGhii: string, configKey: string, mutate: (cur: Hold) => Hold | typeof UNCHANGED): Promise<void> {
   await updateRecord(deps.storage, ownerGhii, livingSpendHoldKey(configKey), parseHold, mutate, { tag: 'living', visibility: 'private' });
 }
@@ -164,8 +179,7 @@ export async function livingSpendHold(
     const spender = await pulseSpender(deps, holder, configKey);
     if (!spender || await spenderMayUseAi(deps, spender, holder)) return null;
     const ownerGhii = ownerGhiiOf(deps, holder);
-    const hold = parseHold((await deps.storage.getMemory(ownerGhii, livingSpendHoldKey(configKey)))?.value);
-    let state = hold.spenders[spender] ?? {};
+    let state = (await holdsOf(deps, ownerGhii, configKey)).get(configKey)?.spenders[spender] ?? {};
     // A writer of another account: the allowance holds for the content the owner was asked about.
     // Another publish of theirs is a new question (secaudit2026nov08 round 14).
     const otherAccount = spenderOfOtherAccount(deps, holder, spender);
@@ -219,6 +233,40 @@ export async function livingSpendHold(
     logger.warn('living pulse: whether the config may use the owner\'s AI could not be decided; the model is not called', { key: configKey, error: String(err) });
     return { requestId: null, declined: false };
   }
+}
+
+/**
+ * Take a removed agent out of the answer for every config of this owner, and close its request that still
+ * waits (services/agent/forget-agent-grants.ts): a new agent of the same name that writes the config is
+ * a new question. A document the removed agent set up is asked about once more at its next pulse, as one
+ * whose removed writer held ai:use is.
+ */
+export async function forgetLivingSpender(deps: Deps, ownerGhii: string, spender: string): Promise<void> {
+  await settleSpender(deps, ownerGhii, spender);
+  await forgetLivingSpenders(deps, who => who === spender);
+}
+
+const settleSpender = (deps: Deps, holderGhii: string, spender: string) =>
+  settleRequestsForRemovedAgent(deps, holderGhii, 'living-ai-spend', { spender }, nameOf(spender), spender);
+
+/**
+ * Take every principal `gone` names out of the answers of EVERY account: a member of another account who
+ * published over a shared document is asked about in the document owner's account. A removed agent asks
+ * this through forgetLivingSpender, an account erasure for the person, their agents and their apps
+ * (services/owner/erasure-shared-records.ts). Answers how many answers went. Throws when one could not be
+ * cleared; its request is closed before its answer goes, so the next try finds what is left.
+ */
+export async function forgetLivingSpenders(deps: Deps, gone: (principal: string) => boolean): Promise<number> {
+  let n = 0;
+  for (const row of (await listAllMemoryPages(deps.storage, { prefix: LIVING_SPEND_HOLD_PREFIX })).items) {
+    const spenders = Object.keys(parseHold(row.value).spenders).filter(gone);
+    if (!spenders.length) continue;
+    for (const spender of spenders) await settleSpender(deps, row.ownerGaii, spender);
+    await writeHold(deps, row.ownerGaii, row.key.slice(LIVING_SPEND_HOLD_PREFIX.length), cur => (Object.keys(cur.spenders).some(gone)
+      ? { spenders: Object.fromEntries(Object.entries(cur.spenders).filter(([who]) => !gone(who))) } : UNCHANGED));
+    n += spenders.length;
+  }
+  return n;
 }
 
 /**
