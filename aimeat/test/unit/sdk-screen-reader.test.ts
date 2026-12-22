@@ -12,6 +12,7 @@
  *   source was seen in a browser on production: three presses, dialog open, nothing said.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-screen-reader.test.ts
  * @version-history
+ *   2026-12-22 -- The wordmark link is named by an image inside it, on every page that writes one.
  *   2026-12-22 -- Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -110,6 +111,23 @@ describe('the dialog\'s message lines', () => {
 
   it('has its Escape line on the page before it has words', () => {
     expect(speech.ESC_NOTE_HTML).toMatch(/id="aimeat-esc-note"[^>]*role="status"[^>]*><\/p>$/);
+  });
+});
+
+describe('the wordmark link', () => {
+  // The link's visible text is AIME♥AT. An aria-label of AIMEAT on the LINK fails WCAG 2.5.3 in axe
+  // (label-content-name-mismatch), with or without aria-hidden on the parts: 144 pages of the nightly
+  // sweep of 2026-12-22. The name belongs on an image inside the link.
+  it.each([
+    'public/spa.html', 'public/privacy.html', 'public/privacy.fi.html', 'public/terms.html', 'public/terms.fi.html',
+    'public/front-start.html', 'public/front-start.fi.html', 'src/static/sdk-libs/header/index.js',
+  ])('takes its name from one image inside it in %s', (file) => {
+    const source = readFileSync(resolve(__dirname, '../..', file), 'utf8');
+    const links = [...source.matchAll(/<a [^\n]*?class="(?:topnav-brand|logo)"[^\n]*?>\s*(?=AIME<|<span)[\s\S]*?<\/a>/g)].map((m) => m[0]);
+    expect(links).toHaveLength(1);
+    const [, open, inside] = links[0].match(/^(<a [\s\S]*?>)\s*((?:AIME<|<span)[\s\S]*)$/)!;
+    expect(open).not.toContain('aria-label');
+    expect(inside).toMatch(/^<span role="img" aria-label="AIMEAT[^"]*">AIME<span class="heart">/);
   });
 });
 

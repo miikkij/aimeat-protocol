@@ -7,6 +7,7 @@
  *   top bar and hero, cream and white sections, the sun as the action colour. Mobile first in
  *   effect: every multi-column grid falls to one column at 900px or 560px.
  * @version-history
+ *   v2.0.1 - 2026-12-22 - The wordmark's parts sit in one image inside the link, laid out as before.
  *   v2.0.0 - 2026-11-06 - The etusivu-mock v1.4.0 design, taken live as front-start
  *     (Jouni): rotating hero slogans, a chat demo, app screenshots, the audience tabs, the
  *     governance block and the two paths. No video, no toast, no draft bar.
@@ -51,6 +52,7 @@ img { max-width: 100%; display: block; }
   font-family: 'Archivo Black', 'Archivo', system-ui, sans-serif; font-weight: 400; letter-spacing: -.01em;
   font-size: 1.35rem; display: inline-flex; align-items: center; text-decoration: none; color: var(--cream);
 }
+.logo > [role="img"] { display: flex; align-items: center; }
 .logo .heart, .logo .brand-at { color: var(--heart); }
 .logo .heart { margin: 0 1px; }
 .nav nav { display: flex; gap: 20px; font-size: 14px; flex: 1; }

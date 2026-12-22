@@ -14,6 +14,8 @@
  *   The links themselves are data in ./nav.js.
  * @usage <div id="aimeat-header"></div><script src="/v1/libs/aimeat-header.js"></script>
  * @version-history
+ *   v1.8.1 — 2026-12-22 — The name AIMEAT is on an image inside the wordmark link. On the link itself it
+ *     did not hold the visible text AIME♥AT, which WCAG 2.5.3 asks (the nightly a11y sweep).
  *   v1.8.0 — 2026-12-22 — The first run with a screen reader: the skip link is on the page before the
  *     translations are fetched, the open language says so (aria-pressed), and the wordmark is one
  *     link named AIMEAT (its three parts were read as three links).
@@ -187,7 +189,7 @@ function main() {
     nav.className = 'topnav';
     nav.innerHTML =
       '<div style="display:flex;align-items:center;gap:20px">' +
-        '<a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" aria-label="AIMEAT" data-brand>AIME<span class="heart">♥</span><span class="brand-at">AT</span></a>' +
+        '<a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" data-brand><span role="img" aria-label="AIMEAT">AIME<span class="heart">♥</span><span class="brand-at">AT</span></span></a>' +
         '<span class="brand-morsels" data-morsels style="display:none"></span>' +
       '</div>' +
       '<div class="topnav-right">' +
