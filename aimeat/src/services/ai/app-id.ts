@@ -26,6 +26,8 @@
  * @usage
  *   const appKey = canonicalAiAppId(call.appId, gaii) || '_unknown';
  * @version-history
+ *   2026-12-22 — mergePerApp answers a map without a prototype, so an app id `__proto__` or
+ *     `constructor` keeps its own sums (security review portion 43).
  *   2026-11-20 -- The app name comes from services/app/app-ref.ts (appDisplayName) instead of a regex of this file's own; no change in behaviour.
  *   2026-11-05 -- Moved unchanged from src/services/ai-app-id.ts to src/services/ai/app-id.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-27 -- bareNameOnlyEntry: which bare allowlist entry lets another author's app in by its file
@@ -136,7 +138,8 @@ export function bareNameOnlyEntry(entries: unknown[], appId: string, ownerGhii?:
 export function mergePerApp<T extends Record<string, number | undefined>>(
   perApp: Record<string, T> | undefined, ownerGhii?: string,
 ): Record<string, T> {
-  const out: Record<string, T> = {};
+  // No prototype: an app called `constructor` or `__proto__` is a row like any other.
+  const out: Record<string, T> = Object.create(null);
   for (const [k, v] of Object.entries(perApp ?? {})) {
     const key = canonicalAiAppId(k, ownerGhii) ?? k;
     const cur = out[key];

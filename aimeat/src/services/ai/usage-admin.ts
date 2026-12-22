@@ -22,6 +22,8 @@
  *   import { getAdminAiUsage } from './usage-admin.js';
  *   const data = await getAdminAiUsage(storage, { from: '2026-06-05', to: '2026-07-05' });
  * @version-history
+ *   2026-12-22 — The per-app sums have no prototype, so an app id `__proto__` is a row of its own and
+ *     changes no other object (security review portion 43).
  *   v2.0.2 — 2026-11-05 — Moved unchanged from src/services/ai-usage-admin.ts to src/services/ai/usage-admin.ts (codebase analysis 2026-11-03, item D-h).
  *   v2.0.1 — 2026-09-19 — Apps are grouped under one name each (services/ai-app-id.ts).
  *   v2.0.0 — 2026-08-14 — Read the precomputed `llm.owner.app.surface` cut instead of paging every
@@ -83,7 +85,9 @@ export async function getAdminAiUsage(
   }, 'llm');
 
   const dayMap = new Map<string, AdminAiUsageDay>();
-  const perApp: Record<string, AppTotals> = {};
+  // No prototype, here and in each day's per_app: an app id is what a caller sent, and `__proto__`
+  // read from an ordinary object is the prototype every object in the process shares.
+  const perApp: Record<string, AppTotals> = Object.create(null);
   const perUser = new Map<string, { owner_gaii: string } & AppTotals>();
   const totals: AppTotals = { cost_usd: 0, tokens: 0, calls: 0 };
 
@@ -99,7 +103,7 @@ export async function getAdminAiUsage(
 
     let day = dayMap.get(r.bucket);
     if (!day) {
-      day = { date: r.bucket, total_cost_usd: 0, total_tokens: 0, total_calls: 0, per_app: {} };
+      day = { date: r.bucket, total_cost_usd: 0, total_tokens: 0, total_calls: 0, per_app: Object.create(null) };
       dayMap.set(r.bucket, day);
     }
     day.total_cost_usd += r.costUsd;

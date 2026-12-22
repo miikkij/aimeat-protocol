@@ -11,6 +11,8 @@
  *   - getUsageHistory(storage, gaii, days) — the read
  * @usage  import { getUsageHistory } from './usage-history.js';
  * @version-history
+ *   2026-12-22 — The per-app sums have no prototype, so an app id `__proto__` is a row of its own and
+ *     changes no other object (security review portion 43).
  *   v1.1.1 — 2026-11-05 — Moved unchanged from src/services/ai-usage-history.ts to src/services/ai/usage-history.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.1.0 — 2026-09-19 — Each day's apps are folded to one name per app (services/ai-app-id.ts), so
  *     a day recorded under `app` and `app.html` charts as one app.
@@ -40,7 +42,8 @@ export interface UsageHistory {
   windows: { d1: UsageWindow; d7: UsageWindow; d30: UsageWindow };
 }
 
-const emptyWindow = (): UsageWindow => ({ cost_usd: 0, tokens: 0, calls: 0, audio_seconds: 0, per_app: {} });
+/** per_app has no prototype: an app id is what a caller sent, `__proto__` included. */
+const emptyWindow = (): UsageWindow => ({ cost_usd: 0, tokens: 0, calls: 0, audio_seconds: 0, per_app: Object.create(null) });
 
 function accumulateWindow(win: UsageWindow, rec: UsageRecord): void {
   win.cost_usd += rec.total_cost_usd || 0;
@@ -87,7 +90,7 @@ export async function getUsageHistory(storage: Storage, gaii: string, days = 30)
   }
 
   // App ordering derived from the CHARTED series so every dataset has a day to land on.
-  const appSpend: Record<string, number> = {};
+  const appSpend: Record<string, number> = Object.create(null);
   for (const rec of series) {
     for (const [app, m] of Object.entries(rec.per_app || {})) {
       appSpend[app] = (appSpend[app] || 0) + (m.cost_usd || 0);

@@ -509,7 +509,7 @@
       "digest": "sha256:9a0fc0337b56fa6fc2cd1237"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -518,7 +518,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:9d0ac2a7eb58eddb4352c351"
+      "digest": "sha256:34f034679b2c14e8742ffe6a"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-22",
@@ -752,11 +752,11 @@
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:9fa075fe232790c5f23ba377"
+      "digest": "sha256:c7d3da8976646a569c3e3041"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-11",
@@ -1037,7 +1037,7 @@
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "f4e4ca9a68cbbcf1"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "4a9cc23e70f3d02b"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "a67b79f918d196ef"
@@ -1093,7 +1093,7 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/cli/connect/mcp/local-server.ts": "cb9e58dc033a9e9c",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "f4e4ca9a68cbbcf1",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "4a9cc23e70f3d02b",
       "aimeat/src/routes/organisms/workspace-access.ts": "4ad9f6b5ecfb5584",
       "aimeat/src/services/agent/profile-write.ts": "7c5bc9584887c3e9",
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60"

@@ -7,6 +7,8 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — GET /agents/activity counts an agent called `constructor` as any other; it answered 500
+ *     for the whole organism (security review portion 43).
  *   2026-12-16 — The share password is checked by utils/guess-delay.ts checkGuessedSecret, the one check
  *     every guessed secret asks; the count, its limit and the answers are the same (security review
  *     portion 22, Q2).
@@ -316,7 +318,8 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
       if (!wsId) continue;
       let arr = buckets.get(wsId); if (!arr) { arr = []; buckets.set(wsId, arr); } arr.push(r);
     }
-    const agg: Record<string, { count: number; lastAt: string; workspaces: Set<string> }> = {};
+    // No prototype: an agent may be called `constructor`.
+    const agg: Record<string, { count: number; lastAt: string; workspaces: Set<string> }> = Object.create(null);
     const metaReader = workspaceMetaReader(storage, id, config.nodeId);
     const reader = readerFor({ storage, config }, req.auth);
     for (const w of wss) {

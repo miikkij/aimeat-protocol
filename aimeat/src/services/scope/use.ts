@@ -35,6 +35,8 @@
  *   noteScopeUse(req.auth.sub, ['memory:read']);
  *   const status = wildcardStatus(agent, (await readScopeUse(storage, ownerGhii)).agents[agent.name]);
  * @version-history
+ *   v1.3.1 — 2026-12-22 — readScopeUse answers a map without a prototype: an agent called `constructor`
+ *     stopped the write for every agent of that round (security review portion 43).
  *   v1.3.0 — 2026-11-14 — holdScopeUseForErasure: before the erasure cascade, the account's noted words
  *     are dropped and a write in progress answers, and no word of the account is noted until it ends.
  *     A write that had read the agent before the cascade stored the record after it (register finding
@@ -90,7 +92,10 @@ export function noteScopeUse(principal: string, words: readonly string[]): void 
 
 export async function readScopeUse(storage: Storage, ownerGhii: string): Promise<ScopeUseRecord> {
     const v = (await storage.getMemory(ownerGhii, SCOPE_USE_KEY))?.value as ScopeUseRecord | undefined;
-    return v && typeof v === 'object' && v.agents && typeof v.agents === 'object' ? v : { agents: {} };
+    // No prototype: an agent may be called `constructor`, and it has no record until one is written.
+    const agents: ScopeUseRecord['agents'] = Object.create(null);
+    if (v && typeof v === 'object' && v.agents && typeof v.agents === 'object') Object.assign(agents, v.agents);
+    return { agents };
 }
 
 export async function writeScopeUse(storage: Storage, ownerGhii: string, record: ScopeUseRecord): Promise<void> {

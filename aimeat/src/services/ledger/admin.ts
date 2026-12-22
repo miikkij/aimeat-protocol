@@ -25,6 +25,8 @@
  * @usage
  *   import { getAdminLedger } from './admin.js';
  * @version-history
+ *   2026-12-22 — A day's per_model has no prototype, so a model an agent reports as `__proto__` is a
+ *     row of its own and changes no other object (security review portion 43).
  *   v2.0.0 — 2026-08-14 — Read the precomputed UsageRollup cuts instead of scanning every owner's
  *     daily rows. Response shape unchanged.
  *   v1.0.0 — 2026-07-11 — Initial: operator dashboard cross-user agent-ledger aggregate.
@@ -107,7 +109,9 @@ export async function getAdminLedger(
 
     let day = dayMap.get(r.bucket);
     if (!day) {
-      day = { date: r.bucket, cost_usd: 0, total_tokens: 0, calls: 0, per_model: {} };
+      // No prototype: a model's name is what an agent reported, and `__proto__` read from an ordinary
+      // object is the prototype every object in the process shares.
+      day = { date: r.bucket, cost_usd: 0, total_tokens: 0, calls: 0, per_model: Object.create(null) };
       dayMap.set(r.bucket, day);
     }
     const tokens = r.tokensIn + r.tokensOut;
