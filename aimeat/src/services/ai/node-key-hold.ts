@@ -28,6 +28,7 @@
  * @usage
  *   Every operation goes through services/ai/call-run.ts runHeldCall, which takes and ends the holds.
  * @version-history
+ *   2026-12-22 -- The end of a call's holds moves the spend mark (spend-mark.ts; round 13 of portion 31).
  *   2026-12-22 -- A hold says what it holds now, which bounds what a cancelled call is debited
  *     (security review portion 31).
  *   2026-12-22 -- holdCallSpend also holds the owner's daily budget and the app's cap; a hold can be
@@ -41,6 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import { AiCompletionError } from './errors.js';
 import { holdAgentCap, type AgentCapStanding } from '../agent/ai-keys.js';
 import { holdBudget, type BudgetHold, type BudgetStanding } from './budget-hold.js';
+import { noteCallEnded } from './spend-mark.js';
 
 /** What may still be spent on the node's key, as nodeKeyStanding answered it at plan time. */
 export interface NodeKeyRoom {
@@ -171,9 +173,15 @@ export function holdCallSpend<C extends { nodeKey?: NodeKeyHold }>(
     budget = holdBudget(plan.budget);
     const spend = budget;
     const held = holdNodeKeyCandidates(gaii, plan.candidates);
+    let done = false;
     return {
       candidates: held.candidates, raiseNodeKey: held.raise, heldOnNodeKey: held.heldUsd, budget: spend,
-      release: () => { held.release(); spend.release(); cap.release(); },
+      release: () => {
+        if (done) return;
+        done = true;
+        held.release(); spend.release(); cap.release();
+        noteCallEnded(gaii);
+      },
     };
   } catch (e) {
     budget?.release();

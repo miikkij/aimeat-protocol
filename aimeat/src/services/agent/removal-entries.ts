@@ -26,6 +26,8 @@
  *   if (await storage.deleteAgent(agent.gaii, agent.createdAt)) await runRemoval(deps, await confirmRemoval(storage, nodeId, entry));
  *   else await dropRemovals(storage, nodeId, [entry]);
  * @version-history
+ *   v1.0.1 — 2026-12-22 — noteLeftBehind leaves the entry of a removal that is running as it is (security
+ *     review portion 31, round 12).
  *   v1.0.0 — 2026-12-22 — Initial; the list and noteLeftBehind stood in clear-removed-agent-grants-once.ts
  *     (security review portion 31, round 11).
  */
@@ -116,9 +118,10 @@ export async function dropRemovals(storage: Storage, nodeId: string, entries: re
   });
 }
 
-/** These steps are still open for an agent that was removed at `at`. Replaces what stood for the name. */
+/** These steps are still open for an agent that was removed at `at`. Another entry of the name stays: a removal
+ *  that runs in another process has more steps open than these. */
 export async function noteLeftBehind(storage: Storage, nodeId: string, gaii: string, at: string, steps: readonly RemovalStep[]): Promise<void> {
-  await changeEntries(storage, nodeId, cur => [...cur.filter(e => e.gaii !== gaii), { id: randomUUID(), gaii, at, steps: [...steps] }]);
+  await changeEntries(storage, nodeId, cur => [...cur, { id: randomUUID(), gaii, at, steps: [...steps] }]);
 }
 
 /** The entry has these steps left; with none, it goes. */

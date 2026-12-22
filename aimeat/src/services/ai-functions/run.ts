@@ -29,6 +29,7 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   2026-12-22 — A run that waits shortly may say what ends it (`ended`; security review portion 31, round 12).
  *   2026-12-22 — `whenHeld` replaces `unattended`: what the run does when only calls in flight hold the
  *     budget, and what ends its wait (security review portion 31, round 5). A second question is never
  *     refused for calls in flight alone, so the paid first answer is not lost (round 7).
@@ -142,7 +143,8 @@ export interface FunctionRunResult {
  * `ended` reads whether the work is over, so nothing more is sent for it, and a waiting step of a
  * workflow body asks it too (RunChain.ended).
  */
-export type WhenHeld = { how: 'wait' | 'throw'; ended: () => Promise<boolean>; signal?: AbortSignal } | { how: 'beside' };
+export type WhenHeld = { how: 'wait' | 'throw'; ended: () => Promise<boolean>; signal?: AbortSignal }
+  | { how: 'beside'; ended?: () => Promise<boolean> };
 
 export interface RunOptions {
   /** The version asked for; a lock on the chain wins over it. */
@@ -320,7 +322,7 @@ async function runPromptBody(
     // A run that does not wait is refused only before its first question, when nothing is paid. A second
     // question goes ahead after a short wait, and a job's too, because the job holds its slot and its first
     // answer is paid (ai/budget-hold.ts inBesideTurn).
-    const beside = held?.how === 'beside' ? { refuse: problem === undefined }
+    const beside = held?.how === 'beside' ? { refuse: problem === undefined, ...(held.ended ? { ended: held.ended } : {}) }
       : held?.how === 'throw' && problem !== undefined ? { ended: held.ended } : null;
     if (chain.dryRun && pay.reveal) entry.sent = { system: systemPrompt, user: userPrompt };
     const call = () => completeForOwner(deps.storage, deps.config, payer, {
@@ -493,7 +495,7 @@ export async function runAiFunction(
     if (payerKind === 'buyer' && !ownersSide && !chain.dryRun && !chain.override) {
       sold = await chargeSoldRun(deps, { ref, ownerName: localName(rec.ownerGhii), name: rec.name, title: def.title, caller: session.principal, session: caller.spend! });
     }
-    const inner = { ...bodyChainOf(chain, ref, def), ...(opts.whenHeld && opts.whenHeld.how !== 'beside' ? { ended: opts.whenHeld.ended } : {}) };
+    const inner = { ...bodyChainOf(chain, ref, def), ...(opts.whenHeld?.ended ? { ended: opts.whenHeld.ended } : {}) };
     // In the owner's name: the owner's account, narrowed to the words the owner gave the function.
     const who = asOwner
       ? { principal: rec.ownerGhii, ownerGhii: rec.ownerGhii, narrow: await ownerWordsNow(storage, rec, def, ref) }

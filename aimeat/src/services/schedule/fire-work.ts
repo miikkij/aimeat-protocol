@@ -11,10 +11,13 @@
  *   request, and the start-up runs go one after another, so neither waits for the owner's ordinary calls:
  *   their call is held against what is really spent today and what the other calls of its kind hold, and
  *   waits for those at most fifteen seconds (ai/budget-hold.ts inBesideTurn). When they still go on, the run
- *   answers RUN_HELD.
+ *   answers RUN_HELD. After that wait the same questions are asked, but for "is it on": a person may run a
+ *   schedule that is turned off.
  * @structure fireWork(storage, job, run) · FIRE_ENDED · RUN_HELD
  * @usage const held = fireWork(storage, job, run);
  * @version-history
+ *   v1.2.0 — 2026-12-22 — "Run now" that waited sends nothing for a schedule deleted meanwhile, or whose
+ *     maker may no longer act (security review portion 31, round 12).
  *   v1.1.0 — 2026-12-22 — RUN_HELD: "Run now" on many schedules at once stays at the budget, and a run that
  *     found no room in time says why (security review portion 31, rounds 6 and 7).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 5).
@@ -39,17 +42,20 @@ export const RUN_HELD: JobRunResult = {
 
 export function fireWork(
   storage: Storage, job: ScheduledJobRecord, run: KindRun | undefined,
-): { how: 'wait'; ended: () => Promise<boolean>; signal: AbortSignal } | { how: 'beside' } {
-  if (run?.trigger !== 'cron') return { how: 'beside' };
+): { how: 'wait'; ended: () => Promise<boolean>; signal: AbortSignal } | { how: 'beside'; ended: () => Promise<boolean> } {
+  const mayNotRun = async (now: ScheduledJobRecord | null): Promise<boolean> => {
+    if (!now) return true;
+    const actor = await scheduleActor(storage, now);
+    return !actor.ok || (!actor.isOwner && !scopeIsCovered(actor.scopes, 'ai:use'));
+  };
+  if (run?.trigger !== 'cron') return { how: 'beside', ended: async () => mayNotRun(await storage.getScheduledJob(job.id)) };
   return {
     how: 'wait',
     signal: run.signal,
     ended: async () => {
       if (run.signal.aborted) return true;
       const now = await storage.getScheduledJob(job.id);
-      if (!now?.enabled) return true;
-      const actor = await scheduleActor(storage, now);
-      return !actor.ok || (!actor.isOwner && !scopeIsCovered(actor.scopes, 'ai:use'));
+      return !now?.enabled || mayNotRun(now);
     },
   };
 }

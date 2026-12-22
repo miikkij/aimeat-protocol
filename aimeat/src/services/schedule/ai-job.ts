@@ -15,6 +15,8 @@
  * @structure runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.4.6 -- 2026-12-22 -- "Run now" that waited sends nothing when its schedule was deleted meanwhile
+ *     (schedule/fire-work.ts; security review portion 31, round 12).
  *   v1.4.5 -- 2026-12-22 -- "Run now" that finds no room beside the other calls of its kind after a short wait
  *     is skipped with its reason, not failed (schedule/fire-work.ts RUN_HELD; security review portion 31, round 7).
  *   v1.4.4 -- 2026-12-22 -- A fire that waited is sent only while its schedule still runs, and a run a person
@@ -229,7 +231,7 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
     caller: actor.ai.caller,
     ...(actor.ai.agent ? { agent: actor.ai.agent } : {}),
     ...(actor.ai.verifiedApp ? { verifiedApp: actor.ai.verifiedApp } : {}),
-    ...(turn.how === 'beside' ? { besideRunning: { refuse: true } } : {}),
+    ...(turn.how === 'beside' ? { besideRunning: { refuse: true, ended: turn.ended } } : {}),
   });
   let result: Awaited<ReturnType<typeof ask>>;
   try {

@@ -13,6 +13,8 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.9.2 — 2026-12-22 — A settingsUrl that names a provider of the node goes to the button that allows an
+ *     agent's held key for it (security review portion 31).
  *   v1.9.1 — 2026-12-22 — A line or a settingsUrl that opens a provider also gives its control the focus: the
  *     key field, the button that allows a held key, or the test's select. A provider with no key opens at
  *     its key and not at a test that cannot run.
@@ -346,7 +348,8 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
     const id = providerIdIn('?open=' + encodeURIComponent(asked.open));
     // The sections around the providers are closed until the person opens them, so they open first.
     reveal();
-    const p = id ? (view.providers || []).find((x) => x.id === id && x.source === 'owner') : null;
+    const named = id ? (view.providers || []).find((x) => x.id === id) : null;
+    const p = named?.source === 'owner' ? named : null;
     if (p) {
       setOpenId(p.id);
       setKeyDraft('');
@@ -358,7 +361,9 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
     // looked for until it is there, for five seconds at most. With a provider the target is its test
     // (the capability select), at the foot of the opened panel, the only one open, or its key when the
     // key is held or missing, since that is what stopped the call; else the providers section.
-    if (!p) scrollToProviders();
+    // A provider of the node has no panel: its row has the button that allows an agent's held key.
+    if (!p && named?.auth?.key_held) scrollToKey(named.id);
+    else if (!p) scrollToProviders();
     else if (waitsForKey(p) && !asked.test) scrollToKey(p.id);
     else scrollToTest();
   }, [view, asked, reveal]);

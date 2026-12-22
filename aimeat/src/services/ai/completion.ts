@@ -21,6 +21,7 @@
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
+ *   2026-12-22 — A plan carries `spendMark` (ai/spend-mark.ts; security review portion 31, round 12).
  *   2026-12-22 — `besideRunning`: the node's own work that cannot wait is held against what is really
  *     spent and the other calls of its kind, not against every call in flight, and waits for those others a
  *     short time (ai/budget-hold.ts inBesideTurn; security review portion 31, rounds 5 to 7). `feeUsd`: a fee the caller knows is part of what the call holds.
@@ -196,6 +197,7 @@ import { nodeKeyStanding } from './allowance.js';
 import { outputCapOf } from './node-key-hold.js';
 import { watchAccount } from './account-watch.js';
 import { budgetStandingOf, inBesideTurn, type BesideWork } from './budget-hold.js';
+import { markSpend } from './spend-mark.js';
 import { estimatedCallPrice, type CallEstimate } from './call-estimate.js';
 import { freeModelOf } from './openrouter-region.js';
 import { emptyAttemptsCostUsd, withEmptyAttemptsCost } from './failed-attempts.js';
@@ -421,7 +423,12 @@ export async function prepareAiCall(
   if (!opts || typeof opts.caller !== 'string') {
     throw new AiCompletionError('INTERNAL', 500, 'An AI call must say who is asking (caller); none was given.');
   }
-  try { return await planAiCall(storage, config, gaii, opts); } catch (e) {
+  // Only a text call that named no model has another answer when the operator's key has no room: the free model.
+  const mayReplan = (opts.op ?? 'text') === 'text' && !opts.model;
+  try {
+    const plan = await planAiCall(storage, config, gaii, opts);
+    return mayReplan ? { ...plan, replan: () => planAiCall(storage, config, gaii, opts, { readOnly: true }) } : plan;
+  } catch (e) {
     if (!(e instanceof AiCompletionError)) throw e;
     const cap = opts.capability ?? OP_CAPABILITY[opts.op ?? 'text'] ?? (opts.hasImages ? 'vision' : 'text');
     throw await withPersonFix(e, storage, config, gaii, cap, opts.lang);
@@ -433,10 +440,13 @@ async function planAiCall(
   config: AimeatConfig,
   gaii: string,
   opts: PrepareAiCallOptions,
+  standing: { readOnly?: boolean } = {},
 ): Promise<AiCallPlan> {
   // A call of the node's own chat is the chat agent's, also when the caller did not repeat its name:
   // the agent's key, model and daily cap apply to it.
   if (opts.caller === 'chat' && !opts.agent) opts = { ...opts, agent: CHAT_AGENT_NAME };
+  // Before anything about money is read: a call that ends while this one is planned moves it (call-run.ts).
+  const spendMark = markSpend(gaii);
   const [apiKeyRecord, prefsRecord, usageRecord] = await Promise.all([
     storage.getMemory(gaii, 'openrouter.apikey'),
     storage.getMemory(gaii, 'openrouter.settings'),
@@ -547,7 +557,7 @@ async function planAiCall(
     ...(opts.estimate ? { estimate: opts.estimate } : {}),
     legacyModel,
     ...(locked ? { modelsLocked: true } : {}),
-    nodeAllowance: (key) => nodeKeyStanding(storage, config, gaii, key),
+    nodeAllowance: (key) => nodeKeyStanding(storage, config, gaii, key, standing),
   });
   const opRole = OP_ROLE[op];
   if (!route.candidates.length) throw refusalFor(route, op, capability, opRole ? roleModel(opRole) : textModel);
@@ -581,7 +591,7 @@ async function planAiCall(
     prefs, provider: first.provider.id, baseUrl: first.target.baseUrl, key: first.target.key, keyScope: first.keyScope,
     ...(opts.agent ? { agent: opts.agent } : {}),
     ...(agentCap.standing ? { agentCap: agentCap.standing } : {}),
-    budget: budgetStandingOf(gaii, usage, prefs, dailyBudgetUsd, appId, holdUsd, opts.besideRunning),
+    budget: budgetStandingOf(gaii, usage, prefs, dailyBudgetUsd, appId, holdUsd, opts.besideRunning), spendMark,
     ...(locked || policy.decision.allowed !== 'any' ? { modelRules: { allowed: policy.decision.allowed, locked } } : {}),
     ...(noCreditModel ? { noCreditModel } : {}),
     usage, dailyBudgetUsd, model: first.model, degradedToFree: false,

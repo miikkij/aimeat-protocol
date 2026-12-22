@@ -37,6 +37,9 @@
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   v1.15.1 — 2026-12-22 — A provider whose saved key cannot be used now is not one without a key, and an
+ *     embedding follows to the node only with the model the policy lets it have there, compared with the
+ *     provider it stands in for (security review portion 31, round 12).
  *   v1.15.0 — 2026-12-22 — A provider of the owner's that takes a key and has none saved does not keep the
  *     call from the node's providers: removing only the key had left the owner's agents and chat without
  *     a model on a node with a key of its own.
@@ -429,6 +432,10 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
   const { storage, config, gaii, capability, rules } = input;
   const { list, chosenBy, ownerListed, whenKeyless } = rawOrder(input);
   let withoutKey = 0;
+  /** The node's providers that stand in for the owner's without a key, and the model of the first of those:
+   *  an embedding on the node must be comparable with it. The owner's other providers are not held to it. */
+  const standIns = new Set<AiProvider>();
+  let keylessModel: string | undefined;
   // Speech moves to another provider only when the owner allows another voice (plan 11, section 7).
   const allowFallback = rules.fallback && input.fallback !== false && chosenBy !== 'call-provider'
     && (capability !== 'speech' || rules.speechVoiceMayChange);
@@ -497,7 +504,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     // by the catalogue's key for one model across types (catalog/equivalence.ts). So does an
     // embedding, always: another model's vectors cannot be compared with the first one's (plan 11,
     // section 7).
-    const firstModel = (candidates[0] ?? deferred[0]?.candidate)?.model;
+    const firstModel = (candidates[0] ?? deferred[0]?.candidate)?.model ?? (standIns.has(p) ? keylessModel : undefined);
     if ((input.requested || capability === 'embed') && firstModel && canonicalModelKey(chosen.model) !== canonicalModelKey(firstModel)) continue;
     leading ??= p;
     // Files: only a model that reads them itself, unless OpenRouter converts the PDF for it with the
@@ -631,17 +638,23 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
           const message = 'This server\'s shared AI key is sent only to OpenRouter. To use another address, add your own API key in your AI settings.';
           reject(p, 'node-key-host', message, { error: new AiCompletionError('NODE_KEY_HOST', 403, message) });
         } else {
-          const message = p.type === 'openrouter'
-            ? 'No OpenRouter API key configured. Set one in Settings.'
-            : `No API key is set for your provider '${p.title}'. Set it on the AI models page.`;
+          const message = saved.length
+            ? `The saved key of your provider '${p.title}' cannot be used now, so nothing is sent. Look at the provider on the AI models page.`
+            : p.type === 'openrouter'
+              ? 'No OpenRouter API key configured. Set one in Settings.'
+              : `No API key is set for your provider '${p.title}'. Set it on the AI models page.`;
           reject(p, 'no-key', message, { error: new AiCompletionError('NO_API_KEY', 400, message) });
           // The last of a list of providers without a key: the node's own follow (RawOrder.whenKeyless),
           // unless the owner said that only the chosen providers are tried, or that an error is shown
-          // instead of another provider. An embedding needs the same model, as in every fallback. The
-          // rules above and below judge them as any other, so a prompt kept on this machine stays.
-          if (++withoutKey === list.length && allowFallback && rules.extendToPool) {
-            const sameVectors = (q: AiProvider) => canonicalModelKey(modelOf(q, capability, input) ?? '') === canonicalModelKey(chosen.model);
-            list.push(...whenKeyless.filter(([q]) => capability !== 'embed' || sameVectors(q)));
+          // instead of another provider. A provider with a saved key is the owner's choice still, whatever
+          // keeps the key from use. An embedding needs the same model, as in every fallback (firstModel).
+          // The rules above and below judge them as any other, so a prompt kept on this machine stays.
+          if (!saved.length) {
+            keylessModel ??= chosen.model;
+            if (++withoutKey === list.length && allowFallback && rules.extendToPool) {
+              list.push(...whenKeyless);
+              for (const [q] of whenKeyless) standIns.add(q);
+            }
           }
         }
         continue;

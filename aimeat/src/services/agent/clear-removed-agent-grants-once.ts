@@ -45,6 +45,8 @@
  *   clearLeftOfAccount(storage, config, ghii) · noteLeftBehind (removal-entries.ts)
  * @usage await clearRemovedAgentGrantsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.3.1 — 2026-12-22 — An agent the owner makes again while the step runs keeps what it is given (security
+ *     review portion 31, round 12).
  *   v1.3.0 — 2026-12-22 — The list of removals moved to removal-entries.ts. An entry whose agent has a record is
  *     dropped (security review portion 31, round 11).
  *   v1.2.0 — 2026-12-22 — A retry runs the failed steps alone and leaves what was written since. An agent only
@@ -70,7 +72,7 @@ import { claimOnceOnlyStep } from '../once-only-step.js';
 import { PLACE_DEFAULT_KEY } from '../place-agent-scopes.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/records.js';
 import { WORKFLOW_CONSENT_PREFIX } from '../workflow/team-consent.js';
-import type { RemovalStep } from './clearing.js';
+import { RemovalOvertaken, type RemovalStep } from './clearing.js';
 import { forgetAgentGrants } from './forget-agent-grants.js';
 import { PROPOSAL_KEY_PREFIX } from './proposals.js';
 import { agentNamed, dropRemovals, noteLeftBehind, readRemovalEntries, runRemoval, type RemovalEntry } from './removal-entries.js';
@@ -165,11 +167,18 @@ export async function clearRemovedAgentGrantsOnce(storage: Storage, config: Aime
     }
     await dropRemovals(storage, config.nodeId, ofLiving);
     for (const gaii of new Set(witnessed.filter(w => !left.some(e => e.gaii === w)))) {
-      if (await storage.getAgent(gaii)) continue;
-      // One removed before 2026-12-22 is known to have left the grants, all of them and at no known time.
-      const missed = await forgetAgentGrants({ storage, config }, agentNamed(gaii));
-      if (missed.length) await noteLeftBehind(storage, config.nodeId, gaii, new Date().toISOString(), missed);
-      settled(gaii, missed);
+      // One removed before 2026-12-22 is known to have left the grants, all of them and at no known time. What
+      // is written from now on is a new agent's of the name, which the owner may approve in another process.
+      const before = new Date().toISOString();
+      const still = async (): Promise<void> => { if (await storage.getAgent(gaii)) throw new RemovalOvertaken(gaii); };
+      try {
+        await still();
+        const missed = await forgetAgentGrants({ storage, config }, agentNamed(gaii), { still, before });
+        if (missed.length) await noteLeftBehind(storage, config.nodeId, gaii, before, missed);
+        settled(gaii, missed);
+      } catch (err) {
+        if (!(err instanceof RemovalOvertaken)) throw err;
+      }
     }
     const steps = [...new Set([...failed.values()].flat())];
     if (steps.length) throw new Error(`what ${failed.size} removed agent(s) had by name was not all cleared (${steps.join(', ')}); the next start tries again`);

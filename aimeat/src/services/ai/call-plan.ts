@@ -11,6 +11,7 @@
  * @structure AiCallPlan · targetOf · callRegionOf · planFor
  * @usage import { prepareAiCall, planFor, type AiCallPlan } from './completion.js';
  * @version-history
+ *   2026-12-22 — AiCallPlan.spendMark (security review portion 31, round 12).
  *   2026-12-22 — AiCallPlan.budget (F-f82774d1d0) and AiCallPlan.modelRules (security review portion 31).
  *   2026-12-16 — AiCallPlan.agentCap: the asking agent's cap standing, held while the call runs
  *     (security review portion 19, F-a30c7e0db6).
@@ -25,6 +26,7 @@ import type { AppAiRoleParams } from '../app/ai-roles.js';
 import type { UsageRecord } from './usage-record.js';
 import type { AgentCapStanding } from '../agent/ai-keys.js';
 import type { BudgetStanding } from './budget-hold.js';
+import type { SpendMark } from './spend-mark.js';
 
 /**
  * Everything decided BEFORE a model is called, for one owner and one call.
@@ -94,6 +96,10 @@ export interface AiCallPlan {
   agentCap?: AgentCapStanding;
   /** The owner's daily budget and the app's cap as they stood, held the same way (budget-hold.ts). */
   budget?: BudgetStanding;
+  /** Taken before the plan read what is spent: call-run.ts reads it again when it has moved (spend-mark.ts). */
+  spendMark?: SpendMark;
+  /** Plans a text call that named no model again, when its price no longer fits as it is held (call-run.ts). */
+  replan?: () => Promise<AiCallPlan>;
   /** The policy or the operator limits the models this call may use: a tool of the provider that runs
    *  another model must name an allowed one (provider-tools.ts). Absent when no rule is in force. */
   modelRules?: { allowed: string[] | 'any'; locked: boolean };

@@ -181,7 +181,8 @@ function providerRow(ctx, p) {
     <${Row} key=${p.id} open=${open} id=${'ai-provider-' + p.id}>
       <${Name} meta=${meta} warn=${!!p.problem}>${p.title}<//>
       <${Desc} sub=${p.problem || heldWords(held) || p.data_statement || ''}>${caps.length ? caps.map((c) => x('cap.' + c)).join(' · ') : x('pv.noCaps')}<//>
-      <${Who} sub=${healthWords(p)} warn=${!!held || (own && p.auth?.type === 'key' && (!p.auth?.has_key || !!p.auth?.key_held))}>${keyWords(p)}<//>
+      <${Who} sub=${healthWords(p)} warn=${!!held || (own && p.auth?.type === 'key' && (!p.auth?.has_key || !!p.auth?.key_held))}>${own ? keyWords(p)
+        : html`<${Stack} gap="none" id=${'ai-key-' + p.id} focusLabel=${x('keyLabel')}>${keyWords(p)}<//>`}<//>
       <${Doors}>
         ${held ? html`<${Action} small row id=${allowKeyId(p.id)} disabled=${pv.busy === 'key'} onClick=${() => pv.allowKey(p.id, held.sends_to)}>${x('pv.allowKey')}<//>` : null}
         ${testable ? html`<${Action} small row disabled=${pv.busy === 'test'} onClick=${() => pv.testNow(p, testable)}>${x('pv.testNow')}<//>` : null}

@@ -37,6 +37,8 @@
  *   const agent = agentNameOf(caller.principal, caller.gaii);
  *   const key = agent ? await readAgentKey(storage, config, caller.gaii, agent, 'decide', url) : null;
  * @version-history
+ *   2026-12-22 — holdAgentCapNow: the cap is held on what is spent when the call starts, not when it was
+ *     planned (services/ai/spend-mark.ts; security review portion 31, round 12).
  *   2026-12-22 — readAgentKey asks for the address the call goes to (security review portion 31).
  *   2026-12-22 — addAgentSpend keeps its sums in objects with no inherited names, so an app id such as
  *     `__proto__` is one more row (security review portion 31, F-0856a54d03).
@@ -71,6 +73,7 @@ import { nameMap } from '../../utils/name-map.js';
 import { payerOfPrincipal, askerOf, type AiPayer } from '../caller-facts.js';
 import { recordAiKeyChanged } from '../ai/settings-trail.js';
 import { OPENROUTER_HOST, openDecisionModelKey, openStoredKey } from '../ai/key-binding.js';
+import { hasSpendMoved, markSpend, MAX_SPEND_READS, type SpendMark } from '../ai/spend-mark.js';
 
 /** The two models an agent may hold a key for. */
 export type AgentAiModel = 'decide' | 'openrouter';
@@ -240,7 +243,11 @@ async function agentToday(storage: Storage, ownerGhii: string, agent: string): P
  * against the cap while it runs (holdAgentCap). `holdUsd` is the call's own estimate or the average
  * cost of the agent's calls today, whichever is larger.
  */
-export interface AgentCapStanding { key: string; agent: string; capUsd: number; spentUsd: number; holdUsd: number }
+export interface AgentCapStanding {
+  key: string; agent: string; capUsd: number; spentUsd: number; holdUsd: number;
+  /** Taken before `spentUsd` was read (services/ai/spend-mark.ts). */
+  mark: SpendMark;
+}
 
 // process-local: the estimates of a capped agent's calls in flight, held per process as the node-key
 // holds are (services/ai/node-key-hold.ts); a second process does not see this one's calls in flight.
@@ -261,11 +268,12 @@ export async function agentCapStanding(
   const prefs = ((await storage.getMemory(ownerGhii, SETTINGS_RECORD))?.value as Record<string, unknown>) ?? {};
   const cap = agentCapOf(prefs, agent);
   if (cap === null) return { refusal: null };
+  const mark = markSpend(ownerGhii);
   const { spent, calls } = await agentToday(storage, ownerGhii, agent);
   const key = `${ownerGhii}\n${agent}`;
   const held = heldByAgent.get(key) ?? 0;
   const standing: AgentCapStanding = {
-    key, agent, capUsd: cap, spentUsd: spent,
+    key, agent, capUsd: cap, spentUsd: spent, mark,
     holdUsd: Math.max(Number.isFinite(estimateUsd) && estimateUsd > 0 ? estimateUsd : 0, calls > 0 ? spent / calls : 0),
   };
   return { refusal: spent + held >= cap ? capHitMessage(agent, spent, held, cap) : null, standing };
@@ -293,6 +301,18 @@ export function holdAgentCap(s: AgentCapStanding | undefined): { refusal: string
       if (left > 1e-12) heldByAgent.set(s.key, left); else heldByAgent.delete(s.key);
     },
   };
+}
+
+/**
+ * holdAgentCap for a caller that did other work since it read the standing: when a call of the account was
+ * recorded meanwhile, the standing is read again first (services/ai/spend-mark.ts).
+ */
+export async function holdAgentCapNow(storage: Storage, standing: AgentCapStanding | undefined): Promise<ReturnType<typeof holdAgentCap>> {
+  let s = standing;
+  for (let reads = 0; s && reads < MAX_SPEND_READS && hasSpendMoved(s.mark); reads++) {
+    s = (await agentCapStanding(storage, s.mark.account, s.agent, s.holdUsd)).standing;
+  }
+  return holdAgentCap(s);
 }
 
 /** The agent's daily cap in USD, or null when the owner set none. */

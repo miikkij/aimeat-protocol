@@ -56,6 +56,8 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-22 — The agent's cap is read again when a call was recorded since (holdAgentCapNow; security
+ *     review portion 31, round 12).
  *   2026-12-22 — The stored keys are read for the address the decision goes to (services/ai/key-binding.ts).
  *   2026-12-22 — An app in custody is refused (423 APP_IN_CUSTODY), as its completions are, and the
  *     ledger names an ecosystem app as who asked (security review portion 31, C3, remark 14). A
@@ -128,7 +130,8 @@ import {
 import { takeSlot } from './pacer.js';
 import { readDecidePolicy, readOwnDecideKey } from './settings.js';
 import { DecideError } from './errors.js';
-import { agentNameOf, readAgentKey, agentCapStanding, holdAgentCap, type AgentCapStanding } from '../agent/ai-keys.js';
+import { agentNameOf, readAgentKey, agentCapStanding, holdAgentCapNow, type AgentCapStanding } from '../agent/ai-keys.js';
+import { noteCallEnded } from '../ai/spend-mark.js';
 import { ruleForCaller, type RuleCallerKind } from './rules.js';
 import { evaluateRule, fieldsOutside, type DecisionRule } from './rule-validate.js';
 import { gateSettingOf, gateApplies, openGateItem } from './gate.js';
@@ -566,9 +569,9 @@ export async function decideForOwner(
       { retry_after_ms: wait });
   }
 
-  // 7 ── the call, held against the agent's daily cap until it is metered (holdAgentCap): of the
+  // 7 ── the call, held against the agent's daily cap until it is metered (holdAgentCapNow): of the
   //      decisions an agent sends side by side, each sees the ones still running.
-  const capHeld = holdAgentCap(agentCap);
+  const capHeld = await holdAgentCapNow(storage, agentCap);
   if ('refusal' in capHeld) throw new DecideError('AGENT_QUOTA_EXHAUSTED', 402, capHeld.refusal);
   let res;
   try {
@@ -606,8 +609,9 @@ export async function decideForOwner(
       ...(agent ? { agent } : {}), ...(verifiedApp ? { verifiedApp } : {}),
     });
   } finally {
-    // The spend is metered (or failed to be): the hold ends.
+    // The spend is metered (or failed to be): the hold ends, and a call planned before that reads again.
     capHeld.release();
+    noteCallEnded(caller.gaii);
   }
 
   const j = await judge(answers);

@@ -613,6 +613,8 @@ describe('the second question of an AI function whose first answer had the wrong
                 id: `sched:${i}`, name: `d${i}`, displayName: 'd', type: 'function', cron: '0 0 1 1 *', enabled: true, ownerScope: node.owner, createdBy: node.owner, createdAt: now(), updatedAt: now(),
                 input: { function: id, input: { text: `who-${i}` }, outputKey: `notes.${i}` },
             };
+            // "Run now" runs a stored schedule, and asks after a wait whether it still is one.
+            await node.storage.createScheduledJob(job as never);
             await pause(i * 9);
             return runFunctionScheduleJob(node.storage, node.config, job as never, { trigger: 'manual', signal: new AbortController().signal } as never).then(r => r.skipCode ?? 'ran', (e: Error) => e.message);
         }));

@@ -641,6 +641,14 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/ai/spend-mark.ts :: let :: endedOnNode": {
+      "count": 1,
+      "reason": "How many calls ended in this process, so a call that is about to hold its price knows that the node-wide figures it read are old. A second process's calls move no mark here, as their holds are not seen here either; what they cost is in the store."
+    },
+    "src/services/ai/spend-mark.ts :: map :: ended": {
+      "count": 1,
+      "reason": "The same count for one account. It decides only whether the figures are read again before a hold; a call that ended in another process is counted from the next read of the stored spend, as before."
+    },
     "src/services/ai/voice.ts :: map :: speechPrices": {
       "count": 1,
       "reason": "DEBT"

@@ -25,6 +25,8 @@
  *   const standing = await nodeKeyStanding(storage, config, gaii);
  *   if (!standing.mayPay) { … the free model for a call that named none, or refuse with standing.message … }
  * @version-history
+ *   v1.11.1 — 2026-12-22 — nodeKeyStanding `readOnly`: asked without granting the starter (security review
+ *     portion 31, round 13).
  *   v1.11.0 — 2026-12-22 — A visitor from a node whose id is one word has its record where no principal
  *     writes, as every other visitor; nodeKeyStanding answers for a test of the decision model's key
  *     (`decide-test`; security review portion 31).
@@ -322,9 +324,12 @@ function parseNodeDay(v: unknown): NodeDay {
  * an account with a spent allowance kept spending them (security review portion 31, F-dcb0509f9a).
  * `key: 'decide-test'` is answered the same way, so on such a node a person can still ask whether the
  * node's decision key works.
+ *
+ * `readOnly`: the starter is not granted, so nothing is written. For a call that asks again after its
+ * plan granted it: the account may have been removed in between, and a grant would write under its name.
  */
 export async function nodeKeyStanding(
-  storage: Storage, config: AimeatConfig, gaii: string, key: OperatorKey = 'openrouter',
+  storage: Storage, config: AimeatConfig, gaii: string, key: OperatorKey = 'openrouter', { readOnly = false } = {},
 ): Promise<NodeKeyStanding> {
   // The money the key itself has, as OpenRouter keeps it, comes first: on a customer node it is the
   // balance the owner bought, and the allowance below is set high on purpose (ai/node-key-balance.ts).
@@ -332,7 +337,7 @@ export async function nodeKeyStanding(
     return { remainingUsd: 0, mayPay: false, reason: 'node-key-spent',
       message: 'The AI allowance this node bought is used up. The owner buys more, sets their own key in their AI settings, or turns on the free model.' };
   }
-  const rec = await readAllowance(storage, config, gaii);
+  const rec = readOnly ? await storedAllowance(storage, config, gaii) ?? empty() : await readAllowance(storage, config, gaii);
   if ((key === 'provider' || key === 'decide-test') && !(rec.granted_usd > 0) && config.aiNodeKeyWhenSpent !== 'limits') {
     return { remainingUsd: 0, mayPay: true, unlimited: true };
   }

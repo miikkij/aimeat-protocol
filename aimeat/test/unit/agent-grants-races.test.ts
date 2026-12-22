@@ -15,6 +15,8 @@
  *   What the clearing takes away is agent-grants-removed.test.ts. Real SQLite store, real services.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-grants-races.test.ts
  * @version-history
+ *   2026-12-22 — The start step beside another process, and a group the agent had left (security review
+ *     portion 31, round 12).
  *   2026-12-22 — The record goes before the entries, not after them: the two cases on the order say so
  *     (security review portion 31, round 11).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 9).
@@ -289,12 +291,35 @@ describe('the removal beside a change somebody else makes', () => {
     expect(await storage.getConversation('g0')).toMatchObject({ createdBy: ALICE, participants: [ALICE, BOB, CAROL] });
   });
 
+  it('and one it opened and then left, with its owner or another agent of theirs still in it; another\'s group stays another\'s', async () => {
+    await agent('helper');
+    await group('g1', { createdBy: SCOUT });
+    await group('g2', { createdBy: SCOUT, participants: [BOB, CAROL, SCOUT, `helper#${ALICE}`] });
+    await group('g3', { createdBy: BOB });
+    for (const id of ['g1', 'g2', 'g3']) await leaveGroupConversation(ctx(), { actor: SCOUT, conversationId: id });
+    expect((await storage.getConversation('g1'))!.createdBy).toBe(SCOUT);
+    await removeScout();
+    expect(await storage.getConversation('g1')).toMatchObject({ createdBy: ALICE, participants: [ALICE, BOB, CAROL] });
+    expect(await storage.getConversation('g2')).toMatchObject({ createdBy: ALICE, participants: [BOB, CAROL, `helper#${ALICE}`] });
+    expect(await storage.getConversation('g3')).toMatchObject({ createdBy: BOB, participants: [ALICE, BOB, CAROL] });
+  });
+
+  it('and one where only an outside app of its owner is left beside the others', async () => {
+    const shop = `eco:shop#${ALICE}`;
+    await storage.createEcosystemApp({ app: 'shop', owner: 'alice', geai: shop, displayName: 'shop', publicKey: 'pk-shop', scopes: [], status: 'active', morselBalance: 0, createdAt: AT, updatedAt: AT, approvedAt: AT, lastSeen: AT } as never);
+    await group('g4', { createdBy: SCOUT, participants: [BOB, SCOUT, shop] });
+    await leaveGroupConversation(ctx(), { actor: SCOUT, conversationId: 'g4' });
+    await removeScout();
+    expect(await storage.getConversation('g4')).toMatchObject({ createdBy: ALICE, participants: [BOB, shop] });
+  });
+
   it('an owner who is a member, or has an open invitation, is a member once and not invited any more', async () => {
     await storage.createConversation({ id: 'h0', kind: 'group', subject: 'h0', participants: [BOB, SCOUT], createdBy: BOB, invited: [ALICE, SCOUT], createdAt: AT, updatedAt: AT } as never);
     await storage.createConversation({ id: 'h1', kind: 'group', subject: 'h1', participants: [BOB], createdBy: BOB, invited: [ALICE, SCOUT], createdAt: AT, updatedAt: AT } as never);
     await removeScout();
-    expect(await storage.getConversation('h0')).toMatchObject({ participants: [BOB, ALICE], invited: [], createdBy: BOB });
-    expect(await storage.getConversation('h1')).toMatchObject({ participants: [BOB], invited: [ALICE], createdBy: BOB });
+    const [taken, waiting] = [(await storage.getConversation('h0'))!, (await storage.getConversation('h1'))!];
+    expect([taken.participants, taken.invited ?? []]).toEqual([[BOB, ALICE], []]);
+    expect([waiting.participants, waiting.invited ?? []]).toEqual([[BOB], [ALICE]]);
   });
 
   it('a recipe the owner turns off while scout is removed stays off, and scout is out of both', async () => {
@@ -317,6 +342,62 @@ describe('the removal beside a change somebody else makes', () => {
     spy.mockRestore();
     if (!turnedOff) await off();
     for (const app of apps) expect(await storage.getAutomationRecipe('alice', app)).toMatchObject({ enabled: false, agents: ['painter'], email: true });
+  });
+});
+
+describe('the first start of one process beside another process', () => {
+  const LEFT = 'agents.removed.left-behind';
+  const entries = async () => (((await storage.getMemory(`system@${NODE}`, LEFT))?.value as { agents?: { steps: string[] }[] } | undefined)?.agents ?? []);
+  /** Another process on the same database: `over` replaces some of its storage calls. */
+  const process2 = (over: Record<string, unknown>): Storage => new Proxy(storage as object, {
+    get(t, p) {
+      if (typeof p === 'string' && p in over) return over[p];
+      const v = Reflect.get(t, p, t) as unknown;
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+    },
+  }) as Storage;
+
+  it('an agent the owner makes again under the name meanwhile keeps the limit on its tools', async () => {
+    await group('trip', { participants: [BOB, SCOUT], createdBy: BOB });
+    await storage.deleteAgent(SCOUT);
+    let made = false;
+    await clearRemovedAgentGrantsOnce(process2({
+      getAgent: async (gaii: string) => {
+        const before = await storage.getAgent(gaii);
+        if (gaii === SCOUT && !made) { made = true; await agent('scout'); await limit(SCOUT); }
+        return before;
+      },
+    }), config);
+    expect(await limited()).toEqual([SCOUT]);
+  });
+
+  it('the entry of a removal that runs there keeps its open steps when a write fails here', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+    await limit(SCOUT);
+    await giveRoles(SCOUT);
+    let go!: () => void, deleted!: () => void;
+    const held = new Promise<void>(r => { go = r; }), gone = new Promise<void>(r => { deleted = r; });
+    const real = storage.revokeSessionsByGaii.bind(storage);
+    vi.spyOn(storage, 'revokeSessionsByGaii').mockImplementationOnce(async (...a) => { deleted(); await held; return real(...a); });
+    let removing: Promise<unknown> | undefined;
+    await expect(clearRemovedAgentGrantsOnce(process2({
+      getMemory: async (owner: string, key: string) => {
+        const read = await storage.getMemory(owner, key);
+        // The list was read before the removal there began.
+        if (key === LEFT && !removing) { removing = removeScout(); await gone; }
+        return read;
+      },
+      setMemoryIfVersion: async (r: { key: string }, v: number) => {
+        if (r.key.includes('app-1')) throw new Error('SQLITE_BUSY: database is locked');
+        return storage.setMemoryIfVersion(r as never, v);
+      },
+    }), config)).rejects.toThrow(/service roles/);
+    expect(Math.max(...(await entries()).map(e => e.steps.length))).toBeGreaterThan(10);
+    go();
+    await removing;
+    await clearRemovedAgentGrantsOnce(storage, config);
+    expect([await entries(), await roles(), await limited()]).toEqual([[], [], []]);
+    vi.restoreAllMocks();
   });
 });
 

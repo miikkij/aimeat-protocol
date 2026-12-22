@@ -17,6 +17,10 @@
  *   when that does not fit any longer (F-2602bbefc0, F-ba23965b62). Holding every possible attempt
  *   from the start would refuse a normal call near a limit.
  *
+ *   HELD ON WHAT IS SPENT NOW. A plan takes a moment, and a call that is recorded and ends its hold in that
+ *   moment is in neither figure of the plan. The money is read again then (spend-mark.ts), before the hold,
+ *   and a call the operator's key no longer carries is planned once more (holdOnMoneyNow).
+ *
  *   A REQUEST THAT WAS SENT AND NOT ANSWERED, because its caller cancelled it or it timed out, may
  *   have been billed, and the provider tells the node nothing. On a key the operator pays the call's
  *   input price, or the price its attempt learned, is settled, never more than what the call holds,
@@ -32,6 +36,11 @@
  *   const call = await runHeldCall({ storage, config, gaii, plan, source: 'ai-embed', appId }, (c) => gatewayEmbed(…));
  *   const settled = await call.settle({ model, … });
  * @version-history
+ *   v1.3.1 — 2026-12-22 — A call that no longer fits what is left on the operator's key is planned once more,
+ *     so a text call that named no model still gets the free model; asking what is left again never writes
+ *     (security review portion 31, round 13).
+ *   v1.3.0 — 2026-12-22 — The plan's figures are read again when a call of the account was recorded since they
+ *     were read: the budget, the agent's cap and the node key's room (security review portion 31, round 12).
  *   v1.2.0 — 2026-12-22 — A call that failed after its account was erased throws ACCOUNT_GONE whatever
  *     the provider said, and no other provider is tried for it (security review portion 31).
  *   v1.1.0 — 2026-12-22 — An unanswered call is estimated at what it holds at most, an HTTP refusal at
@@ -44,6 +53,7 @@ import { logger } from '../../utils/logger.js';
 import { accountGoneError, watchAccount, type AccountWatch } from './account-watch.js';
 import { nodeKeyStanding } from './allowance.js';
 import type { AiCallOutcome, AiCallSettlement } from './call-outcome.js';
+import { budgetStandingWith } from './budget-hold.js';
 import { planFor, type AiCallPlan } from './call-plan.js';
 import { AiCompletionError } from './errors.js';
 import { emptyAttemptsCostOf } from './failed-attempts.js';
@@ -51,6 +61,9 @@ import type { FailureClass } from './health.js';
 import { holdCallSpend, tooCostlyMessage } from './node-key-hold.js';
 import type { AiCandidate } from './route-plan.js';
 import { neverReached, runRoute, type AiRoute } from './route-run.js';
+import { agentCapStanding } from '../agent/ai-keys.js';
+import { hasSpendMoved, markSpend, MAX_SPEND_READS } from './spend-mark.js';
+import { getTodayUsage } from './usage-record.js';
 import { countForGoneAccount, recordFailedAttempts, settleAiCall, type FailedAttempt } from './settlement.js';
 
 /** What one attempt may ask about its money. */
@@ -132,16 +145,65 @@ function failedCostOf(money: RunningMoney, e: unknown, c: AiCandidate, cls: Fail
   return estimate > 0 ? { costUsd: known + estimate, estimated: true } : { costUsd: known };
 }
 
+const operatorKeyOf = (c: AiCandidate): 'provider' | 'openrouter' => (c.provider.auth.type === 'env' ? 'provider' : 'openrouter');
+
+/** Was a call recorded since the plan read what is spent? The node-wide total counts when a candidate is held to it. */
+const isMoneyOld = ({ plan, candidates }: { plan: AiCallPlan; candidates: AiCandidate[] }): boolean =>
+  !!plan.spendMark && hasSpendMoved(plan.spendMark, candidates.some(c => c.nodeKey?.room.nodeHeadroomUsd !== undefined));
+
+/** The plan and the candidates to run, on what is spent and left now. What the call may cost stays as planned. */
+async function withMoneyNow(
+  { storage, config, gaii }: Pick<HeldCallInput<unknown>, 'storage' | 'config' | 'gaii'>, plan: AiCallPlan, candidates: AiCandidate[], account: AccountWatch,
+): Promise<{ plan: AiCallPlan; candidates: AiCandidate[] }> {
+  if (await account.gone()) throw accountGoneError();
+  const spendMark = markSpend(gaii);
+  const usage = await getTodayUsage(storage, gaii);
+  const agentCap = plan.agentCap && (await agentCapStanding(storage, gaii, plan.agentCap.agent, plan.agentCap.holdUsd)).standing;
+  const rooms = new Map<string, Awaited<ReturnType<typeof nodeKeyStanding>>>();
+  const now: AiCandidate[] = [];
+  for (const c of candidates) {
+    if (!c.nodeKey || c.nodeKey.unlimited) { now.push(c); continue; }
+    const key = operatorKeyOf(c);
+    const room = rooms.get(key) ?? await nodeKeyStanding(storage, config, gaii, key, { readOnly: true });
+    rooms.set(key, room);
+    now.push({ ...c, nodeKey: { ...c.nodeKey, room } });
+  }
+  return { plan: { ...plan, usage, spendMark, agentCap, ...(plan.budget ? { budget: budgetStandingWith(plan.budget, usage) } : {}) }, candidates: now };
+}
+
+/**
+ * Take the call's holds on what is spent and left now. When what is left on the operator's key no longer
+ * carries a text call that named no model, it is planned once more (AiCallPlan.replan), so it gets what the
+ * same call gets a moment later: the free model (route-plan.ts). Every other call is refused, as it was. Not
+ * for a caller that chose among the candidates itself.
+ */
+async function holdOnMoneyNow(
+  input: Pick<HeldCallInput<unknown>, 'storage' | 'config' | 'gaii' | 'plan' | 'candidates'>, account: AccountWatch,
+): Promise<{ plan: AiCallPlan; held: RunningMoney['held'] }> {
+  let ready = { plan: input.plan, candidates: input.candidates ?? input.plan.candidates };
+  for (let replan = input.candidates ? undefined : input.plan.replan; ; replan = undefined) {
+    for (let reads = 0; reads < MAX_SPEND_READS && isMoneyOld(ready); reads++) ready = await withMoneyNow(input, ready.plan, ready.candidates, account);
+    // Nothing is awaited between that question and the hold.
+    try { return { plan: ready.plan, held: holdCallSpend(input.gaii, { ...ready.plan, candidates: ready.candidates }) }; } catch (e) {
+      if (!replan || !(e instanceof AiCompletionError) || e.code !== 'QUOTA_EXHAUSTED' || !ready.candidates.some(c => c.nodeKey)) throw e;
+      if (await account.gone()) throw accountGoneError();
+      ready = await replan().then(again => ({ plan: again, candidates: again.candidates }), (why: unknown) => {
+        logger.debug('[ai] the call has no other plan; its refusal stands', { gaii: input.gaii, why: String(why) });
+        throw e;
+      });
+    }
+  }
+}
+
 /** The questions one candidate's attempt may ask about its money while the call holds it. */
 function moneyOf(input: Pick<HeldCallInput<unknown>, 'storage' | 'config' | 'gaii' | 'plan'>, money: RunningMoney, c: AiCandidate): AttemptMoney {
   const { storage, config, gaii, plan } = input;
   const { held } = money;
-  const standing = () => nodeKeyStanding(storage, config, gaii, c.provider.auth.type === 'env' ? 'provider' : 'openrouter');
+  const standing = () => nodeKeyStanding(storage, config, gaii, operatorKeyOf(c), { readOnly: true });
   const oneMoreUsd = c.nodeKey?.estimateUsd ?? plan.budget?.holdUsd ?? 0;
   return {
     mayAskAgain: async (spentUsd) => {
-      // Nobody is left to answer, and asking the standing would write the starter under the freed name.
-      if (await money.account.gone()) return false;
+      if (await money.account.gone()) return false; // nobody is left to answer
       // The owner's limits, by what is really spent: an estimate never stops a call on an own key.
       if (held.budget.reachedWith(spentUsd)) return false;
       if (plan.agentCap && plan.agentCap.spentUsd + spentUsd >= plan.agentCap.capUsd) return false;
@@ -173,10 +235,10 @@ function moneyOf(input: Pick<HeldCallInput<unknown>, 'storage' | 'config' | 'gai
 export async function runHeldCall<T>(
   input: HeldCallInput<T>, attempt: (c: AiCandidate, money: AttemptMoney) => Promise<T>,
 ): Promise<HeldCall<T>> {
-  const { storage, config, gaii, plan, source, appId, signal } = input;
+  const { storage, config, gaii, source, appId, signal } = input;
   const call = { ...(appId !== undefined ? { appId } : {}), source };
-  const held = holdCallSpend(gaii, input.candidates ? { ...plan, candidates: input.candidates } : plan);
   const account = watchAccount(storage, gaii);
+  const { plan, held } = await holdOnMoneyNow(input, account);
   const money: RunningMoney = { held, learnedUsd: new Map(), account };
   /** The node's key paid for an account that is gone: only the node's own total of the day counts it. */
   const countOnNodeOnly = (costs: Array<{ usd: number; scope: AiCandidate['keyScope'] }>): Promise<void> =>
@@ -195,7 +257,7 @@ export async function runHeldCall<T>(
     }, async (c) => {
       // Cancelled before anything was sent: nothing can have been billed.
       if (signal?.aborted) throw Object.assign(new Error('The call was cancelled before it was sent.'), { status: 502, notSent: true });
-      return attempt(c, moneyOf(input, money, c));
+      return attempt(c, moneyOf({ storage, config, gaii, plan }, money, c));
     }, (e, c, cls) => failedCostOf(money, e, c, cls));
   } catch (e) {
     try {

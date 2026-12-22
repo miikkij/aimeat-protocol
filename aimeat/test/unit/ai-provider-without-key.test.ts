@@ -10,6 +10,8 @@
  *   not leave it.
  * @usage cd aimeat && npx vitest run test/unit/ai-provider-without-key.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A saved key that cannot be used is not a missing one, and an embedding follows to
+ *     the node only with the same model, whatever the model policy picks there (security review portion 31, round 12).
  *   v1.0.0 — 2026-12-22 — Initial, with the fix.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -27,6 +29,7 @@ import { clearHealth } from '../../src/services/ai/health.js';
 import { resetRegionModelsForTests } from '../../src/services/ai/openrouter-region.js';
 import { resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';
 import { NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';
+import { uninstallExtension } from '../../src/services/extension/lifecycle.js';
 import { deleteOwnerProviderKey, putOwnerAiProvider, setAgentProviderKey, setOwnerProviderKey } from '../../src/services/ai/provider-store.js';
 
 const encryptionKey = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20';
@@ -92,6 +95,50 @@ describe('the node answers for an owner whose own provider has no key', () => {
         await embed('openai/text-embedding-3-small');
         await ask1().catch(() => undefined);
         expect(providerNet.sent.map(c => c.body.model)).toEqual(['openai/text-embedding-3-small']);
+    });
+});
+
+describe('an embedding under a model policy that names a model for each kind of provider', () => {
+    const SMALL = 'openai/text-embedding-3-small', LARGE = 'openai/text-embedding-3-large';
+    const embedding = () => embedForOwner(node.storage, node.config, node.owner, { input: ['a'], caller: 'owner' } as never);
+    const allow = (...refs: string[]) => node.record('ai.policy.models', { version: 1, mode: 'custom', allow: refs, appliesTo: { owner: true, chat: true, agents: true, apps: true }, apps: {}, agents: {} });
+    const serving = (model: string) => ({ capabilities: { embed: { enabled: true, pool: true, model } } });
+    beforeEach(async () => {
+        await start({ ...onNodeKey(1), modelDefaultEmbed: SMALL });
+        providerNet.answer = (call) => jsonAnswer({ object: 'list', model: String(call.body.model), data: [{ index: 0, embedding: [0.1, 0.2] }], usage: { prompt_tokens: 3, total_tokens: 3, cost: 0.00001 } });
+    });
+
+    it('is not answered by the node with another model than the provider without a key has', async () => {
+        await put('alpha', serving(SMALL));
+        await allow(`openai-compatible:${SMALL}`, `openrouter:${LARGE}`);
+        await expect(embedding()).rejects.toMatchObject({ code: 'NO_API_KEY' });
+        expect(providerNet.sent).toHaveLength(0);
+    });
+
+    it('KEPT: another provider of the owner\'s that works answers with its own model, after one without a key', async () => {
+        await put('alpha', { type: 'openrouter', baseUrl: undefined, ...serving(LARGE) });
+        await put('beta', serving(SMALL));
+        await setKey('beta');
+        await routing({ defaults: { embed: ['alpha', 'beta'] } });
+        await embedding();
+        expect(providerNet.sent.map(c => [new URL(c.url).hostname, c.body.model])).toEqual([['beta.test', SMALL]]);
+    });
+});
+
+describe('a provider whose extension was uninstalled', () => {
+    it('with a key still saved, is refused and nothing goes to the node', async () => {
+        await start();
+        await node.storage.createExtension({
+            name: 'example-ai', version: '1.0.0', description: 'An AI service', author: 'alice', status: 'active', requiredApis: [],
+            actions: [], limits: { memoryMb: 16, timeoutMs: 1000, maxApiCalls: 5 }, federation: { advertise: false, capabilities: [] },
+            installedBy: 'alice', installedAt: new Date().toISOString(),
+            config: { __aiProvider: { ops: ['text'], models: [{ id: 'm1', caps: ['text'] }], dataStatement: 'Text goes to the service.', hosts: ['api.example-ai.com'] }, script: '1' },
+        } as never);
+        await put('mine', { type: 'extension', extension: 'example-ai', baseUrl: undefined, capabilities: { text: { enabled: true, pool: true, model: 'm1' } } });
+        await setKey('mine');
+        await uninstallExtension({ storage: node.storage, config: node.config } as never, 'example-ai');
+        await expect(ask()).rejects.toMatchObject({ code: 'NO_API_KEY', message: expect.stringContaining('cannot be used now') });
+        expect(providerNet.sent).toHaveLength(0);
     });
 });
 

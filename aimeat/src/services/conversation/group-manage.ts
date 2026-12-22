@@ -35,6 +35,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.4.1 — 2026-12-22 — A group the removed agent had left but still managed is its owner's too, also when
+ *     only an outside app of the owner is still in it (security review portion 31, rounds 12 and 13).
  *   v1.4.0 — 2026-12-22 — takeRemovedAgentOutOfGroups(): a removed agent's place goes to its owner, so a new
  *     agent of the same name reads no group of the old one (security review portion 31).
  *   v1.3.0 — 2026-12-22 — Security review portion 32. Removing a person takes their agents out too, and names
@@ -472,7 +474,8 @@ export async function leaveGroupConversation(ctx: DeliveryCtx, input: { actor: s
 /**
  * A removed agent leaves its groups (services/agent/forget-agent-grants.ts). Its place goes to its owner,
  * whose mailbox the group's messages went to already, so the owner keeps the thread and a new agent of
- * the same name reads none of it. A group the agent opened is the owner's from then on: a support thread
+ * the same name reads none of it. A group the agent opened is the owner's from then on, also one the agent
+ * left, which it still managed for the owner (utils/conversation-members.ts managerAfter): a support thread
  * keeps the one who opened it among its members (message/alias.ts refreshSupportParticipants). An open
  * invitation of the agent goes, and one of the owner's when the owner takes the place. An owner with no
  * account any more gets no place: the next holder of the name would read the thread.
@@ -481,18 +484,31 @@ export async function takeRemovedAgentOutOfGroups(ctx: Pick<DeliveryCtx, 'storag
   const ownerGhii = ownerGhiiOf(gaii);
   const owner = await ctx.storage.getOwner(localAccountName(ownerGhii));
   const keeps = !!owner && !isErasureReservation(owner);
-  const groups = [...await ctx.storage.listConversationsForParticipant(gaii), ...await ctx.storage.listConversationsInvitingMailbox(ownerGhii, { limit: 5000 })];
+  // The agent manages a group it is not in only while somebody of its owner's account is in it.
+  const [agents, outsideApps] = await Promise.all([
+    ctx.storage.getAgentsByOwner(localAccountName(ownerGhii)), ctx.storage.getEcosystemAppsByOwner(localAccountName(ownerGhii)),
+  ]);
+  const ofAccount = [gaii, ownerGhii, ...agents.map(a => a.gaii), ...outsideApps.map(a => a.geai)];
+  const groups = [
+    ...Object.values(await ctx.storage.listConversationsForParticipants([...new Set(ofAccount)])).flat(),
+    ...await ctx.storage.listConversationsInvitingMailbox(ownerGhii, { limit: 5000 }),
+  ];
   for (const id of new Set(groups.map(g => g.id))) {
     let changed = false;
     const updated = await ctx.storage.changeConversation(id, current => {
       const member = current.participants.includes(gaii);
-      if (!member && !(current.invited ?? []).includes(gaii)) return null;
+      const opened = keeps && current.createdBy === gaii;
+      if (!member && !(current.invited ?? []).includes(gaii)) {
+        if (!opened) return null;
+        changed = true;
+        return { createdBy: ownerGhii };
+      }
       changed = true;
-      if (!member || !keeps) return withoutMembers(current, p => p === gaii);
+      if (!member || !keeps) return { ...withoutMembers(current, p => p === gaii), ...(opened ? { createdBy: ownerGhii } : {}) };
       return {
         participants: [...new Set(current.participants.map(p => (p === gaii ? ownerGhii : p)))],
         invited: (current.invited ?? []).filter(p => p !== gaii && p !== ownerGhii),
-        ...(current.createdBy === gaii ? { createdBy: ownerGhii } : {}),
+        ...(opened ? { createdBy: ownerGhii } : {}),
       };
     });
     if (updated && changed) emitGroupChange(updated);

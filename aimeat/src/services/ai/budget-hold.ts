@@ -42,12 +42,14 @@
  *   price of 1 + AHEAD_MAX calls in all, however many start and for however long. Beyond that the refusal
  *   stands, and the caller does what it does when the budget is spent. A price is the estimate a call holds.
  *   What the ordinary calls in flight still cost comes on top, because these calls do not count them.
- * @structure BudgetStanding · budgetStandingOf · BudgetHeldError · UnattendedWork · WorkEndedError ·
+ * @structure BudgetStanding · budgetStandingOf · budgetStandingWith · BudgetHeldError · UnattendedWork · WorkEndedError ·
  *   mustGoOn · inBudgetTurn · BesideWork · inBesideTurn · holdBudget
  * @usage
  *   const held = holdBudget(plan.budget); try { … } finally { held.release(); }
  *   const r = await inBudgetTurn({ account: watchAccount(storage, payer), ended }, () => completeForOwner(…));
  * @version-history
+ *   v1.5.0 — 2026-12-22 — budgetStandingWith: the standing on a day read again, for a call that others ended
+ *     beside while it was planned (call-run.ts; security review portion 31, round 12).
  *   v1.4.0 — 2026-12-22 — The `beside` calls of an account count what each other hold and wait for each other
  *     shortly (`inBesideTurn`). Twelve of them at once spent nine times the budget (security review portion 31,
  *     rounds 6 and 7).
@@ -112,6 +114,12 @@ export function budgetStandingOf(
     ...(beside ? { beside: true as const } : {}), ...(beside === 'ahead' ? { ahead: true as const } : {}),
   };
 }
+
+/** The same standing on the day's record as it is now. */
+export const budgetStandingWith = (s: BudgetStanding, usage: UsageRecord): BudgetStanding => ({
+  ...s, spentUsd: usage.total_cost_usd,
+  ...(s.app ? { app: { ...s.app, spentUsd: appSpentToday(usage.per_app, s.app.name, s.account) } } : {}),
+});
 
 const hit = (what: string, spent: number, held: number, cap: number): string =>
   `${what} hit ($${spent.toFixed(4)} spent and $${held.toFixed(4)} held by calls still running / $${cap}). `
