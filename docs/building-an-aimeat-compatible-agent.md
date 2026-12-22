@@ -396,8 +396,9 @@ The events are `task.queued`, `task.approved`, `task.updated`, `task.paused`, `m
 `directive.updated` and `onboarding.step`. A failed delivery is retried after 5 seconds, 30 seconds
 and 2 minutes, and every attempt is in the log. A retry goes to the webhook as it is then (a changed
 address or secret is used, a removed webhook gets no more retries). While the owner has stopped the agent, the events
-that wake it are held (section 5c). The owner sees the same webhook, its test and its log on the
-agent's Integration tab.
+that wake it are held (section 5c), their retries included. The tenth failed delivery in a row switches
+the webhook off, a failed test counted; a test that succeeds sets the count to 0 and switches it on again.
+The owner sees the same webhook, its test and its log on the agent's Integration tab.
 
 ## 6. Copy-paste prompt: hand this to the AI that builds the agent
 

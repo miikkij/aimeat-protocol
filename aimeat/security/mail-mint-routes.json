@@ -73,6 +73,9 @@
     "POST /v1/ghii/register-web": {
       "two-step": "QUESTION — not yet read"
     },
+    "POST /v1/invitations/:token/accept": {
+      "two-step": "ANSWER — Mints a session only for the account this request made, which has no second step yet; a signed-in caller gets no session. When the policy covers the new account, its session ends at the first refresh (checkRefreshSession, services/owner/session.ts) unless the person has added a second step."
+    },
     "POST /v1/owners": {
       "two-step": "QUESTION — not yet read"
     },

@@ -231,12 +231,12 @@
       "digest": "sha256:6d1b6bcc43e34d65f3d85c3f"
     },
     "node:aimeat-mail-to-data": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/tool-catalog/definitions/connections.ts",
         "aimeat/src/services/connections/providers.ts"
       ],
-      "digest": "sha256:435e31ef8122fcc9b066241d"
+      "digest": "sha256:15ffb5acf7eda18187a7e78a"
     },
     "node:aimeat-app-workstation": {
       "reviewedOn": "2026-12-21",
@@ -402,7 +402,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:a2a4ebfdd8616fd9e885ab32"
+      "digest": "sha256:18ea8e5f90f5915ace50ed30"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -605,7 +605,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:5c6ac8b0a6d2f326fa1c0a64",
+      "digest": "sha256:9626b354c82bc6e1faca60c1",
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
@@ -867,7 +867,7 @@
       "aimeat/src/services/ai/completion.ts": "f5681601f90bf29f"
     },
     "node:aimeat-mail-to-data": {
-      "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "6a81c4add227d5d5",
       "aimeat/src/services/connections/providers.ts": "887458ab605184ce"
     },
     "node:aimeat-app-workstation": {
@@ -954,7 +954,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "c8c29118bba1d65c",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "e6468379215d5503"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "410d6b678b8286f6"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1113,7 +1113,7 @@
       "aimeat/src/services/memory/bin.ts": "c89beb15fa3abb82",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "5a3e75b87e48a907",
+      "aimeat/src/services/owner/erasure.ts": "b48965f32f9e086f",
       "aimeat/src/services/owner/erasure-organisms.ts": "2d9214a4d94807c6",
       "aimeat/src/services/owner/erasure-sweeps.ts": "402968ec046fb3d0",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
@@ -1138,7 +1138,7 @@
     "node:aimeat-bookkeeping": {
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
-      "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
+      "aimeat/src/services/finance/invoice-service.ts": "e368ed1b7f878f1f",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },

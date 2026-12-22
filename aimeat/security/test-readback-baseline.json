@@ -1313,12 +1313,6 @@
         "write-no-readback :: PUT /v1/ghii": 2
       }
     },
-    "e2e-email-graph": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: POST /v1/admin/email/test": 1
-      }
-    },
     "e2e-evals": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {

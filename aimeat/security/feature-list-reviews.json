@@ -18,7 +18,7 @@
       "digest": "sha256:436774538bbbdec51e4cef74"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:a877335b7f85c3a163f0d6c2"
+      "digest": "sha256:887b73909c3998f5c5021c42"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-22",
@@ -901,7 +901,7 @@
       "aimeat/src/routes/ghii/login-link-open.ts": "3dc51ebb37b1f7ab",
       "aimeat/src/routes/ghii/login-link-second-factor.ts": "d6815f8613ec0bd3",
       "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
-      "aimeat/src/routes/registration-invites.ts": "11d85b14b7549139",
+      "aimeat/src/routes/registration-invites.ts": "93d40f7243646f8f",
       "aimeat/src/routes/verification.ts": "d6ae6de4d52373de",
       "aimeat/src/routes/passkeys.ts": "2fd468bfd1baa71f",
       "aimeat/src/routes/totp.ts": "478f9458f095d500",
@@ -992,11 +992,11 @@
       "aimeat/src/services/open-items.ts": "7f41fc9dab8fd03a"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "65e1e5c8e6cd8696",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "406c9e9b6b2968b7",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
-      "aimeat/src/services/organism-join-requests/requests.ts": "29d68da95f09792c",
-      "aimeat/src/routes/organisms/membership.ts": "940add3ee485d3bf",
+      "aimeat/src/services/organism-join-requests/requests.ts": "be8ed48834bddeaa",
+      "aimeat/src/routes/organisms/membership.ts": "dc3f7deb0e58a87d",
       "aimeat/src/routes/organisms/workspace-rows.ts": "d4edfefbc30d9299",
       "aimeat/src/routes/organisms/intake.ts": "0cfc730ee68aef33",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4328bcf908e5cc5e",
@@ -1053,7 +1053,7 @@
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "89544c62c7d1e6e4",
       "aimeat/src/routes/agents/stop-start.ts": "d9c17e5b1bf8b183",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "adc0f8c17ac49581",
-      "aimeat/src/routes/agent-webhook.ts": "6c027f100ce63fd1",
+      "aimeat/src/routes/agent-webhook.ts": "f602fb55b4916f8a",
       "aimeat/src/routes/agent-telemetry.ts": "eed1476865452f20",
       "aimeat/src/routes/connect-tunnel.ts": "537a868bfc4b94fe",
       "aimeat/src/services/basic-agents.ts": "fd280b0ade062a5a"
@@ -1187,11 +1187,11 @@
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "e6468379215d5503",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "778c59ff13f4258e",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
-      "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "6a81c4add227d5d5",
       "aimeat/src/routes/message-groups.ts": "898a1abff8d44acf",
-      "aimeat/src/routes/contacts.ts": "de5b62dc26e676ca",
+      "aimeat/src/routes/contacts.ts": "ce9d63758c21a65a",
       "aimeat/src/routes/connections.ts": "bed9376e4ed7948b",
-      "aimeat/src/services/mailbox.ts": "31e9c3987f3dff3b",
+      "aimeat/src/services/mailbox.ts": "875c3ab5d59dccba",
       "aimeat/src/services/refinery/definition-ask.ts": "53b8b6449a3ffb4e",
       "aimeat/src/services/refinery/message.ts": "06d362ede7aa00b4",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
@@ -1281,14 +1281,14 @@
       "aimeat/src/services/finance/finance-settings.ts": "a4813111ad35adfd",
       "aimeat/src/services/finance/finvoice-operator-maventa.ts": "d8977accc131a1ef",
       "aimeat/src/services/finance/finvoice-operator-types.ts": "50a582f1e14527ce",
-      "aimeat/src/services/finance/finvoice-operator.ts": "5d927a2063834c51",
+      "aimeat/src/services/finance/finvoice-operator.ts": "8381eb2200952d9f",
       "aimeat/src/services/finance/finvoice.ts": "399f7f31dbf190b8",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
       "aimeat/src/services/finance/invoice-mail-words.ts": "da4dee18431293a2",
       "aimeat/src/services/finance/invoice-mail.ts": "fc0d8165474434d7",
       "aimeat/src/services/finance/invoice-pdf.ts": "a45c96054dab1d75",
       "aimeat/src/services/finance/invoice-requests.ts": "3846bbaba59f9cec",
-      "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
+      "aimeat/src/services/finance/invoice-service.ts": "e368ed1b7f878f1f",
       "aimeat/src/services/finance/ledger-reads.ts": "3e8fb40c0a29539b",
       "aimeat/src/services/finance/pnl.ts": "2baced9a97cb13ee",
       "aimeat/src/services/finance/reference-number.ts": "81ee7d7149f1f52a",

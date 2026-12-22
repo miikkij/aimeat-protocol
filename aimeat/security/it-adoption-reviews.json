@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:f1bc7767f339884a7bba4209"
+      "digest": "sha256:ef4fa8e42b4e2a74d20063dc"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -431,7 +431,7 @@
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
       "aimeat/src/services/cultivar/promise-run.ts": "c75e1972f16ccbb3",
       "aimeat/src/services/cultivar/promise-page.ts": "71833cc9707e49b1",
-      "aimeat/src/services/finance/finvoice-operator.ts": "5d927a2063834c51",
+      "aimeat/src/services/finance/finvoice-operator.ts": "8381eb2200952d9f",
       "aimeat/src/services/finance/finvoice-operator-maventa.ts": "d8977accc131a1ef",
       "aimeat/src/services/company/company-einvoice-account.ts": "8919fc02348503b6",
       "aimeat/src/services/company-verification/registers.ts": "49482f68469add58",
@@ -619,7 +619,7 @@
       "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",
       "aimeat/src/services/receivers/receive.ts": "c01f1b3dcc47dae8",
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
-      "aimeat/src/services/organism-join-requests/requests.ts": "29d68da95f09792c",
+      "aimeat/src/services/organism-join-requests/requests.ts": "be8ed48834bddeaa",
       "aimeat/src/static/app-sw-offline.js": "a2d64d1dd7bfa006",
       "aimeat/src/static/sdk-libs/auth/last-identity.js": "3e4540b4bd217809",
       "aimeat/src/static/sdk-libs/offline/store.js": "ba14118fe69ad407",
@@ -709,7 +709,7 @@
       "aimeat/src/services/process-lease.ts": "e9528f44db13a61c",
       "aimeat/src/services/ai-jobs/reclaim.ts": "46edaddf7925f44c",
       "aimeat/src/services/workflow/engine-lock.ts": "51637ef3a2de157d",
-      "aimeat/src/services/ephemeral-claims.ts": "74d9857f74a11e6c",
+      "aimeat/src/services/ephemeral-claims.ts": "4b70bcc2ae574233",
       "aimeat/src/services/agent/stop-state.ts": "2a28f58d26512ab6",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97"
     },

@@ -9,6 +9,10 @@
       "count": 1,
       "reason": "The bytes this process is adding for one holder now or added in the last minute, so an ordinary write takes no lock. A second process counts its own; a write near the quota takes the holder's lock in storage and asks again there, which holds both. Only a file sent over the network by two processes at the same moment can take the same last room (2026-12-22)."
     },
+    "src/services/signals/full-days.ts :: map :: fullDays": {
+      "count": 1,
+      "reason": "The refused hits of a signal stream whose day is full, waiting for one write a minute. A second process keeps its own waiting count and writes it itself, at most once a minute per process; the two meet in the month record's version check (2026-12-22)."
+    },
     "src/services/company/company-smtp.ts :: map :: TOKEN_SOURCES": {
       "count": 1,
       "reason": "The Entra ID access tokens of companies that sign in to their own mail server with an app registration, kept until shortly before they expire. A second process fetches its own token once; nothing breaks (2026-12-20)."

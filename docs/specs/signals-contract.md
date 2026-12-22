@@ -4,6 +4,8 @@
   is shaped, and what each number is worth. Named by `spec` inside every month record, so an agent
   or another system can read and honour the shape without our code.
 @version-history
+  v1.2.0 - 2026-12-22 - A subject may carry `proven` and keeps its place when the month is full; a
+    visitor who asked not to be followed counts in the total only, a mail's recipient included.
   v1.1.0 - 2026-11-15 - The place a person came from (the stream's `geo` precision, the daily
     `countries` and `places` counts, the month's `places` map) and the report's day window, as the
     node keeps them since 2026-09-18.
@@ -60,7 +62,8 @@ reads its own saved link map. The node counts; it does not forward.
   "placesTruncated": false,
   "subjects": {
     "r-8fc21": { "firstAt": "…", "lastAt": "…", "events": { "open": 2, "click": 1 },
-                 "lastRef": "hero-link", "machine": false }
+                 "lastRef": "hero-link", "machine": false,
+                 "proven": true }                            // optional: the node put this subject into the address itself
   },
   "subjectsTruncated": false,
   "dropped": 0,
@@ -99,6 +102,20 @@ person. The node counts per token and stores no address, no name and no IP. So "
 answerable by the person who sent it, and by nobody else, and the answer never becomes data this
 node holds about a stranger. A stream can turn the per-subject roll-up off (`perSubject: false`) and
 keep the totals.
+
+A month keeps at most 2000 subjects. After that a new subject counts in the totals only, and
+`subjectsTruncated` turns true. The address is public, so anyone who holds it can send any text as a
+subject; the node therefore writes a code (`k`) beside the subject in the image address of a mail it
+sends, and a subject with a valid code takes the place of the one without a code that has been quiet
+longest.
+
+## A visitor who asked not to be followed
+
+A request with `Sec-GPC: 1` or `DNT: 1` adds one to the day's `total` and to nothing else: no event,
+channel, class, AI name, place, ref or subject. This holds for the image and the links of a mail too:
+the address names the recipient, and nothing about that recipient is kept from the request. So a day's
+`total` can be larger than the sum of its `events`, and an open or a click can be missing from a
+recipient's row.
 
 ## What each number is worth
 
@@ -141,6 +158,7 @@ load no images.
 ## What a stranger holding a public address can do
 
 Add counts to that one stream, up to its daily ceiling. They cannot create a stream, read a report,
-learn who else was counted, reach any other key, or make the record grow without bound. An unknown
+learn who else was counted, reach any other key, or make the record grow without bound. Past the
+ceiling a refused hit is counted in `dropped`, which is written at most once a minute per stream. An unknown
 stream, a disabled one and one over its cap all answer identically, so the address cannot be used to
 find out which campaigns exist.

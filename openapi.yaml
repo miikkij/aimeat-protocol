@@ -63082,7 +63082,7 @@ paths:
                     open, approval_required or invite_only. Omitted, or any other value: the
                     shape's join policy, or open.
                 max_members:
-                  description: A positive number (a numeric string is read as one); omitted or not positive is 500.
+                  description: A positive number (a numeric string is read as one); omitted or not positive is 500. It holds for a join, an approved request, an invitation, a direct add and a code key (409 CAPACITY_FULL).
                 visibility:
                   type: [string, 'null']
                   enum: [public, listed, private, null]
@@ -63409,7 +63409,7 @@ paths:
                   enum: [open, approval_required, invite_only]
                   description: Any other value is refused with 400 INVALID_INPUT.
                 max_members:
-                  description: A positive number (a numeric string is read as one); kept as a whole number.
+                  description: A positive number (a numeric string is read as one); kept as a whole number. Lowered under the present number of members it removes nobody and stops the next.
                 visibility:
                   type: string
                   enum: [public, listed, private]
@@ -63754,7 +63754,8 @@ paths:
         immediately; the new member is notified and can leave at any time. A pending name
         invitation for the same owner is upgraded in place. Use POST
         /v1/organisms/{id}/invitations instead when the person should approve joining first.
-        409 ALREADY_MEMBER / BANNED on a conflicting membership state.
+        409 ALREADY_MEMBER / BANNED on a conflicting membership state. Counts with the people
+        the account invites by name (setting rate_limits.invite_name); over it, 429 RATE_LIMITED says when to try again.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -63785,6 +63786,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/organisms/{id}/workspace:
     get:
@@ -74654,7 +74656,10 @@ paths:
         the chosen organism role and invite-time workspace grants (applied when the invitee
         accepts; editable while pending via PATCH), and notifies the invitee. Works for any join
         policy (the path to populate invite_only organisms). To add an existing owner IMMEDIATELY
-        without the accept step use POST /v1/organisms/{id}/members.
+        without the accept step use POST /v1/organisms/{id}/members. Counts with the people
+        the account adds directly (setting rate_limits.invite_name); over it, 429 RATE_LIMITED says
+        when to try again. An invitee who has blocked the inviter gets no notice, and the answer does
+        not tell.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -74685,11 +74690,17 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     get:
       x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.0.0' }
       operationId: listOrganismInvitations
       summary: List outstanding invitations
-      description: Creator/admin lists pending (status 'invited') memberships for the organism — each row has the invite-time role + invitedWorkspaces grants.
+      description: >-
+        Creator/admin lists pending (status 'invited') memberships for the organism — each row has the
+        invite-time role + invitedWorkspaces grants, and `inviter_standing`: `ok`; `waits` while the
+        sender's account is deactivated, so the invitation opens again when the account is active;
+        `ended` when the sender may no longer invite here. An edit (PATCH) makes the editor the sender
+        and so renews it.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -74708,7 +74719,8 @@ paths:
       description: >-
         Creator/admin edits a PENDING name invitation's organism role and/or workspace grants
         before the invitee accepts — the invitee arrives with the edited rights the moment they
-        accept. 404 NO_INVITATION when the owner has no pending invitation.
+        accept. The editor becomes the invitation's sender, which renews one whose sender may no longer
+        invite here. 404 NO_INVITATION when the owner has no pending invitation.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -74775,7 +74787,11 @@ paths:
         an app grant or an ecosystem token acting in the account's name is refused 403 ACCESS_DENIED
         (an agent holding account:security and an owner-level personal access token pass). Declining
         stays open to them. A caller who is already an active member gets 200 with status
-        already_member and the role they hold; nothing changes.
+        already_member and the role they hold; nothing changes. The invitation opens only while its
+        sender may invite here: 410 INVITE_NOT_VALID when the sender is no longer an owner or admin, or
+        the account is gone (an admin renews it by editing it), and 403 INVITE_WAITS while the sender's
+        account is deactivated. An organism that has as many members as max_members answers 409
+        CAPACITY_FULL. None of them uses it up.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -74785,6 +74801,7 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AimeatError' }
 
   /v1/organisms/{id}/invitations/decline:
     post:
@@ -74809,6 +74826,8 @@ paths:
         single-use, time-limited link that lets the recipient register a new account and join in one
         step, granting the chosen organism role and per-workspace roles (viewer|contributor). Returns
         the accept URL so the inviter can share it manually when SMTP is not configured. Rate-limited.
+        A recipient whose account has blocked the inviter gets no notice and no email, and the answer
+        does not tell.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -74851,7 +74870,9 @@ paths:
                     language; any other value is refused with 400 INVALID_INPUT before anything is
                     stored. Without it the email uses the recipient's account language when the
                     address already has an account on this node, else the inviter's own language,
-                    else English. The response's email_locale says which language went out. The
+                    else English. The response's email_locale is the language given here, or the
+                    inviter's own when none is, and language_note then says that the recipient's own may
+                    have been used: the answer never says that the address has an account. The
                     email names the inviter by display name when one is set.
                 sign_in:
                   type: string
@@ -74874,8 +74895,8 @@ paths:
                     The person is an outsider for this many days (federation phase D.1): they list only
                     the organisms they are a member of, make none of their own (403 EXTERNAL_ACCOUNT), and
                     their account closes after the last day; what they wrote stays. Only an account made for
-                    this invitation becomes an outsider: an account that was here before it was sent joins as
-                    before.
+                    this invitation becomes an outsider: an account that was here before it was sent, or that
+                    the person made some other way meanwhile, joins as before.
                 dry_run:
                   type: boolean
                   description: >-
@@ -74898,7 +74919,9 @@ paths:
     get:
       operationId: listOrganismEmailInvitations
       summary: List pending email invitations
-      description: Creator/admin lists the organism's pending email invitations (token never returned).
+      description: >-
+        Creator/admin lists the organism's pending email invitations (token never returned), each with
+        `inviter_standing` (`ok`, `waits` or `ended`) as in GET /v1/organisms/{id}/invitations.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -74916,7 +74939,7 @@ paths:
       description: >-
         Creator/admin edits a PENDING email invitation's organism role and/or workspace grants
         before it is accepted — mirroring PATCH /v1/organisms/{id}/invitations/{ghii} for name
-        invites. 409 INVALID_STATE when the invitation is no longer pending. A provisioned-code key
+        invites; the editor becomes its sender here too. 409 INVALID_STATE when the invitation is no longer pending. A provisioned-code key
         answers 404: its grants were applied when it was minted.
       tags: [Organisms]
       security:
@@ -75081,7 +75104,10 @@ paths:
         cancelled, used or has lapsed).
 
         Either way it returns the invited email and whether that address already maps to a
-        registered account. Returns 410 when the invitation is expired/used.
+        registered account. Returns 410 when the invitation is expired/used, and 409 INVITE_BUSY while
+        another accept of it runs. An invitation a person sent (to an organism or to a contact) opens
+        only while its sender stands behind it: 410 INVITE_NOT_VALID when the account is gone or may no
+        longer invite to the organism, 403 INVITE_WAITS while the account is deactivated.
         optionalAuth: when a session is present the response also includes a `viewer` object
         { owner, has_verified_email, email_matches } so the accept page can warn — before the button —
         that the signed-in account cannot accept (its verified email doesn't match the invited address).
@@ -75093,7 +75119,9 @@ paths:
         - { name: token, in: path, required: true, schema: { type: string } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/AimeatError' }
 
   /v1/invitations/{token}/accept:
@@ -75126,6 +75154,14 @@ paths:
         usable. An `app` link whose app invitation is no longer open answers 404 before any account
         is made.
 
+        One accept uses the invitation: another at the same moment answers 409 INVITE_BUSY, and one that
+        ended without an answer leaves the invitation open again after five minutes. A person the
+        organism has blocked is answered 403 BANNED, and the invitation keeps for when the block is
+        lifted. An organism that has as many members as max_members answers 409 CAPACITY_FULL before any
+        account is made, and the invitation keeps too. INVITE_NOT_VALID and INVITE_WAITS are as on GET. One address is sent five codes an hour,
+        and one invitation takes fifteen wrong codes in 24 hours; over either, 429 RATE_LIMITED with
+        Retry-After and details { limit: "invite_code", retry_after_sec }, and the password way stays.
+
         `token` may also be the invitation's id, which is what the in-app notification of an
         invitation to an existing account links to. An id opens the invitation only for the invited
         person signed in in person (an owner session or owner-level token whose verified email is the
@@ -75152,10 +75188,11 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '403': { $ref: '#/components/responses/Forbidden' } # EMAIL_MISMATCH — signed-in email ≠ invited address — or REGISTRATION_CLOSED on a fully closed node; invite left pending either way
+        '403': { $ref: '#/components/responses/Forbidden' } # EMAIL_MISMATCH — signed-in email ≠ invited address — BANNED, INVITE_WAITS, or REGISTRATION_CLOSED on a fully closed node; invite left pending each time
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/AimeatError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/organisms/{id}/agents:
     post:
@@ -89748,8 +89785,9 @@ paths:
                                 invitation:
                                   type: object
                                   nullable: true
-                                  description: Only with `include=invites`, on mail rows. The owner's open invitation to this person, or null.
+                                  description: Only with `include=invites`, on mail rows. The owner's open invitation to this person, or null. `id` is what POST /v1/contacts/invite/cancel takes.
                                   properties:
+                                    id: { type: string }
                                     created_at: { type: string }
                                     expires_at: { type: string }
                           total: { type: integer }
@@ -89897,7 +89935,9 @@ paths:
         contact with message history keeps its messaging state (origin flips back to 'message');
         a pure saved contact with no history is deleted. Blocked contacts are managed in Messages (409).
         Removing a saved person deletes what the owner wrote about them; the append-only outbound
-        send log is untouched, so what already left the node stays answerable. The owner in person,
+        send log is untouched, so what already left the node stays answerable. An unsubscribe and a
+        bounce count stay on a hash of the address, so the same address saved again is still opted
+        out or suppressed. The owner in person,
         or the owner's agent holding messages:send (the scope aimeat_contact_remove asks), acts on the
         owner's address book.
       tags: [Contacts]
@@ -90130,9 +90170,11 @@ paths:
       description: >-
         The organisms both are active members of (with the contact's role), the workspaces in those
         organisms both may read (by the same gate the workspace routes use), and the person's agents
-        on this node with the last message each exchanged with the owner. Read from the memberships,
+        on this node with the last message each exchanged with the owner. An agent its owner tagged
+        `unlisted` is left out until the caller has a conversation with it. Read from the memberships,
         the workspace registries and the agent table; nothing is stored. A person with an account
-        only (a ghii id): an agent's or an app's "together" is its owner's.
+        only (a ghii id): an agent's or an app's "together" is its owner's. At most 500 workspaces
+        are checked for one answer; past that it says `workspaces_truncated: true`.
       tags: [Contacts]
       security:
         - BearerAuth: []
@@ -90182,6 +90224,10 @@ paths:
                                 last_seen: { type: string, nullable: true }
                                 last_message_at: { type: string, nullable: true }
                                 message_count: { type: integer }
+                          workspaces_truncated:
+                            type: boolean
+                            enum: [true]
+                            description: 'Present when the shared organisms hold more workspaces than one answer checks.'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -90196,7 +90242,10 @@ paths:
         accept link comes back so the owner can pass it on when mail is off. Refused before
         anything is written: a malformed address (400), an address that already has a verified
         account here (409 ALREADY_HERE: add them as a contact instead), the owner's own invitation
-        to that address still open (409 ALREADY_INVITED), too many open invitations (429). Rate
+        to that address still open (409 ALREADY_INVITED), five invitations from this owner to that
+        address in 24 hours, cancelled ones included (429 ADDRESS_INVITE_LIMIT), too many open
+        invitations of this kind (429 TOO_MANY_INVITES; invitations to an organism are counted
+        apart). POST /v1/contacts/invite/cancel cancels an open one. Rate
         limited per owner like the organism email invite. An invitation also counts as an address
         lookup, before the address is read: one account has 20 in 10 minutes, the owner and all
         their agents together (POST /v1/contacts/resolve, a save by email and the
@@ -90240,6 +90289,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/BadRequest' }
+
+  /v1/contacts/invite/cancel:
+    post:
+      operationId: cancelContactInvitation
+      summary: Cancel an open invitation you sent to a person
+      description: >-
+        Withdraws an invitation made with POST /v1/contacts/invite. Its link then answers as a
+        cancelled invitation does, its place in the limit of open invitations is free, and the
+        address can be invited again. Name it by `invitation_id` (the invite endpoint answers it, and
+        GET /v1/contacts?include=invites shows it on each row) or by the `email` it went to; with both,
+        the id decides. 404 NOT_FOUND for an invitation the caller's owner did not send and for one to
+        an organism; 409 INVALID_STATE for one that was accepted or cancelled already or has ended.
+        Nothing changes on a refusal. An accept at the same moment and a cancel exclude each other:
+        the first one holds. The invited person gets no message. The same callers as the invite
+        endpoint: the owner in person, or their agent holding `messages:send`
+        (`aimeat_contact_invite_cancel`); an app grant, an ecosystem app and a session from another
+        node are refused (403).
+      tags: [Contacts]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                invitation_id: { type: string }
+                email: { type: string, description: "The address the invitation was sent to. Read only without `invitation_id`." }
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          invitation: { type: object, description: "The invitation, with status `cancelled`." }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /v1/federation/message:
     post:
@@ -91180,6 +91278,10 @@ paths:
         Sends a test event to the configured webhook URL and reports the result.
         Useful for verifying connectivity and signature validation before relying
         on push delivery.
+
+        A test counts as an event's delivery does: a success sets the failure count to 0, and
+        the tenth failure in a row switches the webhook off. A successful test switches on a
+        webhook that failures had switched off.
       tags: [Agent Webhooks]
       security:
         - BearerAuth: []
@@ -101237,7 +101339,8 @@ paths:
       description: |
         Returns notification preferences for a personal node, falling back to node defaults when
         none are stored (`is_default: true`). Owner session. The caller must own the node (or hold
-        the operator role).
+        the operator role). A mail notice goes to the confirmed address of the account that owns the
+        node; when `email` is not that address, `email_note` says so and what to do.
       security:
         - BearerAuth: []
       parameters:
@@ -101274,6 +101377,8 @@ paths:
                               start: { type: string }
                               end: { type: string }
                           email: { type: string, nullable: true }
+                          email_confirmed: { type: boolean, description: Whether `email` is the address the account has confirmed }
+                          email_note: { type: string, nullable: true, description: Where the notices go and what to do when `email` is not confirmed; null otherwise }
                           is_default: { type: boolean }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -101350,6 +101455,8 @@ paths:
                               start: { type: string }
                               end: { type: string }
                           email: { type: string, nullable: true }
+                          email_confirmed: { type: boolean, description: Whether `email` is the address the account has confirmed }
+                          email_note: { type: string, nullable: true, description: Where the notices go and what to do when `email` is not confirmed; null otherwise }
                           is_default: { type: boolean }
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -101456,6 +101563,8 @@ paths:
                               operators_with_address: { type: integer, description: Operators with a verified address }
                               unverified: { type: integer, description: Accounts whose address is not verified; a send to everyone skips them }
                               operators_unverified: { type: integer, description: Operators whose address is not verified; a send to the operators skips them }
+                              deactivated: { type: integer, description: Deactivated accounts that have an address; every group send skips them }
+                              operators_deactivated: { type: integer, description: Deactivated operators that have an address; every group send skips them }
                           sent:
                             type: object
                             description: |
@@ -101542,7 +101651,8 @@ paths:
         ('operators' or 'all'). Requires operator role. Returns 400 if email is disabled
         or the group is invalid. Only verified addresses receive it, as with every mail to an
         account's own address; `skipped_unverified` says how many accounts in the group were
-        skipped because their address is not verified.
+        skipped because their address is not verified. A deactivated account gets no group mail;
+        `skipped_deactivated` counts those that have an address.
       security:
         - BearerAuth: []
       requestBody:
@@ -101574,6 +101684,7 @@ paths:
                           sent: { type: integer }
                           total: { type: integer }
                           skipped_unverified: { type: integer, description: Accounts in the group whose address is not verified; nothing was sent to them }
+                          skipped_deactivated: { type: integer, description: Deactivated accounts in the group that have an address; nothing was sent to them }
                           group: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -109457,6 +109568,7 @@ paths:
       operationId: deleteOutboundContact
       tags: [Outbound]
       summary: Remove a saved recipient
+      description: 'Deletes what the owner wrote about the recipient (name, note, tags, links, relation) and the address itself. The recipient''s unsubscribe and the bounce count stay, on a hash of the address: a recipient saved again with the same address is still opted out or suppressed, and the unsubscribe link of a mail sent before keeps working.'
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -109468,7 +109580,7 @@ paths:
       operationId: setOutboundContactOptOut
       tags: [Outbound]
       summary: Toggle a recipient's marketing opt-out (owner side)
-      description: The recipient's own path is the public unsubscribe link in every marketing email. Opt-out blocks marketing sends; transactional and invoice sends still deliver. The contact in the answer includes `ghii` for the owner in person only, as GET /v1/outbound/contacts does.
+      description: "The recipient's own path is the public unsubscribe link in every marketing email. Opt-out blocks marketing sends; transactional and invoice sends still deliver. The sender sets and lifts their own mark here; a mark the recipient made with the unsubscribe link is the recipient's decision, and `opted_out: false` on it answers 409 OPTED_OUT_BY_RECIPIENT. The contact says who made the mark in `optOutBy` (`recipient` or `sender`; null when the mark was made before the node kept it, which counts as the recipient's). The contact in the answer includes `ghii` for the owner in person only, as GET /v1/outbound/contacts does."
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:
@@ -109484,6 +109596,7 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /v1/outbound/contacts/{id}/bounce:
     post:
       operationId: recordOutboundContactBounce
@@ -109508,7 +109621,7 @@ paths:
       operationId: sendOutboundMessage
       tags: [Outbound]
       summary: Send a message through the policied endpoint
-      description: 'The one send path. Recipient is a SAVED contact id, never a free address. Policy chain: suppression (422 SUPPRESSED) → marketing opt-out (422 OPTED_OUT) → rolling 24 h daily limit (429 DAILY_LIMIT) → channel selection (AIMEAT inbox first when the recipient has an identity here, email fallback; marketing email includes the unsubscribe link and the headers List-Unsubscribe: <https://…/v1/outbound/unsubscribe?token=…> and List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 2369, RFC 8058), except through an Outlook mailbox, where Microsoft Graph accepts only x- headers). When the sender keeps a sender record (memory key outbound.sender, or outbound.sender.{company_id} in the company owner''s memory for a company send; see GET /v1/outbound/sender), a marketing email includes a footer under the card with the legal name, business id, address, why the reader gets the message, the privacy notice and the unsubscribe link. Without the record the email is unchanged. Compose directly (subject+body), from a template (memory record outbound.template.{template_id} with {{var}} substitution), or from an invoice (invoice_id attaches the PDF + Finvoice XML and updates the invoice''s deliveryStatus). Every outcome is written to the send log. Only a send that went out answers 200; one that did not answers 502 or 503 SEND_FAILED, and is still in the send log.'
+      description: 'The one send path. Recipient is a SAVED contact id, never a free address. Policy chain: suppression (422 SUPPRESSED) → marketing opt-out (422 OPTED_OUT) → rolling 24 h daily limit (429 DAILY_LIMIT; per company when company_id is given, otherwise per account, and sends that run at the same time are counted while they run) → channel selection (AIMEAT inbox first when the recipient has an identity here, email fallback; marketing email includes the unsubscribe link and the headers List-Unsubscribe: <https://…/v1/outbound/unsubscribe?token=…> and List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 2369, RFC 8058), except through an Outlook mailbox, where Microsoft Graph accepts only x- headers). When the sender keeps a sender record (memory key outbound.sender, or outbound.sender.{company_id} in the company owner''s memory for a company send; see GET /v1/outbound/sender), a marketing email includes a footer under the card with the legal name, business id, address, why the reader gets the message, the privacy notice and the unsubscribe link. Without the record the email is unchanged. Compose directly (subject+body), from a template (memory record outbound.template.{template_id} with {{var}} substitution), or from an invoice (invoice_id attaches the PDF + Finvoice XML and updates the invoice''s deliveryStatus; the caller then needs finance:read or finance:write as well as outbound:send). Mail through the node''s shared address has a second limit, ten daily limits per account over all its companies (429 DAILY_LIMIT, and the message says what to do); a connected mailbox and a company''s own mail server are not counted on it. Every outcome is written to the send log. Only a send that went out answers 200; one that did not answers 502 or 503 SEND_FAILED, and is still in the send log.'
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -109537,8 +109650,8 @@ paths:
                     (outbound.template.{id}) is read the same way.
                 template_id: { type: string }
                 variables: { type: object, additionalProperties: { type: string } }
-                invoice_id: { type: string }
-                reply_to: { type: string, format: email }
+                invoice_id: { type: string, description: 'One of the caller''s own invoices. Attaching it is a read of the books, so a caller that is not the owner in person needs finance:read or finance:write too (403 SCOPE_DENIED).' }
+                reply_to: { type: string, format: email, description: 'Where replies go, on every channel that sends mail. Without it a company''s own mail server uses the reply address saved with it.' }
                 locale:
                   type: string
                   enum: [fi, en, es]
@@ -109667,7 +109780,9 @@ paths:
             SMTP server (SMTP_SEND_FAILED), a company's own server (its own words), the connected
             mailbox's provider (MAILBOX_NOT_PERMITTED, MAILBOX_RATE_LIMITED, MAILBOX_NEEDS_REAUTH,
             MAILBOX_UNREACHABLE, MAILBOX_HTTP_<status>), or the recipient's AIMEAT inbox (BLOCKED,
-            RECIPIENT_NOT_FOUND). Nothing reached the recipient. The attempt is in the send log and
+            RECIPIENT_NOT_FOUND). An inbox reason is given to the owner in person only, because only an
+            address with an account here has an inbox; any other caller reads SMTP_SEND_FAILED, here
+            and in the send log. Nothing reached the recipient. The attempt is in the send log and
             error.details names it.
           content:
             application/json:
@@ -110650,11 +110765,12 @@ paths:
       operationId: signalPixel
       tags: [Signals]
       summary: Tracking image (PUBLIC, no auth)
-      description: 'Counts a hit and answers a 1x1 transparent SVG that no cache may keep. An unknown stream, a disabled one and a stream over its daily cap all answer the SAME bytes, so the address never discloses which campaigns exist. No IP address is stored. `s` is an opaque token the SENDER minted: the node counts per token and never learns the person behind it.'
+      description: 'Counts a hit and answers a 1x1 transparent SVG that no cache may keep. An unknown stream, a disabled one and a stream over its daily cap all answer the SAME bytes, so the address never discloses which campaigns exist. No IP address is stored. `s` is an opaque token the SENDER minted: the node counts per token and never learns the person behind it. A request with Sec-GPC: 1 or DNT: 1 counts in the day''s total only, also when it names a subject: no event, class, channel, place or subject.'
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string }, description: 'The account name the stream belongs to.' }
         - { name: streamId, in: path, required: true, schema: { type: string } }
         - { name: s, in: query, required: false, schema: { type: string, maxLength: 64 }, description: 'Opaque subject token.' }
+        - { name: k, in: query, required: false, schema: { type: string }, description: 'The code the node writes beside `s` in the image address of a mail it sends. A month keeps 2000 subjects; a subject with a valid code keeps its place when the month is full. A hit without one is counted as before.' }
         - { name: e, in: query, required: false, schema: { type: string, enum: [open, click, view, scan, custom] } }
         - { name: c, in: query, required: false, schema: { type: string, enum: [email, social, page, qr, app, other] } }
         - { name: r, in: query, required: false, schema: { type: string, maxLength: 64 }, description: 'Which link or item inside the stream.' }
@@ -110666,7 +110782,7 @@ paths:
       operationId: signalHit
       tags: [Signals]
       summary: Count a hit (PUBLIC, no auth)
-      description: 'What a script can send: a click-through page, an app event, a QR landing. Answers `counted` and nothing else — an unknown stream, a disabled one and one over its cap are indistinguishable in the response. No IP address is stored.'
+      description: 'What a script can send: a click-through page, an app event, a QR landing. Answers `counted` and nothing else — an unknown stream, a disabled one and one over its cap are indistinguishable in the response. No IP address is stored. A request with Sec-GPC: 1 or DNT: 1 counts in the day''s total only, also when it names a subject.'
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
         - { name: streamId, in: path, required: true, schema: { type: string } }
