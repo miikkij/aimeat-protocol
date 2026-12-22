@@ -8,6 +8,7 @@
  * @structure boardTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { boardTools } from './tool-call-defs-boards.js';
  * @version-history
+ *   2026-12-22 -- aimeat_board_read writes its two paths out, so check:field-reach reads its routes.
  *   2026-12-22 -- aimeat_board_read forwards post_id and cursor, aimeat_board_post max_cost (security
  *     review portion 32, F-ea477821ed, F-b74aa5bba3).
  *   2026-11-13 -- aimeat_board_post forwards ttl_hours (unit 3b).
@@ -27,12 +28,13 @@ export const boardTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_board_read',
         handler: ({ client }, input) => {
-            const posts = `/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}/posts`;
+            const boardId = encodeURIComponent(requiredString(input, 'board_id'));
             const postId = optionalString(input, 'post_id');
             const page = { cursor: optionalString(input, 'cursor'), limit: optionalNumber(input, 'limit') };
+            // Both paths stand whole in their calls: check:field-reach skips a tool whose route it cannot read.
             return postId
-                ? client.get(`${posts}/${encodeURIComponent(postId)}/replies${query(page)}`)
-                : client.get(`${posts}${query({ category: optionalString(input, 'category'), ...page })}`);
+                ? client.get(`/v1/boards/${boardId}/posts/${encodeURIComponent(postId)}/replies${query(page)}`)
+                : client.get(`/v1/boards/${boardId}/posts${query({ category: optionalString(input, 'category'), ...page })}`);
         },
     },
     {
