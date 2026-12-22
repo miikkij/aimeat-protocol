@@ -51,12 +51,18 @@
  *   number, fixed-set or boolean setting is removed from the environment before the check and the
  *   loader uses its default. That is what turns the empty lockout count back into 5 instead of NaN.
  *
- * @structure REFUSE_ON_INVALID · HIDDEN_VALUE · dropEmptySettings() · normaliseSwitchSettings() ·
+ *   A LIST THAT LIMITS SOMETHING KEEPS ITS VALID ENTRIES. For a row with `keepValid` (ai.allowed_models)
+ *   the default is no limit at all, so one mistyped entry took the whole rule away. The start runs on
+ *   the entries it accepts and names the others the same way; with no valid entry it is the default.
+ *
+ * @structure REFUSE_ON_INVALID · HIDDEN_VALUE · startValueWords() · dropEmptySettings() · normaliseSwitchSettings() ·
  *   normaliseFixedSetSettings() · startSettingProblems() · applyStartSettings() · startSettingFallbacks() · ConfigStartError
  * @usage
  *   const setAside = applyStartSettings(process.env);           // in loadConfig, before the config is built
  *   const fallbacks = startSettingFallbacks(setAside, config);  // after: one log line per setting
  * @version-history
+ *   v2.3.0 — 2026-12-22 — A row with `keepValid` runs on the valid part of its value instead of the
+ *     default (security review portion 31, F-03a779accd).
  *   v2.3.0 — 2026-12-23 — A boolean setting is read by its clear spellings, an empty one is the default
  *     and any other text is set aside (security review portion 45, F-ee597c8be2).
  *   v2.2.1 — 2026-12-23 — The refused value of a secret setting is not shown: it was written to the log
@@ -99,12 +105,22 @@ export interface StartSettingProblem {
   value: string;
   /** What the setting takes, in words an operator can act on. */
   takes: string;
+  /** The part of the value the node accepts and runs on (a row with `keepValid`); absent: the default. */
+  kept?: string;
+}
+
+/** What the node runs on in place of a value it does not accept, for the log line and the incident. */
+export function startValueWords(f: Pick<StartSettingFallback, 'used' | 'kept' | 'means'>): string {
+  if (f.kept !== undefined) return `the part it accepts, ${f.kept}`;
+  return `the default, ${f.used === '' ? 'no value' : f.used}${f.means ? ` (${f.means})` : ''}`;
 }
 
 /** A setting the node set aside at start, and the default it runs on instead. */
 export interface StartSettingFallback extends StartSettingProblem {
-  /** The default the node uses, as text ('' when the default is no value). */
+  /** What the node uses, as text: the default ('' when it is no value), or the part it kept. */
   used: string;
+  /** What the default means in practice, when the row says so. */
+  means?: string;
   /** The schema row's dot path, for a row of CONFIG_FIELDS. */
   dotPath?: string;
 }
@@ -175,8 +191,10 @@ export function startSettingProblems(env: NodeJS.ProcessEnv = process.env): Star
     // and the code path that reads the setting decides that for the environment and logs it.
     const ok = field.choices ? field.choices.includes(raw) : field.type === 'boolean' ? parsed !== null : field.validate(parsed);
     const why = !ok && field.refusalFor ? field.refusalFor(parsed) : null;
+    if (ok) continue;
+    const kept = field.keepValid?.(raw) ?? null;
     // A secret's value is in no log line, incident or validation report, a refused one included.
-    if (!ok) problems.push({ variable: field.envVar, value: isSecretField(field) ? HIDDEN_VALUE : raw, takes: why ? `is refused: ${why}` : describe(field) });
+    problems.push({ variable: field.envVar, value: isSecretField(field) ? HIDDEN_VALUE : raw, takes: why ? `is refused: ${why}` : describe(field), ...(kept !== null ? { kept } : {}) });
   }
   return problems;
 }
@@ -218,7 +236,7 @@ export function normaliseFixedSetSettings(env: NodeJS.ProcessEnv = process.env):
 /**
  * Drops the empty settings and normalises the fixed-set words and the booleans. Throws ConfigStartError when a
  * setting in REFUSE_ON_INVALID has a value the node does not accept; removes every other such value
- * from `env`, so the loader uses its default, and returns them.
+ * from `env`, so the loader uses its default, or leaves the part the node accepts, and returns them.
  */
 export function applyStartSettings(env: NodeJS.ProcessEnv = process.env): StartSettingProblem[] {
   dropEmptySettings(env);
@@ -226,7 +244,10 @@ export function applyStartSettings(env: NodeJS.ProcessEnv = process.env): StartS
   const problems = startSettingProblems(env);
   const refused = problems.filter(p => REFUSE_ON_INVALID[p.variable] !== undefined);
   if (refused.length > 0) throw new ConfigStartError(refused);
-  for (const p of problems) delete env[p.variable];
+  for (const p of problems) {
+    if (p.kept !== undefined) env[p.variable] = p.kept;
+    else delete env[p.variable];
+  }
   return problems;
 }
 
@@ -248,8 +269,12 @@ export function startSettingFallbacks(
   return setAside.map((p) => {
     const field = CONFIG_FIELDS.find(f => f.envVar === p.variable);
     const used = asText(field ? readConfigField(config, field) : undefined);
+    const fallback: StartSettingFallback = {
+      ...p, used, ...(field ? { dotPath: field.dotPath } : {}),
+      ...(field?.defaultMeans && p.kept === undefined ? { means: field.defaultMeans } : {}),
+    };
     warn(`[config] ${p.variable}="${p.value}" is not a value this node accepts: it ${p.takes}. `
-      + `The node uses the default, ${used === '' ? 'no value' : used}, until the value is corrected; the Security page lists it.`);
-    return { ...p, used, ...(field ? { dotPath: field.dotPath } : {}) };
+      + `The node uses ${startValueWords(fallback)}, until the value is corrected; the Security page lists it.`);
+    return fallback;
   });
 }

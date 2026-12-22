@@ -24,11 +24,13 @@
  *   reads it.
  * @structure STANDING_PREFIX · STANDING_KEY · StandingRecord · emptyStanding · parseStanding ·
  *   readStanding(storage, ownerGhii) · standingWordsFor(config, rec) · setStandingWords(deps, ownerGhii, wanted, by) ·
- *   syncStandingAgents(deps, ownerGhii) · withStandingWords(storage, config, gaii, held, within?)
+ *   forgetStandingAgent(storage, ownerGhii, gaii) · syncStandingAgents(deps, ownerGhii) · withStandingWords(storage, config, gaii, held, within?)
  * @usage
  *   const r = await setStandingWords({ storage, config }, 'alice@node', ['publish:public'], 'alice@node');
  *   const scopes = await withStandingWords(storage, config, gaii, held);   // at a door that approves an agent
  * @version-history
+ *   v1.2.0 — 2026-12-22 — forgetStandingAgent(): a removed agent leaves `given`, `had` and `noted`
+ *     (security review portion 31).
  *   v1.1.0 — 2026-11-26 — The sync passes over an agent an operator service made: no word given, none
  *     taken (operator services review, S7; the approval adds none either, device-auth-approve.ts).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
@@ -99,6 +101,26 @@ async function updateStanding(
   storage: Storage, ownerGhii: string, mutate: (cur: StandingRecord) => StandingRecord | typeof UNCHANGED,
 ): Promise<StandingRecord> {
   return updateRecord(storage, serviceNamespaceOf(ownerGhii), STANDING_KEY, parseStanding, mutate, { tag: STANDING_KEY });
+}
+
+/**
+ * Take a removed agent out of the setting's own lists (services/agent/forget-agent-grants.ts). A new
+ * agent of the same name is given the words at its own approval; with the old entry left, a word the
+ * owner gave the new agent itself counted as given by the setting and went off it with the setting.
+ */
+export async function forgetStandingAgent(storage: Storage, ownerGhii: string, gaii: string): Promise<void> {
+  const days = `${gaii}|`;
+  await updateStanding(storage, ownerGhii, (cur) => {
+    if (!Object.hasOwn(cur.given, gaii) && !Object.hasOwn(cur.had, gaii) && !Object.keys(cur.noted).some(k => k.startsWith(days))) return UNCHANGED;
+    const without = <T>(map: Record<string, T>, gone: (key: string) => boolean): Record<string, T> =>
+      Object.fromEntries(Object.entries(map).filter(([key]) => !gone(key)));
+    return {
+      ...cur,
+      given: without(cur.given, k => k === gaii),
+      had: without(cur.had, k => k === gaii),
+      noted: without(cur.noted, k => k.startsWith(days)),
+    };
+  });
 }
 
 /** The words of the setting that the node lets stand now: a node that turned a class off stops giving it. */

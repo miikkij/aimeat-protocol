@@ -10,6 +10,8 @@
  *   serves the capability, and a model the caller's policy allows.
  * @structure MODEL_CAPABILITIES · MAX_MODEL_ROWS · ModelQuery · modelView() · queryModels()
  * @version-history
+ *   2026-12-22 — `allowed=true` in the node's own chat reads the chat agent's own model list (security
+ *     review portion 31, coherence C2).
  *   2026-12-21 — An image model's row has `limits.prompt`: its prompt limit in characters, the basis,
  *     the source and the date it was read (image-prompt-limits.ts).
  *   v1.0.0 — 2026-09-28 — Moved from routes/ai-models.ts for the MCP tool aimeat_ai_models (V5).
@@ -25,6 +27,7 @@ import { TYPE_CAPABILITIES } from '../providers.js';
 import { loadPolicyDecision } from '../policy-gate.js';
 import { isAllowed, type CallerClass } from '../policy.js';
 import type { AiCapability } from '../types.js';
+import { CHAT_AGENT_NAME } from '../../chat/agent.js';
 import { imagePromptLimitFor, promptLimitView } from './image-prompt-limits.js';
 
 export const MODEL_CAPABILITIES: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];
@@ -80,8 +83,11 @@ export async function queryModels(
     const cap = capability ?? 'text';
     const { node, owner } = await providersForOwner(storage, config, who.payer);
     const reachable = new Set([...owner, ...node].filter(p => !p.problem && p.capabilities[cap]?.enabled && TYPE_CAPABILITIES[p.type].includes(cap)).map(p => p.type as string));
+    // A call of the node's own chat is the chat agent's, also when the caller did not repeat its name,
+    // as in the planner (completion.ts planAiCall): the list the owner gave that agent applies to it.
+    const agent = who.agent ?? (who.caller === 'chat' ? CHAT_AGENT_NAME : undefined);
     const policy = await loadPolicyDecision(storage, config, who.payer, {
-      capability: cap, caller: who.caller, ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}), ...(who.agent ? { agent: who.agent } : {}),
+      capability: cap, caller: who.caller, ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}), ...(agent ? { agent } : {}),
     });
     models = models.filter(m => reachable.has(m.type) && isAllowed(policy.decision, `${m.type}:${m.id}`));
   }

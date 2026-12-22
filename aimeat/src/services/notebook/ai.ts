@@ -43,6 +43,12 @@
  *     owner's allowance, budget, the agent's cap and the app rules apply, and the owner's own key is
  *     found. The owner in person is the default (secaudit2026nov08 round 14,
  *     aimeat/notebook-ai/payer-is-caller-identity-not-owner).
+ *   v1.6.0 — 2026-12-22 — The model a person set on one of their providers is used, and a person whose
+ *     only provider is OpenAI, Anthropic or Mistral is no longer sent OpenRouter's free model there
+ *     (security review portion 31, C1).
+ *   v1.7.0 — 2026-12-22 — NotebookAiError carries the details of the AI call's refusal, and a person
+ *     whose key is held for a changed address is told so; they read that they had no key (security
+ *     review portion 31, F-e3659c17ab).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -51,11 +57,15 @@ import { completeForOwner, prepareAiCall, AiCompletionError, type CompleteForOwn
 import { getEncryptionKey } from '../encryption.js';
 import { hasOwnAiKey } from '../own-key-coverage.js';
 import { OWNER_CALLER, type AiCallerContext } from '../ai/caller-context.js';
-import { nodeAiProviders } from '../ai/providers.js';
+import { nodeAiProviders, type AiProvider } from '../ai/providers.js';
+import { ownerKeyIds, PROVIDER_KEY_PREFIX, providersForOwner } from '../ai/provider-store.js';
+import { refOf } from '../ai/policy.js';
+import { logger } from '../../utils/logger.js';
 
-/** Raised with a stable `code` so routes can map it to the right HTTP status + envelope. */
+/** Raised with a stable `code` so routes can map it to the right HTTP status + envelope. `details` is
+ *  what the AI call's own refusal carries (reason, fix, settingsUrl; ai/ai-fix-words.ts). */
 export class NotebookAiError extends Error {
-  constructor(public code: string, message: string, public status = 400) { super(message); }
+  constructor(public code: string, message: string, public status = 400, public details?: unknown) { super(message); }
 }
 
 /** A resolved handle for running one owner's completions through the chokepoint. */
@@ -110,8 +120,9 @@ export async function resolveOwnerModel(
     // allowance, an operator's provider. The one place that decides it is asked, as chat asks it
     // (chat-session.ts chatRefusal), and the plan is discarded: the completion plans again.
     // With no provider of the node's, nothing but the person's own key could pay, and the answer is
-    // known without planning (as before this check asked the planner).
-    if (nodeAiProviders(config).length === 0) throw noKeyError();
+    // known without planning (as before this check asked the planner). A key that is saved and held is
+    // planned, so the refusal says that it waits for the person instead of telling them to add one.
+    if (nodeAiProviders(config).length === 0 && !(await hasUnusedKey(storage, gaii))) throw noKeyError();
     try {
       await prepareAiCall(storage, config, gaii, { appId, ...who });
     } catch (e) {
@@ -121,14 +132,63 @@ export async function resolveOwnerModel(
     // node's default, and the free model when the allowance is spent.
     return { storage, config, gaii, appId, who };
   }
-  const model = (prefs.model as string) || (prefs.reasoningModel as string) || (prefs.executionModel as string) || 'openrouter/free';
-  return { storage, config, gaii, model, appId, who };
+  const model = await modelOnOwnKey(storage, config, gaii, appId, who, prefs);
+  return { storage, config, gaii, ...(model ? { model } : {}), appId, who };
+}
+
+/**
+ * The model a call on the person's own key names, or undefined when the plan already chooses the one
+ * they set. The older settings record holds the choice for the provider migrated from it, and for an
+ * OpenRouter provider nobody set a model on. Every other provider carries its own model, set on the AI
+ * models page: until 2026-12-22 that one was not read here, and a person whose only provider was
+ * OpenAI, Anthropic or Mistral had the free OpenRouter model sent there, which those do not have
+ * (security review portion 31, C1).
+ */
+async function modelOnOwnKey(
+  storage: Storage, config: AimeatConfig, gaii: string, appId: string, who: AiCallerContext, prefs: Record<string, unknown>,
+): Promise<string | undefined> {
+  const fromSettings = (prefs.model as string) || (prefs.reasoningModel as string) || (prefs.executionModel as string) || 'openrouter/free';
+  const settingsDecide = (p: AiProvider) => !!p.legacy || (p.type === 'openrouter' && !p.capabilities.text?.model);
+  let owned: AiProvider[] = [];
+  try {
+    // The provider that answers when the call names no model: the person's own, with its own model.
+    const first = (await prepareAiCall(storage, config, gaii, { appId, ...who })).candidates[0]?.provider;
+    if (first?.source === 'owner') return settingsDecide(first) ? fromSettings : undefined;
+  } catch (e) {
+    // A refusal is the call's to give, and it plans again; here only the model is in question.
+    if (!(e instanceof AiCompletionError)) logger.warn('[notebook] the call could not be planned for its model', { gaii, error: String(e) });
+  }
+  try {
+    const keys = await ownerKeyIds(storage, gaii);
+    owned = (await providersForOwner(storage, config, gaii)).owner
+      .filter(p => !p.problem && p.capabilities.text?.enabled && (p.auth.type === 'none' || keys.has(p.id)));
+  } catch (e) {
+    logger.warn('[notebook] the person\'s AI providers could not be read; the older settings name the model', { gaii, error: String(e) });
+  }
+  // None of theirs is on the list the node picks from. Naming a model reaches the first of them, as before.
+  const own = owned[0];
+  if (!own || settingsDecide(own)) return fromSettings;
+  const set = own.capabilities.text?.model;
+  return set ? refOf(own.type, set) : undefined;
+}
+
+/**
+ * Whether the person saved a key on one of their providers. Asked when hasOwnAiKey found none that may
+ * be sent, so a key found here is one held for a changed address (ai/key-binding.ts). The copy of a
+ * legacy record does not count, as there.
+ */
+async function hasUnusedKey(storage: Storage, gaii: string): Promise<boolean> {
+  for (const { key } of await storage.listMemoryMeta(gaii, { prefix: PROVIDER_KEY_PREFIX })) {
+    const v = (await storage.getMemory(gaii, key))?.value as { encrypted?: unknown; legacy?: unknown } | null | undefined;
+    if (v?.encrypted && v.legacy !== true) return true;
+  }
+  return false;
 }
 
 /** The refusal for a person no key can pay for. The code is the one clients branch on. */
-function noKeyError(message?: string): NotebookAiError {
+function noKeyError(message?: string, details?: unknown): NotebookAiError {
   return new NotebookAiError('NO_OPENROUTER_KEY',
-    message || 'No AI key can pay for this. Add your own key on the AI models page, or ask the operator to give this server a shared key.', 400);
+    message || 'No AI key can pay for this. Add your own key on the AI models page, or ask the operator to give this server a shared key.', 400, details);
 }
 
 /** A chokepoint refusal as this surface's stable codes: NO_API_KEY keeps its long-standing name. */
@@ -137,8 +197,8 @@ function notebookErrorOf(e: unknown): NotebookAiError {
     // The person's own sentence when the chokepoint wrote one (ai/ai-fix-words.ts withPersonFix).
     const fix = (e.details as { fix?: unknown } | undefined)?.fix;
     const message = typeof fix === 'string' && fix ? fix : e.message;
-    if (e.code === 'NO_API_KEY') return noKeyError(message);
-    return new NotebookAiError(e.code === 'PROVIDER_ERROR' ? 'OPENROUTER_ERROR' : e.code, message, e.status);
+    if (e.code === 'NO_API_KEY') return noKeyError(message, e.details);
+    return new NotebookAiError(e.code === 'PROVIDER_ERROR' ? 'OPENROUTER_ERROR' : e.code, message, e.status, e.details);
   }
   return new NotebookAiError('OPENROUTER_ERROR', (e as Error).message, 502);
 }
@@ -174,9 +234,9 @@ export async function completeOwner(
   } catch (e) {
     if (e instanceof AiCompletionError) {
       if (e.code === 'NO_API_KEY') {
-        throw new NotebookAiError('NO_OPENROUTER_KEY', e.message, e.status);
+        throw new NotebookAiError('NO_OPENROUTER_KEY', e.message, e.status, e.details);
       }
-      throw new NotebookAiError(e.code === 'PROVIDER_ERROR' ? 'OPENROUTER_ERROR' : e.code, e.message, e.status);
+      throw new NotebookAiError(e.code === 'PROVIDER_ERROR' ? 'OPENROUTER_ERROR' : e.code, e.message, e.status, e.details);
     }
     throw new NotebookAiError('OPENROUTER_ERROR', (e as Error).message, 502);
   }

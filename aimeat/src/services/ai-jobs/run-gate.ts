@@ -31,12 +31,13 @@
  *   stored job is still live. A cancel taken by another process, or a process that took the job over
  *   because this one's lease looked expired, stops it here, so a job is paid for and its on_done runs
  *   at most once. With one process per node (the default) nothing is read and the answer is yes.
- * @structure RunGate · runGate(deps, job) · stillHeld(deps, job) · accountGone · starterNow (module-private)
+ * @structure RunGate · runGate(deps, job) · waitForAccount(signal, ms) · stillHeld(deps, job) · accountGone · starterNow (module-private)
  * @usage
  *   const gate = await runGate(deps, entry.job);
  *   if (gate.action === 'wait') ...; if (gate.action === 'end') ...; if (gate.action === 'drop') ...; entry.job = gate.job;
  *   if (!await stillHeld(deps, entry.job)) ...stop without paying...
  * @version-history
+ *   v1.1.1 -- 2026-12-22 -- waitForAccount moved here from service.ts, unchanged (max-file-lines).
  *   v1.1.0 -- 2026-11-08 -- `drop` for an erased account's job, ai:use asked again of the starter, and the
  *     liveness of an app-grant and an ecosystem-app starter (secaudit2026nov08b round 15:
  *     runGate:erased-account-runs-as-active, runGate:start-permission-not-reasked).
@@ -204,6 +205,21 @@ export async function runGate(deps: GateDeps, job: AiJobRecord): Promise<RunGate
         jobId: job.id, starter: s.principal, stored: s.scopes.join(','), now: scopes.join(','),
     });
     return { action: 'run', job: narrowedJob, narrowed: true };
+}
+
+/**
+ * A job of a deactivated account waits here: true after `ms`, when the runner asks the account again,
+ * false when the job was cancelled meanwhile.
+ */
+export function waitForAccount(signal: AbortSignal, ms: number): Promise<boolean> {
+    if (signal.aborted) return Promise.resolve(false);
+    return new Promise(resolve => {
+        const onAbort = () => { clearTimeout(timer); resolve(false); };
+        // process-local: one timer per waiting job of this process; it ends with the wait.
+        const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve(true); }, ms);
+        timer.unref?.();
+        signal.addEventListener('abort', onAbort, { once: true });
+    });
 }
 
 /**

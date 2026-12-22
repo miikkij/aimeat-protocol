@@ -14,6 +14,9 @@
  *   v1.3.0 — 2026-10-12 — GET /v1/ai/settings answers limits.voice_msg_max_seconds and no Deprecation
  *     header; the suite runs at 3.x and as node 4.0.0 (AIMEAT_TEST_SOFTWARE_VERSION=4.0.0).
  *   v1.3.1 — 2026-12-15 — Rule 2b: the settings are read after the refused negative budget.
+ *   v1.3.2 — 2026-12-22 — A budget written as text and an unknown field are refused (F-205c85a6da).
+ *   v1.3.3 — 2026-12-22 — A repair of the settings leaves a valid allowlist and valid caps.
+ *   v1.3.4 — 2026-12-22 — A save with the version of an older read is refused; one without a version applies.
  */
 // Run: cd aimeat && pnpm exec tsx test/ai.ts
 // Requires: server running on port 40251 with AIMEAT_ENCRYPTION_KEY set
@@ -215,6 +218,24 @@ await test('POST /v1/ai/settings with negative budget → 400 INVALID_BUDGET', a
   assert((read.body.data as { daily_budget_usd?: number })?.daily_budget_usd === 2.5, `budget after the refusal: ${JSON.stringify(read.body.data)}`);
 });
 
+await test('POST /v1/ai/settings refuses a budget written as text and a field it does not know, and null leaves the budget', async () => {
+  const send = (body: Record<string, unknown>) => json('/v1/ai/settings', {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify(body),
+  });
+  const read = async () => (await json('/v1/ai/settings', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data as
+    { daily_budget_usd?: number; app_quotas?: Record<string, { daily_usd?: number }> };
+  const text = await send({ daily_budget_usd: '9', app_quotas: { drop: { daily_usd: 0.1 } } });
+  assert(text.status === 400 && text.body.error?.code === 'INVALID_BUDGET', `a budget as text: ${text.status} ${JSON.stringify(text.body)}`);
+  const misspelt = await send({ dailyBudgetUsd: 9, app_quotas: { drop: { daily_usd: 0.1 } } });
+  assert(misspelt.status === 400 && misspelt.body.error?.code === 'INVALID_BODY', `an unknown field: ${misspelt.status} ${JSON.stringify(misspelt.body)}`);
+  const after = await read();
+  assert(after.daily_budget_usd === 2.5 && after.app_quotas?.drop?.daily_usd === 0.5, `a refused body saved something: ${JSON.stringify(after)}`);
+  const kept = await send({ daily_budget_usd: null, app_quotas: { drop: { daily_usd: 0.6 } } });
+  assert(kept.status === 200, `null for the budget: ${kept.status} ${JSON.stringify(kept.body)}`);
+  const now = await read();
+  assert(now.daily_budget_usd === 2.5 && now.app_quotas?.drop?.daily_usd === 0.6, `null moved the budget: ${JSON.stringify(now)}`);
+});
+
 await test('POST /v1/ai/settings sets app allowlist', async () => {
   const { status } = await json('/v1/ai/settings', {
     method: 'POST',
@@ -222,6 +243,54 @@ await test('POST /v1/ai/settings sets app allowlist', async () => {
     body: JSON.stringify({ app_allowlist: ['comicland-v2'] }),
   });
   assert(status === 200, `expected 200, got ${status}`);
+});
+
+// A page that read a wrong list earlier asks for its repair. What is stored now is valid, so it stays and the
+// calls below are still refused; a repair that the node cannot read is refused and changes nothing.
+await test('POST /v1/ai/settings repair leaves a valid allowlist and valid caps as they are', async () => {
+  const send = (body: Record<string, unknown>) => json('/v1/ai/settings', {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify(body),
+  });
+  const read = async () => (await json('/v1/ai/settings', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data as
+    { app_quotas?: Record<string, { daily_usd?: number }>; app_allowlist?: string[] | null };
+  const before = await read();
+  const done = await send({ repair: ['app_allowlist', 'app_quotas'] });
+  assert(done.status === 200 && (done.body.data as { repaired?: string[] })?.repaired?.length === 0, `the repair: ${done.status} ${JSON.stringify(done.body)}`);
+  for (const wrong of [{ repair: true }, { repair: ['app_allowlist'], app_allowlist: null }]) {
+    const refused = await send(wrong);
+    assert(refused.status === 400 && refused.body.error?.code === 'INVALID_BODY', `${JSON.stringify(wrong)}: ${refused.status} ${JSON.stringify(refused.body)}`);
+  }
+  const after = await read();
+  assert(after.app_allowlist?.length === 1 && after.app_allowlist[0] === 'comicland-v2', `the list: ${JSON.stringify(after.app_allowlist)}`);
+  assert(after.app_quotas?.drop?.daily_usd === 0.6 && before.app_quotas?.drop?.daily_usd === 0.6, `the caps: ${JSON.stringify(after.app_quotas)}`);
+});
+
+// A form filled before another save would put its old limits back: with if_version that save is refused.
+await test('POST /v1/ai/settings with if_version: refused after another save, applied from a new read, and free without it', async () => {
+  const send = (body: Record<string, unknown>) => json('/v1/ai/settings', {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify(body),
+  });
+  const read = async () => (await json('/v1/ai/settings', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data as
+    { version?: string; daily_budget_usd: number; app_quotas: Record<string, { daily_usd?: number }> };
+  const first = await read();
+  assert(typeof first.version === 'string' && !!first.version, `the version: ${JSON.stringify(first)}`);
+  // Another client of the owner, which sends no version, limits one more app.
+  const theirs = { ...first.app_quotas, maps: { daily_usd: 0.2 } };
+  const other = await send({ app_quotas: theirs });
+  assert(other.status === 200, `the save without a version: ${other.status} ${JSON.stringify(other.body)}`);
+  for (const mine of [{ app_quotas: { drop: { daily_usd: 5 } } }, { daily_budget_usd: 9 }]) {
+    const late = await send({ ...mine, if_version: first.version });
+    assert(late.status === 409 && late.body.error?.code === 'VERSION_CONFLICT', `the late save: ${late.status} ${JSON.stringify(late.body)}`);
+  }
+  const kept = await read();
+  assert(kept.app_quotas.maps?.daily_usd === 0.2 && kept.app_quotas.drop?.daily_usd === first.app_quotas.drop?.daily_usd, `the limits: ${JSON.stringify(kept.app_quotas)}`);
+  assert(kept.daily_budget_usd === first.daily_budget_usd, `the budget: ${kept.daily_budget_usd}`);
+  const again = await send({ app_quotas: first.app_quotas, if_version: kept.version });
+  assert(again.status === 200, `the save from the new read: ${again.status} ${JSON.stringify(again.body)}`);
+  const last = await read();
+  assert(!last.app_quotas.maps && last.version === first.version, `the settings as they were: ${JSON.stringify(last)}`);
+  const odd = await send({ daily_budget_usd: 9, if_version: 7 });
+  assert(odd.status === 400 && odd.body.error?.code === 'INVALID_BODY', `a version that is a number: ${odd.status} ${JSON.stringify(odd.body)}`);
 });
 
 await test('Allowlisted user: call without app_id → 403 APP_ID_REQUIRED', async () => {

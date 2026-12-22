@@ -14,6 +14,7 @@
  *   The computed half of the data map reads it (functionFacts), and so do the findings.
  * @structure TraceRun · recordRun · readRuns · placesOf · placeOfAnswer · forgetCaller · removeRunsOf
  * @version-history
+ *   2026-12-22 — ERASED_CALLER, which a run whose caller was erased while it ran also writes.
  *   v1.1.0 — 2026-12-12 — Runs that end at the same moment each land (jittered rounds); an erased caller is forgotten (change-prover, phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
  */
@@ -25,6 +26,8 @@ import { regionOfCall } from './compliance.js';
 
 export const TRACE_MAX = 200;
 export const TRACE_DAYS = 30;
+/** The caller of a run whose account was erased. */
+export const ERASED_CALLER = 'erased';
 
 export interface TraceRun {
   at: string;
@@ -112,7 +115,7 @@ export async function placeOfAnswer(
 export async function forgetCaller(storage: Storage, ownerGhii: string, name: string, isTheirs: (caller: string) => boolean): Promise<boolean> {
   const rec = await records(storage).get(ownerGhii, name);
   if (!rec?.runs.some(r => isTheirs(r.caller))) return false;
-  await records(storage).update(ownerGhii, name, live => ({ runs: (live?.runs ?? []).map(r => (isTheirs(r.caller) ? { ...r, caller: 'erased' } : r)) }), { ttlHours: TRACE_DAYS * 24 });
+  await records(storage).update(ownerGhii, name, live => ({ runs: (live?.runs ?? []).map(r => (isTheirs(r.caller) ? { ...r, caller: ERASED_CALLER } : r)) }), { ttlHours: TRACE_DAYS * 24 });
   return true;
 }
 

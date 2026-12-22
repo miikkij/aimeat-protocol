@@ -17,6 +17,9 @@
  *   fallback price.
  * @structure CAPABILITY_OP · assertOwnExtensionProvider() · extensionRunner()
  * @version-history
+ *   v1.4.1 — 2026-12-22 — A key the owner replaced or removed after the plan is not sent either (isKeyNowHeld).
+ *   v1.4.0 — 2026-12-22 — A run whose extension was replaced after the call was planned does not send
+ *     the key to hosts it was not given for (key-binding.ts; security review portion 31, F-203609c363).
  *   v1.3.0 — 2026-10-31 — A provider run takes a slot of the request-driven run pool on the owner's
  *     share and waits for one when the share is full (secaudit2026oct31w2 round 10, W2-16).
  *   v1.2.0 — 2026-10-25 — The provider's extension is the owner's own first, found through
@@ -30,6 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { AiCompletionError } from './errors.js';
+import { heldKeyRefusal, isKeyNowHeld } from './key-binding.js';
 import type { AiCapability, AiOp, ExtensionOpRunner } from './types.js';
 import type { AiProvider } from './providers.js';
 import { aiProviderDeclarationOf, type ExtensionAiProviderDeclaration } from '../extension/ai-provider-declaration.js';
@@ -117,6 +121,11 @@ export function extensionRunner(
     if (!ext || !decl) throw Object.assign(new Error(`The extension '${name}' is gone or no longer declares provides.ai_provider.`), { status: 503 });
     // The node's own refusal (the manifest does not list the operation), never a provider status.
     if (!decl.ops.includes(op as never)) throw new AiCompletionError('INVALID_PROVIDER', 400, `The extension '${name}' does not serve ai.${op}.`);
+    // The extension may have been replaced after this call was planned, with other hosts. The key then
+    // waits for the owner's confirmation, as on every later call (key-binding.ts).
+    if (key && await isKeyNowHeld(storage, config, ownerGhii, p.id, key, [...new Set(decl.hosts)].sort())) {
+      throw heldKeyRefusal(p, decl.hosts);
+    }
     const inject = key ? (decl.authHeader ? { name: decl.authHeader, value: key } : { name: 'Authorization', value: `Bearer ${key}` }) : undefined;
     // A request-driven sandbox run takes a slot on the owner's share, as POST /v1/ext does. The AI
     // call's caller is already waiting, so a full share makes it wait for a run to end (at most one

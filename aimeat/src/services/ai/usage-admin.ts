@@ -22,6 +22,8 @@
  *   import { getAdminAiUsage } from './usage-admin.js';
  *   const data = await getAdminAiUsage(storage, { from: '2026-06-05', to: '2026-07-05' });
  * @version-history
+ *   v2.0.3 — 2026-12-22 — The per-app sums are kept in objects with no inherited names, so an app id
+ *     such as `__proto__` is one more row (security review portion 31, F-0856a54d03).
  *   2026-12-22 — The per-app sums have no prototype, so an app id `__proto__` is a row of its own and
  *     changes no other object (security review portion 43).
  *   v2.0.2 — 2026-11-05 — Moved unchanged from src/services/ai-usage-admin.ts to src/services/ai/usage-admin.ts (codebase analysis 2026-11-03, item D-h).
@@ -33,6 +35,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { queryUsageRollupLive } from '../usage/usage-read.js';
 import { canonicalAiAppId } from './app-id.js';
+import { nameMap } from '../../utils/name-map.js';
 
 type AppTotals = { cost_usd: number; tokens: number; calls: number };
 
@@ -85,9 +88,8 @@ export async function getAdminAiUsage(
   }, 'llm');
 
   const dayMap = new Map<string, AdminAiUsageDay>();
-  // No prototype, here and in each day's per_app: an app id is what a caller sent, and `__proto__`
-  // read from an ordinary object is the prototype every object in the process shares.
-  const perApp: Record<string, AppTotals> = Object.create(null);
+  // The app id is text a caller wrote (utils/name-map.ts), here and in each day's per_app.
+  const perApp = nameMap<AppTotals>();
   const perUser = new Map<string, { owner_gaii: string } & AppTotals>();
   const totals: AppTotals = { cost_usd: 0, tokens: 0, calls: 0 };
 
@@ -103,7 +105,7 @@ export async function getAdminAiUsage(
 
     let day = dayMap.get(r.bucket);
     if (!day) {
-      day = { date: r.bucket, total_cost_usd: 0, total_tokens: 0, total_calls: 0, per_app: Object.create(null) };
+      day = { date: r.bucket, total_cost_usd: 0, total_tokens: 0, total_calls: 0, per_app: nameMap() };
       dayMap.set(r.bucket, day);
     }
     day.total_cost_usd += r.costUsd;

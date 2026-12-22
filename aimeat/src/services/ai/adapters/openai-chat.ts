@@ -28,10 +28,16 @@
  *   - v4StreamToOpenAiSse() — a doStream part stream as OpenAI SSE bytes
  *   - openAiChatResponse() — the function the gateway calls: request in, OpenAI `Response` out
  * @version-history
+ *   v1.2.1 — 2026-12-22 — The answer made for a request no provider answered is marked as this node's
+ *     own, so its 502 is not read as a provider's (security review portion 31).
+ *   v1.2.0 — 2026-12-22 — The charge a provider reports is in the converted usage as `cost`, whole and
+ *     streamed; it was lost, so an extension provider's price was not settled (security review
+ *     portion 31, F-dcdc226a4a).
  *   v1.1.0 — 2026-10-04 — `parallel_tool_calls: false` becomes Anthropic's disableParallelToolUse.
  *   v1.0.0 — 2026-09-28 — Initial (V3 of the System 2 plan).
  */
 import { APICallError, getErrorMessage } from '@ai-sdk/provider';
+import { markMadeHere } from '../errors.js';
 import type {
   LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4FilePart, LanguageModelV4FinishReason,
   LanguageModelV4FunctionTool, LanguageModelV4GenerateResult, LanguageModelV4Message,
@@ -69,6 +75,8 @@ export interface OpenAiUsage {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  /** The provider's own reported charge in USD, where OpenRouter puts it too. */
+  cost?: number;
 }
 
 /** A tool call in OpenAI's message shape. */
@@ -289,11 +297,18 @@ export function mapFinishReason(reason: LanguageModelV4FinishReason | LanguageMo
   }
 }
 
-/** V4 usage (nested `{ total }` counts) as OpenAI's flat usage. A count the provider left out is 0. */
-function toUsage(usage: LanguageModelV4Usage | undefined): OpenAiUsage {
+/** V4 usage (nested `{ total }` counts) as OpenAI's flat usage. A count the provider left out is 0.
+ *  `charge` is what the provider said the call cost, which the settlement reads from `cost`. */
+function toUsage(usage: LanguageModelV4Usage | undefined, charge?: unknown): OpenAiUsage {
   const prompt = usage?.inputTokens?.total ?? 0;
   const completion = usage?.outputTokens?.total ?? 0;
-  return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion };
+  const cost = num(charge);
+  return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion, ...(cost !== undefined && cost >= 0 ? { cost } : {}) };
+}
+
+/** The charge in a whole answer's body (`usage.cost`), where an extension's adapter puts it. */
+function chargeInBody(body: unknown): unknown {
+  return isRec(body) && isRec(body.usage) ? body.usage.cost : undefined;
 }
 
 /** A doGenerate result as OpenAI's `chat.completion` object. Reasoning is not part of the content. */
@@ -323,7 +338,7 @@ export function v4ResultToChatCompletion(
       },
       finish_reason: mapFinishReason(result.finishReason),
     }],
-    usage: toUsage(result.usage),
+    usage: toUsage(result.usage, chargeInBody(result.response?.body)),
   };
 }
 
@@ -401,7 +416,7 @@ function createFrameMapper(meta: OpenAiChatMeta): (part: LanguageModelV4StreamPa
         return {
           frames: [
             ...delta({}, mapFinishReason(part.finishReason)),
-            chunk([], { usage: toUsage(part.usage) }),
+            chunk([], { usage: toUsage(part.usage, part.providerMetadata?.aimeat?.costUsd) }),
             'data: [DONE]\n\n',
           ],
           end: 'done',
@@ -526,8 +541,9 @@ export async function openAiChatResponse(model: LanguageModelV4, body: OpenAiCha
     });
   } catch (err) {
     if (!APICallError.isInstance(err)) throw err;
-    return new Response(err.responseBody ?? JSON.stringify({ error: { message: err.message } }), {
+    const answer = new Response(err.responseBody ?? JSON.stringify({ error: { message: err.message } }), {
       status: errorStatus(err.statusCode), headers: { 'content-type': 'application/json' },
     });
+    return err.statusCode === undefined ? markMadeHere(answer) : answer;
   }
 }

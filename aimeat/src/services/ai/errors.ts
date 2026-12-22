@@ -18,8 +18,10 @@
  *   caller repeated a call that could never work (aiprov plan, A1-A3).
  * @structure PROVIDER_KEY_REFUSED_STATUS · AiCompletionError · CONTENT_REFUSAL · KEY_LIMIT ·
  *   isNoCreditFailure · redactKeyShaped · providerReasonFromText · providerReason · retryAfterHeader ·
- *   providerStatusError · providerFailureOf · nodeFailureOf
+ *   markMadeHere · httpStatusField · providerStatusError · providerFailureOf · nodeFailureOf
  * @version-history
+ *   v1.6.0 -- 2026-12-22 -- httpStatusField: a provider's refusal carries the status it was answered
+ *     with beside `status`, which a request nobody answered has too (security review portion 31).
  *   v1.5.0 -- 2026-10-29 -- A 403 in OpenRouter's key-limit words is PROVIDER_NO_CREDIT, as a 402 is,
  *     not INVALID_API_KEY: a key at its spending limit is spent, not refused (KEY_LIMIT,
  *     isNoCreditFailure). The message leaves out the provider's words, which name the key's
@@ -162,6 +164,21 @@ export async function providerReason(response: Response): Promise<string> {
     logger.warn(`[ai] the provider's HTTP ${response.status} body could not be read`, { error: String(err) });
     return '';
   }
+}
+
+/** The Responses this node made itself for a request no provider answered (adapters/openai-chat.ts). */
+const madeHere = new WeakSet<Response>();
+
+/** Mark a Response as this node's own: its status is no provider's. */
+export function markMadeHere(response: Response): Response { madeHere.add(response); return response; }
+
+/**
+ * The HTTP status a provider really answered with, as the `httpStatus` field of the error made from
+ * it. `status` cannot say that: a request nobody answered carries 502 or 504 too. The settlement reads
+ * the field: a refused call is answered, so nothing is estimated for it (ai/call-run.ts).
+ */
+export function httpStatusField(response: Response): { httpStatus?: number } {
+  return madeHere.has(response) ? {} : { httpStatus: response.status };
 }
 
 /** Seconds from a Retry-After header (seconds or an HTTP date), kept between 1 and 3600; undefined when absent. */

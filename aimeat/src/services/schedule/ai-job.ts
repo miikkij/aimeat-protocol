@@ -12,9 +12,15 @@
  *   imports cannot import it back without a cycle. The `refinery` kind solved the same problem the
  *   same way: boot registers the executor (server-bootstrap/service-init.ts
  *   `scheduler.registerKindExecutor`), and the Scheduler never names this file.
- * @structure runAiJob(storage, config, job)
- * @usage scheduler.registerKindExecutor('ai', (job) => runAiJob(storage, config, job));
+ * @structure runAiJob(storage, config, job, run)
+ * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.4.5 -- 2026-12-22 -- "Run now" that finds no room beside the other calls of its kind after a short wait
+ *     is skipped with its reason, not failed (schedule/fire-work.ts RUN_HELD; security review portion 31, round 7).
+ *   v1.4.4 -- 2026-12-22 -- A fire that waited is sent only while its schedule still runs, and a run a person
+ *     asked for does not wait (schedule/fire-work.ts; security review portion 31, round 5).
+ *   v1.4.3 -- 2026-12-22 -- An answer whose account was erased meanwhile is not written (ai/account-watch.ts; security review portion 31).
+ *     A run waits for the owner's calls in flight when only they hold the daily budget (ai/budget-hold.ts).
  *   v1.4.2 -- 2026-12-12 -- answerWriteRefusal is exported for the `function` schedule kind (AI functions phase 2).
  *   v1.4.1 -- 2026-11-05 -- An answer at 'group' with no group on its record fails the run before the
  *     model is called: the memory write refuses it (storage/memory-sharing.ts).
@@ -43,7 +49,11 @@
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import type { JobRunResult } from '../scheduler.js';
+import type { KindRun } from './types.js';
+import { fireWork, FIRE_ENDED, RUN_HELD } from './fire-work.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
+import { watchAccount } from '../ai/account-watch.js';
+import { BudgetHeldError, inBudgetTurn, WorkEndedError } from '../ai/budget-hold.js';
 import { completeForOwner } from '../ai/completion.js';
 import { isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { readerForCaller } from '../classification/reader.js';
@@ -97,13 +107,13 @@ export async function answerWriteRefusal(
  * server-side completion on the owner's OpenRouter key, and store the result
  * to the owner's output key. Zero agent involvement; runs even when offline.
  */
-export function runAiJob(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord): Promise<JobRunResult> {
+export function runAiJob(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord, run?: KindRun): Promise<JobRunResult> {
   // The fire has a holder of its own for the classification rank of what it gives the model, which
   // the usage event records (classification/ai-use-rank.ts).
-  return withAiContentRank(() => runAiJobNow(storage, config, stored));
+  return withAiContentRank(() => runAiJobNow(storage, config, stored, run));
 }
 
-async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord): Promise<JobRunResult> {
+async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord, run: KindRun | undefined): Promise<JobRunResult> {
   // A sibling agent's new instruction that waits for the owner skips this fire; one the owner did not
   // allow is replaced by the instruction the schedule had (services/schedule/instruction-hold.ts).
   const held = await instructionHoldAtFire({ storage, config }, stored);
@@ -209,7 +219,9 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
   }
   const composedPrompt = parts.join('\n');
 
-  const result = await completeForOwner(storage, config, owner, {
+  const account = watchAccount(storage, owner);
+  const turn = fireWork(storage, stored, run);
+  const ask = () => completeForOwner(storage, config, owner, {
     prompt: composedPrompt,
     systemPrompt: cfg.systemPrompt,
     model: cfg.model,
@@ -217,7 +229,17 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
     caller: actor.ai.caller,
     ...(actor.ai.agent ? { agent: actor.ai.agent } : {}),
     ...(actor.ai.verifiedApp ? { verifiedApp: actor.ai.verifiedApp } : {}),
+    ...(turn.how === 'beside' ? { besideRunning: { refuse: true } } : {}),
   });
+  let result: Awaited<ReturnType<typeof ask>>;
+  try {
+    result = await (turn.how === 'wait' ? inBudgetTurn({ account, ended: turn.ended, signal: turn.signal }, ask) : ask());
+  } catch (err) {
+    if (err instanceof WorkEndedError) return FIRE_ENDED;
+    if (turn.how === 'beside' && err instanceof BudgetHeldError) return RUN_HELD;
+    throw err;
+  }
+  await account.mustBeThere();
 
   // THROUGH THE SHARED MEMORY WRITE SERVICE, as the schedule's maker. A raw storage.setMemory here
   // skipped every audience rule a memory write has: an agent's schedule stored the answer at

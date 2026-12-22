@@ -26,6 +26,8 @@
  * @structure ScanResult · scanContent()
  * @usage const out = await scanContent(deps, actor, { keys: ['notes.2026-09'] });
  * @version-history
+ *   v1.3.2 — 2026-12-22 — A scan whose account is erased meanwhile queues nothing (ai/account-watch.ts;
+ *     security review portion 31).
  *   v1.3.1 — 2026-11-04 — Moved unchanged from services/classification/ beside the classifier it
  *     calls; it imports that family through its index (codebase analysis 2026-11-03, item D-g).
  *   v1.3.0 — 2026-10-22 — The owner-scope read rule: a caller without memory:read-as-owner judges
@@ -44,6 +46,7 @@ import {
   ClassificationError, labelActorReadsAll, memoryTarget, READ_AS_OWNER_NOTE, readContentLabel, scopeOrganism,
   type LabelActor,
 } from '../classification/index.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { classifyText, enqueue, type ClassifyOutcome } from './classifier.js';
 import { ownerScopeView, visibleToSameOwnerReader } from '../owner/scope-read.js';
 
@@ -107,6 +110,7 @@ export async function scanContent(
 
   const toQueue: ContentLabelTarget[] = [];
   let inline = 0;
+  const account = watchAccount(deps.storage, actor.ownerGhii);
   for (const target of targets) {
     if (byPrefix || scopeOrganism(target.scope)) { toQueue.push(target); continue; }
     if (inline >= NOW_MAX) {
@@ -132,6 +136,8 @@ export async function scanContent(
     out.classified.push({ key: target.key, ...(await classifyText(deps, memoryTarget(rec.ownerGaii, target.key), text)) });
   }
   if (toQueue.length) {
+    // Erased while a key was judged: the queue would name the account again.
+    await account.mustBeThere();
     await enqueue(deps, toQueue);
     out.queued.push(...toQueue.map(t => t.key));
   }

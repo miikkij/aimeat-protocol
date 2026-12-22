@@ -6,6 +6,7 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — An ai and a function step get the branch their call is for (step-work.ts; security review portion 31, round 5).
  *   2026-12-17 — An extension step of an agent's or an ecosystem app's run reads as that principal; a
  *     definition saved before the rule keeps the owner's reach (services/extension/acts-for-keep.ts;
  *     coherence review C2).
@@ -178,7 +179,7 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
   if ((kind === 'ai' || kind === 'function' || kind === 'extension' || kind === 'datapackage') && run.steps[step.id]) markCallOpen(run.steps[step.id]);
   // A function step calls an AI function as the run's principal, here on this node (engine-function-step.ts).
   if (step.action?.kind === 'function') {
-    dispatchFunctionStep(deps, ownerGhii, run, step, step.action, onAnswer);
+    dispatchFunctionStep(deps, ownerGhii, run, step, step.action, onAnswer, branch);
     return [];
   }
   // An extension step runs HERE, on this node, in the QuickJS sandbox — no agent to reach, no
@@ -191,7 +192,7 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
   // An ai step runs the owner's own model here, on this node. No agent, no fleet, no browser — and
   // no round trip through another repository to change what it says.
   if (step.action?.kind === 'ai') {
-    dispatchAiStep(deps, ownerGhii, run, step, step.action, onAnswer);
+    dispatchAiStep(deps, ownerGhii, run, step, step.action, onAnswer, branch);
     return [];
   }
   // A datapackage step publishes what an earlier step produced. Also here rather than over a wire:

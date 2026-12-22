@@ -21,11 +21,15 @@
  *   OLD NAMES KEEP WORKING. Keys written before this rule (a cap saved under `owner/app.html`, today's
  *   spend under `app.html`) are read through the same function, so they count toward and limit the
  *   canonical app instead of being ignored.
- * @structure canonicalAiAppId · namesSignedApp · appSpentToday · appQuotaFor · appAllowlisted · bareNameOnlyEntry ·
- *   mergePerApp
+ * @structure canonicalAiAppId · namesSignedApp · appSpentToday · savedAppQuota · appQuotaFor · appAllowlisted ·
+ *   bareNameOnlyEntry · mergePerApp
  * @usage
  *   const appKey = canonicalAiAppId(call.appId, gaii) || '_unknown';
  * @version-history
+ *   2026-12-22 -- mergePerApp leaves out an entry that is not an object (security review portion 31).
+ *   2026-12-22 -- savedAppQuota: a cap saved for one author's app wins over the cap of its bare file name
+ *     (F-c4fbaa162f). mergePerApp keeps an app id such as `__proto__` as one more row (F-0856a54d03;
+ *     security review portion 31).
  *   2026-12-22 — mergePerApp answers a map without a prototype, so an app id `__proto__` or
  *     `constructor` keeps its own sums (security review portion 43).
  *   2026-11-20 -- The app name comes from services/app/app-ref.ts (appDisplayName) instead of a regex of this file's own; no change in behaviour.
@@ -44,6 +48,7 @@
 
 import { localAccountName } from '../../utils/gaii.js';
 import { appDisplayName } from '../app/app-ref.js';
+import { nameMap } from '../../utils/name-map.js';
 
 /** The account name of an owner GHII of this node (`alice@node` → `alice`); another node's stays whole. */
 function ownerNameOf(ownerGhii?: string): string | undefined {
@@ -103,15 +108,27 @@ function entryNamesApp(entry: unknown, appId: string, ownerGhii?: string): boole
   return appId.includes('/') && typeof entry === 'string' && namesSignedApp(entry, appId);
 }
 
-/** The owner's daily cap for this app, whichever name they saved it under, or `fallback`. */
+type AppQuotas = Record<string, { daily_usd?: number } | undefined>;
+
+/**
+ * The daily cap the owner saved for this app, whichever name they saved it under, or undefined. A cap
+ * under the app's own name wins; a cap under the bare file name an app of another author called
+ * itself (entryNamesApp) holds only when the app has no cap of its own. Until 2026-12-22 the first
+ * match won, so `notes: 5` replaced `bob/notes: 0.1` (security review portion 31, F-c4fbaa162f).
+ */
+export function savedAppQuota(quotas: AppQuotas | undefined, appId: string, ownerGhii?: string): number | undefined {
+  const capped = Object.entries(quotas ?? {}).filter(([, v]) => typeof v?.daily_usd === 'number');
+  const app = canonicalAiAppId(appId, ownerGhii);
+  const hit = capped.find(([k]) => canonicalAiAppId(k, ownerGhii) === app)
+    ?? capped.find(([k]) => entryNamesApp(k, appId, ownerGhii));
+  return hit?.[1]?.daily_usd;
+}
+
+/** The owner's daily cap for this app (savedAppQuota), or `fallback`. */
 export function appQuotaFor(
-  quotas: Record<string, { daily_usd?: number } | undefined> | undefined,
-  appId: string, ownerGhii: string | undefined, fallback: number,
+  quotas: AppQuotas | undefined, appId: string, ownerGhii: string | undefined, fallback: number,
 ): number {
-  for (const [k, v] of Object.entries(quotas ?? {})) {
-    if (entryNamesApp(k, appId, ownerGhii) && typeof v?.daily_usd === 'number') return v.daily_usd;
-  }
-  return fallback;
+  return savedAppQuota(quotas, appId, ownerGhii) ?? fallback;
 }
 
 /** True when the owner's allowlist names this app under any of its names. */
@@ -138,9 +155,10 @@ export function bareNameOnlyEntry(entries: unknown[], appId: string, ownerGhii?:
 export function mergePerApp<T extends Record<string, number | undefined>>(
   perApp: Record<string, T> | undefined, ownerGhii?: string,
 ): Record<string, T> {
-  // No prototype: an app called `constructor` or `__proto__` is a row like any other.
-  const out: Record<string, T> = Object.create(null);
+  const out = nameMap<T>();
   for (const [k, v] of Object.entries(perApp ?? {})) {
+    // The record is the account's own memory: an entry that is no entry counts as nothing.
+    if (!v || typeof v !== 'object') continue;
     const key = canonicalAiAppId(k, ownerGhii) ?? k;
     const cur = out[key];
     if (!cur) { out[key] = { ...v }; continue; }

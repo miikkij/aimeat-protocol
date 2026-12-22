@@ -26,6 +26,7 @@
  *   const version = enterCall(chain, ref, opts.version);        // throws a FunctionRunError
  *   const inner = bodyChainOf(chain, ref, def);                 // what the body's own calls see
  * @version-history
+ *   v1.0.1 — 2026-12-22 — `ended`: whether the work the chain was started for has ended (security review portion 31, round 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import { randomUUID } from 'node:crypto';
@@ -78,6 +79,9 @@ export interface RunChain {
   trace: TraceEntry[];
   /** An update plan's test: these versions run whatever any lock says. */
   override?: Record<string, string>;
+  /** Has the work the first function was called for ended (a workflow step, a job, a schedule)? A step of
+   *  a workflow body that waits for the daily budget asks it (workflow/step-work.ts). In this process only. */
+  ended?: () => Promise<boolean>;
 }
 
 /** What a workflow run keeps of the chain that started it (the run record's `fnChain`). */

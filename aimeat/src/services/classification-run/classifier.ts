@@ -44,6 +44,9 @@
  *   firstJsonObject()
  * @usage const out = await classifyText(deps, target, text);
  * @version-history
+ *   v2.2.1 — 2026-12-22 — Personal content whose account is erased while the model reads it does not go
+ *     back into the queue (ai/account-watch.ts; security review portion 31). A drain does not write
+ *     back a queue the account erasure removed (queue-record.ts, which holds the key names now).
  *   v2.2.0 — 2026-12-14 — Rules an agent or app added run on a time budget of their own, so an agent
  *     that writes filler text can no longer use up the budget the node's and the person's rules run on
  *     (secaudit 2026-12, F-eddbbc17b6).
@@ -72,6 +75,7 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { decideForOwner } from '../decide/service.js';
+import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
 import { createScrubber } from '../decide/scrub.js';
 import { organismOwners } from '../organism/ownership.js';
@@ -81,6 +85,7 @@ import {
   type ClassificationLabel, type ClassificationPolicy, type LabelActor, type SetLabelResult,
 } from '../classification/index.js';
 import { OWNER_CALLER } from '../ai/caller-context.js';
+import { INDEX_KEY, parseIndex, queueKey, type QueueIndex } from './queue-record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -114,10 +119,8 @@ export interface QueuedItem {
   reason?: string;
 }
 
-const INDEX_KEY = 'classification.queue.index';
 /** The single queue of V3, read once by drainQueue and folded into the per-owner queues. */
 const LEGACY_QUEUE_KEY = 'classification.queue';
-const queueKey = (owner: string) => `classification.queue.of.${owner}`;
 /** Items per owner's queue. */
 export const QUEUE_MAX = 2000;
 const MAX_TRIES = 3;
@@ -192,14 +195,6 @@ async function takeCall(deps: Deps, policy: ClassificationPolicy, owner: string)
 
 // ─── The queue ──────────────────────────────────────────────────────────────────────────────────
 
-type QueueIndex = { queues: Array<{ id: string; n: number }>; next: string | null };
-const parseIndex = (v: unknown): QueueIndex => {
-  const x = v as Partial<QueueIndex> | undefined;
-  const queues = Array.isArray(x?.queues)
-    ? x.queues.filter(q => q && typeof q.id === 'string').map(q => ({ id: q.id, n: typeof q.n === 'number' ? q.n : 0 }))
-    : [];
-  return { queues, next: typeof x?.next === 'string' ? x.next : null };
-};
 const parseQueue = (v: unknown): QueuedItem[] =>
   Array.isArray(v) ? (v as QueuedItem[]).filter(i => i && typeof i.scope === 'string' && typeof i.key === 'string') : [];
 const idOf = (i: { scope: string; kind: string; key: string }) => `${i.kind}\u0000${i.scope}\u0000${i.key}`;
@@ -399,12 +394,17 @@ export async function classifyText(
   }
 
   const scrubbed = createScrubber().text(text.slice(0, MAX_CONTENT));
+  // Personal content is erased with its account. An organism's content stays, and another member may
+  // hold the organism when it is tried again, so there the payer's account is not asked.
+  const account = scopeOrganism(target.scope) ? null : watchAccount(deps.storage, payer);
   let answer: { label: string; confidence: number; reason: string };
   try {
     answer = policy.classifier.type === 'llm'
       ? await askLlm(deps, payer, policy, scrubbed)
       : await askJev(deps, payer, policy, target, scrubbed);
+    await account?.mustBeThere();
   } catch (e) {
+    await account?.mustBeThere();
     logger.warn(`[classification] classifier failed for ${target.kind}:${target.key}: ${(e as Error).message}`);
     // A provider error is usually passing: the item waits in the queue for another try.
     if (opts.queueWhenCapped !== false) await enqueue(deps, target);
@@ -443,6 +443,8 @@ async function judge(deps: Deps, textOf: (item: QueuedItem) => Promise<string | 
     if (out.deferred) return { kind: 'retry', reason: 'the detection rules were over their time budget' };
     return { kind: 'done', judged: true };
   } catch (e) {
+    // The content went with its account: the item leaves the queue, which names that account.
+    if ((e as { code?: unknown } | null)?.code === ACCOUNT_GONE) return { kind: 'done', judged: false };
     return { kind: 'retry', reason: String((e as Error)?.message ?? e).slice(0, 300) };
   }
 }
@@ -518,12 +520,13 @@ async function writeBack(deps: Deps, runs: Map<string, QueueRun>, order: string[
   const nodeId = deps.config.nodeId;
   for (const [owner, run] of runs) {
     if (!run.remove.size && !run.retry.size) continue;
-    await updateSystem(deps.storage, nodeId, queueKey(owner), parseQueue, cur => cur
+    // An empty queue here was removed with its account during this run (queue-record.ts): it is not written again.
+    await updateSystem(deps.storage, nodeId, queueKey(owner), parseQueue, cur => (cur.length ? cur
       .filter(i => !run.remove.has(versionOf(i)))
       .map(i => {
         const r = run.retry.get(versionOf(i));
         return r ? { ...i, tries: r.tries, reason: r.reason } : i;
-      }));
+      }) : UNCHANGED));
   }
   // The next run starts at the first queue this one did not reach in its first round, or, when it
   // reached them all, one further along than this one started.

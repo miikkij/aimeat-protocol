@@ -8,11 +8,13 @@
  * @structure writeJobResult
  * @usage const written = await writeJobResult({ storage, config }, job, answer, parseJson, provenanceId);
  * @version-history
+ *   v1.0.1 -- 2026-12-22 -- The JSON of an answer is found by llm-strip.ts jsonIn, in linear time.
  *   v1.0.0 -- 2026-11-04 -- Pure extraction from service.ts (codebase analysis 2026-11-03, item HA 1.4).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
+import { jsonIn } from '../llm-strip.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { jobWriter } from './starter.js';
 import { AiJobError, type AiJobRecord } from './types.js';
@@ -29,9 +31,9 @@ export async function writeJobResult(
         // Parsed HERE when the job asked for JSON, so a malformed answer fails at the job rather
         // than becoming a string every downstream reader has to re-parse and none of them checks.
         const content = typeof answer === 'string' ? answer : '';
-        const m = /\{[\s\S]*\}|\[[\s\S]*\]/.exec(content);
+        const m = jsonIn(content);
         if (!m) throw new Error('The job asked for json and the answer contained none.');
-        value = JSON.parse(m[0]);
+        value = JSON.parse(m);
     }
 
     // THROUGH THE SHARED MEMORY WRITE, as the job's starter (starter.ts jobWriter). A raw storage

@@ -31,6 +31,8 @@
  * @structure packRevision(version, aiDoc) · resolveTarget · gradeAnswer(answer, expect, verdicts) ·
  *   startEvalRun(deps, caller, target, opts) · finishEvalRun(deps, caller, target, body)
  * @version-history
+ *   v2.2.2 — 2026-12-22 — A run whose account is erased asks for no further trial and writes nothing
+ *     (ai/account-watch.ts; security review portion 31).
  *   v2.2.1 — 2026-12-12 — gradeAnswer moves unchanged to grade.ts (an import cycle through ai-functions/plan.ts).
  *   v2.2.0 — 2026-12-12 — Kind `function`: each case runs one of the account's AI functions as the
  *     caller, on the caller's own AI, in the background as a crew's trials do; an answer is its output
@@ -59,6 +61,7 @@ import { readFunction } from '../ai-functions/store.js';
 import { parseFunctionRef, type AiFunctionRecord } from '../ai-functions/definition.js';
 import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { readEvalSet, RUNS_KEPT, updateEvalSet, type ArmResult, type EvalCase, type EvalRun, type EvalSet, type EvalTarget } from './eval-sets.js';
 import { gradeAnswer } from './grade.js';
 
@@ -300,10 +303,12 @@ async function functionTrialAnswer(deps: EvalDeps, caller: EvalCaller, rec: AiFu
 /** A crew's or a function's trials, one per case and repeat, then the score, or a wait for the caller's verdicts. */
 async function collectTrials(deps: EvalDeps, caller: EvalCaller, target: EvalTarget, set: EvalSet, resolved: Resolved, runId: string): Promise<void> {
   const crewCaller: CrewCaller = { principal: caller.principal, owner: caller.owner, scopes: caller.scopes, roles: caller.roles, pipeline: 'evals.run' };
+  const account = watchAccount(deps.storage, caller.ownerGhii);
   try {
     const answers: Graded[] = [];
     for (const c of set.cases) {
       for (let repeat = 1; repeat <= set.repeats; repeat++) {
+        await account.mustBeThere();
         const answer = resolved.fn
           ? await functionTrialAnswer(deps, caller, resolved.fn, c.prompt)
           : await crewTrialAnswer(deps, crewCaller, resolved.crew!, c.prompt);
@@ -321,6 +326,7 @@ async function collectTrials(deps: EvalDeps, caller: EvalCaller, target: EvalTar
       return { ...live, status: 'done', with: withArm, ...(previous ? { previous } : {}), finished_at: new Date().toISOString() };
     });
   } catch (err) {
+    if (await account.gone()) { logger.info('eval run ended: the account was removed while its trials ran'); return; }
     logger.warn('eval run failed', { target: `${target.kind}:${target.name}`, error: String(err) });
     await changeRun(deps, caller, target, runId, live => (live.status !== 'running' ? live
       : { ...live, status: 'failed', error: String((err as Error)?.message ?? err).slice(0, 400), finished_at: new Date().toISOString() }))

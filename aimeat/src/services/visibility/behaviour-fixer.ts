@@ -19,6 +19,11 @@
  *   fixerPrompt · findingsOnPage · elementInHtml · BehaviourFixError
  * @usage const run = await runBehaviourFix(storage, config, ownerGhii, 'shop.html', 'owner');
  * @version-history
+ *   2026-12-22 — The call is held against what is really spent today, so the owner's calls in flight
+ *     neither refuse it nor stop the weekly loop (ai/budget-hold.ts; portion 31, round 5).
+ *   2026-12-22 — A run whose account is erased while the model works writes no draft and keeps no run
+ *     (ai/account-watch.ts; security review portion 31).
+ *   2026-12-22 — extractHtml finds the fenced block with llm-strip.ts fencedBlocks, in linear time.
  *   2026-12-16 — elementInHtml puts the tag into its pattern through utils/regex-literal, not an
  *     escape of `-` alone (CodeQL js/incomplete-sanitization 1883).
  *   2026-12-13 — The findings reach the model as a JSON data block it is told are measurements, not
@@ -40,10 +45,12 @@ import { VISIBILITY_MONTH_SPEC } from '../../models/visibility-schemas.js';
 import { regexLiteral } from '../../utils/regex-literal.js';
 import { readBehaviour } from './behaviour-report.js';
 import { getBehaviourSettings, nodeWatchesBehaviour } from './behaviour-settings.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { stageAppDraft } from '../app/lifecycle.js';
 import { recordAccountEvent } from '../account/events.js';
+import { fencedBlocks } from '../llm-strip.js';
 import { withKeyLock } from '../signals/signal-service.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -96,9 +103,9 @@ export function findingsOnPage(findings: BehaviourFinding[], html: string): Beha
 
 /** The HTML file in an AI answer: the whole answer, or the first fenced block. Null when there is none. */
 export function extractHtml(answer: string): string | null {
-  const fenced = /```(?:html)?\s*\n([\s\S]*?)```/i.exec(answer);
-  const text = (fenced ? fenced[1]! : answer).trim();
-  return /^(<!doctype html|<html)/i.test(text) && /<\/html>\s*$/i.test(text) ? text : null;
+  const [fenced] = fencedBlocks(answer, (head) => /^(html)?$/i.test(head.trimEnd()));
+  const text = (fenced ? fenced.body : answer).trim();
+  return /^(<!doctype html|<html)/i.test(text) && /<\/html>$/i.test(text.slice(-7)) ? text : null;
 }
 
 async function readRuns(storage: Storage, ownerGhii: string): Promise<{ runs: BehaviourRun[]; row: MemoryRecord | null }> {
@@ -198,16 +205,19 @@ export async function runBehaviourFix(
     }
   }
 
+  const account = watchAccount(storage, ownerGhii);
   let answer: string;
   try {
     const r = await completeForOwner(storage, config, ownerGhii, {
       prompt: fixerPrompt(filename, html, findings), systemPrompt: SYSTEM_PROMPT,
-      appId: 'behaviour-fixer', caller: 'owner', modelRole: 'execution', uncapped: true,
+      appId: 'behaviour-fixer', caller: 'owner', modelRole: 'execution', uncapped: true, besideRunning: true,
     });
+    await account.mustBeThere();
     run.model = r.model;
     if (r.truncated) return done('The AI\'s answer was cut off before the end of the file, so no draft was written.');
     answer = r.content;
   } catch (e) {
+    await account.mustBeThere();
     if (e instanceof AiCompletionError) return done(`Your AI could not run: ${e.message}`);
     throw e;
   }

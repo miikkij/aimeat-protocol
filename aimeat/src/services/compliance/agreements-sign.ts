@@ -24,6 +24,9 @@
  * @structure docsignLevel · signedLine · signedPdfLevel · acceptedCopyLevel · testSignaturesInForce · completeIfSigned · syncDocsign · signedCopyOp · confirmOp
  * @usage const a = await syncDocsign(deps, agreement);
  * @version-history
+ *   2026-12-22 — A signed copy whose uploader's account is erased while it is checked is not recorded:
+ *     no review, no kept copy, no history line (ai/account-watch.ts; security review portion 31).
+ *   2026-12-22 — The review answer's JSON is found by llm-strip.ts jsonObjectIn, in linear time.
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements-sign.ts to src/services/compliance/agreements-sign.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-31 — A PDF signed elsewhere whose only valid signatures chain to the EU reference wallet's test roots is reviewed and recorded with the level `test`, not `advanced` (signedPdfLevel); on production settings the version it completes is `test-signed`, as a test wallet signature's is (secaudit2026oct26 outside-02b).
  *   2026-10-29 — On a node running production settings (test mode and dev mode off), a version a test wallet signature completed is `test-signed`, signed in test and not in force: the version before it stays in force and no in-force notice goes out. Test and development settings keep the round 8 flow (secaudit2026oct26 round 8c, syncDocsign:test-anchor-wallet-signature-as-advanced).
@@ -46,6 +49,7 @@ import { readRequestRecord } from '../docsign/records.js';
 import { readOwnFile } from '../docsign/files.js';
 import { validatePdf, type ValidationReport } from '../docsign/validate.js';
 import { completeForOwner } from '../ai/completion.js';
+import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import type { Agreement, AgreementReview, AgreementSignature, AgreementVersion } from './agreements-schemas.js';
@@ -53,6 +57,7 @@ import { historyEntry, newest, readAgreement, updateAgreement } from './agreemen
 import { AgreementError, agreementAccess, counterpartyHolds, operatorAccess, ownerGhiiOf } from './agreements-access.js';
 import { versionTag } from './agreements-render.js';
 import { tellAgreement } from './agreements-notify.js';
+import { jsonObjectIn } from '../llm-strip.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Party = 'controller' | 'processor';
@@ -247,7 +252,7 @@ async function checkSignedPdf(deps: Deps, a: Agreement, v: AgreementVersion, dat
 }
 
 /** The checks of a scanned copy, by a model, when the content's label lets one read it. */
-async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: AgreementVersion, file: { data: Buffer; mimeType: string; owner: string; key: string }, party: Party): Promise<Pick<AgreementReview, 'checks' | 'verdict' | 'level' | 'checkedBy'>> {
+async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: AgreementVersion, file: { data: Buffer; mimeType: string; owner: string; key: string }, party: Party, account: AccountWatch): Promise<Pick<AgreementReview, 'checks' | 'verdict' | 'level' | 'checkedBy'>> {
   const signer = party === 'controller' ? v.annexes.I.controller.signerName : v.annexes.I.processor.signerName;
   const tag = versionTag(a, v);
   const prompt = [
@@ -274,8 +279,8 @@ async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: Agr
       prompt, caller: 'owner', temperature: 0,
       ...(isPdf ? { files: [{ data: new Uint8Array(file.data), mediaType: 'application/pdf', filename: 'scan.pdf' }] } : { images: [`data:${file.mimeType};base64,${file.data.toString('base64')}`] }),
     });
-    const m = /\{[\s\S]*\}/.exec(out.content);
-    const j = (m ? JSON.parse(m[0]) : {}) as Record<string, unknown>;
+    const m = jsonObjectIn(out.content);
+    const j = (m ? JSON.parse(m) : {}) as Record<string, unknown>;
     const seen = Array.isArray(j.pages_seen) ? (j.pages_seen as unknown[]).filter(n => typeof n === 'number') as number[] : [];
     const total = typeof j.pages_total === 'number' ? j.pages_total : null;
     const name = typeof j.printed_name === 'string' ? j.printed_name : null;
@@ -290,6 +295,7 @@ async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: Agr
     const failed = checks.filter(c => c.ok === false).map(c => c.id);
     return { checks, verdict: failed.includes('version') || failed.includes('signature') ? 'fail' : failed.length ? 'attention' : 'pass', level: 'scanned', checkedBy: out.model };
   } catch (err) {
+    await account.mustBeThere();
     return unrun(`The model check could not run (${String((err as Error).message ?? err).slice(0, 200)}). Look at the copy yourself.`);
   }
 }
@@ -324,6 +330,7 @@ async function checkedCopyHolds(deps: Deps, review: AgreementReview): Promise<bo
 
 /** A signed copy came back: check it, and leave it for the operator to confirm. */
 export async function signedCopyOp(deps: Deps, caller: CallerContext, id: string, body: { storage_key?: unknown; kind?: unknown; party?: unknown }): Promise<Record<string, unknown>> {
+  const account = watchAccount(deps.storage, caller.ownerGhii);
   const a = await readAgreement(deps.storage, deps.config.nodeId, id);
   if (!a) throw new AgreementError(404, 'NOT_FOUND', 'No such agreement, or it is not one of yours.');
   const who = await agreementAccess(deps, caller.auth, a, 'write');
@@ -339,7 +346,9 @@ export async function signedCopyOp(deps: Deps, caller: CallerContext, id: string
   catch (err) { throw new AgreementError((err as { status?: number }).status ?? 400, (err as { code?: string }).code ?? 'NOT_FOUND', (err as Error).message); }
   const result = kind === 'pdf'
     ? await checkSignedPdf(deps, a, v, file.data, party)
-    : await checkScan(deps, caller, a, v, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key }, party);
+    : await checkScan(deps, caller, a, v, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key }, party, account);
+  // The review, the kept copy and the history name the uploader: nothing of it for an account that is gone.
+  await account.mustBeThere();
   // The checked bytes are the evidence: their hash, and a copy the node keeps beside the version's PDF.
   // The uploader's own file can be replaced or deleted later (secaudit2026oct26).
   const sha256 = createHash('sha256').update(file.data).digest('hex');

@@ -14,6 +14,8 @@
  * @usage
  *   const r = await embedForOwner(storage, config, payer, { input: ['a', 'b'], appId: 'notes' });
  * @version-history
+ *   2026-12-22 — The call's money is held while it runs, priced by the texts' length (ai/call-run.ts;
+ *     security review portion 31, F-6857f5f329).
  *   2026-11-05 — Moved unchanged from src/services/ai-embed.ts to src/services/ai/embed.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v1.6.0 -- 2026-10-08 -- A provider failure goes through providerFailureOf (services/ai/errors.ts):
@@ -27,14 +29,12 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import {
-  AiCompletionError, prepareAiCall, settleAiCall, planFor, recordFailedAttempts, type AiCallPlan,
-} from './completion.js';
+import { AiCompletionError, prepareAiCall } from './completion.js';
+import { runHeldCall } from './call-run.js';
 import { embed as gatewayEmbed } from './gateway.js';
-import { runRoute, type AiRoute } from './route-run.js';
+import type { AiRoute } from './route-run.js';
 import { providerFailureOf } from './errors.js';
-import { callCost } from './catalog/price.js';
-import type { AiCandidate } from './route-plan.js';
+import { callCost, filledTokens } from './catalog/price.js';
 import type { CallerClass } from './policy.js';
 import type { RequestLanguage } from './ai-fix-words.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
@@ -88,38 +88,30 @@ export async function embedForOwner(
   // POST /v1/ai/embed and aimeat_ai_embed both arrive here: one count per account, before any spend.
   await requireAiCallTurnOnNode(config, gaii, opts.limit);
 
+  // About four characters to a token.
+  const inputTokens = Math.ceil(total / 4);
   const plan = await prepareAiCall(storage, config, gaii, {
     op: 'embed', model: opts.model, appId: opts.appId, ...(opts.agent ? { agent: opts.agent } : {}),
     caller: opts.caller, ...(opts.verifiedApp ? { verifiedApp: opts.verifiedApp } : {}),
     ...(opts.lang ? { lang: opts.lang } : {}),
     ...(opts.provider ? { provider: opts.provider } : {}), ...(opts.fallback !== undefined ? { fallback: opts.fallback } : {}),
     ...(opts.role ? { role: opts.role } : {}),
+    estimate: { promptTokens: inputTokens, inputTokens },
   });
-  let result;
-  let answered: AiCallPlan;
-  let route: AiRoute;
-  try {
-    const run = await runRoute({
-      storage, gaii, capability: plan.capability, candidates: plan.candidates, chosenBy: plan.chosenBy,
-      allowFallback: plan.allowFallback, rules: plan.rules, ...(opts.signal ? { signal: opts.signal } : {}),
-    }, (c) => gatewayEmbed({ target: c.target, model: c.model, input, ...(opts.signal ? { signal: opts.signal } : {}) }));
-    result = run.result;
-    answered = planFor(plan, run.candidate);
-    route = run.route;
-    if (route.fellBack) await recordFailedAttempts(storage, config, gaii, plan, run.failed, { appId: opts.appId, source: 'ai-embed' });
-  } catch (e) {
-    const moved = e as { route?: AiRoute; failed?: Array<{ candidate: AiCandidate; error: string; costUsd: number }> };
-    if (moved.route?.fellBack && moved.failed) await recordFailedAttempts(storage, config, gaii, plan, moved.failed, { appId: opts.appId, source: 'ai-embed' });
+  // The call's money is held until it is settled or failed (services/ai/call-run.ts).
+  const call = await runHeldCall(
+    { storage, config, gaii, plan, appId: opts.appId, source: 'ai-embed', ...(opts.signal ? { signal: opts.signal } : {}) },
+    (c) => gatewayEmbed({ target: c.target, model: c.model, input, ...(opts.signal ? { signal: opts.signal } : {}) }),
     // The one status table every AI path uses (services/ai/errors.ts).
-    throw providerFailureOf(e);
-  }
+  ).catch((e: unknown) => { throw providerFailureOf(e); });
+  const { result, answered, route } = call;
 
-  // A provider that reports no token count is estimated at a quarter of the characters.
-  const promptTokens = result.usage.promptTokens ?? Math.ceil(total / 4);
+  // A provider that reports no token count is counted from the characters (catalog/price.ts).
+  const { promptTokens } = filledTokens({ promptTokens: result.usage.promptTokens }, { inputTokens, answerChars: 0 });
   const price = callCost({ type: answered.providerType, model: result.model, requestedModel: answered.model, promptTokens, completionTokens: 0, reported: result.usage.costUsd });
-  const settled = await settleAiCall(storage, config, gaii, answered, {
+  const settled = await call.settle({
     model: result.model, promptTokens, completionTokens: 0, totalTokens: promptTokens,
-    costUsd: price.costUsd, content: '', appId: opts.appId, source: 'ai-embed',
+    costUsd: price.costUsd, content: '',
     costSource: price.costSource, priceRef: price.priceRef,
   });
   return {
@@ -133,6 +125,6 @@ export async function embedForOwner(
       remainingUsd: Math.max(0, plan.dailyBudgetUsd - settled.usage.total_cost_usd),
     },
     keySource: answered.keyScope,
-    route: { ...route, attempts: route.attempts.map(a => a.ok ? { ...a, costUsd: price.costUsd } : a) },
+    route,
   };
 }

@@ -10,26 +10,38 @@
  *   first, and the owner's rules for that agent or app apply. The function must still be one the
  *   maker may run. The output is written through the shared memory write as the maker, checked
  *   before the function runs, so a key the maker may not write costs no model call.
- * @structure runFunctionScheduleJob(storage, config, job)
+ * @structure runFunctionScheduleJob(storage, config, job, fire)
  * @version-history
+ *   v1.0.3 — 2026-12-22 — "Run now" that finds no room beside the other calls of its kind after a short wait
+ *     is skipped with its reason, not failed (schedule/fire-work.ts RUN_HELD; security review portion 31, round 7).
+ *   v1.0.2 — 2026-12-22 — A fire that waited is sent only while its schedule still runs, and a run a
+ *     person asked for does not wait (schedule/fire-work.ts; security review portion 31, round 5).
+ *   v1.0.1 — 2026-12-22 — The output of a run whose account was erased meanwhile is not stored
+ *     (ai/account-watch.ts; security review portion 31), and a run waits for the owner's calls in
+ *     flight when only they hold the daily budget (ai/budget-hold.ts).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import type { JobRunResult } from '../scheduler.js';
+import type { KindRun } from '../schedule/types.js';
+import { fireWork, FIRE_ENDED, RUN_HELD } from '../schedule/fire-work.js';
+import { BudgetHeldError, WORK_ENDED } from '../ai/budget-hold.js';
 import { scheduleActor } from '../schedule/actor.js';
 import { answerWriteRefusal } from '../schedule/ai-job.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { principalCaller } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { reachableFunction } from './job.js';
-import { runAiFunction } from './run.js';
+import { runAiFunction, type FunctionRunResult } from './run.js';
 
-export async function runFunctionScheduleJob(storage: Storage, config: AimeatConfig, job: ScheduledJobRecord): Promise<JobRunResult> {
+export async function runFunctionScheduleJob(storage: Storage, config: AimeatConfig, job: ScheduledJobRecord, fire?: KindRun): Promise<JobRunResult> {
   const owner = job.ownerScope;
   if (!owner) throw new Error(`function schedule "${job.id}" has no ownerScope`);
+  const account = watchAccount(storage, owner);
   const cfg = (job.input ?? {}) as { function?: string; version?: string; input?: unknown; outputKey?: string; outputVisibility?: MemoryRecord['visibility'] };
   if (typeof cfg.function !== 'string' || !cfg.function) throw new Error(`function schedule "${job.id}" names no function`);
   const outputKey = cfg.outputKey || `scheduler.${job.id}.output`;
@@ -48,9 +60,17 @@ export async function runFunctionScheduleJob(storage: Storage, config: AimeatCon
 
   const rec = await reachableFunction(storage, actor.principal, cfg.function);
   const session = { principal: actor.principal, ownerGhii: owner, payer: principalCaller(actor.principal).payer, visitor: false, anonymous: false };
-  const run = await runAiFunction({ storage, config }, { session, ai: actor.ai, aiAllowed: true, appId: `schedule:${job.id}` }, rec, cfg.input ?? {},
-    typeof cfg.version === 'string' ? { version: cfg.version } : {});
+  let run: FunctionRunResult;
+  try {
+    run = await runAiFunction({ storage, config }, { session, ai: actor.ai, aiAllowed: true, appId: `schedule:${job.id}` }, rec, cfg.input ?? {},
+      { whenHeld: fireWork(storage, job, fire), ...(typeof cfg.version === 'string' ? { version: cfg.version } : {}) });
+  } catch (err) {
+    if ((err as { code?: unknown }).code === WORK_ENDED) return FIRE_ENDED;
+    if (err instanceof BudgetHeldError) return RUN_HELD;
+    throw err;
+  }
 
+  await account.mustBeThere();
   const written = await writeMemoryRecord({ storage, config }, writer, {
     key: outputKey, value: run.output, visibility, tags: ['scheduler', 'ai-function-output'], ttlHours: null,
     // The word the schedule kind's gate asks (schedule/gate.ts SCHEDULE_KIND_SCOPE function), checked above.

@@ -9,6 +9,11 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-22 — A kind's executor gets the run beside the job (KindRun): what started it and a signal
+ *     aborted when the run is over, its time limit included, so a model call that still waits for
+ *     budget is not sent afterwards (schedule/fire-work.ts; security review portion 31, round 5).
+ *   2026-12-22 — A run whose account was erased meanwhile writes no run-log row and no notice under the
+ *     freed name (ai/account-watch.ts; security review portion 31).
  *   2026-12-20 — A process that starts while another live process holds the start-up lease waits, and
  *     runs the @activate jobs when that process stops or dies (claimActivate): a deploy that starts the
  *     new version beside the old one ran no @activate job in the new version.
@@ -138,6 +143,7 @@ import { withRunLimit, runLimitFor, type RUN_LIMIT_MS } from './schedule/run-lim
 import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedReason } from './schedule/failures.js';
 import { missedFire, missedMessage, type MissedFire } from './schedule/catch-up.js';
 import { deactivatedAccountSkip } from './account/deactivated.js';
+import { watchAccount } from './ai/account-watch.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -145,7 +151,7 @@ type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 // service init, so a surface made per request (the MCP server) reaches the live cron.
 
 // The result types live in scheduler-types.ts (max-file-lines); re-exported so importers stay as they are.
-import type { JobTrigger, JobRunResult, JobOutcome } from './schedule/types.js';
+import type { JobTrigger, KindRun, JobRunResult, JobOutcome } from './schedule/types.js';
 export type { JobTrigger, JobRunResult, JobOutcome } from './schedule/types.js';
 
 export class Scheduler {
@@ -223,10 +229,10 @@ export class Scheduler {
   }
 
   /** Register the executor of a schedule kind whose code imports what imports this file (ai, refinery). */
-  registerKindExecutor(kind: ScheduledJobRecord['type'], fn: (job: ScheduledJobRecord) => Promise<JobRunResult>): void {
+  registerKindExecutor(kind: ScheduledJobRecord['type'], fn: (job: ScheduledJobRecord, run: KindRun) => Promise<JobRunResult>): void {
     this.kindExecutors.set(kind, fn);
   }
-  private kindExecutors = new Map<string, (job: ScheduledJobRecord) => Promise<JobRunResult>>();
+  private kindExecutors = new Map<string, (job: ScheduledJobRecord, run: KindRun) => Promise<JobRunResult>>();
 
   /**
    * Load all enabled jobs from storage and start scheduling them.
@@ -531,20 +537,33 @@ export class Scheduler {
     let result: ExecutionLogEntry['result'] = 'success';
     let errorMessage: string | undefined;
     let run: JobRunResult = { reads: [], writes: [] };
+    // A core job is the node's own and has no account.
+    const account = job.type !== 'core' && job.ownerScope ? watchAccount(this.storage, job.ownerScope) : null;
+    const over = new AbortController();
 
     try {
       // A run that does not settle within its kind's limit ends here as an error and frees the job;
       // whatever the handler returns later is not recorded (scheduler-run-limit.ts).
-      run = await withRunLimit(this.dispatchRun(job, trigger), runLimitFor(job.type, this.runLimits), `scheduled job ${job.id}`);
+      run = await withRunLimit(this.dispatchRun(job, { trigger, signal: over.signal }), runLimitFor(job.type, this.runLimits), `scheduled job ${job.id}`);
     } catch (err) {
       result = 'error';
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
+      over.abort();
       this.executing.delete(job.id);
       if (isExtension) this.extJobPool.release();
     }
 
     const durationMs = Date.now() - startTime;
+
+    // ── The account was erased while the job ran: its schedules are deleted, and a run-log row, a
+    //    notice or a pause would be written under a name somebody else can register ──
+    if (await account?.gone()) {
+      this.removeJob(job.id);
+      this.failureStreaks.delete(job.id);
+      logger.info(`Scheduler: the account of job ${job.id} was removed while it ran; nothing is recorded for the run`);
+      return { code: 'stopped', detail: 'The account of this schedule was removed while it ran.' };
+    }
 
     // ── Executor declined to act (e.g. an occurrence is still running) ──
     // Treat like the constraint skip: record it in the run log but leave the
@@ -749,7 +768,7 @@ export class Scheduler {
   }
 
   /** Run the job's kind. Throws when the kind has no executor. */
-  private async dispatchRun(job: ScheduledJobRecord, trigger: JobTrigger): Promise<JobRunResult> {
+  private async dispatchRun(job: ScheduledJobRecord, run: KindRun): Promise<JobRunResult> {
     if (job.type === 'core') {
       await this.executeCoreJob(job);
       return { reads: [], writes: [] };
@@ -758,12 +777,12 @@ export class Scheduler {
     // 'ai' is a registered kind (services/schedule/ai-job.ts), not a branch here: it writes its
     // answer through the shared memory write service, which reaches this file, so the executor is
     // handed in at boot the way the refinery's is.
-    if (job.type === 'agent_task') return this.executeAgentTaskJob(job, trigger);
+    if (job.type === 'agent_task') return this.executeAgentTaskJob(job, run.trigger);
     if (job.type === 'workflow') return this.executeWorkflowJob(job);
     if (job.type === 'eco-capability') return this.executeEcoCapabilityJob(job);
     if (job.type === 'connections-publish') return this.executeConnectionsPublishJob(job);
     const kindExecutor = this.kindExecutors.get(job.type);
-    if (kindExecutor) return kindExecutor(job);
+    if (kindExecutor) return kindExecutor(job, run);
     // A kind with no branch used to fall through here and be recorded as a SUCCESSFUL run that
     // did nothing — a scheduled post that never leaves and a green run log saying it did. Caught
     // by the LÄHETIN e2e when a new kind's dispatch was missed; failing loudly is the only way

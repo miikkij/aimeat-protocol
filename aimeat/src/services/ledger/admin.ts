@@ -25,6 +25,8 @@
  * @usage
  *   import { getAdminLedger } from './admin.js';
  * @version-history
+ *   v2.0.1 — 2026-12-22 — A day's per-model sums are kept in an object with no inherited names, so a
+ *     model reported as `__proto__` is one more row (security review portion 31, F-0856a54d03).
  *   2026-12-22 — A day's per_model has no prototype, so a model an agent reports as `__proto__` is a
  *     row of its own and changes no other object (security review portion 43).
  *   v2.0.0 — 2026-08-14 — Read the precomputed UsageRollup cuts instead of scanning every owner's
@@ -33,6 +35,7 @@
  */
 import type { Storage, UsageRollupRow } from '../../storage/interface.js';
 import { queryUsageRollupLive } from '../usage/usage-read.js';
+import { nameMap } from '../../utils/name-map.js';
 
 interface Totals {
   cost_usd: number;
@@ -109,9 +112,8 @@ export async function getAdminLedger(
 
     let day = dayMap.get(r.bucket);
     if (!day) {
-      // No prototype: a model's name is what an agent reported, and `__proto__` read from an ordinary
-      // object is the prototype every object in the process shares.
-      day = { date: r.bucket, cost_usd: 0, total_tokens: 0, calls: 0, per_model: Object.create(null) };
+      // The model's name is text an agent reported (utils/name-map.ts).
+      day = { date: r.bucket, cost_usd: 0, total_tokens: 0, calls: 0, per_model: nameMap() };
       dayMap.set(r.bucket, day);
     }
     const tokens = r.tokensIn + r.tokensOut;

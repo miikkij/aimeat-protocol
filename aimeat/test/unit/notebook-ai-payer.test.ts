@@ -12,6 +12,8 @@
  *   The planner runs for real (prepareAiCall); the completion itself is a spy, so no provider is called.
  * @usage pnpm exec vitest run test/unit/notebook-ai-payer.test.ts
  * @version-history
+ *   2026-12-22 — allowanceOf looks in every namespace: the allowance records moved to the accounts'
+ *     service namespaces (F-26de5f11ee). No assertion changed.
  *   v1.1.0 — 2026-11-08 — An app grant on ai:use is named as the app its grant names (caller `app`,
  *     verifiedApp), as POST /v1/ai/complete names it (secaudit2026nov08b round 15,
  *     librarian:notebook-app-grant-planned-as-owner).
@@ -135,7 +137,9 @@ function paidBy(): { gaii: string; caller?: string; agent?: string; verifiedApp?
   return { gaii, caller: opts.caller, agent: opts.agent, verifiedApp: opts.verifiedApp };
 }
 
-const allowanceOf = async (gaii: string) => (await storage.getMemory(gaii, `ai-usage.allowance.${gaii}`))?.value ?? null;
+/** The allowance record kept for exactly this principal, in whichever namespace (service namespace since 2026-12-22). */
+const allowanceOf = async (gaii: string) => (await storage.listAllMemory({ prefix: 'ai-usage.allowance.', archived: 'include' })).items
+  .find((r) => r.key === `ai-usage.allowance.${gaii}` || r.ownerGaii === gaii)?.value ?? null;
 
 describe('an agent on ai:use', () => {
   for (const path of ['/v1/librarian/classify', '/v1/librarian/plan', '/v1/librarian/distribute']) {

@@ -15,6 +15,8 @@
  *   - listModels(apiKey, baseUrl?, modality?) — fetch available models
  *   - sniffImage(bytes) — a picture's format and pixel size from its header
  * @version-history
+ *   v4.2.2 — 2026-12-22 — listModels() has a time limit, as every other call here (security review
+ *     portion 31, F-b83430d65e). A refusal carries the HTTP status it was answered with.
  *   v4.2.1 — 2026-10-31 — The attribution headers and generationCost accept OpenRouter's in-region
  *     hosts (eu.openrouter.ai, us.openrouter.ai) as well as openrouter.ai.
  *   v4.2.0 — 2026-10-18 — generateImage takes input pictures (`inputs`): reference images, and a mask
@@ -75,7 +77,7 @@
 import { logger } from '../utils/logger.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { readJson } from '../utils/read-capped.js';
-import { providerReason, providerReasonFromText, retryAfterHeader } from './ai/errors.js';
+import { httpStatusField, providerReason, providerReasonFromText, retryAfterHeader } from './ai/errors.js';
 import { isOpenRouterApiUrl } from './ai/types.js';
 
 /** The most of one answer this node reads from the AI provider: a model list, a transcript, images
@@ -84,6 +86,9 @@ import { isOpenRouterApiUrl } from './ai/types.js';
 const ANSWER_MAX_BYTES = 64 * 1024 * 1024;
 /** A small status read (the generation cost): enough for the answer, never more. */
 const ERROR_BODY_MAX_BYTES = 64 * 1024;
+/** How long a model list may take, the answer's body included. The proxy's GET /models and the voice
+ *  picker wait for it, and a provider that never answers would hold the request open. */
+const MODEL_LIST_TIMEOUT_MS = 30_000;
 
 /** A provider's non-OK answer as an error carrying its status, its Retry-After and its reason. */
 export interface ProviderStatusError extends Error {
@@ -98,7 +103,7 @@ async function statusError(resp: Response): Promise<ProviderStatusError> {
   const reason = await providerReason(resp);
   const retryAfter = retryAfterHeader(resp.headers);
   return Object.assign(new Error(`Provider ${resp.status}: ${reason}`), {
-    status: resp.status, providerMessage: reason, ...(retryAfter !== undefined ? { retryAfter } : {}),
+    status: resp.status, ...httpStatusField(resp), providerMessage: reason, ...(retryAfter !== undefined ? { retryAfter } : {}),
   });
 }
 
@@ -588,7 +593,7 @@ export async function listModels(
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
 
   const qs = modality === 'chat' ? '' : `?output_modalities=${encodeURIComponent(modality)}`;
-  const resp = await safeFetch(`${baseUrl}/models${qs}`, { headers });
+  const resp = await safeFetch(`${baseUrl}/models${qs}`, { headers, signal: AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS) });
 
   if (!resp.ok) throw await statusError(resp);
 

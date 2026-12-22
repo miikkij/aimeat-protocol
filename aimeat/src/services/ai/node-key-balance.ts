@@ -11,20 +11,22 @@
  *   `openrouter_key_limit`) once the limit is reached. A top-up raises the limit on OpenRouter while
  *   the node runs.
  *
- *   So the node learns the key is spent from that answer (markNodeKeySpent, called where a node-key
- *   call fails), and from then on asks OpenRouter (GET /key) at most once a minute whether the limit
- *   has been raised (nodeKeySpent). Until it has, nodeKeyStanding says the node's key may not pay,
- *   and the person gets the notice with their three choices before any call is made. Nothing asks
- *   OpenRouter while the key is not known to be spent, so a call costs no extra round trip.
+ *   So the node learns the key is spent from that answer (noteNodeKeyRefused, called where a node-key
+ *   call fails, which asks OpenRouter once whether anything is left), and from then on asks OpenRouter
+ *   (GET /key) at most once a minute whether the limit has been raised (nodeKeySpent). Until it has,
+ *   nodeKeyStanding says the node's key may not pay, and the person gets the notice with their three
+ *   choices before any call is made. Nothing asks OpenRouter while the key is not known to be spent, so a call costs no extra round trip.
  *
  *   The state is this process's: one node runs one process, and a restart forgets it, which costs
  *   one refused call before it is known again.
- * @structure NodeKeyBalance · markNodeKeySpent() · markNodeKeyUsed() · nodeKeySpent() ·
+ * @structure NodeKeyBalance · markNodeKeySpent() · noteNodeKeyRefused() · markNodeKeyUsed() · nodeKeySpent() ·
  *   readNodeKeyBalance() · allowanceShown() · resetNodeKeyBalanceForTests()
  * @usage
- *   if (keyScope === 'node' && isNoCreditFailure(err)) markNodeKeySpent();
+ *   if (keyScope === 'node' && isNoCreditFailure(err)) await noteNodeKeyRefused(config, said);
  *   if (await nodeKeySpent(config)) { … refuse with the balance notice … }
  * @version-history
+ *   v1.2.0 — 2026-12-22 — noteNodeKeyRefused(): a refusal for money marks the key spent only when
+ *     OpenRouter says nothing is left, not when this one request was too large (F-8ecd957445).
  *   v1.1.1 — 2026-11-01 — The key is nodeOpenRouterKey: none on the own-key choice (ai.region_mode own).
  *   v1.1.0 — 2026-10-31 — markNodeKeyUsed(): a call the node's key paid for drops the cached balance,
  *     so the chat status and the AI page show the same number after a turn (v28 finding 9).
@@ -58,6 +60,24 @@ export function markNodeKeySpent(): void {
   spentSince ??= Date.now();
   lastRecheck = Date.now();
   cached = null;
+}
+
+/** OpenRouter's words when the money left covers a smaller request and not this one. */
+const REQUEST_TOO_LARGE_FOR_BALANCE = /can only afford|fewer max_tokens/i;
+
+/**
+ * The node's key was refused for money. That is one of two states: nothing is left, or less is left
+ * than this one request may cost. Only the first ends the key for everybody, so OpenRouter is asked
+ * what the key has before it is marked: until 2026-12-22 one account's too-large request marked the
+ * key spent for every account, for a minute at a time (security review portion 31, F-8ecd957445).
+ * A balance that cannot be read marks it, as before; a key without a limit of its own is judged by
+ * the provider's words, because GET /key does not tell the account's balance.
+ */
+export async function noteNodeKeyRefused(config: AimeatConfig, said: string): Promise<void> {
+  const balance = await readNodeKeyBalance(config, { fresh: true });
+  if (balance && balance.remainingUsd !== null && balance.remainingUsd > 0) return;
+  if (balance && balance.remainingUsd === null && REQUEST_TOO_LARGE_FOR_BALANCE.test(said)) return;
+  markNodeKeySpent();
 }
 
 /**

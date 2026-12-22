@@ -32,6 +32,8 @@
  *   import { buildUsagePage } from './page.js';
  *   const data = await buildUsagePage(config, storage, { from, to, includeKeySpend: false });
  * @version-history
+ *   v1.2.2 — 2026-12-22 — A call an agent reports is in `own`, never in `house` (key-scope.ts; security
+ *     review portion 31).
  *   v1.2.1 — 2026-11-01 — The house key is nodeOpenRouterKey: not configured on the own-key choice (ai.region_mode own).
  *   v1.2.0 — 2026-10-09 — The shared chat key is sent to OpenRouter to read its spend only when it is
  *     an OpenRouter key (AIMEAT_GOOSE_PROVIDER=openrouter, or none named and an `sk-or-` key); any
@@ -107,6 +109,7 @@ export async function buildUsagePage(
   };
   const byDay = new Map<string, { date: string; house_usd: number; own_usd: number }>();
   for (const r of daily) {
+    // `node` is what the node paid: a call an agent reports has a scope of its own (key-scope.ts).
     const which = r.apiKeyScope === 'node' ? 'house' : 'own';
     const bucket = scopes[which];
     bucket.cost_usd += r.costUsd || 0;

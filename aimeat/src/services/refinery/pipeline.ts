@@ -18,6 +18,10 @@
  * @structure RefineryDefinition · RefineryCaller · RunState · Ctx · loadDefinition · readAttachments · runBatch
  * @usage const run = await runBatch(deps, caller, 'mail', { onProgress });
  * @version-history
+ *   v1.2.4 — 2026-12-22 — A message's call is held against what is really spent today, so the owner's
+ *     calls in flight do not fail the message (ai/budget-hold.ts; security review portion 31, round 5).
+ *   v1.2.3 — 2026-12-22 — A batch whose account is erased while it runs stops with ACCOUNT_GONE: no row,
+ *     no cursor and no run history in the freed name (ai/account-watch.ts; security review portion 31).
  *   v1.1.0 — 2026-11-21 — A filed message's row gets its content risk marks at the intake point.
  *   v1.0.1 — 2026-11-20 — The default app's file name comes from htmlFilenameOf (services/app/app-ref.ts).
  *   v1.0.0 — 2026-09-29 — Initial.
@@ -56,6 +60,7 @@ import { readResource } from '../connections/read.js';
 import { requireOwnConnection } from '../connections/access.js';
 import { storeMailAttachment } from '../connections/attachment-store.js';
 import { decideForOwner } from '../decide/service.js';
+import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
 import { readCallFiles } from '../ai/call-files.js';
 import { extractFileText } from '../file-text/index.js';
@@ -201,6 +206,8 @@ function rowCaller(caller: RefineryCaller): RowCaller {
 }
 
 export interface Ctx { deps: RefineryDeps; caller: RefineryCaller; def: RefineryDefinition; conn: { config: AimeatConfig; storage: Storage; providers: ReturnType<typeof buildOutboundProviders>; key: Buffer } }
+/** The batch itself: `mustBeThere` throws ACCOUNT_GONE when the account was erased since the batch started. */
+interface BatchCtx extends Ctx { mustBeThere: () => Promise<void> }
 
 async function read(ctx: Ctx, resource: string, params: Json): Promise<unknown> {
   const r = await readResource(ctx.conn as never, ctx.def.connectionId, resource, params);
@@ -279,7 +286,7 @@ function callerReader(ctx: Ctx) {
   return readerForCaller(ctx.deps, { gaii: ctx.caller.principal, owner: ctx.caller.owner, roles: ctx.caller.roles, scopes: ctx.caller.scopes });
 }
 
-async function extract(ctx: Ctx, cls: RefineryClass, msg: MailMessage, att: { text: string; fileKeys: string[] }): Promise<Json> {
+async function extract(ctx: BatchCtx, cls: RefineryClass, msg: MailMessage, att: { text: string; fileKeys: string[] }): Promise<Json> {
   const files = att.fileKeys.length
     ? await readCallFiles(ctx.deps, callerReader(ctx), ctx.caller.principal, att.fileKeys.map((k) => ({ storage_key: k })))
     : undefined;
@@ -287,10 +294,13 @@ async function extract(ctx: Ctx, cls: RefineryClass, msg: MailMessage, att: { te
   // As whoever runs the batch: the app or agent that started it, under the owner's rules for it
   // (services/ai/caller-context.ts; secaudit 2026-10, AI-3).
   const who = aiCallerFromCredential({ roles: ctx.caller.roles, app: ctx.caller.appRef }, ctx.caller.principal);
-  const ask = () => completeForOwner(ctx.deps.storage, ctx.deps.config, ctx.caller.ownerGhii, {
-    prompt: extractionPrompt(cls, msg, att.text, att.fileKeys.length), model, temperature: 0, appId: ctx.def.app, files,
-    caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
-  });
+  const ask = async () => {
+    await ctx.mustBeThere();
+    return completeForOwner(ctx.deps.storage, ctx.deps.config, ctx.caller.ownerGhii, {
+      prompt: extractionPrompt(cls, msg, att.text, att.fileKeys.length), model, temperature: 0, appId: ctx.def.app, files, besideRunning: true,
+      caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
+    });
+  };
   let tries = 1;
   let r;
   try { r = await ask(); } catch (err) {
@@ -311,7 +321,7 @@ async function extract(ctx: Ctx, cls: RefineryClass, msg: MailMessage, att: { te
     ...(r.provenance ? { provenanceId: r.provenance.id } : {}) };
 }
 
-async function processOne(ctx: Ctx, run: RunState, id: string, tick: () => void): Promise<Json> {
+async function processOne(ctx: BatchCtx, run: RunState, id: string, tick: () => void): Promise<Json> {
   run.step = 'read'; tick();
   const msg = parseMessage(ctx.def.provider, await read(ctx, 'message', { id }));
   run.subject = msg.subject; run.step = 'classify'; tick();
@@ -329,6 +339,8 @@ async function processOne(ctx: Ctx, run: RunState, id: string, tick: () => void)
       ex = await extract(ctx, cls, msg, att);
     } catch (err) { error = (err as Error).message; }
   }
+  // Erased while the models worked: no row is filed in the name.
+  await ctx.mustBeThere();
   run.step = 'save'; tick();
   const fields = ex ? ex.fields as Json : null;
   const queue = queueFor(cls, confidence, fields, ctx.def.thresholds);
@@ -389,7 +401,14 @@ export async function runBatch(
   // the owner's mailbox, and an agent reads only a mailbox it connected itself.
   const owns = await requireOwnConnection(deps.storage, caller.principal, def.connectionId);
   if (!owns) throw new RefineryError('NOT_FOUND', 404, 'The mailbox the definition names is not one of your connections. An agent runs a definition that names a mailbox the agent connected itself.');
-  const ctx: Ctx = { deps, caller, def, conn: { config: deps.config, storage: deps.storage, providers: buildOutboundProviders(deps.config), key } };
+  // A batch works for minutes, and the account can be erased meanwhile (ai/account-watch.ts). One watch
+  // for the batch: each call watches only itself, so the next message would start with no account and
+  // be recorded under the freed name.
+  const account = watchAccount(deps.storage, caller.ownerGhii);
+  const mustBeThere = async (): Promise<void> => {
+    if (await account.gone()) throw new RefineryError(ACCOUNT_GONE, 410, 'The account was removed while the batch ran, so the batch stopped and filed nothing more.');
+  };
+  const ctx: BatchCtx = { deps, caller, def, mustBeThere, conn: { config: deps.config, storage: deps.storage, providers: buildOutboundProviders(deps.config), key } };
 
   let ids: string[];
   let cursorClaim: { prior: Json; version: number } | null = null;
@@ -431,14 +450,16 @@ export async function runBatch(
         if (k) run.counts[k] += 1;
         run.rows.unshift({ rowId: rowIdOf(def, String(row.messageId)), queue: row.queue as Queue, subject: String(row.subject), klass: String(row.klass) });
       } catch (err) {
+        await mustBeThere();
         failed.push({ id, message: err instanceof RefineryError ? `${err.code}: ${err.message}` : String((err as Error)?.message ?? err) });
       }
       tick();
     }
   } catch (err) {
-    await giveBackPage();
+    if (!(await account.gone())) await giveBackPage();
     throw err;
   }
+  await mustBeThere();
   // EVERY MESSAGE FAILED: the cause is the batch's (no model key, the mailbox refusing), not the
   // mail's. Nothing is filed and the cursor goes back, so the same page is read again once it is fixed.
   const allFailed = failed.length > 0 && run.counts.seen === 0;

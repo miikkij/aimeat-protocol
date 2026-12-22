@@ -13,13 +13,17 @@
  *   routing rules here would drift from the real one the first time either changed.
  *
  *   REASONS. The plan names six (NO_MODEL, NO_PROVIDER_SUPPORTS, NO_KEY, POLICY_EMPTY,
- *   BUDGET_EXHAUSTED, RETIRED_MODEL). Two more situations are real, so they have their own names
- *   rather than a wrong one of the six: UNTESTED (the owner's rules use only tested providers) and
- *   APP_NOT_ALLOWED (the owner's app allowlist). Anything else is UNAVAILABLE with the refusal's code
+ *   BUDGET_EXHAUSTED, RETIRED_MODEL). Three more situations are real, so they have their own names
+ *   rather than a wrong one of the six: UNTESTED (the owner's rules use only tested providers),
+ *   APP_NOT_ALLOWED (the owner's app allowlist) and KEY_HELD (a saved key is not sent, because the
+ *   provider's address changed; key-binding.ts). Anything else is UNAVAILABLE with the refusal's code
  *   beside it. The reasons and their words live in ai-fix-words.ts, shared with every refusal. A failing provider is never the reason a capability is off: with nothing else to try,
  *   the routing tries it (route-plan.ts), so the capability is on and a call finds out.
  * @structure CAPABILITY_ORDER · CapabilityState · aiCapabilitiesView()
  * @version-history
+ *   2026-12-22 — The reason KEY_HELD (security review portion 31, F-e3659c17ab).
+ *   2026-12-22 — The roles of an app named in `app_id` are read through the app read gate; the calling
+ *     app's own are its own (security review portion 31, F-92d99a101c).
  *   2026-12-21 — The image capability has `promptChars`, the prompt limit of the model a call would use.
  *   v1.5.1 — 2026-11-25 — An unbound role's fix names the AI models page, the page's name since 2026-11-25.
  *   v1.5.0 — 2026-11-07 — `main`, `power` and, for an app that declares AI roles, `needs`: what the
@@ -192,7 +196,7 @@ async function rolesOf(
 ): Promise<unknown[] | undefined> {
   const record = await readRoles(storage, gaii);
   const appRef = ctx.verifiedApp ?? ctx.appId;
-  const app = appRef ? await appAiMetaOf(storage, gaii, appRef) : undefined;
+  const app = appRef ? await appAiMetaOf(storage, gaii, appRef, { verified: !!ctx.verifiedApp }) : undefined;
   if (app?.roles?.length && (ctx.verifiedApp || ctx.caller === 'app' || ctx.appId)) {
     return app.roles.map((r) => {
       const bound = record.bindings[bindingKey(app.address ?? appRef!, r.name)];

@@ -11,8 +11,12 @@
  *   that is not there answers 404: whether someone else's file exists is not something this says.
  *   An https URL is not accepted: the provider would fetch an address a caller chose, from outside.
  * @structure CALL_FILE_LIMITS · readCallFiles(deps, reader, callerGaii, files) · readCallerAudio(deps, reader, callerGaii, key)
+ *   · countCallBeforeFiles(config, payer) · assertAudioSize · assertStoredAudioSize
  *   · IMAGE_INPUT_LIMITS · readImageInputs(deps, reader, callerGaii, { references, mask }, payerGaii?)
  * @version-history
+ *   v1.4.0 — 2026-12-22 — A call is counted before its stored files are read (countCallBeforeFiles), and
+ *     a file that does not fit the ceiling of the call is refused by its stored size, before its bytes
+ *     are loaded (security review portion 31, F-6e0370d5a2).
  *   v1.3.1 — 2026-11-26 — A data URL's bytes are checked one character at a time (parseDataUrl); the
  *     regular expression over the whole URL threw past 4 MiB characters.
  *   v1.3.0 — 2026-11-08 — Each reader takes { storage, config } (or a bare storage, as before) for
@@ -24,10 +28,12 @@
  *     classification reader, so a file a model may not read is refused before the call (TARGET-082).
  *   v1.0.0 — 2026-09-28 — Initial (V5 of the System 2 plan).
  */
+import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError } from './errors.js';
 import type { TextFile } from './gateway.js';
 import { readAiFile, aiFileDeps, type AiFileSource } from './inputs.js';
 import type { ContentReader } from '../classification/reader.js';
+import { requireAiCallTurnOnNode, type AiCallLimitConfig, type AiCallLimitMark } from '../account/limits.js';
 import { sniffImage } from '../openrouter.js';
 import { isBase64Text, withoutWhitespace } from '../../utils/base64.js';
 
@@ -59,6 +65,39 @@ function parseDataUrl(url: string): [string, string, string] | null {
 }
 
 /**
+ * Count one AI call before its stored files are read, and answer the mark its service takes, so the
+ * call is counted once. A service counts its own call, which was too late for a call with stored
+ * files: the route had loaded them, up to the ceiling of the call and past it, before a call over the
+ * account's limit was refused (security review portion 31, F-6e0370d5a2). Throws the limit's
+ * RATE_LIMITED 429.
+ */
+export async function countCallBeforeFiles(config: AiCallLimitConfig, payer: string): Promise<AiCallLimitMark> {
+  await requireAiCallTurnOnNode(config, payer, undefined);
+  return 'exempt';
+}
+
+/** The size of a stored file, read without its bytes, or null when it is not there. A store that
+ *  answers no metadata (a unit test's) says null, and the size is then checked after the read. */
+async function storedSize(storage: Storage, owner: string, key: string): Promise<number | null> {
+  return (await storage.getStorageFileMeta?.(owner, key))?.size ?? null;
+}
+
+/** Refuse a recording over the node's limit (AIMEAT_STT_MAX_MB), with the one sentence for it. */
+export function assertAudioSize(config: { sttMaxMb: number }, bytes: number): void {
+  if (bytes <= config.sttMaxMb * 1024 * 1024) return;
+  throw new AiCompletionError('AUDIO_TOO_LARGE', 400,
+    `Audio is ${(bytes / 1048576).toFixed(1)} MB; this node accepts up to ${config.sttMaxMb} MB for transcription.`);
+}
+
+/** assertAudioSize on a stored recording, before its bytes are loaded. */
+export async function assertStoredAudioSize(
+  deps: { storage: Storage; config: { sttMaxMb: number } }, owner: string, key: string,
+): Promise<void> {
+  const size = await storedSize(deps.storage, owner, key);
+  if (size !== null) assertAudioSize(deps.config, size);
+}
+
+/**
  * An audio file in the caller's own storage, for a transcription: POST /v1/ai/transcribe and
  * aimeat_ai_transcribe read it here, so the lookup is one implementation. Null when it is not there,
  * which the caller answers as 404: whether someone else's file exists is not something it says.
@@ -76,6 +115,22 @@ export async function readCallerAudio(
   };
 }
 
+/**
+ * The bytes one call may still load. `check` refuses a stored file whose size does not fit, before the
+ * file is loaded, so a call never holds more than its ceiling; `take` counts the bytes that were read.
+ */
+interface ByteRoom { check(size: number | null): void; take(bytes: number): void }
+function byteRoom(maxBytes: number, what: string): ByteRoom {
+  let left = maxBytes;
+  const check = (size: number | null): void => {
+    if (size !== null && size > left) {
+      throw new AiCompletionError('FILES_TOO_LARGE', 400, `${what}: at most ${maxBytes / 1048576} MB in one call.`);
+    }
+  };
+  return { check, take: (bytes) => { check(bytes); left -= bytes; } };
+}
+
+/** The files of one text call, read in the order given and counted against CALL_FILE_LIMITS together. */
 export async function readCallFiles(deps: AiFileSource, reader: ContentReader, callerGaii: string, files: unknown): Promise<TextFile[]> {
   if (!Array.isArray(files) || files.length === 0) {
     throw new AiCompletionError('INVALID_BODY', 400, 'files must be a list of { storage_key } or { data_url } objects.');
@@ -84,13 +139,14 @@ export async function readCallFiles(deps: AiFileSource, reader: ContentReader, c
     throw new AiCompletionError('INVALID_BODY', 400, `files: at most ${CALL_FILE_LIMITS.maxFiles} per call.`);
   }
   const out: TextFile[] = [];
-  let total = 0;
+  const room = byteRoom(CALL_FILE_LIMITS.maxTotalBytes, 'files');
   for (const raw of files as CallFileInput[]) {
     if (!raw || typeof raw !== 'object') throw new AiCompletionError('INVALID_BODY', 400, 'files: each entry is an object.');
     let data: Buffer;
     let mediaType: string;
     let filename = typeof raw.filename === 'string' && raw.filename ? raw.filename.slice(0, 200) : undefined;
     if (typeof raw.storage_key === 'string' && raw.storage_key) {
+      room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, raw.storage_key));
       const file = await readAiFile(deps, reader, callerGaii, raw.storage_key, { capability: 'text' });
       if (!file) throw new AiCompletionError('NOT_FOUND', 404, `No such file in your storage: ${raw.storage_key}.`);
       data = file.data;
@@ -104,10 +160,7 @@ export async function readCallFiles(deps: AiFileSource, reader: ContentReader, c
     } else {
       throw new AiCompletionError('INVALID_BODY', 400, 'files: each entry needs storage_key (preferred) or data_url.');
     }
-    total += data.length;
-    if (total > CALL_FILE_LIMITS.maxTotalBytes) {
-      throw new AiCompletionError('FILES_TOO_LARGE', 400, `files: at most ${CALL_FILE_LIMITS.maxTotalBytes / 1048576} MB in one call.`);
-    }
+    room.take(data.length);
     out.push({ data: new Uint8Array(data), mediaType, ...(filename ? { filename } : {}) });
   }
   return out;
@@ -136,14 +189,15 @@ const IMAGE_INPUT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'ima
  * in the refusal.
  */
 async function readImageInput(
-  deps: AiFileSource, reader: ContentReader, callerGaii: string, raw: unknown, field: string, payerGaii: string | undefined,
+  deps: AiFileSource, reader: ContentReader, callerGaii: string, raw: unknown, field: string, payerGaii: string | undefined, room: ByteRoom,
 ): Promise<ImageInput> {
   if (!raw || typeof raw !== 'object') throw new AiCompletionError('INVALID_BODY', 400, `${field}: each entry is an object with storage_key or data_url.`);
   const input = raw as CallFileInput;
   let data: Buffer;
   if (typeof input.storage_key === 'string' && input.storage_key) {
+    room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, input.storage_key));
     const file = await readAiFile(deps, reader, callerGaii, input.storage_key, { capability: 'image' })
-      ?? await readOwnPictureInPayerStorage(deps, reader, callerGaii, payerGaii, input.storage_key);
+      ?? await readOwnPictureInPayerStorage(deps, reader, callerGaii, payerGaii, input.storage_key, room);
     if (!file) throw new AiCompletionError('NOT_FOUND', 404, `${field}: no such file in your storage: ${input.storage_key}.`);
     data = file.data;
   } else if (typeof input.data_url === 'string' && input.data_url) {
@@ -153,6 +207,7 @@ async function readImageInput(
   } else {
     throw new AiCompletionError('INVALID_BODY', 400, `${field}: each entry needs storage_key (preferred) or data_url.`);
   }
+  room.take(data.length);
   const mime = sniffImage(data).mime;
   if (!mime || !IMAGE_INPUT_TYPES.has(mime)) {
     throw new AiCompletionError('INVALID_BODY', 400, `${field}: ${input.storage_key ?? 'the data_url'} is not a PNG, JPEG, WebP or GIF picture.`);
@@ -167,14 +222,16 @@ async function readImageInput(
  * because an agent reading its owner's private files goes through the ordinary checks.
  */
 async function readOwnPictureInPayerStorage(
-  deps: AiFileSource, reader: ContentReader, callerGaii: string, payerGaii: string | undefined, key: string,
+  deps: AiFileSource, reader: ContentReader, callerGaii: string, payerGaii: string | undefined, key: string, room: ByteRoom,
 ) {
   if (!payerGaii || payerGaii === callerGaii) return null;
   const { storage } = aiFileDeps(deps);
-  const file = await storage.getStorageFile(payerGaii, key);
+  // Whose picture it is, from its row alone; the bytes are loaded once, below.
+  const file = await storage.getStorageFileMeta(payerGaii, key);
   if (!file?.aiProvenanceId) return null;
   const record = await storage.getAiProvenance(file.aiProvenanceId);
   if (record?.principal !== callerGaii) return null;
+  room.check(file.size);
   return readAiFile(deps, reader, payerGaii, key, { capability: 'image' });
 }
 
@@ -195,19 +252,16 @@ export async function readImageInputs(
     throw new AiCompletionError('INVALID_BODY', 400, `reference_images: at most ${IMAGE_INPUT_LIMITS.maxImages} per call.`);
   }
   const references: ImageInput[] = [];
-  for (const r of refs) references.push(await readImageInput(deps, reader, callerGaii, r, 'reference_images', payerGaii));
+  const room = byteRoom(IMAGE_INPUT_LIMITS.maxTotalBytes, 'reference_images and mask');
+  for (const r of refs) references.push(await readImageInput(deps, reader, callerGaii, r, 'reference_images', payerGaii, room));
   const mask = input.mask === undefined || input.mask === null
     ? undefined
-    : await readImageInput(deps, reader, callerGaii, input.mask, 'mask', payerGaii);
+    : await readImageInput(deps, reader, callerGaii, input.mask, 'mask', payerGaii, room);
   if (mask && references.length === 0) {
     throw new AiCompletionError('INVALID_BODY', 400, 'mask edits the first reference image, so it needs reference_images with the picture to edit first.');
   }
   if (mask && mask.mime !== 'image/png') {
     throw new AiCompletionError('INVALID_BODY', 400, 'mask must be a PNG: its transparent pixels mark the area to redraw.');
-  }
-  const total = references.reduce((n, r) => n + r.data.length, 0) + (mask?.data.length ?? 0);
-  if (total > IMAGE_INPUT_LIMITS.maxTotalBytes) {
-    throw new AiCompletionError('FILES_TOO_LARGE', 400, `reference_images and mask: at most ${IMAGE_INPUT_LIMITS.maxTotalBytes / 1048576} MB in one call.`);
   }
   return { references, ...(mask ? { mask } : {}) };
 }

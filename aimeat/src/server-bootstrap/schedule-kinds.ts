@@ -12,6 +12,7 @@
  * @structure registerScheduleKinds(scheduler, storage, config)
  * @usage registerScheduleKinds(scheduler, storage, config);
  * @version-history
+ *   v1.1.1 — 2026-12-22 — The ai kind gets the run beside the job (security review portion 31, round 5).
  *   v1.1.0 — 2026-11-01 — The change runner of the data products that run when a source changes is
  *     installed here, with its run injected (WP9c).
  *   v1.0.0 — 2026-11-01 — The refinery and ai registrations moved here unchanged from service-init.ts;
@@ -32,6 +33,6 @@ export function registerScheduleKinds(scheduler: Scheduler, storage: Storage, co
   scheduler.registerKindExecutor('refinery', (job) => runRefineryJob(storage, config, job));
   // The `ai` kind for the same reason: it writes its answer through the shared memory write
   // service, which reaches the Scheduler, so the Scheduler cannot import it (secaudit 2026-10).
-  scheduler.registerKindExecutor('ai', (job) => runAiJob(storage, config, job));
+  scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
   scheduler.registerKindExecutor('dataproduct', (job) => runDataproductJob(storage, config, job));
 }

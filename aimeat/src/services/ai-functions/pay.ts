@@ -18,8 +18,11 @@
  *   pays, the caller's own model policy is asked of the model before anything is sent. A caller whose
  *   policy names a list gets a pinned model on that list, or a refusal: a model the payer's settings
  *   would choose cannot be checked before the call.
- * @structure PayContext · PayChoice · payContextFor · assertDataOwnerPolicy
+ * @structure PayContext · PayChoice · payContextFor · assertDataOwnerPolicy · refsOfRun
  * @version-history
+ *   v1.2.0 — 2026-12-22 — The data owner's policy judges the type of the payer's provider that answers.
+ *     It read the provider's id as a type and also accepted the model's name as OpenRouter's, so data
+ *     went to an address the policy does not allow (security review portion 31, C4).
  *   v1.1.0 — 2026-12-13 — A sold function (payers buyer) runs on its author's AI, as owner and node do,
  *     and refuses pay "me" from outside the owner's side with FUNCTION_SOLD (phase 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
@@ -28,7 +31,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { loadPolicyDecision } from '../ai/policy-gate.js';
-import { isAllowed, refOf } from '../ai/policy.js';
+import { isAllowed, parseModelRef, refOf } from '../ai/policy.js';
+import { providersForOwner } from '../ai/provider-store.js';
+import { prepareAiCall } from '../ai/completion.js';
+import { AiCompletionError } from '../ai/errors.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { FunctionRunError } from './run-error.js';
 import type { AiFunctionDefinition } from './definition.js';
@@ -106,12 +112,37 @@ export async function assertDataOwnerPolicy(
   });
   if (loaded.decision.allowed === 'any') return;
   const model = pay.model;
-  const provider = pay.provider ?? 'openrouter';
   if (!model) {
     throw new FunctionRunError('DATA_OWNER_POLICY', 409,
       `${ref} runs on its payer's AI, and your AI settings allow only the models on your list. The function does not name its model, so the node cannot tell before the call whether your data would go to a model you allow.`);
   }
-  if (!isAllowed(loaded.decision, refOf(provider, model)) && !isAllowed(loaded.decision, refOf('openrouter', model))) {
+  if (!(await refsOfRun(deps, pay, model)).every(r => isAllowed(loaded.decision, r))) {
     throw new FunctionRunError('DATA_OWNER_POLICY', 409, `${ref} runs on ${model}, which your AI settings do not allow for your data.`);
+  }
+}
+
+/**
+ * The references this run may send the data to, `<provider type>:<model id>`, as the policy gate names
+ * them (ai/policy-gate.ts). The type is the one of the payer's provider that answers, never the
+ * provider's id and never assumed to be OpenRouter: a provider of the payer's own at another address may
+ * use any model name (security review portion 31, C4). A pinned provider answers alone, so it is one
+ * reference; a model with no provider is planned as the payer's call, and every provider that may answer
+ * counts. A pinned provider the payer does not have answers nothing: the run refuses it by its own code.
+ */
+async function refsOfRun(deps: { storage: Storage; config: AimeatConfig }, pay: PayContext, model: string): Promise<string[]> {
+  if (pay.provider) {
+    const { owner, node } = await providersForOwner(deps.storage, deps.config, pay.payer);
+    // By id, then by type, the payer's own first: the order the planner reads a named provider in.
+    const p = [...owner, ...node].find(x => x.id === pay.provider) ?? [...owner, ...node].find(x => x.type === pay.provider);
+    return p ? [refOf(p.type, parseModelRef(model).id)] : [];
+  }
+  try {
+    const plan = await prepareAiCall(deps.storage, deps.config, pay.payer, {
+      model, ...(pay.agent ? { agent: pay.agent } : {}), ...(pay.appId ? { appId: pay.appId } : {}), ...pay.ai,
+    });
+    return plan.candidates.map(c => refOf(c.provider.type, parseModelRef(c.model).id));
+  } catch (err) {
+    if (err instanceof AiCompletionError) throw new FunctionRunError(err.code, err.status, err.message, err.details);
+    throw err;
   }
 }

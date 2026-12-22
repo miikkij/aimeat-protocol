@@ -22,6 +22,8 @@
  *   const agent = await ensureChatAgent(storage, config, ownerName);
  *   const { token } = await mintChatAgentToken(storage, config, agent);
  * @version-history
+ *   2026-12-22 — A new chat agent waits until a removed one is cleared: ensureChatAgent throws
+ *     NameNotReadyError until then (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.4.0 — 2026-10-31 — mintChatAgentToken takes `use`: the session's MCP token names the MCP
  *     endpoint as its audience, the process's /v1/llm token names none. From 4.0.0 the MCP endpoint
  *     refused the chat's token, and goose ran every turn without AIMEAT tools (v27 P2).
@@ -55,6 +57,7 @@ import { mcpResourceOf } from '../../utils/mcp-resource.js';
 import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../content-defaults.js';
 import { newAgentClearance } from '../agent/clearance.js';
+import { holdNameFree } from '../agents/free-name.js';
 
 /** The agent's name component. One place, because it appears in a GAII, a UI and a log line. */
 export const CHAT_AGENT_NAME = 'chat';
@@ -112,12 +115,12 @@ export async function ensureChatAgent(
     storage: Storage, config: AimeatConfig, ownerName: string,
 ): Promise<ChatAgentIdentity> {
     const gaii = buildGAII(CHAT_AGENT_NAME, ownerName, config.nodeId);
-
     const existing = await storage.getAgent(gaii);
     if (existing) {
         const scopes = await repairChatScopes(storage, config, existing);
         return { gaii, ownerName, scopes, created: false };
     }
+    await holdNameFree({ storage, config }, gaii);
 
     const scopes = capScopes(config, scopesForProfile(CHAT_AGENT_MODE));
     const keyPair = await generateKeyPair();

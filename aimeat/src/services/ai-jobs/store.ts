@@ -21,6 +21,8 @@
  *   findInLogs · pruneLogs · readActiveIndex · addToActiveIndex · removeFromActiveIndex · claimActiveEntry
  * @usage import { writeJob, foldIntoLog } from './store.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-22 -- A live job read from storage belongs to the account whose namespace holds it,
+ *     whatever its `owner` field says (security review portion 31, u004 lead).
  *   v1.2.0 -- 2026-11-04 -- The node-wide index is changed on its version (two concurrent starts lost an
  *     entry before), each entry names the process that runs the job (`by`), and claimActiveEntry takes a
  *     job over from a process that is gone (codebase analysis 2026-11-03, item HA 2.5).
@@ -64,9 +66,16 @@ async function upsert(
 
 // ── the live record ───────────────────────────────────────────────────────────
 
+/**
+ * The job as the namespace that holds it says: its owner is that account and its id the one in the
+ * key. The account holder may write the record through a memory route, and a restart runs the job from
+ * it, so an `owner` naming another account would spend that account's key and write its records.
+ */
+const ofNamespace = (value: AiJobRecord, ownerGhii: string, jobId: string): AiJobRecord => ({ ...value, owner: ownerGhii, id: jobId });
+
 export async function readJob(storage: Storage, ownerGhii: string, jobId: string): Promise<AiJobRecord | null> {
-    const rec = await storage.getMemory(ownerGhii, liveKey(jobId));
-    return (rec?.value as AiJobRecord | undefined) ?? null;
+    const value = (await storage.getMemory(ownerGhii, liveKey(jobId)))?.value as AiJobRecord | undefined;
+    return value && typeof value === 'object' ? ofNamespace(value, ownerGhii, jobId) : null;
 }
 
 export async function writeJob(storage: Storage, job: AiJobRecord): Promise<void> {
@@ -85,8 +94,8 @@ export async function listLiveJobs(storage: Storage, ownerGhii: string): Promise
     const records = await storage.listMemory(ownerGhii, { prefix: AI_JOB_KEY_PREFIX });
     return records
         .filter(r => !r.key.startsWith(AI_JOB_LOG_PREFIX))
-        .map(r => r.value as AiJobRecord)
-        .filter((v): v is AiJobRecord => !!v && typeof v.id === 'string' && typeof v.state === 'string');
+        .filter(r => { const v = r.value as AiJobRecord | null; return !!v && typeof v.id === 'string' && typeof v.state === 'string'; })
+        .map(r => ofNamespace(r.value as AiJobRecord, ownerGhii, r.key.slice(AI_JOB_KEY_PREFIX.length)));
 }
 
 // ── the fold ──────────────────────────────────────────────────────────────────

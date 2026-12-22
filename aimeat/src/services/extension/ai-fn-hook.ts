@@ -11,9 +11,11 @@
  *   function service reads.
  * @structure ExtensionFnBuilder · registerExtensionFnBuilder · extensionFnBuilder
  * @version-history
+ *   v1.0.1 — 2026-12-22 — `account`: the watch on the installer's account (security review portion 31).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { ExtensionCtx } from './ctx-contract.js';
+import type { AccountWatch } from '../ai/account-watch.js';
 
 export type ExtensionFnCall = NonNullable<NonNullable<ExtensionCtx['ai']>['fn']>;
 
@@ -27,6 +29,8 @@ export type ExtensionFnBuilder = (args: {
   chain?: unknown;
   /** Who invoked the action: a caller on the owner's side runs a workflow or extension body as itself, anyone else a prompt only. */
   caller?: { gaii: string; kind: string };
+  /** The installer's account, watched from when the run started: no call for one erased meanwhile. */
+  account?: AccountWatch;
 }) => ExtensionFnCall;
 
 // Set once at boot (server-bootstrap/ai-functions.ts) and read by every extension run.

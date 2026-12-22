@@ -40,6 +40,8 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-22 — uninstallExtension binds the keys of the AI providers it served to its hosts
+ *     (services/ai/key-binding.ts; security review portion 31, F-203609c363).
  *   2026-12-21 — uninstallExtension frees the place the install reserved (install/quotas.ts
  *     releaseInstallReservation), so an owner at the last place installs another at once.
  *   2026-12-21 — writeExtensionRecord reserves a new name with the ceilings' count (install/quotas.ts
@@ -114,6 +116,7 @@ import { releaseBareName, settleReclaimed } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { forgetTrials } from '../extension-access/trial.js';
 import { currentNodeId } from '../../utils/gaii.js';
+import { bindExtensionProviderKeys } from '../ai/key-binding.js';
 
 export interface ExtensionLifecycleDeps {
     storage: Storage;
@@ -437,9 +440,13 @@ export async function uninstallExtension(
         await storage.deleteExtensionInstance(name, inst.id);
     }
 
-    const holder = (await storage.getExtension(name))?.installedBy;
+    const installed = await storage.getExtension(name);
+    const holder = installed?.installedBy;
     // The free trial's counts live in the holder's memory (extension-access/trial.ts), so they go with it.
     const nodeId = deps.config?.nodeId ?? currentNodeId();
+    // The key of an AI provider it served stays with this manifest's hosts, so another version installed
+    // under the name with other hosts gets it when the owner confirms (services/ai/key-binding.ts).
+    if (nodeId) await bindExtensionProviderKeys(storage, nodeId, installed ?? null);
     if (holder && nodeId) {
         // The same principal the paywall writes the counts under (paywall.ts 3.04).
         await forgetTrials(storage, `${holder}@${nodeId}`, name)

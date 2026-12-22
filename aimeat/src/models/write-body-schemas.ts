@@ -19,9 +19,10 @@
  *   null for an empty field is not refused.
  * @structure OrganismCreateBody · OrganismUpdateBody · AccessRequestBody · WorkspaceCreateBody ·
  *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactInviteCancelBody · ContactUpdateBody · ProfileUpdateBody ·
- *   SetupSettingsBody
+ *   SetupSettingsBody · DecideProviderKeyBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   v1.8.0 — 2026-12-22 — DecideProviderKeyBody: PUT /v1/ai/decide/providers/:id/key.
  *   v1.8.0 — 2026-12-22 — ContactInviteCancelBody: POST /v1/contacts/invite/cancel (security review portion 37, C10).
  *   v1.7.0 — 2026-12-16 — SetupSettingsBody: POST /v1/setup/settings.
  *   v1.6.0 — 2026-12-05 — TeamOnboardingBody: `ai_tools`, the AI tools the person uses at work.
@@ -53,6 +54,12 @@ const organismFields = {
     member_visibility: word(),
     lang: word(),
 };
+
+/** PUT /v1/ai/decide/providers/:id/key: a key, or the hosts the saved one may go to. The service checks both further. */
+export const DecideProviderKeyBody = z.looseObject({
+    api_key: z.string().max(512).optional(),
+    confirm_hosts: z.array(z.string().max(INPUT_LIMITS.id)).max(20).optional(),
+});
 
 /** POST /v1/organisms. The service also refuses a name shorter than two characters. */
 export const OrganismCreateBody = z.looseObject({

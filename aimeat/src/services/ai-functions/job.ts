@@ -17,8 +17,10 @@
  *   run, as a revoked grant is refused before a workflow's next step. There is no operator pass here:
  *   an operator runs another person's private function through the invoke route, which writes the
  *   operator trail.
- * @structure AiJobFunction · startFunctionJob(storage, principal, spec) · runFunctionJob(deps, job, ai)
+ * @structure AiJobFunction · startFunctionJob(storage, principal, spec) · runFunctionJob(deps, job, ai, ended?)
  * @version-history
+ *   v1.1.2 — 2026-12-22 — A call the budget has no room for beside the calls in flight ends the run with that refusal, and the job service makes it again (security review portion 31, round 5).
+ *   v1.1.1 — 2026-12-22 — A job waits for the account's calls in flight when only they hold the daily budget (ai/budget-hold.ts; security review portion 31).
  *   v1.1.0 — 2026-12-12 — reachableFunction asks the function's own rule (reach.ts): grants, a binding, bound use only (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
@@ -79,6 +81,9 @@ export async function runFunctionJob(
   deps: { storage: Storage; config: AimeatConfig },
   job: { owner: string; function: AiJobFunction; started_by?: { federated?: boolean } },
   ai: AiCallerContext,
+  /** Has the job ended? The job service makes the run again when a call in flight ends, and nothing more
+   *  is asked for a job that was cancelled meanwhile (ai/budget-hold.ts). */
+  ended: () => Promise<boolean> = async () => false,
 ): Promise<FunctionRunResult> {
   const rec = await reachableFunction(deps.storage, job.owner, job.function.id);
   const session = {
@@ -89,5 +94,5 @@ export async function runFunctionJob(
     anonymous: false,
   };
   // The job's start held ai:use and took the AI call turn (POST /v1/ai/jobs, aimeat_ai_job_start).
-  return runAiFunction(deps, { session, ai, aiAllowed: true }, rec, job.function.input, { version: job.function.version, limit: 'exempt' });
+  return runAiFunction(deps, { session, ai, aiAllowed: true }, rec, job.function.input, { version: job.function.version, limit: 'exempt', whenHeld: { how: 'throw', ended } });
 }

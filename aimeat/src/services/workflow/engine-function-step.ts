@@ -17,6 +17,8 @@
  *   Its cost goes onto the step for the run's cost cap, as an ai step's does (run-cost.ts spendsAi).
  * @structure dispatchFunctionStep
  * @version-history
+ *   v1.1.2 — 2026-12-22 — A call that waited is sent only while the run still waits for it (step-work.ts; security review portion 31, round 5).
+ *   v1.1.1 — 2026-12-22 — The function's model call waits for the payer's calls in flight when only they hold the daily budget (`unattended`; security review portion 31).
  *   v1.1.0 — 2026-12-12 — A workspace workflow's function step: the named member's AI, the binding to this workspace workflow, a workspace record (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
@@ -30,6 +32,7 @@ import { logger } from '../../utils/logger.js';
 import { workflowAiCaller } from './ai-caller.js';
 import { writeStepValue } from './step-write.js';
 import { callIdOf } from './run-cost.js';
+import { stepCallEnded } from './step-work.js';
 import { principalCaller } from '../caller-facts.js';
 import { reachableFunction } from '../ai-functions/job.js';
 import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
@@ -57,6 +60,8 @@ function principalOf(run: WorkflowRun, ownerGhii: string): string {
 export function dispatchFunctionStep(
   deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep,
   action: WorkflowFunctionStepAction, onPushTerminal: OnPushTerminal,
+  /** The branch of a fan-out step this call is for. */
+  branch?: number,
 ): void {
   const { workflowId, runId } = run;
   const stepId = step.id;
@@ -117,6 +122,8 @@ export function dispatchFunctionStep(
       ...(chain ? { chain } : run.mode === 'full-sandbox' ? { dryRun: true } : {}),
       // The run's cost cap holds its paid steps; the account's AI call limit is not taken per step.
       limit: 'exempt',
+      // A model call that waits for the daily budget is sent only while the stored run still waits for it.
+      whenHeld: { how: 'wait', ended: () => stepCallEnded(deps.storage, ownerGhii, run, stepId, attempt, branch) },
     });
     spentUsd = out.costUsd;
     info.model = out.model;

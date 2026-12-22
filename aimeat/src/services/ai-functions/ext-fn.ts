@@ -21,6 +21,8 @@
  *   A WORKFLOW OR EXTENSION BODY runs only for a caller on the owner's side, as that caller; a call
  *   another account, a visitor or a party started runs a prompt body only (secreview phase 2, finding 2).
  * @version-history
+ *   2026-12-22 — A run whose installer's account was erased meanwhile runs no further function
+ *     (security review portion 31).
  *   2026-12-15 — The call counts in the extension's bucket for the calling account, not in the
  *     installer's own AI call allowance; the installer still pays (u005 lead).
  *   v1.0.2 — 2026-12-12 — A hosted app or an ecosystem app is not the owner's side (change-prover phase 2).
@@ -33,6 +35,7 @@ import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { principalCaller } from '../caller-facts.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
+import { ACCOUNT_GONE } from '../ai/account-watch.js';
 import type { ExtensionFnBuilder } from '../extension/ai-fn-hook.js';
 import { reachableFunction } from './job.js';
 import { runAiFunction, FunctionRunError } from './run.js';
@@ -41,7 +44,7 @@ import type { RunChain } from './chain.js';
 const isChain = (v: unknown): v is RunChain => !!v && typeof v === 'object' && Array.isArray((v as RunChain).path) && Array.isArray((v as RunChain).trace);
 
 export function buildExtensionFnCall(deps: { storage: Storage; config: AimeatConfig }): ExtensionFnBuilder {
-  return ({ extName, installerGhii, asPrincipal, chain, caller }) => async (ref, input, opts) => {
+  return ({ extName, installerGhii, asPrincipal, chain, caller, account }) => async (ref, input, opts) => {
     // A caller on the owner's side (the owner, or one of the owner's agents) runs the function as itself,
     // with what it holds now, and may run a workflow or extension body. Anyone else's call runs a prompt
     // body only, on the installer's AI: extension code must not run the owner's workflows and actions in
@@ -52,6 +55,7 @@ export function buildExtensionFnCall(deps: { storage: Storage; config: AimeatCon
       && ownerGhiiOf(caller.gaii) === installerGhii;
     const principal = asPrincipal ?? (onOwnersSide ? caller!.gaii : installerGhii);
     try {
+      if (await account?.gone()) return { ok: false, code: ACCOUNT_GONE, message: 'The account that installed this extension was removed, so the function did not run.' };
       if (typeof ref !== 'string' || !ref) return { ok: false, code: 'INVALID_INPUT', message: 'ctx.ai.fn takes the function\'s id, aifn:<owner>/<name>.' };
       const rec = await reachableFunction(deps.storage, principal, ref);
       const session = { principal, ownerGhii: ownerGhiiOf(principal), payer: principalCaller(principal).payer, visitor: false, anonymous: false };

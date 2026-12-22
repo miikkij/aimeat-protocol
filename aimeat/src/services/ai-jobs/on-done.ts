@@ -30,6 +30,8 @@
  * @structure OnDoneOutcome · ON_DONE_RESULT_MAX_BYTES · onDoneResultFields(value) · fireOnDone(deps, job, value)
  * @usage const outcome = await fireOnDone({ storage, config, service, emailService }, job, value);
  * @version-history
+ *   v1.2.1 -- 2026-12-22 -- The callback starts no next job for an account erased while it ran
+ *     (security review portion 31).
  *   v1.2.0 -- 2026-10-22 -- The callback's ctx.ai is built from the run's reader: on an extension the
  *     owner set to read as its installer, the next job reads as that agent, so its answer cannot
  *     carry back a private record the run's ctx.files is refused (secaudit 2026-10, v75).
@@ -44,6 +46,7 @@ import type { EmailService } from '../email.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { buildExtensionAi } from './ext-capability.js';
 import type { AiJobRecord, AiJobChainStop, AiJobStarter } from './types.js';
 
@@ -80,6 +83,7 @@ export async function fireOnDone(deps: OnDoneDeps, job: AiJobRecord, value: unkn
     if (!job.on_done) return { ok: true };
 
     const ownerName = localAccountName(job.owner);
+    const account = watchAccount(storage, job.owner);
 
     // Where a refusal of the NEXT job lands. Filled in by ctx.ai.start while the action is running,
     // read after it returns — an action may swallow the decision it was handed, and the chain still
@@ -108,6 +112,7 @@ export async function fireOnDone(deps: OnDoneDeps, job: AiJobRecord, value: unkn
                 extName: job.on_done!.extension,
                 ownerGhii: job.owner,
                 createdBy: job.owner,
+                account,
                 ...(narrowed ? { readAs: { principal: narrowed.gaii, owner: narrowed.owner, roles: [...narrowed.roles], scopes: [...narrowed.scopes] } } : {}),
                 chain: {
                     parentJob: job.id,

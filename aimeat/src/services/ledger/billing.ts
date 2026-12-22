@@ -18,10 +18,13 @@
  * @usage
  *   import { getOwnerMonthlyBilling, billingToCsv } from './billing.js';
  * @version-history
+ *   v1.0.1 -- 2026-12-22 -- The split reads the key as stated (usage/key-scope.ts), so a call an agent
+ *     reported stays where it was (security review portion 31).
  *   v1.0.0 -- 2026-07-11 -- Initial creation for LEDGER TARGET-019
  */
 
 import type { Storage, AgentUsageDailyRecord } from '../../storage/interface.js';
+import { statedKeyScope } from '../usage/key-scope.js';
 
 interface Bucket {
   cost_usd: number;
@@ -93,12 +96,14 @@ export async function getOwnerMonthlyBilling(
 
   for (const r of rows) {
     add(totals, r);
-    add(r.apiKeyScope === 'node' ? billable : selfHost, r);
+    // The owner's own summary goes by the key as it was stated, their agents' reports included.
+    const scope = statedKeyScope(r.apiKeyScope);
+    add(scope === 'node' ? billable : selfHost, r);
 
-    const key = `${r.apiKeyScope}\0${r.provider}\0${r.model}`;
+    const key = `${scope}\0${r.provider}\0${r.model}`;
     let line = modelMap.get(key);
     if (!line) {
-      line = { model: r.model, provider: r.provider, api_key_scope: r.apiKeyScope, ...emptyBucket() };
+      line = { model: r.model, provider: r.provider, api_key_scope: scope, ...emptyBucket() };
       modelMap.set(key, line);
     }
     add(line, r);

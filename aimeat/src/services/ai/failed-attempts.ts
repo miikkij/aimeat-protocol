@@ -13,31 +13,33 @@
  *   (catalog/price.ts callCost: the provider's charge first) and recorded as one row per candidate.
  * @structure emptyAttemptsCostUsd · withEmptyAttemptsCost · emptyAttemptsCostOf
  * @usage
- *   const run = await runRoute(ctx, (c) => gatewayText(...).catch((e) => { throw withEmptyAttemptsCost(e, c); }), emptyAttemptsCostOf);
+ *   gatewayText(...).catch((e) => { throw withEmptyAttemptsCost(e, c, inputTokens); })   // read back by call-run.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-22 -- An empty attempt whose provider reports no usage is priced by what it sent.
  *   v1.0.0 -- 2026-10-27 -- Initial (secaudit2026oct26).
  */
 import type { AiCandidate } from './route-plan.js';
 import type { EmptyAttempt } from './gateway.js';
-import { callCost } from './catalog/price.js';
+import { callCost, filledTokens } from './catalog/price.js';
 
-/** What a candidate's attempts that answered nothing cost, each priced as an answer is. */
-export function emptyAttemptsCostUsd(c: AiCandidate, attempts: readonly EmptyAttempt[] | undefined): number {
+/** What a candidate's attempts that answered nothing cost, each priced as an answer is. `inputTokens`
+ *  is what each attempt sent, counted for a provider that reports no usage. */
+export function emptyAttemptsCostUsd(c: AiCandidate, attempts: readonly EmptyAttempt[] | undefined, inputTokens = 0): number {
   let usd = 0;
   for (const a of attempts ?? []) {
+    const { promptTokens, completionTokens } = filledTokens(a.usage, { inputTokens, answerChars: 0 });
     usd += callCost({
-      type: c.provider.type, model: a.model, requestedModel: c.model,
-      promptTokens: a.usage.promptTokens ?? 0, completionTokens: a.usage.completionTokens ?? 0, reported: a.usage.costUsd,
+      type: c.provider.type, model: a.model, requestedModel: c.model, promptTokens, completionTokens, reported: a.usage.costUsd,
     }).costUsd;
   }
   return usd;
 }
 
 /** A failed text call with what its empty attempts cost on it, for runRoute's failedCost. */
-export function withEmptyAttemptsCost(e: unknown, c: AiCandidate): unknown {
+export function withEmptyAttemptsCost(e: unknown, c: AiCandidate, inputTokens = 0): unknown {
   const attempts = (e as { emptyAttempts?: EmptyAttempt[] } | null)?.emptyAttempts;
   if (!attempts?.length || !(e instanceof Error)) return e;
-  return Object.assign(e, { emptyCostUsd: emptyAttemptsCostUsd(c, attempts) });
+  return Object.assign(e, { emptyCostUsd: emptyAttemptsCostUsd(c, attempts, inputTokens) });
 }
 
 /** runRoute's failedCost: what the failed attempt's empty answers cost, or 0. */

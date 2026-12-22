@@ -20,6 +20,8 @@
  *   answer in one stream. An answer of the wrong shape is a 502 naming the action and the field.
  * @structure extensionLanguageModel · extensionImageModel · extensionTranscriptionModel · extensionEmbeddingModel
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A streamed answer carries the charge the extension reported (security review
+ *     portion 31, F-dcdc226a4a).
  *   v1.1.0 — 2026-10-08 — A target without its runner is the node's 500 INTERNAL_ERROR, not a provider
  *     status (aiprov plan, A8).
  *   v1.0.0 — 2026-09-28 — Initial (V6 of the System 2 plan).
@@ -118,7 +120,12 @@ export function extensionLanguageModel(target: AiTarget, modelId: string): Langu
           controller.enqueue({ type: 'text-start', id: '0' });
           controller.enqueue({ type: 'text-delta', id: '0', delta: text });
           controller.enqueue({ type: 'text-end', id: '0' });
-          controller.enqueue({ type: 'finish', usage: r.usage, finishReason: r.finishReason });
+          // The charge goes along as metadata: a stream has no response body to carry it.
+          const cost = (r.response?.body as { usage?: { cost?: number } } | undefined)?.usage?.cost;
+          controller.enqueue({
+            type: 'finish', usage: r.usage, finishReason: r.finishReason,
+            ...(cost !== undefined ? { providerMetadata: { aimeat: { costUsd: cost } } } : {}),
+          });
           controller.close();
         },
       });

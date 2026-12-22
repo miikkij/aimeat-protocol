@@ -29,6 +29,12 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   2026-12-22 — `whenHeld` replaces `unattended`: what the run does when only calls in flight hold the
+ *     budget, and what ends its wait (security review portion 31, round 5). A second question is never
+ *     refused for calls in flight alone, so the paid first answer is not lost (round 7).
+ *   2026-12-22 — A caller or a function owner erased while the body ran leaves no cached result and no
+ *     name in the trace, and an answer that missed the output schema is not asked for again
+ *     (security review portion 31).
  *   2026-12-15 — `extension` in the options: ctx.ai.fn takes its turn in the bucket of the extension and
  *     the calling account, not in the installer's own AI call allowance (u005 lead).
  *   v3.3.0 — 2026-12-13 — A sold function is bought only by a door that passes the session (`spend`), not in a
@@ -57,10 +63,12 @@ import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.j
 import { FunctionRunError } from './run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
 import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js';
-import { takeQuotaTurn } from './quota.js';
+import { giveBackQuotaTurn, takeQuotaTurn } from './quota.js';
 import { principalKindOf, type CallerKind } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { recordRun, placeOfAnswer, type TraceRun } from './trace.js';
+import { ERASED_CALLER, recordRun, placeOfAnswer, type TraceRun } from './trace.js';
+import { watchAccount } from '../ai/account-watch.js';
+import { BudgetHeldError, inBudgetTurn, mustGoOn } from '../ai/budget-hold.js';
 import { contentVerdict, holdForContent } from './guard.js';
 import { assertMayBuy, chargeSoldRun, type SoldRun, type SpendSession } from './sale.js';
 
@@ -122,12 +130,29 @@ export interface FunctionRunResult {
   trace: TraceEntry[];
 }
 
+/**
+ * Work nobody waits on (ai/budget-hold.ts):
+ *   - `wait`: a workflow step or a schedule's fire. The model call waits for the calls in flight.
+ *   - `throw`: an AI job. The run throws the BudgetHeldError as it is, before anything was asked, and the
+ *     job service makes the whole run again when there is room, holding no slot meanwhile. A second question
+ *     is held as `beside`, because the first answer is paid.
+ *   - `beside`: a run that cannot wait for the owner's ordinary calls. The call is held against what is
+ *     really spent and what the other calls of this kind hold, and waits for those a short time. When they
+ *     go on, a first question is refused (the run throws the BudgetHeldError as it is) and a second goes ahead.
+ * `ended` reads whether the work is over, so nothing more is sent for it, and a waiting step of a
+ * workflow body asks it too (RunChain.ended).
+ */
+export type WhenHeld = { how: 'wait' | 'throw'; ended: () => Promise<boolean>; signal?: AbortSignal } | { how: 'beside' };
+
 export interface RunOptions {
   /** The version asked for; a lock on the chain wins over it. */
   version?: string;
   noCache?: boolean;
   /** An AI job's run, whose start took the AI call turn. */
   limit?: 'exempt';
+  /** What the run does when only the payer's calls in flight leave its model call no budget. Absent: it
+   *  is refused at once, as any call a person or an app makes. */
+  whenHeld?: WhenHeld;
   /** ctx.ai.fn in an extension: the turn is taken in the bucket of the extension and the calling account
    *  (services/account/limits.ts takeExtensionAiCallOnNode), never in the installer's own allowance. */
   extension?: { name: string; installerGhii: string; caller: string };
@@ -276,20 +301,29 @@ interface PromptOutcome {
 async function runPromptBody(
   deps: { storage: Storage; config: AimeatConfig }, pay: PayContext, def: AiFunctionDefinition, ref: string,
   prompt: string, input: Record<string, unknown>, chain: RunChain, entry: TraceEntry,
+  held: WhenHeld | undefined,
 ): Promise<PromptOutcome> {
   const { payer, agent } = pay;
+  const account = watchAccount(deps.storage, payer);
+  const work = held && held.how !== 'beside' ? { account, ended: held.ended, ...(held.signal ? { signal: held.signal } : {}) } : null;
   const systemPrompt = systemPromptOf(def, prompt);
   let costUsd = 0;
   let tokens = 0;
   let modelCalls = 0;
+  let answered = false;
   const ask = async (problem?: string) => {
     if (chain.ceilingUsd !== undefined && chain.spent.usd >= chain.ceilingUsd) {
       throw new FunctionRunError('COST_CEILING', 409, `The chain reached its cost ceiling of ${chain.ceilingUsd} USD before ${ref} asked the model again.`);
     }
     modelCalls++;
     const userPrompt = userPromptOf(input, problem);
+    // A run that does not wait is refused only before its first question, when nothing is paid. A second
+    // question goes ahead after a short wait, and a job's too, because the job holds its slot and its first
+    // answer is paid (ai/budget-hold.ts inBesideTurn).
+    const beside = held?.how === 'beside' ? { refuse: problem === undefined }
+      : held?.how === 'throw' && problem !== undefined ? { ended: held.ended } : null;
     if (chain.dryRun && pay.reveal) entry.sent = { system: systemPrompt, user: userPrompt };
-    const r = await completeForOwner(deps.storage, deps.config, payer, {
+    const call = () => completeForOwner(deps.storage, deps.config, payer, {
       prompt: userPrompt, systemPrompt,
       ...(def.ai.role && !pay.model ? { role: def.ai.role } : {}),
       ...(def.ai.maxOutputTokens ? { maxTokens: def.ai.maxOutputTokens } : {}),
@@ -297,8 +331,11 @@ async function runPromptBody(
       ...(pay.model ? { model: pay.model } : {}),
       ...(agent ? { agent } : {}),
       ...(pay.appId ? { appId: pay.appId } : {}),
+      ...(beside ? { besideRunning: beside } : {}),
       ...pay.ai,
     });
+    const r = await (work && held?.how === 'wait' ? inBudgetTurn(work, call) : call());
+    answered = true;
     const cost = r.usage?.costUsd ?? 0;
     costUsd += cost;
     addSpend(chain, cost);
@@ -310,6 +347,7 @@ async function runPromptBody(
     let parsed = parseOutput(answer.content);
     let check = parsed.ok ? validateValueAgainstSchema(parsed.value, def.output) : { ok: false, errors: [parsed.problem] };
     if (!parsed.ok || !check.ok) {
+      await (work ? mustGoOn(work) : account.mustBeThere());
       answer = await ask((check.errors ?? []).slice(0, 5).join('; '));
       parsed = parseOutput(answer.content);
       check = parsed.ok ? validateValueAgainstSchema(parsed.value, def.output) : { ok: false, errors: [parsed.problem] };
@@ -327,6 +365,7 @@ async function runPromptBody(
   } catch (err) {
     entry.modelCalls = modelCalls;
     entry.costUsd = costUsd;
+    if (held && held.how !== 'wait' && !answered && err instanceof BudgetHeldError) throw err;
     if (err instanceof AiCompletionError) throw new FunctionRunError(err.code, err.status, err.message, err.details);
     throw err;
   }
@@ -390,8 +429,15 @@ export async function runAiFunction(
   // names, the cost. A dry run and an update plan's test are no runs of the function and leave none.
   const traceRun = (part: Partial<TraceRun> & { body: string; place: string }) => (chain.dryRun || chain.override ? Promise.resolve()
     : recordRun(storage, rec.ownerGhii, rec.name, { at: new Date().toISOString(), caller: session.principal, payer: payerKind, version: def.version, fields: entry.fieldsSent ?? [], costUsd: 0, ...part }));
+  // The payer's account is watched by the call itself; the caller's and the function owner's are not
+  // when somebody else pays. The body can take minutes, and either can be erased meanwhile: their
+  // cache and their trace are then not written again (ai/account-watch.ts).
+  const watched = new Map([principalAccount, session.ownerGhii, rec.ownerGhii].map(a => [a, watchAccount(storage, a)]));
+  const gone = async (account: string) => !!(await watched.get(account)?.gone());
   // A sold function's charge for this run (sale.ts): taken before the body, refunded when the run fails.
   let sold: SoldRun | null = null;
+  // The quota turn this run took, by its period.
+  let quotaPeriod: string | null = null;
   try {
     // Outside content goes through the content check before the cache and before any model (guard.ts):
     // a marked input runs nothing and writes nothing, and the person whose content it is gets an item.
@@ -434,6 +480,7 @@ export async function runAiFunction(
     let payNow = pay;
     if (payerKind !== 'caller' && def.quota && !ownersSide) {
       const turn = await takeQuotaTurn(storage, rec.ownerGhii, rec.name, def.quota, principalAccount);
+      if (turn.ok) quotaPeriod = turn.period;
       if (!turn.ok && def.quota.overflow === 'refuse') {
         throw new FunctionRunError('FUNCTION_QUOTA', 429, `${ref} has used its ${turn.limit} runs this ${def.quota.period === 'day' ? 'day' : 'month'} for you, paid by its owner. It is open again in the next ${def.quota.period}.`,
           { limit: turn.limit, used: turn.used, period: turn.period });
@@ -446,14 +493,14 @@ export async function runAiFunction(
     if (payerKind === 'buyer' && !ownersSide && !chain.dryRun && !chain.override) {
       sold = await chargeSoldRun(deps, { ref, ownerName: localName(rec.ownerGhii), name: rec.name, title: def.title, caller: session.principal, session: caller.spend! });
     }
-    const inner = bodyChainOf(chain, ref, def);
+    const inner = { ...bodyChainOf(chain, ref, def), ...(opts.whenHeld && opts.whenHeld.how !== 'beside' ? { ended: opts.whenHeld.ended } : {}) };
     // In the owner's name: the owner's account, narrowed to the words the owner gave the function.
     const who = asOwner
       ? { principal: rec.ownerGhii, ownerGhii: rec.ownerGhii, narrow: await ownerWordsNow(storage, rec, def, ref) }
       : { principal: session.principal, ownerGhii: session.ownerGhii };
     let out: PromptOutcome | { output: Record<string, unknown>; model: string; modelCalls: 0; costUsd: number; tokens: 0; runId?: string };
     if (def.body.kind === 'prompt') {
-      out = await runPromptBody(deps, payNow, def, ref, def.body.prompt, inputObj, chain, entry);
+      out = await runPromptBody(deps, payNow, def, ref, def.body.prompt, inputObj, chain, entry, opts.whenHeld);
     } else if (def.body.kind === 'workflow') {
       // Loaded when a workflow or extension body runs: a static import put the workflow engine's and
       // the extension runtime's graph in front of every AI job's model call at load, and that order
@@ -471,12 +518,15 @@ export async function runAiFunction(
     Object.assign(entry, { model: shownModel(out.model), modelCalls: out.modelCalls, costUsd });
     // Where the data went: a prompt's model call by its provider, a workflow or extension body on this node.
     const where = def.body.kind === 'prompt' ? await placeOfAnswer(storage, config, payNow.payer, 'answeredBy' in out ? out.answeredBy : undefined) : { place: 'node' };
-    await traceRun({
-      body: def.body.kind, place: where.place, ...(where.providerType ? { providerType: where.providerType } : {}), model: out.model, costUsd,
-      payer: payNow === pay ? payerKind : 'caller',
-    });
+    const callerGone = await gone(principalAccount);
+    if (!await gone(rec.ownerGhii)) {
+      await traceRun({
+        body: def.body.kind, place: where.place, ...(where.providerType ? { providerType: where.providerType } : {}), model: out.model, costUsd,
+        payer: payNow === pay ? payerKind : 'caller', ...(callerGone ? { caller: ERASED_CALLER } : {}),
+      });
+    }
 
-    if (useCache) {
+    if (useCache && !callerGone && !await gone(session.ownerGhii)) {
       await writeCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint, ttlSeconds: def.cache.ttlSeconds, model: shownModel(out.model), result: out.output })
         .catch(err => logger.warn('ai-function cache write failed; the result is answered uncached', { ref, error: String(err) }));
     }
@@ -497,6 +547,15 @@ export async function runAiFunction(
       await sold.refund().catch(e => logger.error('ai-function sale refund failed', { ref, error: String(e) }));
     }
     if (err instanceof FunctionRunError) throw err;
+    // Nothing was asked. The job service makes this run again when there is room, and "Run now" says why it
+    // did not run: it uses no turn.
+    if (opts.whenHeld && opts.whenHeld.how !== 'wait' && err instanceof BudgetHeldError) {
+      if (quotaPeriod && def.quota) {
+        await giveBackQuotaTurn(storage, rec.ownerGhii, rec.name, def.quota, principalAccount, quotaPeriod)
+          .catch(e => logger.warn('ai-function quota turn of a waiting run was not given back', { ref, error: String(e) }));
+      }
+      throw err;
+    }
     if (err instanceof AiCompletionError) throw new FunctionRunError(err.code, err.status, err.message, err.details);
     throw err;
   } finally {

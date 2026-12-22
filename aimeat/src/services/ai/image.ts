@@ -16,11 +16,18 @@
  *   has a place where bytes live and can be referenced.
  * @structure
  *   - IMAGE_UNSET_MESSAGE — the one place the "no model chosen" wording lives
+ *   - readImagePrompt() — the prompt checks made before a call is counted
  *   - generateForOwner() — the whole path, refusing with AiCompletionError codes
  * @usage
  *   import { generateForOwner } from './image.js';
  *   const out = await generateForOwner(storage, config, gaii, { prompt: 'a red bicycle' });
  * @version-history
+ *   2026-12-22 — A picture for an account erased while the model drew is not stored (ai/account-watch.ts;
+ *     security review portion 31).
+ *   2026-12-22 — readImagePrompt: the prompt checks, which a caller with reference pictures asks before it
+ *     counts the call and reads them (security review portion 31, F-6e0370d5a2).
+ *   2026-12-22 — The call's money is held while it runs (ai/call-run.ts), and a picture that was paid for
+ *     and could not be stored is recorded (security review portion 31, F-6857f5f329).
  *   2026-12-21 — The prompt limit is the chosen model's own (catalog/image-prompt-limits.ts), with the
  *     generation rules' directive counted, instead of one 4 000-character bound for every model; a
  *     prompt over every model's limit is still refused before the call is counted, and a fallback with
@@ -81,15 +88,13 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../storage/interface.js';
-import {
-  AiCompletionError, prepareAiCall, settleAiCall, planFor, recordFailedAttempts, type AiCallPlan,
-} from './completion.js';
+import { AiCompletionError, prepareAiCall } from './completion.js';
+import { runHeldCall } from './call-run.js';
 import { image as gatewayImage, type MaskMode } from './gateway.js';
 import type { ImageInput } from './call-files.js';
-import { runRoute, type AiRoute } from './route-run.js';
+import type { AiRoute } from './route-run.js';
 import { providerFailureOf } from './errors.js';
 import { callCost } from './catalog/price.js';
-import type { AiCandidate } from './route-plan.js';
 import { contentHashOf } from './provenance.js';
 import type { CallerClass } from './policy.js';
 import type { RequestLanguage } from './ai-fix-words.js';
@@ -247,6 +252,22 @@ export function imageFetchUrl(visibility: 'public' | 'private', ownerGaii: strin
 }
 
 /**
+ * The prompt of an image call, trimmed; a missing one and one no model takes are refused, before the
+ * call is counted. The model is not known yet, so the bound here is the longest limit any image model
+ * has; the chosen model's own limit is checked once the call is planned (catalog/image-prompt-limits.ts).
+ */
+export function readImagePrompt(raw: unknown): string {
+  const prompt = typeof raw === 'string' ? raw.trim() : '';
+  if (!prompt) throw new AiCompletionError('INVALID_BODY', 400, 'prompt is required.');
+  if (prompt.length > MAX_IMAGE_PROMPT_CHARS) {
+    throw new AiCompletionError('PROMPT_TOO_LONG', 400,
+      `Prompt is ${prompt.length} characters; no image model takes more than ${MAX_IMAGE_PROMPT_CHARS}.`,
+      { limit: MAX_IMAGE_PROMPT_CHARS, prompt_chars: prompt.length });
+  }
+  return prompt;
+}
+
+/**
  * Generate one image on the owner's key and store it.
  *
  * The order matters and is the same order every other AI path uses: refuse before spending, spend,
@@ -258,20 +279,13 @@ export async function generateForOwner(
   gaii: string,
   opts: GenerateForOwnerOptions,
 ): Promise<GenerateForOwnerResult> {
-  const prompt = typeof opts.prompt === 'string' ? opts.prompt.trim() : '';
-  if (!prompt) throw new AiCompletionError('INVALID_BODY', 400, 'prompt is required.');
-  // The model is not known yet, so the bound here is the longest limit any image model has, and a
-  // prompt no model takes is refused before the call is counted. The chosen model's own limit is
-  // checked once the call is planned, below (catalog/image-prompt-limits.ts).
-  if (prompt.length > MAX_IMAGE_PROMPT_CHARS) {
-    throw new AiCompletionError('PROMPT_TOO_LONG', 400,
-      `Prompt is ${prompt.length} characters; no image model takes more than ${MAX_IMAGE_PROMPT_CHARS}.`,
-      { limit: MAX_IMAGE_PROMPT_CHARS, prompt_chars: prompt.length });
-  }
+  const prompt = readImagePrompt(opts.prompt);
   // A public picture by a caller with nobody here to ask is refused now, before the provider is paid;
   // one the owner is asked about is stored private below and the request filed once it exists.
   const requester = await publicPictureRequester(storage, config, gaii, opts);
-  // POST /v1/ai/image and aimeat_image_generate both arrive here: one count per account, before any spend.
+  // POST /v1/ai/image and aimeat_image_generate both arrive here: one count per account, before any
+  // spend. With reference pictures the caller has counted already, before it read them
+  // (countCallBeforeFiles, services/ai/call-files.ts), and says 'exempt'.
   await requireAiCallTurnOnNode(config, gaii, opts.limit);
   // The generation rules, decided after the call is counted and before anything is spent: a bypass
   // that is not the caller's to ask is refused here. The directives of the rules in force go after
@@ -297,31 +311,19 @@ export async function generateForOwner(
   // route, so no model gets a prompt it would cut. Nothing is spent or held before this point.
   const candidates = fitImagePrompt(prompt.length, directive ? directive.length + 2 : 0, plan.candidates);
 
-  let result;
-  let answered: AiCallPlan;
-  let route: AiRoute;
-  try {
-    const run = await runRoute({
-      storage, gaii, capability: plan.capability, candidates, chosenBy: plan.chosenBy,
-      allowFallback: plan.allowFallback, rules: plan.rules, ...(opts.signal ? { signal: opts.signal } : {}),
-    }, (c) => gatewayImage({
-      target: c.target, model: c.model, prompt: modelPrompt,
-      ...(opts.size ? { size: opts.size } : {}),
-      ...(opts.signal ? { signal: opts.signal } : {}),
-      ...(opts.references?.length ? { references: opts.references } : {}),
-      ...(opts.references?.length && opts.mask ? { mask: opts.mask } : {}),
-    }));
-    result = run.result;
-    answered = planFor(plan, run.candidate);
-    route = run.route;
-    if (route.fellBack) await recordFailedAttempts(storage, config, gaii, plan, run.failed, { appId: opts.appId, source: 'ai-image' });
-  } catch (e) {
-    const moved = e as { route?: AiRoute; failed?: Array<{ candidate: AiCandidate; error: string; costUsd: number }> };
-    if (moved.route?.fellBack && moved.failed) await recordFailedAttempts(storage, config, gaii, plan, moved.failed, { appId: opts.appId, source: 'ai-image' });
+  // The call's money is held until it is settled or failed (services/ai/call-run.ts).
+  const call = await runHeldCall({
+    storage, config, gaii, plan, candidates, appId: opts.appId, source: 'ai-image', ...(opts.signal ? { signal: opts.signal } : {}),
+  }, (c) => gatewayImage({
+    target: c.target, model: c.model, prompt: modelPrompt,
+    ...(opts.size ? { size: opts.size } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
+    ...(opts.references?.length ? { references: opts.references } : {}),
+    ...(opts.references?.length && opts.mask ? { mask: opts.mask } : {}),
     // The one status table every AI path uses (services/ai/errors.ts): a moderation refusal is 422
     // CONTENT_REFUSED, another 4xx 422 PROVIDER_REJECTED, never 502 "try again".
-    throw providerFailureOf(e);
-  }
+  })).catch((e: unknown) => { throw providerFailureOf(e); });
+  const { result, answered, route } = call;
 
   // The provider's own charge, then the catalogue's price per picture (services/ai/catalog/price.ts).
   const price = callCost({ type: answered.providerType, model: result.model, requestedModel: answered.model, images: 1, reported: result.costUsd });
@@ -335,34 +337,48 @@ export async function generateForOwner(
   // The publish gate, as an upload of these bytes meets it (services/stored-files/write.ts): a raise to
   // public by a caller the owner is asked about stores the picture private and files a request once it
   // exists. Keeping a public file at this key public asks nothing (fileRaiseAsk).
-  const raise = requester
-    ? await fileRaiseAsk({ storage, config }, holder, key, 'public', { requester })
-    : { kind: 'none' as const };
-  const asked = raise.kind === 'ask' ? raise.requester : null;
-  const visibility = opts.publicVisibility && !asked ? 'public' as const : 'private' as const;
-  const createdAt = new Date().toISOString();
-  const file = await storage.createStorageFile({
-    key,
-    ownerGaii: holder,
-    visibility,
-    mimeType: result.mime,
-    size: result.data.length,
-    data: result.data,
-    createdAt,
-  });
-
-  const settled = await settleAiCall(storage, config, gaii, answered, {
+  const store = async () => {
+    const raise = requester
+      ? await fileRaiseAsk({ storage, config }, holder, key, 'public', { requester })
+      : { kind: 'none' as const };
+    const asked = raise.kind === 'ask' ? raise.requester : null;
+    const visibility = opts.publicVisibility && !asked ? 'public' as const : 'private' as const;
+    const createdAt = new Date().toISOString();
+    const file = await storage.createStorageFile({
+      key,
+      ownerGaii: holder,
+      visibility,
+      mimeType: result.mime,
+      size: result.data.length,
+      data: result.data,
+      createdAt,
+    });
+    return { asked, visibility, createdAt, file };
+  };
+  const paid = {
     model: result.model,
     // Image models are priced per image rather than per token, so the authoritative number is the
     // cost. Zero tokens is the honest report, not a gap.
     promptTokens: 0, completionTokens: 0, totalTokens: 0,
     costUsd, content: '',
+    units: { images: 1 }, costSource: price.costSource, priceRef: price.priceRef,
+  };
+  // An account erased while the model drew gets no file: settle counts the cost for the node and
+  // refuses with ACCOUNT_GONE (account-watch.ts).
+  if (await call.accountGone()) await call.settle(paid);
+  // The picture is paid for whether or not it could be stored (a full storage quota, a locked key):
+  // the charge is recorded either way, and the refusal is the storage's own.
+  const { asked, visibility, createdAt, file } = await store().catch(async (e: unknown) => {
+    await call.settle(paid);
+    throw e;
+  });
+
+  const settled = await call.settle({
+    ...paid,
     // The provenance record names the picture by its bytes, the way a voice reply names its audio.
     contentHash: contentHashOf(result.data),
     // A picture, of the type the provider sent, decided against the visibility it was stored with.
     media: { mediaKind: 'image', mediaType: result.mime, surface: { visibility, humanAudience: true }, genRules: rules.marks },
-    appId: opts.appId, source: 'ai-image',
-    units: { images: 1 }, costSource: price.costSource, priceRef: price.priceRef,
   });
   // The stored picture names its record, which is minted only at settlement, after the store. A
   // public picture then makes its record resolvable by anyone (the PUBLICLY_LINKED storage clause).
@@ -401,7 +417,7 @@ export async function generateForOwner(
     },
     ...(settled.provenance ? { provenance: settled.provenance } : {}),
     keySource: answered.keyScope,
-    route: { ...route, attempts: route.attempts.map(a => a.ok ? { ...a, costUsd } : a) },
+    route,
     referenceCount: opts.references?.length ?? 0,
     ...(result.maskMode ? { maskMode: result.maskMode } : {}),
     ...(filed?.ok ? { publishRequest: filed.publishRequest } : {}),

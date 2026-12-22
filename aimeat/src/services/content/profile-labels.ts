@@ -20,6 +20,7 @@
  * @structure LABEL_QUESTIONS_PER_SECTION · labelQuestions() · chunkSections() · labelSections()
  * @usage const { labels, decisionIds, model } = await labelSections(ctx, title, sections, sourceId);
  * @version-history
+ *   v1.0.1 — 2026-12-22 — No further decision for an account erased meanwhile (security review portion 31).
  *   v1.0.0 — 2026-11-02 — Initial (wish-aineiston-sormenj-lki-millaista-aineisto-on-yhdell-silm-ykse).
  */
 import { decideForOwner } from '../decide/service.js';
@@ -116,6 +117,7 @@ export async function labelSections(
   const decisionIds: string[] = [];
   let model = '';
   for (const chunk of chunkSections(title, sections, config.decideMaxRequestTokens)) {
+    await ctx.mustBeThere?.();
     const r = await decideForOwner(storage, config,
       { gaii: ctx.ownerGhii, principal: ctx.principal, appRef: ctx.appRef, appId: 'contentclass', isOwner: ctx.isOwner, limit: 'exempt' },
       { state: stateOf(title, chunk), questions: labelQuestions(chunk), subject: `contentclass:profile:${sourceId}`.slice(0, 200),

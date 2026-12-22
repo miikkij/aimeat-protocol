@@ -22,6 +22,11 @@
  *   const service = new AiJobService(config, storage);
  *   await service.startJob({ prompt, result_key }, { ownerGhii, createdBy });
  * @version-history
+ *   2026-12-22 -- A job that waits for the payer's calls in flight holds no slot: it is queued again and
+ *     says so in `waiting`, and each attempt is asked its gate again (security review portion 31, round 5).
+ *     The start's own checks moved to start-checks.ts and the account wait to run-gate.ts, unchanged.
+ *   2026-12-22 -- A job whose AI call found its account gone when the model answered is dropped, with
+ *     nothing written (services/ai/account-watch.ts; security review portion 31).
  *   2026-12-15 -- A start from an extension (ctx.ai.start) counts in the bucket of the extension and the
  *     calling account, not in the installer's own AI call allowance; the installer still pays (u005 lead).
  *   v1.22.0 -- 2026-12-12 -- A job may run an AI function (`function: { id, version?, input }`): the
@@ -125,7 +130,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../email.js';
 import { SlotPool, SlotAbortedError } from '../slot-pool.js';
 import { AiCompletionError } from '../ai/completion.js';
-import { aiJobKeyRefusal } from '../ai/job-keys.js';
+import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
+import { BudgetHeldError, inBudgetTurn, WORK_ENDED } from '../ai/budget-hold.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { assembleJobPrompt } from './prompt.js';
@@ -136,17 +142,18 @@ import { warningsNote } from '../classification/reader.js';
 import { withAiContentRank, aiContentRank } from '../classification/ai-use-rank.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { fireOnDone } from './on-done.js';
-import { aiOpOf, aiOpRefusal } from './op.js';
+import { aiOpOf } from './op.js';
+import { assertCallbackAllowed, assertKeysInReach, assertOpFields, assertResultKey } from './start-checks.js';
 import { runJobOp, assertAudioInReach, type JobOpOutcome } from './run-op.js';
 import { startFunctionJob } from '../ai-functions/job.js';
 import { FunctionRunError } from '../ai-functions/run.js';
 import { fileJobPictureRequest } from './picture-request.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
 import { emitAiJobFinished } from './finished-listeners.js';
-import { findExtension, namespacedName } from '../component/address.js';
+import { namespacedName } from '../component/address.js';
 import { markStopped } from './restart.js';
 import { reclaimJobs, ADOPT_MS, type ReclaimDeps } from './reclaim.js';
-import { runGate, stillHeld } from './run-gate.js';
+import { runGate, stillHeld, waitForAccount } from './run-gate.js';
 import { processLeaseReady, thisProcess } from '../process-lease.js';
 import { provideNodeService } from '../node/context.js';
 import { emitAiJobCancel, onAiJobCancelEvent, isRemoteEvent, type AiJobCancelEvent } from '../event-bus.js';
@@ -167,6 +174,10 @@ const RETRY_AFTER_SECONDS = 30;
 
 /** How often a job of a deactivated account asks again whether the account was reactivated (run-gate.ts). */
 export const ACCOUNT_RECHECK_MS = 15_000;
+
+/** The record's `waiting` of a job whose call must wait for the budget. */
+const waitingForBudget = (why: BudgetHeldError): string =>
+    `Your AI calls that run now hold the rest of today's ${why.code === 'APP_QUOTA_EXHAUSTED' ? 'AI budget of this app' : 'AI budget'}. This job runs when one of them ends.`;
 
 /** What a live job carries in this process, beside the record in storage. */
 interface LiveEntry {
@@ -213,9 +224,9 @@ export class AiJobService implements AiJobStarter {
         const ownerGhii = ctx.ownerGhii;
         const chainDepth = ctx.chainDepth ?? 0;
 
-        this.assertResultKey(ownerGhii, input.result_key);
-        this.assertKeysInReach(input);
-        this.assertOpFields(input);
+        assertResultKey(input.result_key);
+        assertKeysInReach(input);
+        assertOpFields(input);
         const op = aiOpOf(input.op);
         // An AI function in place of a prompt: callable by this principal, its version pinned now, its
         // input accepted by that version's schema (services/ai-functions/job.ts).
@@ -251,7 +262,7 @@ export class AiJobService implements AiJobStarter {
             // The FIRST of the two owner checks on a callback. The second is at fire time, in
             // on-done.ts, because `installedBy` is decided at install and a delete-and-reinstall by
             // another owner outlives this one.
-            await this.assertCallbackAllowed(ownerGhii, input.on_done.extension, input.on_done.action);
+            await assertCallbackAllowed(this.storage, ownerGhii, input.on_done.extension, input.on_done.action);
         }
 
         const queuedForOwner = this.countQueued(ownerGhii);
@@ -467,9 +478,71 @@ export class AiJobService implements AiJobStarter {
 
     // ── the runner ────────────────────────────────────────────────────────────
 
+    /**
+     * Run a job to its end. Nobody waits on a job's answer, so one whose model call only the payer's
+     * calls in flight leave no budget for waits for one of them and is made again (ai/budget-hold.ts).
+     * The whole attempt is inside, so a waiting job holds no slot, and it is asked what every job is
+     * asked (its account, its starter) before it runs.
+     */
     private async run(jobId: string): Promise<void> {
         const entry = this.live.get(jobId);
         if (!entry) return;
+        const deps = { storage: this.storage, config: this.config };
+        try {
+            await inBudgetTurn({
+                account: watchAccount(this.storage, entry.job.owner), signal: entry.controller.signal,
+                ended: async () => !this.ownsEntry(entry) || this.stopping || !await stillHeld(deps, entry.job),
+                onWait: why => this.queueAgain(entry, why),
+            }, passTurn => this.attempt(entry, passTurn));
+        } catch (err) {
+            // The job waited and did not run again: nothing was asked of a model for it.
+            const code = (err as { code?: unknown } | null)?.code;
+            if (code === ACCOUNT_GONE) { await this.dropErased(jobId, (err as Error).message); return; }
+            if (code === WORK_ENDED) {
+                // A stopping node leaves the job queued in storage, and the next start runs it.
+                if (!this.stopping) this.dropHere(jobId);
+                return;
+            }
+            await this.finishFailed(entry, err);
+        }
+    }
+
+    /** The job's call must wait for the calls in flight: it is queued again, and its record says why. */
+    private async queueAgain(entry: LiveEntry, why: BudgetHeldError): Promise<void> {
+        if (!this.ownsEntry(entry)) return;
+        const job: AiJobRecord = { ...entry.job, state: 'queued', waiting: waitingForBudget(why) };
+        delete job.started_at;
+        delete job.stopped_at;
+        entry.job = job;
+        if (!await stillHeld({ storage: this.storage, config: this.config }, job) || !this.ownsEntry(entry)) return;
+        await writeJob(this.storage, job).catch(err => logger.warn(`[ai-jobs] could not mark ${job.id} as waiting`, { error: String(err) }));
+    }
+
+    /** End a job on an error: cancelled when its cancel caused it, else failed with the error's own code. */
+    private async finishFailed(entry: LiveEntry, err: unknown): Promise<void> {
+        if (entry.controller.signal.aborted) {
+            await this.finish(entry.job.id, { state: 'cancelled' });
+            return;
+        }
+        const typed = err instanceof AiCompletionError || err instanceof AiJobError ? err : undefined;
+        // The status and details a REST call would have answered (a provider's 422 with its
+        // provider_status and provider_message), so a reader of the job can tell a refusal that
+        // repeats from one worth retrying (aiprov plan, A11).
+        const details = err instanceof AiCompletionError ? err.details : undefined;
+        await this.finish(entry.job.id, {
+            state: 'failed',
+            error: {
+                code: typed ? typed.code : 'AI_JOB_FAILED', message: (err as Error).message,
+                ...(typed ? { status: typed.status } : {}), ...(details ? { details } : {}),
+            },
+        });
+    }
+
+    /** One attempt: take a slot, ask what must be asked, make the model call and deliver. Throws the
+     *  BudgetHeldError of a call that must wait, with the slot given back; ends the job otherwise.
+     *  `passTurn` lets the next waiting call of the account go while this one waits for a slot. */
+    private async attempt(entry: LiveEntry, passTurn: () => void): Promise<void> {
+        const jobId = entry.job.id;
         // The lane is the account, so its agents and access tokens share one turn (secaudit2026oct26).
         const owner = ownerGhiiOf(entry.job.owner);
         const deps = { storage: this.storage, config: this.config };
@@ -478,6 +551,7 @@ export class AiJobService implements AiJobStarter {
 
         for (;;) {
             try {
+                if (this.pool.free === 0) passTurn();
                 await this.pool.acquire(owner, { signal: entry.controller.signal });
                 // A stopping node starts nothing: the job stays queued in storage and the next start runs it.
                 if (this.stopping) { this.pool.release(owner); return; }
@@ -511,7 +585,8 @@ export class AiJobService implements AiJobStarter {
                 }
                 logger.info(`[ai-jobs] ${jobId} waits: ${gate.reason}`);
             }
-            if (!await this.waitForAccount(entry)) { await this.finish(jobId, { state: 'cancelled' }); return; }
+            passTurn();
+            if (!await waitForAccount(entry.controller.signal, this.accountRecheckMs)) { await this.finish(jobId, { state: 'cancelled' }); return; }
             if (this.stopping) return;
         }
 
@@ -523,6 +598,7 @@ export class AiJobService implements AiJobStarter {
             picture = undefined;
             await fileJobPictureRequest({ storage: this.storage, config: this.config }, pending, recordRequestId);
         };
+        let answered = false;
         try {
             // A starter the owner narrowed reads the inputs again with what it may read now.
             if (narrowed) ({ prompt: entry.prompt, labelRank: entry.labelRank } = await this.prepareInput(entry.job.owner, entry.job));
@@ -540,7 +616,9 @@ export class AiJobService implements AiJobStarter {
             // paths cannot disagree on a key. No token cap: see run-op.ts.
             const outcome = await runJobOp(
                 { storage: this.storage, config: this.config }, entry.job, entry.prompt, entry.controller.signal, entry.labelRank,
+                async () => entry.controller.signal.aborted || !this.ownsEntry(entry) || !await stillHeld(deps, entry.job),
             );
+            answered = true;
 
             // The provider answered, so the money is spent and recorded whatever happens next. Carry
             // the numbers onto the job even if it turns out to have been cancelled meanwhile: a
@@ -597,24 +675,14 @@ export class AiJobService implements AiJobStarter {
 
             await this.finish(jobId, { state: 'done', ...spend });
         } catch (err) {
+            // No room beside the calls in flight, and nothing was asked: the job waits, without this slot (run).
+            if (err instanceof BudgetHeldError && !answered) throw err;
+            // The account was erased while the model worked, and this process has not been told yet
+            // (dropAccountJobs): nothing is folded or written under its identity.
+            if ((err as { code?: unknown } | null)?.code === ACCOUNT_GONE) { await this.dropErased(jobId, (err as Error).message); return; }
             // The picture exists and stays private: its request is still the owner's to answer.
             await filePicture();
-            if (entry.controller.signal.aborted) {
-                await this.finish(jobId, { state: 'cancelled' });
-                return;
-            }
-            const typed = err instanceof AiCompletionError || err instanceof AiJobError ? err : undefined;
-            // The status and details a REST call would have answered (a provider's 422 with its
-            // provider_status and provider_message), so a reader of the job can tell a refusal that
-            // repeats from one worth retrying (aiprov plan, A11).
-            const details = err instanceof AiCompletionError ? err.details : undefined;
-            await this.finish(jobId, {
-                state: 'failed',
-                error: {
-                    code: typed ? typed.code : 'AI_JOB_FAILED', message: (err as Error).message,
-                    ...(typed ? { status: typed.status } : {}), ...(details ? { details } : {}),
-                },
-            });
+            await this.finishFailed(entry, err);
         } finally {
             this.pool.release(owner);
         }
@@ -705,60 +773,7 @@ export class AiJobService implements AiJobStarter {
         return dropped;
     }
 
-    /**
-     * A job of a deactivated account waits here: true after ACCOUNT_RECHECK_MS, when the runner asks
-     * the account again, false when the job was cancelled meanwhile.
-     */
-    private waitForAccount(entry: LiveEntry): Promise<boolean> {
-        const signal = entry.controller.signal;
-        if (signal.aborted) return Promise.resolve(false);
-        return new Promise(resolve => {
-            const onAbort = () => { clearTimeout(timer); resolve(false); };
-            // process-local: one timer per waiting job of this process; it ends with the wait.
-            const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve(true); }, this.accountRecheckMs);
-            timer.unref?.();
-            signal.addEventListener('abort', onAbort, { once: true });
-        });
-    }
-
-    // ── gates ─────────────────────────────────────────────────────────────────
-
-    /**
-     * Where an answer may land. `runAiJob` already refuses a foreign INPUT namespace at run time
-     * (services/schedule/remote-jobs.ts) with the comment explaining why; this is the same check in
-     * the other direction, on the write.
-     */
-    private assertResultKey(ownerGhii: string, key: unknown): void {
-        if (typeof key !== 'string' || !key.trim()) {
-            throw new AiJobError('INVALID_BODY', 400, 'result_key is required.');
-        }
-        if (key.includes('::') || key.includes('@')) {
-            throw new AiJobError('INVALID_BODY', 400,
-                `result_key "${key}" names a namespace. A job writes into its own owner's namespace and nowhere else.`);
-        }
-        void ownerGhii;
-    }
-
-    /**
-     * What a job reads into its prompt and where it writes its answer: none of the records the node
-     * keeps for itself. The one rule both kinds of AI job ask (services/ai/job-keys.ts). Asked at the
-     * start and again when a restart brings a queued job back, so a job stored before the rule is
-     * held to it too; the prompt assembly asks once more at the read.
-     */
-    private assertKeysInReach(spec: { prompt_key?: string; input_keys?: string[]; result_key: string }): void {
-        const refusal = aiJobKeyRefusal({ promptKey: spec.prompt_key, inputKeys: spec.input_keys, outputKey: spec.result_key });
-        if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message);
-    }
-
-    /**
-     * The fields go with the op (op.ts): an unknown op, an image with no prompt or with `json`, a
-     * transcription with no `audio_key`, and a field of one op given to another are refused. A pure
-     * check, so it runs with the other pure checks at the top of the start.
-     */
-    private assertOpFields(input: StartAiJobInput | AiJobRecord): void {
-        const why = aiOpRefusal(input);
-        if (why) throw new AiJobError('INVALID_BODY', 400, why);
-    }
+    // ── input ─────────────────────────────────────────────────────────────────
 
     /**
      * The reads a job needs before it may queue, and what the runner is handed: the assembled prompt
@@ -789,26 +804,6 @@ export class AiJobService implements AiJobStarter {
         // The warning-classified records the prompt holds go on the job, so the caller is told.
         const warnings = warningsNote(reader).classification_warnings;
         return { prompt, labelRank, ...(warnings ? { warnings } : {}) };
-    }
-
-    /**
-     * A callback may name only an extension installed by the job's OWN owner.
-     *
-     * Same wording whichever way it fails, deliberately: which extensions exist is not a stranger's
-     * business, so "no such extension" and "that one is somebody else's" must read the same.
-     */
-    private async assertCallbackAllowed(ownerGhii: string, extensionName: string, actionId: string): Promise<void> {
-        const ownerName = localAccountName(ownerGhii);
-        const refuse = (): never => {
-            throw new AiJobError('AI_JOB_CALLBACK_FORBIDDEN', 403,
-                `on_done names an extension action this account cannot call: ${extensionName}/${actionId}.`);
-        };
-        if (!extensionName || !actionId) refuse();
-        // The account's own first (services/component/address.ts), as the unattended run reads it.
-        const ext = await findExtension(this.storage, extensionName, ownerName, 'manage');
-        if (!ext) refuse();
-        if (ext!.installedBy !== ownerName) refuse();
-        if (!ext!.actions.some(a => a.id === actionId)) refuse();
     }
 
     /** Queued jobs, node-wide or for one account (an agent's or access token's job counts under its owner).
@@ -883,8 +878,8 @@ export class AiJobService implements AiJobStarter {
             enqueue: async job => {
                 // Held to the start's rule about the keys first: a job queued before the rule
                 // existed must not come back reading or writing a record the node keeps.
-                this.assertKeysInReach(job);
-                this.assertOpFields(job);
+                assertKeysInReach(job);
+                assertOpFields(job);
                 // Re-assembled rather than carried: the assembled prompt lives in the dead
                 // process's heap, and the record has the fields it was built from.
                 const { prompt, warnings, labelRank } = await this.prepareInput(job.owner, job);

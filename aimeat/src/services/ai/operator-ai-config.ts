@@ -10,6 +10,9 @@
  * @structure operatorAiConfig(deps, caller, input) → OperatorAiConfigResult · AI_SETTINGS_KEY
  * @usage const r = await operatorAiConfig({ storage, config }, caller, { model, confirm_token });
  * @version-history
+ *   2026-12-22 — An applied change writes the account event the other AI settings write (settings-trail.ts;
+ *     security review portion 31, coherence C8). An agent's confirmed change does not replace a field the
+ *     owner changed after the proposal: the answer is a new proposal with `refused` (F-f37e6fda39).
  *   2026-12-14 — The owner in person (inPerson) writes their own record, as on POST /v1/ai/settings; the
  *     agent's checks refused them with SCOPE_DENIED on POST /v1/ai/config (change-prover run).
  *   2026-12-14 — Initial. Moved out of mcp/operator-config.ts unchanged, so the CLI tool reaches the
@@ -17,12 +20,14 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
+import { mintConfirmToken, verifyConfirmToken, stateDigest, ConfirmTokenError } from '../operator/confirm.js';
 import { logger } from '../../utils/logger.js';
 import { resolveMcpWriteTarget } from '../write-target.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { recommendedModelsOf } from './policy-store.js';
+import { recordAiSettingsApplied } from './settings-trail.js';
+import { PROPOSAL_REFUSAL } from './settings-proposal.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
 
 /** The owner's AI settings record, which the server itself reads and trusts. */
@@ -55,6 +60,14 @@ export interface OperatorAiConfigInput extends AiConfigChange {
 export type OperatorAiConfigResult =
     | { ok: true; data: Record<string, unknown> }
     | { ok: false; status: number; code: string; message: string };
+
+/** The four values of the settings record this tool reads and changes. */
+const currentOf = (s: Record<string, unknown>): AiConfigChange => ({
+    daily_budget_usd: typeof s.daily_budget_usd === 'number' ? s.daily_budget_usd : 1.0,
+    model: s.model as string | undefined,
+    reasoning_model: s.reasoningModel as string | undefined,
+    execution_model: s.executionModel as string | undefined,
+});
 
 export async function operatorAiConfig(
     deps: { storage: Storage; config: AimeatConfig },
@@ -109,11 +122,11 @@ export async function operatorAiConfig(
         };
     }
 
-    const current: AiConfigChange = {
-        daily_budget_usd: typeof settings.daily_budget_usd === 'number' ? settings.daily_budget_usd : 1.0,
-        model: settings.model as string | undefined,
-        reasoning_model: settings.reasoningModel as string | undefined,
-        execution_model: settings.executionModel as string | undefined,
+    const current = currentOf(settings);
+    /** What the proposal is made against: the fields it changes, as they are stored. */
+    const shown = (s: Record<string, unknown>) => {
+        const now = currentOf(s);
+        return Object.fromEntries((Object.keys(proposed) as Array<keyof AiConfigChange>).map(k => [k, now[k] ?? null]));
     };
     const diff: Record<string, { from: unknown; to: unknown }> = {};
     for (const key of Object.keys(proposed) as Array<keyof AiConfigChange>) {
@@ -126,7 +139,7 @@ export async function operatorAiConfig(
     }
 
     if (!input.confirm_token) {
-        const token = await mintConfirmToken(agentGaii, AI_CONFIG_ACTION, proposed);
+        const token = await mintConfirmToken(agentGaii, AI_CONFIG_ACTION, proposed, shown(settings));
         return {
             ok: true, data: {
                 mode: 'proposal', current, proposed, diff, confirm_token: token, expires_in_seconds: 600,
@@ -135,8 +148,9 @@ export async function operatorAiConfig(
         };
     }
 
+    let seen: string | undefined;
     try {
-        await verifyConfirmToken(input.confirm_token, agentGaii, AI_CONFIG_ACTION, proposed);
+        seen = await verifyConfirmToken(input.confirm_token, agentGaii, AI_CONFIG_ACTION, proposed);
     } catch (e) {
         if (e instanceof ConfirmTokenError) return { ok: false, status: 400, code: e.code, message: e.message };
         throw e;
@@ -149,6 +163,12 @@ export async function operatorAiConfig(
     let written: Awaited<ReturnType<typeof writeMemoryRecord>> | null = null;
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
         if (attempt > 0) stored = await readSettings();
+        // A field the owner changed after the proposal is not replaced: the answer is a new proposal
+        // (settings-proposal.ts). The owner in person confirms their own change, which always applies.
+        if (!caller.inPerson && seen !== undefined && seen !== stateDigest(shown((stored?.value ?? {}) as Record<string, unknown>))) {
+            const again = await operatorAiConfig(deps, caller, { ...input, confirm_token: undefined });
+            return again.ok ? { ok: true, data: { refused: PROPOSAL_REFUSAL, ...again.data } } : again;
+        }
         const merged: Record<string, unknown> = { ...((stored?.value ?? {}) as Record<string, unknown>) };
         if (proposed.daily_budget_usd !== undefined) merged.daily_budget_usd = proposed.daily_budget_usd;
         if (proposed.model !== undefined) merged.model = proposed.model;
@@ -173,5 +193,8 @@ export async function operatorAiConfig(
             : { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'The AI settings could not be written.' };
     }
     logger.info(`Operator ai-config applied for ${caller.ownerName}`, { by: agentGaii, fields: Object.keys(diff) });
+    const models = Object.keys(diff).some(k => k !== 'daily_budget_usd');
+    await recordAiSettingsApplied(storage, ownerGhii, caller.inPerson ? null : agentGaii,
+        !models ? 'budget' : diff.daily_budget_usd ? 'budget and models' : 'models');
     return { ok: true, data: { mode: 'applied', applied: diff } };
 }

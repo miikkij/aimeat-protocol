@@ -13,6 +13,10 @@
  *   import { transcribeForOwner } from './transcription.js';
  *   const r = await transcribeForOwner(storage, config, gaii, { audio, appId: 'inbox' });
  * @version-history
+ *   2026-12-22 — The size limit is assertAudioSize (ai/call-files.ts), which a caller also asks before it
+ *     loads a stored recording (security review portion 31, F-6e0370d5a2).
+ *   2026-12-22 — The call's money is held while it runs, priced by the recording's length (ai/call-run.ts;
+ *     security review portion 31, F-6857f5f329).
  *   2026-11-05 — Moved unchanged from src/services/ai-transcription.ts to src/services/ai/transcription.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v2.8.0 -- 2026-10-08 -- The record states text with method `transcribed`, so its label says a model transcribed it.
@@ -49,14 +53,14 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import type { TranscriptionAudio } from '../openrouter.js';
-import {
-  AiCompletionError, prepareAiCall, settleAiCall, planFor, recordFailedAttempts, type AiCallPlan,
-} from './completion.js';
+import { AiCompletionError, prepareAiCall } from './completion.js';
+import { runHeldCall } from './call-run.js';
+import { audioSecondsOf } from './call-estimate.js';
+import { assertAudioSize } from './call-files.js';
 import { transcribeAudio } from './gateway.js';
-import { runRoute, type AiRoute } from './route-run.js';
+import type { AiRoute } from './route-run.js';
 import { providerFailureOf } from './errors.js';
 import { callCost } from './catalog/price.js';
-import type { AiCandidate } from './route-plan.js';
 import { logger } from '../../utils/logger.js';
 import { resolveSttLanguage } from './model-defaults.js';
 import type { CallerClass } from './policy.js';
@@ -140,15 +144,14 @@ export async function transcribeForOwner(
   if (!bytes || bytes.length === 0) {
     throw new AiCompletionError('INVALID_BODY', 400, 'audio is required.');
   }
-  const maxBytes = config.sttMaxMb * 1024 * 1024;
-  if (bytes.length > maxBytes) {
-    throw new AiCompletionError('AUDIO_TOO_LARGE', 400,
-      `Audio is ${(bytes.length / 1048576).toFixed(1)} MB; this node accepts up to ${config.sttMaxMb} MB for transcription.`);
-  }
+  assertAudioSize(config, bytes.length);
   // POST /v1/ai/transcribe, the message attachment transcribe route and aimeat_ai_transcribe all
-  // arrive here: one count per account, before any spend.
+  // arrive here: one count per account, before any spend. A caller that read a stored recording has
+  // counted already, before the read (countCallBeforeFiles), and says 'exempt'.
   await requireAiCallTurnOnNode(config, gaii, opts.limit);
 
+  // The recording's length, read from the file or guessed from its size, prices the call before it runs.
+  const length = audioSecondsOf(bytes);
   // Owner setting, then the node's default, then a refusal by name (the gate words it). The
   // refusal stays: handing audio to a chat model turns a clear local error into an opaque provider one.
   const plan = await prepareAiCall(storage, config, gaii, {
@@ -157,37 +160,27 @@ export async function transcribeForOwner(
     ...(opts.lang ? { lang: opts.lang } : {}),
     ...(opts.provider ? { provider: opts.provider } : {}), ...(opts.fallback !== undefined ? { fallback: opts.fallback } : {}),
     ...(opts.role ? { role: opts.role } : {}),
+    estimate: length,
   });
-  let result;
-  let answered: AiCallPlan;
-  let route: AiRoute;
-  try {
-    const run = await runRoute({
-      storage, gaii, capability: plan.capability, candidates: plan.candidates, chosenBy: plan.chosenBy,
-      allowFallback: plan.allowFallback, rules: plan.rules, ...(opts.signal ? { signal: opts.signal } : {}),
-    }, (c) => {
-      // The call's language, then the provider's own for transcription, then the owner's, then the node's.
-      const language = opts.language || c.provider.capabilities.transcription?.language || resolveSttLanguage(config, plan.prefs);
-      return transcribeAudio({
-        target: c.target, model: c.model, audio: opts.audio,
-        ...(language ? { language } : {}),
-        ...(opts.verbose ? { verbose: true } : {}),
-        ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
-        ...(opts.signal ? { signal: opts.signal } : {}),
-      });
+  // The call's money is held until it is settled or failed (services/ai/call-run.ts).
+  const call = await runHeldCall({
+    storage, config, gaii, plan, appId: opts.appId, source: 'ai-transcribe', ...(opts.signal ? { signal: opts.signal } : {}),
+  }, (c) => {
+    // The call's language, then the provider's own for transcription, then the owner's, then the node's.
+    const language = opts.language || c.provider.capabilities.transcription?.language || resolveSttLanguage(config, plan.prefs);
+    return transcribeAudio({
+      target: c.target, model: c.model, audio: opts.audio,
+      ...(language ? { language } : {}),
+      ...(opts.verbose ? { verbose: true } : {}),
+      ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+      ...(opts.signal ? { signal: opts.signal } : {}),
     });
-    result = run.result;
-    answered = planFor(plan, run.candidate);
-    route = run.route;
-    if (route.fellBack) await recordFailedAttempts(storage, config, gaii, plan, run.failed, { appId: opts.appId, source: 'ai-transcribe' });
-  } catch (e) {
-    const moved = e as { route?: AiRoute; failed?: Array<{ candidate: AiCandidate; error: string; costUsd: number }> };
-    if (moved.route?.fellBack && moved.failed) await recordFailedAttempts(storage, config, gaii, plan, moved.failed, { appId: opts.appId, source: 'ai-transcribe' });
     // The one status table every AI path uses (services/ai/errors.ts).
-    throw providerFailureOf(e);
-  }
+  }).catch((e: unknown) => { throw providerFailureOf(e); });
+  const { result, answered, route } = call;
 
-  const seconds = result.usage?.seconds ?? 0;
+  // A provider that measures nothing: the length the file's own header states, never the guess.
+  const seconds = result.usage?.seconds ?? (length.secondsGuessed ? 0 : length.seconds);
   const totalTok = result.usage?.total_tokens
     ?? ((result.usage?.input_tokens ?? 0) + (result.usage?.output_tokens ?? 0));
   // The provider's own charge, then the catalogue's price per second (LiteLLM's, measured in its own
@@ -203,12 +196,12 @@ export async function transcribeForOwner(
     logger.warn(`[stt] gaii=${gaii} transcribed ${seconds}s, over the ${config.sttMaxSeconds}s guideline (model=${answered.model})`);
   }
 
-  const settled = await settleAiCall(storage, config, gaii, answered, {
+  const settled = await call.settle({
     // Speech-to-text is priced per second rather than per token, so the token split is whatever the
     // provider reported and the authoritative number is the cost. Named here anyway so a
     // transcription is not a hole in the per-model report.
     model: result.model, promptTokens: 0, completionTokens: totalTok, totalTokens: totalTok,
-    costUsd, content: result.text, appId: opts.appId, source: 'ai-transcribe',
+    costUsd, content: result.text,
     // Text a model heard rather than wrote: its label says it was transcribed.
     media: { mediaKind: 'text', mediaType: 'text/plain', method: 'transcribed' },
     units: { seconds }, costSource: price.costSource, priceRef: price.priceRef,
@@ -232,6 +225,6 @@ export async function transcribeForOwner(
     },
     ...(settled.provenance ? { provenance: settled.provenance } : {}),
     keySource: answered.keyScope,
-    route: { ...route, attempts: route.attempts.map(a => a.ok ? { ...a, costUsd } : a) },
+    route,
   };
 }

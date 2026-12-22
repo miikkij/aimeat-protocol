@@ -11,6 +11,8 @@
  *   second one · asked less than a day ago → not asked again
  * @usage pnpm exec vitest run test/unit/cortex-holder-ask-again.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The request record is read where it is stored now, in the account's service
+ *     namespace (services/publish-requests/records.ts); no assertion changed.
  *   v1.0.0 — 2026-10-30 — Initial (secaudit2026oct26 round 8c).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -87,7 +89,7 @@ describe('an app held from a cortex\'s new holder', () => {
         // The question expired unanswered, a week after it was asked.
         const ownerGhii = `${owner}@${NODE}`;
         const key = `publish.requests.${first}`;
-        const row = (await storage.getMemory(ownerGhii, key))!;
+        const row = (await storage.getMemory(`svc:${ownerGhii}`, key))!;
         await storage.setMemory({ ...row, value: { ...(row.value as Record<string, unknown>), expires_at: new Date(Date.now() - DAY).toISOString() }, version: row.version + 1 });
         await askedDaysAgo(name, owner, 8);
 
@@ -121,7 +123,7 @@ describe('an app held from a cortex\'s new holder', () => {
         await askAgainIfDue({ storage, config }, fresh.name, fresh.owner);
         const id = (await readChange(fresh.name)).owners[fresh.owner].request_id!;
         const freshGhii = `${fresh.owner}@${NODE}`;
-        const row = (await storage.getMemory(freshGhii, `publish.requests.${id}`))!;
+        const row = (await storage.getMemory(`svc:${freshGhii}`, `publish.requests.${id}`))!;
         await storage.setMemory({ ...row, value: { ...(row.value as Record<string, unknown>), expires_at: new Date(Date.now() - 1000).toISOString() }, version: row.version + 1 });
         await loadFromApp(fresh.name, fresh.app);
         expect((await readChange(fresh.name)).owners[fresh.owner].request_id).toBe(id);

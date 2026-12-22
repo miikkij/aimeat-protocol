@@ -3,36 +3,31 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The checks an AI call passes before anything is spent, and the fallback cost
- *   estimate: the provider host allowlist, the owner's app allowlist, the owner's key, the daily
- *   budget and the per-app cap. A pure move out of ai/completion.ts (max-file-lines), which
- *   re-exports every name, so no importer changes.
- * @structure estimateCostUsd · assertProviderAllowed · assertAppAllowed · decryptOwnerKey · assertWithinBudget ·
- *   readCallRole
+ *   estimate: the provider host allowlist, the owner's app allowlist, the daily budget and the
+ *   per-app cap. A pure move out of ai/completion.ts (max-file-lines), which re-exports every
+ *   name, so no importer changes.
+ * @structure estimateCostUsd · assertProviderAllowed · assertAppAllowed · assertWithinBudget · readCallRole
  * @version-history
+ *   2026-12-22 — estimateCostUsd reads the fallback rates from catalog/price.ts, where they were
+ *     written a second time, and decryptOwnerKey is gone: nothing called it, and provider-store.ts
+ *     reads the keys (security review portion 31, remarks 9 and 10).
  *   v1.1.0 — 2026-09-28 — readCallRole: the one check of a call's `role` field (AI roles), shared by the routes.
  *   v1.0.0 — 2026-09-28 — Moved from ai/completion.ts, unchanged.
  */
 import type { AimeatConfig } from '../../config.js';
-import { decrypt, getEncryptionKey } from '../encryption.js';
-import type { ProviderType } from '../openrouter.js';
 import { AiCompletionError } from './errors.js';
 import { appSpentToday, appQuotaFor, appAllowlisted } from './app-id.js';
 import type { UsageRecord } from './usage-record.js';
 import { getDailyBudgetUsd } from './daily-budget.js';
+import { fallbackTextCostUsd } from './catalog/price.js';
 
 /**
- * Rough cost estimate when the provider didn't report one (LM Studio, custom).
- * The user's OpenRouter dashboard is authoritative — budgets exist to prevent
- * runaways, not to bill.
+ * Rough cost estimate when the provider didn't report one (LM Studio, custom), at the rates
+ * services/ai/catalog/price.ts settles such a call with. The user's OpenRouter dashboard is
+ * authoritative — budgets exist to prevent runaways, not to bill.
  */
-const FALLBACK_PROMPT_COST_PER_TOKEN = 0.000005;
-const FALLBACK_COMPLETION_COST_PER_TOKEN = 0.000015;
-
-/** The fallback when the provider does not report a cost. Exported so the chat proxy uses the same
- *  arithmetic rather than a second guess at what a turn was worth. */
 export function estimateCostUsd(promptTokens: number, completionTokens: number): number {
-  return promptTokens * FALLBACK_PROMPT_COST_PER_TOKEN
-    + completionTokens * FALLBACK_COMPLETION_COST_PER_TOKEN;
+  return fallbackTextCostUsd(promptTokens, completionTokens);
 }
 
 /**
@@ -68,26 +63,6 @@ export function assertAppAllowed(prefs: Record<string, unknown>, appId?: string,
     throw new AiCompletionError('APP_ID_REQUIRED', 403,
       'app_id is required because you have configured an AI app allowlist.');
   }
-}
-
-/** Decrypt the owner's stored provider key. Undefined is legitimate for a keyless self-hosted
- *  provider; OpenRouter without a key is not, and says so. */
-export function decryptOwnerKey(
-  config: AimeatConfig, apiKeyRecordValue: unknown, provider: ProviderType,
-): string | undefined {
-  const encrypted = (apiKeyRecordValue as { encrypted?: string } | undefined)?.encrypted;
-  if (encrypted) {
-    const encKey = getEncryptionKey(config);
-    if (!encKey) {
-      throw new AiCompletionError('ENCRYPTION_NOT_CONFIGURED', 503,
-        'Encryption key not configured. Set AIMEAT_ENCRYPTION_KEY or AIMEAT_TOTP_ENCRYPTION_KEY.');
-    }
-    return decrypt(encrypted, encKey);
-  }
-  if (provider === 'openrouter') {
-    throw new AiCompletionError('NO_API_KEY', 400, 'No OpenRouter API key configured. Set one in Settings.');
-  }
-  return undefined;
 }
 
 /**

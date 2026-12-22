@@ -10,6 +10,7 @@
  *   and this converter agree.
  * @usage pnpm test -- ai-openai-chat
  * @version-history
+ *   2026-12-22 — The answer made for a request nobody answered carries no provider status.
  *   v1.0.0 — 2026-09-28 — Initial (V3 of the System 2 plan).
  */
 import { describe, it, expect } from 'vitest';
@@ -22,6 +23,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   toCallOptions, openAiChatResponse, v4StreamToOpenAiSse, v4ResultToChatCompletion, mapFinishReason,
 } from '../../src/services/ai/adapters/openai-chat.js';
+import { httpStatusField } from '../../src/services/ai/errors.js';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -377,6 +379,16 @@ describe('a non-streamed answer', () => {
     expect(response.status).toBe(429);
     expect(response.headers.get('content-type')).toBe('application/json');
     expect(await response.text()).toBe('{"error":"x"}');
+  });
+
+  it('its status is the provider\'s only when the provider answered with one', async () => {
+    const failed = (statusCode?: number) => openAiChatResponse(
+      fakeModel({ throws: new APICallError({ message: 'x', url: 'http://stub.invalid/v1/messages', requestBodyValues: {}, ...(statusCode ? { statusCode } : {}) }) }),
+      { messages: [{ role: 'user', content: 'hi' }] });
+    expect(httpStatusField(await failed(504))).toEqual({ httpStatus: 504 });
+    const unanswered = await failed();
+    expect(unanswered.status).toBe(502);
+    expect(httpStatusField(unanswered)).toEqual({});
   });
 
   it('any other error is thrown', async () => {

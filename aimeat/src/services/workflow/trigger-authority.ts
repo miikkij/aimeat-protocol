@@ -29,11 +29,12 @@
  *   step that did not start (openInFlightRefusal).
  * @structure saverOfDef(def) · saverAuthority(storage, saver) · refuseTriggerStart(deps, ownerGhii, def) ·
  *   openInFlightRefusal(deps, ownerGhii, run, now, missing, stepId) ·
- *   clearRefusal(storage, nodeId, ownerGhii, workflowId) · runRefusedAsOwner(deps, start, …)
+ *   clearRefusal(storage, nodeId, ownerGhii, workflowId) · forgetRefusalsOf(…) · runRefusedAsOwner(deps, start, …)
  * @usage
  *   const refused = await refuseTriggerStart({ storage, config }, ownerGhii, def);
  *   if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
  * @version-history
+ *   2026-12-22 -- forgetRefusalsOf(): an erased account's open refusals go with it (security review portion 31).
  *   2026-12-08 -- A new refusal record gets its run log through deps.logRun (the engine hands in run-log.ts
  *     appendRunLog): the start, the skipped steps, the end.
  *   2026-12-08 -- The refusal record is read and saved through run-store.ts (the run table, or a memory
@@ -175,6 +176,13 @@ async function editOpen(storage: Storage, nodeId: string, edit: (entries: OpenRe
 export async function clearRefusal(storage: Storage, nodeId: string, ownerGhii: string, workflowId: string): Promise<void> {
   if (!(await readOpen(storage, nodeId)).some(e => e.ownerGhii === ownerGhii && e.workflowId === workflowId)) return;
   await editOpen(storage, nodeId, entries => entries.filter(e => !(e.ownerGhii === ownerGhii && e.workflowId === workflowId)));
+}
+
+/** An erased account's refusals go with it (services/owner/erasure-shared-records.ts). True when there were some. */
+export async function forgetRefusalsOf(storage: Storage, nodeId: string, ownerGhii: string): Promise<boolean> {
+  if (!(await readOpen(storage, nodeId)).some(e => e.ownerGhii === ownerGhii)) return false;
+  await editOpen(storage, nodeId, entries => entries.filter(e => e.ownerGhii !== ownerGhii));
+  return true;
 }
 
 /** What the run record says, in words: who saved it, what they lack, and the three ways on. */

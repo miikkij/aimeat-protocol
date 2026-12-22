@@ -22,6 +22,16 @@
  *   import { aiRouter } from './routes/ai.js';
  *   app.use(aiRouter(config, storage));
  * @version-history
+ *   2026-12-22 — GET /v1/ai/settings answers `version`, and POST takes it back as `if_version`: a save made
+ *     from settings that changed meanwhile is 409 VERSION_CONFLICT (security review portion 31, round 6).
+ *   2026-12-22 — POST /v1/ai/settings takes `repair`: what is not valid is taken out of the settings as
+ *     stored, so a page read earlier replaces no valid list or limit (security review portion 31, round 5).
+ *   2026-12-22 — POST /v1/ai/transcribe and /v1/ai/image count the call before they read stored files, and
+ *     POST /v1/ai/settings refuses a wrong app_allowlist, app_quotas or daily_budget_usd and a field name it
+ *     does not know (services/ai/app-limits.ts); GET names a stored value of the wrong shape in `problems`
+ *     (security review portion 31, F-6e0370d5a2, F-205c85a6da).
+ *   2026-12-22 — POST /v1/ai/transcribe finishes and settles its call when the client leaves, as
+ *     POST /v1/ai/image does: the provider bills the recording either way (security review portion 31).
  *   2026-12-14 — POST /v1/ai/config: the owner's AI budget and model choices, propose-then-confirm,
  *     through services/ai/operator-ai-config.ts, the node MCP tool's function, for the CLI and connector tool.
  *   2026-11-26 — POST /v1/ai/settings refuses an operator service's agent (operator-services/write-fence.ts).
@@ -127,7 +137,7 @@ import { aiCallerOf } from './ai-policy.js';
 import { callerOf } from '../middleware/caller.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { aiCallLimit } from '../middleware/ai-call-limit.js';
-import { retryAfterOf } from '../services/account/limits.js';
+import { retryAfterOf, type AiCallLimitMark } from '../services/account/limits.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { recordAccountEvent } from '../services/account/events.js';
@@ -138,10 +148,11 @@ import {
 import { nodeFailureOf } from '../services/ai/errors.js';
 import { getAdminAiUsage } from '../services/ai/usage-admin.js';
 import { getUsageHistory } from '../services/ai/usage-history.js';
+import { aiSettingsBodyProblem, aiSettingsProblems, aiSettingsVersion, repairedAiSettings, type RepairableSetting } from '../services/ai/app-limits.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { registerVoiceRoutes, voiceAppId } from './ai-voice.js';
-import { generateForOwner } from '../services/ai/image.js';
-import { readCallFiles, readCallerAudio, readImageInputs } from '../services/ai/call-files.js';
+import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
+import { assertStoredAudioSize, countCallBeforeFiles, readCallFiles, readCallerAudio, readImageInputs } from '../services/ai/call-files.js';
 import { readCallRole } from '../services/ai/call-guards.js';
 import { generateDownloadToken } from '../services/download-token.js';
 
@@ -149,6 +160,7 @@ import { generateDownloadToken } from '../services/download-token.js';
 const IMAGE_DOWNLOAD_TTL_SECONDS = 3600;
 import { servedProvenanceOf, envelopeMeta, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
 import { updatePrivateRecord } from '../services/private-record.js';
+import { UNCHANGED } from '../services/record-cas.js';
 import { readerFor, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { isOperatorCaller } from '../services/operator/override.js';
@@ -174,7 +186,8 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
   // GET /v1/ai/available keeps the per-principal path limiter: it starts no AI call, so it does not
   // draw on the account's AI call limit. /transcribe and /image are counted in their services
   // (transcribeForOwner, generateForOwner), which aimeat_ai_transcribe and aimeat_image_generate
-  // share. /complete reaches completeForOwner, which no MCP tool calls and which schedules,
+  // share; a call with stored files is counted here, before they are read (countCallBeforeFiles).
+  // /complete reaches completeForOwner, which no MCP tool calls and which schedules,
   // workflows and the classifier also call, so the route counts the account (aiCallLimit).
   const aiRateLimit = rateLimit(config.rateLimits.openrouter);
   const completeLimit = aiCallLimit(config);
@@ -333,13 +346,24 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       }
 
       let audio: { data: Buffer; mime: string; filename: string };
+      let limit: AiCallLimitMark | undefined;
       const reader = readerFor({ storage, config }, req.auth);
+      const temperatureOk = temperature === undefined
+        || (typeof temperature === 'number' && Number.isFinite(temperature) && temperature >= 0 && temperature <= 1);
+      // The audio is looked up under the caller; the call is PAID by the human, in the agent's name,
+      // exactly as /v1/ai/complete does (services/caller-facts.ts payerOfPrincipal).
+      const { payer, agent } = callerOf(req, config.nodeId, storage).payer;
 
       if (typeof storage_key === 'string' && storage_key) {
+        if (!temperatureOk) return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'temperature must be 0..1.'));
         let found: Awaited<ReturnType<typeof readCallerAudio>>;
         try {
+          // Its size and the account's AI call limit first: a refused call loads no bytes.
+          await assertStoredAudioSize({ storage, config }, gaii, storage_key);
+          limit = await countCallBeforeFiles(config, payer);
           found = await readCallerAudio({ storage, config }, reader, gaii, storage_key, { mime, filename });
         } catch (e) {
+          if (e instanceof AiCompletionError) return sendAiFailure(res, e, 'POST /v1/ai/transcribe');
           if (!(e instanceof ClassificationError)) throw e;
           return res.status(e.status).json(error(config.nodeId, e.code, e.message));
         }
@@ -366,16 +390,12 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       }
 
       try {
-        if (temperature !== undefined && (typeof temperature !== 'number' || !Number.isFinite(temperature) || temperature < 0 || temperature > 1)) {
-          throw new AiCompletionError('INVALID_BODY', 400, 'temperature must be 0..1.');
-        }
-        const controller = new AbortController();
-        res.on('close', () => { if (!res.writableEnded) controller.abort(); });
-        // The audio was looked up under the caller above; the call is PAID by the human, in the
-        // agent's name, exactly as /v1/ai/complete does (services/caller-facts.ts payerOfPrincipal).
-        const { payer, agent } = callerOf(req, config.nodeId, storage).payer;
+        if (!temperatureOk) throw new AiCompletionError('INVALID_BODY', 400, 'temperature must be 0..1.');
+        // No cancel on a client disconnect: the provider bills the whole recording either way, and
+        // only its answer says what it cost, so the call runs on and is settled.
         const r = await transcribeForOwner(storage, config, payer, {
-          audio, model, language, verbose: !!verbose, appId: voiceAppId(req, app_id), temperature, signal: controller.signal,
+          ...(limit ? { limit } : {}),
+          audio, model, language, verbose: !!verbose, appId: voiceAppId(req, app_id), temperature,
           ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId),
           ...(typeof provider === 'string' && provider ? { provider } : {}),
           ...(typeof fallback === 'boolean' ? { fallback } : {}),
@@ -440,8 +460,12 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       try {
         const role = readCallRole(roleField);
         // The pictures the model works from, read under the caller's classification reader before
-        // anything is spent (services/ai/call-files.ts readImageInputs).
-        const inputs = reference_images !== undefined || mask !== undefined
+        // anything is spent (services/ai/call-files.ts readImageInputs) and after the call is counted,
+        // so a call over the account's limit loads none of them.
+        const hasInputs = reference_images !== undefined || mask !== undefined;
+        if (hasInputs) readImagePrompt(prompt);
+        const limit = hasInputs ? await countCallBeforeFiles(config, gaii) : undefined;
+        const inputs = hasInputs
           ? await readImageInputs({ storage, config }, readerFor({ storage, config }, req.auth), resolve(req), { references: reference_images, mask }, gaii)
           : undefined;
         // No cancel on a client disconnect: the picture is stored and billed when it arrives, as it
@@ -458,7 +482,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
           ...(role ? { role } : {}),
           ...(inputs?.references.length ? { references: inputs.references } : {}),
           ...(inputs?.mask ? { mask: inputs.mask } : {}),
-          ...(bypass.bypass ? { genRulesBypass: bypass.bypass } : {}),
+          ...(bypass.bypass ? { genRulesBypass: bypass.bypass } : {}), ...(limit ? { limit } : {}),
         });
         const prov = r.provenance ? servedProvenanceOf(config, r.provenance, { full: true }) : undefined;
         setProvenanceHeaders(res, prov);
@@ -597,6 +621,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       const gaii = target.gaii;
       const prefsRecord = await storage.getMemory(gaii, 'openrouter.settings');
       const prefs = (prefsRecord?.value as Record<string, unknown>) ?? {};
+      const problems = aiSettingsProblems(prefs);
       res.json(success(config.nodeId, {
         daily_budget_usd: getDailyBudgetUsd(prefs),
         app_quotas: (prefs.app_quotas as Record<string, unknown>) ?? {},
@@ -608,6 +633,10 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
           max_tokens_ceiling: null,
         },
         limits: { voice_msg_max_seconds: config.voiceMsgMaxSeconds, stt_max_mb: config.sttMaxMb },
+        // What a save made from this answer sends back as `if_version`.
+        version: aiSettingsVersion(prefs),
+        // Additive: a value stored before the write checked it, which the call checks do not read.
+        ...(problems.length ? { problems } : {}),
       }));
     });
 
@@ -627,30 +656,46 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       const fenced = await operatorServiceWriteRefusal(storage, config, req.auth!.sub, 'openrouter.settings');
       if (fenced) return res.status(fenced.status).json(error(config.nodeId, fenced.code, fenced.message));
       const gaii = target.gaii;
-      const { daily_budget_usd, app_quotas, app_allowlist } = req.body as {
-        daily_budget_usd?: number;
+      // The whole body has the shape the call checks read, or nothing is saved.
+      const wrong = aiSettingsBodyProblem(req.body);
+      if (wrong) return res.status(400).json(error(config.nodeId, wrong.code, wrong.message));
+      const { daily_budget_usd, app_quotas, app_allowlist, repair, if_version } = req.body as {
+        daily_budget_usd?: number | null;
         app_quotas?: Record<string, { daily_usd?: number }>;
         app_allowlist?: string[] | null;
+        repair?: RepairableSetting[];
+        if_version?: string;
       };
-      if (typeof daily_budget_usd === 'number' && (daily_budget_usd < 0 || daily_budget_usd > 1000)) {
-        return res.status(400).json(error(config.nodeId, 'INVALID_BUDGET', 'daily_budget_usd must be between 0 and 1000.'));
-      }
+      let repaired: RepairableSetting[] = [];
+      let changedMeanwhile = false;
       // Merged into the record as stored, on its version (services/private-record.ts), because the
-      // MCP tool aimeat_operator_ai_config and an agent's daily cap write other fields of it.
+      // MCP tool aimeat_operator_ai_config and an agent's daily cap write other fields of it. `repair`
+      // is decided here too, on the value this write replaces: a valid one saved a moment ago stays. So is
+      // `if_version`, so of two saves made from one read the second is refused.
       await updatePrivateRecord(storage, gaii, 'openrouter.settings', (cur) => {
-        const prefs = { ...(cur ?? {}) };
+        changedMeanwhile = if_version !== undefined && if_version !== aiSettingsVersion(cur);
+        if (changedMeanwhile) return UNCHANGED;
+        const fixed = repairedAiSettings(cur ?? {}, repair ?? []);
+        repaired = fixed.repaired;
+        const prefs = repaired.length ? fixed.prefs : { ...(cur ?? {}) };
         if (typeof daily_budget_usd === 'number') prefs.daily_budget_usd = daily_budget_usd;
+        else if (repair && !repaired.length && app_quotas === undefined && app_allowlist === undefined) return UNCHANGED;
         if (app_quotas !== undefined) prefs.app_quotas = app_quotas;
         if (app_allowlist !== undefined) prefs.app_allowlist = app_allowlist;
         return prefs;
       }, ['openrouter', 'settings']);
+      if (changedMeanwhile) {
+        return res.status(409).json(error(config.nodeId, 'VERSION_CONFLICT',
+          'The budget or the limits changed after you read them, so nothing was saved. Read the settings again, then save.',
+          409, { read: 'GET /v1/ai/settings', send_back: { version: 'if_version' } }));
+      }
       // Changing what the account may spend is a decision about money, and the person should be
       // able to see later that it was made and when. The row names WHAT changed, not the values —
       // a budget is on the settings page, and a feed row is not a diff.
       const changed = [
         typeof daily_budget_usd === 'number' ? 'budget' : '',
-        app_quotas !== undefined ? 'quotas' : '',
-        app_allowlist !== undefined ? 'allowlist' : '',
+        app_quotas !== undefined || repaired.includes('app_quotas') ? 'quotas' : '',
+        app_allowlist !== undefined || repaired.includes('app_allowlist') ? 'allowlist' : '',
       ].filter(Boolean).join(', ');
       if (changed) {
         void recordAccountEvent(storage, {
@@ -661,7 +706,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
           data: { changed },
         }, config);
       }
-      res.json(success(config.nodeId, { saved: true }));
+      res.json(success(config.nodeId, { saved: true, ...(repair ? { repaired } : {}) }));
     });
 
   // ── POST /v1/ai/config ── the owner's AI budget and model choices, PROPOSE-THEN-CONFIRM:

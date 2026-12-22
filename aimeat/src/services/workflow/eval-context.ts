@@ -12,6 +12,11 @@
  * @structure buildEvalCtx(storage, config, ownerGhii, run) → SignalEvalCtx
  * @usage import { buildEvalCtx } from './eval-context.js';
  * @version-history
+ *   2026-12-22 — The judge's JSON is found by llm-strip.ts jsonObjectIn, in linear time. No further leaf
+ *     is asked for an account erased meanwhile (ai/account-watch.ts; security review portion 31). A check
+ *     is held against what is really spent of the daily budget and does not wait for the owner's ordinary
+ *     calls in flight, because it runs under the run's lock; for the other calls held this way it waits
+ *     a short time and then goes ahead (ai/budget-hold.ts; rounds 5 and 7).
  *   v1.0.0 — 2026-06-13 — Phase 5: extracted from engine.ts (keep the engine focused on the loop).
  *   v1.1.0 — 2026-06-13 — FIX: read OWNER-SCOPE (owner + all agents), not the owner GHII keyspace
  *     alone — agent-produced keys live in agent keyspaces, so cross-agent signals falsely counted 0.
@@ -40,6 +45,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { completeForOwner } from '../ai/completion.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { listOwnerScopeMemory, getOwnerScopeMemory } from '../owner/memory.js';
 import { presentMemories, presentMemory } from '../classification/present-memory.js';
@@ -53,6 +59,7 @@ import { workflowAiCaller } from './ai-caller.js';
 import { admitJudgeCall, noteJudgeCost, hasPaidRepetition } from './cost-guards.js';
 import { treeJudgeAnswered, rootOf } from './tree-ledger.js';
 import { buildTeamEvalCtx } from './team-data.js';
+import { jsonObjectIn } from '../llm-strip.js';
 
 /**
  * The node-OpenRouter judge for `llm` leaves. Any failure degrades to a pass (never breaks a run).
@@ -65,7 +72,10 @@ function makeLlmJudge(
   storage: Storage, config: AimeatConfig, ownerGhii: string, run: WorkflowRun,
   reader: ContentReader, targetOf: (key: string) => ContentLabelTarget | undefined,
 ) {
+  // From when the checks of this evaluation start: a run's leaves can each ask the model.
+  const account = watchAccount(storage, ownerGhii);
   return async ({ key, content, ask }: { key: string; content: unknown; ask: string }): Promise<{ ok: boolean; reason: string }> => {
+    if (await account.gone()) return { ok: false, reason: 'llm not asked: the account of this run was removed' };
     if (costCapReached(run)) return { ok: true, reason: 'llm not asked: this run has spent its maxCostUsd — degraded to pass' };
     // The content goes to a model: the classification component decides first (TARGET-082). A
     // refusal is a red leaf with its reason, never a silent pass.
@@ -87,9 +97,12 @@ function makeLlmJudge(
     try {
       // As the principal the run acts for (ai-caller.ts), like the run's ai steps.
       const who = await workflowAiCaller(storage, run);
+      // A check is made under the run's lock and in the sweep of every account's runs, so it waits only a
+      // short time, and only for the calls held as it is (ai/budget-hold.ts inBesideTurn). Then it goes ahead,
+      // because a refusal is a pass here. A cancel needs the same lock, so the run does not end during the wait.
       const result = await completeForOwner(storage, config, ownerGhii, {
         prompt: `Answer strictly as JSON {"ok":boolean,"reason":string}. Question: ${ask}\n\nContent:\n${text.slice(0, 20_000)}`,
-        appId: `workflow:${run.workflowId}`,
+        appId: `workflow:${run.workflowId}`, besideRunning: true,
         caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
         // Where the call was held at its upper bound, it is sent with the model's own output limit the bound counted (cost-guards.ts).
         ...(admit.maxTokens ? { maxTokens: admit.maxTokens } : {}),
@@ -97,9 +110,9 @@ function makeLlmJudge(
       recordSignalCost(run, result.usage?.costUsd);
       noteJudgeCost(run, result.usage?.costUsd);
       cost = result.usage?.costUsd;
-      const m = /\{[\s\S]*\}/.exec(result.content);
+      const m = jsonObjectIn(result.content);
       if (!m) return { ok: true, reason: 'llm response unparseable — degraded to pass' };
-      const parsed = JSON.parse(m[0]) as { ok?: boolean; reason?: string };
+      const parsed = JSON.parse(m) as { ok?: boolean; reason?: string };
       return { ok: parsed.ok !== false, reason: parsed.reason ?? '' };
     } catch (err) {
       return { ok: true, reason: `llm unavailable (${String(err)}) — degraded to pass` };

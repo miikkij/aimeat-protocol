@@ -14,13 +14,25 @@
  *   - getTodayUsage(storage, gaii) — read today's spend record (constraints/UI)
  *   - getUsageHistory(storage, gaii, days) — per-day series + 24h/7d/30d rollups (charts)
  *   - getDailyBudgetUsd(prefs) / todayKey() — small shared helpers
- *   - assertProviderAllowed / assertAppAllowed / decryptOwnerKey / assertWithinBudget / recordAiUsage
+ *   - assertProviderAllowed / assertAppAllowed / assertWithinBudget / recordAiUsage
  *     — the shared gate every owner-billed provider call runs through (see ai-transcription.ts)
  *   - AiCompletionError — typed error carrying { code, status } for the route
  * @usage
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
+ *   2026-12-22 — `besideRunning`: the node's own work that cannot wait is held against what is really
+ *     spent and the other calls of its kind, not against every call in flight, and waits for those others a
+ *     short time (ai/budget-hold.ts inBesideTurn; security review portion 31, rounds 5 to 7). `feeUsd`: a fee the caller knows is part of what the call holds.
+ *   2026-12-22 — Security review portion 31: the plan carries what the call holds against the daily
+ *     budget, the app's cap and the agent's cap, priced for a call that names no answer length too
+ *     (F-f82774d1d0, F-16d70d9927); the holds and the failed attempts are ai/call-run.ts, shared by
+ *     every operation; the settlement moved to ai/settlement.ts; systemPrompt is checked like the
+ *     prompt (F-89a2dea6d4); token counts a provider leaves out are counted from the text; a chat call
+ *     that names no agent is the chat agent's; a restricted app that calls for itself is held to its
+ *     own prefer.*, local.* and roles; decryptOwnerKey is gone, nothing called it.
+ *   2026-12-22 — The plan reads today's usage record with parseUsageRecord, which leaves out what is
+ *     no number and no app row (security review portion 31).
  *   2026-12-16 — prepareAiCall reads the agent's cap counting its calls in flight (agentCapStanding) and
  *     puts the standing on the plan; completeForOwner holds the call against the cap while it runs
  *     (node-key-hold.ts holdCallSpend), so calls side by side no longer all pass (security review
@@ -160,10 +172,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CompletionReasoning } from '../openrouter.js';
 import {
-  estimateCostUsd, assertProviderAllowed, assertAppAllowed, decryptOwnerKey, assertWithinBudget,
+  estimateCostUsd, assertProviderAllowed, assertAppAllowed, assertWithinBudget,
 } from './call-guards.js';
 import { appAiMetaOf } from './policy-store.js';
-import { text as gatewayText, type TextFile } from './gateway.js';
+import { text as gatewayText, type TextFile, type TextResult } from './gateway.js';
 import type { AiCapability, AiOp } from './types.js';
 import { loadPolicyDecision, freeModelAllowed } from './policy-gate.js';
 import { modelsLocked } from './node-model-rules.js';
@@ -175,20 +187,23 @@ import { readRouting, rulesFor } from './routing.js';
 import { readRoles, rolesWithLegacy, resolveRole, noteRoleUsed, noteRoleRequest, bindingKey, type ResolvedRole } from './roles.js';
 import { NODE_OPENROUTER_ID, type ProviderParams } from './providers.js';
 import { planRoute, refusalFor, type AiCandidate } from './route-plan.js';
-import { runRoute, type AiRoute } from './route-run.js';
-import { callCost } from './catalog/price.js';
-import { mintProvenance } from './provenance.js';
+import type { AiRoute } from './route-run.js';
+import { runHeldCall, type HeldCall } from './call-run.js';
+import { callCost, filledTokens } from './catalog/price.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
-import { logger } from '../../utils/logger.js';
 import { resolveModelFor, type ModelRole } from './model-defaults.js';
-import { debitAllowance, nodeKeyStanding } from './allowance.js';
-import { holdCallSpend, nodeKeyOutputCap } from './node-key-hold.js';
-import { emptyAttemptsCostUsd, withEmptyAttemptsCost, emptyAttemptsCostOf } from './failed-attempts.js';
-import type { AiCallOutcome, AiCallSettlement } from './call-outcome.js';
+import { nodeKeyStanding } from './allowance.js';
+import { outputCapOf } from './node-key-hold.js';
+import { watchAccount } from './account-watch.js';
+import { budgetStandingOf, inBesideTurn, type BesideWork } from './budget-hold.js';
+import { estimatedCallPrice, type CallEstimate } from './call-estimate.js';
+import { freeModelOf } from './openrouter-region.js';
+import { emptyAttemptsCostUsd, withEmptyAttemptsCost } from './failed-attempts.js';
 import { textCallInputTokens } from './call-size.js';
 import { noticeBareNameMatch } from './app-name-notice.js';
-import { todayKey, getTodayUsage, recordAiUsage, emptyUsage, type UsageRecord } from './usage-record.js';
-import { agentCapStanding, aiAskerOf } from '../agent/ai-keys.js';
+import { todayKey, getTodayUsage, recordAiUsage, parseUsageRecord, type UsageRecord } from './usage-record.js';
+import { agentCapStanding } from '../agent/ai-keys.js';
+import { CHAT_AGENT_NAME } from '../chat/agent.js';
 import { withPersonFix, type RequestLanguage } from './ai-fix-words.js';
 import { DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd } from './daily-budget.js';
 export { todayKey, getTodayUsage, recordAiUsage, type UsageRecord, DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd };
@@ -196,7 +211,7 @@ export { todayKey, getTodayUsage, recordAiUsage, type UsageRecord, DEFAULT_DAILY
 // DEFAULT_DAILY_BUDGET_USD and getDailyBudgetUsd live in ai-daily-budget.ts (a leaf, so the ledger's
 // budget alert can read the number without importing this file) and are re-exported above. The cost
 // estimate and the guards before a call live in ai/call-guards.ts, re-exported the same way.
-export { estimateCostUsd, assertProviderAllowed, assertAppAllowed, decryptOwnerKey, assertWithinBudget };
+export { estimateCostUsd, assertProviderAllowed, assertAppAllowed, assertWithinBudget };
 
 // The typed error lives in services/ai/errors.ts (a leaf the policy code can throw too) and is
 // re-exported here, so every existing importer keeps its path. So is the status a provider's key
@@ -255,6 +270,15 @@ export interface CompleteForOwnerOptions {
    * not silently disappear or the spend charts lie.
    */
   signal?: AbortSignal;
+  /**
+   * For the node's own work that cannot wait for the owner's ordinary calls: made under a lock, in a loop
+   * over the owners, or while a person waits. It is held against what is really spent today and the other
+   * calls of this kind, waits for those others a short time, and then goes ahead or is refused, as the value
+   * says (ai/budget-hold.ts inBesideTurn). Set by code, never from a request.
+   */
+  besideRunning?: true | BesideWork;
+  /** PrepareAiCallOptions.feeUsd. */
+  feeUsd?: number;
 }
 
 export interface CompleteForOwnerResult {
@@ -325,7 +349,7 @@ export interface CompleteForOwnerResult {
 // The plan and its two readers: a pure extraction to ai/call-plan.ts (max-file-lines, 2026-10-02),
 // re-exported here so every importer of this file is untouched.
 export { planFor, targetOf, type AiCallPlan } from './call-plan.js';
-import { planFor, callRegionOf, type AiCallPlan } from './call-plan.js';
+import { planFor, type AiCallPlan } from './call-plan.js';
 
 /** The operations whose model is a role of its own, and never the text model. */
 const OP_ROLE: Partial<Record<AiOp, ModelRole>> = { image: 'image', transcribe: 'stt', speak: 'tts', embed: 'embed' };
@@ -373,8 +397,13 @@ export interface PrepareAiCallOptions {
   lang?: RequestLanguage;
   /** The call's size, for the owner's price ceiling per call: without it the ceiling assumes 1,024
    *  tokens each way, so a long prompt passed a ceiling it was far over (secaudit 2026-10, AI-4).
-   *  `inputTokens`, everything the call sends (ai/call-size.ts), prices a call on the node's key. */
-  estimate?: { promptTokens?: number; maxTokens?: number; inputTokens?: number };
+   *  `inputTokens`, everything the call sends (ai/call-size.ts), prices a call on the node's key; a
+   *  recording's seconds and a text's characters price the audio operations (ai/call-estimate.ts). */
+  estimate?: CallEstimate;
+  /** How completeForOwner plans a call of CompleteForOwnerOptions.besideRunning: `true` beside the others of its kind, `ahead` over them. */
+  besideRunning?: true | 'ahead';
+  /** What the call costs beyond its tokens, when the caller knows it (a web search fee): held with their price. */
+  feeUsd?: number;
 }
 
 /**
@@ -405,6 +434,9 @@ async function planAiCall(
   gaii: string,
   opts: PrepareAiCallOptions,
 ): Promise<AiCallPlan> {
+  // A call of the node's own chat is the chat agent's, also when the caller did not repeat its name:
+  // the agent's key, model and daily cap apply to it.
+  if (opts.caller === 'chat' && !opts.agent) opts = { ...opts, agent: CHAT_AGENT_NAME };
   const [apiKeyRecord, prefsRecord, usageRecord] = await Promise.all([
     storage.getMemory(gaii, 'openrouter.apikey'),
     storage.getMemory(gaii, 'openrouter.settings'),
@@ -439,7 +471,7 @@ async function planAiCall(
     providersForOwner(storage, config, gaii, { settings: prefsRecord, key: apiKeyRecord }),
     readRouting(storage, gaii, opts.agent),
     loadPolicyDecision(storage, config, gaii, policyCtx),
-    appAiMetaOf(storage, gaii, appId),
+    appAiMetaOf(storage, gaii, appId, { verified: !!opts.verifiedApp }),
     (opts.role || opts.modelRole) && !locked ? readRoles(storage, gaii) : Promise.resolve(null),
   ]);
   // The app's meta orders the owner's candidates (prefer.*) and may ask for this machine only
@@ -515,33 +547,42 @@ async function planAiCall(
     ...(opts.estimate ? { estimate: opts.estimate } : {}),
     legacyModel,
     ...(locked ? { modelsLocked: true } : {}),
-    nodeAllowance: () => nodeKeyStanding(storage, config, gaii),
+    nodeAllowance: (key) => nodeKeyStanding(storage, config, gaii, key),
   });
   const opRole = OP_ROLE[op];
   if (!route.candidates.length) throw refusalFor(route, op, capability, opRole ? roleModel(opRole) : textModel);
 
-  const usage = (usageRecord?.value as UsageRecord | undefined) ?? emptyUsage();
+  const usage = parseUsageRecord(usageRecord?.value);
   // An app in operator custody makes no AI call until an operator gives it on (services/app/transfer/).
   if (appId && await appInCustody(storage, config.nodeId, appId)) throw new AiCompletionError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);
   const dailyBudgetUsd = assertWithinBudget(usage, prefs, appId, gaii);
-  // The agent's daily cap, counting its calls in flight; the call's own estimate (its size at the
-  // fallback rates) or the average of the agent's calls today is what it holds while it runs
-  // (holdCallSpend, ai/node-key-hold.ts; security review portion 19, F-a30c7e0db6).
-  const est = opts.estimate;
-  const agentCap = await agentCapStanding(storage, gaii, opts.agent,
-    est ? estimateCostUsd(est.inputTokens ?? est.promptTokens ?? 0, est.maxTokens ?? 0) : 0);
+  // What the call holds against the owner's limits while it runs (holdCallSpend, ai/node-key-hold.ts):
+  // one attempt on the first provider, at the price the node knows for its model. A call that names no
+  // answer length is priced at the length its settings give, else at a long normal answer; priced at
+  // none it held almost nothing (security review portion 31, F-16d70d9927).
+  const first = route.candidates[0];
+  const setLength = first.provider.capabilities[capability]?.params?.max_tokens
+    ?? (typeof prefs.max_tokens === 'number' && prefs.max_tokens > 0 ? prefs.max_tokens : undefined);
+  const holdUsd = first.degradedToFree ? 0
+    : first.nodeKey && !first.nodeKey.unlimited ? first.nodeKey.estimateUsd
+      : estimatedCallPrice(first.provider.type, first.model, capability, { ...(setLength ? { maxTokens: setLength } : {}), ...opts.estimate }).usd + (opts.feeUsd ?? 0);
+  // The agent's daily cap, counting its calls in flight; that price, or the average of the agent's
+  // calls today when it is more, is what it holds (security review portion 19, F-a30c7e0db6).
+  const agentCap = await agentCapStanding(storage, gaii, opts.agent, holdUsd);
   if (agentCap.refusal) throw new AiCompletionError('AGENT_QUOTA_EXHAUSTED', 402, agentCap.refusal);
 
-  const first = route.candidates[0];
   if (role) noteRoleUsed(storage, gaii, [role.role.id, ...(role.binding ? [role.binding] : [])]);
   // A spent own key gets the free router once (route-run.ts noCreditRetry): a text call that named
   // no model, when the owner's policy allows the free model on OpenRouter.
-  const free = config.modelFreeFallback;
+  // The free router is not offered in the EU, so an EU-only node has none (freeModelOf).
+  const free = freeModelOf(config);
   const noCreditModel = op === 'text' && !requested && free && freeModelAllowed(policy, free, 'openrouter') ? free : undefined;
   return planFor({
     prefs, provider: first.provider.id, baseUrl: first.target.baseUrl, key: first.target.key, keyScope: first.keyScope,
     ...(opts.agent ? { agent: opts.agent } : {}),
     ...(agentCap.standing ? { agentCap: agentCap.standing } : {}),
+    budget: budgetStandingOf(gaii, usage, prefs, dailyBudgetUsd, appId, holdUsd, opts.besideRunning),
+    ...(locked || policy.decision.allowed !== 'any' ? { modelRules: { allowed: policy.decision.allowed, locked } } : {}),
     ...(noCreditModel ? { noCreditModel } : {}),
     usage, dailyBudgetUsd, model: first.model, degradedToFree: false,
     op, providerType: first.provider.type, policyChoseModel: false, allowedModels: policy.decision.allowed,
@@ -551,121 +592,9 @@ async function planAiCall(
   }, first);
 }
 
-/**
- * The attempts that failed before an answer, or before the final failure, as usage rows of their
- * own (plan 11, section 7): a provider may bill a timed-out picture, and a fallback the owner cannot
- * see in their records is a fallback they cannot judge. The caller writes them only when the route
- * moved on (`route.fellBack`), so a single failed call records what it always did: nothing.
- */
-export async function recordFailedAttempts(
-  storage: Storage, config: AimeatConfig, gaii: string, plan: AiCallPlan,
-  failed: Array<{ candidate: AiCandidate; error: string; costUsd: number }>,
-  call: { appId?: string; source: string },
-): Promise<void> {
-  for (const f of failed) {
-    await recordAiUsage(storage, gaii, plan.usage, {
-      costUsd: f.costUsd, tokens: 0, appId: plan.appId ?? call.appId, model: f.candidate.model, provider: f.candidate.provider.id,
-      source: `${call.source}:failed-${f.error}`, apiKeyScope: f.candidate.keyScope, ...(plan.agent ? { agent: plan.agent } : {}), ...(plan.appId ? { verifiedApp: plan.appId } : {}),
-      region: callRegionOf(f.candidate),
-    }, config);
-    if (f.candidate.keyScope === 'node' && f.costUsd > 0) await debitAllowance(storage, config, gaii, f.costUsd);
-  }
-}
-
-// What a settlement takes and gives back: ai/call-outcome.ts (types only, re-exported).
-export type { AiCallOutcome, AiCallSettlement };
-
-/**
- * Everything recorded AFTER a model answered: usage, the allowance draw-down, and provenance.
- *
- * Bookkeeping never fails a call the owner has already paid for, so the provenance mint is caught
- * and logged rather than thrown — an operator seeing that line knows generated content is going out
- * unrecorded, which is exactly the thing they would want to fix.
- */
-export async function settleAiCall(
-  storage: Storage,
-  config: AimeatConfig,
-  gaii: string,
-  plan: AiCallPlan,
-  outcome: AiCallOutcome,
-): Promise<AiCallSettlement> {
-  // The app the plan attributed the call to (an app grant's own app) wins over the caller's word.
-  if (plan.appId) outcome = { ...outcome, appId: plan.appId };
-  const updated = await recordAiUsage(storage, gaii, plan.usage, {
-    costUsd: outcome.costUsd, tokens: outcome.totalTokens, appId: outcome.appId,
-    ...(outcome.units?.seconds !== undefined ? { audioSeconds: outcome.units.seconds } : {}),
-    model: outcome.model, provider: plan.provider,
-    promptTokens: outcome.promptTokens, completionTokens: outcome.completionTokens,
-    source: outcome.source, apiKeyScope: plan.keyScope, ...(plan.agent ? { agent: plan.agent } : {}), ...(plan.appId ? { verifiedApp: plan.appId } : {}),
-    ...(outcome.priceRef ? { priceRef: outcome.priceRef } : {}),
-    region: plan.region ?? '',
-  }, config);
-  // Only the node's key draws down an allowance. An own key is the person's own account.
-  const allowanceAfter = plan.keyScope === 'node'
-    ? await debitAllowance(storage, config, gaii, outcome.costUsd)
-    : null;
-
-  logger.info(`[ai] gaii=${gaii} op=${plan.op} app=${outcome.appId || '_unknown'} model=${outcome.model} tokens=${outcome.totalTokens} cost=$${outcome.costUsd.toFixed(4)} costSource=${outcome.costSource ?? 'unknown'} key=${plan.keyScope} day_total=$${updated.total_cost_usd.toFixed(4)}`);
-
-  // ── Mint the provenance record (TARGET-058) ──
-  // THE mint point for an observed generation. The node just watched a model produce these exact
-  // bytes, so it stamps what it saw: stampedBy 'node', observed true, model, provider, principal,
-  // node id, timestamp and the content hash. Minting is MAXIMAL — none of that is optional here,
-  // because a thin record is a record that cannot answer a question later.
-  //
-  // Level is `ai-generated` with `humanInvolvement: 'none'`: at this instant nobody has read the
-  // substance, whatever happens downstream. A publisher who later reviews it declares that at
-  // publication (an attributable act) — the node never infers editorial control on anyone's behalf.
-  //
-  // The record is not resolvable by anyone yet, and nothing here decides that. Provenance
-  // visibility FOLLOWS THE CONTENT: this record becomes publicly resolvable exactly when the owner
-  // attaches it to something public, and goes back to a 404 when they unpublish. A completion is
-  // the owner's own until then.
-  let provenance: AiProvenanceRecordRow | undefined;
-  if (config.aiProvenance && (outcome.content || outcome.contentHash)) {
-    try {
-      provenance = await mintProvenance(storage, {
-        stampedBy: 'node',
-        ownerGhii: gaii,
-        // The payer is the human; WHO ASKED is still the agent, and attribution keeps the exact caller.
-        principal: aiAskerOf(gaii, { ...(plan.agent ? { agent: plan.agent } : {}), ...(plan.appId ? { app: plan.appId } : {}) }),
-        level: 'ai-generated',
-        humanInvolvement: 'none',
-        method: outcome.media?.method ?? 'fully-generated',
-        mediaKind: outcome.media?.mediaKind ?? (outcome.contentHash ? undefined : 'text'),
-        mediaType: outcome.media?.mediaType,
-        surface: outcome.media?.surface,
-        // An image call states what its rules did; any other call has no rules to state.
-        genRules: outcome.media?.genRules ?? [],
-        ...(outcome.contentHash ? { contentHash: outcome.contentHash } : { content: outcome.content }),
-        generator: {
-          model: outcome.model,
-          provider: plan.provider,
-          pipeline: outcome.appId,
-          // What the model VENDOR does about marking is not something we can observe from here.
-          // `unknown` is the honest answer, and it is never silently upgraded to 'yes'.
-          upstreamMarks: 'unknown',
-        },
-        labelPolicy: config.aiLabelPublic,
-        nodeId: config.nodeId,
-        baseUrl: config.baseUrl,
-      });
-    } catch (err) {
-      // A completion the owner has already paid for must not fail because bookkeeping did. Logged
-      // rather than swallowed: an operator who sees this knows generated content is going out
-      // unrecorded, which is exactly the thing they would want to fix.
-      logger.warn(`[ai] provenance mint failed for gaii=${gaii} model=${outcome.model}: ${(err as Error).message}`);
-    }
-  }
-
-  return {
-    usage: updated,
-    ...(plan.keyScope === 'node'
-      ? { allowanceRemainingUsd: allowanceAfter ? Math.max(0, allowanceAfter.granted_usd - allowanceAfter.spent_usd) : plan.allowanceRemainingUsd }
-      : {}),
-    provenance,
-  };
-}
+// The failed attempts' rows and the settlement of an answered call: a pure extraction to
+// ai/settlement.ts (max-file-lines, 2026-12-22), re-exported so no importer changed.
+export { recordFailedAttempts, settleAiCall, type AiCallOutcome, type AiCallSettlement } from './settlement.js';
 
 export async function completeForOwner(
   storage: Storage,
@@ -673,16 +602,38 @@ export async function completeForOwner(
   gaii: string,
   opts: CompleteForOwnerOptions,
 ): Promise<CompleteForOwnerResult> {
+  const { besideRunning: beside, signal } = opts;
+  if (!beside) return completeOnce(storage, config, gaii, opts);
+  const work = { account: watchAccount(storage, gaii), ended: async () => false, ...(beside === true ? {} : beside), ...(signal ? { signal } : {}) };
+  return inBesideTurn(work, how => completeOnce(storage, config, gaii, opts, how));
+}
+
+/** One planned and sent call. `how`: how it is held beside the calls in flight (PrepareAiCallOptions.besideRunning). */
+async function completeOnce(
+  storage: Storage, config: AimeatConfig, gaii: string, opts: CompleteForOwnerOptions, how?: true | 'ahead',
+): Promise<CompleteForOwnerResult> {
   if (!opts.prompt || typeof opts.prompt !== 'string') {
     throw new AiCompletionError('INVALID_BODY', 400, 'prompt is required.');
   }
   if (opts.prompt.length > 200_000) {
     throw new AiCompletionError('PROMPT_TOO_LONG', 400, 'prompt exceeds 200k characters.');
   }
+  // The system prompt is sent and paid for like the prompt, so it meets the same two checks: an object
+  // counted as no characters at all, and its length had no limit (F-89a2dea6d4).
+  if (opts.systemPrompt !== undefined && opts.systemPrompt !== null && typeof opts.systemPrompt !== 'string') {
+    throw new AiCompletionError('INVALID_BODY', 400, 'systemPrompt must be text.');
+  }
+  if (opts.systemPrompt && opts.systemPrompt.length > 200_000) {
+    throw new AiCompletionError('PROMPT_TOO_LONG', 400, 'systemPrompt exceeds 200k characters.');
+  }
 
   const hasImages = Array.isArray(opts.images) && opts.images.length > 0;
   const hasFiles = Array.isArray(opts.files) && opts.files.length > 0;
   const capability = opts.capability ?? (hasFiles ? 'files' : undefined);
+  // About four characters to a token. On the node's key the pictures and files count too
+  // (ai/call-size.ts; secaudit2026oct26).
+  const promptTokens = Math.ceil((opts.prompt.length + (opts.systemPrompt?.length ?? 0)) / 4);
+  const inputTokens = textCallInputTokens(opts);
   const plan = await prepareAiCall(storage, config, gaii, {
     model: opts.model, modelRole: opts.modelRole, appId: opts.appId, hasImages, agent: opts.agent,
     ...(opts.role ? { role: opts.role } : {}),
@@ -692,11 +643,10 @@ export async function completeForOwner(
     ...(opts.fallback !== undefined ? { fallback: opts.fallback } : {}),
     ...(capability ? { capability } : {}), ...(opts.lang ? { lang: opts.lang } : {}),
     ...(opts.requires?.local ? { requires: { local: true } } : {}),
-    // About four characters to a token; the answer's ceiling when the call set one.
+    ...(how ? { besideRunning: how } : {}), ...(opts.feeUsd ? { feeUsd: opts.feeUsd } : {}),
+    // The answer's ceiling when the call set one.
     estimate: {
-      promptTokens: Math.ceil((opts.prompt.length + (opts.systemPrompt?.length ?? 0)) / 4),
-      // On the node's key, the pictures and files count too (ai/call-size.ts; secaudit2026oct26).
-      inputTokens: textCallInputTokens(opts),
+      promptTokens, inputTokens,
       ...(typeof opts.maxTokens === 'number' && opts.maxTokens > 0 ? { maxTokens: opts.maxTokens | 0 } : {}),
     },
   });
@@ -728,25 +678,25 @@ export async function completeForOwner(
       temperature: opts.temperature ?? roleParams?.temperature ?? pp?.temperature ?? pref('temperature'),
       topP: opts.topP ?? roleParams?.top_p ?? pp?.top_p ?? pref('top_p'),
       // On the node's key, at most the operator's limit (ai/node-key-hold.ts); `truncated` says when it cut.
-      maxTokens: c.nodeKey ? nodeKeyOutputCap(config, length) : length,
+      maxTokens: outputCapOf(config, c, length),
       reasoning: opts.reasoning ?? toReasoning(roleParams?.reasoning) ?? toReasoning(pp?.reasoning) ?? (legacy ? prefReasoning : undefined),
     };
   };
   const retries = typeof opts.retries === 'number' ? opts.retries
     : prefs.autoRetry === false ? 0
       : (typeof prefs.maxRetries === 'number' ? (prefs.maxRetries as number) : undefined);
-  let result;
-  let answered: AiCallPlan;
-  let route: AiRoute;
-  // The estimate of a node-key call, and of a capped agent's call against its cap, is held until it
-  // is settled or failed (ai/node-key-hold.ts holdCallSpend).
-  const held = holdCallSpend(gaii, plan);
+  // The input to count when the provider gives no usage: on a person's own key the text alone.
+  const uncountedInput = (scope: AiCandidate['keyScope']) => (scope === 'node' ? inputTokens : promptTokens);
+  let call: HeldCall<TextResult>;
+  // The call's money is held until it is settled or failed, one attempt at a time (ai/call-run.ts).
   try {
-    const run = await runRoute({
-      storage, gaii, capability: plan.capability, candidates: held.candidates, chosenBy: plan.chosenBy,
-      allowFallback: plan.allowFallback, rules: plan.rules, ...(opts.signal ? { signal: opts.signal } : {}),
-      ...(plan.noCreditModel ? { noCreditModel: plan.noCreditModel } : {}),
-    }, (c) => {
+    call = await runHeldCall({
+      storage, config, gaii, plan, appId: opts.appId, source: 'ai-complete', ...(opts.signal ? { signal: opts.signal } : {}),
+      // Attempts that answered nothing were provider calls too, and are recorded and debited
+      // (ai/failed-attempts.ts; secaudit2026oct26).
+      paidBeforeAnswer: (r, c) => (r.emptyAttempts?.length
+        ? [{ candidate: c, error: 'empty', costUsd: emptyAttemptsCostUsd(c, r.emptyAttempts, uncountedInput(c.keyScope)) }] : []),
+    }, (c, money) => {
       const t = tuningFor(c);
       return gatewayText({
         target: c.target,
@@ -760,24 +710,11 @@ export async function completeForOwner(
         maxTokens: t.maxTokens,
         ...(t.reasoning ? { reasoning: t.reasoning } : {}),
         ...(retries !== undefined ? { retries } : {}),
+        mayAskAgain: (empty) => money.mayAskAgain(emptyAttemptsCostUsd(c, empty, uncountedInput(c.keyScope))),
         ...(opts.signal ? { signal: opts.signal } : {}),
-      }).catch((e: unknown) => { throw withEmptyAttemptsCost(e, c); });
-    }, emptyAttemptsCostOf);
-    result = run.result;
-    answered = planFor(plan, run.candidate);
-    route = run.route;
-    // Attempts that answered nothing were provider calls too, and are recorded and debited
-    // (ai/failed-attempts.ts; secaudit2026oct26).
-    const empty = result.emptyAttempts?.length
-      ? [{ candidate: run.candidate, error: 'empty', costUsd: emptyAttemptsCostUsd(run.candidate, result.emptyAttempts) }] : [];
-    const notAnswered = [...(route.fellBack ? run.failed : []), ...empty];
-    if (notAnswered.length) await recordFailedAttempts(storage, config, gaii, plan, notAnswered, { appId: opts.appId, source: 'ai-complete' });
+      }).catch((e: unknown) => { throw withEmptyAttemptsCost(e, c, uncountedInput(c.keyScope)); });
+    });
   } catch (e) {
-    held.release();
-    const moved = e as { route?: AiRoute; failed?: Array<{ candidate: AiCandidate; error: string; costUsd: number }> };
-    if (moved.failed && (moved.route?.fellBack || moved.failed.some((f) => f.costUsd > 0))) {
-      await recordFailedAttempts(storage, config, gaii, plan, moved.failed, { appId: opts.appId, source: 'ai-complete' });
-    }
     // The provider answered, every attempt, with nothing. Its own name so a caller can tell "the
     // model said nothing" from "the provider was down" and act on the finish_reason in the message.
     if ((e as { empty?: boolean }).empty) throw new AiCompletionError('EMPTY_COMPLETION', 502, (e as Error).message);
@@ -786,9 +723,11 @@ export async function completeForOwner(
     throw providerFailureOf(e);
   }
 
-  const promptTok = result.usage.promptTokens ?? 0;
-  const completionTok = result.usage.completionTokens ?? 0;
-  const totalTok = result.usage.totalTokens ?? (promptTok + completionTok);
+  const { result, answered, route } = call;
+  // Counts the provider left out are counted from the text (catalog/price.ts filledTokens).
+  const { promptTokens: promptTok, completionTokens: completionTok, totalTokens: totalTok } = filledTokens(result.usage, {
+    inputTokens: uncountedInput(answered.keyScope), answerChars: result.content.length,
+  });
   // The provider's own charge, then the model catalogue, then the table, then the estimate
   // (services/ai/catalog/price.ts). A direct provider reports no charge, so the catalogue is its price.
   const price = callCost({
@@ -798,13 +737,12 @@ export async function completeForOwner(
   const costExact = price.costSource === 'provider';
   const costUsd = price.costUsd;
 
-  const settled = await settleAiCall(storage, config, gaii, answered, {
+  const settled = await call.settle({
     model: result.model,
     promptTokens: promptTok, completionTokens: completionTok, totalTokens: totalTok,
-    costUsd, content: result.content, appId: opts.appId, source: 'ai-complete',
+    costUsd, content: result.content,
     costSource: price.costSource, priceRef: price.priceRef,
-  }).finally(held.release);
-  route.attempts[route.attempts.length - 1].costUsd = costUsd;
+  });
 
   return {
     content: result.content,

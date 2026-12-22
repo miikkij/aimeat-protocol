@@ -27,6 +27,13 @@
  *   - llmProxyRouter(config, storage) — POST /v1/llm/chat/completions, GET /v1/llm/models
  * @usage mounted in server-bootstrap/routes-loader.ts; an agent uses <node>/v1/llm as its base URL
  * @version-history
+ *   v1.15.0 -- 2026-12-22 -- The provider's answer is read under a ceiling, whole and streamed, and a slow
+ *     client slows the read (F-a5fa0eb00a); the stream's usage is read with the shared line reader
+ *     (services/ai/sse.ts); the call runs through runHeldCall, so an answer that never arrived is
+ *     recorded on the node's key; a whole answer is read and settled when its client has left; a count
+ *     the provider left out is counted from the text; a provider tool that runs a model of its own
+ *     follows the model rules (security review portion 31). A provider's refusal carries the HTTP
+ *     status it answered with (errors.ts httpStatusField).
  *   2026-12-16 -- A completion is held against the asking agent's daily cap while it runs (holdCallSpend),
  *     so calls side by side no longer all pass the cap (security review portion 19, F-a30c7e0db6).
  *   v1.14.3 -- 2026-12-01 -- The turn limit is read from services/ai/turn-timeout.ts, the value a tunnel forward of this route may ask for.
@@ -88,20 +95,22 @@ import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiCallerOf } from './ai-policy.js';
-import {
-    prepareAiCall, settleAiCall, AiCompletionError, planFor, recordFailedAttempts, type AiCallPlan,
-} from '../services/ai/completion.js';
+import { prepareAiCall, AiCompletionError, type AiCallPlan } from '../services/ai/completion.js';
+import { runHeldCall, type HeldCall } from '../services/ai/call-run.js';
 import { readCallRole } from '../services/ai/call-guards.js';
-import { nodeFailureOf, providerFailureOf, providerReason, retryAfterHeader } from '../services/ai/errors.js';
+import { AI_ANSWER_MAX_BYTES } from '../services/ai/fetch.js';
+import { SseLineReader } from '../services/ai/sse.js';
+import { assertProviderToolModels } from '../services/ai/provider-tools.js';
+import { httpStatusField, nodeFailureOf, providerFailureOf, providerReason, retryAfterHeader } from '../services/ai/errors.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { chatCompletionRaw, listModels } from '../services/openrouter.js';
 import { openAiChat, speaksOpenAiChat, type OpenAiChatBody } from '../services/ai/gateway.js';
-import { runRoute } from '../services/ai/route-run.js';
-import { holdCallSpend, nodeKeyOutputCap } from '../services/ai/node-key-hold.js';
-import { chatCallInputTokens } from '../services/ai/call-size.js';
-import { callCost } from '../services/ai/catalog/price.js';
+import { outputCapOf } from '../services/ai/node-key-hold.js';
+import { chatCallInputTokens, sentTextTokens } from '../services/ai/call-size.js';
+import { callCost, filledTokens } from '../services/ai/catalog/price.js';
 import type { CostSource } from '../services/ai/types.js';
 import { logger } from '../utils/logger.js';
+import { readJson } from '../utils/read-capped.js';
 import { servedProvenanceOf, setProvenanceHeaders, recordUrlFor } from '../services/ai/provenance-marks.js';
 import { LLM_TURN_TIMEOUT_MS } from '../services/ai/turn-timeout.js';
 
@@ -210,7 +219,6 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
         }
 
         let plan: AiCallPlan;
-        let held: { candidates: AiCallPlan['candidates']; release: () => void };
         try {
             // `model` is deliberately not passed through: see the file header. The node decides.
             // A role is the caller's word on WHAT the call is for, which the owner's roles turn into
@@ -234,8 +242,8 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
                     ...(typeof body.max_tokens === 'number' && body.max_tokens > 0 ? { maxTokens: Math.floor(body.max_tokens) } : {}),
                 },
             });
-            // With the node-key estimates, the call is held against the agent's daily cap (holdCallSpend).
-            held = holdCallSpend(gaii, plan);
+            // A tool the provider runs on a model of its own follows the model rules of this call.
+            assertProviderToolModels(plan, body.tools);
         } catch (err) {
             sendError(res, config.nodeId, err);
             return;
@@ -265,21 +273,29 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
         const controller = new AbortController();
         // The response's close, not the request's: on Express 5 the request emits `close` once its
         // body is read, which was before the awaits above, so a listener on it never fired.
-        res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+        // A stream is cut off: the provider stops writing and bills what it wrote. A whole answer is
+        // billed in full whether anybody reads it or not and names its price only when it arrives, so
+        // that call runs on and is settled from the answer; no further provider is asked for it.
+        let left = false;
+        res.on('close', () => { if (res.writableEnded) return; left = true; if (body.stream) controller.abort(); });
+        // Without a client there is no socket timeout to end a whole answer that never comes.
+        const turnLimit = body.stream ? undefined : setTimeout(() => controller.abort(), TURN_TIMEOUT_MS);
+        turnLimit?.unref();
 
         // The owner's candidates in order, moving on only BEFORE the first byte: a provider that
         // refused or did not answer (services/ai/route-run.ts). Once a stream has started, the
         // client has part of an answer and a second provider would be a different text.
-        let provider: globalThis.Response;
-        let answered: AiCallPlan;
+        let call: HeldCall<globalThis.Response>;
         try {
-            const run = await runRoute({
-                storage, gaii, capability: plan.capability, candidates: held.candidates, chosenBy: plan.chosenBy,
-                allowFallback: plan.allowFallback, rules: plan.rules, signal: controller.signal,
-                ...(plan.noCreditModel ? { noCreditModel: plan.noCreditModel } : {}),
+            call = await runHeldCall({
+                storage, config, gaii, plan, appId: 'llm-proxy', source: 'llm-proxy', signal: controller.signal,
             }, async (c) => {
-                // On the node's key the answer is at most the operator's limit long (node-key-hold.ts).
-                const length = c.nodeKey ? nodeKeyOutputCap(config, body.max_tokens) : undefined;
+                if (left) {
+                    controller.abort();
+                    throw Object.assign(new Error('The client left before the call was sent.'), { status: 502, notSent: true });
+                }
+                // On a key the operator pays the answer is at most the operator's limit long (node-key-hold.ts).
+                const length = outputCapOf(config, c, body.max_tokens);
                 const upstream = length !== undefined ? { ...baseUpstream, max_tokens: length } : baseUpstream;
                 // Through the openrouter service or the gateway, never straight out of this file:
                 // `pnpm check:llm-transport` holds that, because a second place speaking to a provider
@@ -304,48 +320,45 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
                 const reason = await providerReason(r);
                 const retryAfter = retryAfterHeader(r.headers);
                 throw Object.assign(new Error(`Provider ${r.status}: ${reason}`), {
-                    status: r.status, providerMessage: reason, ...(retryAfter !== undefined ? { retryAfter } : {}),
+                    status: r.status, ...httpStatusField(r), providerMessage: reason, ...(retryAfter !== undefined ? { retryAfter } : {}),
                 });
             });
-            provider = run.result;
-            answered = planFor(plan, run.candidate);
-            if (run.route.fellBack) await recordFailedAttempts(storage, config, gaii, plan, run.failed, { appId: 'llm-proxy', source: 'llm-proxy' });
         } catch (err) {
-            held.release();
-            const e = err as { route?: { fellBack: boolean }; failed?: Parameters<typeof recordFailedAttempts>[4] };
-            if (e.route?.fellBack && e.failed) await recordFailedAttempts(storage, config, gaii, plan, e.failed, { appId: 'llm-proxy', source: 'llm-proxy' });
+            clearTimeout(turnLimit);
             // The one status table every AI path uses (services/ai/errors.ts providerFailureOf).
             sendError(res, config.nodeId, providerFailureOf(err));
             return;
         }
 
-        // What a stream carried so far: when it breaks off after the provider answered, the call is
-        // settled from it (secaudit2026oct26, answered-call-unsettled-on-abort).
-        const seen: StreamSeen = { model: answered.model, content: '', frames: 0, read: false };
+        const { result: provider, answered } = call;
+        // What the call sent, for a provider that does not count it: on a key the operator pays,
+        // everything; on the person's own key the text alone, at or under what the provider billed.
+        const sentTokens = () => (answered.keyScope === 'node' ? chatCallInputTokens(body) : sentTextTokens(body));
+        // What the answer carried so far: when a stream breaks off after the provider answered, the
+        // call is settled from it (secaudit2026oct26, answered-call-unsettled-on-abort).
+        const seen: AnswerSeen = { model: answered.model, content: '', otherChars: 0, answered: false, frames: 0, read: false, lineEnded: true };
         try {
             if (body.stream) {
-                const outcome = await pipeStream(provider, res, answered, seen);
+                await pipeStream(provider, res, seen);
                 seen.read = true;
-                const settled = await settleAiCall(storage, config, gaii, answered, {
-                    ...outcome, appId: 'llm-proxy', source: 'llm-proxy',
-                });
+                const settled = await call.settle(readUsage(seen, answered, sentTokens));
                 // The record exists only once the stream has ended, so it is named in an SSE comment
                 // after the provider's last frame: a client reading OpenAI's stream skips a comment.
+                // A last frame the provider did not end is ended first, so the comment is its own line.
                 if (settled.provenance) {
-                    res.write(`: aimeat-provenance id=${settled.provenance.id} record_url=${recordUrlFor(config, settled.provenance.id)}\n\n`);
+                    res.write(`${seen.lineEnded ? '' : '\n\n'}: aimeat-provenance id=${settled.provenance.id} record_url=${recordUrlFor(config, settled.provenance.id)}\n\n`);
                 }
                 res.end();
             } else {
-                const whole = await readWhole(provider, answered);
+                const whole = await readWhole(provider, seen);
                 // Settled BEFORE the answer is sent, so the answer can name its record. A failed
                 // settlement still sends the answer the caller paid for, and says so in the log.
-                const settled = await settleAiCall(storage, config, gaii, answered, {
-                    ...whole.outcome, appId: 'llm-proxy', source: 'llm-proxy',
-                }).catch((err: unknown) => { logger.warn(`[llm-proxy] ${gaii}: settlement failed: ${(err as Error).message}`); return undefined; });
+                const settled = await call.settle(readUsage(seen, answered, sentTokens))
+                    .catch((err: unknown) => { logger.warn(`[llm-proxy] ${gaii}: settlement failed: ${(err as Error).message}`); return undefined; });
                 const prov = settled?.provenance ? servedProvenanceOf(config, settled.provenance, { full: true }) : undefined;
                 setProvenanceHeaders(res, prov);
                 if (prov) res.setHeader('X-AIMEAT-Provenance-Id', prov.id);
-                res.json(whole.json);
+                res.json(whole);
             }
         } catch (err) {
             // The provider may already have written half an answer, so there is nothing to send but
@@ -353,18 +366,20 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
             // recorded, which is the one bookkeeping failure that matters.
             logger.warn(`[llm-proxy] ${gaii}: ${(err as Error).message}`);
             // A stream the provider answered and then broke off is a call the provider bills: it is
-            // settled from what came, the usage frame when it arrived, else the text seen.
-            if (body.stream && !seen.read && seen.frames > 0) {
-                await settleAiCall(storage, config, gaii, answered, {
-                    ...readUsage(seen.model, seen.content, seen.usage ?? brokenStreamUsage(body.messages, seen.content), answered),
-                    appId: 'llm-proxy', source: 'llm-proxy',
-                }).catch((e: unknown) => { logger.warn(`[llm-proxy] ${gaii}: settling a broken stream failed: ${(e as Error).message}`); });
+            // settled from what came, the usage frame when it arrived, else the text seen. An answer
+            // of which nothing could be read is recorded as lost (call-run.ts).
+            if (!seen.read) {
+                await (seen.frames > 0
+                    ? call.settle(readUsage({ ...seen, answered: true }, answered, sentTokens), { estimated: !seen.usage })
+                    : call.lost(controller.signal.aborted ? 'cancelled' : 'unreadable')
+                ).catch((e: unknown) => { logger.warn(`[llm-proxy] ${gaii}: settling a broken answer failed: ${(e as Error).message}`); });
             }
             if (!res.headersSent) sendError(res, config.nodeId, err);
             else res.end();
         } finally {
+            clearTimeout(turnLimit);
             // The call is settled or failed: its estimate on the node's key is no longer held.
-            held.release();
+            call.release();
         }
     });
 
@@ -427,17 +442,49 @@ function sendError(res: Response, nodeId: string, err: unknown): void {
     res.status(e.status).json(error(nodeId, e.code, e.message || 'The completion failed.', e.status, e.details));
 }
 
+/** What an answer carried so far: the model it named, its text, the characters of the rest a model
+ *  writes (reasoning, tool calls), its usage, and whether it held an answer at all, not only an error.
+ *  `frames` and `lineEnded` are a stream's: the chunks that came, and whether the last one ended its line. */
+interface AnswerSeen {
+    model: string; content: string; otherChars: number; usage?: ProviderUsage; answered: boolean;
+    frames: number; read: boolean; lineEnded: boolean;
+}
+
+/** A whole answer or one stream frame, as far as the accounting reads it. */
+interface AnswerPart {
+    model?: unknown; usage?: ProviderUsage; error?: unknown;
+    choices?: Array<{ message?: Record<string, unknown>; delta?: Record<string, unknown> } | null>;
+}
+
+/** Read one part of an answer into `seen`. */
+function takePart(part: AnswerPart | null, seen: AnswerSeen): void {
+    if (typeof part?.model === 'string' && part.model) seen.model = part.model;
+    const said = part?.choices?.[0]?.message ?? part?.choices?.[0]?.delta;
+    if (typeof said?.content === 'string') seen.content += said.content;
+    for (const other of [said?.reasoning ?? said?.reasoning_content, said?.tool_calls]) {
+        if (typeof other === 'string') seen.otherChars += other.length;
+        else if (Array.isArray(other)) seen.otherChars += JSON.stringify(other).length;
+    }
+    if (part?.choices?.length && !part.error) seen.answered = true;
+    // OpenRouter puts the totals in the last frame when include_usage is set, which is why it is set:
+    // without it the node has to count what the turn cost from the text.
+    if (part?.usage) seen.usage = part.usage;
+}
+
 /** Whole-response: the provider's answer, unchanged, and the accounting read out of it. The caller
  *  sends it once the call is settled, so the answer can carry its provenance record's headers. */
-async function readWhole(
-    provider: globalThis.Response, plan: AiCallPlan,
-): Promise<{ json: unknown; outcome: ProviderOutcome }> {
-    const json = await provider.json() as {
-        model?: string;
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: ProviderUsage;
-    };
-    return { json, outcome: readUsage(json.model ?? plan.model, json.choices?.[0]?.message?.content ?? '', json.usage, plan) };
+async function readWhole(provider: globalThis.Response, seen: AnswerSeen): Promise<unknown> {
+    let json: unknown;
+    try {
+        json = await readJson(provider, AI_ANSWER_MAX_BYTES);
+    } catch (err) {
+        throw new AiCompletionError('PROVIDER_ERROR', 502, err instanceof SyntaxError
+            ? 'The provider answered with something other than JSON.'
+            : `The provider's answer could not be read: ${(err as Error).message}`);
+    }
+    seen.read = true;
+    takePart(json as AnswerPart | null, seen);
+    return json;
 }
 
 /**
@@ -445,11 +492,11 @@ async function readWhole(
  * them on the way past.
  *
  * The frames are not rewritten. A client that understands OpenAI's stream understands this one, and
- * anything the node invented in the middle would be a second dialect to keep in step.
+ * anything the node invented in the middle would be a second dialect to keep in step. The next chunk
+ * is read once the client took the last one, so a slow client does not fill this process's memory,
+ * and the reader stops at its ceilings (services/ai/sse.ts).
  */
-async function pipeStream(
-    provider: globalThis.Response, res: Response, plan: AiCallPlan, seen: StreamSeen,
-): Promise<ProviderOutcome> {
+async function pipeStream(provider: globalThis.Response, res: Response, seen: AnswerSeen): Promise<void> {
     res.writeHead(200, {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
@@ -460,81 +507,59 @@ async function pipeStream(
     const reader = provider.body?.getReader();
     if (!reader) throw new AiCompletionError('PROVIDER_ERROR', 502, 'The provider sent no body.');
 
-    const decoder = new TextDecoder();
-    let buffer = '';
-    // Read into the caller's `seen`, so a stream that breaks off can still be settled from it.
-    seen.model = plan.model;
-
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        seen.frames++;
-        res.write(chunk);
-        (res as unknown as { flush?: () => void }).flush?.();
-
-        buffer += chunk;
-        let cut: number;
-        while ((cut = buffer.indexOf('\n\n')) !== -1) {
-            const frame = buffer.slice(0, cut);
-            buffer = buffer.slice(cut + 2);
-            for (const line of frame.split('\n')) {
-                if (!line.startsWith('data:')) continue;
-                const payload = line.slice(5).trim();
-                if (!payload || payload === '[DONE]') continue;
-                let parsed;
-                try {
-                    parsed = JSON.parse(payload) as {
-                        model?: string;
-                        choices?: Array<{ delta?: { content?: string } }>;
-                        usage?: ProviderUsage;
-                    };
-                } catch (err) {
-                    // The frame was already forwarded verbatim above, so the client is unaffected;
-                    // only the node's own reading of it failed, and only the accounting depends on
-                    // that. Said out loud rather than dropped.
-                    logger.warn(`[llm-proxy] unreadable frame: ${(err as Error).message}`);
-                    continue;
-                }
-                if (parsed.model) seen.model = parsed.model;
-                const delta = parsed.choices?.[0]?.delta?.content;
-                if (typeof delta === 'string') seen.content += delta;
-                // OpenRouter puts the totals in the last frame when include_usage is set, which is
-                // why it is set: without it the node would have to guess what the turn cost.
-                if (parsed.usage) seen.usage = parsed.usage;
-            }
+    const lines = new SseLineReader();
+    const take = (payload: string | undefined): void => {
+        if (!payload || payload === '[DONE]') return;
+        try {
+            takePart(JSON.parse(payload) as AnswerPart, seen);
+        } catch (err) {
+            // The frame was already forwarded verbatim, so the client is unaffected; only the node's
+            // own reading of it failed, and only the accounting depends on that. Said out loud
+            // rather than dropped.
+            logger.warn(`[llm-proxy] unreadable frame: ${(err as Error).message}`);
         }
+    };
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value.byteLength) continue;
+            seen.frames++;
+            seen.lineEnded = value[value.byteLength - 1] === 0x0a;
+            const taken = res.write(value);
+            (res as unknown as { flush?: () => void }).flush?.();
+            for (const payload of lines.push(value)) take(payload);
+            if (!taken) await clientTook(res);
+        }
+        take(lines.end());
+    } finally {
+        // A stream left before its end is ended at the provider too. Harmless on one that ended.
+        await reader.cancel().catch((err: unknown) => logger.debug('[llm-proxy] cancelling the provider stream failed', { error: String(err) }));
     }
     // Not ended here: the caller names the provenance record in a comment, then ends the stream.
-    return readUsage(seen.model, seen.content, seen.usage, plan);
 }
 
-/** What a stream carried so far: its chunks, the model it named, its text and its usage frame. */
-interface StreamSeen { model: string; content: string; usage?: ProviderUsage; frames: number; read: boolean }
-
-/**
- * The usage of a stream that broke off before its usage frame: the messages' text and the answer's
- * text seen so far, at about four characters to a token. Counted from the text alone, without the
- * JSON around it, so the settlement stays at or under what the provider billed.
- */
-function brokenStreamUsage(messages: ChatMessage[] | undefined, content: string): ProviderUsage {
-    let chars = 0;
-    for (const m of messages ?? []) {
-        if (typeof m?.content === 'string') chars += m.content.length;
-        else if (Array.isArray(m?.content)) {
-            for (const part of m.content as Array<{ text?: unknown }>) if (typeof part?.text === 'string') chars += part.text.length;
-        }
-    }
-    return { prompt_tokens: Math.ceil(chars / 4), completion_tokens: Math.ceil(content.length / 4) };
+/** Wait until the client has taken what was written to it, or has left. */
+function clientTook(res: Response): Promise<void> {
+    if (res.destroyed || res.closed) return Promise.resolve();
+    return new Promise((resolve) => {
+        const done = (): void => { res.off('drain', done); res.off('close', done); resolve(); };
+        res.on('drain', done);
+        res.on('close', done);
+    });
 }
 
 /** Tokens and cost: the provider's charge, then the model catalogue, then the table and the estimate
  *  the rest of the node falls back to (services/ai/catalog/price.ts). The cached prompt tokens go
- *  along, so a catalogue price takes the cache-read rate for them. */
-function readUsage(model: string, content: string, usage: ProviderUsage | undefined, plan: AiCallPlan): ProviderOutcome {
-    const promptTokens = usage?.prompt_tokens ?? 0;
-    const completionTokens = usage?.completion_tokens ?? 0;
-    const totalTokens = usage?.total_tokens ?? (promptTokens + completionTokens);
+ *  along, so a catalogue price takes the cache-read rate for them. A count the provider left out is
+ *  counted from the text; an answer that is only an error has nothing to count. */
+function readUsage(seen: AnswerSeen, plan: AiCallPlan, sentTokens: () => number): ProviderOutcome {
+    const { model, content, usage } = seen;
+    const counted = !!usage?.prompt_tokens || !seen.answered;
+    const { promptTokens, completionTokens, totalTokens } = filledTokens(
+        { promptTokens: usage?.prompt_tokens, completionTokens: usage?.completion_tokens, totalTokens: usage?.total_tokens },
+        { inputTokens: counted ? 0 : sentTokens(), answerChars: content.length + seen.otherChars },
+    );
     const cachedPromptTokens = usage?.prompt_tokens_details?.cached_tokens ?? 0;
     const price = callCost({
         type: plan.providerType, model, requestedModel: plan.model, promptTokens, cachedPromptTokens, completionTokens, reported: usage?.cost,

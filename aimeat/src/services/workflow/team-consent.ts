@@ -13,9 +13,12 @@
  *   "Waiting for you" list and through their own AI. A member withdraws at any time; the engine asks
  *   before every dispatch (team-doer.ts), so a withdrawal holds from the next step on.
  * @structure consentStateOf · readStepConsents · stepConsentOf · allowStepDirect · requestStepConsent ·
- *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · dropWorkflowConsents · listMyStepConsents
+ *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · dropWorkflowConsents ·
+ *   forgetAgentStepConsents · listMyStepConsents
  * @usage import { stepConsentOf, requestStepConsent } from './team-consent.js';
  * @version-history
+ *   v1.3.1 -- 2026-12-22 -- forgetAgentStepConsents throws when its requests could not be closed, so the next start tries again.
+ *   v1.3.0 -- 2026-12-22 -- forgetAgentStepConsents: a removed agent's step consents and waiting requests go with it (security review portion 31).
  *   v1.2.0 -- 2026-12-08 -- consentWords: a fan-out step's consent request says it runs once per item of its list,
  *     at most `max` times per run, under the locale keys approval_workflow_step_*_each (security review of L4, F2).
  *   v1.1.0 -- 2026-12-05 -- dropWorkflowConsents: a deleted workflow, workspace or organism takes the members' consents and their waiting requests with it.
@@ -26,7 +29,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDef, WorkflowScope, WorkflowStep } from '../../models/workflow-schemas.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';
-import { readPublishRequest, effectiveState, settleRequestsForRemovedTarget, type PublishRequest, type PublishRequester } from '../publish-requests/store.js';
+import { readPublishRequest, effectiveState, settleRequestsForRemovedAgent, settleRequestsForRemovedTarget, type PublishRequest, type PublishRequester } from '../publish-requests/store.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { consentKindOf, stepFingerprint, type TeamWhere } from './team-rules.js';
@@ -293,6 +296,23 @@ export async function dropWorkflowConsents(ctx: Ctx, organism: string, ws: strin
       logger.warn(`workspace workflow ${organism}/${ws ?? '*'}/${workflow ?? '*'}: a member's consent was not removed`, { member, error: String(err) });
     }
   }
+}
+
+/**
+ * The member removed their agent `agent`: every consent for a step that agent does goes, in every
+ * workspace workflow, with the requests that still wait (services/agent/forget-agent-grants.ts). A new
+ * agent of the same name does the step after the member allows it, as for any other agent.
+ */
+export async function forgetAgentStepConsents(ctx: Ctx, memberGhii: string, agent: { name: string; gaii: string }): Promise<void> {
+  const theirs = (c: StepConsent) => c.kind === 'agent' && c.agent === agent.name;
+  for (const c of await listMyStepConsents(ctx.storage, memberGhii)) {
+    if (!theirs(c)) continue;
+    await write(ctx, localAccountName(memberGhii), { organism: c.organism, ws: c.ws }, c.workflow, cur => {
+      const steps = Object.fromEntries(Object.entries(cur.steps).filter(([, s]) => !theirs(s)));
+      return Object.keys(steps).length === Object.keys(cur.steps).length ? UNCHANGED : { ...cur, steps };
+    });
+  }
+  await settleRequestsForRemovedAgent(ctx, memberGhii, WORKFLOW_STEP_KIND, { kind: 'agent', agent: agent.name }, `The agent ${agent.name}`, agent.gaii);
 }
 
 export interface MyStepConsent extends StepConsent { organism: string; ws: string; workflow: string; step: string }

@@ -69,6 +69,8 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   v1.11.0 — 2026-12-22 — pastEveryCall: a loop's next round numbers its calls past every earlier one, answered
+ *     or not (security review portion 31, round 6).
  *   v1.10.0 — 2026-12-12 — spendsAi counts a function step (AI functions phase 2).
  *   v1.9.0 — 2026-12-09 — A run in a tree of sub-workflows (WorkflowRun.treeCost, engine-child.ts): spentUsd counts what
  *     the rest of the tree spent and holds, and runCapUsd is the lower of the run's own cap moved up by that amount and
@@ -374,7 +376,13 @@ export function staleCall(rs: Pick<WorkflowRunStep, 'callBase'>, call: number | 
 /** The call base a reset step starts from: past every call of the step still open, so no id repeats. */
 export function nextCallBase(rs: WorkflowRunStep): number | undefined {
   if (!rs.openCalls?.length) return rs.callBase;
-  return Math.max(callIdOf(rs), ...rs.openCalls.map(c => c.attempt)) + 1;
+  return pastEveryCall(rs);
+}
+
+/** The first call id after every call the step has made, open or answered. A loop's next round starts from
+ *  it, so the run as saved in the round before never reads as the end of a call of this one (step-work.ts). */
+export function pastEveryCall(rs: WorkflowRunStep): number {
+  return Math.max(callIdOf(rs), ...(rs.openCalls ?? []).map(c => c.attempt)) + 1;
 }
 
 /**

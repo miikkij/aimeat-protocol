@@ -30,6 +30,7 @@
  *   branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine.ts tick, then dispatchBranches
  * @version-history
+ *   v1.3.1 -- 2026-12-22 -- An ai branch's call names its branch, so a branch that ended is not sent (step-work.ts; security review portion 31, round 5).
  *   v1.3.0 -- 2026-12-09 -- Security review of L5: a sub-workflow step's fan-out starts at most CHILD_STARTS_PER_PASS child
  *     runs a pass and asks for another pass for the rest (dispatchWaitingBranches starts them); an ai fan-out is staged
  *     under its tree's cap as under its own (runCapUsd), and its calls are held in the tree's spend record (treeAdmit).
@@ -196,7 +197,7 @@ export async function dispatchBranches(deps: StepDeps, ownerGhii: string, run: W
     const onBranch: OnPushTerminal = (o, w, rid, s, ok, cost, call, write, info) => onPushTerminal(o, w, rid, s, ok, cost, call, write, info, b.index);
     if (step.action?.kind === 'ai') {
       markCallOpen(rs, b.index);
-      dispatchAiStep(deps, ownerGhii, view, step, step.action, onBranch);
+      dispatchAiStep(deps, ownerGhii, view, step, step.action, onBranch, b.index);
       delete b.taskIds;
     } else {
       b.taskIds = await dispatchStep(deps, ownerGhii, view, step, br, onBranch, b.index);

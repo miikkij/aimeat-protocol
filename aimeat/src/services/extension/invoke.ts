@@ -27,6 +27,8 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-22 — ctx.ai watches the installer's account from the start of the run: no job and no
+ *     function for an account erased meanwhile (ai/account-watch.ts; security review portion 31).
  *   2026-12-20 — ctx.caller.app: the hosted app of an app grant's call, read from the grant record by
  *     the session's grant id, so an extension can allow an action only for its own page (`config.app`).
  *     Null for every caller that is not an app grant and for a run inside another run (audit finding
@@ -135,6 +137,7 @@ import { capabilitiesOfRecord } from './capability-declaration.js';
 import { attachExtensionWorkspace, workspaceRefusalFor, type ExtensionWorkspaceCapability } from './workspace.js';
 import { maybeExtensionAi } from '../ai-jobs/index.js';
 import { nodeContext } from '../node/context.js';
+import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { takeDesignations } from '../../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../call-timing.js';
 import { countCapabilityCall } from '../capabilities/record.js';
@@ -264,7 +267,8 @@ export interface ExtensionInvokeArgs {
 
 /** ctx.ai with ctx.ai.fn beside start and result, when the AI function service registered its builder. */
 function withFunctionCall(
-  ai: ExtensionCtx['ai'], args: { extName: string; installerGhii: string; asPrincipal?: string; chain?: unknown; caller?: { gaii: string; kind: string } },
+  ai: ExtensionCtx['ai'],
+  args: { extName: string; installerGhii: string; asPrincipal?: string; chain?: unknown; caller?: { gaii: string; kind: string }; account?: AccountWatch },
 ): ExtensionCtx['ai'] {
   const build = extensionFnBuilder();
   return ai && build ? { ...ai, fn: build(args) } : ai;
@@ -494,6 +498,9 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     // An account's caller: the branch below runs only when `bare` is false, so the kind is never `party`.
     const account = { ...caller, kind: caller.kind as CallerKind };
     const mailService = args.emailService ?? nodeContext().email ?? undefined;
+    // Who pays for ctx.ai, watched from here: a script still running when that account is erased starts
+    // no further model call. Read only for an extension that has the capability `ai`.
+    const installer = !bare && capabilitiesOfRecord(ext).ai ? watchAccount(storage, `${ext.installedBy}@${config.nodeId}`) : undefined;
     const ctx: ExtensionCtx = bare ? buildExtensionCtx({
       config, storage, extMemoryOwner,
       extension: { name: ext.name, owner: ext.installedBy },
@@ -551,13 +558,13 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         service: nodeContext().aiJobs, extName: ext.name, extOwner: ext.installedBy,
         nodeId: config.nodeId, createdBy: caller.gaii,
         // The code's writer invoking its own extension: its jobs read what it may read (v75).
-        installedByPrincipal: ext.installedByPrincipal, caller,
+        installedByPrincipal: ext.installedByPrincipal, caller, account: installer,
       }), {
         // ctx.ai.fn, as the installer like ctx.ai.start; the code's writer invoking its own extension runs as itself.
         extName: ext.name, installerGhii: `${ext.installedBy}@${config.nodeId}`,
         ...(ext.installedByPrincipal?.includes('#') && ext.installedByPrincipal === caller.gaii ? { asPrincipal: caller.gaii } : {}),
         ...(args.functionChain !== undefined ? { chain: args.functionChain } : {}),
-        caller: { gaii: caller.gaii, kind: caller.kind },
+        caller: { gaii: caller.gaii, kind: caller.kind }, account: installer,
       }),
       buy: async (appRef: string, tool: string, buyInput?: Record<string, unknown>) => {
         const { buyForExtension } = await import('./purchase.js');

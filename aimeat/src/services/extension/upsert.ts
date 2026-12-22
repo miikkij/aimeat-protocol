@@ -19,6 +19,8 @@
  *     { ownerName, actor, wasActive });
  *   if (!out.record) return refuse('the write did not apply');
  * @version-history
+ *   2026-12-22 — Before the swap, the keys of the AI providers the extension serves are bound to the
+ *     hosts of the installed manifest (services/ai/key-binding.ts; security review portion 31, F-203609c363).
  *   2026-12-18 — The in-place update writes with newCode, so an email grant written after the read
  *     stays with the old code (change proof, portion 26).
  *   2026-12-17 — With `previousConfig` the swap writes through writeExtensionConfig, on the config's
@@ -39,6 +41,7 @@ import { reconcileAfterExtensionWrite } from '../exchange/projection.js';
 import { registerExtensionSchedules } from './schedules.js';
 import { logger } from '../../utils/logger.js';
 import { writeExtensionConfig } from './config-write.js';
+import { bindExtensionProviderKeys } from '../ai/key-binding.js';
 
 export interface UpsertDeps {
     storage: Storage;
@@ -75,6 +78,10 @@ export async function upsertExtensionInPlace(
     ctx: UpsertContext,
 ): Promise<{ record: ExtensionRecord | null; reinitialized: boolean }> {
     const { storage, config, scheduler } = deps;
+
+    // The key of an AI provider this extension serves stays with the hosts of the manifest it was given
+    // for: a new manifest that names others gets it when the owner confirms (services/ai/key-binding.ts).
+    await bindExtensionProviderKeys(storage, config.nodeId, await storage.getExtension(name));
 
     // The config the caller built from the record it read (`ctx.previousConfig`) is laid over the
     // config stored now, on its version, so a node mark written since that read (the operator's code

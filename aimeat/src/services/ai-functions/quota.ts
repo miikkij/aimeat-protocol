@@ -10,8 +10,9 @@
  *
  *   A turn is taken before the model is asked, and a run that fails after it still counts: the
  *   payer's AI may have been spent, and a failing input repeated cannot get past the quota for free.
- * @structure periodOf · takeQuotaTurn · quotaUsed · removeQuotaOf · clearQuotaCountsOf
+ * @structure periodOf · takeQuotaTurn · giveBackQuotaTurn · quotaUsed · removeQuotaOf · clearQuotaCountsOf
  * @version-history
+ *   v1.2.0 — 2026-12-22 — giveBackQuotaTurn: a run that waits for the daily budget before it asked the model uses no turn (security review portion 31, round 5).
  *   v1.1.0 — 2026-12-12 — A burst past the write's retries answers RATE_LIMITED; a deleted function's records and an erased account's counts go (change-prover, phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
@@ -58,6 +59,20 @@ export async function takeQuotaTurn(
       { retry_after_seconds: 1, cause: String(err).slice(0, 200) });
   }
   return { ok, used, limit: quota.perCaller, period };
+}
+
+/** Take back the turn of a run that did not reach the model and is made again later. `period` is the one the turn was counted in. */
+export async function giveBackQuotaTurn(
+  storage: Storage, ownerGhii: string, name: string, quota: FunctionQuota, caller: string, period: string,
+): Promise<void> {
+  const key = `${name}.${period}`;
+  // A record that is gone (the function was deleted, the caller's account erased) is not made again.
+  if (!(await records(storage).get(ownerGhii, key))?.counts[caller]) return;
+  await records(storage).update(ownerGhii, key, live => {
+    const counts = { ...(live?.counts ?? {}) };
+    if (counts[caller]) counts[caller] -= 1;
+    return { counts };
+  }, { ttlHours: keepHours(quota.period) });
 }
 
 /** A deleted function's quota records go with it, so one made again under the name starts with no runs counted. */

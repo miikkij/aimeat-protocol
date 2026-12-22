@@ -14,6 +14,7 @@
  *   StartAiJobInput · AiJobError · AiJobResultRead · AiJobStarter
  * @usage import type { AiJobRecord } from './types.js';
  * @version-history
+ *   2026-12-22 -- `waiting` also says that a queued job waits for the account's calls in flight (security review portion 31, round 5).
  *   2026-12-15 -- StartAiJobContext.limit says an extension's start counts in the extension's own bucket (u005 lead).
  *   v1.15.0 -- 2026-12-12 -- `function` on the record and the start input: an AI function run as the job (AI functions phase 1).
  *   v1.14.0 -- 2026-11-08 -- `waiting`: a queued job of a deactivated account says why it does not run
@@ -162,9 +163,10 @@ export interface AiJobRecord {
     stopped_at?: string;
     /** How many times a restart put this job back in the queue after the node stopped it. */
     requeued_after_stop?: number;
-    /** Why a queued job does not run yet: its account is deactivated (run-gate.ts). The job stays
-     *  queued, nothing is spent, and it runs after the operator reactivates the account. Absent once
-     *  it runs. */
+    /** Why a queued job does not run yet, in a sentence: its account is deactivated (run-gate.ts), and
+     *  it runs after the operator reactivates the account; or the account's calls in flight hold the
+     *  rest of today's AI budget (ai/budget-hold.ts), and it runs when one of them ends. Nothing is
+     *  spent meanwhile. Absent once it runs. */
     waiting?: string;
 }
 

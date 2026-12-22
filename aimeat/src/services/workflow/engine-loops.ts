@@ -36,6 +36,8 @@
  * @structure LoopDeps · initLoops · advanceLoops · answerLoopLimit
  * @usage const changed = await advanceLoops(deps, ownerGhii, run, ctx, now);   // engine.ts tick
  * @version-history
+ *   v1.2.1 -- 2026-12-22 -- A round numbers its calls after every call the round before may have made (run-cost.ts
+ *     pastEveryCall), so its live calls are not taken for ended ones (security review portion 31, round 6).
  *   v1.2.0 -- 2026-12-08 -- No progress in a loop that spends AI: the loop ends by default (tellNoProgress), or with
  *     on_no_progress 'ask' the question (askNoProgress, answerNoProgress);
  *     the limit question and it share askOwner and stopAtLoop, moved out of askAtLimit and answerLoopLimit unchanged
@@ -53,6 +55,7 @@ import type { StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, Workfl
 import type { SignalEvalCtx } from './signal-eval.js';
 import { evalSignal } from './engine-observe.js';
 import { freshStep } from './engine-rerun.js';
+import { pastEveryCall } from './run-cost.js';
 import { loopBlocks } from './loop-validation.js';
 import { endedWell } from './join-rule.js';
 import { paidInBlock, roundPrints, sameOutput } from './loop-progress.js';
@@ -143,7 +146,8 @@ function nextRound(run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, block
   for (const id of block) {
     const prev = run.steps[id];
     if (!prev) continue;
-    const next: WorkflowRunStep = freshStep(prev);
+    // The round is saved only after its first dispatch, so its calls have ids of their own (step-work.ts).
+    const next: WorkflowRunStep = { ...freshStep(prev), callBase: pastEveryCall(prev) };
     if (prev.writes?.length) next.previousWrites = [...prev.writes];
     run.steps[id] = next;
   }

@@ -6,6 +6,8 @@
  *   extension through the node's own route in process, a manual webhook, an ecosystem app over the connect-tunnel,
  *   or a tool on an MCP server this node has attached.
  * @version-history
+ *   2026-12-22 — compare_version runs no second version for an account erased after the first
+ *     (ai/account-watch.ts; security review portion 31).
  *   2026-12-12 — `authority.functionOptions` (AI functions phase 2): dry_run answers the trace, compare_version
  *     runs a second version on the same input, check_output checks a pasted result with no model call.
  *   2026-12-12 — `case 'ai-function'`: an AI function runs as its caller through
@@ -105,6 +107,7 @@ import { resolveExtensionForCall } from '../component/versions.js';
 import { logger } from '../../utils/logger.js';
 import { PERSON_DECIDES } from '../extension/decision-mark.js';
 import { runAiFunction, checkFunctionOutput, FunctionRunError, type FunctionCaller } from '../ai-functions/run.js';
+import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { loadFunctionForRow } from '../ai-functions/store.js';
 
 export interface InvokeResult {
@@ -540,6 +543,7 @@ export async function invokeCapability(
       const rec = await loadFunctionForRow(storage, capability);
       if (!rec) throw Object.assign(new Error('The function behind this capability is gone.'), { statusCode: 404, code: 'NOT_FOUND' });
       const fo = authority.functionOptions ?? {};
+      const account = watchAccount(storage, authority.functionCaller.session.ownerGhii);
       try {
         if (fo.checkOutput !== undefined) {
           // The way back of the prompt export: what a person's own AI answered, checked, with no model call.
@@ -562,6 +566,7 @@ export async function invokeCapability(
         };
         if (fo.compareVersion) {
           // The other version on the same input, uncached, so the two answers are both fresh.
+          if (await account.gone()) throw new FunctionRunError(ACCOUNT_GONE, 410, 'The account this call was made for was removed after the first version ran, so the second did not run.');
           const other = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { version: fo.compareVersion, noCache: true, comparing: true, ...(fo.dryRun ? { dryRun: true } : {}) });
           functionMeta.compare = { version: other.version, output: other.output, model: other.model, model_calls: other.modelCalls, cost_usd: other.costUsd };
         }

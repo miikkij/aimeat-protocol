@@ -6,6 +6,11 @@
  * @structure streamReply, streamSpeech; bounded SSE parsing; speech price cache
  * @usage await streamReply(storage, config, principal, options, signal, emit)
  * @version-history
+ *   v1.14.0 - 2026-12-22 - Security review portion 31: the reply's and the speech's money is held while
+ *     they run (services/ai/call-run.ts, F-6857f5f329), the reply on the node's key is at most the
+ *     operator's length, the stream is read by the shared line reader (services/ai/sse.ts, C6), and
+ *     speech on a direct provider is priced from the catalogue instead of at $0 (C7). A provider's
+ *     refusal carries the HTTP status it answered with (errors.ts httpStatusField).
  *   v1.13.0 - 2026-12-02 - A speech model the catalogue lists without voices is asked with no voice
  *     (speechTakesNoVoice) instead of NO_TTS_VOICE; an unknown model still needs one.
  *   2026-11-05 — Moved unchanged from src/services/ai-voice.ts to src/services/ai/voice.ts (codebase analysis 2026-11-03, item D-h).
@@ -49,18 +54,18 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { prepareAiCall, getTodayUsage, AiCompletionError, planFor, type AiCallPlan, type AiCallOutcome } from './completion.js';
 import {
-  prepareAiCall, settleAiCall, getTodayUsage, AiCompletionError, planFor, recordFailedAttempts, type AiCallPlan, type AiCallOutcome,
-} from './completion.js';
-import {
-  providerFailureOf, providerReason, providerReasonFromText, providerStatusError, retryAfterHeader,
+  httpStatusField, providerFailureOf, providerReason, providerReasonFromText, providerStatusError, retryAfterHeader,
 } from './errors.js';
 import { chatCompletionRaw, speechRaw, generationCost, listModels } from '../openrouter.js';
 import { openAiChat, speaksOpenAiChat } from './gateway.js';
-import { runRoute, type AiRoute } from './route-run.js';
+import { runHeldCall, type AttemptMoney, type HeldCall } from './call-run.js';
+import { outputCapOf } from './node-key-hold.js';
+import { SseLineReader, SseTooLargeError } from './sse.js';
 import type { AiCandidate } from './route-plan.js';
 import { checkSpeechVoice, speechAudioOf, speechFormatHint, speechTakesNoVoice } from './voice-audio.js';
-import { callCost } from './catalog/price.js';
+import { callCost, filledTokens, type CallPrice } from './catalog/price.js';
 import { isOpenRouterApiUrl } from './types.js';
 import { servedProvenanceOf } from './provenance-marks.js';
 import { logger } from '../../utils/logger.js';
@@ -118,7 +123,7 @@ async function statusFailure(response: Response, what: string): Promise<Error> {
   const reason = await providerReason(response);
   const retryAfter = retryAfterHeader(response.headers);
   return Object.assign(new Error(`${what} provider answered HTTP ${response.status}: ${reason}`), {
-    status: response.status, providerMessage: reason, ...(retryAfter !== undefined ? { retryAfter } : {}),
+    status: response.status, ...httpStatusField(response), providerMessage: reason, ...(retryAfter !== undefined ? { retryAfter } : {}),
   });
 }
 
@@ -129,38 +134,39 @@ function streamFailure(message: string): AiCompletionError {
 
 /** The provider uses SSE; emit only text and terminal metadata, never hidden reasoning. */
 async function* sse(response: Response) {
-  const reader = response.body!.getReader(); const decoder = new TextDecoder(); let buffer = '';
+  const reader = response.body!.getReader();
+  // The line reader the chat proxy uses too (services/ai/sse.ts), with a shorter line.
+  const lines = new SseLineReader({ lineChars: 2_000_000 });
+  const parsed = (data: string, broken: string) => { try { return JSON.parse(data); } catch { throw streamFailure(broken); } };
   try {
     while (true) {
-      const chunk = await reader.read(); buffer += decoder.decode(chunk.value, { stream: !chunk.done });
-      if (buffer.length > 2_000_000) throw streamFailure('A provider stream frame exceeds 2 MB.');
-      let index;
-      while ((index = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, index).trim(); buffer = buffer.slice(index + 1);
-        if (!line.startsWith('data:')) continue;
-        const data = line.slice(5).trim(); if (data === '[DONE]') return;
-        if (data) {
-          try { yield JSON.parse(data); } catch { throw streamFailure('The provider sent a stream frame that is not JSON.'); }
-        }
+      const chunk = await reader.read();
+      if (chunk.done) {
+        const last = lines.end();
+        if (last && last !== '[DONE]') yield parsed(last, 'The provider stream ended inside a frame.');
+        return;
       }
-      if (chunk.done) { if (buffer.trim()) throw streamFailure('The provider stream ended inside a frame.'); return; }
+      for (const data of lines.push(chunk.value)) {
+        if (data === '[DONE]') return;
+        yield parsed(data, 'The provider sent a stream frame that is not JSON.');
+      }
     }
+  } catch (e) {
+    if (e instanceof SseTooLargeError) throw streamFailure(e.what === 'line' ? 'A provider stream frame exceeds 2 MB.' : e.message);
+    throw e;
   } finally { await reader.cancel(); reader.releaseLock(); }
 }
 
-/** The attempts that failed before the answer, or before the last failure, are written to usage. */
-async function recordMoved(storage: Storage, config: AimeatConfig, gaii: string, plan: AiCallPlan, e: unknown, call: { appId: string; source: string }) {
-  const moved = e as { route?: AiRoute; failed?: Array<{ candidate: AiCandidate; error: string; costUsd: number }> };
-  if (moved.route?.fellBack && moved.failed) await recordFailedAttempts(storage, config, gaii, plan, moved.failed, call);
-}
-
-async function settled(storage: Storage, config: AimeatConfig, gaii: string, plan: AiCallPlan,
-  options: { app_id: string }, content: string, cost: number, tokens: { prompt: number; completion: number }, source: string, contentHash?: string,
+/** Settle a voice call (HeldCall.settle ends its hold too) and give the usage block of its done frame. */
+async function settled(config: AimeatConfig, gaii: string, call: HeldCall<unknown>, content: string,
+  price: Pick<CallPrice, 'costUsd' | 'costSource' | 'priceRef'>, tokens: { prompt: number; completion: number }, contentHash?: string,
   media?: AiCallOutcome['media']) {
+  const plan = call.answered;
   // STT, LLM and TTS can complete concurrently. recordAiUsage serializes the shared counter update.
-  const result = await settleAiCall(storage, config, gaii, plan, {
+  const result = await call.settle({
     model: plan.model, promptTokens: tokens.prompt, completionTokens: tokens.completion,
-    totalTokens: tokens.prompt + tokens.completion, costUsd: cost, content, contentHash, appId: options.app_id, source,
+    totalTokens: tokens.prompt + tokens.completion, costUsd: price.costUsd, content, contentHash,
+    costSource: price.costSource, priceRef: price.priceRef,
     ...(media ? { media } : {}),
   });
   // The owner's usage memory changed, including when a disconnected call settles.
@@ -173,40 +179,35 @@ async function settled(storage: Storage, config: AimeatConfig, gaii: string, pla
 export async function streamReply(storage: Storage, config: AimeatConfig, gaii: string, options: ReplyOptions, signal: AbortSignal, emit: VoiceEmit): Promise<void> {
   // POST /v1/ai/stream and aimeat_voice_reply both arrive here: one count per account, before any spend.
   await requireAiCallTurnOnNode(config, gaii, options.limit);
+  // About four characters to a token.
+  const inputTokens = Math.ceil(options.messages.reduce((n, m) => n + m.content.length, 0) / 4);
   const first = await prepareAiCall(storage, config, gaii, {
     model: options.model, appId: options.app_id, ...policyCallerOf(options),
     ...(options.provider ? { provider: options.provider, fallback: false } : {}),
+    estimate: { promptTokens: inputTokens, inputTokens, ...(options.max_tokens ? { maxTokens: options.max_tokens } : {}) },
   });
   // The owner's candidates in order, moving on only before the first byte (services/ai/route-run.ts);
-  // an Anthropic provider answers through the gateway's converter, in the same SSE shape.
-  let plan: AiCallPlan;
-  let response: Response;
-  try {
-    const run = await runRoute({
-      storage, gaii, capability: first.capability, candidates: first.candidates, chosenBy: first.chosenBy,
-      allowFallback: first.allowFallback, rules: first.rules, signal,
-      // A spent own key is tried once on the free router, as /v1/ai/complete does (aiprov plan, A7).
-      ...(first.noCreditModel ? { noCreditModel: first.noCreditModel } : {}),
-    }, async (c) => {
-      const body = { model: c.model, messages: options.messages,
-        temperature: options.temperature, top_p: options.top_p, max_tokens: options.max_tokens,
-        ...(options.reasoning ? { reasoning: options.reasoning } : {}), stream: true, stream_options: { include_usage: true } };
-      const r = speaksOpenAiChat(c.provider.type)
-        ? await chatCompletionRaw(c.target.key, c.target.baseUrl, body, signal)
-        : await openAiChat(c.target, c.model, body, signal);
-      if (!r.ok) throw await statusFailure(r, 'The conversation');
-      if (!r.body) throw Object.assign(new Error('The conversation provider sent no body.'), { status: 502 });
-      return r;
-    });
-    plan = planFor(first, run.candidate);
-    response = run.result;
-    if (run.route.fellBack) await recordFailedAttempts(storage, config, gaii, first, run.failed, { appId: options.app_id, source: 'voice-complete' });
-  } catch (e) {
-    await recordMoved(storage, config, gaii, first, e, { appId: options.app_id, source: 'voice-complete' });
+  // an Anthropic provider answers through the gateway's converter, in the same SSE shape. A spent own
+  // key is tried once on the free router, as /v1/ai/complete does (aiprov plan, A7). The call's money
+  // is held until it is settled or failed (services/ai/call-run.ts).
+  const call = await runHeldCall({
+    storage, config, gaii, plan: first, appId: options.app_id, source: 'voice-complete', signal,
+  }, async (c) => {
+    // On the node's key the answer is at most the operator's limit long (node-key-hold.ts).
+    const length = outputCapOf(config, c, options.max_tokens);
+    const body = { model: c.model, messages: options.messages,
+      temperature: options.temperature, top_p: options.top_p, max_tokens: length,
+      ...(options.reasoning ? { reasoning: options.reasoning } : {}), stream: true, stream_options: { include_usage: true } };
+    const r = speaksOpenAiChat(c.provider.type)
+      ? await chatCompletionRaw(c.target.key, c.target.baseUrl, body, signal)
+      : await openAiChat(c.target, c.model, body, signal);
+    if (!r.ok) throw await statusFailure(r, 'The conversation');
+    if (!r.body) throw Object.assign(new Error('The conversation provider sent no body.'), { status: 502 });
+    return r;
     // The one status table every AI path uses (services/ai/errors.ts).
-    throw providerFailureOf(e);
-  }
-  let content = '', prompt = 0, completion = 0, cost: number | undefined, finish: string | null = null;
+  }).catch((e: unknown) => { throw providerFailureOf(e); });
+  const { answered: plan, result: response } = call;
+  let content = '', hidden = 0, prompt = 0, completion = 0, cost: number | undefined, finish: string | null = null;
   let result;
   try {
     // `keySource` stays for the clients that read it; `key_source` is the spelling every done frame uses.
@@ -222,6 +223,8 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
         if (content.length > 200000) throw new AiCompletionError('TOO_LARGE', 413, 'The answer passed 200 000 characters. Set a lower max_tokens.');
         await emit({ type: 'text', text: choice.delta.content });
       }
+      // Never sent on, and paid for as the text is: counted for a stream that ends without its usage.
+      for (const thought of [choice?.delta?.reasoning, choice?.delta?.reasoning_content]) if (typeof thought === 'string') hidden += thought.length;
       if (choice?.finish_reason) finish = choice.finish_reason;
       if (event.usage) {
         prompt = event.usage.prompt_tokens ?? prompt; completion = event.usage.completion_tokens ?? completion;
@@ -232,13 +235,12 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
     if (!content.trim()) throw new AiCompletionError('EMPTY_COMPLETION', 502, `The model returned no text (finish_reason=${finish}).`);
   } finally {
     // A disconnected client does not erase what was already generated or paid for.
-    if (!prompt) prompt = Math.ceil(options.messages.reduce((n, m) => n + m.content.length, 0) / 4);
-    if (!completion) completion = Math.ceil(content.length / 4);
+    const used = filledTokens({ promptTokens: prompt, completionTokens: completion }, { inputTokens, answerChars: content.length + hidden });
     // The same pricing every other text call uses (services/ai/catalog/price.ts): the provider's
     // charge, then the catalogue, then the table and the estimate.
-    result = await settled(storage, config, gaii, plan, options, content,
-      callCost({ type: plan.providerType, model: plan.model, promptTokens: prompt, completionTokens: completion, reported: cost }).costUsd,
-      { prompt, completion }, 'voice-complete');
+    result = await settled(config, gaii, call, content,
+      callCost({ type: plan.providerType, model: plan.model, promptTokens: used.promptTokens, completionTokens: used.completionTokens, reported: cost }),
+      { prompt: used.promptTokens, completion: used.completionTokens });
   }
   await emit({ type: 'done', model: plan.model, finish_reason: finish, truncated: finish === 'length', cost_exact: cost !== undefined, key_source: plan.keyScope, ...result });
 }
@@ -259,17 +261,19 @@ async function speechPrice(plan: AiCallPlan): Promise<number | undefined> {
 export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii: string, options: SpeakOptions, signal: AbortSignal, emit: VoiceEmit): Promise<void> {
   // POST /v1/ai/speak and aimeat_voice_speak both arrive here: one count per account, before any spend.
   await requireAiCallTurnOnNode(config, gaii, options.limit);
+  const characters = Array.from(options.input).length;
   // A spoken reply asks for the speech capability: the owner's policy list for speech applies to it.
   const first = await prepareAiCall(storage, config, gaii, {
     op: 'speak', model: options.model, appId: options.app_id, capability: 'speech', ...policyCallerOf(options),
     ...(options.provider ? { provider: options.provider, fallback: false } : {}),
+    estimate: { characters },
   });
   // One candidate's whole preflight and request, before the first byte: its voice, the voice check
   // against the catalogue (A6), its price and the budget, then the provider. A failure here moves to
   // the next candidate when the owner's rules allow it; for speech that needs speechVoiceMayChange,
   // which prepareAiCall already folded into allowFallback (route-plan.ts). Until 2026-10-08 the
   // speech used the first candidate only, although the contract promised the fallback (A5).
-  const attempt = async (c: AiCandidate) => {
+  const preflight = async (c: AiCandidate, money: AttemptMoney) => {
     const plan = planFor(first, c);
     const voice = options.voice || c.provider.capabilities.speech?.voice || resolveTtsVoice(config, first.prefs);
     if (!voice && !speechTakesNoVoice(c)) {
@@ -277,15 +281,27 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
         'No voice is set for speech. Name one in the call (`voice`), set one for speech on your AI provider, or ask the operator for a node default.');
     }
     if (voice) checkSpeechVoice(c, voice);
+    // OpenRouter's own price list, then the catalogue's price per character: a direct provider reports
+    // no charge and has no list here, and its speech was recorded at $0.
     const unitPrice = await speechPrice(plan);
-    const estimate = (unitPrice ?? 0) * Array.from(options.input).length;
+    const listed: CallPrice = unitPrice !== undefined
+      ? { costUsd: unitPrice * characters, costSource: 'catalog', priceRef: 'openrouter:speech-list', exact: false }
+      : callCost({ type: c.provider.type, model: c.model, characters });
+    const estimate = listed.costUsd;
     const usage = await getTodayUsage(storage, gaii);
     const appSpent = appSpentToday(usage.per_app, options.app_id, gaii);
     const appLimit = appQuotaFor(first.prefs.app_quotas as Record<string, { daily_usd?: number }> | undefined, options.app_id, gaii, first.dailyBudgetUsd);
     if (usage.total_cost_usd + estimate > first.dailyBudgetUsd || appSpent + estimate > appLimit) {
       throw new AiCompletionError('QUOTA_EXHAUSTED', 402, 'This speech segment would exceed your AI budget.');
     }
+    if (listed.costSource !== 'none') await money.holdPrice(estimate);
     signal.throwIfAborted();
+    return { plan, voice, listed };
+  };
+  const attempt = async (c: AiCandidate, money: AttemptMoney) => {
+    // Nothing is sent before the preflight passes, so a cancel during it costs nothing.
+    const { plan, voice, listed } = await preflight(c, money)
+      .catch((e: unknown) => { throw e instanceof Error ? Object.assign(e, { notSent: true }) : e; });
     // An extension provider (V6) answers its ai.speak action with the whole audio; it becomes a
     // Response here, so the streaming, the size cap, the hash and the settlement below apply unchanged.
     let extCost: number | undefined;
@@ -309,26 +325,16 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
       await response.body?.cancel();
       throw Object.assign(new Error(`The speech provider did not answer with audio (content type '${contentType.slice(0, 80)}').`), { status: 502 });
     }
-    return { response, plan, unitPrice, estimate, extCost, audio: speechAudioOf(c, options.response_format, contentType, extAnswer) };
+    return { response, plan, listed, extCost, audio: speechAudioOf(c, options.response_format, contentType, extAnswer) };
   };
 
-  let answer: Awaited<ReturnType<typeof attempt>>;
-  let route: AiRoute;
-  try {
-    const run = await runRoute({
-      storage, gaii, capability: first.capability, candidates: first.candidates, chosenBy: first.chosenBy,
-      allowFallback: first.allowFallback, rules: first.rules, signal,
-    }, attempt);
-    answer = run.result;
-    route = run.route;
-    if (route.fellBack) await recordFailedAttempts(storage, config, gaii, first, run.failed, { appId: options.app_id, source: 'voice-speech' });
-  } catch (e) {
-    await recordMoved(storage, config, gaii, first, e, { appId: options.app_id, source: 'voice-speech' });
+  const call = await runHeldCall({
+    storage, config, gaii, plan: first, appId: options.app_id, source: 'voice-speech', signal,
     // The one status table every AI path uses (services/ai/errors.ts). A model that does not make
     // mp3 refuses it every time: the refusal says to ask for pcm (A1).
-    throw providerFailureOf(e, { hint: speechFormatHint(options.response_format) });
-  }
-  const { response, plan, unitPrice, estimate, extCost, audio } = answer;
+  }, attempt).catch((e: unknown) => { throw providerFailureOf(e, { hint: speechFormatHint(options.response_format) }); });
+  const { route } = call;
+  const { response, plan, listed, extCost, audio } = call.result;
   const generation = response.headers.get('x-generation-id');
   const reader = response.body!.getReader(); let size = 0, cost: number | undefined = extCost, result;
   const audioHash = createHash('sha256');
@@ -350,12 +356,12 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
       try { cost = await generationCost(plan.key, plan.baseUrl, generation); }
       catch (error) { logger.warn('[voice] exact speech cost unavailable; catalogue estimate retained', { error: String(error) }); }
     }
-    result = await settled(storage, config, gaii, plan, options, '', cost ?? estimate, { prompt: 0, completion: 0 }, 'voice-speech',
+    const charge = cost !== undefined ? callCost({ type: plan.providerType, model: plan.model, characters, reported: cost }) : listed;
+    result = await settled(config, gaii, call, '', charge, { prompt: 0, completion: 0 },
       size ? 'sha256:' + audioHash.digest('hex') : undefined,
       // The record says it is audio, of the type the provider actually sent, so its label reads as
       // audio and the deep-fake rule applies when the clip is published.
       { mediaKind: 'audio', mediaType: audio.mime });
   }
-  route.attempts[route.attempts.length - 1].costUsd = cost ?? estimate;
-  await emit({ type: 'done', model: plan.model, bytes: size, audio, cost_usd: cost ?? estimate, key_source: plan.keyScope, cost_exact: cost !== undefined, cost_known: cost !== undefined || unitPrice !== undefined, syntheticAudio: true, route, ...result });
+  await emit({ type: 'done', model: plan.model, bytes: size, audio, cost_usd: cost ?? listed.costUsd, key_source: plan.keyScope, cost_exact: cost !== undefined, cost_known: cost !== undefined || listed.costSource !== 'none', syntheticAudio: true, route, ...result });
 }

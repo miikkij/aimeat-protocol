@@ -21,6 +21,8 @@
  *   `spend` is null by construction.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-admin-usage-page
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A call an agent reports does not move the node's key figure, and its owner
+ *     still reads it as reported (security review portion 31).
  *   v1.1.0 — 2026-10-02 — keys.chat.metered_here is true on a node without the shared chat key (the
  *     node route meters the chat); it is false only on the shared key.
  *   v1.0.0 — 2026-09-12 — Initial, with the Usage page's rebuild.
@@ -139,6 +141,33 @@ await test('A period both sides given is answered for exactly that period', asyn
     const r = await page(`?from=${today}&to=${today}`);
     assert(r.body.ok === true, `ok: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data.from === today && r.body.data.to === today, 'it answered for the day asked');
+});
+
+await test('A call an agent reports is on nobody\'s bill but its owner\'s: the node\'s key figure does not move', async () => {
+    const house = async () => (await json('/v1/admin/usage/house', { headers: { Authorization: `Bearer ${opToken}` } })).body.data;
+    const pageBefore = (await page()).body.data.whose_money, houseBefore = await house();
+    const auth = { Authorization: `Bearer ${otherToken}` };
+    const agent = await json('/v1/agents', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'reporter', owner: otherName, capabilities: ['memory'] }) });
+    assert(agent.status === 201, `register the agent: ${agent.status} ${JSON.stringify(agent.body.error)}`);
+    const sent = await json('/v1/agents/reporter/telemetry', { method: 'POST', headers: auth, body: JSON.stringify({ type: 'llm_call',
+        data: { model: 'claude-sonnet-4-6', provider: 'openrouter', cost_usd: 0.5, api_key_scope: 'node', run_id: 'run-reported' } }) });
+    assert(sent.status === 201, `the report is taken: ${sent.status} ${JSON.stringify(sent.body.error)}`);
+
+    const pageAfter = (await page()).body.data.whose_money, houseAfter = await house();
+    assert(pageAfter.house.cost_usd === pageBefore.house.cost_usd && pageAfter.drawn_usd === pageBefore.drawn_usd,
+        `the page's node-key figure: ${pageBefore.house.cost_usd} then ${pageAfter.house.cost_usd}`);
+    assert(houseAfter.by_key_scope.node.calls === houseBefore.by_key_scope.node.calls, 'the split\'s node-key calls did not move');
+    assert(!houseAfter.top_house_spenders.some((s: { owner_ghii: string }) => s.owner_ghii.startsWith(`${otherName}@`)),
+        'the account is not named among those who spent the node\'s key');
+    assert(Math.abs(pageAfter.own.cost_usd - pageBefore.own.cost_usd - 0.5) < 1e-6, `it is on the page beside it: ${pageAfter.own.cost_usd}`);
+
+    // The owner reads the report as the agent gave it: the summary, the split by key, and the run.
+    const bill = (await json('/v1/ledger/billing', { headers: auth })).body.data;
+    assert(Math.abs(bill.billable.cost_usd - 0.5) < 1e-6 && bill.by_model[0]?.api_key_scope === 'node', `billing: ${JSON.stringify(bill.by_model)}`);
+    const split = (await json('/v1/ledger/usage?group_by=scope', { headers: auth })).body.data.groups;
+    assert(split.length === 1 && split[0].key === 'node', `the split by key: ${JSON.stringify(split)}`);
+    const runs = (await json('/v1/ledger/usage/runs?run_id=run-reported', { headers: auth })).body.data.runs;
+    assert(runs.length === 1 && Math.abs(runs[0].cost_usd - 0.5) < 1e-6, `the run: ${JSON.stringify(runs)}`);
 });
 
 await test('Both doors are operator-only', async () => {

@@ -11,6 +11,8 @@
  *   - getUsageHistory(storage, gaii, days) — the read
  * @usage  import { getUsageHistory } from './usage-history.js';
  * @version-history
+ *   v1.1.2 — 2026-12-22 — The per-app sums are kept in objects with no inherited names, so an app id
+ *     such as `__proto__` is one more row (security review portion 31, F-0856a54d03).
  *   2026-12-22 — The per-app sums have no prototype, so an app id `__proto__` is a row of its own and
  *     changes no other object (security review portion 43).
  *   v1.1.1 — 2026-11-05 — Moved unchanged from src/services/ai-usage-history.ts to src/services/ai/usage-history.ts (codebase analysis 2026-11-03, item D-h).
@@ -22,6 +24,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { todayKey, type UsageRecord } from './completion.js';
 import { mergePerApp } from './app-id.js';
+import { nameMap } from '../../utils/name-map.js';
 
 /** A rolled-up spend window (today / 7d / 30d) — same per-app shape as a day, summed. */
 export interface UsageWindow {
@@ -42,8 +45,8 @@ export interface UsageHistory {
   windows: { d1: UsageWindow; d7: UsageWindow; d30: UsageWindow };
 }
 
-/** per_app has no prototype: an app id is what a caller sent, `__proto__` included. */
-const emptyWindow = (): UsageWindow => ({ cost_usd: 0, tokens: 0, calls: 0, audio_seconds: 0, per_app: Object.create(null) });
+// `per_app` is keyed by app ids a caller wrote (utils/name-map.ts), here and in the order below.
+const emptyWindow = (): UsageWindow => ({ cost_usd: 0, tokens: 0, calls: 0, audio_seconds: 0, per_app: nameMap() });
 
 function accumulateWindow(win: UsageWindow, rec: UsageRecord): void {
   win.cost_usd += rec.total_cost_usd || 0;
@@ -90,7 +93,7 @@ export async function getUsageHistory(storage: Storage, gaii: string, days = 30)
   }
 
   // App ordering derived from the CHARTED series so every dataset has a day to land on.
-  const appSpend: Record<string, number> = Object.create(null);
+  const appSpend = nameMap<number>();
   for (const rec of series) {
     for (const [app, m] of Object.entries(rec.per_app || {})) {
       appSpend[app] = (appSpend[app] || 0) + (m.cost_usd || 0);

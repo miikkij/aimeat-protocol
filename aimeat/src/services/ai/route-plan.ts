@@ -37,6 +37,20 @@
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   v1.15.0 — 2026-12-22 — A provider of the owner's that takes a key and has none saved does not keep the
+ *     call from the node's providers: removing only the key had left the owner's agents and chat without
+ *     a model on a node with a key of its own.
+ *   v1.14.2 — 2026-12-22 — The owner's key is read for the provider the call is planned with, as an agent's was (key-binding.ts openStoredKey).
+ *   v1.14.1 — 2026-12-22 — A candidate says when the model is the account's own choice on a provider of the
+ *     node (accountModel), and such a provider is skipped for what failed for this account alone
+ *     (ai/health.ts; security review portion 31, F-32b2bf8374).
+ *   v1.14.0 — 2026-12-22 — Security review portion 31: speech, transcription, embeddings and unpriced
+ *     pictures on the node's key are priced and held (F-6857f5f329); a provider the operator pays by an
+ *     environment key asks the account's allowance (F-dcb0509f9a); the EU-only replacement model meets
+ *     the policy and the ceiling (F-e9114ed9cf); the rules about moving away from the first provider
+ *     read the first provider of the order, passed over or not (F-ae08eb212c); a call refused because
+ *     the saved key is held names the changed address instead of a missing key, with the reason
+ *     `key-held` of its own (F-e3659c17ab).
  *   v1.14.0 — 2026-12-23 — The node's default follows a list whose every provider has no key: removing
  *     only the key of the owner's provider stopped every agent run and the chat with NO_API_KEY.
  *   v1.13.0 — 2026-11-07 — `modelsLocked`: under the operator's lock a model the owner set on a provider
@@ -96,12 +110,15 @@ import {
   TYPE_CAPABILITIES, typeAllowed, providerTarget, NODE_OPENROUTER_ID, type AiProvider,
 } from './providers.js';
 import { readAgentProviderKey, readOwnerProviderKey } from './provider-store.js';
-import { healthKey, seedHealth, skipReason, statusOf } from './health.js';
+import { AGENT_KEY_PREFIX, heldKeyRefusal, heldKeysOf, keyHostsOf, providerKeyRecords } from './key-binding.js';
+import { healthKey, nodeSkipReason, seedHealth, skipReason, statusOf } from './health.js';
+import { nodeDefaultModels } from './model-defaults.js';
 import { defaultsFor, type LoadedRouting, type RoutingRules } from './routing.js';
 import { isFixedType, type AiCapability, type AiOp, type AiTarget } from './types.js';
 import { UNSET_MODEL } from './unset-model.js';
 import { catalogModel } from './catalog/store.js';
-import { textPricePerMtok, uncataloguedTextCost } from './catalog/price.js';
+import { textPricePerMtok } from './catalog/price.js';
+import { estimatedCallPrice, inputPriceUsd, type CallEstimate } from './call-estimate.js';
 import { canonicalModelKey, equivalentModels } from './catalog/equivalence.js';
 import { extensionRunner } from './extension-provider.js';
 import { nodeKeyOutputCap, nodeKeyRoomUsd, tooCostlyMessage, type NodeKeyHold } from './node-key-hold.js';
@@ -117,6 +134,9 @@ export interface AiCandidate {
   keyScope: 'agent' | 'own' | 'node';
   chosenBy: ChosenBy;
   policyChoseModel: boolean;
+  /** A provider of the node only: the model is the account's choice, not the operator's, so a failure
+   *  on it says little about the provider for the other accounts (ai/health.ts). */
+  accountModel?: boolean;
   /** Node key only: what is left of the owner's allowance. */
   allowanceRemainingUsd?: number;
   /** The allowance was spent and the free model answers instead of a refusal. */
@@ -136,11 +156,13 @@ export interface NodeKeyAnswer {
   /** What one more call may cost this account (ai-allowance.ts NodeKeyStanding). */
   headroomUsd?: number;
   nodeHeadroomUsd?: number;
+  /** The node gives no allowance, so none limits this key (`provider` only). */
+  unlimited?: boolean;
 }
 
 export type RejectReason =
   | 'problem' | 'type-not-allowed' | 'capability-off' | 'requires-local' | 'host-not-allowed' | 'no-model'
-  | 'policy' | 'no-key' | 'node-key-host' | 'allowance-spent' | 'untested' | 'failing' | 'leaves-machine' | 'too-costly'
+  | 'policy' | 'no-key' | 'key-held' | 'node-key-host' | 'allowance-spent' | 'untested' | 'failing' | 'leaves-machine' | 'too-costly'
   | 'too-small' | 'region';
 
 export interface RejectedCandidate {
@@ -184,12 +206,13 @@ export interface RoutePlanInput {
    *  own providers is set aside, and the policy's first allowed model for that provider is used. */
   modelsLocked?: boolean;
   /** Whether the node's key may pay for this owner (ai-allowance.ts nodeKeyStanding), read at most once.
-   *  The shape is written out here: importing it would close a cycle through ai/completion.ts. */
-  nodeAllowance: () => Promise<NodeKeyAnswer>;
+   *  The shape is written out here: importing it would close a cycle through ai/completion.ts.
+   *  `openrouter` is the node's own OpenRouter key, `provider` a key the operator named for a provider. */
+  nodeAllowance: (key: 'openrouter' | 'provider') => Promise<NodeKeyAnswer>;
   /** What the call will use, for the owner's price ceiling: the prompt's tokens (a quarter of its
    *  length) and the answer's cap. Absent, a text call is estimated at 1024 tokens each way.
    *  `inputTokens` is everything the call sends (ai/call-size.ts): a call on the node's key is priced by it. */
-  estimate?: { promptTokens?: number; maxTokens?: number; inputTokens?: number };
+  estimate?: CallEstimate;
   /** The app's order of preference for this capability, from `prefer.<capability>` in its meta:
    *  provider types and model references. It orders the owner's candidates and adds none. */
   appPrefer?: string[];
@@ -245,12 +268,26 @@ function modelOf(p: AiProvider, cap: AiCapability, input: RoutePlanInput): strin
   return input.modelsLocked ? undefined : p.capabilities[cap]?.model;
 }
 
+/** Whether this is the model the operator chose for a provider of the node: its own capability's model,
+ *  or for the node's OpenRouter key one of the node's defaults or the free router. */
+function isNodeModel(config: AimeatConfig, p: AiProvider, cap: AiCapability, model: string): boolean {
+  const own = p.id === NODE_OPENROUTER_ID ? [...nodeDefaultModels(config), freeModelOf(config)] : [p.capabilities[cap]?.model];
+  return own.some(m => !!m && (m === model || parseModelRef(m).id === model));
+}
+
 /** One entry of the raw order: the provider, who chose it, and for a same-model fallback on another
  *  type the model's reference there (`openrouter:anthropic/claude-opus-5.5`). */
 type RawEntry = [AiProvider, ChosenBy, string?];
 
+interface RawOrder {
+  list: RawEntry[]; chosenBy: ChosenBy; ownerListed: boolean;
+  /** The node's providers, tried when every provider of the list takes a key and has none saved: such a
+   *  list is the list of an owner who set up nothing. Empty for a named provider and a role. */
+  whenKeyless: RawEntry[];
+}
+
 /** The ordered list before any filter. */
-function rawOrder(input: RoutePlanInput): { list: RawEntry[]; chosenBy: ChosenBy; ownerListed: boolean } {
+function rawOrder(input: RoutePlanInput): RawOrder {
   const { providers, capability } = input;
   const all = [...providers.owner, ...providers.node];
   const byId = new Map(all.map(p => [p.id, p]));
@@ -267,7 +304,7 @@ function rawOrder(input: RoutePlanInput): { list: RawEntry[]; chosenBy: ChosenBy
         { provider: input.namedProvider, next: { description: 'List your AI providers', method: 'GET', url: '/v1/ai/providers' } });
     }
     push(named, 'call-provider');
-    return { list: out, chosenBy: 'call-provider', ownerListed: true };
+    return { list: out, chosenBy: 'call-provider', ownerListed: true, whenKeyless: [] };
   }
 
   if (input.roleOrder && !input.requested) {
@@ -278,7 +315,7 @@ function rawOrder(input: RoutePlanInput): { list: RawEntry[]; chosenBy: ChosenBy
       const p = byId.get(e.provider);
       if (p) push(p, 'role', e.model);
     }
-    return { list: out, chosenBy: 'role', ownerListed: true };
+    return { list: out, chosenBy: 'role', ownerListed: true, whenKeyless: [] };
   }
 
   const d = defaultsFor(capability, input.routing);
@@ -303,7 +340,8 @@ function rawOrder(input: RoutePlanInput): { list: RawEntry[]; chosenBy: ChosenBy
     const ofType = (p: AiProvider) => !typed || p.type === typed;
     for (const [p] of ordered) if (ofType(p)) push(p, 'call-model');
     for (const p of providers.owner) if (ofType(p) && serves(p, capability)) push(p, 'call-model');
-    if (!out.length || typed) for (const p of providers.node) if (ofType(p) && serves(p, capability)) push(p, 'call-model');
+    const ofNode = providers.node.filter(p => ofType(p) && serves(p, capability));
+    if (!out.length || typed) for (const p of ofNode) push(p, 'call-model');
     // Then the same model at another type, as the catalogue matches it (catalog/equivalence.ts): the
     // only fallback a named model has (plan 11, section 6).
     if (out.length && typed) {
@@ -317,15 +355,18 @@ function rawOrder(input: RoutePlanInput): { list: RawEntry[]; chosenBy: ChosenBy
         + `Add one, or name a model of a provider you have (${all.map(p => `${p.id} (${p.type})`).join(', ') || 'none yet'}).`,
         { model: input.requested, provider: typed, next: { description: 'List your AI providers', method: 'GET', url: '/v1/ai/providers' } });
     }
-    return { list: out, chosenBy: 'call-model', ownerListed: true };
+    return { list: out, chosenBy: 'call-model', ownerListed: true, whenKeyless: ofNode.filter(p => !seen.has(p.id)).map((p): RawEntry => [p, 'call-model']) };
   }
 
   for (const [p, by] of ordered) push(p, by);
-  if (!ownerListed) {
-    for (const p of providers.node) if (serves(p, capability) && modelOf(p, capability, input)) push(p, 'node-default');
-  }
-  const list = input.appPrefer?.length ? byAppPreference(out, input.appPrefer) : out;
-  return { list, chosenBy: list[0]?.[1] ?? 'node-default', ownerListed };
+  const ofNode = providers.node.filter(p => serves(p, capability) && modelOf(p, capability, input));
+  if (!ownerListed) for (const p of ofNode) push(p, 'node-default');
+  const preferred = (entries: RawEntry[]): RawEntry[] => (input.appPrefer?.length ? byAppPreference(entries, input.appPrefer) : entries);
+  const list = preferred(out);
+  return {
+    list, chosenBy: list[0]?.[1] ?? 'node-default', ownerListed,
+    whenKeyless: preferred(ofNode.filter(p => !seen.has(p.id)).map((p): RawEntry => [p, 'node-default'])),
+  };
 }
 
 /**
@@ -351,27 +392,43 @@ function byAppPreference(list: RawEntry[], prefer: string[]): RawEntry[] {
 }
 
 /**
- * The node's providers for a call whose every listed provider was rejected because it has no key: none
- * when the caller named the provider or a role, when the call must stay on this machine, or when a
- * rejected provider is on this machine and the owner's rules keep a fallback there.
+ * One call on a key the operator pays with, priced against what is left for the account (less what its
+ * calls in flight hold). A price the catalogue names refuses the call when it does not fit. A guess
+ * (call-estimate.ts: a model or an operation the catalogue does not price) holds at most what is left:
+ * one such call runs, calls side by side see each other, and with nothing left it is a spent allowance
+ * (secaudit2026oct26, node-key-unpriced-model-zero-hold; for speech, transcription, embeddings and
+ * pictures since security review portion 31, F-6857f5f329).
  */
-function nodeDefaultsAfterKeyless(input: RoutePlanInput, list: RawEntry[], chosenBy: ChosenBy, rejected: RejectedCandidate[]): RawEntry[] {
-  if (!list.length || chosenBy === 'call-provider' || chosenBy === 'role' || input.requires?.local) return [];
-  if (rejected.length !== list.length || !rejected.every(r => r.reason === 'no-key')) return [];
-  if (!list.every(([p]) => p.source === 'owner' && (p.leaves || input.rules.fallbackMayLeaveMachine))) return [];
-  const { capability } = input;
-  // A model named with its type already has the node's providers of that type in the list.
-  if (input.requested) {
-    const { type } = parseModelRef(input.requested);
-    return input.providers.node.filter(p => (!type || p.type === type) && serves(p, capability)).map((p): RawEntry => [p, 'call-model']);
+function priceOnNodeKey(
+  input: RoutePlanInput, p: AiProvider, model: string, allowance: NodeKeyAnswer,
+): { usd: number; room: number; tooCostly: boolean; hold: NodeKeyHold } {
+  const { config, gaii, capability } = input;
+  // The answer's length is at most the operator's limit. Priced by everything the call sends
+  // (inputTokens: tools, pictures, files; ai/call-size.ts, secaudit2026oct26); the owner's own ceiling
+  // keeps reading promptTokens.
+  const maxTokens = nodeKeyOutputCap(config, input.estimate?.maxTokens);
+  const cap = maxTokens ? { maxTokens } : {};
+  if (!allowance.mayPay || allowance.unlimited) {
+    return { usd: 0, room: 0, tooCostly: false, hold: { estimateUsd: 0, ...cap, room: allowance, ...(allowance.unlimited ? { unlimited: true } : {}) } };
   }
-  return input.providers.node.filter(p => serves(p, capability) && modelOf(p, capability, input)).map((p): RawEntry => [p, 'node-default']);
+  const size = { maxTokens: DEFAULT_ESTIMATE_TOKENS, ...input.estimate, ...cap };
+  const { usd, priced } = estimatedCallPrice(p.type, model, capability, size, { onNodeKey: true });
+  const room = nodeKeyRoomUsd(gaii, allowance);
+  const estimateUsd = priced ? usd : Math.min(usd, Math.max(0, room));
+  return {
+    usd, room, tooCostly: priced ? usd > room : !(room > 0),
+    hold: {
+      estimateUsd, ...cap, room: allowance, ...(priced ? {} : { guessed: true }),
+      inputUsd: Math.min(estimateUsd, inputPriceUsd(p.type, model, capability, size, { onNodeKey: true })),
+    },
+  };
 }
 
 /** Plan the call: the candidates in order and every rejection with its reason. */
 export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
   const { storage, config, gaii, capability, rules } = input;
-  const { list, chosenBy, ownerListed } = rawOrder(input);
+  const { list, chosenBy, ownerListed, whenKeyless } = rawOrder(input);
+  let withoutKey = 0;
   // Speech moves to another provider only when the owner allows another voice (plan 11, section 7).
   const allowFallback = rules.fallback && input.fallback !== false && chosenBy !== 'call-provider'
     && (capability !== 'speech' || rules.speechVoiceMayChange);
@@ -381,15 +438,30 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
   const reject = (p: AiProvider, reason: RejectReason, message: string, extra: Partial<RejectedCandidate> = {}) =>
     rejected.push({ provider: p.id, title: p.title, reason, message, ...extra });
   let allowance: NodeKeyAnswer | null = null;
+  let envAllowance: NodeKeyAnswer | null = null;
   const deferred: Array<{ candidate: AiCandidate; message: string }> = [];
   const lastResort: AiCandidate[] = [];
+  // The first provider of the order that has a model for this call, whether it may answer now or is
+  // passed over (untested, failing, no key). What the rules say about moving away from the first
+  // provider is judged against it: judged against the first candidate, a local provider marked failing
+  // left the place to an outside one, and prompts the rules keep on this machine went out (security
+  // review portion 31, F-ae08eb212c).
+  let leading: AiProvider | undefined;
+  const leavesMachine = (p: AiProvider): boolean => p.leaves && !rules.fallbackMayLeaveMachine
+    && [candidates[0]?.provider, leading].some(first => first && first !== p && !first.leaves);
+  /** Why the owner's price ceiling per call refuses this model, or null; an unpriced model passes. */
+  const overCeiling = (p: AiProvider, model: string): string | null => {
+    if (rules.maxCostPerCallUsd === null) return null;
+    const est = estimateCallUsd(p.type, model, capability, input.estimate);
+    return est !== undefined && est > rules.maxCostPerCallUsd
+      ? `${p.title}'s ${model} would cost about $${est.toFixed(4)} for this call, over your ceiling of $${rules.maxCostPerCallUsd}.` : null;
+  };
 
-  const order = [...list];
-  for (let i = 0; candidates.length < wanted; i++) {
-    // The end of the owner's list, once: the node's default follows when no listed provider has a key.
-    if (i === list.length) order.push(...nodeDefaultsAfterKeyless(input, list, chosenBy, rejected));
-    if (i >= order.length) break;
-    const [p, by, sameModelRef] = order[i];
+  for (const [p, by, sameModelRef] of list) {
+    if (candidates.length >= wanted) break;
+    // With no fallback the provider that waits behind the working ones is the call's only one: it is
+    // tried below, and the next one does not take its place.
+    if (!allowFallback && deferred.length) break;
     const requested = sameModelRef ?? input.requested;
     if (p.problem) { reject(p, 'problem', p.problem); continue; }
     if (!typeAllowed(config, p.type)) { reject(p, 'type-not-allowed', `This server does not allow ${p.type} providers.`); continue; }
@@ -425,7 +497,9 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     // by the catalogue's key for one model across types (catalog/equivalence.ts). So does an
     // embedding, always: another model's vectors cannot be compared with the first one's (plan 11,
     // section 7).
-    if ((input.requested || capability === 'embed') && candidates.length && canonicalModelKey(chosen.model) !== canonicalModelKey(candidates[0].model)) continue;
+    const firstModel = (candidates[0] ?? deferred[0]?.candidate)?.model;
+    if ((input.requested || capability === 'embed') && firstModel && canonicalModelKey(chosen.model) !== canonicalModelKey(firstModel)) continue;
+    leading ??= p;
     // Files: only a model that reads them itself, unless OpenRouter converts the PDF for it with the
     // engine the owner chose (plan 11, section 3b). The node converts nothing. A model the catalogue
     // does not know is given the benefit of the doubt, as the owner turned the capability on.
@@ -447,13 +521,8 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     }
 
     // ── the price ceiling (the owner's rule), from the catalogue; an unpriced model passes ──
-    if (rules.maxCostPerCallUsd !== null) {
-      const est = estimateCallUsd(p.type, chosen.model, capability, input.estimate);
-      if (est !== undefined && est > rules.maxCostPerCallUsd) {
-        reject(p, 'too-costly', `${p.title}'s ${chosen.model} would cost about $${est.toFixed(4)} for this call, over your ceiling of $${rules.maxCostPerCallUsd}.`);
-        continue;
-      }
-    }
+    const over = overCeiling(p, chosen.model);
+    if (over) { reject(p, 'too-costly', over); continue; }
 
     // ── the key that pays ──
     let key: string | undefined;
@@ -471,7 +540,19 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
       // call becomes the EU's own default here, before it is priced; a model the caller named is kept,
       // and the region below refuses it.
       if (p.type === 'openrouter') model = await euOnlyModelFor(config, model, capability, { tools: !!input.requires?.tools }, !!input.requested);
-      allowance ??= await input.nodeAllowance();
+      // A model the rules above never saw is checked against them again: the operator's allowed list,
+      // the owner's policy and the owner's price ceiling (security review portion 31, F-e9114ed9cf).
+      if (model !== chosen.model) {
+        // The policy's question for a model the node chose is the free model's, whatever the model.
+        if (!freeModelAllowed(input.policy, model, p.type)) {
+          const message = `${p.title} answers in the EU only on this server. ${chosen.model} is not offered there, and the model it uses instead, ${model}, is not allowed by your model rules. Allow it, or name a model that is allowed and offered in the EU.`;
+          reject(p, 'policy', message, { model, error: new AiCompletionError('AI_MODEL_NOT_ALLOWED', 403, message, { model, capability }) });
+          continue;
+        }
+        const over = overCeiling(p, model);
+        if (over) { reject(p, 'too-costly', over); continue; }
+      }
+      allowance ??= await input.nodeAllowance('openrouter');
       allowanceRemainingUsd = allowance.remainingUsd;
       // When the node's key may not pay any more (ai-allowance.ts nodeKeyStanding: a spent allowance
       // in 'refuse' mode, or a daily limit reached in 'limits' mode): a text call that named no
@@ -482,22 +563,8 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
       // A call that would cost more than is left for this account is the same case: it is priced
       // here from the prompt's size and the answer's length (at most the operator's limit), less what
       // the account's calls in flight hold (ai/node-key-hold.ts; secaudit2026oct22).
-      const maxTokens = nodeKeyOutputCap(config, input.estimate?.maxTokens);
-      // Priced by everything the call sends (inputTokens: tools, pictures, files; ai/call-size.ts,
-      // secaudit2026oct26); the owner's own ceiling above keeps reading promptTokens.
-      const promptTokens = input.estimate?.inputTokens ?? input.estimate?.promptTokens;
-      const sized = { ...input.estimate, ...(promptTokens !== undefined ? { promptTokens } : {}), ...(maxTokens ? { maxTokens } : {}) };
-      const priced = allowance.mayPay ? estimateCallUsd(p.type, model, capability, sized) : undefined;
-      const room = allowance.mayPay ? nodeKeyRoomUsd(gaii, allowance) : 0;
-      // A text model the catalogue does not price (openrouter/auto, a model it does not list) is priced
-      // by the rates settlement falls back to, and holds at most what is left: one such call runs as
-      // before, and calls side by side see each other; with nothing left it is a spent allowance
-      // (secaudit2026oct26, node-key-unpriced-model-zero-hold).
-      const unpriced = allowance.mayPay && priced === undefined && TOKEN_PRICED.includes(capability)
-        ? uncataloguedTextCost(p.type, model, sized.promptTokens ?? DEFAULT_ESTIMATE_TOKENS, sized.maxTokens ?? DEFAULT_ESTIMATE_TOKENS).costUsd
-        : undefined;
-      const est = unpriced !== undefined ? Math.min(unpriced, Math.max(0, room)) : priced;
-      const tooCostly = unpriced !== undefined ? !(room > 0) : est !== undefined && est > room;
+      const price = priceOnNodeKey(input, p, model, allowance);
+      const { tooCostly, room } = price;
       if (!allowance.mayPay || tooCostly) {
         const free = freeModelOf(config);
         const freeAllowed = input.op === 'text' && !!free && freeModelAllowed(input.policy, free, p.type);
@@ -511,7 +578,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
         if (freeAllowed && !input.requested && lastResortOn) {
           model = free; degradedToFree = true;
         } else if (!(freeAllowed && model === free)) {
-          const spent = tooCostly ? tooCostlyMessage(unpriced ?? est!, room) : allowance.message;
+          const spent = tooCostly ? tooCostlyMessage(price.usd, room) : allowance.message;
           if (keySpent && !tooCostly) {
             reject(p, 'allowance-spent', spent!, { error: new AiCompletionError('AI_BALANCE_SPENT', 402, spent!) });
             continue;
@@ -526,16 +593,41 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
           continue;
         }
       }
-      nodeKey = { estimateUsd: degradedToFree || est === undefined ? 0 : est, ...(maxTokens ? { maxTokens } : {}), room: allowance };
+      nodeKey = degradedToFree ? { ...price.hold, estimateUsd: 0, inputUsd: 0, guessed: false } : price.hold;
     } else if (p.auth.type === 'env') {
       key = (process.env[p.auth.env ?? ''] ?? '').trim() || undefined;
       if (!key && !p.auth.optional) { reject(p, 'no-key', `The operator named ${p.auth.env} as the key for '${p.id}', and it is not set.`); continue; }
-      if (key) keyScope = 'node';
+      if (key) {
+        keyScope = 'node';
+        // The operator pays here too, so the account's allowance is asked, the call priced and held as
+        // on the node's own key (security review portion 31, F-dcb0509f9a). On a node that gives no
+        // allowance at all, such a provider is the operator's own for everyone, with no limit, as
+        // before (allowance.ts nodeKeyStanding). A provider on this machine costs nothing.
+        if (p.type !== 'local') {
+          const standing = envAllowance ??= await input.nodeAllowance('provider');
+          const price = priceOnNodeKey(input, p, model, standing);
+          if (!standing.mayPay || price.tooCostly) {
+            const message = price.tooCostly ? tooCostlyMessage(price.usd, price.room)
+              : standing.message ?? 'Your allowance on this server is used up. Add more, or set your own key in your AI settings.';
+            reject(p, 'allowance-spent', message, { error: new AiCompletionError('QUOTA_EXHAUSTED', 402, message) });
+            continue;
+          }
+          if (!standing.unlimited) allowanceRemainingUsd = standing.remainingUsd;
+          nodeKey = { ...price.hold, namedLengthOnly: true };
+        }
+      }
     } else if (p.auth.type === 'key') {
-      key = (await readOwnerProviderKey(storage, config, gaii, p.id)) ?? undefined;
+      key = (await readOwnerProviderKey(storage, config, gaii, p)) ?? undefined;
       if (!key) {
+        // A key this call could use may be saved and held, because the provider's address changed after
+        // it was set (key-binding.ts): that is the reason then, not that no key is set.
+        const saved = (await providerKeyRecords(storage, gaii, p.id))
+          .filter(r => !r.key.startsWith(AGENT_KEY_PREFIX) || r.key === `${AGENT_KEY_PREFIX}${input.agent}.${p.id}`);
+        const held = saved.length ? heldKeysOf(p.id, p.title, saved, await keyHostsOf(storage, gaii, p)) : undefined;
         const nodeHost = p.legacy?.provider === 'openrouter' && p.type !== 'openrouter' && !!nodeOpenRouterKey(config);
-        if (nodeHost) {
+        if (held) {
+          reject(p, 'key-held', held.message, { error: heldKeyRefusal(p, held.sends_to) });
+        } else if (nodeHost) {
           const message = 'This server\'s shared AI key is sent only to OpenRouter. To use another address, add your own API key in your AI settings.';
           reject(p, 'node-key-host', message, { error: new AiCompletionError('NODE_KEY_HOST', 403, message) });
         } else {
@@ -543,6 +635,14 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
             ? 'No OpenRouter API key configured. Set one in Settings.'
             : `No API key is set for your provider '${p.title}'. Set it on the AI models page.`;
           reject(p, 'no-key', message, { error: new AiCompletionError('NO_API_KEY', 400, message) });
+          // The last of a list of providers without a key: the node's own follow (RawOrder.whenKeyless),
+          // unless the owner said that only the chosen providers are tried, or that an error is shown
+          // instead of another provider. An embedding needs the same model, as in every fallback. The
+          // rules above and below judge them as any other, so a prompt kept on this machine stays.
+          if (++withoutKey === list.length && allowFallback && rules.extendToPool) {
+            const sameVectors = (q: AiProvider) => canonicalModelKey(modelOf(q, capability, input) ?? '') === canonicalModelKey(chosen.model);
+            list.push(...whenKeyless.filter(([q]) => capability !== 'embed' || sameVectors(q)));
+          }
         }
         continue;
       }
@@ -559,7 +659,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
       continue;
     }
     // ── data does not leave this machine on a fallback from a local provider ──
-    if (candidates.length && !candidates[0].provider.leaves && p.leaves && !rules.fallbackMayLeaveMachine) {
+    if (leavesMachine(p)) {
       reject(p, 'leaves-machine', `${p.title} is outside this machine, and your rules keep a fallback from a local provider on it.`);
       continue;
     }
@@ -587,6 +687,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
       ...(allowanceRemainingUsd !== undefined ? { allowanceRemainingUsd } : {}),
       ...(degradedToFree ? { degradedToFree } : {}),
       ...(nodeKey ? { nodeKey } : {}),
+      ...(p.source !== 'owner' && !input.modelsLocked && model === chosen.model && !isNodeModel(config, p, capability, model) ? { accountModel: true } : {}),
     };
     // A call that names the provider (the owner's own test among them) reaches it whatever its health:
     // the caller asked for that one, and a test is how a refused key is found fixed. Otherwise a
@@ -594,13 +695,10 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     // The free model on the node's key waits behind every candidate that answers with the model the
     // call would have had: it is the last resort (Jouni, 2026-10-25).
     if (degradedToFree) { lastResort.push(candidate); continue; }
-    const skip = by === 'call-provider' ? null : skipReason(hk);
+    const skip = by === 'call-provider' ? null : p.source === 'owner' ? skipReason(hk) : nodeSkipReason(gaii, p.id, capability);
     if (skip) { deferred.push({ candidate, message: `${p.title}'s ${capability} is skipped: ${skip}.` }); continue; }
     candidates.push(candidate);
   }
-  // The node's default was tried after a list with no key and refused too: its reason (a spent balance,
-  // a policy) is the answer, as for an owner with no provider, and the missing keys come after it.
-  if (order.length > list.length) rejected.push(...rejected.splice(0, list.length));
   // SKIPPING IS FOR GOING ROUND, never for refusing. The health state exists so that a call moves past
   // a failing provider to one that works; with nothing to move to, skipping would only turn a passing
   // fault into a refusal for five minutes, so the failing one is tried: it is the probe the wait was
@@ -609,7 +707,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
   else for (const d of deferred) reject(d.candidate.provider, 'failing', d.message);
   for (const c of lastResort) {
     if (candidates.length >= wanted) break;
-    if (candidates.length && !candidates[0].provider.leaves && c.provider.leaves && !rules.fallbackMayLeaveMachine) {
+    if (leavesMachine(c.provider)) {
       reject(c.provider, 'leaves-machine', `${c.provider.title} is outside this machine, and your rules keep a fallback from a local provider on it.`);
       continue;
     }

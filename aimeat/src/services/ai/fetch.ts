@@ -12,6 +12,7 @@
  * @usage
  *   createOpenAICompatible({ name, baseURL, apiKey, fetch: aiFetch() })
  * @version-history
+ *   v1.0.2 — 2026-12-22 — AI_ANSWER_MAX_BYTES is exported for the chat proxy (security review portion 31).
  *   v1.0.1 — 2026-10-05 — A JSON answer is read under a 64 MB ceiling (secaudit 2026-10, C6).
  *   v1.0.0 — 2026-09-28 — Initial, with the gateway (V1 of the System 2 plan).
  */
@@ -19,8 +20,9 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { readText } from '../../utils/read-capped.js';
 
-/** The most of one JSON answer this wrapper reads to normalise it (secaudit 2026-10, C6). */
-const AI_ANSWER_MAX_BYTES = 64 * 1024 * 1024;
+/** The most of one JSON answer this wrapper reads to normalise it (secaudit 2026-10, C6), and the most
+ *  of a whole answer the chat proxy reads (routes/llm-proxy.ts). */
+export const AI_ANSWER_MAX_BYTES = 64 * 1024 * 1024;
 
 /** Options a provider may need on its transport. V3 fills `allowOrigins` for an operator's local server. */
 export interface AiFetchOptions {

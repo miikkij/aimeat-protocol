@@ -21,6 +21,12 @@
  * @structure runJobOp(deps, job, prompt, signal) → JobOpOutcome · assertAudioInReach(deps, owner, key, viewer?)
  * @usage const outcome = await runJobOp({ storage, config }, entry.job, entry.prompt, signal);
  * @version-history
+ *   v1.11.3 -- 2026-12-22 -- The wait for the calls in flight moved to service.ts, outside the job's slot: a call
+ *     that must wait throws BudgetHeldError here (security review portion 31, round 5).
+ *   v1.11.2 -- 2026-12-22 -- A job waits for the payer's calls in flight when only they hold the daily budget
+ *     or the app's cap (ai/budget-hold.ts inBudgetTurn; security review portion 31).
+ *   v1.11.1 -- 2026-12-22 -- A transcription refuses a recording over the node's limit by its stored size,
+ *     before the bytes are loaded (security review portion 31, F-6e0370d5a2).
  *   v1.11.0 -- 2026-12-12 -- A job with `function` runs the AI function as the job's principal
  *     (services/ai-functions/job.ts) and answers its output object (AI functions phase 1).
  *   v1.10.2 -- 2026-11-08 -- The transcription's audio read asks the labels a data package version keeps of a
@@ -61,6 +67,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { completeForOwner } from '../ai/completion.js';
 import { readAiFile } from '../ai/inputs.js';
+import { assertStoredAudioSize } from '../ai/call-files.js';
 import { aiFileRefusal, AiInputHiddenError, type AiReadViewer } from '../ai/read-viewer.js';
 import { jobReader, jobCaller, jobWriter, jobReadViewer } from './starter.js';
 import { memoryWriterAsk } from '../memory/publish-gate.js';
@@ -126,7 +133,9 @@ export async function assertAudioInReach(
 }
 
 /**
- * Run the job's model call. Throws what the service function throws; service.ts records it. The run
+ * Run the job's model call. Throws what the service function throws; service.ts records it, and for a
+ * BudgetHeldError (only the payer's calls in flight leave no room, and nothing was asked) it gives the
+ * job's slot back and runs this again when there is room (ai/budget-hold.ts inBudgetTurn). The run
  * has a holder of its own for the classification rank of what it gives the model, which the usage
  * event records (classification/ai-use-rank.ts).
  */
@@ -137,10 +146,12 @@ export function runJobOp(
     signal: AbortSignal,
     /** The rank of the stored content the prompt was assembled from, when that was read in another chain. */
     promptRank?: number | null,
+    /** Has the job ended (cancelled, erased, taken over)? An AI function asks nothing more then. */
+    ended?: () => Promise<boolean>,
 ): Promise<JobOpOutcome> {
     return withAiContentRank(() => {
         if (typeof promptRank === 'number') noteAiContentRank(promptRank);
-        return runJobOpNow(deps, job, prompt, signal);
+        return runJobOpNow(deps, job, prompt, signal, ended);
     });
 }
 
@@ -149,6 +160,7 @@ async function runJobOpNow(
     job: AiJobRecord,
     prompt: string,
     signal: AbortSignal,
+    ended: (() => Promise<boolean>) | undefined,
 ): Promise<JobOpOutcome> {
     const { storage, config } = deps;
     const { payer, agent, ecoApp } = principalCaller(job.owner).payer;
@@ -170,7 +182,7 @@ async function runJobOpNow(
     // under the starter's rules; its output object is the job's answer, written as it is.
     if (job.function) {
         try {
-            const run = await runFunctionJob(deps, { owner: job.owner, function: job.function, ...(job.started_by ? { started_by: job.started_by } : {}) }, who);
+            const run = await runFunctionJob(deps, { owner: job.owner, function: job.function, ...(job.started_by ? { started_by: job.started_by } : {}) }, who, ended);
             return { value: run.output, parseJson: false, spend: { cost_usd: run.costUsd, tokens: run.tokens, ...(run.provenanceId ? { provenance_id: run.provenanceId } : {}) } };
         } catch (err) {
             if (err instanceof FunctionRunError) throw new AiJobError(err.code, err.statusCode, err.message);
@@ -220,20 +232,19 @@ async function runJobOpNow(
         const reader = jobReader({ storage, config }, job);
         let file: Awaited<ReturnType<typeof readAiFile>>;
         try {
+            // Its stored size first: a recording over the node's limit is refused before it is loaded.
+            await assertStoredAudioSize({ storage, config }, job.owner, key);
             file = await readAiFile({ storage, config }, reader, job.owner, key, { capability: 'transcription' }, { config, viewer: jobReadViewer(job) });
         } catch (err) {
             if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message);
             throw err;
         }
         if (!file) throw new AiJobError('NOT_FOUND', 404, `No such file in your storage: audio_key "${key}".`);
+        const audio = { data: file.data, mime: file.mimeType || 'application/octet-stream', filename: key.split('/').pop() || 'audio' };
         const r = await transcribeForOwner(storage, config, payer, {
             ...common,
             limit: 'exempt', // counted at the job's start, as the image op above
-            audio: {
-                data: file.data,
-                mime: file.mimeType || 'application/octet-stream',
-                filename: key.split('/').pop() || 'audio',
-            },
+            audio,
             ...(job.language ? { language: job.language } : {}),
         });
         const warnings = warningsNote(reader).classification_warnings;

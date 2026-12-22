@@ -32,6 +32,11 @@
  * @usage const view = await readAnswerTest(storage, config, ownerGhii);
  *   const record = await runAnswerTest(storage, config, ownerGhii, 'owner');
  * @version-history
+ *   v1.0.2 — 2026-12-22 — A run whose account is erased meanwhile asks no further question and keeps no
+ *     record (ai/account-watch.ts; security review portion 31), and a question is held against
+ *     what is really spent of the daily budget, so the owner's ordinary calls in flight neither refuse
+ *     it nor make the monthly loop of the owners wait (ai/budget-hold.ts). The services count each other: near
+ *     the limit a question waits a short time for the others, and then goes ahead.
  *   v1.0.1 — 2026-12-07 — The comparison asks the model not to reason and has a cap of its own
  *     (4000 tokens): with a reasoning model it spent 1500 tokens thinking and compared nothing.
  *   v1.0.0 — 2026-12-05 — Initial (wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
@@ -53,6 +58,7 @@ import {
 } from './answer-test-questions.js';
 import { readPublicFacts, readOwnFacts, type CompanyFacts } from '../company-public/facts.js';
 import { listOwnCompanies } from '../company/company-service.js';
+import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { completeForOwner, prepareAiCall } from '../ai/completion.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { updateRecord } from '../record-cas.js';
@@ -225,14 +231,15 @@ interface Asked { question: BuiltQuestion; service: AnswerService; answer: strin
 /** One service, its questions in turn. A call that fails is kept as failed with the provider's own sentence. */
 async function askService(
   storage: Storage, config: AimeatConfig, ownerGhii: string, service: AnswerService, questions: BuiltQuestion[],
-  spent: { usd: number; exact: boolean },
+  spent: { usd: number; exact: boolean }, account: AccountWatch,
 ): Promise<Asked[]> {
   const out: Asked[] = [];
   for (const question of questions) {
+    await account.mustBeThere();
     try {
       const r = await completeForOwner(storage, config, ownerGhii, {
         ...servicePrompt(question), model: service.model, provider: 'openrouter', fallback: false,
-        appId: APP_ID, caller: 'owner', maxTokens: ANSWER_MAX_TOKENS,
+        appId: APP_ID, caller: 'owner', maxTokens: ANSWER_MAX_TOKENS, besideRunning: true, feeUsd: service.estimate.searchFeeUsd,
       });
       spent.usd += r.usage.costUsd;
       if (!r.usage.costExact) spent.exact = false;
@@ -244,6 +251,7 @@ async function askService(
         out.push({ question, service, answer: r.content ?? '', note: null });
       }
     } catch (e) {
+      await account.mustBeThere();
       if (!(e instanceof AiCompletionError)) throw e;
       out.push({ question, service, answer: null, note: e.message });
     }
@@ -283,13 +291,15 @@ export async function runAnswerTest(
   const { company, facts } = found.subject;
   const questions = buildQuestions(facts);
   const estimate = estimateAnswerTest(questions.length);
+  // Erased while the services answer: no further question is asked and no record is kept.
+  const account = watchAccount(storage, ownerGhii);
   running.add(ownerGhii);
   try {
     await assertCanPay(storage, config, ownerGhii, estimate);
 
     const spent = { usd: 0, exact: true };
-    // The services side by side, each with its questions in turn.
-    const asked = (await Promise.all(ANSWER_SERVICES.map((s) => askService(storage, config, ownerGhii, s, questions, spent)))).flat();
+    const asked = (await Promise.all(ANSWER_SERVICES.map((s) => askService(storage, config, ownerGhii, s, questions, spent, account)))).flat();
+    await account.mustBeThere();
 
     // "No information" needs no comparison; every other answer is compared in one call.
     const verdicts = new Map<Asked, AnswerVerdict>();
@@ -305,7 +315,7 @@ export async function runAnswerTest(
     if (items.length) {
       try {
         const r = await completeForOwner(storage, config, ownerGhii, {
-          ...judgePrompt(items), modelRole: 'execution', appId: APP_ID, caller: 'owner', maxTokens: JUDGE_MAX_TOKENS, reasoning: JUDGE_REASONING,
+          ...judgePrompt(items), modelRole: 'execution', appId: APP_ID, caller: 'owner', maxTokens: JUDGE_MAX_TOKENS, reasoning: JUDGE_REASONING, besideRunning: true,
         });
         spent.usd += r.usage.costUsd;
         if (!r.usage.costExact) spent.exact = false;
@@ -317,6 +327,7 @@ export async function runAnswerTest(
           if (!v) notes.set(a, 'The comparison gave no verdict for this answer. Read it against the fact yourself.');
         });
       } catch (e) {
+        await account.mustBeThere();
         if (!(e instanceof AiCompletionError)) throw e;
         for (const a of itemOf) { verdicts.set(a, 'unchecked'); notes.set(a, `The answer came, and the comparison could not run: ${e.message}`); }
       }
@@ -361,6 +372,7 @@ export async function runAnswerTest(
     };
     // One record per month; a second run replaces it. Written on the record's version (updateRecord).
     let firstOfMonth = false;
+    await account.mustBeThere();
     await updateRecord(storage, ownerGhii, answerTestKey(month), parseRecord, (current) => {
       firstOfMonth = current === null;
       return record;

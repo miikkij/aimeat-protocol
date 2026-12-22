@@ -25,6 +25,8 @@
  *   - setOwnerGenRules() — owner writes; an agent proposes and confirms
  *   - genRulesView() — what GET /v1/ai/gen-rules and the MCP tool show
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A confirmed proposal does not replace rules the owner changed after it: the
+ *     answer is a new proposal with `refused` (settings-proposal.ts; security review portion 31, F-f37e6fda39).
  *   v1.1.0 — 2026-11-19 — An applied change writes the ai_settings_changed account event, naming the
  *     agent that applied it with its confirm token (settings-trail.ts; feature audit 2026-11-19, 2.3).
  *   v1.0.0 — 2026-10-31 — Initial (wish-image-and-video-generation-people-only-in-an-artistic-non-ph).
@@ -36,9 +38,12 @@ import { isGEAI, parseGAII } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord } from '../record-cas.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
 import { AiCompletionError } from './errors.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
+import {
+  assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,
+  type ProposalRefusal, type SettingsActor,
+} from './settings-proposal.js';
 import {
   GEN_RULES, GEN_RULE_MEDIA, arrivalMarks, directiveText, isGenRuleMedia,
   normaliseOwnerGenRules, parseNodeGenRules, readOwnerGenRules, resolveGenRules, ruleStanding,
@@ -111,11 +116,11 @@ export async function arrivalGenRuleMarks(
 }
 
 /** Who changes the owner's rules: the owner in person, or an agent of theirs proposing and confirming. */
-export type GenRulesActor = { kind: 'owner' } | { kind: 'agent'; principal: string; confirmToken?: string };
+export type GenRulesActor = SettingsActor;
 
 export type GenRulesSetResult =
   | { mode: 'applied'; gen_rules: OwnerGenRules }
-  | { mode: 'proposal'; current: OwnerGenRules; proposed: OwnerGenRules; confirm_token: string; expires_in_seconds: number; instructions: string };
+  | { mode: 'proposal'; refused?: ProposalRefusal; current: OwnerGenRules; proposed: OwnerGenRules; confirm_token: string; expires_in_seconds: number; instructions: string };
 
 const GEN_RULES_ACTION = 'ai_gen_rules';
 
@@ -148,10 +153,19 @@ function nextRecord(current: OwnerGenRules, change: Record<string, unknown>, mod
   return { rules, exceptions };
 }
 
-async function writeOwnerGenRules(storage: Storage, config: AimeatConfig, ownerGhii: string, change: Record<string, unknown>): Promise<OwnerGenRules> {
+/** What a proposal is made against: the owner's choices and exceptions. */
+const shownOf = (r: OwnerGenRules): Record<string, unknown> => ({ rules: r.rules, exceptions: r.exceptions });
+
+/** `check` sees the stored record inside the versioned write and may refuse it by throwing. */
+async function writeOwnerGenRules(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, change: Record<string, unknown>, check?: (stored: OwnerGenRules) => void,
+): Promise<OwnerGenRules> {
   const modes = nodeGenRuleModes(config);
   const stored = await updateRecord(storage, ownerGhii, GEN_RULES_KEY, v => readOwnerGenRules(v),
-    (cur): OwnerGenRules => ({ ...nextRecord(cur, change, modes), updatedAt: new Date().toISOString() }),
+    (cur): OwnerGenRules => {
+      check?.(cur);
+      return { ...nextRecord(cur, change, modes), updatedAt: new Date().toISOString() };
+    },
     { tag: 'ai', tags: ['ai', 'policy', 'gen-rules'] });
   emitChange('memory', ownerGhii);
   return stored;
@@ -175,24 +189,28 @@ export async function setOwnerGenRules(
     return { mode: 'applied', gen_rules: genRules };
   }
 
-  const current = await readOwnerGenRulesRecord(storage, ownerGhii);
-  // Validated now, so a proposal the confirm step would refuse is never shown to the owner.
-  const proposed = nextRecord(current, body, nodeGenRuleModes(config));
-  if (!actor.confirmToken) {
+  const propose = async (refused?: ProposalRefusal): Promise<GenRulesSetResult> => {
+    const current = await readOwnerGenRulesRecord(storage, ownerGhii);
+    // Validated now, so a proposal the confirm step would refuse is never shown to the owner.
+    const proposed = nextRecord(current, body, nodeGenRuleModes(config));
     return {
-      mode: 'proposal', current, proposed,
-      confirm_token: await mintConfirmToken(actor.principal, GEN_RULES_ACTION, body),
+      mode: 'proposal', ...(refused ? { refused } : {}), current, proposed,
+      confirm_token: await proposalToken(actor.principal, GEN_RULES_ACTION, body, shownOf(current)),
       expires_in_seconds: 600,
       instructions: 'Show this change to the owner. To apply EXACTLY this change, call again with the same gen_rules plus confirm_token. Any change to gen_rules invalidates the token.',
     };
-  }
+  };
+  if (!actor.confirmToken) return propose();
+  // A change the node's rules refuse is refused before its token is spent.
+  nextRecord(await readOwnerGenRulesRecord(storage, ownerGhii), body, nodeGenRuleModes(config));
+  const seen = await confirmedState(actor.confirmToken, actor.principal, GEN_RULES_ACTION, body);
+  let genRules: OwnerGenRules;
   try {
-    await verifyConfirmToken(actor.confirmToken, actor.principal, GEN_RULES_ACTION, body);
+    genRules = await writeOwnerGenRules(storage, config, ownerGhii, body, stored => assertStillAsProposed(seen, shownOf(stored)));
   } catch (e) {
-    if (e instanceof ConfirmTokenError) throw new AiCompletionError(e.code, 403, e.message);
+    if (e instanceof ChangedSinceProposal) return propose(PROPOSAL_REFUSAL);
     throw e;
   }
-  const genRules = await writeOwnerGenRules(storage, config, ownerGhii, body);
   // The owner confirmed in the chat, outside the node: the row is the person's record of who applied it.
   await recordAiSettingsApplied(storage, ownerGhii, actor.principal, 'image rules');
   return { mode: 'applied', gen_rules: genRules };

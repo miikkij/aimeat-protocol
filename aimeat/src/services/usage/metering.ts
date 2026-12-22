@@ -13,6 +13,8 @@
  * @usage
  *   import { recordUsageEvent } from './metering.js';
  * @version-history
+ *   v1.4.1 -- 2026-12-22 -- The daily row of a call an agent reports is not under the node's key
+ *     (key-scope.ts); the event keeps what was reported (security review portion 31).
  *   v1.4.0 -- 2026-12-05 -- `region` and `labelRank` on the input and the event (privacy proof).
  *   v1.3.0 -- 2026-09-28 -- `priceRef` on the input: a caller that priced the cost itself (the model
  *     catalogue, System 2 V4) says where the number came from, and the event cites that.
@@ -27,6 +29,7 @@ import type { Storage, AgentUsageEvent } from '../../storage/interface.js';
 import { priceUsd } from '../llm-pricing.js';
 import { emitChange } from '../event-bus.js';
 import { evaluateBudgetAlerts } from '../ledger/budget-alerts.js';
+import { dailyKeyScope, TELEMETRY_SOURCE } from './key-scope.js';
 import { logger } from '../../utils/logger.js';
 
 export interface UsageEventInput {
@@ -129,7 +132,8 @@ export async function recordUsageEvent(storage: Storage, input: UsageEventInput)
       date: ts.slice(0, 10), // UTC date (ts is an ISO string)
       agentGaii: event.agentGaii,
       ownerGhii: event.ownerGhii,
-      apiKeyScope: event.apiKeyScope,
+      // A reported call is not counted as a call on the node's key (key-scope.ts).
+      apiKeyScope: dailyKeyScope(event),
       model: event.model,
       provider: event.provider,
       organismId: event.organismId ?? '',
@@ -246,7 +250,7 @@ export async function recordTelemetryUsage(
             agentGaii: ctx.agentGaii,
             ownerGhii: ctx.ownerGhii,
             runId: fields.runId ?? ctx.taskId,
-            source: 'telemetry',
+            source: TELEMETRY_SOURCE,
         });
     } catch (err) {
         logger.warn('ledger: usage event write failed (telemetry accepted)', {

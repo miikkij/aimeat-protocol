@@ -18,6 +18,10 @@
  * @structure CapabilityReason · reasonOf · agentFixFor · aiSettingsUrl · personLocale · personFixFor ·
  *   withPersonFix · BalanceChoice · balanceChoices
  * @version-history
+ *   v1.4.0 — 2026-12-22 — KEY_HELD names the tool that allows the saved key (security review portion 31).
+ *   v1.3.0 — 2026-12-22 — KEY_HELD: a saved key that is not sent because the provider's address changed
+ *     has its own words and a link to that provider; the person was told to add a key (security review
+ *     portion 31, F-e3659c17ab).
  *   v1.2.0 — 2026-11-21 — A refusal whose every provider was left out for leaving this machine
  *     carries `requiresLocal: true` and an agentFix naming the app's local.<cap>=yes or a local role
  *     (localOnlyFix); the person's sentence and the reason are unchanged.
@@ -37,7 +41,7 @@ import { freeModelOf } from './openrouter-region.js';
 import type { AiCapability } from './types.js';
 
 export type CapabilityReason =
-  | 'NO_MODEL' | 'NO_PROVIDER_SUPPORTS' | 'NO_KEY' | 'POLICY_EMPTY' | 'BUDGET_EXHAUSTED' | 'RETIRED_MODEL'
+  | 'NO_MODEL' | 'NO_PROVIDER_SUPPORTS' | 'NO_KEY' | 'KEY_HELD' | 'POLICY_EMPTY' | 'BUDGET_EXHAUSTED' | 'RETIRED_MODEL'
   | 'UNTESTED' | 'APP_NOT_ALLOWED' | 'UNAVAILABLE' | 'BALANCE_SPENT';
 
 const KEY_CODES = new Set(['NO_API_KEY', 'NODE_KEY_HOST', 'ENCRYPTION_NOT_CONFIGURED']);
@@ -47,6 +51,8 @@ const BUDGET_CODES = new Set(['QUOTA_EXHAUSTED', 'APP_QUOTA_EXHAUSTED', 'AGENT_Q
 /** The reason a refusal stands for. */
 export function reasonOf(e: AiCompletionError): CapabilityReason {
   if (MODEL_CODES.has(e.code)) return 'NO_MODEL';
+  // A key is saved but held (key-binding.ts): the code is a missing key's, the words are not.
+  if (e.code === 'NO_API_KEY' && heldProviderOf(e)) return 'KEY_HELD';
   if (KEY_CODES.has(e.code)) return 'NO_KEY';
   if (e.code === 'AI_BALANCE_SPENT') return 'BALANCE_SPENT';
   if (BUDGET_CODES.has(e.code)) return 'BUDGET_EXHAUSTED';
@@ -57,6 +63,7 @@ export function reasonOf(e: AiCompletionError): CapabilityReason {
     const reasons = rejectedOf(e).map(r => r.reason);
     if (reasons.length === 0 || reasons.every(r => r === 'capability-off' || r === 'type-not-allowed' || r === 'requires-local')) return 'NO_PROVIDER_SUPPORTS';
     if (reasons.includes('no-model')) return 'NO_MODEL';
+    if (reasons.includes('key-held')) return 'KEY_HELD';
     if (reasons.includes('no-key')) return 'NO_KEY';
     if (reasons.includes('policy')) return 'POLICY_EMPTY';
     if (reasons.includes('untested')) return 'UNTESTED';
@@ -70,12 +77,18 @@ function rejectedOf(e: AiCompletionError): Rejected[] {
   return Array.isArray(r) ? r.filter((x): x is Rejected => !!x && typeof x === 'object' && typeof (x as Rejected).provider === 'string') : [];
 }
 
+/** The provider whose saved key is held, when that is why it was left out. */
+function heldProviderOf(e: AiCompletionError): string | undefined {
+  return rejectedOf(e).find(r => r.reason === 'key-held')?.provider;
+}
+
 /** The fix written for an AI that can act on it, or pass it to the owner. */
 export function agentFixFor(reason: CapabilityReason, cap: AiCapability, providersThatCan: string[]): string {
   switch (reason) {
     case 'NO_MODEL': return `Set a model for ${cap} on one of the owner's AI providers (the owner does it on the AI models page), or ask the operator for a node default.`;
     case 'NO_PROVIDER_SUPPORTS': return `None of the owner's providers serves ${cap}. The owner adds a provider of type ${providersThatCan.join(', ') || '(none allowed on this node)'} on the AI models page and turns ${cap} on.`;
     case 'NO_KEY': return 'The provider has no key. The owner sets it on the AI models page; never ask for a key in chat.';
+    case 'KEY_HELD': return 'The provider\'s address changed after its key was saved, so the key is not sent (auth.key_held in aimeat_ai_providers names both addresses). The owner allows the saved key at the new address, or saves a key again, on the AI models page: give them settingsUrl. With account:security you allow it for them after their yes: aimeat_ai_provider_key_allow. Never ask for a key in chat.';
     case 'POLICY_EMPTY': return `The owner's model policy allows no model for ${cap} here. Propose a change with aimeat_ai_policy_set; the owner confirms it.`;
     case 'BUDGET_EXHAUSTED': return 'Today\'s AI budget is spent. The owner raises it in Settings, or it resets at midnight UTC.';
     case 'BALANCE_SPENT': return 'The AI allowance the owner bought is used up. Give the owner the choices in details.choices: buy more (topupUrl), their own key (settingsUrl), or the free model, which the owner turns on with aimeat_ai_routing_set { rules: { freeModelLastResort: true } } and which answers less well.';
@@ -151,7 +164,9 @@ export async function withPersonFix(
   if (reason === 'UNAVAILABLE' && e.code !== 'AI_CAPABILITY_UNAVAILABLE') return e;
   const untested = reason === 'UNTESTED' ? untestedProviderOf(e) : undefined;
   const locale = await personLocale(storage, gaii, lang);
-  const settingsUrl = aiSettingsUrl(config, untested ? { provider: untested.id, capability: cap } : undefined);
+  // A held key is allowed in its own provider's row, so the link opens that provider.
+  const settingsUrl = aiSettingsUrl(config, untested ? { provider: untested.id, capability: cap }
+    : reason === 'KEY_HELD' ? { provider: heldProviderOf(e) } : undefined);
   // Every provider was left out only for leaving this machine: the call asked for a local one. The
   // reason stays NO_PROVIDER_SUPPORTS for the person; the AI is told where the ask came from.
   const rejected = rejectedOf(e);

@@ -15,6 +15,9 @@
  *   - chatRouter(config, storage) — GET/POST/DELETE threads, POST .../turn (SSE), GET /v1/chat/status
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-22 — While a removed chat agent is not all cleared, GET /v1/chat/status and POST
+ *     /v1/chat/threads answer 503 RETRY and start nothing (services/agents/free-name.ts; security review
+ *     portion 31, round 11).
  *   v1.15.0 — 2026-11-07 — GET /v1/chat/status answers `state` (ready, no_agent, no_ai), `fix`, `technical`,
  *     `operator_contact` and `ai` (the key, the model and the region, and what the person may change
  *     here), from services/chat/chat-status.ts; takes `?lang=` for the fix sentence; provisions the chat agent
@@ -74,6 +77,7 @@ import { readerFor } from '../services/classification/reader.js';
 import { chatEnabled, runChatTurn, resetChatSession, endChatSession } from '../services/chat/session.js';
 import { chatAiStatus } from '../services/chat/chat-status.js';
 import { ensureChatAgent } from '../services/chat/agent.js';
+import { NameNotReadyError } from '../services/agents/free-name.js';
 import { readAllowance, remainingOf } from '../services/ai/allowance.js';
 import { allowanceShown } from '../services/ai/node-key-balance.js';
 import { ownKeyCoverage } from '../services/own-key-coverage.js';
@@ -95,6 +99,17 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
     const owner = (req: Request) => req.auth!.owner;
     const identity = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
+    /** The person's chat agent, made when it is not there; false when the answer is sent (services/agents/free-name.ts). */
+    const chatAgentReady = async (req: Request, res: Response): Promise<boolean> => {
+        try {
+            await ensureChatAgent(storage, config, owner(req));
+            return true;
+        } catch (err) {
+            if (!(err instanceof NameNotReadyError)) throw err;
+            res.status(err.status).json(error(config.nodeId, err.code, err.message));
+            return false;
+        }
+    };
 
     // GET /v1/chat/status — is there an agent here, what is it called, what is left to spend.
     // The chat page asks this first: a node with no agent configured has to say so plainly rather
@@ -105,7 +120,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         // The chat agent exists from the moment the person opens the chat, as POST /v1/chat/threads
         // has always made it: its own key (PUT /v1/agents/chat/ai-keys) can then be set before the
         // first conversation. Idempotent, and only where a chat agent can run.
-        if (enabled) await ensureChatAgent(storage, config, owner(req));
+        if (enabled && !await chatAgentReady(req, res)) return;
         const lang = typeof req.query.lang === 'string' ? req.query.lang : undefined;
         const locale = LOCALES.includes(lang as Locale)
             ? toLocale(lang)
@@ -185,11 +200,11 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
     // POST /v1/chat/threads — start one.
     router.post('/v1/chat/threads', requireAuth(), requireRole('owner'), async (req, res) => {
         const { title } = req.body ?? {};
-        const thread = await createThread(storage, config, identity(req),
-            typeof title === 'string' && title.trim() ? title.trim().slice(0, 60) : undefined);
         // Provision the agent now rather than on the first turn, so it appears in the Agents tab
         // the moment a person opens the chat and its scopes can be seen before anything runs.
-        await ensureChatAgent(storage, config, owner(req));
+        if (!await chatAgentReady(req, res)) return;
+        const thread = await createThread(storage, config, identity(req),
+            typeof title === 'string' && title.trim() ? title.trim().slice(0, 60) : undefined);
         res.status(201).json(success(config.nodeId, { thread }, [
             { description: 'Send a message', method: 'POST', url: `/v1/chat/threads/${thread.id}/turn` },
         ]));

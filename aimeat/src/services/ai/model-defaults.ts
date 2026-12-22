@@ -18,11 +18,14 @@
  * @structure
  *   - ModelRole — the eight roles a call can ask for
  *   - resolveModelFor() — owner setting -> instance default -> undefined
+ *   - nodeDefaultModels() — every model the node uses when nobody chose one
  *   - resolveSttLanguage() — the same shape for the speech-to-text language hint
  *   - resolveTtsVoice() — the same shape for the speech voice
  * @usage
  *   const model = resolveModelFor(config, prefs, 'vision') ?? resolveModelFor(config, prefs, 'chat');
  * @version-history
+ *   v1.4.0 — 2026-12-22 — nodeDefaultModels: the models that are the operator's choice (security review
+ *     portion 31, F-32b2bf8374).
  *   v1.3.1 — 2026-11-05 — Moved unchanged from src/services/ai-model-defaults.ts to src/services/ai/model-defaults.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.3.0 — 2026-10-02 — An owner's `model` of 'openrouter/free' counts only when the owner chose it
  *     (`modelChosen: true`, written by PUT /v1/openrouter/settings with an explicit model). Until this
@@ -104,6 +107,11 @@ export function resolveModelFor(
     // The free router an old key-only save wrote is not a choice: the node's default comes first.
     const chosen = role === 'chat' && own !== undefined && holdsImplicitFreeModel(prefs) ? undefined : own;
     return chosen ?? usable(config[CONFIG_KEY[role]]);
+}
+
+/** Every model the node uses when nobody chose one: the default of each role, and the free router. */
+export function nodeDefaultModels(config: AimeatConfig): string[] {
+    return [...Object.values(CONFIG_KEY).map(k => usable(config[k])).filter(m => m !== undefined), IMPLICIT_FREE_MODEL];
 }
 
 /**

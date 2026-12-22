@@ -20,6 +20,9 @@
  *   ROUTING_KEY · agentRoutingKey · RoutingRules · DEFAULT_RULES · RoutingRecord · readRouting ·
  *   rulesFor · defaultsFor · normaliseRoutingInput · setRouting
  * @version-history
+ *   v1.5.0 — 2026-12-22 — The routing is written on its version (F-98aa5d23ed), and a confirmed proposal
+ *     whose lists, rules or model the owner changed meanwhile answers a new proposal (security review
+ *     portion 31, F-f37e6fda39).
  *   v1.4.0 — 2026-11-19 — An applied change writes the ai_settings_changed account event, naming the
  *     agent that applied it with its confirm token (settings-trail.ts; feature audit 2026-11-19, 2.3).
  *   v1.3.0 — 2026-11-07 — An agent's record may name the agent's own text model (`model`; the chat's
@@ -33,9 +36,12 @@
  *   v1.0.1 — 2026-09-28 — Comments: what the model catalogue (V4) now prices and orders.
  */
 import type { Storage } from '../../storage/interface.js';
-import { upsertPrivateRecord } from '../private-record.js';
+import { updatePrivateRecord } from '../private-record.js';
 import { emitChange } from '../event-bus.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
+import {
+  assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,
+  type ProposalRefusal, type SettingsActor,
+} from './settings-proposal.js';
 import { isObj } from './provider-common.js';
 import { AiCompletionError } from './errors.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
@@ -276,31 +282,66 @@ export function normaliseRoutingInput(input: unknown, knownIds: ReadonlySet<stri
   return problems.length ? { problems } : { value: out };
 }
 
-/** Apply a checked change: merged into the record, a capability named replaces its list. */
-async function writeRouting(storage: Storage, gaii: string, change: RoutingInput): Promise<LoadedRouting> {
-  const current = await readRouting(storage, gaii, change.agent);
+/** The agent's own part of a record: its defaults and its text model. */
+const readAgentRecord = (v: unknown): { defaults: RoutingDefaults; model?: string } => {
+  const o = isObj(v) ? v : {};
+  return { defaults: readDefaults(o.defaults), ...(typeof o.model === 'string' && MODEL_ID_RE.test(o.model) ? { model: o.model } : {}) };
+};
+
+/**
+ * What the change replaces, as it is now: the lists, the rules and the model it names. A proposal is
+ * made against this part, so a change of anything else in the record does not refuse it.
+ */
+function replacedBy(change: RoutingInput, cur: { defaults: RoutingDefaults; rules?: RoutingRules; model?: string }): Record<string, unknown> {
+  return {
+    defaults: Object.fromEntries(Object.keys(change.defaults ?? {}).map(c => [c, cur.defaults[c as AiCapability] ?? null])),
+    rules: Object.fromEntries(Object.keys(change.rules ?? {}).map(k => [k, cur.rules?.[k as keyof RoutingRules] ?? null])),
+    ...(change.model !== undefined ? { model: cur.model ?? null } : {}),
+  };
+}
+
+/** The same part of a routing already read, for the proposal. */
+const shownOf = (change: RoutingInput, r: LoadedRouting): Record<string, unknown> => replacedBy(change, change.agent
+  ? { defaults: r.agent ?? {}, ...(r.agentModel ? { model: r.agentModel } : {}) }
+  : { defaults: r.owner.defaults, rules: r.owner.rules });
+
+/**
+ * Apply a checked change: merged into the record as stored, on its version, a capability named replaces
+ * its list. Another change saved at the same moment stays (F-98aa5d23ed). `check` sees what the change
+ * replaces, in the write itself.
+ */
+async function writeRouting(
+  storage: Storage, gaii: string, change: RoutingInput, check?: (replaced: Record<string, unknown>) => void,
+): Promise<LoadedRouting> {
   const at = new Date().toISOString();
   if (change.agent) {
-    const defaults = { ...(current.agent ?? {}), ...(change.defaults ?? {}) };
-    const model = change.model === undefined ? current.agentModel : change.model ?? undefined;
-    await upsertPrivateRecord(storage, gaii, agentRoutingKey(change.agent), { version: 1, defaults, ...(model ? { model } : {}), updatedAt: at }, ['ai', 'routing']);
+    await updatePrivateRecord(storage, gaii, agentRoutingKey(change.agent), stored => {
+      const cur = readAgentRecord(stored);
+      check?.(replacedBy(change, cur));
+      const model = change.model === undefined ? cur.model : change.model ?? undefined;
+      return { version: 1, defaults: { ...cur.defaults, ...(change.defaults ?? {}) }, ...(model ? { model } : {}), updatedAt: at };
+    }, ['ai', 'routing']);
   } else {
-    const record: RoutingRecord = {
-      version: 1,
-      defaults: { ...current.owner.defaults, ...(change.defaults ?? {}) },
-      rules: { ...current.owner.rules, ...(change.rules ?? {}) },
-      updatedAt: at,
-    };
-    await upsertPrivateRecord(storage, gaii, ROUTING_KEY, record, ['ai', 'routing']);
+    await updatePrivateRecord(storage, gaii, ROUTING_KEY, stored => {
+      const cur = { defaults: readDefaults(stored?.defaults), rules: readRules(stored?.rules) };
+      check?.(replacedBy(change, cur));
+      const record: RoutingRecord = {
+        version: 1,
+        defaults: { ...cur.defaults, ...(change.defaults ?? {}) },
+        rules: { ...cur.rules, ...(change.rules ?? {}) },
+        updatedAt: at,
+      };
+      return { ...record };
+    }, ['ai', 'routing']);
   }
   emitChange('ai-providers', gaii);
   return readRouting(storage, gaii, change.agent);
 }
 
-export type RoutingActor = { kind: 'owner' } | { kind: 'agent'; principal: string; confirmToken?: string };
+export type RoutingActor = SettingsActor;
 export type RoutingSetResult =
   | { mode: 'applied'; routing: LoadedRouting }
-  | { mode: 'proposal'; current: LoadedRouting; proposed: RoutingInput; confirm_token: string; expires_in_seconds: number; instructions: string };
+  | { mode: 'proposal'; refused?: ProposalRefusal; current: LoadedRouting; proposed: RoutingInput; confirm_token: string; expires_in_seconds: number; instructions: string };
 
 const ROUTING_ACTION = 'ai_routing';
 
@@ -329,23 +370,28 @@ export async function setRouting(
     await recordAiSettingsApplied(storage, gaii, null, 'routing');
     return { mode: 'applied', routing };
   }
-  if (!actor.confirmToken) {
+  const propose = async (refused?: ProposalRefusal): Promise<RoutingSetResult> => {
+    const current = await readRouting(storage, gaii, r.value.agent);
     return {
       mode: 'proposal',
-      current: await readRouting(storage, gaii, r.value.agent),
+      ...(refused ? { refused } : {}),
+      current,
       proposed: r.value,
-      confirm_token: await mintConfirmToken(actor.principal, ROUTING_ACTION, r.value),
+      confirm_token: await proposalToken(actor.principal, ROUTING_ACTION, r.value, shownOf(r.value, current)),
       expires_in_seconds: 600,
       instructions: 'Show this change to the owner. To apply EXACTLY this change, call again with the same routing plus confirm_token. Any change invalidates the token.',
     };
-  }
+  };
+  if (!actor.confirmToken) return propose();
+  const seen = await confirmedState(actor.confirmToken, actor.principal, ROUTING_ACTION, r.value);
+  let routing: LoadedRouting;
   try {
-    await verifyConfirmToken(actor.confirmToken, actor.principal, ROUTING_ACTION, r.value);
+    routing = await writeRouting(storage, gaii, r.value, replaced => assertStillAsProposed(seen, replaced));
   } catch (e) {
-    if (e instanceof ConfirmTokenError) throw new AiCompletionError(e.code, 403, e.message);
+    // What the owner changed after the proposal stays; the answer is a new proposal (settings-proposal.ts).
+    if (e instanceof ChangedSinceProposal) return propose(PROPOSAL_REFUSAL);
     throw e;
   }
-  const routing = await writeRouting(storage, gaii, r.value);
   // The owner confirmed in the chat, outside the node: the row is the person's record of who applied it.
   await recordAiSettingsApplied(storage, gaii, actor.principal, 'routing');
   return { mode: 'applied', routing };

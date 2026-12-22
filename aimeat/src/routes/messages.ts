@@ -21,6 +21,8 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-22 — A voice message's transcription checks the recording's stored size and counts the AI call
+ *     before it reads the bytes (security review portion 31, F-6e0370d5a2).
  *   2026-12-22 — Security review portion 32: a received attachment that is not copied here yet is not
  *     transcribed (F-8ba736d6ee); a block takes an address or a bare account name and refuses any other
  *     text (F-0b28f73b62, services/contact/block.ts); a thread's read receipts go together and a slow node
@@ -172,9 +174,10 @@ import { mailboxReaderOf, readOwnerInbox, readOwnerConversations, readOwnerThrea
 import { createMessagesInboxService } from '../services/db/messages-inbox-db-service.js';
 import { requireOwnerMailboxRead } from '../auth/owner-mailbox-gate.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
-import { nodeFailureOf } from '../services/ai/errors.js';
-import { retryAfterOf } from '../services/account/limits.js';
+import { AiCompletionError, nodeFailureOf } from '../services/ai/errors.js';
+import { retryAfterOf, type AiCallLimitMark } from '../services/account/limits.js';
 import { readAiFile } from '../services/ai/inputs.js';
+import { assertStoredAudioSize, countCallBeforeFiles } from '../services/ai/call-files.js';
 import { readerFor, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { aiCallerOf } from './ai-policy.js';
@@ -740,13 +743,26 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // (readAiFile asks useForAi before it returns them): a refusal is this request's answer.
     let file: Awaited<ReturnType<typeof readAiFile>>;
     const reader = readerFor({ storage, config }, req.auth);
+    /** The provider's refusal with its own status and details (a Retry-After on a rate limit); a
+     *  failure that is not the provider's is the node's 500, not 502 (aiprov plan, A8). */
+    const sendFailure = (e: unknown): void => {
+      const f = nodeFailureOf(e, 'POST /v1/messages/:id/attachments/:attId/transcribe');
+      const retryAfter = retryAfterOf(f);
+      if (retryAfter !== undefined) res.setHeader('Retry-After', String(retryAfter));
+      res.status(f.status).json(error(config.nodeId, f.code, f.message, f.status, f.details));
+    };
+    let limit: AiCallLimitMark;
     try {
+      // Its size and the account's AI call limit first: a refused call loads no bytes.
+      await assertStoredAudioSize({ storage, config }, ghii, key);
+      limit = await countCallBeforeFiles(config, ghii);
       file = await readAiFile({ storage, config }, reader, ghii, key, { capability: 'transcription' });
     } catch (e) {
       if (e instanceof ClassificationError) {
         res.status(e.status).json(error(config.nodeId, e.code, e.message));
         return;
       }
+      if (e instanceof AiCompletionError) { sendFailure(e); return; }
       throw e;
     }
     if (!file) {
@@ -757,7 +773,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     try {
       const r = await transcribeForOwner(storage, config, ghii, {
         audio: { data: file.data, mime: att.mime || file.mimeType, filename: att.name || 'voice-message' },
-        model, language, appId: 'inbox', caller: aiCallerOf(req, config.nodeId).caller,
+        model, language, appId: 'inbox', caller: aiCallerOf(req, config.nodeId).caller, limit,
       });
       const transcript = {
         text: r.text,
@@ -786,12 +802,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
         ...warningsNote(reader),
       }));
     } catch (e) {
-      // The provider's refusal with its own status and details (a Retry-After on a rate limit); a
-      // failure that is not the provider's is the node's 500, not 502 (aiprov plan, A8).
-      const f = nodeFailureOf(e, 'POST /v1/messages/:id/attachments/:attId/transcribe');
-      const retryAfter = retryAfterOf(f);
-      if (retryAfter !== undefined) res.setHeader('Retry-After', String(retryAfter));
-      res.status(f.status).json(error(config.nodeId, f.code, f.message, f.status, f.details));
+      sendFailure(e);
     }
   });
 

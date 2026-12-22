@@ -29,6 +29,9 @@
  *   - openAiChat() / speaksOpenAiChat — an OpenAI chat answer from a provider that does not speak it
  *   - GatewayError — the error shape callers map to their own codes
  * @version-history
+ *   v1.6.0 — 2026-12-22 — text() asks `mayAskAgain` before each further attempt, and an attempt that
+ *     throws carries the empty ones before it, which were paid for (security review portion 31,
+ *     F-2602bbefc0, F-f485771574). A failure says which HTTP status the provider answered with.
  *   v1.5.0 — 2026-11-21 — text() reads the AI SDK's call warnings: logged, and carried on the result as
  *     `warnings` (warningLines), so a call the package capped or changed says so (docs/pitfalls.md §98).
  *   v1.4.1 -- 2026-10-27 -- text() keeps the usage of each attempt that answered nothing (`emptyAttempts`
@@ -84,6 +87,8 @@ export interface GatewayError extends Error {
   attempts?: number;
   /** With `empty`: what each of those attempts used, for the caller to record. */
   emptyAttempts?: EmptyAttempt[];
+  /** The HTTP status the provider answered with; absent when it gave none (./errors.ts httpStatusField). */
+  httpStatus?: number;
   /** The provider's own reason, redacted and capped (./errors.ts providerReasonFromText). */
   providerMessage?: string;
   /** Seconds from the provider's Retry-After, on a 429. */
@@ -112,6 +117,10 @@ function providerError(e: unknown): GatewayError | AiCompletionError {
     const retryAfter = retryAfterHeader(e.responseHeaders);
     return Object.assign(gatewayError(status, `Provider ${status}: ${reason}`), {
       providerMessage: reason, ...(retryAfter !== undefined ? { retryAfter } : {}),
+      // The provider's own answer, and not the 502 above for a request nobody answered (./errors.ts).
+      ...(e.statusCode !== undefined ? { httpStatus: e.statusCode } : {}),
+      // Why the connection failed, when it did: a request that never left was not billed (call-run.ts).
+      ...(e.cause !== undefined ? { cause: e.cause } : {}),
     });
   }
   const status = (e as { status?: unknown }).status;
@@ -164,6 +173,9 @@ export interface TextRequest {
   pdfEngine?: string;
   /** How many times an empty answer is asked again. Default DEFAULT_EMPTY_RETRIES; 0 asks once. */
   retries?: number;
+  /** Asked before each further attempt, with the empty ones so far: false ends the call as an empty
+   *  answer. The caller says whether one more attempt fits its money (ai/call-run.ts). */
+  mayAskAgain?: (emptyAttempts: readonly EmptyAttempt[]) => Promise<boolean>;
   signal?: AbortSignal;
 }
 
@@ -313,11 +325,14 @@ export async function text(req: TextRequest): Promise<TextResult> {
   // (secaudit2026oct26, node-key-empty-answer-attempts-not-debited).
   const emptyAttempts: EmptyAttempt[] = [];
   for (let attempt = 1; ; attempt++) {
-    const r = await once();
+    // An attempt that throws after empty ones takes them with it: they were paid for (F-f485771574).
+    const r = await once().catch((e: unknown) => {
+      throw emptyAttempts.length && e instanceof Error ? Object.assign(e, { emptyAttempts }) : e;
+    });
     if (r.content.trim()) return emptyAttempts.length ? { ...r, emptyAttempts } : r;
     emptyAttempts.push({ model: r.model, usage: r.usage });
     const finish = r.finishReason ?? 'unknown';
-    if (attempt <= retries && !req.signal?.aborted) {
+    if (attempt <= retries && !req.signal?.aborted && (!req.mayAskAgain || await req.mayAskAgain(emptyAttempts))) {
       logger.warn(`[ai] empty content: model=${r.model}, finish_reason=${finish}, attempt ${attempt} of ${retries + 1}; asking again`);
       continue;
     }

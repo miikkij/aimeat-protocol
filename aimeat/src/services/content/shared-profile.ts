@@ -35,6 +35,8 @@
  *   makeSharedProfile · correctSharedProfile · listSharedProfiles
  * @usage const view = await sharedViewFor(deps, caller, 'organism.o.w.ws.shared.notes.doc-1.latest', true);
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A fingerprint whose maker's account is erased while the model reads is not
+ *     stored (ai/account-watch.ts; security review portion 31).
  *   v1.0.0 — 2026-11-03 — Initial.
  */
 import { createHash } from 'node:crypto';
@@ -50,6 +52,7 @@ import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { readerFor, systemReader, type ContentReader } from '../classification/reader.js';
 import { memoryTarget, ClassificationError } from '../classification/labels.js';
 import { aiCallerFromCredential, OWNER_CALLER } from '../ai/caller-context.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { emitWorkspaceChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { ContentError, memoryValueText } from './pipeline.js';
@@ -278,6 +281,7 @@ export async function makeSharedProfile(
   deps: Deps, caller: CallerContext, key: string, opts: { force?: boolean; automatic?: boolean; appRef?: string } = {},
 ): Promise<SharedInspect> {
   const automatic = opts.automatic === true;
+  const account = watchAccount(deps.storage, caller.ownerGhii);
   const d = await openWorkspaceDoc(deps, caller, key, automatic ? systemReader(deps, caller.ownerGhii) : undefined);
   const own = await ownFactsOf(deps, caller, key);
   const existing = (await getShared(deps, d.sharedKey)) ?? (await moveOwn(deps, caller, d, own));
@@ -311,7 +315,7 @@ export async function makeSharedProfile(
   const ctx: StageCtx = {
     deps, ownerGhii: caller.ownerGhii, principal: automatic ? caller.ownerGhii : caller.principal, isOwner: automatic || caller.inPerson,
     ai: automatic ? OWNER_CALLER : aiCallerFromCredential({ roles: caller.roles, app: opts.appRef ?? null }, caller.principal),
-    ...(opts.appRef ? { appRef: opts.appRef } : {}), settings,
+    ...(opts.appRef ? { appRef: opts.appRef } : {}), settings, mustBeThere: account.mustBeThere,
   };
   const item: StageItem = {
     sourceId: `memory:${key}`, kind: 'text', mimeType: technicalOf(d).mimeType, text: d.text, filename: d.title, technical: technicalOf(d),
@@ -320,11 +324,14 @@ export async function makeSharedProfile(
   try {
     made = await profileItem(ctx, item, d.title, item.sourceId);
   } catch (err) {
+    await account.mustBeThere();
     const e = err as { code?: unknown; message?: unknown };
     skipped.profile = `${e.code ? `${String(e.code)}: ` : ''}${String(e.message ?? err)}`.slice(0, 500);
     logger.info('contentclass: the shared fingerprint was not made', { key, error: skipped.profile });
     return answer(existing);
   }
+  // The record names who made it: nothing is stored for an account that was erased meanwhile.
+  await account.mustBeThere();
   if (current && existing) made = keepCorrections(existing, made);
   const stored = await putShared(deps, d.sharedKey, {
     v: 1, doc: { organismId: d.organismId, ws: d.ws, namespace: d.namespace, id: d.id, key },

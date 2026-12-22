@@ -14,8 +14,12 @@
  *      guess can be trusted with.
  *   Anthropic, OpenAI, xAI and Mistral report no cost in their answers, so step 3 is the only exact
  *   price a direct provider's call has.
- * @structure CallUse · CallPrice · callCost · uncataloguedTextCost · servesCapability · textPricePerMtok
+ * @structure CallUse · CallPrice · callCost · uncataloguedTextCost · filledTokens · fallbackTextCostUsd ·
+ *   servesCapability · textPricePerMtok
  * @version-history
+ *   2026-12-22 -- filledTokens: token counts a provider left out are counted from the text, so such a
+ *     call is not recorded at $0; the fallback rates are written once, here (security review portion
+ *     31, C5 and remark 9).
  *   v1.2.0 -- 2026-10-27 -- uncataloguedTextCost: callCost's table-then-fallback steps for text, also
  *     read by the planner for a model the catalogue does not price (secaudit2026oct26).
  *   v1.1.0 — 2026-10-04 — `cachedPromptTokens`: the catalogue prices cached prompt tokens at its
@@ -27,9 +31,30 @@ import type { AiCapability, CostSource } from '../types.js';
 import { catalogModel, catalogSnapshot } from './store.js';
 import type { CatalogModel } from './types.js';
 
-/** The same fallback rates services/ai/completion.ts estimateCostUsd has always used. */
+/** What a text token costs when no provider, catalogue or table says: the node's one guess. */
 const FALLBACK_IN_PER_TOKEN = 0.000005;
 const FALLBACK_OUT_PER_TOKEN = 0.000015;
+
+/** Text tokens at the fallback rates (services/ai/call-guards.ts estimateCostUsd). */
+export function fallbackTextCostUsd(promptTokens: number, completionTokens: number): number {
+  return promptTokens * FALLBACK_IN_PER_TOKEN + completionTokens * FALLBACK_OUT_PER_TOKEN;
+}
+
+/**
+ * A call's token counts with the ones the provider left out filled in from the text itself, at about
+ * four characters to a token. An OpenAI-compatible server may answer with no usage at all, or with 0
+ * for a call that plainly read and wrote text; recorded as 0 tokens, such a call cost nothing in the
+ * daily budget, the caps and the allowance, however large it was.
+ */
+export function filledTokens(
+  reported: { promptTokens?: number; completionTokens?: number; totalTokens?: number },
+  sent: { inputTokens: number; answerChars: number },
+): { promptTokens: number; completionTokens: number; totalTokens: number } {
+  const counted = (n: number | undefined): number => (fin(n) ? n : 0);
+  const promptTokens = counted(reported.promptTokens) || sent.inputTokens;
+  const completionTokens = counted(reported.completionTokens) || Math.ceil(sent.answerChars / 4);
+  return { promptTokens, completionTokens, totalTokens: counted(reported.totalTokens) || promptTokens + completionTokens };
+}
 
 export interface CallUse {
   /** The provider type, and the model the provider says answered (or the one asked for). */
@@ -90,8 +115,7 @@ export function callCost(u: CallUse): CallPrice {
 export function uncataloguedTextCost(type: string, model: string, promptTokens: number, completionTokens: number): CallPrice {
   const table = priceUsd({ model, provider: type, promptTokens, completionTokens });
   if (fin(table.costUsd) && table.priceRef) return { costUsd: table.costUsd, costSource: 'table', priceRef: table.priceRef, exact: false };
-  const est = promptTokens * FALLBACK_IN_PER_TOKEN + completionTokens * FALLBACK_OUT_PER_TOKEN;
-  return { costUsd: est, costSource: 'estimate', priceRef: 'estimate', exact: false };
+  return { costUsd: fallbackTextCostUsd(promptTokens, completionTokens), costSource: 'estimate', priceRef: 'estimate', exact: false };
 }
 
 /** Whether a catalogued model serves a capability. */

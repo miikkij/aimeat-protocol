@@ -39,6 +39,8 @@
  *   const { profile, sections } = await profileItem(ctx, item, 'Report.pdf');
  *   const tag = fingerprintTag(profile);
  * @version-history
+ *   v1.2.1 — 2026-12-22 — No fallback to the text model when the account was erased while the decision
+ *     model labelled (security review portion 31).
  *   v1.2.0 — 2026-11-03 — withSections() and correctSections(): a person corrects a section's kind of
  *     text or mark, the compact profile is built again from the sections, and the tag names who
  *     corrected it.
@@ -48,6 +50,7 @@
  */
 import { redact } from '../refinery/message.js';
 import { logger } from '../../utils/logger.js';
+import { ACCOUNT_GONE } from '../ai/account-watch.js';
 import { askJson, type StageCtx, type StageItem } from './ai-stages.js';
 import { labelSections } from './profile-labels.js';
 import type {
@@ -298,6 +301,8 @@ export async function profileItem(
       labelled = await labelSections(ctx, docTitle, cut.sections, sourceId);
     } catch (err) {
       const e = err as { code?: unknown; message?: unknown };
+      // The account was erased meanwhile: no other model is asked for it.
+      if (e.code === ACCOUNT_GONE) throw err;
       logger.info('contentclass: the decision model did not label the fingerprint; the text model labels it', {
         source: sourceId, code: String(e.code ?? ''), error: String(e.message ?? err).slice(0, 300),
       });

@@ -21,6 +21,8 @@
  *   before, so the plans of an account are bounded by its functions and their calls.
  * @structure UpdatePlan · startUpdatePlans · plansFor
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A plan whose account is erased while its tests run asks for no further case,
+ *     publishes nothing and is not written (ai/account-watch.ts; security review portion 31).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -29,6 +31,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { principalCaller } from '../caller-facts.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
+import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { serviceRecords } from '../service-records.js';
 import { readEvalSet } from '../evals/eval-sets.js';
 // grade.ts, not eval-run.ts: the eval runner runs functions, and importing it closed a cycle back here.
@@ -113,6 +116,7 @@ async function write(storage: Storage, ownerGhii: string, name: string, plan: Up
  */
 export async function startUpdatePlans(deps: Deps, actor: PlanActor, dependency: string, to: string): Promise<UpdatePlan[]> {
   const started: UpdatePlan[] = [];
+  const account = watchAccount(deps.storage, actor.ownerGhii);
   // The tests run the account's functions, so only the account's own side runs them: an operator who
   // published another owner's function starts no run in that owner's name (secreview phase 2, finding 3).
   const ownersSide = ownerGhiiOf(actor.principal) === actor.ownerGhii;
@@ -133,15 +137,19 @@ export async function startUpdatePlans(deps: Deps, actor: PlanActor, dependency:
     started.push(plan);
     if (runs) {
       setImmediate(() => {
-        runPlan(deps, actor, a, def, plan).catch(err => logger.warn('ai-function update plan failed', { function: plan.function, error: String(err) }));
+        runPlan(deps, actor, a, def, plan, account).catch(err => logger.warn('ai-function update plan failed', { function: plan.function, error: String(err) }));
       });
     }
   }
   return started;
 }
 
-async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: AiFunctionDefinition, plan: UpdatePlan): Promise<void> {
-  const end = (change: Partial<UpdatePlan>) => write(deps.storage, actor.ownerGhii, a.name, { ...plan, ...change, endedAt: new Date().toISOString() });
+async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: AiFunctionDefinition, plan: UpdatePlan, account: AccountWatch): Promise<void> {
+  // A plan of an account that was erased meanwhile has no place to be written to.
+  const end = async (change: Partial<UpdatePlan>): Promise<void> => {
+    if (await account.gone()) { logger.info('ai-function update plan ended: the account was removed while its tests ran'); return; }
+    await write(deps.storage, actor.ownerGhii, a.name, { ...plan, ...change, endedAt: new Date().toISOString() });
+  };
   const set = await readEvalSet(deps.storage, actor.ownerGhii, { kind: 'function', name: a.name })
     ?? await readEvalSet(deps.storage, actor.ownerGhii, { kind: 'function', name: plan.function });
   if (!set || set.cases.length === 0) {
@@ -159,10 +167,12 @@ async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: A
       let ok = true;
       for (let r = 0; r < set.repeats && ok; r++) {
         let answer: string;
+        await account.mustBeThere();
         try {
           const out = await runAiFunction(deps, caller, a, JSON.parse(c.prompt), { version: a.current, noCache: true, override: { [plan.dependency]: plan.to } });
           answer = JSON.stringify(out.output);
         } catch (err) {
+          await account.mustBeThere();
           if (!(err instanceof FunctionRunError || err instanceof SyntaxError)) throw err;
           answer = err instanceof FunctionRunError ? `${err.code}: ${err.message}` : 'INPUT_SHAPE: the case prompt is not a JSON object';
         }
@@ -180,6 +190,7 @@ async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: A
   // Every case passed: the same definition with the moved lock, as the next patch version.
   const next: AiFunctionDefinition = { ...def, version: nextPatch(def.version), calls: def.calls.map(c => (c.function === plan.dependency ? { ...c, version: plan.to } : c)) };
   try {
+    await account.mustBeThere();
     const rec = await publishFunctionVersion(deps.storage, a.ownerGhii, next, actor.principal);
     const cap = await deps.storage.getCapability(plan.function);
     const current = rec.versions.find(v => v.version === rec.current)?.def ?? next;

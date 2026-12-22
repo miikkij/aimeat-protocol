@@ -9,6 +9,8 @@
  * @structure TightenOnly · ConfigFieldShape<K>
  * @usage import type { ConfigFieldDef } from './schema.js';
  * @version-history
+ *   2026-12-22 — `keepValid` and `defaultMeans`: the start keeps the valid part of a list that limits
+ *     something, and says what its default means (security review portion 31, F-03a779accd).
  *   2026-11-26 — `jsonList`: a list of JSON objects, which the Config tab edits as JSON.
  *   2026-11-26 — `refusalFor`: the reason a structured setting's check refuses a value, naming the field.
  *   2026-11-21 — TightenOnly.loosens: a row judges a change itself (a list of per-entry orders).
@@ -68,6 +70,15 @@ export interface ConfigFieldShape<K extends string> {
    * `refusal`; null or absent falls back to it.
    */
   refusalFor?: (v: unknown) => string | null;
+  /**
+   * For a list the start reads from the environment: the part of a refused value that is valid, as the
+   * text to use in its place, or null when nothing in it is. The start then runs on that part instead
+   * of the default (config/start-check.ts), and still names the value as one to correct. For a list that
+   * limits something, where the default would take the whole limit away over one mistyped entry.
+   */
+  keepValid?: (raw: string) => string | null;
+  /** What the default means in practice, said beside it when the start falls back to it. */
+  defaultMeans?: string;
   /**
    * The value is a list of JSON objects (entries), not of words: the admin view marks the row
    * `json: true`, and the Config tab edits it as JSON rather than one item per line.

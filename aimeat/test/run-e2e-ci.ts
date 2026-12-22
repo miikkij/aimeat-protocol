@@ -42,6 +42,7 @@
  *   2026-12-22 -- Add e2e-realtime-room-rules.ts: a room's fields, closing and peers, and an open stream's rights (security review portion 32).
  *   2026-12-22 -- Add e2e-board-bounds.ts and e2e-board-readers.ts: what a board holds, who reads and keeps it (security review portion 32).
  *   2026-12-22 -- Add e2e-notice-permissions.ts: what a notice shows, closes and costs (security review portion 32).
+ *   2026-12-22 -- Add e2e-ai-key-hosts.ts: where a stored AI key goes, a removed agent's key, a late proposal.
  *   2026-12-21 -- Add e2e-operator-anchor.ts: the operator makes a person's anchor and moves their agent onto a key (port 28993).
  *   2026-12-21 -- Add e2e-extension-script-paths.ts: one manifest through both install routes, a named refusal's status.
  *   2026-12-20 -- Add e2e-app-version-retention.ts: apps.version_keep, the publish that removes old versions;
@@ -1815,6 +1816,9 @@ const ALL_SUITES = [
     // pointed at one stub (each at its own path) and a node key, so which provider a request reached,
     // with which key, is read from what arrived. Follows the runner's backend.
     'test/e2e-ai-providers.ts',
+    // Where a stored AI key goes after its provider's address changes, a removed agent's key, and a
+    // proposal older than the owner's own change: two stub providers, one per address.
+    'test/e2e-ai-key-hosts.ts',
     // What a call on the node's key costs the account's allowance (secaudit2026oct26): its own node on
     // 28465 with a node key and the stub as the node's OpenRouter. Follows the runner's backend.
     'test/e2e-ai-node-key-metering.ts',

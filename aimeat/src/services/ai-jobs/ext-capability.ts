@@ -34,6 +34,8 @@
  *   const ctx = buildExtensionCtx({ …, ai: buildExtensionAi({ service, extName: ext.name,
  *       ownerGhii, nodeId }) });
  * @version-history
+ *   2026-12-22 -- A run whose installer's account was erased meanwhile starts no further job
+ *     (`account`; security review portion 31).
  *   2026-12-15 -- The comment on the start's count names the extension's own bucket (u005 lead).
  *   v1.6.0 -- 2026-10-22 -- `readAs`: the jobs an extension starts read the owner scope as the run
  *     reads, when the owner narrowed it to the code's writer or the writer invokes its own extension;
@@ -57,6 +59,7 @@
  */
 import type { ExtensionCtx } from '../extension/ctx-contract.js';
 import { logger } from '../../utils/logger.js';
+import { ACCOUNT_GONE, type AccountWatch } from '../ai/account-watch.js';
 import { AiJobError } from './types.js';
 import type { AiJobStarter, AiJobChainStop, StartAiJobInput, AiJobStartedBy } from './types.js';
 
@@ -76,6 +79,8 @@ export interface ExtensionAiDeps {
      * the model is handed; who pays, where the answer lands and the chain are unchanged.
      */
     readAs?: AiJobStartedBy;
+    /** The installer's account, watched from when the run started: no job for one erased meanwhile. */
+    account?: AccountWatch;
     /** Present only when this run IS the continuation of a job: its id and depth, and where a
      *  refusal of the next job must be reported. */
     chain?: {
@@ -105,6 +110,7 @@ export function maybeExtensionAi(args: {
     installedByPrincipal?: string;
     /** The invoking caller's credential facts, for attendedReadAs. */
     caller?: { gaii: string; owner: string; roles: readonly string[]; scopes: readonly string[] };
+    account?: AccountWatch;
 }): ExtensionCtx['ai'] | undefined {
     if (!args.service) return undefined;
     const readAs = attendedReadAs(args.installedByPrincipal, args.caller);
@@ -114,6 +120,7 @@ export function maybeExtensionAi(args: {
         ownerGhii: `${args.extOwner}@${args.nodeId}`,
         createdBy: args.createdBy,
         ...(readAs ? { readAs } : {}),
+        ...(args.account ? { account: args.account } : {}),
     });
 }
 
@@ -178,6 +185,9 @@ export function buildExtensionAi(deps: ExtensionAiDeps): NonNullable<ExtensionCt
                 ...(typeof opts?.size === 'string' ? { size: opts.size } : {}),
             };
 
+            if (await deps.account?.gone()) {
+                return { ok: false, code: ACCOUNT_GONE, message: 'The account that installed this extension was removed, so no job was started.' };
+            }
             try {
                 const started = await service.startJob(input, {
                     ownerGhii,

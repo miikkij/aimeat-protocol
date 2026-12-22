@@ -9,6 +9,7 @@
  *   0, no, off), an empty one is no error, and another text is named (security review portion 45, F-ee597c8be2).
  *   v1.6.1 -- 2026-12-23 -- The refused value of a secret setting in the config file is not
  *   shown (security review portion 45).
+ *   v1.6.1 -- 2026-12-22 -- A list whose valid part the start keeps says so (config/start-check.ts).
  *   v1.6.0 -- 2026-12-09 -- The mail transport: AIMEAT_EMAIL_TRANSPORT smtp or graph; with
  *   graph, the tenant, the client id, the mailbox and a secret or certificate are errors when missing, a
  *   From address other than the mailbox is a warning (it needs Send As), and the SMTP checks are skipped.
@@ -475,7 +476,7 @@ export function validateEnv(): ValidationResult[] {
   for (const p of setAside) {
     const effect = REFUSE_ON_INVALID[p.variable]
       ? `The node does not start until it is corrected: ${REFUSE_ON_INVALID[p.variable]}.`
-      : 'The node starts on the default and lists the setting on the Security page until it is corrected.';
+      : `The node starts on ${p.kept !== undefined ? `the part it accepts, ${p.kept},` : 'the default'} and lists the setting on the Security page until it is corrected.`;
     results.push({ level: 'error', variable: p.variable, message: `"${p.value}" is not a value this setting takes: it ${p.takes}. ${effect}` });
   }
 

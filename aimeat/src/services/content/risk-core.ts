@@ -27,6 +27,8 @@
  *   behaviourAt · placeOf · markText
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   2026-12-22 — No marks and no notice for a person whose account is erased while the model reads
+ *     (ai/account-watch.ts; security review portion 31).
  *   2026-12-17 — New marked words at a shared write are signalled to the usage watch, once per write
  *     with the strongest kind (services/usage-watch/watch.ts; kind 8).
  *   v1.2.1 — 2026-11-22 — A read never overwrites a kept entry of the same words (a read queued before the
@@ -58,6 +60,7 @@ import { detectRiskModel } from './risk-model.js';
 import { homeOf, getRiskMarks, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
 import type { ResolvedRisk, RiskAccepted, RiskBehaviour, RiskMarks, RiskPoint } from './risk-types.js';
 import { watchSignal } from '../usage-watch/watch.js';
+import { watchAccount } from '../ai/account-watch.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -234,6 +237,7 @@ async function modelMayRead(deps: Deps, subject: RiskSubject, payer: string): Pr
 export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks | null> {
   if (deps.config.contentRiskMode === 'off') return null;
   const home = homeOf(input.subject);
+  const account = home.kind === 'person' ? watchAccount(deps.storage, home.owner) : null;
   const r = input.resolved ?? await resolveForHome(deps, home);
   const behaviour = behaviourAt(r, input.point);
   if (behaviour === 'off' || !r.kinds.length) return null;
@@ -264,6 +268,8 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
       }
     }
   }
+  // The marks are kept in the person's own facts: nothing is written for an account erased meanwhile.
+  await account?.mustBeThere();
   marks.sort((a, b) => a.start - b.start || a.end - b.end);
   const before = await getRiskMarks(deps, input.subject);
   // An acceptance names phrases, not a hash: it stays with the item across edits (openMarks).

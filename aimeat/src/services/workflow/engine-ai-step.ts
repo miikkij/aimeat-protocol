@@ -70,6 +70,15 @@
  *     error that quotes the prompt is kept as a sentence that says so, never with the prompt.
  *   v1.18.0 — 2026-12-08 — The call is named by run-cost.ts callIdOf, so a call of a loop's earlier round never
  *     answers for this one (security review of L3, finding 3).
+ *   v1.18.1 — 2026-12-22 — The JSON of an answer is found by llm-strip.ts jsonIn, in linear time.
+ *   v1.18.2 — 2026-12-22 — A transcription refuses a recording over the node's limit by its stored size,
+ *     before the bytes are loaded (security review portion 31, F-6e0370d5a2).
+ *   v1.18.3 — 2026-12-22 — No JSON retry for a payer whose account is gone (security review portion 31).
+ *   v1.18.4 — 2026-12-22 — A step waits for the payer's calls in flight when only they hold the daily
+ *     budget (ai/budget-hold.ts inBudgetTurn; security review portion 31).
+ *   v1.18.5 — 2026-12-22 — A call that waited, and a JSON retry, are sent only while the run still waits for
+ *     them (step-work.ts), and a waiting transcription keeps no recording in memory (security review
+ *     portion 31, round 5).
  */
 import type { StepDeps, OnPushTerminal } from './engine-steps.js';
 import type { WorkflowRun, WorkflowStep } from '../../models/workflow-schemas.js';
@@ -82,16 +91,21 @@ import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { failureOf, type AnswerInfo } from './step-outcome.js';
 import { logger } from '../../utils/logger.js';
 import { readAiRecords, readAiFile } from '../ai/inputs.js';
+import { assertStoredAudioSize } from '../ai/call-files.js';
 import { runReader } from './run-reader.js';
 import { withAiContentRank } from '../classification/ai-use-rank.js';
 import { workflowAiCaller } from './ai-caller.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
+import { watchAccount } from '../ai/account-watch.js';
+import { inBudgetTurn, mustGoOn } from '../ai/budget-hold.js';
+import { stepWork } from './step-work.js';
 import { writeStepValue } from './step-write.js';
 import { writeTeamStepValue, resolveTeamKey } from './team-data.js';
 import { doerOwnerOf } from './team-doer.js';
 import { systemReader } from '../classification/reader.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { callIdOf } from './run-cost.js';
+import { jsonIn } from '../llm-strip.js';
 
 /**
  * Run a prompt on the owner's own model and land the answer in their namespace.
@@ -108,23 +122,24 @@ import { callIdOf } from './run-cost.js';
  * sub-workflows) the call is sent with the output limit its upper bound counted, which is the model's
  * own catalogue limit, so the cap holds without cutting what the model could write (call-bound.ts).
  */
-const JSON_RE = /\{[\s\S]*\}|\[[\s\S]*\]/;
 /** A JSON step that got prose is asked again this many times before it is red. Same bound as the transport's empty-answer retry. */
 export const JSON_RETRIES = 2;
 export function dispatchAiStep(
   deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep,
   action: Extract<NonNullable<WorkflowStep['action']>, { kind: 'ai' }>,
   onPushTerminal: OnPushTerminal,
+  /** The branch of a fan-out step this call is for. */
+  branch?: number,
 ): void {
   // The step has a holder of its own for the classification rank of what it gives the model, which
   // the usage event records (classification/ai-use-rank.ts).
-  withAiContentRank(() => dispatchAiStepNow(deps, ownerGhii, run, step, action, onPushTerminal));
+  withAiContentRank(() => dispatchAiStepNow(deps, ownerGhii, run, step, action, onPushTerminal, branch));
 }
 
 function dispatchAiStepNow(
   deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep,
   action: Extract<NonNullable<WorkflowStep['action']>, { kind: 'ai' }>,
-  onPushTerminal: OnPushTerminal,
+  onPushTerminal: OnPushTerminal, branch: number | undefined,
 ): void {
   const { workflowId, runId } = run;
   const stepId = step.id;
@@ -167,6 +182,9 @@ function dispatchAiStepNow(
   const team = run.defSnapshot?.scope;
   const doer = team ? doerOwnerOf(run, step) : undefined;
   const payerGhii = doer ? `${doer}@${deps.config.nodeId}` : ownerGhii;
+  // Asked before a JSON retry and before a call that waited for the daily budget: a step whose payer
+  // was erased, or whose stored run no longer waits for this call, asks no more.
+  const work = stepWork(deps.storage, ownerGhii, run, stepId, attempt, watchAccount(deps.storage, payerGhii), branch);
   const reader = team ? systemReader(deps, payerGhii) : runReader(deps, run, ownerGhii);
   // Who the step's model calls run as: the principal the run acts for (ai-caller.ts), so the owner's
   // rules for that agent or app apply. Read once, when the first call needs it. A workspace
@@ -212,16 +230,22 @@ function dispatchAiStepNow(
   // prompt. A storage key, so the run's keyPrefix (a memory-key prefix) does not apply to it.
   const transcribe = async (): Promise<ResultWrite | undefined> => {
     const audioKey = template(action.audio_key ?? '', run.vars);
-    // The one loader of what a model reads (services/ai/inputs.ts).
-    const file = await readAiFile(deps, reader, ownerGhii, audioKey, { capability: 'transcription' });
-    if (!file) throw new Error(`audio_key "${audioKey}" is not a file in the owner's storage`);
-    const r = await transcribeForOwner(deps.storage, deps.config, ownerGhii, {
-      audio: { data: file.data, mime: file.mimeType || 'application/octet-stream', filename: audioKey.split('/').pop() || 'audio' },
-      ...(action.model ? { model: action.model } : {}),
-      ...(action.language ? { language: action.language } : {}),
-      ...(action.provider ? { provider: action.provider } : {}),
-      ...(action.role ? { role: action.role } : {}),
-      appId, ...await who(), limit: 'exempt',
+    // A recording over the node's limit is refused by its stored size, before it is loaded.
+    await assertStoredAudioSize(deps, ownerGhii, audioKey);
+    const caller = await who();
+    const r = await inBudgetTurn(work, async () => {
+      // The one loader of what a model reads (services/ai/inputs.ts). Read for each attempt, so a call
+      // that waits for the budget keeps no recording in memory.
+      const file = await readAiFile(deps, reader, ownerGhii, audioKey, { capability: 'transcription' });
+      if (!file) throw new Error(`audio_key "${audioKey}" is not a file in the owner's storage`);
+      return transcribeForOwner(deps.storage, deps.config, ownerGhii, {
+        audio: { data: file.data, mime: file.mimeType || 'application/octet-stream', filename: audioKey.split('/').pop() || 'audio' },
+        ...(action.model ? { model: action.model } : {}),
+        ...(action.language ? { language: action.language } : {}),
+        ...(action.provider ? { provider: action.provider } : {}),
+        ...(action.role ? { role: action.role } : {}),
+        appId, ...caller, limit: 'exempt',
+      });
     });
     addSpend(r.usage.costUsd);
     answeredBy(r);
@@ -275,14 +299,15 @@ function dispatchAiStepNow(
     // op 'image': one picture from the assembled prompt, stored in the owner's storage (private);
     // the answer is the record that names it. The service builds the URL, once.
     if (op === 'image') {
-      const r = await generateForOwner(deps.storage, deps.config, ownerGhii, {
+      const caller = await who();
+      const r = await inBudgetTurn(work, () => generateForOwner(deps.storage, deps.config, ownerGhii, {
         prompt,
         ...(action.model ? { model: action.model } : {}),
         ...(action.size ? { size: action.size } : {}),
         ...(action.provider ? { provider: action.provider } : {}),
         ...(action.role ? { role: action.role } : {}),
-        appId, ...await who(), limit: 'exempt',
-      });
+        appId, ...caller, limit: 'exempt',
+      }));
       addSpend(r.usage.costUsd);
       answeredBy(r);
       return landValue({ storage_key: r.storageKey, url: r.fetchUrl, mime_type: r.mime, model: r.model }, r.provenance?.id);
@@ -292,7 +317,8 @@ function dispatchAiStepNow(
     // provider's finish_reason, and that throw is this step's red. `reasoning` goes to the provider
     // as the action wrote it; `uncapped` keeps the owner's max_tokens preference off this call.
     const ask = async () => {
-      const answer = await completeForOwner(deps.storage, deps.config, payerGhii, {
+      const caller = await who();
+      const answer = await inBudgetTurn(work, () => completeForOwner(deps.storage, deps.config, payerGhii, {
         prompt,
         ...(action.model ? { model: action.model } : {}),
         ...(action.reasoning ? { reasoning: action.reasoning } : {}),
@@ -301,8 +327,8 @@ function dispatchAiStepNow(
         uncapped: true,
         // In a run whose cap is never passed the call is sent with the output limit its upper bound counted (call-bound.ts).
         ...(boundTokens ? { maxTokens: boundTokens } : {}),
-        appId, ...await who(),
-      });
+        appId, ...caller,
+      }));
       addSpend(answer.usage?.costUsd);
       answeredBy(answer);
       return answer;
@@ -316,14 +342,15 @@ function dispatchAiStepNow(
     if (action.json) {
       // Prose where JSON was asked for is the empty answer's sibling: the model produced something,
       // and none of it is usable. Asked again, bounded, then red with the count.
-      let m = JSON_RE.exec(r.content);
+      let m = jsonIn(r.content);
       for (let attempt = 1; !m && attempt <= JSON_RETRIES; attempt++) {
         logger.warn(`workflow ${workflowId} run ${runId}: ai step "${stepId}" asked for json and got none; attempt ${attempt + 1} of ${JSON_RETRIES + 1}`);
+        await mustGoOn(work);
         r = await ask();
-        m = JSON_RE.exec(r.content);
+        m = jsonIn(r.content);
       }
       if (!m) throw new Error(`ai step asked for json and the answer contained none, ${JSON_RETRIES + 1} attempts`);
-      value = JSON.parse(m[0]);
+      value = JSON.parse(m);
     }
     return landValue(value, r.provenance?.id);
   };

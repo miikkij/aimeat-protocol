@@ -20,14 +20,18 @@
  *   - while the call runs, its estimate is held against the account (and in 'limits' mode against the
  *     node's daily limit too), so calls side by side cannot together pass what is left; the hold ends
  *     when the call is settled or fails.
- *   Calls on a person's or an agent's own key are not touched by any of this.
+ *   Calls on a person's or an agent's own key are not touched by any of this. The owner's daily budget
+ *   and an app's cap are held for every key, by holdCallSpend (budget-hold.ts).
  *
  *   PER PROCESS, like every limiter here: a node runs one process.
- * @structure nodeKeyOutputCap · nodeKeyRoomUsd · tooCostlyMessage · holdCallSpend · holdNodeKeyCandidates
+ * @structure nodeKeyOutputCap · outputCapOf · nodeKeyRoomUsd · tooCostlyMessage · holdCallSpend · holdNodeKeyCandidates
  * @usage
- *   const held = holdCallSpend(gaii, plan);
- *   try { ... runRoute({ candidates: held.candidates, ... }) ... settle ... } finally { held.release(); }
+ *   Every operation goes through services/ai/call-run.ts runHeldCall, which takes and ends the holds.
  * @version-history
+ *   2026-12-22 -- A hold says what it holds now, which bounds what a cancelled call is debited
+ *     (security review portion 31).
+ *   2026-12-22 -- holdCallSpend also holds the owner's daily budget and the app's cap; a hold can be
+ *     raised before another attempt (security review portion 31, F-f82774d1d0, F-2602bbefc0).
  *   2026-12-16 -- holdCallSpend: the asking agent's daily cap is held with the node-key estimates, so a
  *     capped agent's calls side by side no longer all pass the cap (security review portion 19, F-a30c7e0db6).
  *   v1.0.1 -- 2026-10-27 -- A text model the catalogue does not price is held too (route-plan.ts; secaudit2026oct26).
@@ -36,6 +40,7 @@
 import type { AimeatConfig } from '../../config.js';
 import { AiCompletionError } from './errors.js';
 import { holdAgentCap, type AgentCapStanding } from '../agent/ai-keys.js';
+import { holdBudget, type BudgetHold, type BudgetStanding } from './budget-hold.js';
 
 /** What may still be spent on the node's key, as nodeKeyStanding answered it at plan time. */
 export interface NodeKeyRoom {
@@ -52,6 +57,23 @@ export interface NodeKeyHold {
   maxTokens?: number;
   /** What was left at plan time. */
   room: NodeKeyRoom;
+  /** The estimate is a guess and not a price (call-estimate.ts): it is held, and never refuses. */
+  guessed?: boolean;
+  /** What the call's input alone costs, settled when a sent call is cancelled or times out. */
+  inputUsd?: number;
+  /** The operator's own provider key (`auth.env`): the length limit shortens a length the call names,
+   *  and is not sent when it names none, because such a server may refuse a length it cannot give. */
+  namedLengthOnly?: boolean;
+  /** No allowance applies to this key for this account (allowance.ts nodeKeyStanding): nothing is held. */
+  unlimited?: boolean;
+}
+
+/** The answer's length one candidate is asked for: the call's own, under the node's limit on its key. */
+export function outputCapOf(
+  config: Pick<AimeatConfig, 'aiNodeKeyMaxOutputTokens'>, c: { nodeKey?: NodeKeyHold }, maxTokens?: number,
+): number | undefined {
+  if (!c.nodeKey || (c.nodeKey.namedLengthOnly && !maxTokens)) return maxTokens;
+  return nodeKeyOutputCap(config, maxTokens);
 }
 
 /** The answer's length on the node's key: the caller's, at most the operator's limit; the limit when the caller named none. */
@@ -76,39 +98,85 @@ export function tooCostlyMessage(estimateUsd: number, roomUsd: number): string {
     + 'now, counting your calls still running. Ask for a shorter answer (max_tokens), choose a cheaper model, or set your own key in your AI settings.';
 }
 
+/** One candidate's hold: `raise` sets it to another amount, and answers false and changes nothing when
+ *  that no longer fits what is left beside the account's other calls. */
+interface TakenHold {
+  release(): void;
+  raise(usd: number, room: NodeKeyRoom, spentUsd?: number): boolean;
+  /** What it holds now; undefined when nothing is held for this key at all (`unlimited`). */
+  heldUsd(): number | undefined;
+}
+
 /** Take the hold for one call, or null when it no longer fits (calls that started since the plan took the room). */
-function take(gaii: string, hold: NodeKeyHold): (() => void) | null {
-  const usd = hold.estimateUsd;
-  if (!(usd > 0)) return () => {};
-  if (usd > nodeKeyRoomUsd(gaii, hold.room)) return null;
+function take(gaii: string, hold: NodeKeyHold): TakenHold | null {
+  let usd = hold.unlimited ? 0 : hold.estimateUsd;
+  if (usd > 0) {
+    const room = nodeKeyRoomUsd(gaii, hold.room);
+    // A guess holds at most what is left now; with nothing left the call waits, as a priced one does.
+    if (hold.guessed && room > 0) usd = Math.min(usd, room);
+    if (usd > room) return null;
+  }
   const onNode = hold.room.nodeHeadroomUsd !== undefined;
-  heldByAccount.set(gaii, (heldByAccount.get(gaii) ?? 0) + usd);
-  if (onNode) heldOnNode += usd;
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    const left = (heldByAccount.get(gaii) ?? 0) - usd;
+  let mine = 0;
+  const set = (next: number): void => {
+    const left = (heldByAccount.get(gaii) ?? 0) + next - mine;
     if (left > 1e-12) heldByAccount.set(gaii, left); else heldByAccount.delete(gaii);
-    if (onNode) heldOnNode = Math.max(0, heldOnNode - usd);
+    if (onNode) heldOnNode = Math.max(0, heldOnNode + next - mine);
+    mine = next;
   };
+  if (usd > 0) set(usd);
+  let done = false;
+  return {
+    release: () => { if (!done) { done = true; set(0); } },
+    heldUsd: () => (hold.unlimited ? undefined : mine),
+    raise: (next, room, spentUsd = 0) => {
+      if (done || hold.unlimited) return true;
+      // What is left for this call: what the others leave, its own hold not counted against it.
+      const left = nodeKeyRoomUsd(gaii, room) + mine;
+      // A guess takes at most what is left, as `take` does, while the call has not spent all of it.
+      if (hold.guessed && left > spentUsd) next = Math.min(next, left);
+      if (next > left) return false;
+      set(next);
+      return true;
+    },
+  };
+}
+
+/** What a call holds while it runs (holdCallSpend). */
+export interface CallHold<C> {
+  candidates: C[];
+  release: () => void;
+  /** Hold `usd` for this candidate on the node's key from now on, `spentUsd` of it already spent:
+   *  false when it does not fit. A candidate on another key always fits. */
+  raiseNodeKey: (c: C, usd: number, room: NodeKeyRoom, spentUsd?: number) => boolean;
+  /** What this candidate holds on the node's key now; undefined when nothing is held for it. */
+  heldOnNodeKey: (c: C) => number | undefined;
+  budget: BudgetHold;
 }
 
 /**
  * Hold what one planned call may spend while it runs: its estimate against the asking agent's daily
  * cap (agent/ai-keys.ts holdAgentCap, refused 402 AGENT_QUOTA_EXHAUSTED when the agent's spend and
- * its calls in flight already reach the cap), then the node-key candidates' estimates. One release
- * ends both holds; call it once the call is settled or failed.
+ * its calls in flight already reach the cap), against the owner's daily budget and the app's cap
+ * (budget-hold.ts), then the node-key candidates' estimates. One release ends every hold; call it once
+ * the call is settled or failed.
  */
 export function holdCallSpend<C extends { nodeKey?: NodeKeyHold }>(
-  gaii: string, plan: { candidates: C[]; agentCap?: AgentCapStanding },
-): { candidates: C[]; release: () => void } {
+  gaii: string, plan: { candidates: C[]; agentCap?: AgentCapStanding; budget?: BudgetStanding },
+): CallHold<C> {
   const cap = holdAgentCap(plan.agentCap);
   if ('refusal' in cap) throw new AiCompletionError('AGENT_QUOTA_EXHAUSTED', 402, cap.refusal);
+  let budget: BudgetHold | undefined;
   try {
+    budget = holdBudget(plan.budget);
+    const spend = budget;
     const held = holdNodeKeyCandidates(gaii, plan.candidates);
-    return { candidates: held.candidates, release: () => { held.release(); cap.release(); } };
+    return {
+      candidates: held.candidates, raiseNodeKey: held.raise, heldOnNodeKey: held.heldUsd, budget: spend,
+      release: () => { held.release(); spend.release(); cap.release(); },
+    };
   } catch (e) {
+    budget?.release();
     cap.release();
     throw e;
   }
@@ -119,18 +187,27 @@ export function holdCallSpend<C extends { nodeKey?: NodeKeyHold }>(
  * longer fits is left out; when that leaves none, the call is refused with the price. The release
  * ends every hold; call it once the call is settled or failed.
  */
-export function holdNodeKeyCandidates<C extends { nodeKey?: NodeKeyHold }>(gaii: string, candidates: C[]): { candidates: C[]; release: () => void } {
-  const releases: Array<() => void> = [];
+export function holdNodeKeyCandidates<C extends { nodeKey?: NodeKeyHold }>(
+  gaii: string, candidates: C[],
+): {
+  candidates: C[]; release: () => void; heldUsd: (c: C) => number | undefined;
+  raise: (c: C, usd: number, room: NodeKeyRoom, spentUsd?: number) => boolean;
+} {
+  const taken = new Map<C, TakenHold>();
   const kept: C[] = [];
   let refused: NodeKeyHold | null = null;
   for (const c of candidates) {
     if (!c.nodeKey) { kept.push(c); continue; }
-    const release = take(gaii, c.nodeKey);
-    if (release) { releases.push(release); kept.push(c); } else refused ??= c.nodeKey;
+    const hold = take(gaii, c.nodeKey);
+    if (hold) { taken.set(c, hold); kept.push(c); } else refused ??= c.nodeKey;
   }
-  const release = () => { for (const r of releases) r(); };
   if (kept.length === 0 && refused) {
     throw new AiCompletionError('QUOTA_EXHAUSTED', 402, tooCostlyMessage(refused.estimateUsd, nodeKeyRoomUsd(gaii, refused.room)));
   }
-  return { candidates: kept, release };
+  return {
+    candidates: kept,
+    release: () => { for (const h of taken.values()) h.release(); },
+    heldUsd: (c) => taken.get(c)?.heldUsd(),
+    raise: (c, usd, room, spentUsd) => taken.get(c)?.raise(usd, room, spentUsd) ?? true,
+  };
 }

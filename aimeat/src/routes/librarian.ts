@@ -13,6 +13,7 @@
  *   identity. What the fan-out then SHOWS is decided by services/owner/scope-read.ts.
  * @usage app.use(librarianRouter(config, storage))
  * @version-history
+ *   2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl), as /v1/ai/* does.
  *   v1.4.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-10-20 — The `own` search passes the caller to the organism read rule (organismReadableRecords
  *     in services/librarian.ts): an agent that a 'listed' organism does not admit got that
@@ -205,7 +206,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
       res.json(success(config.nodeId, result));
     } catch (e) {
       if (e instanceof NotebookAiError) {
-        res.status(e.status).json(error(config.nodeId, e.code, e.message));
+        res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
         return;
       }
       res.status(500).json(error(config.nodeId, 'CLASSIFY_FAILED', (e as Error).message));
@@ -238,7 +239,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
       res.json(success(config.nodeId, result));
     } catch (e) {
       if (e instanceof NotebookAiError) {
-        res.status(e.status).json(error(config.nodeId, e.code, e.message));
+        res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
         return;
       }
       res.status(500).json(error(config.nodeId, 'PLAN_FAILED', (e as Error).message));
@@ -269,7 +270,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
       res.json(success(config.nodeId, result));
     } catch (e) {
       if (e instanceof NotebookAiError) {
-        res.status(e.status).json(error(config.nodeId, e.code, e.message));
+        res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
         return;
       }
       res.status(500).json(error(config.nodeId, 'DISTRIBUTE_FAILED', (e as Error).message));

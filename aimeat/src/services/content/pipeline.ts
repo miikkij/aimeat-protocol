@@ -25,6 +25,9 @@
  * @structure ContentError · InspectOptions · InspectResult · inspectSource · stagesToRun · loadItem
  * @usage const out = await inspectSource(deps, caller, { kind: 'file', owner, key }, { automatic: true });
  * @version-history
+ *   v1.9.1 — 2026-12-22 — An inspection whose account is erased while a stage works ends there with
+ *     ACCOUNT_GONE and keeps no facts, and the calls inside a stage, the approval rule and the risk stage
+ *     ask the same (ai/account-watch.ts; security review portion 31).
  *   v1.9.0 — 2026-11-21 — The `risk` stage (risk-core.ts) runs when asked, after the facts are kept; an
  *     entry the risk marks wrote alone is read as fresh and keeps its marks of the same hash (wish
  *     wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
@@ -52,6 +55,7 @@ import type { CallerContext } from '../caller-context.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { readerFor, systemReader, type ContentReader } from '../classification/reader.js';
 import { fileTarget, memoryTarget, ClassificationError } from '../classification/labels.js';
+import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { aiCallerFromCredential, OWNER_CALLER } from '../ai/caller-context.js';
 import { decideForOwner } from '../decide/service.js';
 import { emitChange } from '../event-bus.js';
@@ -245,6 +249,12 @@ export async function inspectSource(
   if (deps.config.contentClassMode === 'off') throw new ContentError('NOT_FOUND', 404, 'Content classes are off on this node.');
   if (!mayAsk(caller, source)) throw new ContentError('NOT_FOUND', 404, `Nothing of yours is stored as ${source.kind} "${source.key}".`);
   const ownerGhii = caller.ownerGhii;
+  // Reading a file and asking a model take a while, and the account can be erased meanwhile: asked
+  // before each model stage and before anything read is stored under the name.
+  const account = watchAccount(deps.storage, ownerGhii);
+  const mustBeThere = async (): Promise<void> => {
+    if (await account.gone()) throw new ContentError(ACCOUNT_GONE, 410, 'The account was removed while this was read, so nothing of it is stored.');
+  };
   const automatic = opts.automatic === true;
   const reader = automatic ? systemReader(deps, ownerGhii) : readerFor(deps, caller.auth);
   const settings = await readSettings(deps.storage, ownerGhii);
@@ -281,6 +291,7 @@ export async function inspectSource(
         bytes: item.bytes, mimeType: item.mimeType, filename: item.filename, aiProvenanceId: item.aiProvenanceId,
         onlineSignatures: settings.onlineSignatureChecks, ffprobePath: deps.config.ffprobePath,
       });
+      await mustBeThere();
       facts.technical = t.technical;
       text = t.text;
       // Nobody asked for an automatic read, so the account hears when a PDF's text was not read at a
@@ -311,12 +322,13 @@ export async function inspectSource(
         deps, ownerGhii, principal: automatic ? ownerGhii : caller.principal, isOwner: automatic || caller.inPerson,
         ai: automatic ? OWNER_CALLER : aiCallerFromCredential({ roles: caller.roles, app: opts.appRef ?? null }, caller.principal),
         ...(opts.appRef ? { appRef: opts.appRef } : {}),
-        settings,
+        settings, mustBeThere,
       };
-      await runModelStages(deps, ctx, { facts, item, text, wanted, writer, ran, skipped, proposals, now, sourceId });
+      await runModelStages(deps, ctx, { facts, item, text, wanted, writer, ran, skipped, proposals, now, sourceId, mustBeThere });
     }
   }
 
+  await mustBeThere();
   facts.updatedAt = new Date().toISOString();
   await putFacts(deps, writer, facts);
 
@@ -335,6 +347,7 @@ export async function inspectSource(
       facts.stages.risk = { at: now, ok: true, ...(marks ? {} : { note: text ? 'nothing marked, or the point is off' : 'no words to read' }) };
       ran.push('risk');
     } catch (err) {
+      await mustBeThere();
       const why = String((err as Error)?.message ?? err).slice(0, 500);
       facts.stages.risk = { at: now, ok: false, note: why };
       skipped.risk = why;
@@ -355,15 +368,20 @@ interface StageRun {
   proposals: ClassProposal[];
   now: string;
   sourceId: string;
+  /** Throws ACCOUNT_GONE when the account was erased since the inspection started. */
+  mustBeThere: () => Promise<void>;
 }
 
-/** One stage, with its failure kept on the facts rather than thrown: the other stages still run. */
+/** One stage, with its failure kept on the facts rather than thrown: the other stages still run. The
+ *  account being erased is no failure of one stage: it ends the inspection. */
 async function stage(r: StageRun, name: StageName, fn: () => Promise<string | void>): Promise<void> {
+  await r.mustBeThere();
   try {
     const note = await fn();
     r.facts.stages[name] = { at: r.now, ok: true, ...(note ? { note } : {}) };
     r.ran.push(name);
   } catch (err) {
+    await r.mustBeThere();
     const e = err as { code?: unknown; message?: unknown };
     const why = `${e.code ? `${String(e.code)}: ` : ''}${String(e.message ?? err)}`.slice(0, 500);
     r.facts.stages[name] = { at: r.now, ok: false, note: why };
@@ -477,6 +495,7 @@ async function settle(deps: Deps, ctx: StageCtx, r: StageRun, p: ClassProposal):
           subject: `contentclass:proposal:${p.id}` });
       if (d.outcome === 'act') return decideProposal(deps, r.writer, p.id, 'approve', `rule:${s.approvalRule}`);
     } catch (err) {
+      await r.mustBeThere();
       // The rule could not be asked: the proposal waits for the owner, which is what 'ask' does.
       logger.info('contentclass: the approval rule was not asked; the proposal waits', { proposal: p.id, error: String((err as Error)?.message ?? err) });
     }

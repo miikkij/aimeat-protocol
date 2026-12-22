@@ -30,6 +30,8 @@
  *     keeps it when fi and en are strings of at most 80 characters and drops it otherwise.
  *   v1.2.0 — 2026-11-02 — askJson is exported for the profile stage (profile.ts) and takes maxTokens
  *     and a model of its own.
+ *   v1.2.1 — 2026-12-22 — StageCtx.mustBeThere: a stage of more than one call makes no further call for
+ *     an account erased meanwhile (security review portion 31).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -61,6 +63,9 @@ export interface StageCtx {
   appRef?: string;
   ai: AiCallerContext;
   settings: ContentSettings;
+  /** Throws ACCOUNT_GONE when the account was erased since the work started: asked before each call of
+   *  a stage that makes more than one, and before a failed call is passed over (ai/account-watch.ts). */
+  mustBeThere?: () => Promise<void>;
 }
 
 /** What the stages are given about one item. Bytes only for a file a model reads itself. */
@@ -110,9 +115,10 @@ export async function askJson(
     ...(opts.images?.length ? { images: opts.images } : {}),
     ...(opts.files?.length ? { files: opts.files } : {}),
   });
+  await ctx.mustBeThere?.();
   let r = await ask();
   let json = parseJsonAnswer(r.content);
-  if (!json) { r = await ask(); json = parseJsonAnswer(r.content); }
+  if (!json) { await ctx.mustBeThere?.(); r = await ask(); json = parseJsonAnswer(r.content); }
   if (!json) throw Object.assign(new Error('The model did not answer with a JSON object.'), { code: 'NO_JSON' });
   return { json, model: r.model, ...(r.provenance ? { provenanceId: r.provenance.id } : {}) };
 }
@@ -165,6 +171,7 @@ export async function describeItem(ctx: StageCtx, item: StageItem): Promise<Desc
         });
         transcript = t.text?.trim() || undefined;
       } catch (err) {
+        await ctx.mustBeThere?.();
         // A video without a transcript is still described from its frames; the reason is logged.
         logger.info('contentclass: the video was described without a transcript', { source: item.sourceId, error: String((err as Error)?.message ?? err) });
       }

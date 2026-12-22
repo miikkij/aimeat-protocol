@@ -20,8 +20,15 @@
  *   Jouni on 2026-10-02: an own key uses the node's default model, and a free model only when the
  *   key has no money left.
  * @structure
- *   AttemptRecord · AiRoute · classifyFailure · noCreditRetry · runRoute · routeOf
+ *   AttemptRecord · AiRoute · classifyFailure · neverReached · noCreditRetry · runRoute · routeOf
  * @version-history
+ *   2026-12-22 — `mayTryNext`: a call whose account was erased meanwhile is not sent to another provider
+ *     (security review portion 31).
+ *   2026-12-22 — A failure on a provider of the node says whether the account chose the model or the key
+ *     (ai/health.ts recordNodeFailure; security review portion 31, F-32b2bf8374).
+ *   v1.5.0 — 2026-12-22 — A 402 on the node's key marks it spent only when OpenRouter says nothing is
+ *     left, and never for a provider with an environment key (F-8ecd957445); a failed attempt's cost
+ *     may be this node's estimate, marked so (F-67763425b8). Security review portion 31.
  *   v1.4.0 — 2026-10-31 — An OpenRouter attempt records its region, and the region it was meant for
  *     when it went elsewhere; answeredBy carries both (ai/openrouter-region.ts).
  *   v1.3.0 — 2026-10-29 — A key at its spending limit (OpenRouter's 403 in key-limit words) is a
@@ -34,15 +41,16 @@
  *     agent's key is retried once on that model, on the same provider, before any fallback.
  *   v1.0.0 — 2026-09-28 — Initial (V3 of the System 2 plan).
  */
+import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { healthKey, recordFailure, recordSuccess, type FailureClass } from './health.js';
+import { healthKey, recordFailure, recordNodeFailure, recordNodeSuccess, recordSuccess, type FailureClass } from './health.js';
 import { persistHealth } from './provider-store.js';
 import type { AiCandidate, ChosenBy } from './route-plan.js';
 import type { RoutingRules } from './routing.js';
 import type { AiCapability } from './types.js';
 import { CONTENT_REFUSAL, isNoCreditFailure } from './errors.js';
-import { markNodeKeySpent } from './node-key-balance.js';
+import { markNodeKeySpent, noteNodeKeyRefused } from './node-key-balance.js';
 import type { OpenRouterRegion } from './openrouter-region.js';
 
 export interface AttemptRecord {
@@ -93,6 +101,15 @@ export function classifyFailure(e: unknown, callerSignal?: AbortSignal): Failure
   return 'other';
 }
 
+/** A failure to connect: the request never reached the provider, so nothing can have been billed, and
+ *  neither the model nor the key it carried is why it failed. */
+export function neverReached(e: unknown): boolean {
+  for (let at = e as { code?: unknown; name?: unknown; cause?: unknown } | undefined, i = 0; at && i < 5; at = at.cause as typeof at, i++) {
+    if (/^(ECONN|ENOTFOUND|EHOST|ENETUNREACH|EAI_|ETIMEDOUT|UND_ERR_CONNECT)/.test(String(at.code ?? '')) || at.name === 'ConnectTimeoutError') return true;
+  }
+  return false;
+}
+
 export interface RunContext {
   storage: Storage;
   gaii: string;
@@ -102,12 +119,17 @@ export interface RunContext {
   allowFallback: boolean;
   rules: RoutingRules;
   signal?: AbortSignal;
+  /** With it, a refusal of the node's key for money is checked against the key's balance (noteNodeKeyRefused). */
+  config?: AimeatConfig;
   /**
    * The model a candidate on the owner's or the agent's key is retried on when the provider answers
    * 402 (the key has no credit left): the node's free router, when the call named no model and the
    * owner's policy allows it (prepareAiCall decides and sets it). Absent means no such retry.
    */
   noCreditModel?: string;
+  /** Asked after a failure, before another attempt is made. No (the account was erased meanwhile,
+   *  call-run.ts) ends the route with that failure. */
+  mayTryNext?: () => Promise<boolean>;
 }
 
 /**
@@ -126,16 +148,23 @@ export interface RunOutcome<T> {
   candidate: AiCandidate;
   route: AiRoute;
   /** The attempts that failed before the answer, for the usage record. */
-  failed: Array<{ candidate: AiCandidate; error: FailureClass; costUsd: number }>;
+  failed: Array<{ candidate: AiCandidate; error: FailureClass; costUsd: number; estimated?: boolean }>;
 }
 
 /** The capability's new health, written to the owner's record only when the status changed. */
-function noteHealth(ctx: RunContext, c: AiCandidate, outcome: { ok: true } | { error: FailureClass; message: string }): void {
-  const scope = c.provider.source === 'owner' ? ctx.gaii : 'node';
-  const key = healthKey(scope, c.provider.id, ctx.capability);
+function noteHealth(ctx: RunContext, c: AiCandidate, outcome: { ok: true } | { error: FailureClass; message: string; reached: boolean }): void {
+  // A provider of the node is shared by every account: what this account chose itself (a model it
+  // named, its agent's own key) counts as that (ai/health.ts). An address nobody answered at does not
+  // depend on the model or the key, so it counts for everybody.
+  if (c.provider.source !== 'owner') {
+    if ('ok' in outcome) return recordNodeSuccess(ctx.gaii, c.provider.id, ctx.capability);
+    const ownChoice = !outcome.reached ? null : c.keyScope === 'agent' ? 'key' : c.accountModel ? 'model' : null;
+    return recordNodeFailure(ctx.gaii, c.provider.id, ctx.capability, outcome.error, ownChoice);
+  }
+  const key = healthKey(ctx.gaii, c.provider.id, ctx.capability);
   const at = new Date().toISOString();
   const changed = 'ok' in outcome ? recordSuccess(key) : recordFailure(key, outcome.error);
-  if (!changed || c.provider.source !== 'owner') return;
+  if (!changed) return;
   void persistHealth(ctx.storage, ctx.gaii, c.provider.id, ctx.capability, 'ok' in outcome
     ? { status: changed, lastOkAt: at }
     : { status: changed, lastError: { code: outcome.error, at, message: outcome.message.slice(0, 300) } });
@@ -173,8 +202,8 @@ function attemptOf(c: AiCandidate, outcome: { ok: true } | { error: FailureClass
 export async function runRoute<T>(
   ctx: RunContext,
   attempt: (c: AiCandidate) => Promise<T>,
-  /** The charge a failed attempt reported, when the provider said (an image that timed out may be billed). */
-  failedCost: (e: unknown) => number = () => 0,
+  /** What a failed attempt cost: the charge the provider reported, or this node's estimate, marked so. */
+  failedCost: (e: unknown, c: AiCandidate, cls: FailureClass) => number | { costUsd: number; estimated?: boolean } = () => 0,
 ): Promise<RunOutcome<T>> {
   const attempts: AttemptRecord[] = [];
   const failed: RunOutcome<T>['failed'] = [];
@@ -188,23 +217,32 @@ export async function runRoute<T>(
       return { result, candidate: c, route: routeOf(ctx, attempts), failed };
     } catch (e) {
       const cls = classifyFailure(e, ctx.signal);
-      const costUsd = failedCost(e);
-      noteHealth(ctx, c, { error: cls, message: e instanceof Error ? e.message : String(e) });
+      const cost = failedCost(e, c, cls);
+      const { costUsd, estimated } = typeof cost === 'number' ? { costUsd: cost, estimated: false } : cost;
+      noteHealth(ctx, c, { error: cls, message: e instanceof Error ? e.message : String(e), reached: !neverReached(e) });
       attempts.push(attemptOf(c, { error: cls }, costUsd));
-      failed.push({ candidate: c, error: cls, costUsd });
+      failed.push({ candidate: c, error: cls, costUsd, ...(estimated ? { estimated } : {}) });
       // The node's own key at its limit: from now on the planner refuses before calling, with the
-      // person's notice, until the limit is raised (ai/node-key-balance.ts).
-      if (c.keyScope === 'node' && isNoCreditFailure(e)) markNodeKeySpent();
+      // person's notice, until the limit is raised (ai/node-key-balance.ts). OpenRouter is asked what
+      // the key has left first: a request larger than what is left is refused the same way, and says
+      // nothing about the next one. A provider the operator pays with a key of its own
+      // (`auth.type` env) says nothing about the OpenRouter key.
+      if (c.keyScope === 'node' && c.provider.auth.type !== 'env' && isNoCreditFailure(e)) {
+        if (ctx.config) await noteNodeKeyRefused(ctx.config, e instanceof Error ? e.message : String(e));
+        else markNodeKeySpent();
+      }
       // A spent key is tried once more on the free router before anything else moves: the same
       // provider, so the owner's fallback rules are not the question.
       const retry = noCreditRetry(ctx, c, e);
-      if (retry) {
+      const next = list[i + 1];
+      const another = retry ?? (next && ctx.rules.fallbackOn.includes(cls) ? next : null);
+      const stop = !another || (ctx.mayTryNext !== undefined && !(await ctx.mayTryNext()));
+      if (retry && !stop) {
         list.splice(i + 1, 0, retry);
         logger.warn(`[ai] ${c.provider.id} answered 402 on the ${c.keyScope} key for ${ctx.capability}; trying ${retry.model}`, { owner: ctx.gaii });
         continue;
       }
-      const next = list[i + 1];
-      if (!next || !ctx.rules.fallbackOn.includes(cls)) {
+      if (stop) {
         throw Object.assign(e instanceof Error ? e : new Error(String(e)), { route: routeOf(ctx, attempts), failed });
       }
       logger.warn(`[ai] ${c.provider.id} failed (${cls}) for ${ctx.capability}; trying ${next.provider.id}`, { owner: ctx.gaii });

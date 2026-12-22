@@ -25,12 +25,14 @@
  * @structure CONFIG_SETTING_INCIDENT_TYPE · settingIncidentDetail() · settleSettingIncidentsAtStart()
  * @usage await settleSettingIncidentsAtStart(storage, config, configSources.settingFallbacks);
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The detail says when the node runs on the valid part of the value
+ *     (start-check.ts startValueWords; security review portion 31, F-03a779accd).
  *   2026-12-23 — A secret setting's value is taken out of the incidents an earlier version stored with
  *     it (security review portion 45).
  *   v1.0.0 — 2026-10-16 — Initial (Jouni, decision 2026-10-16).
  */
 import type { AimeatConfig } from '../../config.js';
-import { HIDDEN_VALUE, type StartSettingFallback } from '../../config/start-check.js';
+import { HIDDEN_VALUE, startValueWords, type StartSettingFallback } from '../../config/start-check.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
@@ -47,7 +49,7 @@ export const CONFIG_SETTING_INCIDENT_TYPE = 'config_setting';
 /** What the operator reads on the incident: what is wrong, what the node does, and what to do. */
 export function settingIncidentDetail(f: StartSettingFallback): string {
   return `${f.variable} is set to "${f.value}", which this setting does not take: it ${f.takes}. `
-    + `The node started with the default, ${f.used === '' ? 'no value' : f.used}, and runs on it until the value is corrected. `
+    + `The node started with ${startValueWords(f)}, and runs on it until the value is corrected. `
     + 'Correct the value in .env, the config file or the command line, or remove it to keep the default, and restart the node; '
     + 'this incident closes by itself at the first start with a value the node accepts. `aimeat validate` checks every setting without starting.';
 }

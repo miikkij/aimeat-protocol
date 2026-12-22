@@ -9,6 +9,7 @@
  * @structure registerAiFunctions(scheduler, storage, config)
  * @usage registerAiFunctions(scheduler, storage, config);   // service-init.ts, beside registerScheduleKinds
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The function kind gets the run beside the job (security review portion 31, round 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { AimeatConfig } from '../config.js';
@@ -20,5 +21,5 @@ import { runFunctionScheduleJob } from '../services/ai-functions/schedule-job.js
 
 export function registerAiFunctions(scheduler: Scheduler, storage: Storage, config: AimeatConfig): void {
   registerExtensionFnBuilder(buildExtensionFnCall({ storage, config }));
-  scheduler.registerKindExecutor('function', (job) => runFunctionScheduleJob(storage, config, job));
+  scheduler.registerKindExecutor('function', (job, run) => runFunctionScheduleJob(storage, config, job, run));
 }
