@@ -8035,7 +8035,20 @@
       "opIn": "is one of",
       "personalOut": "left out {column}, which the data map marks personal",
       "union": "the rows of {ids} in one table",
-      "join": "joined {right} to {left} on {key}"
+      "join": "joined {right} to {left} on {key}",
+      "grouped": "counted the table {to} from the rows of {from}: one row for each {by}",
+      "summary": "counted the table {to} from the rows of {from}: one row in all",
+      "part": { "day": "day of {column}", "week": "week of {column}", "month": "month of {column}" },
+      "measure": {
+        "rows": "{name}: the number of rows",
+        "count": "{name}: the number of rows that have {column}",
+        "sum": "{name}: the sum of {column}",
+        "avg": "{name}: the average of {column}",
+        "min": "{name}: the smallest {column}",
+        "max": "{name}: the largest {column}",
+        "count_distinct": "{name}: the number of different values of {column}"
+      },
+      "where": "{what}, where {tests}", "and": "and"
     },
     "combine": {
       "title": "Combining {ids}",

@@ -19,6 +19,8 @@
  *   requestLocale(req) · ValidationDetail
  * @usage if (!parsed.success) { const l = requestLocale(req); res.status(400).json(validationFailure(config.nodeId, validationDetails(parsed.error.issues, req.body, l), l)); return; }
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A field that takes several forms (an object or a list of them) names what is
+ *     wrong inside the form that was sent; it answered only "Invalid input".
  *   v1.0.0 — 2026-10-27 — Initial (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  */
 import type { Request } from 'express';
@@ -52,6 +54,15 @@ function absent(input: unknown, path: readonly PropertyKey[]): boolean {
 }
 
 const REASONS = new Set<string>(Object.values(TEXT_REASON));
+
+/**
+ * Of a field that takes several forms (an object or a list of them), the problems of the one form the
+ * value has: the forms whose own type did not match are left out. Undefined when none or several remain.
+ */
+function nearestForm(forms: ReadonlyArray<readonly z.core.$ZodIssue[]>): readonly z.core.$ZodIssue[] | undefined {
+    const same = forms.filter(issues => issues.length > 0 && !issues.some(i => i.code === 'invalid_type' && i.path.length === 0));
+    return same.length === 1 ? same[0] : undefined;
+}
 
 /** One entry per Zod issue, in the caller's language. `input` is what was parsed, so a missing field reads as required. */
 export function validationDetails(issues: readonly z.core.$ZodIssue[], input: unknown, locale: Locale): ValidationDetail[] {
@@ -90,6 +101,12 @@ export function validationDetails(issues: readonly z.core.$ZodIssue[], input: un
             case 'custom': {
                 const reason = typeof issue.params?.reason === 'string' ? issue.params.reason : '';
                 if (REASONS.has(reason)) out.push({ path, code: reason, message: t(`validation.${reasonKey(reason)}`) });
+                else out.push({ path, code: 'invalid', message: issue.message });
+                break;
+            }
+            case 'invalid_union': {
+                const nearest = nearestForm(issue.errors);
+                if (nearest) out.push(...validationDetails(nearest.map(i => ({ ...i, path: [...issue.path, ...i.path] })), input, locale));
                 else out.push({ path, code: 'invalid', message: issue.message });
                 break;
             }

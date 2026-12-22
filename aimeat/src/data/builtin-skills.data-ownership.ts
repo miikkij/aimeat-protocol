@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-22 — A data product can publish figures in place of rows (\`aggregate\`).
  *   2026-12-22 — A data product keeps the columns its readers rely on (SHAPE_CHANGED, consumers, reads).
  *   2026-12-21 — Section 6: the sweep after the erasure also takes the person's workflow runs and their logs,
  *     and a run that was worked on when the erasure removed it is not saved again and starts no further step
@@ -275,6 +276,14 @@ data map marks personal stays out unless the person names it, and a public table
 their yes (\`confirm_personal_public\`). Each version names its sources; the same rows make no new
 version; a source that fails leaves the previous version and the run says which source failed.
 \`action: "delete"\` removes the product and its schedule and keeps the package.
+
+**A data product can publish figures in place of rows.** When the person wants numbers (an overview, a
+dashboard, "how many a week"), give \`define\` an \`aggregate\`: \`{ by: ["component"], measures:
+[{ name: "open", fn: "count", where: { column: "status", op: "eq", value: "open" } }] }\`. The figures
+are count, sum, avg, min, max and count_distinct; \`by\` takes a column, or \`{ column, part }\` with
+part day, week or month in the summary's \`timezone\`. A list of summaries makes a table of each. The
+readers then get the figures and never the rows. The audience rule is still the sources' own, because
+a count over a few private rows can name one of them.
 
 **A data product keeps the columns its readers rely on.** A new column is published. A run that would
 take a table or a column away, or change a column's type, publishes nothing: it answers

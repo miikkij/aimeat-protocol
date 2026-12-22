@@ -30,6 +30,8 @@
  *   const out = normaliseDefinition(name, body);
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-22 — `aggregate`: the summary tables a product publishes in place of its rows
+ *     (normaliseAggregate; ./aggregate.ts counts them).
  *   2026-12-22 — ShapeChange, SourceShape and `sourceShapes`: what a run would change for the readers
  *     (./shape.ts). LastRun keeps the refusal's `code` and the changes.
  *   v1.3.0 — 2026-11-01 — `attribution` (who to credit) and `i18n` { <lang>: { title?, description?,
@@ -41,8 +43,9 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9).
  */
 import type { FieldType, PackageI18n } from '../datapackage/contract.js';
-import { validateName } from '../datapackage/contract.js';
+import { RESOURCE_NAME_RE, validateName } from '../datapackage/contract.js';
 import { parseAudience } from '../audience.js';
+import { isValidTimeZone } from '../display-prefs.js';
 
 export const DATAPRODUCT_SPEC = 'aimeat.dataproduct/1' as const;
 export const DATAPRODUCT_KEY_PREFIX = 'dataproducts.';
@@ -122,6 +125,18 @@ export interface ColumnMapping {
 
 export interface FilterSpec { column: string; op: FilterOp; value: unknown }
 
+export const MEASURE_FNS = ['count', 'sum', 'avg', 'min', 'max', 'count_distinct'] as const;
+export const DATE_PARTS = ['day', 'week', 'month'] as const;
+export type MeasureFn = typeof MEASURE_FNS[number];
+export type DatePart = typeof DATE_PARTS[number];
+
+/** One column a summary is grouped by; `part` groups a date by its day, its week's Monday or its month. */
+export interface GroupSpec { column: string; name: string; part?: DatePart; description?: string }
+/** One figure per group. `count` without a column counts rows; `where` counts only the rows that pass every test. */
+export interface MeasureSpec { name: string; fn: MeasureFn; column?: string; where?: FilterSpec[]; description?: string }
+/** One summary table (./aggregate.ts). `from` names the combined table it reads when there are several. */
+export interface AggregateSpec { resource: string; from?: string; by: GroupSpec[]; measures: MeasureSpec[]; timezone?: string }
+
 export interface CombineSpec {
     mode: CombineMode;
     /** join: `A.kunta` on the left, `B.kunta` (or one per right source) on the right. */
@@ -186,6 +201,8 @@ export interface DataProductDefinition {
     combine: CombineSpec;
     columns?: ColumnMapping[];
     filter?: FilterSpec | null;
+    /** The figures this product publishes in place of its rows: one summary table each. */
+    aggregate?: AggregateSpec[] | null;
     /** A clock ({ cron, timezone? }), a source change ({ on: 'change' }), or null for on demand only. */
     schedule?: { cron?: string; timezone?: string; on?: 'change' } | null;
     /** The maker a run on a source change acts as; set by define for `schedule: { on: 'change' }`. */
@@ -295,11 +312,13 @@ export function normaliseDefinition(name: string, raw: Record<string, unknown>):
 
     let filter: FilterSpec | null | undefined;
     if (raw.filter !== undefined && raw.filter !== null) {
-        const f = raw.filter as Record<string, unknown>;
-        if (!str(f.column) || !FILTER_OPS.includes(f.op as FilterOp)) return bad(`filter is { column, op, value }, op one of ${FILTER_OPS.join(', ')}.`);
-        if (f.op === 'in' && !Array.isArray(f.value)) return bad('filter op "in" takes a list as its value.');
-        filter = { column: str(f.column)!, op: f.op as FilterOp, value: f.value };
+        const f = filterOf(raw.filter, 'filter');
+        if (typeof f === 'string') return bad(f);
+        filter = f;
     } else if (raw.filter === null) filter = null;
+
+    const aggregate = raw.aggregate === null ? null : normaliseAggregate(raw.aggregate);
+    if (typeof aggregate === 'string') return bad(aggregate);
 
     let schedule: DataProductDefinition['schedule'];
     if (raw.schedule !== undefined && raw.schedule !== null) {
@@ -349,11 +368,82 @@ export function normaliseDefinition(name: string, raw: Record<string, unknown>):
             ...(i18n ? { i18n } : {}),
             ...(columns ? { columns } : {}),
             ...(filter !== undefined ? { filter } : {}),
+            ...(aggregate !== undefined ? { aggregate } : {}),
             ...(schedule !== undefined ? { schedule } : {}),
             ...(retention !== undefined ? { retention } : {}),
             ...(raw.confirm_personal_public === true || raw.confirmPersonalPublic === true ? { confirmPersonalPublic: true } : {}),
         },
     };
+}
+
+/** `{ column, op, value }` as a filter, or a sentence naming what is wrong with `where`. */
+function filterOf(v: unknown, where: string): FilterSpec | string {
+    const f = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    if (!str(f.column) || !FILTER_OPS.includes(f.op as FilterOp)) return `${where} is { column, op, value }, op one of ${FILTER_OPS.join(', ')}.`;
+    if (f.op === 'in' && !Array.isArray(f.value)) return `${where}: op "in" takes a list as its value.`;
+    return { column: str(f.column)!, op: f.op as FilterOp, value: f.value };
+}
+
+export const AGGREGATE_MAX = 10;
+const listOf = (v: unknown): unknown[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
+
+/**
+ * `aggregate`: one summary or a list of them, with the short forms written out (`by: ["severity"]`, one
+ * `where`, the table name of the only summary). Answers undefined when absent, or a sentence naming what is wrong.
+ */
+export function normaliseAggregate(v: unknown): AggregateSpec[] | undefined | string {
+    if (v === undefined) return undefined;
+    const list = listOf(v);
+    if (!list.length || list.length > AGGREGATE_MAX) return `aggregate is one summary { by?, measures, resource?, from?, timezone? } or a list of 1 to ${AGGREGATE_MAX} of them.`;
+    const out: AggregateSpec[] = [];
+    for (const [i, raw] of list.entries()) {
+        const at = list.length > 1 ? `aggregate[${i}]` : 'aggregate';
+        const a = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+        const resource = str(a.resource) ?? (list.length === 1 ? 'rows' : undefined);
+        if (!resource) return `${at}.resource is required when there are several summaries: the name of its table.`;
+        if (!RESOURCE_NAME_RE.test(resource)) return `${at}.resource must be lowercase letters, digits and dashes.`;
+        if (out.some(o => o.resource === resource)) return `Two summaries would become the table "${resource}".`;
+        const timezone = str(a.timezone);
+        if (timezone && !isValidTimeZone(timezone)) return `${at}.timezone "${timezone}" is not a time zone name such as Europe/Helsinki.`;
+        const names = new Set<string>();
+        const taken = (name: string): boolean => names.size === names.add(name).size;
+        const by: GroupSpec[] = [];
+        for (const [j, rawBy] of listOf(a.by).entries()) {
+            const g = (typeof rawBy === 'string' ? { column: rawBy } : rawBy && typeof rawBy === 'object' ? rawBy : {}) as Record<string, unknown>;
+            const column = str(g.column); const part = g.part as DatePart | undefined;
+            if (!column || (part !== undefined && !DATE_PARTS.includes(part))) return `${at}.by[${j}] is a column name, or { column, part?, name? } with part one of ${DATE_PARTS.join(', ')}.`;
+            const name = str(g.name) ?? (part ? `${column}_${part}` : column);
+            if (taken(name)) return `${at} has two columns called "${name}". Give one a name.`;
+            by.push({ column, name, ...(part ? { part } : {}), ...(str(g.description) ? { description: str(g.description) } : {}) });
+        }
+        const measures: MeasureSpec[] = [];
+        for (const [j, rawM] of listOf(a.measures).entries()) {
+            const m = (rawM && typeof rawM === 'object' ? rawM : {}) as Record<string, unknown>;
+            const name = str(m.name); const fn = m.fn as MeasureFn; const column = str(m.column);
+            if (!name || !MEASURE_FNS.includes(fn)) return `${at}.measures[${j}] is { name, fn, column?, where? }, fn one of ${MEASURE_FNS.join(', ')}.`;
+            if (fn !== 'count' && !column) return `${at}.measures[${j}] "${name}" needs the column its ${fn} is taken of. Only count works without one.`;
+            if (taken(name)) return `${at} has two columns called "${name}". Give one a name of its own.`;
+            const where: FilterSpec[] = [];
+            for (const w of listOf(m.where)) {
+                const f = filterOf(w, `${at}.measures[${j}].where`);
+                if (typeof f === 'string') return f;
+                where.push(f);
+            }
+            measures.push({ name, fn, ...(column ? { column } : {}), ...(where.length ? { where } : {}), ...(str(m.description) ? { description: str(m.description) } : {}) });
+        }
+        if (!measures.length) return `${at}.measures needs at least one figure, such as { "name": "open", "fn": "count" }.`;
+        out.push({ resource, ...(str(a.from) ? { from: str(a.from) } : {}), by, measures, ...(timezone ? { timezone } : {}) });
+    }
+    return out;
+}
+
+/** The combined columns a definition's summaries read, or undefined when it publishes its rows. */
+export function aggregatedColumns(def: Pick<DataProductDefinition, 'aggregate' | 'filter'>): Set<string> | undefined {
+    if (!def.aggregate?.length) return undefined;
+    return new Set([
+        ...(def.filter ? [def.filter.column] : []),
+        ...def.aggregate.flatMap(a => [...a.by.map(g => g.column), ...a.measures.flatMap(m => [...(m.column ? [m.column] : []), ...(m.where ?? []).map(f => f.column)])]),
+    ]);
 }
 
 /** Languages a definition may carry words in: ISO 639-1 codes, at most this many. */

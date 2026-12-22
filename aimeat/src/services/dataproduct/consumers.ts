@@ -21,7 +21,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { DATA_MAP_SPEC, type DataMap } from '../data-map/data-map-types.js';
-import { asDefinition, DATAPRODUCT_KEY_PREFIX, type DataProductDefinition, type ShapeChange, type SourceSpec } from './definition.js';
+import { aggregatedColumns, asDefinition, DATAPRODUCT_KEY_PREFIX, type DataProductDefinition, type ShapeChange, type SourceSpec } from './definition.js';
 
 /** One of the owner's apps or data products that reads a package. */
 export interface Consumer {
@@ -49,7 +49,10 @@ function fieldsOfSource(def: DataProductDefinition, s: SourceSpec): string[] | u
     if (Array.isArray(s.columns)) return s.columns;
     if (s.columns) return [...new Set(Object.values(s.columns).map(p => p.split('.')[0]!))];
     const mapped = (def.columns ?? []).filter(c => c.source === s.id && c.include !== false).map(c => c.from);
-    return mapped.length ? [...new Set(mapped)] : undefined;
+    if (mapped.length) return [...new Set(mapped)];
+    // The summaries of a product with one source name that source's own columns.
+    const read = def.sources.length === 1 ? aggregatedColumns(def) : undefined;
+    return read?.size ? [...read] : undefined;
 }
 
 /** Every own consumer, by the name of the package of this account it reads. */

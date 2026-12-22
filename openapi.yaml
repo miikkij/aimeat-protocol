@@ -8122,6 +8122,45 @@ components:
         params: { type: object, example: { limit: 7 } }
         state: { type: object }
 
+    DataProductSummary:
+      type: object
+      required: [measures]
+      description: One summary table of a data product (services/dataproduct/aggregate.ts).
+      properties:
+        resource: { type: string, description: 'The table''s name. Default rows; required when there are several summaries.' }
+        from: { type: string, description: 'The combined table it reads, when the product builds several.' }
+        timezone: { type: string, example: Europe/Helsinki, description: 'The zone a day, a week or a month is taken in. Default UTC.' }
+        by:
+          type: array
+          maxItems: 8
+          description: The columns to group by. None gives one row over all rows.
+          items:
+            oneOf:
+              - { type: string }
+              - type: object
+                required: [column]
+                properties:
+                  column: { type: string }
+                  part: { type: string, enum: [day, week, month], description: 'A date by its day, its week''s Monday or its month (2026-12).' }
+                  name: { type: string, description: 'Default the column, or <column>_<part>.' }
+                  description: { type: string }
+        measures:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [name, fn]
+            properties:
+              name: { type: string }
+              fn: { type: string, enum: [count, sum, avg, min, max, count_distinct] }
+              column: { type: string, description: 'Required for every fn but count, which counts rows without it.' }
+              where:
+                description: One test, or a list that all must pass, in the form of `filter`.
+                oneOf:
+                  - { type: object, properties: { column: { type: string }, op: { type: string, enum: [eq, ne, gt, gte, lt, lte, contains, in] }, value: {} } }
+                  - { type: array, maxItems: 10, items: { type: object, properties: { column: { type: string }, op: { type: string, enum: [eq, ne, gt, gte, lt, lte, contains, in] }, value: {} } } }
+              description: { type: string }
     DataProductDefinitionInput:
       type: object
       description: >
@@ -8193,6 +8232,17 @@ components:
             column: { type: string }
             op: { type: string, enum: [eq, ne, gt, gte, lt, lte, contains, in] }
             value: {}
+        aggregate:
+          description: >
+            One summary, or a list of up to ten, counted from the combined and filtered rows. The product
+            then publishes these tables and not its rows. The audience rule stays the sources' own. A
+            group is sorted by its values, an empty cell is a group of its own, and with no `by` there is
+            one row. A sum or an average of a column with a value that is no number is 400 NOT_A_NUMBER;
+            a `part` of a value that is no date is 400 NOT_A_DATE.
+          oneOf:
+            - { $ref: '#/components/schemas/DataProductSummary' }
+            - { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/components/schemas/DataProductSummary' } }
+            - { type: 'null' }
         schedule:
           type: [object, 'null']
           description: >

@@ -39,7 +39,7 @@ import type { CurrentTables } from '../datapackage/current-tables.js';
 import { atPath } from '../workflow/engine-step-rows.js';
 import { coerceTo, type Combined, type SourceTable } from './combine.js';
 import {
-    DataProductError, type DataProductDefinition, type ShapeChange, type SourceColumns, type SourceShape, type SourceSpec,
+    aggregatedColumns, DataProductError, type DataProductDefinition, type ShapeChange, type SourceColumns, type SourceShape, type SourceSpec,
 } from './definition.js';
 
 export type { ShapeChange, SourceShape } from './definition.js';
@@ -74,11 +74,14 @@ export function declaredColumns(names: string[], columns: SourceColumns | undefi
 }
 
 /** Does the product read this column of the source: through the mapping (all of them without one) or as a join key? */
-export function usesColumn(def: Pick<DataProductDefinition, 'columns' | 'combine'>, source: string, column: string): boolean {
-    const mapped = (def.columns ?? []).filter(c => c.source === source);
-    if (!mapped.length || mapped.some(c => c.from === column && c.include !== false)) return true;
+export function usesColumn(def: Pick<DataProductDefinition, 'columns' | 'combine' | 'aggregate' | 'filter'>, source: string, column: string): boolean {
     const key = def.combine.key;
-    return !!key && [key.left, ...(Array.isArray(key.right) ? key.right : [key.right])].includes(`${source}.${column}`);
+    if (key && [key.left, ...(Array.isArray(key.right) ? key.right : [key.right])].includes(`${source}.${column}`)) return true;
+    const mapped = (def.columns ?? []).filter(c => c.source === source);
+    const names = mapped.length ? mapped.filter(c => c.from === column && c.include !== false).map(c => c.name ?? c.from) : [column];
+    // A summary reads only the columns it names; a join may have given a right column its source's id.
+    const read = aggregatedColumns(def);
+    return read ? names.some(n => read.has(n) || read.has(`${n}_${source.toLowerCase()}`)) : names.length > 0;
 }
 
 export interface SettledSource<T extends SourceTable> {

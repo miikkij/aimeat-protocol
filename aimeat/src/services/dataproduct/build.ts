@@ -108,6 +108,7 @@ export interface Prepared {
 
 /** Where a missing column of a source is published: its output name, and its table when each source has its own. */
 function publishedAt(def: DataProductDefinition, source: string, column: string, combined: Combined): Pick<ShapeChange, 'table' | 'published_as'> {
+    if (def.aggregate?.length) return {}; // published only inside a summary's figures
     const name = def.columns?.find(c => c.source === source && c.from === column)?.name;
     const table = combined.resources.length === 1 ? combined.resources[0]!.name : combined.resources[def.sources.findIndex(s => s.id === source)]?.name;
     return { ...(table ? { table } : {}), ...(name && name !== column ? { published_as: name } : {}) };
@@ -183,7 +184,9 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
 
 /** The refusal of a build that changes the shape, with the owner's own apps and products it reaches. */
 async function refusalOfShape(ctx: BuildContext, def: DataProductDefinition, changes: ShapeChange[]): Promise<DataProductError> {
-    const consumers = affectedBy(await consumersOf(ctx.deps, ctx.caller.ownerGhii, def.name), changes);
+    // A summary's readers name its figures, not the source column those are counted from: it reaches them all.
+    const reached = def.aggregate?.length ? changes.map(c => (c.kind === 'source_column_missing' ? { kind: c.kind } : c)) : changes;
+    const consumers = affectedBy(await consumersOf(ctx.deps, ctx.caller.ownerGhii, def.name), reached);
     return shapeRefusal(changes, { changes, consumers });
 }
 

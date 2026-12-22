@@ -76,6 +76,16 @@ describe('field errors', () => {
         assert.deepEqual(d.map(x => [x.path, x.code]), [['count', 'invalid_type']]);
     });
 
+    it('a field that takes an object or a list names what is wrong inside the form that was sent', () => {
+        const one = z.object({ fn: z.enum(['sum', 'count']) }).strict();
+        const s = z.object({ figures: z.union([one, z.array(one)]).nullable() });
+        const said = (figures: unknown) => { const body = { figures }; return validationDetails(s.safeParse(body).error!.issues, body, 'en').map(x => [x.path, x.code]); };
+        assert.deepEqual(said({ fn: 'median' }), [['figures.fn', 'invalid_value']]);
+        assert.deepEqual(said([{ fn: 'sum' }, { fn: 'sum', of: 'x' }]), [['figures.1.of', 'unknown_field']]);
+        assert.deepEqual(said({}), [['figures.fn', 'invalid_value']]);
+        assert.deepEqual(said(7), [['figures', 'invalid']]);
+    });
+
     it('the envelope is a 400 VALIDATION_ERROR whose message names the one field', () => {
         const env = validationFailure('n', [{ path: 'title', code: 'too_long', max: 5, message: 'Too long: at most 5 characters.' }], 'en');
         assert.equal(env.ok, false);

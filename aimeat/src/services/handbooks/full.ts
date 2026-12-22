@@ -138,8 +138,9 @@ shows the same product, where the person changes it. When a change would take a 
 readers or change its type, \`run\` publishes nothing and answers \`SHAPE_CHANGED\`: tell the person what
 changes and which of their own apps and products read it, and run it with \`accept_shape_change: true\`
 only when they agree. An overview that gathers figures from several of their apps is built the same
-way: one data product per app, and one app that reads those products (its data map names them in
-\`reads\`), never an app that reads another app's storage. The follow-ups work the same way:
+way: one data product per app (with \`aggregate\` when the overview needs counts and not rows), and one
+app that reads those products (its data map names them in \`reads\`), never an app that reads another
+app's storage. The follow-ups work the same way:
 "What data do I offer?" and "Is any of my data out of date?" are \`aimeat_dataproduct\` action
 \`list\` (each product with its freshness: up to date, late, out of date or no schedule; who may use
 it, its live shares and its reads this week); "Who reads my data?" is \`aimeat_exposure_report\` (the

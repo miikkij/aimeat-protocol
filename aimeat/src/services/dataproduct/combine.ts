@@ -22,6 +22,7 @@
  * @structure SourceTable · CombinedResource · Combined · combineSources · applyFilter · coerceTo · flatRow
  * @usage const combined = combineSources(definition, tables);
  * @version-history
+ *   2026-12-22 — A definition with `aggregate` answers its summary tables in place of the rows (./aggregate.ts).
  *   2026-12-22 — A combined resource says which column types were read off its rows, and the build which
  *     personal columns were left out, for the shape check (./shape.ts). A table whose rows are all
  *     filtered away keeps its columns (it was published with none).
@@ -33,6 +34,7 @@
 import type { FieldType, SchemaField, TableSchema } from '../datapackage/contract.js';
 import { RESOURCE_NAME_RE } from '../datapackage/contract.js';
 import { inferSchema } from '../datapackage/table.js';
+import { summarise } from './aggregate.js';
 import { DataProductError, splitRef, type DataProductDefinition, type FilterSpec, type SourceSpec } from './definition.js';
 
 type Row = Record<string, unknown>;
@@ -233,11 +235,16 @@ export function combineSources(def: DataProductDefinition, tables: SourceTable[]
         transformations.push({ by: BY, what: `kept the rows where ${f.column} ${f.op} ${JSON.stringify(f.value)}` });
     }
 
+    const built = resources.map(r => {
+        const schema = schemaOf(r.cols, r.rows);
+        return { name: r.name, rows: coerceRows(r.rows, schema), schema, inferred: r.cols.filter(c => !c.type || c.typeInferred).map(c => c.name) };
+    });
     return {
-        resources: resources.map(r => {
-            const schema = schemaOf(r.cols, r.rows);
-            return { name: r.name, rows: coerceRows(r.rows, schema), schema, inferred: r.cols.filter(c => !c.type || c.typeInferred).map(c => c.name) };
-        }),
+        resources: def.aggregate?.length
+            ? summarise(def.aggregate, built.map(r => ({
+                name: r.name, rows: r.rows, inferred: new Set(r.inferred), schema: r.schema === 'infer' ? inferSchema(r.rows) : r.schema,
+            })), applyFilter, transformations)
+            : built,
         transformations,
         personalIncluded,
         personalLeftOut,

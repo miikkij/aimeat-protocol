@@ -766,10 +766,11 @@ record, an extension action, a CSV or Excel file, another package), use \`aimeat
 Markdown; \`i18n\` { fi: { title, description, attribution }, en: {...} } gives each reader their own
 language, \`license\` (CC-BY-4.0, CC0-1.0 or proprietary) becomes a link to its deed and \`attribution\`
 says who to credit. \`define\` replaces the whole definition, so \`get\` it first, change the fields and
-\`run\` to publish the change. A version keeps the columns its readers rely on: a \`run\` that would take
-a table or a column away, or change a type, publishes nothing and answers \`SHAPE_CHANGED\` with what
-changes and which of the owner's own apps and products read it (\`get\` lists them as \`consumers\`).
-Say that to the owner; \`run\` with \`accept_shape_change: true\` only when they agree. An app you build
+\`run\` to publish the change. For numbers in place of rows (an overview, a dashboard), \`aggregate\`
+{ by, measures } counts them per group, and the readers never get the rows. A version keeps the
+columns its readers rely on: a \`run\` that would take a table or a column away, or change a type,
+publishes nothing and answers \`SHAPE_CHANGED\` with what changes and which of the owner's own apps
+and products read it (\`get\` lists them as \`consumers\`). Say that to the owner; \`run\` with \`accept_shape_change: true\` only when they agree. An app you build
 on a package names it in its data map's \`reads\`, which is how it gets on that list. To give one package to
 a person with an AIMEAT account on another server, \`aimeat_party\` \`share\` takes \`recipient:
 "name@their-server"\` in place of a name and makes no key. To give one package to someone with no

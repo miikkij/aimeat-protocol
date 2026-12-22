@@ -13,6 +13,7 @@
  *   LICENCE_URLS
  * @usage const w = wordsOf(descriptor);   // { title, description, attribution }
  * @version-history
+ *   v1.1.0 — 2026-12-22 — transformWords says a summary: what it was grouped by and what each figure counts.
  *   v1.0.0 — 2026-11-01 — Initial (WP10e A1-A3, B4).
  */
 import { getLocale } from '/js/i18n.js';
@@ -105,7 +106,15 @@ export function purposeWords(share) {
   return p;
 }
 
-const OP_WORDS =['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'in'];
+/** One test of a filter as the node writes it (`status eq "open"`), in the page's words, or null. */
+function testOf(text) {
+  const m = /^(\S+) (eq|ne|gt|gte|lt|lte|contains|in) (.+)$/.exec(text);
+  if (!m) return null;
+  let value = m[3];
+  try { const v = JSON.parse(m[3]); value = Array.isArray(v) ? v.join(', ') : typeof v === 'number' ? num(v) : String(v); }
+  catch (err) { swallowed('data-words: the filter value is not JSON, shown as written', err); }
+  return { column: m[1], op: m[2] === 'in' ? d('transform.opIn') : d('cols.op.' + m[2]), value };
+}
 
 /**
  * One transformation of a build in the page's language. The node writes them in fixed English forms
@@ -116,12 +125,22 @@ export function transformWords(what) {
   const s = String(what || '');
   let m = /^renamed (\S+) to (.+)$/.exec(s);
   if (m) return d('transform.renamed', { from: m[1], to: m[2] });
-  m = /^kept the rows where (\S+) (eq|ne|gt|gte|lt|lte|contains|in) (.+)$/.exec(s);
-  if (m && OP_WORDS.includes(m[2])) {
-    let value = m[3];
-    try { const v = JSON.parse(m[3]); value = Array.isArray(v) ? v.join(', ') : typeof v === 'number' ? num(v) : String(v); }
-    catch (err) { swallowed('data-words: the filter value is not JSON, shown as written', err); }
-    return d('transform.kept', { column: m[1], op: m[2] === 'in' ? d('transform.opIn') : d('cols.op.' + m[2]), value });
+  m = /^kept the rows where (.+)$/.exec(s);
+  const kept = m && testOf(m[1]);
+  if (kept) return d('transform.kept', kept);
+  m = /^grouped (\S+) by (.+) into (\S+)$/.exec(s);
+  if (m) {
+    const by = m[2].split(', ').map((g) => { const p = /^(day|week|month) of (.+)$/.exec(g); return p ? d('transform.part.' + p[1], { column: p[2] }) : g; });
+    return d('transform.grouped', { from: m[1], to: m[3], by: by.join('; ') });
+  }
+  m = /^summarised (\S+) into (\S+)$/.exec(s);
+  if (m) return d('transform.summary', { from: m[1], to: m[2] });
+  m = /^(.+?) is the (count|sum|avg|min|max|count_distinct) of (.+?)(?: where (.+))?$/.exec(s);
+  if (m) {
+    const what = d('transform.measure.' + (m[2] === 'count' && m[3] === 'rows' ? 'rows' : m[2]), { name: m[1], column: m[3] });
+    if (!m[4]) return what;
+    const tests = m[4].split(/ and (?=\S+ (?:eq|ne|gt|gte|lt|lte|contains|in) )/).map((x) => { const f = testOf(x); return f ? `${f.column} ${f.op} ${f.value}` : x; });
+    return d('transform.where', { what, tests: tests.join(` ${d('transform.and')} `) });
   }
   m = /^left out (\S+), which the data map marks personal$/.exec(s);
   if (m) return d('transform.personalOut', { column: m[1] });

@@ -8390,7 +8390,25 @@
       "opIn": "es uno de estos",
       "personalOut": "se dejó fuera {column}, que el mapa de datos marca como personal",
       "union": "las filas de {ids} en una sola tabla",
-      "join": "se unió {right} a {left} por {key}"
+      "join": "se unió {right} a {left} por {key}",
+      "grouped": "la tabla {to} se calculó a partir de las filas de {from}, agrupadas por {by}",
+      "summary": "la tabla {to} se calculó a partir de las filas de {from}, en una sola fila",
+      "part": {
+        "day": "día de {column}",
+        "week": "semana de {column}",
+        "month": "mes de {column}"
+      },
+      "measure": {
+        "rows": "{name}: número de filas",
+        "count": "{name}: número de filas que tienen {column}",
+        "sum": "{name}: suma de {column}",
+        "avg": "{name}: promedio de {column}",
+        "min": "{name}: valor más bajo de {column}",
+        "max": "{name}: valor más alto de {column}",
+        "count_distinct": "{name}: número de valores distintos de {column}"
+      },
+      "where": "{what}, donde {tests}",
+      "and": "y"
     },
     "combine": {
       "title": "Combinación de {ids}",

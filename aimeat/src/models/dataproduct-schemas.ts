@@ -11,6 +11,7 @@
  *   DataProductBodySchema · DataProductRunBodySchema
  * @usage router.put('/v1/dataproducts/:name', ..., validateBody(DataProductBodySchema, config.nodeId), handler)
  * @version-history
+ *   2026-12-22 — `aggregate` (DataProductAggregateSchema): summary tables in place of the rows.
  *   2026-12-22 — The run body takes `accept_shape_change`.
  *   v1.3.0 — 2026-11-01 — `attribution` and `i18n` (DataProductWordsSchema, DataProductI18nSchema; WP10e).
  *   v1.2.0 — 2026-11-01 — `schedule.on: "change"` (WP9c); the describe body (DataProductDescribeBodySchema).
@@ -46,9 +47,24 @@ export const DataProductColumnsSchema = z.array(z.object({
     description: z.string().max(INPUT_LIMITS.line).optional(), include: z.boolean().optional(),
 })).max(500);
 
-export const DataProductFilterSchema = z.object({
+const FilterTestSchema = z.object({
     column: name, op: z.enum(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'in']), value: z.unknown(),
-}).nullable();
+});
+export const DataProductFilterSchema = FilterTestSchema.nullable();
+
+const SummarySchema = z.object({
+    resource: z.string().max(64).optional(), from: z.string().max(64).optional(), timezone: name.optional(),
+    by: z.array(z.union([name, z.object({
+        column: name, part: z.enum(['day', 'week', 'month']).optional(), name: name.optional(), description: z.string().max(INPUT_LIMITS.line).optional(),
+    }).strict()])).max(8).optional(),
+    measures: z.array(z.object({
+        name, fn: z.enum(['count', 'sum', 'avg', 'min', 'max', 'count_distinct']), column: name.optional(),
+        where: z.union([FilterTestSchema, z.array(FilterTestSchema).max(10)]).optional(), description: z.string().max(INPUT_LIMITS.line).optional(),
+    }).strict()).min(1).max(50),
+}).strict();
+
+/** One summary table, or up to ten: the figures a product publishes in place of its rows. */
+export const DataProductAggregateSchema = z.union([SummarySchema, z.array(SummarySchema).min(1).max(10)]).nullable();
 
 /** A clock { cron, timezone? }, or { on: "change" } to run when a source changes (definition.ts checks which). */
 export const DataProductScheduleSchema = z.object({ cron: name.optional(), timezone: name.optional(), on: z.literal('change').optional() }).nullable();
@@ -78,6 +94,7 @@ export const DataProductBodySchema = z.object({
     combine: DataProductCombineSchema.optional(),
     columns: DataProductColumnsSchema.optional(),
     filter: DataProductFilterSchema.optional(),
+    aggregate: DataProductAggregateSchema.optional(),
     schedule: DataProductScheduleSchema.optional(),
     retention: DataProductRetentionSchema.optional(),
     visibility: DataProductVisibilitySchema.optional(),

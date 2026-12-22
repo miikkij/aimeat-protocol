@@ -8393,7 +8393,25 @@
       "opIn": "on jokin näistä",
       "personalOut": "{column} jätettiin pois, koska datakartta merkitsee sen henkilötiedoksi",
       "union": "lähteiden {ids} rivit yhdeksi taulukoksi",
-      "join": "{right} liitettiin lähteeseen {left} avaimella {key}"
+      "join": "{right} liitettiin lähteeseen {left} avaimella {key}",
+      "grouped": "taulu {to} laskettiin taulun {from} riveistä, ryhmittäin: {by}",
+      "summary": "taulu {to} laskettiin taulun {from} riveistä, yksi rivi yhteensä",
+      "part": {
+        "day": "{column}, päivittäin",
+        "week": "{column}, viikoittain",
+        "month": "{column}, kuukausittain"
+      },
+      "measure": {
+        "rows": "{name}: rivien määrä",
+        "count": "{name}: niiden rivien määrä, joilla on {column}",
+        "sum": "{name}: sarakkeen {column} summa",
+        "avg": "{name}: sarakkeen {column} keskiarvo",
+        "min": "{name}: sarakkeen {column} pienin arvo",
+        "max": "{name}: sarakkeen {column} suurin arvo",
+        "count_distinct": "{name}: sarakkeen {column} eri arvojen määrä"
+      },
+      "where": "{what}, kun {tests}",
+      "and": "ja"
     },
     "combine": {
       "title": "Lähteiden {ids} yhdistäminen",

@@ -24,6 +24,7 @@
  * @structure DESCRIBE_LANGS · describeProduct · describePrompt
  * @usage const out = await describeProduct(ctx, name, body);
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A product that publishes summaries is described by its figures, not by its sources' columns.
  *   v1.0.1 — 2026-11-28 — The caller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-01 — Initial (WP9c, plan doc-mvwxcas3dom3 D9.4).
  */
@@ -46,7 +47,7 @@ const SYSTEM_PROMPT = 'You write the description of a dataset for a data catalog
     + 'Answer with the description text alone, as one paragraph.';
 
 /** The user prompt: the facts, one per line. */
-export function describePrompt(def: Pick<DataProductDefinition, 'name' | 'title' | 'sources' | 'columns'>, lang: typeof DESCRIBE_LANGS[number]): string {
+export function describePrompt(def: Pick<DataProductDefinition, 'name' | 'title' | 'sources' | 'columns' | 'aggregate'>, lang: typeof DESCRIBE_LANGS[number]): string {
     const lines = [
         `Write the description in ${LANGUAGE_NAMES[lang]}.`,
         `Dataset name: ${def.title || def.name}`,
@@ -55,7 +56,13 @@ export function describePrompt(def: Pick<DataProductDefinition, 'name' | 'title'
         ...def.sources.map(s => `- ${s.id}: ${s.kind}, ${sourceLabel(s).label}`),
     ];
     const cols = (def.columns ?? []).filter(c => c.include !== false);
-    if (cols.length) {
+    if (def.aggregate?.length) {
+        lines.push('The dataset holds only summary figures counted from the source rows, never the rows themselves:');
+        for (const a of def.aggregate) {
+            lines.push(`- table ${a.resource}: ${a.by.length ? `one row per ${a.by.map(g => (g.part ? `${g.part} of ${g.column}` : g.column)).join(' and ')}` : 'one row'}, with `
+                + a.measures.map(m => `${m.name} (${m.fn} of ${m.column ?? 'rows'}${m.description ? `: ${m.description}` : ''})`).join(', '));
+        }
+    } else if (cols.length) {
         lines.push('Columns that go out:');
         for (const c of cols) lines.push(`- ${c.name ?? c.from} (${c.type ?? 'string'})${c.description ? `: ${c.description}` : ''}`);
     } else {
