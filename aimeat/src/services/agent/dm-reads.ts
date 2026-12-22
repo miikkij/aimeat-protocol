@@ -29,6 +29,9 @@
  *   - readAgentDmInbox()  — messages addressed to the agent, group threads folded in
  * @usage const { messages, total } = await readAgentDmThread(storage, agentGaii, conversationId, { page, perPage });
  * @version-history
+ *   2026-12-22 — A stopped agent's own read of one thread ends at its stop, as its inbox does, and says
+ *     `agentStopped`; its own messages stay in it, and the owner's read of the thread is whole (security
+ *     review portion 32).
  *   2026-12-16 — A group thread the agent reaches only through its owner is read whole only with
  *     messages:read-as-owner; without it the agent reads its own messages there and the owner's other
  *     copies are counted in `ownerMessagesWithheld` (Lifecycle Central decision
@@ -88,17 +91,26 @@ export async function readAgentDmThread(
   storage: Storage,
   agentGaii: string,
   conversationId: string,
-  opts?: DmPageOpts,
+  /** `ownRead`: the agent itself reads. A STOPPED agent's thread then ends at its stop, as its inbox does. */
+  given?: DmPageOpts & { ownRead?: boolean },
   /** The agent holds messages:read-as-owner: every message its owner keeps in the thread is merged. */
   readsOwnerMailbox = false,
-): Promise<AgentThreadPage> {
+): Promise<AgentThreadPage & { agentStopped?: boolean }> {
+  const before = given?.ownRead ? await stoppedSince(storage, agentGaii) : null;
+  // The cut is made before the page is, so a stopped agent's page 1 is the newest it may read.
+  const opts: DmPageOpts | undefined = before ? { page: 1, perPage: MERGE_CAP } : given;
   const convo = await storage.getConversation(conversationId);
-  const page: AgentThreadPage = !convo || !isParticipant(convo, agentGaii)
+  let page: AgentThreadPage = !convo || !isParticipant(convo, agentGaii)
     ? await readOneToOneWithOwner(storage, agentGaii, conversationId, opts, readsOwnerMailbox)
     : readsGroupThread(convo, agentGaii, readsOwnerMailbox)
       ? await storage.listConversation(deliveryTargetFor(agentGaii), conversationId, opts)
       : await readOwnGroupCopies(storage, agentGaii, conversationId, opts);
-  return { ...page, messages: await withReactions(storage, page.messages) };
+  if (before) {
+    const kept = page.messages.filter(m => m.createdAt < before || m.senderGhii === agentGaii);
+    const [no, size] = [Math.max(1, given?.page ?? 1), Math.max(1, given?.perPage ?? 50)];
+    page = { ...page, messages: kept.slice((no - 1) * size, no * size), total: page.total - (page.messages.length - kept.length) };
+  }
+  return { ...page, messages: await withReactions(storage, page.messages), ...(before ? { agentStopped: true } : {}) };
 }
 
 /**

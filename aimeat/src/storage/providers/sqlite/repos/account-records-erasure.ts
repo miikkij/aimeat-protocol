@@ -10,6 +10,9 @@
  * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.3.0 — 2026-12-22 — The person leaves the member lists and invitations of every group thread
+ *     (threadWithoutAccount), and other people's acceptances of them are deleted (security review
+ *     portion 32).
  *   v1.2.0 — 2026-12-06 — ERASED_ACCOUNT_CLEARED: the columns a staying row loses first (a company's
  *     own e-invoice account and key, its signatories).
  *   v1.1.0 — 2026-11-08 — The person's receiver principals are found in the columns a receiver writes
@@ -17,7 +20,8 @@
  *   v1.0.0 — 2026-10-14 — Initial (QA audit 2026-10-14, K3).
  */
 import type Database from 'better-sqlite3';
-import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns } from '../../../erased-account-records.js';
+import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
+import { partyIdentities } from '../../../erased-party.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 function receiverPrincipals(db: Database.Database, name: string, ghiis: string[]): string[] {
@@ -31,12 +35,47 @@ function receiverPrincipals(db: Database.Database, name: string, ghiis: string[]
   return [...found].sort();
 }
 
+/**
+ * Take the person and their agents out of the member lists and invitations of every group thread. The
+ * LIKE narrows the rows (it may admit a near namesake); threadWithoutAccount decides on the parsed lists.
+ */
+function eraseThreadMembership(db: Database.Database, name: string, ghiis: string[]): number {
+  const seen = new Set<string>();
+  for (const ghii of ghiis) {
+    const like = `%${ghii}"%`;
+    const rows = db.prepare('SELECT id, participants, invited, createdBy, alias FROM conversations WHERE participants LIKE ? OR invited LIKE ?')
+      .all(like, like) as Array<{ id: string; participants: string; invited: string | null; createdBy: string; alias: string | null }>;
+    for (const r of rows) {
+      const left = threadWithoutAccount({
+        participants: JSON.parse(r.participants) as string[], invited: r.invited ? JSON.parse(r.invited) as string[] : [],
+        createdBy: r.createdBy, alias: r.alias ?? undefined,
+      }, name, ghiis);
+      if (!left) continue;
+      db.prepare('UPDATE conversations SET participants = ?, invited = ?, createdBy = ? WHERE id = ?')
+        .run(JSON.stringify(left.participants), JSON.stringify(left.invited), left.createdBy, r.id);
+      seen.add(r.id);
+    }
+  }
+  return seen.size;
+}
+
+/**
+ * Delete the acceptances other people gave the person and their agents: an accepted contact writes
+ * without a request, and the next holder of the name was not accepted by anybody. A waiting request and
+ * a block stay as they are, because both hold the name's messages back.
+ */
+function eraseAcceptances(db: Database.Database, name: string, ghiis: string[]): number {
+  const { exact, suffixPatterns } = partyIdentities(name, ghiis);
+  const del = (test: string, value: string) => db.prepare(`DELETE FROM contact_consents WHERE state = 'accepted' AND contactId ${test}`).run(value).changes;
+  return exact.reduce((n, v) => n + del('= ?', v), 0) + suffixPatterns.reduce((n, p) => n + del("LIKE ? ESCAPE '\\'", p), 0);
+}
+
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
 export function eraseAccountRecords(
   db: Database.Database, name: string, ghiis: string[], actors: string[], pseudonym: string,
 ): number {
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
-  let touched = 0;
+  let touched = eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis);
   // A credential and other people's names leave a row that stays, before it takes the pseudonym.
   for (const c of ERASED_ACCOUNT_CLEARED) {
     const set = c.clear.map(col => `${col} = NULL`).join(', ');

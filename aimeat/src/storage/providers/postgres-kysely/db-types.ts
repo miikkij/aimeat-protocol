@@ -1478,9 +1478,11 @@ export interface BoardPost {
 }
 
 export interface BoardSubscription {
+  appGrantId: string | null;
   boardId: string;
   callbackUrl: string | null;
   createdAt: Generated<Timestamp>;
+  failureCount: Generated<number>;
   filters: Json | null;
   gaii: string;
   id: Generated<string>;
@@ -2492,10 +2494,13 @@ export interface PushSubscription {
   appId: string | null;
   createdAt: Generated<Timestamp>;
   endpoint: string;
+  failingSince: Timestamp | null;
+  failureCount: Generated<number>;
   id: Generated<string>;
   keys: Json;
   lastUsedAt: Timestamp | null;
   ownerName: string;
+  registeredBy: string | null;
 }
 
 export interface RealtimeRoom {

@@ -14,6 +14,10 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-22 — The notice, its reply button and the agent's wake name the conversation the row is stored in,
+ *     and the notice has the words of the local path (C3); the first-contact reasons are contact/acceptance.ts,
+ *     so a waiting request moves on when one holds (C4); the live event names the mailbox (F-38226a335a).
+ *     Security review portion 32.
  *   2026-12-16 — The two dm.inbound wakes are built by ./dm-inbound.ts, the one builder of that delivery
  *     (security review portion 21, remark 3). Same payloads.
  *   v1.1.0 — 2026-12-15 — A message to a member account here sends the person's home a copy, and a home takes a
@@ -28,13 +32,14 @@ import type { InteractivePayload } from '../../storage/types/direct-messages.js'
 import type { PeerInfo } from '../federation.js';
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
-import { emitChange } from '../event-bus.js';
+import { emitMailboxChange } from './mailbox-change.js';
 import { emitDmInbound } from './dm-inbound.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { notify } from '../notify.js';
 import { parseGaiiLoose, isSameOwner, localAccountName } from '../../utils/gaii.js';
-import { acceptedSameAccount, blockedSenderAccount } from '../contact/same-account.js';
-import { messagePreview, conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
+import { blockedSenderAccount } from '../contact/same-account.js';
+import { settleFirstContact } from '../contact/acceptance.js';
+import { messagePreviewWithAttachments, conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
 import { isAliasAddress, receiveRemoteSupportMessage } from './alias.js';
 import { listOperatorGhiis } from '../operators.js';
 import { duplicateMessageAttachments } from '../attachment-duplication.js';
@@ -135,7 +140,7 @@ export async function receiveFederatedMessage(
         if (!received.ok) {
             return { status: received.status, body: error(config.nodeId, received.code, received.message) };
         }
-        emitChange('messages');
+        emitMailboxChange(received.participants);
         // Wake any agent among the operators, the same signal a 1:1 DM sends.
         for (const participant of received.participants) {
             if (participant === deliveryTargetFor(participant)) continue;
@@ -167,13 +172,13 @@ export async function receiveFederatedMessage(
     // First-contact gate is the OWNER's (they decide who may reach them and their agents).
     // A block on the sender's person holds back their agents and apps too; the sender is on the
     // signing node (SENDER_NOT_OF_PEER above), so its owner GHII names a person of that node.
-    const contact = await storage.getContact(deliveryGhii, message.senderGhii);
-    if (contact?.state === 'blocked' || await blockedSenderAccount(storage, deliveryGhii, String(message.senderGhii))) {
+    if (await blockedSenderAccount(storage, deliveryGhii, String(message.senderGhii))) {
         return { status: 403, body: error(config.nodeId, 'BLOCKED', 'Recipient is not accepting messages from this sender') };
     }
-    let state = contact?.state;
-    if (!state) {
-        // A first contact from a stranger is held. Three things are not that.
+    const answersThisSide = async (): Promise<boolean> => {
+        // A first contact from a stranger is held. Three things are not that: a reason every message
+        // is asked for (1, contact/acceptance.ts: the recipient accepted an agent of the sender's
+        // account), and the two below, which only this intake knows.
         //
         // (2) is the general one and it fixes a class rather than a case: an answer arrives from a
         // DIFFERENT identity than the one that was written to, and the gate reads it as a cold
@@ -208,24 +213,20 @@ export async function receiveFederatedMessage(
         // by the operator alone and is not a licence to approach their colleagues.
         const fromOurSupport = peer?.supportUpstream === true
             && (await listOperatorGhiis(storage, config)).includes(deliveryGhii);
-
-        // (4) The recipient accepted another identity of the sender's account (an agent of the
-        // sender, or the sender themself), and the sender is on the node that signed this
-        // (services/contact/same-account.ts; checked above: SENDER_NOT_OF_PEER).
-        const sameAccount = await acceptedSameAccount(storage, deliveryGhii, String(message.senderGhii));
-        const autoAccept = isSameOwner(message.senderGhii, deliveryGhii) || knownThread || fromOurSupport || sameAccount;
-        state = autoAccept ? 'accepted' : 'pending';
-        await storage.setContactState(deliveryGhii, message.senderGhii, state, message.id);
-    }
+        return knownThread || fromOurSupport;
+    };
+    const state = await settleFirstContact({ storage, config }, {
+        mailboxGhii: deliveryGhii, senderGhii: String(message.senderGhii), messageId: message.id, callerAccepts: answersThisSide,
+    });
     const isRequest = state === 'pending';
 
     // Idempotent: a retried delivery must not create a duplicate inbox copy.
     const existingCopy = await storage.getDirectMessage(message.id, deliveryGhii);
     if (!existingCopy) {
         const now = new Date().toISOString();
-        await storage.createDirectMessage({
-            id: message.id,
-            ownerGhii: deliveryGhii,
+        // The conversation this message is in here. The row, the notice's link, its reply button and the
+        // agent's wake all name it, so reading the thread takes the notice away.
+        const conversationId = message.conversationId
             // DERIVED WHEN THE PEER OMITS IT. `conversationId` is NOT NULL in storage but is not
             // in this route's required list, so a message that passed every check here — an
             // active peer, a valid signature, an accepted contact — died on the insert with
@@ -238,18 +239,22 @@ export async function receiveFederatedMessage(
             // A named id lands in that thread only when the recipient holds no thread under it or the
             // sender is already in it; a peer naming the id of a thread between other parties gets
             // the pair's own thread (services/message/thread-binding.ts, secaudit2026oct26).
-            conversationId: message.conversationId
-                ? await boundInboundConversationId(storage, {
-                    requested: message.conversationId, senderGhii: message.senderGhii, recipientGhii, recipientMailbox: deliveryGhii,
-                    // The node that answers this node's support: its reply lands in the person's ticket.
-                    ...(peer?.supportUpstream === true && peer.status === 'active' ? { supportNode: peer.nodeId } : {}),
-                })
-                : conversationIdFor(message.senderGhii, recipientGhii),
+            ? await boundInboundConversationId(storage, {
+                requested: message.conversationId, senderGhii: message.senderGhii, recipientGhii, recipientMailbox: deliveryGhii,
+                // The node that answers this node's support: its reply lands in the person's ticket.
+                ...(peer?.supportUpstream === true && peer.status === 'active' ? { supportNode: peer.nodeId } : {}),
+            })
+            : conversationIdFor(message.senderGhii, recipientGhii);
+        const attachments = normalizeInboundAttachments(message.attachments, message.senderGhii, sourceNode);
+        await storage.createDirectMessage({
+            id: message.id,
+            ownerGhii: deliveryGhii,
+            conversationId,
             subject: message.subject ?? undefined,
             senderGhii: message.senderGhii,
             recipientGhii,
             body: message.body ?? '',
-            attachments: normalizeInboundAttachments(message.attachments, message.senderGhii, sourceNode),
+            attachments,
             interactive: message.interactive ?? undefined,
             broadcastId: message.broadcastId ?? undefined,
             respondable: message.respondable ?? undefined,
@@ -275,20 +280,24 @@ export async function receiveFederatedMessage(
             }
         }
 
+        // The words of the local path (send.ts): the agent that sent it in the sender's name, and the
+        // files of a message without text.
+        const who = sentBy.sentByAgent ? `${message.senderGhii} (${sentBy.sentByAgentName || sentByParsed.agent})` : message.senderGhii;
+        const preview = messagePreviewWithAttachments(message.body ?? '', attachments);
         await notify(storage, deliveryGhii, {
             type: isRequest ? 'direct_message_request' : 'direct_message',
-            title: isRequest ? `${message.senderGhii} wants to message you` : `New message from ${message.senderGhii}`,
-            body: messagePreview(message.body ?? ''),
-            i18n: { key: isRequest ? 'direct_message_request' : 'direct_message', vars: { who: message.senderGhii, preview: messagePreview(message.body ?? '') } },
+            title: isRequest ? `${who} wants to message you` : `New message from ${who}`,
+            body: preview,
+            i18n: { key: isRequest ? 'direct_message_request' : 'direct_message', vars: { who, preview } },
             // Request → 'req:<conversationId>': lands on the requests list while pending, opens the
             // thread once accepted (see inbox-tab consumeDeepLink). Delivered DM → its conversation.
-            link: isRequest ? `/v1/profile#inbox/req:${message.conversationId}` : `/v1/profile#inbox/${message.conversationId}`,
+            link: isRequest ? `/v1/profile#inbox/req:${conversationId}` : `/v1/profile#inbox/${conversationId}`,
             // Same inline reply as the local path — a delivered cross-node DM replies straight from the bell.
             actions: isRequest ? undefined : [
-                { id: 'reply', label: 'Reply', kind: 'reply', to: message.senderGhii, conversationId: message.conversationId, subject: message.subject || undefined, replyTo: message.id },
+                { id: 'reply', label: 'Reply', kind: 'reply', to: message.senderGhii, conversationId, subject: message.subject || undefined, replyTo: message.id },
             ],
         });
-        emitChange('messages');
+        emitMailboxChange([deliveryGhii]);
         // A member account of this server: the person's home gets a copy (federation phase 5.3, V5).
         const home = recipientGhii === deliveryGhii ? await homeOfMemberAccount(storage, deliveryGhii) : null;
         if (home) {
@@ -303,7 +312,7 @@ export async function receiveFederatedMessage(
         // polling. The owner keeps the mailbox copy above.
         if (recipientGhii !== deliveryGhii) {
             emitDmInbound(recipientGhii, {
-                id: message.id, conversationId: message.conversationId, subject: message.subject, senderGhii: message.senderGhii,
+                id: message.id, conversationId, subject: message.subject, senderGhii: message.senderGhii,
                 body: message.body, attachments: message.attachments, createdAt: message.createdAt ?? now,
                 interactiveRole: message.interactive?.role ?? null,
             });

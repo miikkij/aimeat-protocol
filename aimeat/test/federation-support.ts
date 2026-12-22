@@ -14,6 +14,8 @@
  *   Nodes: V (vendor) 28288, two operators. C (customer) 28289, one owner who IS its operator, plus
  *   an agent — the principal that actually writes to support when something breaks.
  * @version-history
+ *   2026-12-22 — S14, S15: a support message that names the id of a private thread here opens a ticket
+ *     beside it, and the answer goes back in the id the sender used (security review portion 32, F-d621a6466d).
  *   2026-12-15 — Rule 2b: S10c reads the pair thread after the refused continuation; S11 reads the peer
  *     row after the revoke and the local support thread the message landed in.
  *   2026-12-12 — S12b: an operator whose role was taken away gets no new message of a ticket from
@@ -35,6 +37,7 @@ import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { registerOwner, ownerSignIn, setupOperator as registerOperator } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { conversationIdFor } from '../src/utils/messaging.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -427,6 +430,68 @@ await test('S10c. A pair thread continued by id alone is NOT rerouted to the ven
     const thread = await C.json(`/v1/messages/conversations/${pairId}`, { headers: auth(C.ownerToken) });
     const bodies = (thread.body.data?.messages ?? []).map((m: any) => m.body);
     assert(JSON.stringify(bodies) === JSON.stringify(['Between the two of us.']), `the pair thread after the refused continuation: ${JSON.stringify(bodies)}`);
+});
+
+// The thread two people of the vendor node share, and the id their two addresses give it.
+let dave: { ghii: string; token: string };
+let daveThread = '';
+const repliesIn = async (node: NodeState, token: string, id: string): Promise<string[]> =>
+    ((await node.json(`/v1/messages/conversations/${id}`, { headers: auth(token) })).body.data?.messages ?? []).map((m: any) => m.body);
+
+await test('S14. A support message that names the id of a private thread here leaves that thread to its two people (F-d621a6466d)', async () => {
+    dave = await addNonOperator(V, `dave${ts}`);
+    const first = await V.json('/v1/messages', {
+        method: 'POST', headers: auth(dave.token), body: JSON.stringify({ to: V.ownerGhii, body: 'A private question.' }),
+    });
+    assert(first.status === 201, `dave writes to operator A: ${first.status} ${JSON.stringify(first.body)}`);
+    daveThread = first.body.data.message.conversationId;
+    assert(daveThread === conversationIdFor(dave.ghii, V.ownerGhii), `the pair thread carries the pair's id, got ${daveThread}`);
+
+    const sent = await C.json('/v1/messages', {
+        method: 'POST', headers: auth(C.ownerToken),
+        body: JSON.stringify({ to: `support@${V.nodeId}`, conversation_id: daveThread, subject: 'Help', body: 'A support question.' }),
+    });
+    assert(sent.status === 201, `the support message is sent: ${sent.status} ${JSON.stringify(sent.body)}`);
+
+    const reply = await V.json('/v1/messages', {
+        method: 'POST', headers: auth(V.ownerToken),
+        body: JSON.stringify({ to: dave.ghii, conversation_id: daveThread, body: 'A private answer.' }),
+    });
+    assert(reply.status === 201 && reply.body.data.message?.recipientGhii === dave.ghii,
+        `the reply is a message to dave alone: ${reply.status} ${JSON.stringify(reply.body).slice(0, 300)}`);
+    assert((await repliesIn(V, dave.token, daveThread)).includes('A private answer.'), 'dave reads the answer in his thread');
+    const again = await V.json('/v1/messages', {
+        method: 'POST', headers: auth(dave.token), body: JSON.stringify({ to: V.ownerGhii, conversation_id: daveThread, body: 'Thank you.' }),
+    });
+    assert(again.status === 201, `dave still writes in his own thread: ${again.status} ${JSON.stringify(again.body)}`);
+    for (const [who, node, token] of [['the customer', C, C.ownerToken], ['operator B', V, opB.token]] as [string, NodeState, string][]) {
+        const inbox = ((await node.json('/v1/messages/inbox', { headers: auth(token) })).body.data?.messages ?? []).map((m: any) => m.body);
+        assert(!inbox.includes('A private answer.') && !inbox.includes('Thank you.'), `${who} got the private thread: ${JSON.stringify(inbox)}`);
+    }
+});
+
+await test('S15. That support message is still a ticket: both operators read it, the answer reaches the customer in the id they used, and a follow-up joins it', async () => {
+    const ticketsOf = async (): Promise<any[]> => ((await V.json('/v1/messages/conversations', { headers: auth(opB.token) })).body.data?.conversations ?? [])
+        .filter((c: any) => c.groupAlias === 'support@operators' && c.subject === 'Help');
+    const mine = await ticketsOf();
+    assert(mine.length === 1, `one ticket for operator B, got ${mine.length}`);
+    const local = mine[0].conversationId;
+    assert((await repliesIn(V, opB.token, local)).includes('A support question.'), 'operator B reads the question');
+    assert((await repliesIn(V, V.ownerToken, local)).includes('A support question.'), 'and so does operator A');
+
+    const answer = await V.json('/v1/messages', {
+        method: 'POST', headers: auth(opB.token), body: JSON.stringify({ conversation_id: local, body: 'A support answer.' }),
+    });
+    assert(answer.status === 201, `operator B answers: ${answer.status} ${JSON.stringify(answer.body)}`);
+    assert((await repliesIn(C, C.ownerToken, daveThread)).includes('A support answer.'), 'the customer reads the answer beside the question');
+
+    const more = await C.json('/v1/messages', {
+        method: 'POST', headers: auth(C.ownerToken),
+        body: JSON.stringify({ to: `support@${V.nodeId}`, conversation_id: daveThread, body: 'A support follow-up.' }),
+    });
+    assert(more.status === 201, `the customer follows up: ${more.status} ${JSON.stringify(more.body)}`);
+    assert((await repliesIn(V, opB.token, local)).includes('A support follow-up.'), 'the follow-up joined the same ticket');
+    assert((await ticketsOf()).length === 1, 'and no second ticket was opened');
 });
 
 await test('S11. Taking support back makes support@operators local again, immediately', async () => {

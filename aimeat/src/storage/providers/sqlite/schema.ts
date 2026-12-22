@@ -12,6 +12,9 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-22 — The peer columns moved to schema-columns-peers.ts unchanged (max-file-lines).
+ *   2026-12-22 — board_subscriptions.appGrantId and failureCount, and the reply index of board_posts (migration 0173).
+ *   2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
  *   2026-12-20 — company_smtp.authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — agent_v2_push_configs.registeredBy and registeredCredentialIssuedAt (migration 0169).
  *   2026-12-15 — oauth_refresh_tokens.grantId, indexed (migration 0168).
@@ -126,6 +129,7 @@ import { applySchedulerColumns } from './schema-columns-scheduler.js';
 import { applyExtensionColumns } from './schema-columns-extensions.js';
 import { applyAgentRuntimeColumns } from './schema-columns-agents.js';
 import { applyFileColumns } from './schema-columns-files.js';
+import { applyPeerColumns } from './schema-columns-peers.js';
 import { applyMemoryColumns } from './schema-columns-memory.js';
 
 export function initializeSchema(db: Database.Database): void {
@@ -317,40 +321,8 @@ export function initializeSchema(db: Database.Database): void {
   // The pseudonym in authorGhii is the evidence; the author takes it. Idempotent.
   db.exec("UPDATE packages SET author = authorGhii WHERE authorGhii LIKE 'erased:%' AND author NOT LIKE 'erased:%'");
 
-  // Federation Mesh Phase 1 — peer policy fields
-  safeAddColumn('federation_peers', 'shareCatalogue', 'INTEGER NOT NULL DEFAULT 1');
-  safeAddColumn('federation_peers', 'replicateMemory', 'INTEGER NOT NULL DEFAULT 1');
-  safeAddColumn('federation_peers', 'allowRouting', 'INTEGER NOT NULL DEFAULT 1');
-  safeAddColumn('federation_peers', 'peerMode', "TEXT NOT NULL DEFAULT 'federation'");
-  // Visiting-node tier (lightweight federation join). Legacy peers default to 'member'.
-  safeAddColumn('federation_peers', 'tier', "TEXT NOT NULL DEFAULT 'member'");
-  safeAddColumn('federation_peers', 'availability', 'TEXT');
-  safeAddColumn('federation_peers', 'expiresAt', 'TEXT');
-  // Phase B — heartbeat uptime measurement
-  safeAddColumn('federation_peers', 'heartbeatOk', 'INTEGER NOT NULL DEFAULT 0');
-  safeAddColumn('federation_peers', 'heartbeatTotal', 'INTEGER NOT NULL DEFAULT 0');
-  safeAddColumn('federation_peers', 'availabilityWindow', 'TEXT');
-  safeAddColumn('federation_peers', 'availabilityPct', 'INTEGER');
-  // Federation book / version visibility — peer software version + node-card hash
-  safeAddColumn('federation_peers', 'softwareVersion', 'TEXT');
-  safeAddColumn('federation_peers', 'nodeCardHash', 'TEXT');
-  // NULL, deliberately, for every existing row: it means "this peer has never proved it can sign a
-  // relay claim", which is exactly true of a peer that predates the column.
-  safeAddColumn('federation_peers', 'relayClaimAt', 'TEXT');
-  // The peer's own answer to federation.relay_claim (NULL follows the node), and when it last relayed
-  // here with a verified claim and without one. Mirrors Postgres 0083.
-  safeAddColumn('federation_peers', 'relayClaim', 'TEXT');
-  safeAddColumn('federation_peers', 'lastClaimedRelayAt', 'TEXT');
-  safeAddColumn('federation_peers', 'lastUnclaimedRelayAt', 'TEXT');
-  // The delivery-proof pin, NULL until a peer's first verified proof (Postgres 0100; secaudit 2026-10-10 I21).
-  safeAddColumn('federation_peers', 'deliveryProofAt', 'TEXT');
-  safeAddColumn('genesis_peers', 'deliveryProofAt', 'TEXT');
-  // The peer's pinned ML-DSA-65 key and when it was pinned, NULL until its first verified
-  // post-quantum request signature (Postgres 0141; auth/pq-request.ts).
-  safeAddColumn('federation_peers', 'pqPublicKey', 'TEXT');
-  safeAddColumn('federation_peers', 'pqPinnedAt', 'TEXT');
-  safeAddColumn('genesis_peers', 'pqPublicKey', 'TEXT');
-  safeAddColumn('genesis_peers', 'pqPinnedAt', 'TEXT');
+  // The peers of the federation: policy, uptime, versions and pinned keys.
+  applyPeerColumns(safeAddColumn);
 
   // The `contact` tier (federation's floor: messages and nothing else) needs words for three doors
   // that had none, so they could be refused. DEFAULT 1 is deliberate: every peer that exists today
@@ -375,6 +347,11 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('agents', 'federate', 'INTEGER NOT NULL DEFAULT 0');
   safeAddColumn('boards', 'federate', 'INTEGER NOT NULL DEFAULT 0');
   safeAddColumn('boards', 'rules', 'TEXT');   // migration 0057: the board's own rules, JSON
+  // The app grant behind a board subscription, its failed calls in a row, and the index the reply
+  // list reads. Mirrors Postgres migration 0173.
+  safeAddColumn('board_subscriptions', 'appGrantId', 'TEXT');
+  safeAddColumn('board_subscriptions', 'failureCount', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_board_posts_reply ON board_posts (boardId, replyTo, createdAt)');
   safeAddColumn('storage_files', 'federate', 'INTEGER NOT NULL DEFAULT 0');
 
   // Security audit — per-account password brute-force protection
@@ -614,6 +591,11 @@ export function initializeSchema(db: Database.Database): void {
   // is a separate origin and therefore a separate endpoint, and what arrives on it wears that app's
   // face. Mirrors Postgres migration 0075.
   safeAddColumn('push_subscriptions', 'appId', 'TEXT');
+  // Failed sends in a row and the registering agent or outside app. Mirrors Postgres migration 0171.
+  safeAddColumn('push_subscriptions', 'failureCount', 'INTEGER NOT NULL DEFAULT 0');
+  safeAddColumn('push_subscriptions', 'failingSince', 'TEXT');
+  safeAddColumn('push_subscriptions', 'registeredBy', 'TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_push_subscriptions_endpoint ON push_subscriptions (endpoint)');
 
   // organismId became NULLable when the node-level registration invite joined this table.
   // SQLite cannot drop a NOT NULL constraint with ALTER, and an upgraded database keeps it —

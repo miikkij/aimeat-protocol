@@ -5,6 +5,10 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — The broadcast meets the size limits and the count per minute of the message route, one
+ *     count for one frame (overInboundCount), and each copy gets its content risk marks at the intake.
+ *     Its first contact is settled by the shared rule (services/contact/acceptance.ts), and its live
+ *     event names the mailbox it reached, as a read receipt's event does.
  *   2026-12-15 — The storage grant's authority check moved unchanged to services/message/attachment-grant.ts,
  *     which a network member's grant runs too (federation phase 5.1, V6).
  *   2026-12-15 — The message's intake after the signature and the count moved unchanged to
@@ -128,7 +132,9 @@ import {
 import { emitChange } from '../../services/event-bus.js';
 import { notify } from '../../services/notify.js';
 import { parseGaiiLoose, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { acceptedSameAccount, blockedSenderAccount } from '../../services/contact/same-account.js';
+import { blockedSenderAccount } from '../../services/contact/same-account.js';
+import { settleFirstContact } from '../../services/contact/acceptance.js';
+import { emitMailboxChange } from '../../services/message/mailbox-change.js';
 import { readPeerOperators } from '../../services/federation/book.js';
 import { messagePreview, conversationIdFor } from '../../utils/messaging.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
@@ -136,6 +142,7 @@ import { peerActRefusal } from '../../services/federation/auth-consent.js';
 import { NONCE_WINDOW_MS } from '../../services/request/nonce.js';
 import { receiveFederatedMessage } from '../../services/message/federated-intake.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
+import { contentRiskAfterWrite, contentRiskMessageText } from '../../services/content/risk-intake.js';
 import { inboundMessageTooLarge, takeInboundMessage } from '../../services/message/inbound-limits.js';
 
 export function registerMessagingRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
@@ -179,6 +186,18 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         }));
         if (refusal) res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));
         return !!refusal;
+    };
+
+    /**
+     * After the signature, so another node cannot spend this node's count: one message or broadcast
+     * from the signing node against its messages of this minute. True when refused.
+     */
+    const overInboundCount = (res: Response, sourceNode: unknown): boolean => {
+        const counted = takeInboundMessage(String(sourceNode));
+        if (counted.ok) return false;
+        res.setHeader('Retry-After', counted.retryAfterSec);
+        res.status(429).json(error(config.nodeId, 'RATE_LIMITED', `${String(sourceNode)} may deliver ${counted.limit} messages a minute here. Try again in ${counted.retryAfterSec} s.`));
+        return true;
     };
 
     /**
@@ -359,13 +378,7 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         const { source_node, message, timestamp } = req.body ?? {};
         const { peer, signed: messagePayload, signature } = credentialOf(req, 'federation-peer');
         if (await refuseOldOrReplayed(res, source_node, timestamp, signature, { signed: messagePayload, body: req.body ?? {}, peer })) return;
-        // Counted per signing node, after the signature, so another node cannot spend this node's count.
-        const counted = takeInboundMessage(String(source_node));
-        if (!counted.ok) {
-            res.setHeader('Retry-After', counted.retryAfterSec);
-            res.status(429).json(error(config.nodeId, 'RATE_LIMITED', `${String(source_node)} may deliver ${counted.limit} messages a minute here. Try again in ${counted.retryAfterSec} s.`));
-            return;
-        }
+        if (overInboundCount(res, source_node)) return;
         // The intake both doors share (services/message/federated-intake.ts): the sender of the node
         // that signed, the support alias, the recipient, the block and the first-contact gate.
         const answer = await receiveFederatedMessage({ config, storage, peers }, { sourceNode: String(source_node), message, peer });
@@ -381,7 +394,10 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
     router.post('/v1/federation/broadcast', acceptCredential('federation-peer', peerDoor('allowBroadcast', {
         before: (req) => {
             const { source_node, broadcast } = bodyOf(req) as { source_node?: unknown; broadcast?: { senderGhii?: unknown } };
-            return !source_node || !broadcast || typeof broadcast.senderGhii !== 'string' ? badInput('source_node and broadcast{senderGhii} are required') : null;
+            if (!source_node || !broadcast || typeof broadcast.senderGhii !== 'string') return badInput('source_node and broadcast{senderGhii} are required');
+            // The body is stored once for every account here. A long subject is shortened below, not refused.
+            const tooLarge = inboundMessageTooLarge({ ...broadcast, subject: undefined });
+            return tooLarge ? badInput(tooLarge) : null;
         },
         unsigned: { when: 'absent', message: 'Missing signature or peer key' },
         signed: signedJson('source_node', 'broadcast', 'timestamp'),
@@ -390,6 +406,8 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         const { source_node, broadcast, timestamp } = req.body ?? {};
         const { peer, signed: payload, signature } = credentialOf(req, 'federation-peer');
         if (await refuseOldOrReplayed(res, source_node, timestamp, signature, { signed: payload, body: req.body ?? {}, peer })) return;
+        // One frame is one message, however many accounts here receive a copy.
+        if (overInboundCount(res, source_node)) return;
 
         const senderGhii: string = broadcast.senderGhii;
         // The same rule as the message route above: a node speaks for its own people only. The
@@ -422,8 +440,6 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 if (g.ghii === senderGhii) continue; // don't deliver back to the sender if they're local
                 // Respect a block: a recipient who blocked the sender, or the sender's person, does NOT
                 // get the announcement (contact-same-account.ts blockedSenderAccount).
-                const existing = await storage.getContact(g.ghii, senderGhii).catch(err => { logger.warn('POST /v1/federation/broadcast: continuing after a suppressed failure', { error: String(err) }); return null; });
-                if (existing?.state === 'blocked') continue;
                 if (await blockedSenderAccount(storage, g.ghii, senderGhii)) continue;
                 // A TITLED announcement opens a thread of its own, the same rule sendDirectMessage
                 // applies locally. Dropping it into the deterministic pair thread instead would bury
@@ -434,13 +450,9 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 const conversationId = peerSubject ? randomUUID() : conversationIdFor(senderGhii, g.ghii);
                 const id = randomUUID();
                 // Operator announcement: auto-accept a NEW contact so it lands in the inbox, not requests.
-                // Another sender of the peer is accepted only where the recipient already accepted an
-                // agent of the sender's account, the rule an ordinary first message follows.
-                let state = existing?.state;
-                if (!existing) {
-                    state = fromPeerOperator || await acceptedSameAccount(storage, g.ghii, senderGhii) ? 'accepted' : 'pending';
-                    await storage.setContactState(g.ghii, senderGhii, state, id).catch(err => { logger.warn('POST /v1/federation/broadcast: best-effort', { error: String(err) }); });
-                }
+                // Another sender of the peer meets the rule an ordinary first message follows, which also
+                // accepts a request that waits when its recipient has accepted the sender since.
+                const state = await settleFirstContact({ storage, config }, { mailboxGhii: g.ghii, senderGhii, messageId: id, callerAccepts: () => fromPeerOperator });
                 const isRequest = state === 'pending';
                 await storage.createDirectMessage({
                     id, ownerGhii: g.ghii, conversationId, senderGhii, recipientGhii: g.ghii,
@@ -450,6 +462,9 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                     status: 'delivered', direction: 'inbound', origin: 'federation', originNodeId: source_node,
                     createdAt: broadcast.createdAt ?? now, deliveredAt: now,
                 });
+                // Content from outside, as an ordinary message from a peer: its risk marks are written beside it.
+                contentRiskAfterWrite({ storage, config }, { kind: 'dm', owner: g.ghii, id },
+                    { point: 'intake', text: contentRiskMessageText(peerSubject, broadcast.body) });
                 await notify(storage, g.ghii, isRequest ? {
                     // A held first contact: the same bell an ordinary first message rings.
                     type: 'direct_message_request',
@@ -465,11 +480,11 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                     i18n: { key: 'direct_message_announcement', vars: { who: senderGhii, preview: messagePreview(broadcast.body ?? '') } },
                 });
                 delivered++;
+                emitMailboxChange([g.ghii]);
             } catch (err) {
                 logger.warn('Federation broadcast: failed to deliver to a local owner', { error: (err as Error).message });
             }
         }
-        emitChange('messages');
         res.json(success(config.nodeId, { delivered }));
     });
 
@@ -490,8 +505,9 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         if (await refuseUndelivered(res, source_node, receiptPayload, req.body, peer)) return;
 
         if (kind === 'read') {
-            await storage.setMessageReadReceipt(message_id, timestamp ?? new Date().toISOString());
-            emitChange('messages');
+            const sent = await storage.setMessageReadReceipt(message_id, timestamp ?? new Date().toISOString());
+            // The event names the sender's mailbox; a receipt for no message here emits nothing.
+            if (sent) emitMailboxChange([sent.ownerGhii]);
         }
         res.json(success(config.nodeId, { ok: true }));
     });

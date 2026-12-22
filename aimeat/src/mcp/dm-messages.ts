@@ -12,6 +12,8 @@
  * @structure registerDmMessageTools(mcp, storage, config, getAgentGaii, peers, scopes, caller)
  * @usage import { registerDmMessageTools } from './dm-messages.js';
  * @version-history
+ *   2026-12-22 — aimeat_dm_thread: a stopped agent's thread ends at its stop and says `agent_stopped`, as
+ *     aimeat_dm_inbox does (security review portion 32).
  *   2026-12-16 — aimeat_dm_inbox and aimeat_dm_thread read the content risk marks through
  *     services/agent/dm-risk.ts (readAgentDmInboxForReader, dmRiskFor), the read their REST twins make
  *     (security review portion 21, remark 4). Same answers.
@@ -525,7 +527,7 @@ export function registerDmMessageTools(
             const agentGaii = getAgentGaii();
             // The SAME service the REST door calls, so the two surfaces cannot come to different
             // answers about whose mailbox this is.
-            const gone = await deleteOwnerMessage(storage, { owner: localAccountName(agentGaii) }, config.nodeId, message_id);
+            const gone = await deleteOwnerMessage({ storage, config }, { owner: localAccountName(agentGaii) }, message_id);
             if (!gone) {
                 return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: "No such message in your owner's mailbox.", code: 'NOT_FOUND', message_id }) }] };
             }
@@ -744,8 +746,9 @@ export function registerDmMessageTools(
             const agentGaii = getAgentGaii();
             const mailboxOwnerGhii = ownerGhiiOf(agentGaii);
             // The owner's rows that do not involve this agent need messages:read-as-owner (secaudit2026oct26).
-            const { messages, total, ownerMessagesWithheld } = await readAgentDmThread(storage, agentGaii, conversation_id,
-                { page: page ?? 1, perPage: per_page ?? 50 }, scopeIsCovered(caller().scopes, MESSAGES_READ_AS_OWNER_SCOPE));
+            // A stopped agent's own read ends at its stop, as aimeat_dm_inbox does.
+            const { messages, total, ownerMessagesWithheld, agentStopped } = await readAgentDmThread(storage, agentGaii, conversation_id,
+                { page: page ?? 1, perPage: per_page ?? 50, ownRead: true }, scopeIsCovered(caller().scopes, MESSAGES_READ_AS_OWNER_SCOPE));
             // Oldest-first so the agent reads the conversation in order.
             const ordered = [...messages].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
             // TARGET-058: how each message in the thread was made, in one query. This is the case the
@@ -762,6 +765,7 @@ export function registerDmMessageTools(
                         url: conversationAddress(config.baseUrl, conversation_id),
                         messages: ordered.map((m, i) => threadRow(config.baseUrl, m, conversation_id, mailboxOwnerGhii, provFor(m.aiProvenanceId), rr.items[i] ?? null, false)),
                         total,
+                        ...(agentStopped ? { agent_stopped: true } : {}),
                         ...withheldOwnerMessagesFields(config.baseUrl, agentGaii, 'aimeat_dm_thread', ownerMessagesWithheld),
                     }),
                 }],

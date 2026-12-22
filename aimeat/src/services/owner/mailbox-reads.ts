@@ -45,6 +45,9 @@
  *   if (!reader) → 403
  *   const { conversations, contentRiskWarning } = await readOwnerConversations({ storage, config }, reader);
  * @version-history
+ *   v1.5.2 — 2026-12-22 — readOwnerThread marks a group's name for an app or an agent reading in the owner's name.
+ *   v1.5.1 — 2026-12-22 — mailboxReaderOf and its types moved to services/owner/mailbox-reader.ts, unchanged,
+ *     and are exported from here as before (security review portion 32).
  *   v1.5.0 — 2026-12-15 — The four reads take { storage, config } and mark an outside sender's words for an
  *     app or an agent reading in the owner's name, as aimeat_dm_thread and the agent's own reads do; the
  *     records of a message's provenance come with `records: true` (F-93689d5dd5).
@@ -65,8 +68,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, DirectMessageRecord, ConversationRecord } from '../../storage/interface.js';
-import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { isForeignPrincipal, isSameOwner, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { isSameOwner, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf, type MailboxPrincipal, type MailboxReader, type MailboxReaderKind } from './mailbox-reader.js';
 import { createMessagingDbService, type OwnerConversation } from '../db/messaging-db-service.js';
 import { createMessagesInboxService, type InboxOverview } from '../db/messages-inbox-db-service.js';
 import type { AgentRecordView } from '../agent/record-view.js';
@@ -74,6 +77,7 @@ import { withMessageProvenance } from '../message/provenance.js';
 import { readAgentDmThread } from '../agent/dm-reads.js';
 import { withReactions } from '../message/reactions.js';
 import { isParticipant } from '../conversation/group.js';
+import { groupsForReader } from '../conversation/group-risk.js';
 import { riskForRead, messageRiskItems, withRisk, type ReadItem, type RiskReader } from '../content/risk-read.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import type { InboxRequest } from '../db/messages-inbox-db-service.js';
@@ -151,55 +155,9 @@ async function markRowsAndRequests<R extends OwnerConversation>(
   };
 }
 
-/**
- * Read the owner's mailbox as the owner. Outside every wildcard (utils/scope-coverage.ts): "Full
- * access" is one click, and nobody clicking it is deciding that an agent may read every conversation
- * they have.
- */
-export const MESSAGES_READ_AS_OWNER_SCOPE = 'messages:read-as-owner';
-
-/** What a principal's session says, and only the fields this decision reads. */
-export interface MailboxPrincipal {
-  sub: string;
-  owner: string;
-  roles: string[];
-  scopes?: string[];
-  federated?: boolean;
-}
-
-export type MailboxReaderKind = 'owner' | 'app' | 'delegate';
-
-/** Somebody the mailbox doors serve, and the mailbox they reach. */
-export interface MailboxReader {
-  kind: MailboxReaderKind;
-  /** The mailbox: always the principal's OWN owner, derived from the session. */
-  ownerGhii: string;
-  ownerName: string;
-  /** Who is actually reading, for the audit line. */
-  actor: string;
-}
-
-/**
- * Who is reading, or null when the principal is none of the three readers.
- *
- * The mailbox is `${owner}@${nodeId}` in every case. `owner` names the account, never the principal,
- * so it decides WHERE the door leads and nothing about whether it opens; the roles and the word do
- * that.
- */
-export function mailboxReaderOf(auth: MailboxPrincipal, nodeId: string): MailboxReader | null {
-  const roles = auth.roles ?? [];
-  const scopes = auth.scopes ?? [];
-  const at = (kind: MailboxReaderKind): MailboxReader => ({
-    kind, ownerGhii: `${auth.owner}@${nodeId}`, ownerName: auth.owner, actor: auth.sub,
-  });
-  if (isForeignPrincipal(auth)) return null;
-  const isApp = roles.includes('app');
-  const actsForSomeone = isApp || roles.includes('agent') || roles.includes('ecosystem');
-  if (!actsForSomeone && (roles.includes('owner') || roles.includes('operator'))) return at('owner');
-  if (isApp) return scopeIsCovered(scopes, 'messages:read') ? at('app') : null;
-  if (scopeIsCovered(scopes, MESSAGES_READ_AS_OWNER_SCOPE)) return at('delegate');
-  return null;
-}
+// Who may read is decided in services/owner/mailbox-reader.ts, which has no read in it.
+export { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf };
+export type { MailboxPrincipal, MailboxReader, MailboxReaderKind };
 
 /**
  * The reader for an MCP session. The tool is registered only for a principal holding the word, so
@@ -253,7 +211,7 @@ export async function readOwnerConversations(
 
 export type OwnerThreadResult =
   | { ok: true; messages: Array<WithContentRisk<DirectMessageRecord>>; total: number; contentRiskWarning: string | null;
-      conversation: { id: string; kind: ConversationRecord['kind']; subject?: string; participants: string[]; alias?: string; created_by: string; invited: string[]; you_manage: boolean } | null }
+      conversation: { id: string; kind: ConversationRecord['kind']; subject?: string; participants: string[]; alias?: string; created_by: string; invited: string[]; you_manage: boolean; content_risk?: ContentRisk } | null }
   | { ok: false; code: 'FORBIDDEN'; message: string };
 
 /**
@@ -301,13 +259,19 @@ export async function readOwnerThread(
   const conversation = found && isParticipant(found, readAs) ? found : null;
   noteDelegatedRead(reader, 'thread', { conversationId, page: opts.page });
   const marked = await markMessages(deps, reader, await withMessageProvenance(storage, result.messages, opts.records ? deps.config : undefined));
+  // The group's name is another person's words too, marked as the group reads mark it.
+  const named = conversation
+    ? await groupsForReader(deps, riskReaderOfMailbox(reader), [{ conversation_id: conversation.id, subject: conversation.subject ?? null, manager: conversation.createdBy }])
+    : null;
+  const nameRisk = named?.rows[0]?.content_risk;
   return {
     ok: true,
     messages: marked.messages,
     total: result.total,
-    contentRiskWarning: marked.contentRiskWarning,
+    contentRiskWarning: marked.contentRiskWarning ?? named?.warning ?? null,
     conversation: conversation ? {
-      id: conversation.id, kind: conversation.kind, subject: conversation.subject,
+      id: conversation.id, kind: conversation.kind, subject: named?.rows[0]?.subject ?? undefined,
+      ...(nameRisk ? { content_risk: nameRisk } : {}),
       participants: conversation.participants, alias: conversation.alias, created_by: conversation.createdBy,
       // Group chat: who is still to answer, and whether this reader manages the members (the rule of
       // conversation-group-manage.ts groupView, written here because importing that file closes an

@@ -8,6 +8,8 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-22 -- conversationIdInUse, listConversationRecords, listAcceptedContacts and
+ *     deleteReactionsOfMessage (security review portion 32). Parity with PostgreSQL.
  *   2026-12-16 -- listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
  *     (security review portion 20). Parity with PostgreSQL.
  *   v1.10.0 -- 2026-11-10 -- listConversationsForParticipantsAll: many identities' group threads in one
@@ -168,6 +170,10 @@ export function removeMessageReaction(db: Database.Database, messageId: string, 
   const out = db.prepare('DELETE FROM direct_message_reactions WHERE messageId = ? AND reaction = ? AND reactorGhii = ?')
     .run(messageId, reaction, reactorGhii);
   return out.changes > 0;
+}
+
+export function deleteReactionsOfMessage(db: Database.Database, messageId: string): number {
+  return db.prepare('DELETE FROM direct_message_reactions WHERE messageId = ?').run(messageId).changes;
 }
 
 export function listMessageReactions(db: Database.Database, messageIds: string[], opts?: { limit?: number }): MessageReactionRecord[] {
@@ -646,6 +652,18 @@ export function updateConversation(
   return getConversation(db, id);
 }
 
+/** Whether any mailbox holds a message under this conversation id. */
+export function conversationIdInUse(db: Database.Database, conversationId: string): boolean {
+  return !!db.prepare('SELECT 1 FROM direct_messages WHERE conversationId = ? LIMIT 1').get(conversationId);
+}
+
+/** Group threads in id order, after the id `after`. */
+export function listConversationRecords(db: Database.Database, opts: { after?: string; limit?: number } = {}): ConversationRecord[] {
+  const rows = db.prepare('SELECT * FROM conversations WHERE id > ? ORDER BY id ASC LIMIT ?')
+    .all(opts.after ?? '', Math.min(Math.max(1, opts.limit ?? 200), 1000)) as Record<string, unknown>[];
+  return rows.map(deserializeConversation);
+}
+
 /**
  * Every group thread `identity` participates in, newest first.
  *
@@ -729,6 +747,16 @@ export function setContactState(
       .run(ownerGhii, contactId, state, firstMessageId ?? null, origin ?? 'message', now, now);
   }
   return getContact(db, ownerGhii, contactId)!;
+}
+
+/** The accepted contacts of every account, by owner and contact, after the row `after` names. */
+export function listAcceptedContacts(
+  db: Database.Database, opts: { after?: { ownerGhii: string; contactId: string }; limit?: number } = {},
+): ContactConsentRecord[] {
+  const rows = db.prepare(`SELECT * FROM contact_consents WHERE state = 'accepted' AND (ownerGhii, contactId) > (?, ?)
+    ORDER BY ownerGhii ASC, contactId ASC LIMIT ?`)
+    .all(opts.after?.ownerGhii ?? '', opts.after?.contactId ?? '', Math.min(Math.max(1, opts.limit ?? 200), 1000)) as Record<string, unknown>[];
+  return rows.map(deserializeContact);
 }
 
 export function deleteContact(db: Database.Database, ownerGhii: string, contactId: string): boolean {

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — PushSubscriptionRecord.failureCount and registeredBy (migration 0171; security review
+ *     portion 32, F-bdb03560f2, F-4b7742f766).
  *   2026-12-17 — An action's commercial block may hold `trial`: free calls of a money-priced action per caller, under a
  *     daily ceiling for all callers (federation phase A.6).
  *   2026-12-13 — OperatorReviewRecord.subjectGaii: the namespace of the package copy a review was made on
@@ -279,6 +281,16 @@ export interface PushSubscriptionRecord {
    * could otherwise put its device in another app's stream.
    */
   appId?: string | null;
+  /** Sends in a row the push service did not accept; from AIMEAT_PUSH_MAX_FAILURES on, a device that has failed long enough is removed. */
+  failureCount?: number;
+  /** When the first of those sends failed; null when the last one was accepted. */
+  failingSince?: string | null;
+  /**
+   * The agent (GAII) or outside app (GEAI) that registered this device, null for one a person's own
+   * session or a hosted app registered. Taken from the token. The device receives only while that
+   * principal exists and may manage push.
+   */
+  registeredBy?: string | null;
 }
 
 // Phase 3.2 — Notification Templates (editable, per-locale)

@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   v1.9.0 — 2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
  *   v1.8.0 — 2026-11-29 — organisms.joinApps (migration 0139).
  *   v1.7.0 — 2026-11-12 — organisms.accessRequests and join_requests.via (migration 0129).
  *   v1.6.0 — 2026-10-11 — Comments only: actions.pricing and work.cost hold pacing amounts, not prices
@@ -611,6 +612,11 @@ export function applySchemaTables1(db: Database.Database): void {
       -- A subscription belongs to an origin, so an installed app is a separate endpoint whose
       -- notifications wear that app's face. Mirrors Postgres migration 0075.
       appId          TEXT,
+      -- Sends in a row the push service did not accept, when the first of them failed, and the agent or outside app that registered
+      -- the device (NULL for a person's own session or a hosted app). Mirrors Postgres migration 0171.
+      failureCount   INTEGER NOT NULL DEFAULT 0,
+      failingSince   TEXT,
+      registeredBy   TEXT,
       PRIMARY KEY (ownerName, endpoint)
     );
 

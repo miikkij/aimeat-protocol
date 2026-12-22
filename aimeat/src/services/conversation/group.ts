@@ -35,6 +35,8 @@
  *   const convo = await createGroupConversation(ctx, { createdBy, participants, subject });
  *   await sendGroupMessage(ctx, { conversationId: convo.id, senderGhii, body });
  * @version-history
+ *   2026-12-22 — A member who blocked the writer keeps the copy and gets no notice, push or agent wake of it
+ *     (security review portion 32, F-c53e4459bd). Threads of a named address are unchanged.
  *   2026-12-16 — The dm.inbound wake of an agent member is built by services/message/dm-inbound.ts, the
  *     one builder of that delivery (security review portion 21, remark 3). Same payload.
  *   2026-12-16 — A message to a group reaches a member account's person at home as a copy (federation phase B.3).
@@ -78,7 +80,8 @@ import { duplicateMessageAttachments } from '../attachment-duplication.js';
 import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor, messagePreviewWithAttachments } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
-import { emitChange } from '../event-bus.js';
+import { blockedSenderAccount } from '../contact/same-account.js';
+import { emitMailboxChange } from '../message/mailbox-change.js';
 import { emitDmInbound } from '../message/dm-inbound.js';
 import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
@@ -213,13 +216,10 @@ export async function createGroupConversation(ctx: DeliveryCtx, input: CreateGro
 
 /**
  * Tell the open Messages pages of everyone this thread concerns that it changed: each participant's
- * and each invitee's mailbox, once. The event carries no content, but an event with no owner went to
- * every stream on the node, so every open Messages page re-read its list whenever anybody wrote into
- * any group.
+ * and each invitee's mailbox, once (message/mailbox-change.ts).
  */
 export function emitGroupChange(convo: Pick<ConversationRecord, 'participants' | 'invited'>, extra: string[] = []): void {
-  const mailboxes = new Set([...convo.participants, ...(convo.invited ?? []), ...extra].map(deliveryTargetFor));
-  for (const mailbox of mailboxes) emitChange('messages', mailbox);
+  emitMailboxChange([...convo.participants, ...(convo.invited ?? []), ...extra]);
 }
 
 export interface GroupSendInput {
@@ -442,6 +442,11 @@ export async function fanOutToParticipants(
     const others = members.filter(m => m !== msg.senderGhii);
     if (!others.length) continue;
     delivered++;
+
+    // A member who blocked the writer keeps the copy, so the thread they share reads whole, and is not
+    // told of it: no notice, no push, and their agents are not woken. A thread opened through a named
+    // address is a role's work (support), and whoever holds the role is told whoever wrote.
+    if (!isSenderMailbox && !convo.alias && await blockedSenderAccount(storage, mailbox, msg.senderGhii)) continue;
 
     // A member account of a person of another server: the person's home gets the message as a copy,
     // with the group's name, so they read it at home and answer the group through their home with

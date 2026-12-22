@@ -8,6 +8,7 @@
  * @structure conversationIdFor(a, b), messagePreview(body)
  * @usage import { conversationIdFor, messagePreview } from '../utils/messaging.js';
  * @version-history
+ *   2026-12-22 -- LOCAL_TICKET_PREFIX (security review portion 32, F-d621a6466d).
  *   v1.0.0 -- 2026-06-16 -- Initial creation for user-to-user messaging (layer 2: local messaging).
  */
 
@@ -47,6 +48,13 @@ export function conversationIdFor(a: string, b: string): string {
   const [lo, hi] = a <= b ? [a, b] : [b, a];
   return createHash('sha256').update(`${lo}\0${hi}`).digest('hex').slice(0, 32);
 }
+
+/**
+ * How the thread id of another node's support ticket starts when this node gave it an id of its own
+ * (services/message/alias.ts). Such a thread is known by another id on that node, and only such a
+ * thread, so a delivery asks for the far id of these alone (services/message/delivery.ts).
+ */
+export const LOCAL_TICKET_PREFIX = 'ticket-';
 
 /** Short single-line preview of a (markdown) message body for notifications + thread lists. */
 export function messagePreview(body: string, max = 140): string {

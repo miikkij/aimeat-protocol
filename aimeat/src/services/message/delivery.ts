@@ -8,10 +8,13 @@
  *   runs the retry job for messages that were queued while a peer was unreachable.
  * @structure
  *   - deliverDirectMessage(ctx, record) → 'delivered' | 'queued' | 'undeliverable'
- *   - propagateReadReceipt(ctx, message) — local update or signed receipt to the origin node
+ *   - sendReadReceipts(ctx, messages, readAt) — local update, or signed receipts to the senders' nodes
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   v1.13.0 -- 2026-12-22 -- An answer in a support ticket of another node travels with the id that node
+ *     knows the ticket by (security review portion 32, F-d621a6466d). The read receipts of one thread are
+ *     sent together, and the reader waits for other nodes at most one request timeout (F-6de19a768c).
  *   v1.12.0 -- 2026-12-16 -- A relayed message the hub keeps for an absent node (202 held) counts as delivered and is logged as held:<network> (federation phase B.4).
  *   v1.11.0 -- 2026-12-15 -- A message or read receipt for a node with no direct link goes through the hub of a network both are in (federation phase 5.1, deliverByRelay); a parked link is not gone round.
  *   v1.10.0 -- 2026-12-14 -- A sender that passes no peers (the welcome message, a help question, a fault report) is delivered through this node's live peer map (services/peer/registry.ts livePeersOf; phase 5, M4).
@@ -43,7 +46,7 @@ import type { PeerInfo } from '../federation.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof, deliveryProof } from '../signed-node-request.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
-import { deliveryTargetFor } from '../../utils/messaging.js';
+import { deliveryTargetFor, LOCAL_TICKET_PREFIX } from '../../utils/messaging.js';
 import { logger } from '../../utils/logger.js';
 import { sweepReferenceAttachments } from '../attachment-duplication.js';
 import { peerTakesMessages } from '../federation/peer-gate.js';
@@ -51,6 +54,7 @@ import { peerFetch } from '../../utils/peer-fetch.js';
 import { claimedSweep } from '../process-lease.js';
 import { livePeersOf } from '../peer/registry.js';
 import { relaySend } from '../federation/network/relay-send.js';
+import { emitMailboxChange } from './mailbox-change.js';
 
 export interface DeliveryCtx {
   config: AimeatConfig;
@@ -64,12 +68,14 @@ export interface DeliveryCtx {
  *  mailbox the copy lands in (the owner of an agent/eco recipient, or the recipient itself for a human),
  *  so the human still sees + gates the message. An older peer that ignores `deliveryGhii` falls back to
  *  `recipientGhii` as the mailbox owner (its receiver already parses owner+node from a GAII). */
-function buildMessagePayload(config: AimeatConfig, record: DirectMessageRecord, deliveryGhii: string) {
+function buildMessagePayload(config: AimeatConfig, record: DirectMessageRecord, deliveryGhii: string, farConversationId?: string) {
   return {
     source_node: config.nodeId,
     message: {
       id: record.id,
-      conversationId: record.conversationId,
+      // The id the RECEIVER knows the thread by: a support ticket from another node can have an id of
+      // its own here (services/message/alias.ts), and the answer belongs beside the question there.
+      conversationId: farConversationId ?? record.conversationId,
       subject: record.subject ?? null,
       senderGhii: record.senderGhii,
       recipientGhii: record.recipientGhii,
@@ -88,6 +94,14 @@ function buildMessagePayload(config: AimeatConfig, record: DirectMessageRecord, 
     },
     timestamp: new Date().toISOString(),
   };
+}
+
+/** The id `targetNode` knows this message's thread by, when the thread is a support ticket of that node
+ *  that has an id of its own here (LOCAL_TICKET_PREFIX). Any other thread has one id on both nodes. */
+async function farConversationIdOf(ctx: DeliveryCtx, record: DirectMessageRecord, targetNode: string): Promise<string | undefined> {
+  if (!record.conversationId.startsWith(LOCAL_TICKET_PREFIX)) return undefined;
+  const remote = (await ctx.storage.getConversation(record.conversationId))?.remote;
+  return remote?.nodeId === targetNode ? remote.conversationId : undefined;
 }
 
 /**
@@ -143,7 +157,7 @@ export async function deliverDirectMessage(
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) { await log('queued', { errorMessage: 'no_node_key' }); return 'queued'; }
 
-  const payload = buildMessagePayload(config, record, deliveryGhii);
+  const payload = buildMessagePayload(config, record, deliveryGhii, await farConversationIdOf(ctx, record, targetNode));
   const signed = JSON.stringify(payload);
   const signature = await sign(nodeKey.privateKey, signed);
   // The node it is for, with a second signature a peer on an older version ignores (A7).
@@ -208,7 +222,7 @@ async function deliverByRelay(
   log: (status: MessageDeliveryLog['status'], extra?: { httpStatus?: number; errorMessage?: string }) => Promise<void>,
 ): Promise<'delivered' | 'queued' | 'undeliverable'> {
   const { storage } = ctx;
-  const { message } = buildMessagePayload(ctx.config, record, deliveryGhii);
+  const { message } = buildMessagePayload(ctx.config, record, deliveryGhii, await farConversationIdOf(ctx, record, targetNode));
   const out = await relaySend(ctx, 'message', targetNode, { message });
   if (!out.route) { await log('queued', { errorMessage: 'no_peer' }); return 'queued'; }
   if (!out.ok) {
@@ -242,27 +256,53 @@ export async function logDelivery(ctx: DeliveryCtx, entry: Omit<MessageDeliveryL
   } catch (err) { logger.warn('logDelivery: telemetry is best-effort', { error: String(err) }); }
 }
 
+/** Failed receipts in a row after which the rest for that node are left out: it does not answer now. */
+const RECEIPT_FAILURES_BEFORE_STOP = 3;
+
 /**
- * Propagate a read receipt for a message the caller just read. If the sender is on this node, update
- * locally; otherwise POST a signed receipt to the sender's node. Best-effort — never throws.
+ * Tell the senders that these messages were read. A sender on this node is updated before this returns.
+ * The receipts for other nodes go one after another per node, and the caller waits for them at most one
+ * request timeout in all: a node that answers slowly holds up its own receipts, not the reader's page.
+ * Best-effort — never throws for a receipt to another node.
  */
-export async function propagateReadReceipt(ctx: DeliveryCtx, message: DirectMessageRecord, readAt: string): Promise<void> {
-  const { config, storage, peers } = ctx;
-  const senderNode = parseGaiiLoose(message.senderGhii).node;
-  if (senderNode === config.nodeId) {
-    await storage.setMessageReadReceipt(message.id, readAt);
-    return;
+export async function sendReadReceipts(ctx: DeliveryCtx, messages: readonly DirectMessageRecord[], readAt: string): Promise<void> {
+  const here: DirectMessageRecord[] = [];
+  const byNode = new Map<string, DirectMessageRecord[]>();
+  for (const m of messages) {
+    const node = parseGaiiLoose(m.senderGhii).node;
+    if (node === ctx.config.nodeId) here.push(m);
+    else byNode.set(node, [...(byNode.get(node) ?? []), m]);
   }
+  for (const m of here) await ctx.storage.setMessageReadReceipt(m.id, readAt);
+  emitMailboxChange(here.map(m => m.senderGhii));
+  if (!byNode.size) return;
+
+  const sending = Promise.all([...byNode].map(async ([node, list]) => {
+    let failed = 0;
+    for (const m of list) {
+      failed = await receiptToNode(ctx, m, node, readAt) ? 0 : failed + 1;
+      if (failed >= RECEIPT_FAILURES_BEFORE_STOP) return;
+    }
+  })).catch(err => { logger.warn('sendReadReceipts: continuing after a suppressed failure', { error: String(err) }); });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([sending, new Promise<void>(done => { timer = setTimeout(done, ctx.config.federationTimeoutMs); })]);
+  clearTimeout(timer);
+}
+
+/** One receipt to the sender's node: POST a signed receipt there. False when it did not arrive. */
+async function receiptToNode(ctx: DeliveryCtx, message: DirectMessageRecord, senderNode: string, readAt: string): Promise<boolean> {
+  const { config, storage, peers } = ctx;
   const peer = peerForNode(peers, senderNode, config.nodeId);
   if (!peer) {
     // No direct link: the receipt goes the way the message came, through a network's hub (phase 5.1).
     const out = await relaySend(ctx, 'receipt', senderNode, { message_id: message.id, kind: 'read', read_at: readAt });
-    if (out.route && (!out.ok || out.status >= 300)) logger.warn('propagateReadReceipt: the relayed receipt did not arrive', { node: senderNode });
-    return;
+    const arrived = out.route && out.ok && out.status < 300;
+    if (out.route && !arrived) logger.warn('receiptToNode: the relayed receipt did not arrive', { node: senderNode });
+    return arrived;
   }
-  if (!peer.url || !peerTakesMessages(peer)) return;
+  if (!peer.url || !peerTakesMessages(peer)) return false;
   const nodeKey = await storage.getNodeKey();
-  if (!nodeKey) return;
+  if (!nodeKey) return false;
   const payload = { source_node: config.nodeId, message_id: message.id, kind: 'read' as const, timestamp: readAt };
   try {
     const signature = await sign(nodeKey.privateKey, JSON.stringify(payload));
@@ -274,9 +314,11 @@ export async function propagateReadReceipt(ctx: DeliveryCtx, message: DirectMess
       body: JSON.stringify({ ...payload, signature, ...proof }),
     }, { timeoutMs: config.federationTimeoutMs });
     if (!sent.ok) throw new Error(sent.message);
+    return true;
   } catch (err) {
     /* best-effort: a lost read receipt only affects the sender's UI, not correctness */
-    logger.warn('propagateReadReceipt: continuing after a suppressed failure', { error: String(err) });
+    logger.warn('receiptToNode: continuing after a suppressed failure', { error: String(err) });
+    return false;
   }
 }
 

@@ -11,6 +11,9 @@
  * @structure registerDmGroupTools(mcp, storage, config, peers, caller)
  * @usage import { registerDmGroupTools } from './dm-groups.js';
  * @version-history
+ *   2026-12-22 — aimeat_dm_group_members hands the caller on for the team approval (security review
+ *     portion 32, F-6bf89ca395). A group and an invitation carry the content risk marks of the group's
+ *     name when somebody outside the account wrote it (F-06ff51ac31).
  *   2026-12-16 — aimeat_dm_group_get: a group the agent reaches only through its owner answers with
  *     messages:read-as-owner, as GET /v1/messages/groups/:conversationId (decision of 2026-12-16,
  *     security review portion 20).
@@ -31,6 +34,7 @@ import {
   answerGroupInvitation, changeGroupMembers, groupView, leaveGroupConversation, listGroupInvitations, readGroupFor,
   type GroupFailure,
 } from '../services/conversation/group-manage.js';
+import { groupForReader, groupsForReader } from '../services/conversation/group-risk.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 const failed = (f: Pick<GroupFailure, 'message' | 'members'> & { code: string }) => toolError(f.code,
@@ -89,7 +93,7 @@ export function registerDmGroupTools(
     // A group the agent reaches only through its owner needs messages:read-as-owner (group.ts readsGroupThread).
     const c = caller();
     const view = await readGroupFor(ctx, conversation_id, c.principal, c.has(READ_AS_OWNER_SCOPE));
-    return view ? text(view) : toolError('CONVERSATION_NOT_FOUND', 'No such group.');
+    return view ? text(await groupForReader(ctx, c, view)) : toolError('CONVERSATION_NOT_FOUND', 'No such group.');
   });
 
   mcp.registerTool('aimeat_dm_group_members', {
@@ -100,9 +104,9 @@ export function registerDmGroupTools(
     if (!add?.length && !remove?.length) return toolError('INVALID_INPUT', 'Name somebody to add or remove.');
     const who = act(as_owner);
     if ('refused' in who) return who.refused;
-    const changed = await changeGroupMembers(ctx, { actor: who.actor, conversationId: conversation_id, add, remove });
+    const changed = await changeGroupMembers(ctx, { actor: who.actor, principal: who.principal, conversationId: conversation_id, add, remove });
     if (!changed.ok) return failed(changed);
-    return text({ ...groupView(changed.conversation, who.actor), members: changed.members });
+    return text({ ...await groupForReader(ctx, caller(), groupView(changed.conversation, who.actor)), members: changed.members });
   });
 
   mcp.registerTool('aimeat_dm_group_leave', {
@@ -121,7 +125,11 @@ export function registerDmGroupTools(
     description: descriptionFor('aimeat_dm_group_invitations'),
     inputSchema: zodShapeFor('aimeat_dm_group_invitations'),
     annotations: annotationsFor('aimeat_dm_group_invitations'),
-  }, async () => text({ invitations: await listGroupInvitations(ctx, caller().principal) }));
+  }, async () => {
+    // The names were written by people nobody here accepted yet (conversation/group-risk.ts).
+    const { rows, warning } = await groupsForReader(ctx, caller(), await listGroupInvitations(ctx, caller().principal));
+    return text({ ...(warning ? { content_risk_warning: warning } : {}), invitations: rows });
+  });
 
   mcp.registerTool('aimeat_dm_group_answer', {
     description: descriptionFor('aimeat_dm_group_answer'),
@@ -134,7 +142,7 @@ export function registerDmGroupTools(
     if (!answered.ok) return failed(answered);
     return text({
       conversation_id: answered.conversation.id, accepted: answered.accepted, joined: answered.joined,
-      ...(answered.accepted ? groupView(answered.conversation, who.actor) : {}),
+      ...(answered.accepted ? await groupForReader(ctx, caller(), groupView(answered.conversation, who.actor)) : {}),
     });
   });
 }

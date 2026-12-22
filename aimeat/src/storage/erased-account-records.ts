@@ -27,10 +27,13 @@
  *   classification audit does, so two identities of one person cannot meet on a unique key such as
  *   FinanceVoucher (ownerGhii, fiscalYearId, voucherNumber).
  * @structure ErasedAccountRecordRule · ERASED_ACCOUNT_RECORDS · ERASED_ACCOUNT_CLEARED ·
- *   erasedIdentities(name, ghiis, actors) · RECEIVER_PRINCIPAL_COLUMNS · receiverPrincipalPatterns(name, ghiis)
+ *   threadWithoutAccount(thread, name, ghiis) · erasedIdentities(name, ghiis, actors) ·
+ *   RECEIVER_PRINCIPAL_COLUMNS · receiverPrincipalPatterns(name, ghiis)
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.7.0 — 2026-12-22 — threadWithoutAccount: the person and their agents leave the member lists and
+ *     the invitations of every group thread, and the manager passes on (security review portion 32).
  *   v1.6.0 — 2026-12-06 — ERASED_ACCOUNT_CLEARED: a company that stays pseudonymised loses its own
  *     e-invoice account, the account's encrypted key and its signatories at the erasure.
  *   v1.5.0 — 2026-12-04 — An AIMEAT group's owner, its maker and who added a member, pseudonymised:
@@ -47,6 +50,9 @@
  *     pseudonymised like WorkspaceRow.createdBy (secaudit 2026-10, v80).
  *   v1.0.0 — 2026-10-14 — Initial: the 28 relations left "required" (QA audit 2026-10-14, K3).
  */
+
+import { withoutMembers, type ThreadMembership } from '../utils/conversation-members.js';
+import { isPartyIdentity } from './erased-party.js';
 
 export interface ErasedAccountRecordRule {
   /** The table name on Postgres. */
@@ -93,7 +99,8 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'CompanySmtp', sqlite: 'company_smtp', column: 'ownerGhii', action: 'delete' },
   { pg: 'OutboundContact', sqlite: 'outbound_contacts', column: 'ownerGhii', action: 'delete' },
   { pg: 'OutboundMessage', sqlite: 'outbound_messages', column: 'ownerGhii', action: 'delete' },
-  // The person's mailbox copies and contact permissions. The other side keeps its own copy.
+  // The person's mailbox copies and contact permissions. The other side keeps its own copy, and loses
+  // its acceptance of the person (eraseAcceptances in both providers).
   { pg: 'ContactConsent', sqlite: 'contact_consents', column: 'ownerGhii', action: 'delete' },
   { pg: 'DirectMessage', sqlite: 'direct_messages', column: 'ownerGhii', action: 'delete' },
   // Things that outlive their creator or author.
@@ -132,6 +139,28 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
 export const ERASED_ACCOUNT_CLEARED: readonly { pg: string; sqlite: string; column: string; clear: readonly string[] }[] = [
   { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', clear: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'signatories'] },
 ];
+
+/**
+ * A group thread's member lists after the erasure, or null when neither names the person. The two
+ * lists are JSON, so the column rules above do not reach them, and a name left in one made the next
+ * holder of the name a member (security review portion 32, F-6630317ae2). The person and everything
+ * acting for them leave, and the manager passes on as when a member leaves. A thread of a named address
+ * keeps its opener, which the column rule then pseudonymises: its members are a role, and an opener is
+ * nobody's successor. A thread nobody is left in loses its open invitations: nobody is there to join.
+ * Both providers apply this before the column rules.
+ */
+export function threadWithoutAccount(
+  thread: ThreadMembership & { alias?: string }, name: string, ghiis: string[],
+): Required<ThreadMembership> | null {
+  const goes = (identity: string) => isPartyIdentity(identity, name, ghiis);
+  if (![...thread.participants, ...(thread.invited ?? [])].some(goes)) return null;
+  const left = withoutMembers(thread, goes);
+  return {
+    participants: left.participants,
+    invited: left.participants.length ? left.invited : [],
+    createdBy: thread.alias ? thread.createdBy : left.createdBy,
+  };
+}
 
 /**
  * Every value one of these columns may hold for the person, each with the pseudonym it becomes: the

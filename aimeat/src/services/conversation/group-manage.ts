@@ -34,6 +34,12 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.3.0 — 2026-12-22 — Security review portion 32. Removing a person takes their agents out too, and names
+ *     each (F-6fa58f7d09). Every change is made on the stored member list with the row held, so two
+ *     changes that cross each other both hold (F-53679ba314). A change that adds somebody asks the team
+ *     approval and takes the account's send limit, and one person is invited to groups by one account at
+ *     most MAX_INVITATIONS_PER_DAY times a day (F-9bb51bf44e, F-6bf89ca395). A co-member of a closed
+ *     organism joins directly, as their direct message is accepted (contact/acceptance.ts, C4).
  *   v1.2.1 — 2026-12-16 — An add or a remove by a home address is compared as the member account the group holds; the
  *     invitation copy says to answer with as_owner (change-prover run of phase B.3).
  *   v1.2.0 — 2026-12-16 — A person of another server joins through their member account here, and their home hears of the
@@ -52,14 +58,17 @@ import type { DeliveryCtx } from '../message/delivery.js';
 import {
   MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, readsGroupThread, sendGroupMessage,
 } from './group.js';
-import { acceptedSameAccount } from '../contact/same-account.js';
-import { areColleagues } from '../colleagues.js';
+import { acceptedAlready } from '../contact/acceptance.js';
+import { blockedSenderAccount } from '../contact/same-account.js';
 import { normalizeContactId } from '../contacts.js';
 import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '../local-identity.js';
 import { notify } from '../notify.js';
 import { isSameOwner, localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
-import type { SendLimitMark } from '../message/send-limit.js';
+import { withoutMembers, managerAfter } from '../../utils/conversation-members.js';
+import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
+import { rateBuckets } from '../rate-buckets.js';
+import { teamAgentGate } from '../team/action-gate.js';
 import { findMemberAccount } from '../federation/member-account/lookup.js';
 import { randomUUID } from 'node:crypto';
 import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
@@ -67,7 +76,15 @@ import { homeOfMemberAccount, forwardToHome } from '../federation/member-account
 /** A group's title: shown in every member's list, so a group without one cannot be told apart. */
 export const MAX_GROUP_SUBJECT = 200;
 
-export type MemberRefusal = 'INVALID_IDENTITY' | 'NOT_FOUND' | 'CROSS_NODE_UNSUPPORTED' | 'BLOCKED' | 'IS_MANAGER';
+/**
+ * Invitations one account sends one person in a day, all its groups together. An invitation rings the
+ * bell of somebody who has not accepted the sender, and it can be sent again after a decline or a
+ * removal, so the number is held per person and not per group.
+ */
+export const MAX_INVITATIONS_PER_DAY = 20;
+const takeInvitation = rateBuckets(24 * 60 * 60_000);
+
+export type MemberRefusal = 'INVALID_IDENTITY' | 'NOT_FOUND' | 'CROSS_NODE_UNSUPPORTED' | 'BLOCKED' | 'IS_MANAGER' | 'INVITED_TOO_OFTEN';
 
 /** What happened to one name the caller gave. */
 export type MemberOutcome =
@@ -78,7 +95,13 @@ export type GroupManageError =
   | 'INVALID_INPUT' | 'NO_MEMBERS' | 'TOO_MANY_PARTICIPANTS' | 'CONVERSATION_NOT_FOUND'
   | 'NOT_A_PARTICIPANT' | 'NOT_THE_MANAGER' | 'NOT_A_GROUP' | 'NOT_INVITED' | 'RATE_LIMITED';
 
-export type GroupFailure = { ok: false; code: GroupManageError; message: string; members?: MemberOutcome[]; retryAfterSec?: number };
+export type GroupFailure = {
+  ok: false; message: string; members?: MemberOutcome[]; retryAfterSec?: number;
+  /** One of the codes above, or the team approval's own code (services/team/action-gate.ts), which
+   *  comes with its status. */
+  code: GroupManageError | (string & {});
+  status?: number;
+};
 
 /** The membership of a thread as one reader is told it. Invitations are shown to members only. */
 export interface GroupView {
@@ -155,20 +178,37 @@ export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: strin
   if (isSameOwner(identity, actor)) return { identity, result: 'added' };
 
   const mailbox = deliveryTargetFor(identity);
-  const actorAccount = deliveryTargetFor(actor);
-  const [byActor, byAccount] = await Promise.all([
-    storage.getContact(mailbox, actor),
-    actorAccount === actor ? Promise.resolve(null) : storage.getContact(mailbox, actorAccount),
-  ]);
-  if (byActor?.state === 'blocked' || byAccount?.state === 'blocked') {
+  if (await blockedSenderAccount(storage, mailbox, actor)) {
     return { identity, result: 'refused', code: 'BLOCKED', message: `${identity} is not taking messages from you.` };
   }
-  if (byActor?.state === 'accepted' || byAccount?.state === 'accepted' || await acceptedSameAccount(storage, mailbox, actor)
-    || await areColleagues(storage, config, mailbox, actor)) {
+  // A contact with the actor, or with the account behind an agent that acts for it. Past that, the
+  // reasons a direct message is accepted for (contact/acceptance.ts).
+  const actorAccount = deliveryTargetFor(actor);
+  const contacts = await Promise.all([...new Set([actor, actorAccount])].map(id => storage.getContact(mailbox, id)));
+  if (contacts.some(c => c?.state === 'accepted') || await acceptedAlready(ctx, mailbox, actor)) {
     return { identity, result: 'added' };
   }
   return { identity, result: 'invited' };
 }
+
+/**
+ * Count each invitation among the outcomes against the account that sends it, and refuse by name the
+ * person it has invited MAX_INVITATIONS_PER_DAY times already. Everybody else on the list goes.
+ */
+function countInvitations(actor: string, outcomes: MemberOutcome[]): MemberOutcome[] {
+  return outcomes.map(o => {
+    if (o.result !== 'invited') return o;
+    const counted = takeInvitation(`${ownerGhiiOf(actor)} ${deliveryTargetFor(o.identity)}`, MAX_INVITATIONS_PER_DAY);
+    if (counted.ok) return o;
+    return {
+      identity: o.identity, result: 'refused', code: 'INVITED_TOO_OFTEN',
+      message: `${o.identity} has had ${MAX_INVITATIONS_PER_DAY} group invitations from this account in a day, the most one person gets from one account. `
+        + `Try again in ${Math.ceil(counted.retryAfterSec / 3600)} hours, or ask them to accept you as a contact: then they join at once.`,
+    };
+  });
+}
+
+const joins = (o: MemberOutcome): boolean => o.result === 'added' || o.result === 'invited';
 
 /** Classify a list once per distinct identity, leaving out the actor and anyone already listed. */
 async function classifyAll(ctx: DeliveryCtx, actor: string, raws: string[], skip: Set<string>): Promise<MemberOutcome[]> {
@@ -258,7 +298,7 @@ export async function startGroupConversation(ctx: DeliveryCtx, input: StartGroup
   if (input.members.length > MAX_GROUP_PARTICIPANTS * 2) {
     return { ok: false, code: 'TOO_MANY_PARTICIPANTS', message: `A group holds at most ${MAX_GROUP_PARTICIPANTS} participants.` };
   }
-  const members = await classifyAll(ctx, input.actor, input.members, new Set());
+  const members = countInvitations(input.actor, await classifyAll(ctx, input.actor, input.members, new Set()));
   const added = members.filter(m => m.result === 'added').map(m => m.identity);
   const invited = members.filter(m => m.result === 'invited').map(m => m.identity);
   if (!added.length && !invited.length) {
@@ -299,53 +339,114 @@ async function managedGroup(ctx: DeliveryCtx, actor: string, conversationId: str
   return { ok: true, convo };
 }
 
-export interface ChangeMembersInput { actor: string; conversationId: string; add?: string[]; remove?: string[] }
+export interface ChangeMembersInput {
+  actor: string; conversationId: string; add?: string[]; remove?: string[];
+  /** The caller, when it is an agent that acts in its owner's name: the team approval is asked of it. */
+  principal?: string;
+}
 export type ChangeMembersResult = { ok: true; conversation: ConversationRecord; members: MemberOutcome[] } | GroupFailure;
 
 /**
  * The manager adds and removes members. Adding follows the same rule as opening: a person whose
  * contact book accepts the manager joins, anybody else is invited. Removing takes a member or an open
- * invitation away. The manager's own account cannot be removed here; it leaves instead.
+ * invitation away, and a person goes with their agents, as in leaving: an agent in the thread counts
+ * as its owner. The manager's own account cannot be removed here; it leaves instead.
+ *
+ * A change that adds somebody is a send: a team's agent waits for its lead, and it takes one turn of
+ * the account's send limit, as opening the group does (group-open.ts). Nothing is written before both.
+ * The names are looked up first, and the change is then made on the member list as it stands.
  */
 export async function changeGroupMembers(ctx: DeliveryCtx, input: ChangeMembersInput): Promise<ChangeMembersResult> {
   const found = await managedGroup(ctx, input.actor, input.conversationId);
   if (!found.ok) return found;
   const { convo } = found;
-  if (!isSameOwner(convo.createdBy, input.actor)) {
-    return { ok: false, code: 'NOT_THE_MANAGER', message: `Only ${convo.createdBy}, who manages this group, adds and removes members. You may leave it.` };
+  const notManager = (manager: string): GroupFailure =>
+    ({ ok: false, code: 'NOT_THE_MANAGER', message: `Only ${manager}, who manages this group, adds and removes members. You may leave it.` });
+  if (!isSameOwner(convo.createdBy, input.actor)) return notManager(convo.createdBy);
+
+  const removals: string[] = [];
+  for (const raw of input.remove ?? []) {
+    removals.push(await asGroupIdentity(ctx, normalizeContactId(String(raw ?? ''), ctx.config.nodeId)));
+  }
+  const kept = removeFrom(convo, removals);
+  let additions = await classifyAll(ctx, input.actor, input.add ?? [], new Set([...kept.participants, ...kept.invited]));
+  if (additions.some(joins)) {
+    const teamHeld = await teamAgentGate(ctx, input.principal ?? input.actor, 'send',
+      { conversation: convo.id, add: additions.filter(joins).map(o => o.identity) }, 'add people to a group conversation');
+    if (teamHeld) return { ok: false, status: teamHeld.status, code: teamHeld.code, message: teamHeld.message };
+    const limited = checkSendLimit(input.actor, undefined);
+    if (limited) return { ok: false, code: 'RATE_LIMITED', message: limited.message, retryAfterSec: limited.retryAfterSec };
+    additions = countInvitations(input.actor, additions);
   }
 
-  let participants = [...convo.participants];
-  let invited = [...(convo.invited ?? [])];
-  const outcomes: MemberOutcome[] = [];
+  // Applied to the stored list with the row held: a member who left, or an invitee who answered, since
+  // the read above stays as they are now.
+  const change: { refused?: GroupFailure; removed: MemberOutcome[]; added: MemberOutcome[] } = { removed: [], added: [] };
+  const updated = await ctx.storage.changeConversation(convo.id, current => {
+    if (!isParticipant(current, input.actor) || !isSameOwner(current.createdBy, input.actor)) {
+      change.refused = notManager(current.createdBy);
+      return null;
+    }
+    const left = removeFrom(current, removals);
+    const here = new Set([...left.participants, ...left.invited]);
+    change.removed = left.outcomes;
+    change.added = additions.map(o => (joins(o) && here.has(o.identity) ? { identity: o.identity, result: 'already' } : o));
+    const participants = [...left.participants, ...change.added.filter(o => o.result === 'added').map(o => o.identity)];
+    const invited = [...left.invited, ...change.added.filter(o => o.result === 'invited').map(o => o.identity)];
+    if (participants.length + invited.length > MAX_GROUP_PARTICIPANTS) {
+      change.refused = { ok: false, code: 'TOO_MANY_PARTICIPANTS', message: `A group holds at most ${MAX_GROUP_PARTICIPANTS} participants.`, members: [...change.removed, ...change.added] };
+      return null;
+    }
+    return { participants, invited };
+  });
+  if (change.refused) return change.refused;
+  if (!updated) return { ok: false, code: 'CONVERSATION_NOT_FOUND', message: 'No such group.' };
 
-  for (const raw of input.remove ?? []) {
-    const identity = await asGroupIdentity(ctx, normalizeContactId(String(raw ?? ''), ctx.config.nodeId));
+  const { conversation, additions: settled } = await withoutErasedSince(ctx, updated, change.added);
+  await tellMembers(ctx, conversation, input.actor, settled);
+  emitGroupChange(conversation, change.removed.filter(o => o.result === 'removed').map(o => o.identity));
+  return { ok: true, conversation, members: [...change.removed, ...settled] };
+}
+
+/**
+ * The membership without the people and agents `removals` names, and what happened to each. A person
+ * takes every agent and app of their account out with them, each named in the outcomes; an agent goes
+ * alone. The manager's account is refused.
+ */
+function removeFrom(convo: ConversationRecord, removals: string[]): { participants: string[]; invited: string[]; outcomes: MemberOutcome[] } {
+  let left = { participants: convo.participants, invited: convo.invited ?? [], createdBy: convo.createdBy };
+  const outcomes: MemberOutcome[] = [];
+  for (const identity of removals) {
     if (isSameOwner(identity, convo.createdBy)) {
       outcomes.push({ identity, result: 'refused', code: 'IS_MANAGER', message: 'The manager leaves the group instead of being removed.' });
       continue;
     }
-    const before = participants.length + invited.length;
-    participants = participants.filter(p => p !== identity);
-    invited = invited.filter(p => p !== identity);
-    if (participants.length + invited.length < before) outcomes.push({ identity, result: 'removed' });
+    const goes = goesWith(identity);
+    for (const gone of [...left.participants, ...left.invited].filter(goes)) outcomes.push({ identity: gone, result: 'removed' });
+    left = withoutMembers(left, goes);
   }
+  return { participants: left.participants, invited: left.invited, outcomes };
+}
 
-  const additions = await classifyAll(ctx, input.actor, input.add ?? [], new Set([...participants, ...invited]));
+/** Who goes when `identity` goes: a person with their whole account, an agent or an app alone. */
+const goesWith = (identity: string): ((member: string) => boolean) =>
+  (parseGaiiLoose(identity).agent ? member => member === identity : member => isSameOwner(member, identity));
+
+/**
+ * The names a change added, checked once more after the write: an account erased between the lookup
+ * and the write had left the thread already, and its name is free for the next person to register.
+ */
+async function withoutErasedSince(ctx: DeliveryCtx, convo: ConversationRecord, additions: MemberOutcome[]): Promise<{ conversation: ConversationRecord; additions: MemberOutcome[] }> {
+  const settled: MemberOutcome[] = [];
+  const erased = new Set<string>();
   for (const o of additions) {
-    if (o.result === 'added') participants.push(o.identity);
-    if (o.result === 'invited') invited.push(o.identity);
+    if (!joins(o) || await localIdentityExists(ctx.storage, ctx.config, o.identity) !== false) { settled.push(o); continue; }
+    erased.add(o.identity);
+    settled.push({ identity: o.identity, result: 'refused', code: 'NOT_FOUND', message: missingIdentityReason(o.identity) });
   }
-  outcomes.push(...additions);
-  if (participants.length + invited.length > MAX_GROUP_PARTICIPANTS) {
-    return { ok: false, code: 'TOO_MANY_PARTICIPANTS', message: `A group holds at most ${MAX_GROUP_PARTICIPANTS} participants.`, members: outcomes };
-  }
-
-  const removed = outcomes.filter(o => o.result === 'removed').map(o => o.identity);
-  const updated = await ctx.storage.updateConversation(convo.id, { participants, invited }) ?? convo;
-  await tellMembers(ctx, updated, input.actor, additions);
-  emitGroupChange(updated, removed);
-  return { ok: true, conversation: updated, members: outcomes };
+  if (!erased.size) return { conversation: convo, additions };
+  const conversation = await ctx.storage.changeConversation(convo.id, current => withoutMembers(current, m => erased.has(m)));
+  return { conversation: conversation ?? convo, additions: settled };
 }
 
 export type LeaveGroupResult = { ok: true; conversation: ConversationRecord; manager: string } | GroupFailure;
@@ -359,20 +460,9 @@ export async function leaveGroupConversation(ctx: DeliveryCtx, input: { actor: s
   const found = await managedGroup(ctx, input.actor, input.conversationId);
   if (!found.ok) return found;
   const { convo } = found;
-  const leavesWholeAccount = !parseGaiiLoose(input.actor).agent;
-  const leaving = (p: string) => (leavesWholeAccount ? isSameOwner(p, input.actor) : p === input.actor);
-  const participants = convo.participants.filter(p => !leaving(p));
-  const invited = (convo.invited ?? []).filter(p => !leaving(p));
-
-  let manager = convo.createdBy;
-  if (!participants.some(p => isSameOwner(p, manager))) {
-    manager = participants.find(p => !parseGaiiLoose(p).agent && !p.startsWith('eco:')) ?? participants[0] ?? manager;
-  }
-  const updated = await ctx.storage.updateConversation(convo.id, {
-    participants, invited, ...(manager !== convo.createdBy ? { createdBy: manager } : {}),
-  }) ?? convo;
+  const updated = await ctx.storage.changeConversation(convo.id, current => withoutMembers(current, goesWith(input.actor))) ?? convo;
   emitGroupChange(updated, [input.actor]);
-  return { ok: true, conversation: updated, manager };
+  return { ok: true, conversation: updated, manager: updated.createdBy };
 }
 
 export type AnswerInvitationResult = { ok: true; conversation: ConversationRecord; accepted: boolean; joined: string[] } | GroupFailure;
@@ -384,20 +474,23 @@ export type AnswerInvitationResult = { ok: true; conversation: ConversationRecor
 export async function answerGroupInvitation(
   ctx: DeliveryCtx, input: { actor: string; conversationId: string; accept: boolean },
 ): Promise<AnswerInvitationResult> {
-  const convo = await ctx.storage.getConversation(input.conversationId);
-  const mine = (convo?.invited ?? []).filter(p => (parseGaiiLoose(input.actor).agent
-    ? p === input.actor
-    : p === input.actor || deliveryTargetFor(p) === input.actor));
-  if (!convo || !mine.length) return { ok: false, code: 'NOT_INVITED', message: 'You have no open invitation to this group.' };
-
-  const invited = (convo.invited ?? []).filter(p => !mine.includes(p));
-  const participants = input.accept ? [...convo.participants, ...mine] : convo.participants;
-  if (participants.length + invited.length > MAX_GROUP_PARTICIPANTS) {
-    return { ok: false, code: 'TOO_MANY_PARTICIPANTS', message: `This group is full (${MAX_GROUP_PARTICIPANTS} participants).` };
-  }
-  const updated = await ctx.storage.updateConversation(convo.id, { participants, invited }) ?? convo;
+  // Read and answered with the row held: an invitation taken back at the same moment is not accepted.
+  const answer: { mine: string[]; full?: true } = { mine: [] };
+  const updated = await ctx.storage.changeConversation(input.conversationId, current => {
+    answer.mine = (current.invited ?? []).filter(p => (parseGaiiLoose(input.actor).agent
+      ? p === input.actor
+      : p === input.actor || deliveryTargetFor(p) === input.actor));
+    if (!answer.mine.length) return null;
+    const invited = (current.invited ?? []).filter(p => !answer.mine.includes(p));
+    const participants = input.accept ? [...current.participants, ...answer.mine] : current.participants;
+    if (participants.length + invited.length > MAX_GROUP_PARTICIPANTS) { answer.full = true; return null; }
+    // A group everybody left before this answer is managed by whoever joins it.
+    return { participants, invited, createdBy: managerAfter(participants, current.createdBy) };
+  });
+  if (!updated || !answer.mine.length) return { ok: false, code: 'NOT_INVITED', message: 'You have no open invitation to this group.' };
+  if (answer.full) return { ok: false, code: 'TOO_MANY_PARTICIPANTS', message: `This group is full (${MAX_GROUP_PARTICIPANTS} participants).` };
   emitGroupChange(updated, [input.actor]);
-  return { ok: true, conversation: updated, accepted: input.accept, joined: input.accept ? mine : [] };
+  return { ok: true, conversation: updated, accepted: input.accept, joined: input.accept ? answer.mine : [] };
 }
 
 /** One open invitation, as the invited mailbox is shown it. Members are named; messages are not. */

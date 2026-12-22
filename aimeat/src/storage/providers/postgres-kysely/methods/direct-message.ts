@@ -9,6 +9,8 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-22 — changeConversation (the row is locked for the change), conversationIdInUse,
+ *     listConversationRecords, listAcceptedContacts and deleteReactionsOfMessage (security review portion 32). Parity with SQLite.
  *   2026-12-16 — listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
  *     (security review portion 20). Parity with the SQLite repo.
  *   v1.10.0 — 2026-11-09 — listConversationsForParticipants: many identities' group threads in one query.
@@ -185,6 +187,11 @@ export const directMessageMethods = {
       .where('messageId', '=', messageId).where('reaction', '=', reaction).where('reactorGhii', '=', reactorGhii)
       .executeTakeFirst();
     return Number(out.numDeletedRows ?? 0) > 0;
+  },
+
+  async deleteReactionsOfMessage(this: PostgresKyselyStorage, messageId: string): Promise<number> {
+    const out = await this.db.deleteFrom('DirectMessageReaction').where('messageId', '=', messageId).executeTakeFirst();
+    return Number(out.numDeletedRows ?? 0);
   },
 
   async listMessageReactions(this: PostgresKyselyStorage, messageIds: string[], opts?: { limit?: number }): Promise<MessageReactionRecord[]> {
@@ -537,6 +544,28 @@ export const directMessageMethods = {
     return rows[0] ? toConversationRecord(rows[0]) : null;
   },
 
+  async changeConversation(
+    this: PostgresKyselyStorage, id: string, change: (current: ConversationRecord) => ConversationUpdate | null,
+  ): Promise<ConversationRecord | null> {
+    return this.transaction(async () => {
+      const row = await this.db.selectFrom('Conversation').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
+      if (!row) return null;
+      const current = toConversationRecord(row);
+      const updates = change(current);
+      return updates ? this.updateConversation(id, updates) : current;
+    });
+  },
+
+  async conversationIdInUse(this: PostgresKyselyStorage, conversationId: string): Promise<boolean> {
+    return !!(await this.db.selectFrom('DirectMessage').select('id').where('conversationId', '=', conversationId).limit(1).executeTakeFirst());
+  },
+
+  async listConversationRecords(this: PostgresKyselyStorage, opts: { after?: string; limit?: number } = {}): Promise<ConversationRecord[]> {
+    let q = this.db.selectFrom('Conversation').selectAll();
+    if (opts.after) q = q.where('id', '>', opts.after);
+    return (await q.orderBy('id', 'asc').limit(Math.min(Math.max(1, opts.limit ?? 200), 1000)).execute()).map(toConversationRecord);
+  },
+
   async listConversationsForParticipant(this: PostgresKyselyStorage, identity: string): Promise<ConversationRecord[]> {
     // Membership is a JSONB array, so this is a containment test rather than a string match: it
     // cannot confuse `alice@node` with `alice@node-2` the way a LIKE would.
@@ -581,6 +610,12 @@ export const directMessageMethods = {
   async getContact(this: PostgresKyselyStorage, ownerGhii: string, contactId: string): Promise<ContactConsentRecord | null> {
     const r = await this.db.selectFrom('ContactConsent').selectAll().where('id', '=', contactDocId(ownerGhii, contactId)).executeTakeFirst();
     return r ? toContactRecord(r) : null;
+  },
+
+  async listAcceptedContacts(this: PostgresKyselyStorage, opts: { after?: { ownerGhii: string; contactId: string }; limit?: number } = {}): Promise<ContactConsentRecord[]> {
+    let q = this.db.selectFrom('ContactConsent').selectAll().where('state', '=', 'accepted');
+    if (opts.after) q = q.where('id', '>', contactDocId(opts.after.ownerGhii, opts.after.contactId));
+    return (await q.orderBy('id', 'asc').limit(Math.min(Math.max(1, opts.limit ?? 200), 1000)).execute()).map(toContactRecord);
   },
 
   async setContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {

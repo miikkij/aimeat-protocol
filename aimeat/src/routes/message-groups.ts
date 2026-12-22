@@ -19,6 +19,9 @@
  *   - POST /v1/messages/groups/:conversationId/invitation        -- accept or decline
  * @usage registerGroupRoutes(router, config, storage, peers);  (from messagesRouter, before /:id routes)
  * @version-history
+ *   2026-12-22 — POST …/members hands the caller on for the team approval, and a refusal by the send limit
+ *     carries Retry-After (security review portion 32, F-6bf89ca395). An agent or app reads a group and an
+ *     invitation with the content risk marks of the group's name (F-06ff51ac31).
  *   2026-12-16 — GET /v1/messages/groups/:conversationId: a group the agent reaches only through its owner
  *     answers with messages:read-as-owner (decision of 2026-12-16, security review portion 20).
  *   v1.0.0 — 2026-10-21 — Initial (wish-ryhm-keskustelu-viestit-puolelle).
@@ -39,6 +42,7 @@ import {
   answerGroupInvitation, changeGroupMembers, groupView, leaveGroupConversation, listGroupInvitations, readGroupFor,
   type GroupFailure,
 } from '../services/conversation/group-manage.js';
+import { groupForReader, groupsForReader } from '../services/conversation/group-risk.js';
 
 const AS_OWNER_SCOPE = 'messages:send-as-owner';
 const READ_AS_OWNER_SCOPE = 'messages:read-as-owner';
@@ -66,8 +70,9 @@ export function registerGroupRoutes(router: Router, config: AimeatConfig, storag
   };
 
   const refuse = (res: Response, f: GroupFailure): void => {
-    res.status(groupErrorStatus(f.code)).json(error(config.nodeId, f.code, f.message, groupErrorStatus(f.code),
-      f.members ? { members: f.members } : undefined));
+    const status = f.status ?? groupErrorStatus(f.code);
+    if (f.retryAfterSec) res.setHeader('Retry-After', f.retryAfterSec);
+    res.status(status).json(error(config.nodeId, f.code, f.message, status, f.members ? { members: f.members } : undefined));
   };
 
   /* ── POST /v1/messages/groups — open a group with its first message ── */
@@ -103,9 +108,10 @@ export function registerGroupRoutes(router: Router, config: AimeatConfig, storag
 
   /* ── GET /v1/messages/groups/invitations — open invitations the caller may answer ── */
   router.get('/v1/messages/groups/invitations', ...guard, requireScope('messages:read'), async (req, res) => {
-    const principal = callerOf(req, config.nodeId, storage).principal;
-    const invitations = await listGroupInvitations(ctx, principal);
-    res.json(success(config.nodeId, { invitations }));
+    const caller = callerOf(req, config.nodeId, storage);
+    // The names were written by people nobody here accepted yet: an AI reader gets their risk marks.
+    const { rows, warning } = await groupsForReader(ctx, caller, await listGroupInvitations(ctx, caller.principal));
+    res.json(success(config.nodeId, { ...(warning ? { content_risk_warning: warning } : {}), invitations: rows }));
   });
 
   /* ── GET /v1/messages/groups/:conversationId — the members, for a member ── */
@@ -118,7 +124,7 @@ export function registerGroupRoutes(router: Router, config: AimeatConfig, storag
       res.status(404).json(error(config.nodeId, 'CONVERSATION_NOT_FOUND', 'No such group.'));
       return;
     }
-    res.json(success(config.nodeId, view));
+    res.json(success(config.nodeId, await groupForReader(ctx, caller, view)));
   });
 
   /* ── POST /v1/messages/groups/:conversationId/members — the manager adds and removes ── */
@@ -128,10 +134,11 @@ export function registerGroupRoutes(router: Router, config: AimeatConfig, storag
     const who = actorOf(req, res, input.as_owner);
     if (!who) return;
     const changed = await changeGroupMembers(ctx, {
-      actor: who.actor, conversationId: req.params.conversationId as string, add: input.add, remove: input.remove,
+      actor: who.actor, principal: who.principal, conversationId: req.params.conversationId as string, add: input.add, remove: input.remove,
     });
     if (!changed.ok) { refuse(res, changed); return; }
-    res.json(success(config.nodeId, { ...groupView(changed.conversation, who.actor), members: changed.members }));
+    const view = await groupForReader(ctx, callerOf(req, config.nodeId, storage), groupView(changed.conversation, who.actor));
+    res.json(success(config.nodeId, { ...view, members: changed.members }));
   });
 
   /* ── POST /v1/messages/groups/:conversationId/leave ── */
@@ -157,7 +164,7 @@ export function registerGroupRoutes(router: Router, config: AimeatConfig, storag
     if (!answered.ok) { refuse(res, answered); return; }
     res.json(success(config.nodeId, {
       conversation_id: answered.conversation.id, accepted: answered.accepted, joined: answered.joined,
-      ...(answered.accepted ? groupView(answered.conversation, who.actor) : {}),
+      ...(answered.accepted ? await groupForReader(ctx, callerOf(req, config.nodeId, storage), groupView(answered.conversation, who.actor)) : {}),
     }, answered.accepted
       ? [{ description: 'View conversation', method: 'GET', url: `/v1/messages/conversations/${answered.conversation.id}` }]
       : []));

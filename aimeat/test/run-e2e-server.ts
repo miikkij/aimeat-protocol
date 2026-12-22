@@ -8,6 +8,7 @@
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
  *   2026-12-22 -- e2e-party-access-ends joins ANONYMOUS_OFF_SUITES (security review portion 30).
+ *   2026-12-22 -- e2e-realtime-room-rules joins ANONYMOUS_OFF_SUITES (security review portion 32).
  *   2026-12-15 -- AIMEAT_RL_SIGN_IN_LINK_RECIPIENT is pinned high, as the other limiters are.
  *   2026-12-08 -- e2e-app-space-rows joins ANONYMOUS_OFF_SUITES (a signed-out append to a row space).
  *   2026-12-08 -- e2e-app-space joins ANONYMOUS_OFF_SUITES (a signed-out read of an app space).
@@ -287,6 +288,9 @@ export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     // with the setting on, every such connection would join as the anonymous identity and no refusal
     // could be proved. Three green runs alone on each backend with the setting off, 2026-12-04.
     'e2e-realtime-visitor-rooms',
+    // The peers of a room are kept from a visitor: with the setting on, a visitor is the anonymous
+    // identity, which the room's socket lets in and which therefore reads them.
+    'e2e-realtime-room-rules',
     // A signed-out read of an app space reads public parts only, and a write is refused 401: with the
     // setting on, the anonymous identity would stand in and no refusal could be proved (2026-12-08).
     'e2e-app-space',

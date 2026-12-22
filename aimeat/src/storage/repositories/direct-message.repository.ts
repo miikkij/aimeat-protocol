@@ -7,6 +7,8 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-22 -- changeConversation, conversationIdInUse, listConversationRecords and
+ *     deleteReactionsOfMessage (security review portion 32).
  *   2026-12-16 -- listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
  *     (decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w, security review portion 20).
  *   2026-11-09 -- listConversationsForParticipants: the mailbox's group lookup for the owner and every
@@ -114,6 +116,8 @@ export interface DirectMessageRepository {
   addMessageReaction(record: MessageReactionRecord): Promise<boolean>;
   /** Take a mark back. False when there was none to take. */
   removeMessageReaction(messageId: string, reaction: string, reactorGhii: string): Promise<boolean>;
+  /** Remove every mark on a message whose last copy on this node is gone. Returns how many. */
+  deleteReactionsOfMessage(messageId: string): Promise<number>;
   /** The marks on these messages, oldest first, at most `opts.limit` rows (default 5000). Empty input
    *  reads nothing. A thread page asks for at most 200 messages. */
   listMessageReactions(messageIds: string[], opts?: { limit?: number }): Promise<MessageReactionRecord[]>;
@@ -193,6 +197,17 @@ export interface DirectMessageRepository {
   /** Replace the membership, the invitations, the manager and/or subject. Bumps updatedAt. Returns
    *  null when there is no row. */
   updateConversation(id: string, updates: ConversationUpdate): Promise<ConversationRecord | null>;
+  /** Change a group thread from its current state, with the row held for the whole change: `change`
+   *  is given the stored record and answers the fields to write, or null to write nothing. It is
+   *  synchronous and reads nothing else, so two changes of one member list follow each other instead
+   *  of the later one writing back what the earlier one took out. Returns the record as it stands
+   *  after, or null when there is no row. */
+  changeConversation(id: string, change: (current: ConversationRecord) => ConversationUpdate | null): Promise<ConversationRecord | null>;
+  /** True when any mailbox on this node holds a message under this conversation id. Asked before an id
+   *  another node chose becomes a group thread's id. */
+  conversationIdInUse(conversationId: string): Promise<boolean>;
+  /** Group threads in id order, at most `limit` (default 200, at most 1000), after the id `after`. */
+  listConversationRecords(opts?: { after?: string; limit?: number }): Promise<ConversationRecord[]>;
   /** Every group thread `identity` is a participant of, newest first. */
   listConversationsForParticipant(identity: string): Promise<ConversationRecord[]>;
   /** listConversationsForParticipant for many identities: keyed by identity (every input present,
@@ -217,6 +232,9 @@ export interface DirectMessageRepository {
    *  and a new row defaults to 'message'. */
   setContactState(ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord>;
   listContacts(ownerGhii: string, opts?: { state?: ContactConsentRecord['state'] }): Promise<ContactConsentRecord[]>;
+  /** The accepted contacts of every account, at most `limit` (default 200, at most 1000), in a fixed
+   *  order after the row `after` names. For work over the whole node at start, never for a caller's read. */
+  listAcceptedContacts(opts?: { after?: { ownerGhii: string; contactId: string }; limit?: number }): Promise<ContactConsentRecord[]>;
   /** Remove a contact row (address-book delete). Returns false when no row existed. */
   deleteContact(ownerGhii: string, contactId: string): Promise<boolean>;
 }

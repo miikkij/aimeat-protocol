@@ -154,6 +154,21 @@ await test('8. A block still wins: A blocks B, and B\'s next message is not let 
     assert(await stateIn(A, B.ghii, '?state=blocked') === 'blocked', 'A still holds B as blocked');
 });
 
+await test('8b. A block by a bare account name blocks that person; a name nobody has and a mail address are refused and block nobody', async () => {
+    const block = (name: string) => json(`/v1/messages/contacts/${encodeURIComponent(name)}/block`, { method: 'POST', headers: auth(D.token), body: '{}' });
+    const missing = await block(`nobody${Date.now()}`);
+    assert(missing.status === 404 && missing.body.error?.code === 'RECIPIENT_NOT_FOUND', `a name nobody has: ${missing.status} ${JSON.stringify(missing.body)}`);
+    const mail = await block('someone@mail.example.com');
+    assert(mail.status === 400 && mail.body.error?.code === 'INVALID_INPUT', `a mail address: ${mail.status} ${JSON.stringify(mail.body)}`);
+    const rows = await json('/v1/messages/contacts?state=blocked', { headers: auth(D.token) });
+    assert(rows.status === 200 && rows.body.data.contacts.length === 0, `a refused block left a row: ${JSON.stringify(rows.body.data)}`);
+
+    const byName = await block(F.name);
+    assert(byName.status === 200 && byName.body.data.contact.contactId === F.ghii, `block by name: ${byName.status} ${JSON.stringify(byName.body)}`);
+    const refused = await send(F.token, D.ghii, 'after the block by name');
+    assert(refused.status === 403 && refused.body.error?.code === 'BLOCKED', `F still writes to D: ${refused.status} ${JSON.stringify(refused.body.error)}`);
+});
+
 await test('9. An archived organism no longer introduces: E and A share only an archived closed organism', async () => {
     const org = await organism(A, `Archived ${Date.now()}`, 'invite_only');
     await addMember(A, org, E);

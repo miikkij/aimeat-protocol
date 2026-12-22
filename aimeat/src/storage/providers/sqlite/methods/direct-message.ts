@@ -9,6 +9,8 @@
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
  *   2026-12-16 — listDmsAddressedTo passes `before` on (security review portion 20).
+ *   2026-12-22 — changeConversation, conversationIdInUse, listConversationRecords,
+ *     listAcceptedContacts and deleteReactionsOfMessage (security review portion 32). Parity with PostgreSQL.
  *   v1.2.0 — 2026-11-10 — listConversationsForParticipants reads every identity in one statement
  *     (repos/direct-message.ts listConversationsForParticipantsAll), as PostgreSQL does.
  *   v1.1.0 — 2026-11-09 — listConversationsForParticipants: the per-identity lookup for many identities.
@@ -55,6 +57,10 @@ export const directMessageMethods = {
 
   async removeMessageReaction(this: SqliteStorage, messageId: string, reaction: string, reactorGhii: string): Promise<boolean> {
     return directMessageRepo.removeMessageReaction(this.db, messageId, reaction, reactorGhii);
+  },
+
+  async deleteReactionsOfMessage(this: SqliteStorage, messageId: string): Promise<number> {
+    return directMessageRepo.deleteReactionsOfMessage(this.db, messageId);
   },
 
   async listMessageReactions(this: SqliteStorage, messageIds: string[], opts?: { limit?: number }): Promise<MessageReactionRecord[]> {
@@ -151,6 +157,22 @@ export const directMessageMethods = {
     return directMessageRepo.updateConversation(this.db, id, updates);
   },
 
+  async changeConversation(this: SqliteStorage, id: string, change: (current: ConversationRecord) => ConversationUpdate | null): Promise<ConversationRecord | null> {
+    return this.transaction(async () => {
+      const current = directMessageRepo.getConversation(this.db, id);
+      const updates = current ? change(current) : null;
+      return updates ? directMessageRepo.updateConversation(this.db, id, updates) : current;
+    });
+  },
+
+  async conversationIdInUse(this: SqliteStorage, conversationId: string): Promise<boolean> {
+    return directMessageRepo.conversationIdInUse(this.db, conversationId);
+  },
+
+  async listConversationRecords(this: SqliteStorage, opts?: { after?: string; limit?: number }): Promise<ConversationRecord[]> {
+    return directMessageRepo.listConversationRecords(this.db, opts);
+  },
+
   async listConversationsForParticipant(this: SqliteStorage, identity: string): Promise<ConversationRecord[]> {
     return directMessageRepo.listConversationsForParticipant(this.db, identity);
   },
@@ -175,6 +197,10 @@ export const directMessageMethods = {
 
   async getContact(this: SqliteStorage, ownerGhii: string, contactId: string): Promise<ContactConsentRecord | null> {
     return directMessageRepo.getContact(this.db, ownerGhii, contactId);
+  },
+
+  async listAcceptedContacts(this: SqliteStorage, opts?: { after?: { ownerGhii: string; contactId: string }; limit?: number }): Promise<ContactConsentRecord[]> {
+    return directMessageRepo.listAcceptedContacts(this.db, opts);
   },
 
   async setContactState(this: SqliteStorage, ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {

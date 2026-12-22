@@ -10,6 +10,8 @@
  *
  *   WHAT THIS DOES NOT COVER: a successful transcription (CI has no provider key). Verified by hand.
  * @version-history
+ *   v1.2.0 — 2026-12-22 — Phase 2b: a received clip that is not copied here is not transcribed, and the
+ *     recipient's agent is refused (security review portion 32, F-8ba736d6ee).
  *   v1.1.1 — 2026-11-15 — Audit M162: the force=true refusal is exactly 400 NO_STT_MODEL or
  *     NO_API_KEY, and the sender's AI usage for the day is read back unchanged around it.
  *   v1.1.0 — 2026-08-16 — August 2026 test-quality audit (e2e-message-transcript:145): the one test
@@ -27,6 +29,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/e2e-message-transcript.ts
 
 import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -214,6 +217,65 @@ await test('force=true on a node with no model/key refuses BEFORE spending', asy
   const after = await usage();
   assert(after.calls === before.calls && after.spent === before.spent,
     `the refused transcription was metered: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+});
+
+console.log('\nPhase 2b — A received clip is read only from the copy made here (security review portion 32, F-8ba736d6ee)');
+
+// The third owner is a stranger to the recipient (the first account is the node's operator, whom every
+// account accepts), so their message waits as a request and its file is held.
+const HELD_KEY = 'dm-out/held-e2e.webm';
+let heldId = '';
+let heldThread = '';
+const forceAsRecipient = () => json(`/v1/messages/${heldId}/attachments/at0/transcribe`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${recipient.token}` },
+  body: JSON.stringify({ force: true }),
+});
+
+await test('A received clip not copied here yet is not transcribed → 409 ATTACHMENT_NOT_READY, whatever the recipient keeps under the same key', async () => {
+  for (const who of [stranger, recipient]) {
+    const own = await json('/v1/storage', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${who.token}` },
+      body: JSON.stringify({ key: HELD_KEY, mime_type: 'audio/webm', visibility: 'private', data: Buffer.from(`clip of ${who.name}`).toString('base64') }),
+    });
+    assert(own.status === 201, `store: ${own.status} ${JSON.stringify(own.body)}`);
+  }
+  const sent = await json('/v1/messages', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${stranger.token}` },
+    body: JSON.stringify({ to: recipient.ghii, body: '', attachments: [{ storage_key: HELD_KEY, mime: 'audio/webm', size: 11, kind: 'audio', name: 'voice.webm', id: 'at0' }] }),
+  });
+  assert(sent.status === 201 && sent.body.data.awaiting_approval === true, `send: ${sent.status} ${JSON.stringify(sent.body)}`);
+  heldId = sent.body.data.message.id;
+  heldThread = sent.body.data.message.conversationId;
+  const { status, body } = await forceAsRecipient();
+  assert(status === 409 && body.error?.code === 'ATTACHMENT_NOT_READY', `expected 409 ATTACHMENT_NOT_READY, got ${status}: ${JSON.stringify(body)}`);
+  const thread = await json(`/v1/messages/conversations/${heldThread}`, { headers: { Authorization: `Bearer ${recipient.token}` } });
+  const att = thread.body.data?.messages?.find((m: any) => m.id === heldId)?.attachments?.[0];
+  assert(att?.mode === 'reference' && !att.transcript, `the recipient's copy: ${JSON.stringify(att)}`);
+});
+
+await test('The recipient\'s own agent may not spend their transcription budget → 403, and nothing is written', async () => {
+  const agent = await makeAgent(BASE, recipient, ['messages:read', 'messages:send']);
+  const refused = await json(`/v1/messages/${heldId}/attachments/at0/transcribe`, {
+    method: 'POST', headers: { Authorization: `Bearer ${agent.token}` }, body: JSON.stringify({ force: true }),
+  });
+  assert(refused.status === 403 && refused.body.error?.code === 'ACCESS_DENIED', `agent ${refused.status}: ${JSON.stringify(refused.body)}`);
+  const thread = await json(`/v1/messages/conversations/${heldThread}`, { headers: { Authorization: `Bearer ${recipient.token}` } });
+  const att = thread.body.data?.messages?.find((m: any) => m.id === heldId)?.attachments?.[0];
+  assert(att && !att.transcript, `after the refusal: ${JSON.stringify(att)}`);
+});
+
+await test('After the recipient accepts, the copy made here goes to transcription (refused only for the missing model)', async () => {
+  const acc = await json(`/v1/messages/requests/${encodeURIComponent(stranger.ghii)}/accept`, { method: 'POST', headers: { Authorization: `Bearer ${recipient.token}` } });
+  assert(acc.status === 200, `accept ${acc.status}: ${JSON.stringify(acc.body)}`);
+  const { status, body } = await forceAsRecipient();
+  assert(status === 400 && ['NO_STT_MODEL', 'NO_API_KEY'].includes(body.error?.code),
+    `expected 400 NO_STT_MODEL or NO_API_KEY, got ${status}: ${JSON.stringify(body)}`);
+  const thread = await json(`/v1/messages/conversations/${heldThread}`, { headers: { Authorization: `Bearer ${recipient.token}` } });
+  const att = thread.body.data?.messages?.find((m: any) => m.id === heldId)?.attachments?.[0];
+  assert(att?.mode === 'duplicate' && !att.transcript, `the recipient's copy: ${JSON.stringify(att)}`);
 });
 
 console.log('\nPhase 3 — Non-audio attachments');

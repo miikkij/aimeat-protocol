@@ -21,6 +21,7 @@
  *   applyRemoteReaction. Nothing is written before every check of the envelope passed.
  * @structure relayRequestRefusal() · receiveRelayed() · RelayedFrom
  * @version-history
+ *   2026-12-22 — A read receipt's live event names the sender's mailbox (services/message/mailbox-change.ts).
  *   2026-12-16 — receiveRelayed opens an envelope the hub kept at the time the hub took it (opts.heldAt, federation phase B.4).
  *   v1.3.0 — 2026-12-15 — An envelope of type `work` runs the step of work between two servers it carries
  *     (services/federation/work/receive.ts); a direct link holds it to routed work (federation phase 5.3).
@@ -34,7 +35,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
 import { checkNodeRequest } from '../../signed-node-request.js';
-import { emitChange } from '../../event-bus.js';
+import { emitMailboxChange } from '../../message/mailbox-change.js';
 import { receiveFederatedMessage, type FederatedWireMessage } from '../../message/federated-intake.js';
 import { inboundMessageTooLarge, takeInboundMessage } from '../../message/inbound-limits.js';
 import { applyRemoteReaction } from '../../message/reactions.js';
@@ -128,8 +129,9 @@ export async function receiveRelayed(
   }
   if (opened.envelope.type === 'receipt') {
     if (typeof inside.message_id !== 'string' || inside.kind !== 'read') return answer(refuse(400, 'VALIDATION_ERROR', 'A relayed receipt is { message_id, kind: "read", read_at }.'));
-    await storage.setMessageReadReceipt(inside.message_id, typeof inside.read_at === 'string' ? inside.read_at : new Date().toISOString());
-    emitChange('messages');
+    const sent = await storage.setMessageReadReceipt(inside.message_id, typeof inside.read_at === 'string' ? inside.read_at : new Date().toISOString());
+    // The event names the sender's mailbox; a receipt for no message here emits nothing.
+    if (sent) emitMailboxChange([sent.ownerGhii]);
     return { status: 200, body: success(config.nodeId, { ok: true }) };
   }
   const out = await applyRemoteReaction({ config, storage, peers }, from, inside as Parameters<typeof applyRemoteReaction>[2]);

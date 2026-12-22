@@ -54,6 +54,8 @@ e2e-approvals-export
 e2e-archived-count
 e2e-archived-count-scale
 e2e-audience-memory-files
+e2e-board-bounds
+e2e-board-readers
 e2e-booking
 e2e-broadcast
 e2e-build-with-you-send
@@ -138,6 +140,7 @@ e2e-mcp-proxy-flatten-chain
 e2e-mcp-workspace-server
 e2e-memory-hands-readers
 e2e-memory-read-back-as-owner
+e2e-notice-permissions
 e2e-operator-app-delete-mcp
 e2e-operator-service-phase2
 e2e-organism-app-wall

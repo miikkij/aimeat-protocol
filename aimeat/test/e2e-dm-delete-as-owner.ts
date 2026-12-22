@@ -290,5 +290,53 @@ await test('10. Unauthenticated is 401, and the message stays', async () => {
     assert((await inboxIds(alice.token)).has(id), 'an unauthenticated delete removed the message');
 });
 
+// ── What the arrival of a message wrote goes with the message (security review portion 32, F-22213d976a) ──
+
+/** Bob sends alice a message with a file; alice is his accepted contact, so her copy of the file is made at once. */
+async function sendWithFile(text: string): Promise<{ id: string; localKey: string }> {
+    const storageKey = `dm-out/${text.replace(/\W+/g, '-')}.txt`;
+    const up = await json('/v1/storage', {
+        method: 'POST', headers: { Authorization: `Bearer ${bob.token}` },
+        body: JSON.stringify({ key: storageKey, mime_type: 'text/plain', visibility: 'private', data: Buffer.from(`bytes of ${text}`).toString('base64') }),
+    });
+    assert(up.status === 201, `store ${up.status}: ${JSON.stringify(up.body)}`);
+    const r = await json('/v1/messages', {
+        method: 'POST', headers: { Authorization: `Bearer ${bob.token}` },
+        body: JSON.stringify({ to: alice.ghii, body: text, attachments: [{ storage_key: storageKey, mime: 'text/plain', size: 12, kind: 'file', name: 'note.txt', id: 'at0' }] }),
+    });
+    assert(r.status === 201, `send ${r.status}: ${JSON.stringify(r.body)}`);
+    const id = r.body.data.message.id as string;
+    const thread = await json(`/v1/messages/conversations/${r.body.data.message.conversationId}`, { headers: { Authorization: `Bearer ${alice.token}` } });
+    const att = (thread.body.data.messages as any[]).find(m => m.id === id)?.attachments?.[0];
+    assert(att?.mode === 'duplicate' && typeof att.localKey === 'string', `alice's copy of the file: ${JSON.stringify(att)}`);
+    return { id, localKey: att.localKey };
+}
+const fileStatus = async (token: string, key: string) => (await json(`/v1/storage/${key.split('/').map(encodeURIComponent).join('/')}`, { headers: { Authorization: `Bearer ${token}` } })).status;
+async function noticeOf(id: string): Promise<boolean> {
+    const r = await json('/v1/notifications', { headers: { Authorization: `Bearer ${alice.token}` } });
+    assert(r.status === 200, `notifications ${r.status}`);
+    return (r.body.data.notifications as any[]).some(n => (n.actions ?? []).some((a: any) => a.replyTo === id));
+}
+
+await test('11. A deleted message takes its notice and its copied file along; another message keeps both, and so does the sender', async () => {
+    // Alice writes first, so bob is an accepted contact of hers.
+    await sendDm(alice.token, bob.ghii, 'Send me the notes');
+    const gone = await sendWithFile(`gone ${stamp}`);
+    const kept = await sendWithFile(`kept ${stamp}`);
+    assert(await noticeOf(gone.id) && await noticeOf(kept.id), 'setup: both messages are in the bell');
+    assert(await fileStatus(alice.token, gone.localKey) === 200, 'setup: alice reads her copy of the file');
+
+    const mcp = await connectMcp(delbot.gaii, delbot.key);
+    const r = await mcp.call('aimeat_dm_delete_as_owner', { message_id: gone.id });
+    assert(r.ok && toolResult(r.body).deleted === true, `delete: ${JSON.stringify(r.body)}`);
+
+    assert(!(await noticeOf(gone.id)), 'the notice with the deleted text is still in the bell');
+    const left = await fileStatus(alice.token, gone.localKey);
+    assert(left === 404, `the copied file is still in alice's storage: ${left}`);
+    assert(await noticeOf(kept.id), 'the other message lost its notice');
+    assert(await fileStatus(alice.token, kept.localKey) === 200, 'the other message lost its file');
+    assert(await fileStatus(bob.token, `dm-out/gone-${stamp}.txt`) === 200, 'the sender lost their own file');
+});
+
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
 if (failed > 0) process.exit(1);

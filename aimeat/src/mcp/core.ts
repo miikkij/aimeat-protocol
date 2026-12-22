@@ -11,6 +11,9 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-22 — aimeat_memory_read and aimeat_discover read with the session's permissions, so a notice
+ *     of a direct message is whole for an agent that may read the owner's messages (security review
+ *     portion 32, F-70a23f8c4b).
  *   2026-12-17 — registerAdminUsageWatchTools: aimeat_admin_usage_watch and aimeat_admin_usage_watch_decide.
  *   2026-12-16 — aimeat_agents_list maps its rows with services/agent/list-view.ts agentListRows, the one
  *     mapping GET /v1/agents uses (security review portion 18, remark 11). Its fields and values are
@@ -399,7 +402,7 @@ export function registerCoreTools(
                 organismCaller: caller(),   // the organism read rule on the own scope (secaudit 2026-10, v57 shape)
                 readerAuth: caller().auth,  // the data package audience rule (sources/dataset-source.ts)
                 scope: (scope ?? 'own') as 'own' | 'public' | 'shared',
-                reader: readerForAgent({ storage, config }, agentGaii),
+                reader: readerForAgent({ storage, config }, agentGaii, caller().scopes),
                 filters: {
                     q: q?.trim() || undefined,
                     types: types.length ? types : undefined,
@@ -482,7 +485,7 @@ export function registerCoreTools(
         async ({ key, owner_scope, response_format }) => {
             // Own namespace first, so a caller that holds its own copy is unaffected by the opt-in.
             const parsedRead = parseGAII(agentGaii);
-            const reader = readerForAgent({ storage, config }, agentGaii);
+            const reader = readerForAgent({ storage, config }, agentGaii, caller().scopes);
             let stored = await storage.getMemory(agentGaii, key);
             if (!stored && owner_scope && parsedRead) {
                 stored = await getOwnerScopeMemory(storage, config.nodeId, localAccountName(agentGaii), key);

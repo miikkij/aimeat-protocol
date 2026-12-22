@@ -7,6 +7,8 @@
  * @structure normalizeInboundAttachments
  * @usage const attachments = normalizeInboundAttachments(body.attachments, senderGhii, sourceNode);
  * @version-history
+ *   v1.0.2 — 2026-12-22 — An inbound attachment is always a reference: `mode` and `localKey` are set by the
+ *     copy made here (security review portion 32, F-8ba736d6ee).
  *   v1.0.1 — 2026-12-15 — Moved from routes/federation-sync/ unchanged, beside the intake that uses it (services/message/federated-intake.ts).
  *   v1.0.0 — 2026-10-27 — Extracted from routes/federation-sync/messaging.ts (max-file-lines), unchanged.
  */
@@ -28,5 +30,7 @@ export function normalizeInboundAttachments(
     sourceNode: string,
 ): DirectMessageAttachment[] | undefined {
     if (!attachments?.length) return undefined;
-    return attachments.map(a => ({ ...a, ownerGhii: senderGhii, originNodeId: sourceNode }));
+    // `mode` and `localKey` say that THIS node copied the bytes, and under which key in the recipient's
+    // own storage. Only the copy made here may say so (attachment-duplication.ts), never the peer.
+    return attachments.map(({ localKey: _claimed, ...a }) => ({ ...a, mode: 'reference', ownerGhii: senderGhii, originNodeId: sourceNode }));
 }

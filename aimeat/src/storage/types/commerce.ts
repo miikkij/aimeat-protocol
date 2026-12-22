@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — BoardSubscriptionRecord.appGrantId and failureCount (migration 0173; security review portion 32, F-ee6ca28349, F-1075ab1f88).
  *   2026-12-15 — WorkRecord.federation, SignedWorkStep and WorkFederation: work between two servers (federation phase 5.3, migration 0167).
  *   2026-12-14 — WorkRecord.deliveryMetadata, what the provider adds about the delivery (migration 0165).
  *   v1.9.1 — 2026-12-13 — StorageFileBytesMove.content: an approved change to a public file replaces its
@@ -419,6 +420,10 @@ export interface BoardSubscriptionRecord {
   callbackUrl?: string;
   filters?: { categories?: string[]; tags?: string[] };
   createdAt: string;
+  /** The app grant that made it; absent when the person or an agent did. The subscription ends with the grant. */
+  appGrantId?: string;
+  /** Calls in a row the callback address did not take; at the limit the node stops calling it. */
+  failureCount?: number;
 }
 
 export interface FlagRecord {

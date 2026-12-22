@@ -10,6 +10,8 @@
  * @structure dmGroupTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.0.1 — 2026-12-22 — aimeat_dm_group_members: the daily invitation limit, and a removed person's
+ *     agents leave too (security review portion 32).
  *   v1.0.0 — 2026-10-21 — Initial.
  */
 import { z } from 'zod';
@@ -49,7 +51,7 @@ export const dmGroupTools = [
     },
     {
         name: 'aimeat_dm_group_members',
-        description: 'Add people to a group chat or remove them. Only its manager (the one who opened it) may. Adding follows the rule of opening: a person whose contacts accept you joins, anybody else is invited. Removing takes away a member or an open invitation; the manager leaves with aimeat_dm_group_leave instead. Requires the messages:send scope.',
+        description: 'Add people to a group chat or remove them. Only its manager (the one who opened it) may. Adding follows the rule of opening: a person whose contacts accept you joins, anybody else is invited, at most 20 times a day per person. Removing takes away a member or an open invitation, and the agents of a removed person leave too; the manager leaves with aimeat_dm_group_leave instead. Requires the messages:send scope.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Change Group Chat Members', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

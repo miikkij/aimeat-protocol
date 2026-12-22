@@ -12,16 +12,24 @@
  *   NOT_FOUND for a message sitting in plain sight on the owner's page — the shape of defect that
  *   has already been fixed three separate times inside one MCP tool, each time on one surface
  *   while the other kept the old behaviour.
- * @structure ownerMailbox(auth, nodeId) · deleteOwnerMessage(storage, auth, nodeId, id)
+ * @structure ownerMailbox(auth, nodeId) · deleteOwnerMessage(deps, auth, id)
  * @usage
- *   const gone = await deleteOwnerMessage(storage, req.auth!, config.nodeId, id);
+ *   const gone = await deleteOwnerMessage({ storage, config }, req.auth!, id);
  *   if (!gone) return res.status(404)…
  * @version-history
+ *   v1.1.0 — 2026-12-22 — What the arrival of the message wrote goes with it: its notice in the bell,
+ *     the copies of its files in the owner's storage, and its reactions when no copy of the message is
+ *     left on this node (F-22213d976a). The live event names the owner (F-7d1c367048). Security review
+ *     portion 32.
  *   v1.0.0 — 2026-09-07 — Initial, with the delete-as-owner door.
  */
-import type { Storage } from '../storage/interface.js';
+import type { AimeatConfig } from '../config.js';
+import type { DirectMessageRecord, Storage } from '../storage/interface.js';
 import { emitChange } from './event-bus.js';
 import { dropPersonRiskEntry } from './content/risk-keys.js';
+import { NOTIF_PREFIX } from './notify.js';
+import { removeStorageFile } from './stored-files/write.js';
+import { messagePreviewWithAttachments } from '../utils/messaging.js';
 
 /** What the principal's session says about identity. The two fields this needs, and nothing else. */
 export interface ActingPrincipal {
@@ -43,20 +51,52 @@ export function ownerMailbox(auth: ActingPrincipal, nodeId: string): string {
 }
 
 /**
+ * Remove the notices that quote this message. A delivered message's notice names it in the reply
+ * button (`replyTo`). A contact request's notice has no button, so it is found by its thread and by
+ * the preview it carries.
+ */
+async function removeNoticesOf(storage: Storage, owner: string, message: DirectMessageRecord): Promise<number> {
+  const request = `/v1/profile#inbox/req:${message.conversationId}`;
+  const preview = messagePreviewWithAttachments(message.body, message.attachments);
+  const refs = (await storage.listMemory(owner, { prefix: NOTIF_PREFIX }))
+    .filter(r => {
+      const v = r.value as { link?: string; actions?: Array<{ replyTo?: string }>; i18n?: { vars?: { preview?: unknown } } } | null;
+      return !!v && (v.actions?.some(a => a.replyTo === message.id) || (v.link === request && v.i18n?.vars?.preview === preview));
+    })
+    .map(r => ({ ownerGaii: owner, key: r.key }));
+  return refs.length ? storage.bulkDeleteMemory(refs) : 0;
+}
+
+/**
  * Remove the owner's copy of one message. True when a message was there and is now gone.
+ *
+ * The files go only when this message's arrival copied them here (`mode: 'duplicate'`, under the
+ * message's own key prefix): a file the owner sent is their own file and stays.
  *
  * The `messages` change is emitted here rather than by each caller, so a surface cannot delete a
  * message and leave every open page still showing it.
  */
 export async function deleteOwnerMessage(
-  storage: Storage,
+  deps: { storage: Storage; config: AimeatConfig },
   auth: ActingPrincipal,
-  nodeId: string,
   id: string,
 ): Promise<boolean> {
-  const gone = await storage.deleteDirectMessage(id, ownerMailbox(auth, nodeId));
-  if (gone) emitChange('messages');
+  const { storage, config } = deps;
+  const owner = ownerMailbox(auth, config.nodeId);
+  const message = await storage.getDirectMessage(id, owner);
+  const gone = await storage.deleteDirectMessage(id, owner);
+  if (!gone) return false;
+  emitChange('messages', owner);
   // The message's content risk marks go with it (content/risk-keys.ts).
-  if (gone) await dropPersonRiskEntry(storage, ownerMailbox(auth, nodeId), `dm:${id}`);
-  return gone;
+  await dropPersonRiskEntry(storage, owner, `dm:${id}`);
+  if (message) {
+    if (await removeNoticesOf(storage, owner, message)) emitChange('notifications', owner);
+    const prefix = `dm/${message.conversationId}/${message.id}/`;
+    for (const att of message.attachments ?? []) {
+      if (att.mode === 'duplicate' && att.localKey?.startsWith(prefix)) await removeStorageFile({ storage, config }, owner, att.localKey);
+    }
+  }
+  // Reactions belong to the message, not to a mailbox: they stay while somebody here still has a copy.
+  if (!(await storage.listDirectMessageCopies(id)).length) await storage.deleteReactionsOfMessage(id);
+  return true;
 }

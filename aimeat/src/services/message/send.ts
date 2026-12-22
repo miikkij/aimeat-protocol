@@ -11,6 +11,9 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-22 -- The first-contact reasons moved to contact/acceptance.ts, which a message from another
+ *     node and a group ask too, and the live event names the two mailboxes (security review portion 32,
+ *     C4 and F-38226a335a). Same answers.
  *   2026-12-16 -- The dm.inbound wake is built by ./dm-inbound.ts, the one builder of that delivery (security
  *     review portion 21, remark 3). Same payload.
  *   2026-12-15 -- A message to a member account of this node sends the person's home a copy (federation/member-account/forward-home.ts; federation phase 5.3, V5).
@@ -87,13 +90,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, DirectMessageRecord, DirectMessageAttachment, InteractivePayload } from '../../storage/interface.js';
 import type { MessageAttachmentInput } from '../../models/message-schemas.js';
-import { acceptedSameAccount, blockedSenderAccount } from '../contact/same-account.js';
-import { shareClosedOrganism } from '../contact/shared-organism.js';
-import { areColleagues } from '../colleagues.js';
-import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
+import { blockedSenderAccount } from '../contact/same-account.js';
+import { settleFirstContact } from '../contact/acceptance.js';
+import { parseGaiiLoose } from '../../utils/gaii.js';
 import { conversationIdFor, messagePreviewWithAttachments, deliveryTargetFor } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
-import { emitChange } from '../event-bus.js';
+import { emitMailboxChange } from './mailbox-change.js';
 import { emitDmInbound } from './dm-inbound.js';
 import { deliverDirectMessage, logDelivery, type DeliveryCtx } from './delivery.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
@@ -379,7 +381,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       };
       await storage.createDirectMessage(note);
       await logDelivery(ctx, { messageId: id, origin: 'local', targetNodeId: config.nodeId, status: 'delivered', latencyMs: 0 });
-      emitChange('messages');
+      emitMailboxChange([senderGhii]);
       return { ok: true, message: note };
     }
   }
@@ -418,24 +420,14 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
 
     let isRequest = false;
     if (!ownAgent) {
-      // Resolve / seed the recipient-side contact state (first-contact gate) under the OWNER's inbox.
-      let contact = await storage.getContact(deliveryGhii, senderGhii);
-      if (!contact) {
-        // skipContactGate (operator announcements) auto-accepts so a node/federation-wide notice lands
-        // in the inbox instead of the first-contact requests bucket.
-        // A colleague on a company node (members see each other, services/colleagues.ts) is accepted too,
-        // and so is a co-member of an organism nobody joins on their own (contact/shared-organism.ts).
-        const autoAccept = isSameOwner(senderGhii, deliveryGhii) || !!input.skipContactGate
-          || await acceptedSameAccount(storage, deliveryGhii, senderGhii)
-          || await areColleagues(storage, config, deliveryGhii, senderGhii)
-          || await shareClosedOrganism(storage, deliveryGhii, senderGhii);
-        contact = await storage.setContactState(deliveryGhii, senderGhii, autoAccept ? 'accepted' : 'pending', id);
-      } else if (contact.state === 'pending' && (await acceptedSameAccount(storage, deliveryGhii, senderGhii)
-        || await areColleagues(storage, config, deliveryGhii, senderGhii)
-        || await shareClosedOrganism(storage, deliveryGhii, senderGhii))) {
-        contact = await storage.setContactState(deliveryGhii, senderGhii, 'accepted');
-      }
-      isRequest = contact.state === 'pending';
+      // Resolve / seed the recipient-side contact state (first-contact gate) under the OWNER's inbox:
+      // the reasons a sender is accepted already are in contact/acceptance.ts. skipContactGate
+      // (operator announcements) auto-accepts so a node/federation-wide notice lands in the inbox
+      // instead of the first-contact requests bucket.
+      const state = await settleFirstContact(ctx, {
+        mailboxGhii: deliveryGhii, senderGhii, messageId: id, callerAccepts: () => !!input.skipContactGate,
+      });
+      isRequest = state === 'pending';
       awaitingApproval = isRequest;
     }
 
@@ -489,7 +481,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       });
     }
     await logDelivery(ctx, { messageId: id, origin: 'local', targetNodeId: config.nodeId, status: 'delivered', latencyMs: 0 });
-    emitChange('messages');
+    emitMailboxChange([senderGhii, recipientGhii]);
 
     // Ask someone who knows: a helper who simply replies in the thread a question opened has answered
     // it. Only a reply into a named thread can be one, and the help service's own sends say so and
@@ -519,7 +511,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     const outcome = await deliverDirectMessage(ctx, senderCopy, deliveryGhii);
     senderCopy.status = outcome;
     if (outcome === 'delivered') senderCopy.deliveredAt = new Date().toISOString();
-    emitChange('messages');
+    emitMailboxChange([senderGhii]);
   }
 
   return { ok: true, message: senderCopy, awaitingApproval };

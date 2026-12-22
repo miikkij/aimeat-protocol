@@ -20,6 +20,9 @@
  *   2026-12-22 -- Add e2e-dataproduct-extension-audience.ts: what an extension action read decides the product's audience.
  *   2026-12-22 -- Add e2e-app-shared-host.ts: sign-in and draft link of an app with no address of its own.
  *   2026-12-22 -- Add e2e-party-access-ends.ts: where an outside party's access ends (security review portion 30).
+ *   2026-12-22 -- Add e2e-realtime-room-rules.ts: a room's fields, closing and peers, and an open stream's rights (security review portion 32).
+ *   2026-12-22 -- Add e2e-board-bounds.ts and e2e-board-readers.ts: what a board holds, who reads and keeps it (security review portion 32).
+ *   2026-12-22 -- Add e2e-notice-permissions.ts: what a notice shows, closes and costs (security review portion 32).
  *   2026-12-21 -- Add e2e-operator-anchor.ts: the operator makes a person's anchor and moves their agent onto a key (port 28993).
  *   2026-12-21 -- Add e2e-extension-script-paths.ts: one manifest through both install routes, a named refusal's status.
  *   2026-12-20 -- Add e2e-app-version-retention.ts: apps.version_keep, the publish that removes old versions;
@@ -1153,6 +1156,10 @@ const ALL_SUITES = [
     'test/e2e-apps-backup-access.ts',
     'test/e2e-board-access.ts',
     'test/e2e-board-ttl.ts',
+    // What one person puts on a board and what one read of it answers; who reads a board, who keeps it
+    // and whom a new post is told to (security review portion 32).
+    'test/e2e-board-bounds.ts',
+    'test/e2e-board-readers.ts',
     'test/e2e-calibrator.ts',
     'test/e2e-concurrency.ts',
     // Two requests at once on the money paths, on an own in-process node (28296) whose card handlers
@@ -1642,6 +1649,9 @@ const ALL_SUITES = [
     'test/e2e-realtime-signed-in-only.ts',
     // A room its creator opened to visitors admits a connection with no credential, and nothing else does.
     'test/e2e-realtime-visitor-rooms.ts',
+    // The fields of a room, who closes it and sees its peers, the account behind it, and what an open
+    // stream hears after a right is taken away (security review portion 32).
+    'test/e2e-realtime-room-rules.ts',
     // A live event stream ends when the credential that opened it is revoked.
     'test/e2e-sse-revocation.ts',
     'test/e2e-app-format-md.ts',
@@ -1888,6 +1898,9 @@ const ALL_SUITES = [
     // single read of the same manifest answer the same once the listing has the classification reader.
     'test/e2e-catalogue-classification.ts',
     'test/e2e-notifications.ts',
+    // What a notice quotes of a message, who closes it, one sender's limit on REST and MCP, and who
+    // registers a device.
+    'test/e2e-notice-permissions.ts',
     'test/e2e-hooks.ts',
     'test/e2e-hook-when-missing.ts',
     'test/e2e-knowledge.ts',

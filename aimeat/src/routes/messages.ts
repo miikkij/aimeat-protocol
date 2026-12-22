@@ -21,6 +21,11 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-22 — Security review portion 32: a received attachment that is not copied here yet is not
+ *     transcribed (F-8ba736d6ee); a block takes an address or a bare account name and refuses any other
+ *     text (F-0b28f73b62, services/contact/block.ts); a thread's read receipts go together and a slow node
+ *     holds the reader at most one timeout (F-6de19a768c); live events name their mailbox (F-38226a335a);
+ *     a stopped agent's own thread read ends at its stop.
  *   2026-12-16 — GET /v1/messages/agent-inbox and /agent-thread read the content risk marks through
  *     services/agent/dm-risk.ts (readAgentDmInboxForReader, dmRiskFor), the read aimeat_dm_inbox and
  *     aimeat_dm_thread make (security review portion 21, remark 4). Same answers.
@@ -145,7 +150,8 @@ import { emitChange } from '../services/event-bus.js';
 import { deleteOwnerMessage } from '../services/direct-message-delete.js';
 import { dismissConversationNotifications } from '../services/notify.js';
 import { MessageSendSchema, BroadcastSendSchema } from '../models/message-schemas.js';
-import { propagateReadReceipt } from '../services/message/delivery.js';
+import { sendReadReceipts } from '../services/message/delivery.js';
+import { blockContact } from '../services/contact/block.js';
 import { sendDirectMessage, mapMessageAttachments } from '../services/message/send.js';
 import { takeSendTurn } from '../services/message/send-limit.js';
 import { resolveGroupTarget, soleParticipantNote } from '../services/message/alias.js';
@@ -644,10 +650,11 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
     const perPage = Math.min(200, Math.max(1, parseInt(req.query.per_page as string || '50', 10)));
     // The owner's rows that do not involve this agent need messages:read-as-owner (secaudit2026oct26).
-    const { messages, total, ownerMessagesWithheld } = await readAgentDmThread(storage, agentGhii, conversationId, { page, perPage }, mailboxReaderOf(req.auth!, config.nodeId)?.kind === 'delegate');
+    // A stopped agent's own read ends at its stop, as /agent-inbox does.
+    const { messages, total, ownerMessagesWithheld, agentStopped } = await readAgentDmThread(storage, agentGhii, conversationId, { page, perPage, ownRead: true }, mailboxReaderOf(req.auth!, config.nodeId)?.kind === 'delegate');
     const rr = await dmRiskFor({ storage, config }, callerOf(req, config.nodeId, storage), messages);
     const shown = withMessageAddresses(config.baseUrl, conversationId, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, DM_CONTENT_FIELDS));
-    res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), url: conversationAddress(config.baseUrl, conversationId), messages: shown, total, page, per_page: perPage,
+    res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), url: conversationAddress(config.baseUrl, conversationId), messages: shown, total, page, per_page: perPage, ...(agentStopped ? { agent_stopped: true } : {}),
       ...withheldOwnerMessagesFields(config.baseUrl, agentGhii, 'GET /v1/messages/agent-thread', ownerMessagesWithheld) }));
   });
 
@@ -659,12 +666,11 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const before = await storage.listConversation(ghii, conversationId, { page: 1, perPage: 200 });
     const unread = before.messages.filter(m => m.direction === 'inbound' && !m.readAt);
     const count = await storage.markConversationRead(ghii, conversationId);
-    const now = new Date().toISOString();
-    for (const m of unread) await propagateReadReceipt(deliveryCtx, m, now);
+    await sendReadReceipts(deliveryCtx, unread, new Date().toISOString());
     // Reading the thread clears its header-bell notifications — a message you've now seen shouldn't
     // keep nagging. Owner-scoped 'notifications' emit so the bell refreshes live for THIS owner.
     const dismissed = await dismissConversationNotifications(storage, ghii, conversationId);
-    emitChange('messages');
+    emitChange('messages', ghii);
     if (dismissed) emitChange('notifications', ghii);
     res.json(success(config.nodeId, { read: count }));
   });
@@ -679,8 +685,8 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       return;
     }
     // Read receipt to the sender's copy (local update or signed cross-node receipt).
-    await propagateReadReceipt(deliveryCtx, updated, updated.readAt ?? new Date().toISOString());
-    emitChange('messages');
+    await sendReadReceipts(deliveryCtx, [updated], updated.readAt ?? new Date().toISOString());
+    emitChange('messages', ghii);
     res.json(success(config.nodeId, { message: updated }));
   });
 
@@ -723,7 +729,8 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // Which bytes: a received attachment was duplicated into the recipient's own storage (localKey);
     // a sent one is still the sender's original. Anything not yet duplicated has no local bytes to
     // read, and saying so beats a confusing 404 on a file the user can see in the thread.
-    const key = att.mode === 'duplicate' ? att.localKey : att.storageKey;
+    // `storageKey` of a received attachment is a key in the SENDER's storage, so it is never read here.
+    const key = att.mode === 'duplicate' ? att.localKey : message.direction === 'outbound' ? att.storageKey : undefined;
     if (!key || att.expired) {
       res.status(409).json(error(config.nodeId, 'ATTACHMENT_NOT_READY',
         att.expired ? 'This attachment expired before it could be stored.' : 'This attachment has not been stored locally yet. Try again shortly.'));
@@ -764,7 +771,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       };
       const next = attachments.map(a => (a.id === attId ? { ...a, transcript } : a));
       await storage.updateMessageAttachments(id, ghii, next);
-      emitChange('messages');
+      emitChange('messages', ghii);
       res.json(success(config.nodeId, {
         attachment_id: attId,
         transcript,
@@ -803,7 +810,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // The mailbox and the emit both live in services/direct-message-delete.ts, so this door and the
     // MCP tool cannot come to different answers about whose messages are being removed.
     const id = req.params.id as string;
-    const ok = await deleteOwnerMessage(storage, req.auth!, config.nodeId, id);
+    const ok = await deleteOwnerMessage({ storage, config }, req.auth!, id);
     if (!ok) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Message not found'));
       return;
@@ -841,17 +848,20 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       }
     }
 
-    emitChange('messages');
+    emitChange('messages', ghii);
     res.json(success(config.nodeId, { contact: updated }));
   });
 
   /* ── POST /v1/messages/contacts/:contactId/block — block (or proactive hard block) ── */
   router.post('/v1/messages/contacts/:contactId/block', requireAuth(), requireLocalSession(), requireRole('owner'), async (req, res) => {
     const ghii = resolve(req);
-    const contactId = req.params.contactId as string;
-    const updated = await storage.setContactState(ghii, contactId, 'blocked');
-    emitChange('messages');
-    res.json(success(config.nodeId, { contact: updated }));
+    const blocked = await blockContact({ storage, config }, ghii, req.params.contactId as string);
+    if (!blocked.ok) {
+      res.status(blocked.status).json(error(config.nodeId, blocked.code, blocked.message));
+      return;
+    }
+    emitChange('messages', ghii);
+    res.json(success(config.nodeId, { contact: blocked.contact }));
   });
 
   /* ── GET /v1/messages/contacts — list contacts + states ── */

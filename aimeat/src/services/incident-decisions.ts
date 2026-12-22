@@ -13,6 +13,8 @@
  * @structure IncidentCaseResult · decideIncidentCase()
  * @usage const r = await decideIncidentCase(config, storage, { incidentId, name, resolution, by });
  * @version-history
+ *   2026-12-22 -- And of the incident of group members whose name was an earlier account's: 'delete'
+ *     takes the account out of that group (services/conversation/erased-members.ts; F-6630317ae2).
  *   2026-12-15 -- And of the incident of a name an erasure keeps reserved: 'retry' runs the erasure of
  *     the name again (services/owner/erasure-retry.ts; F-2eeac82ed3).
  *   v1.11.0 -- 2026-12-08 -- And of the incident of workflow run keys the move to the run table left in
@@ -53,6 +55,7 @@ import { ERASURE_LEFTOVER_INCIDENT_TYPE, deleteLeftoverSchedule } from './erasur
 import { SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE, serveAtAppAddressOnly } from './subdomain/site-origin-keep.js';
 import { PLATFORM_FEE_INCIDENT_TYPE, uncountPlatformFeeRecord } from '../commerce/platform-fee-writers.js';
 import { ERASED_LOCK_INCIDENT_TYPE, pseudonymiseLockEntry } from './csm/erased-lock-holders.js';
+import { ERASED_GROUP_MEMBERS_INCIDENT_TYPE, removeReusedMember } from './conversation/erased-members.js';
 import { WRITE_ROLE_INCIDENT_TYPE, enforceHeldSpace, letMembersWriteHeldSpace } from './workspace/write-role-hold.js';
 import { STRAY_AGENT_FACES_INCIDENT_TYPE, deleteStrayAgentFaceCopies } from './app/stray-agent-faces.js';
 import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace/lost-workspaces.js';
@@ -77,6 +80,7 @@ export async function decideIncidentCase(
     : type === SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE ? serveAtAppAddressOnly
     : type === PLATFORM_FEE_INCIDENT_TYPE ? uncountPlatformFeeRecord
     : type === ERASED_LOCK_INCIDENT_TYPE ? pseudonymiseLockEntry
+    : type === ERASED_GROUP_MEMBERS_INCIDENT_TYPE ? removeReusedMember
     : type === STRAY_AGENT_FACES_INCIDENT_TYPE ? deleteStrayAgentFaceCopies
     : type === LOST_WORKSPACES_INCIDENT_TYPE ? rebuildLostWorkspace
     : type === RUN_MOVE_INCIDENT_TYPE ? deleteLeftRunRecord

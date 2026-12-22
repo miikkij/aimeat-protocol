@@ -5,6 +5,8 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-22 — aimeat_dm_delete_as_owner and aimeat_dm_thread: what a delete takes with it, and
+ *     agent_stopped (security review portion 32).
  *   2026-12-21 — aimeat_agent_propose takes `crew_file` (an agent that runs a crew file on its
  *     computer; crewfive recommendation 08).
  *   2026-12-20 — aimeat_agent_propose's description: the person's crew runtime checks the definition
@@ -645,7 +647,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_dm_delete_as_owner',
-        description: "Remove one message from the OWNER's mailbox, as the owner \u2014 the same delete a person makes from the Messages page. Use it when the human asks you to clear something out of their inbox: a thread they are done with, a message they do not want kept. It removes the owner's copy only; the other side keeps theirs, and there is no undo, so name what you are about to remove and let them say yes before you call this. The mailbox is always your OWN owner's (derived server-side), so you can never reach another account's messages. Requires the messages:delete-as-owner scope, which the owner grants on its own tick \u2014 \"Full access\" does not include it, and without it this tool is not available and you should return the message id for the owner to remove themselves.",
+        description: "Remove one message from the OWNER's mailbox, as the owner \u2014 the same delete a person makes from the Messages page. Use it when the human asks you to clear something out of their inbox: a thread they are done with, a message they do not want kept. It removes the owner's copy only, with its notice and its copied files; the other side keeps theirs, and there is no undo, so name what you are about to remove and let them say yes before you call this. The mailbox is always your OWN owner's (derived server-side), so you can never reach another account's messages. Requires the messages:delete-as-owner scope, which the owner grants on its own tick \u2014 \"Full access\" does not include it, and without it this tool is not available and you should return the message id for the owner to remove themselves.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: "Delete a Message From the Owner's Mailbox", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -756,7 +758,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_dm_thread',
-        description: 'Read a full federated direct-message thread as THIS agent sees it (your sent messages + the messages addressed to you), oldest-first, for one conversation_id (from aimeat_dm_inbox or aimeat_dm_send). The thread and each message carry url, the address that opens it on the owner\'s Messages page. Requires the messages:read scope.',
+        description: 'Read a full federated direct-message thread as THIS agent sees it (your sent messages + the messages addressed to you), oldest-first, for one conversation_id (from aimeat_dm_inbox or aimeat_dm_send). The thread and each message carry url, the address that opens it on the owner\'s Messages page. While your owner has stopped you, the thread ends at the stop and says agent_stopped. Requires the messages:read scope.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read Federated DM Thread', readOnlyHint: true },

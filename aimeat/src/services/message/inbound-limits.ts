@@ -8,6 +8,8 @@
  *   (federation phase 5, finding M1). The hub relay of phase 5 reads the same limits.
  * @structure inboundMessageTooLarge() · takeInboundMessage() · INBOUND_MESSAGE_LIMITS
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A broadcast from a peer reads the same limits; the body must be text, and an
+ *     interactive payload has a ceiling. Either could carry the size the body limit refuses.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 5.0, M1).
  */
 import { rateBuckets, type RateTake } from '../rate-buckets.js';
@@ -17,16 +19,20 @@ export const INBOUND_MESSAGE_LIMITS = {
     bodyChars: 200_000,
     subjectChars: 200,
     attachments: 20,
+    /** The interactive payload as JSON: the largest one the local schema accepts, and some for its keys. */
+    interactiveChars: 1_100_000,
     /** Messages one sending node may deliver in a minute. */
     perNodePerMinute: 600,
 } as const;
 
 /** What a size check refuses with, or null when the message fits. */
-export function inboundMessageTooLarge(message: { body?: unknown; subject?: unknown; attachments?: unknown }): string | null {
+export function inboundMessageTooLarge(message: { body?: unknown; subject?: unknown; attachments?: unknown; interactive?: unknown }): string | null {
     const L = INBOUND_MESSAGE_LIMITS;
+    if (message.body !== undefined && message.body !== null && typeof message.body !== 'string') return 'The message body is text.';
     if (typeof message.body === 'string' && message.body.length > L.bodyChars) return `The message body is over ${L.bodyChars} characters.`;
     if (typeof message.subject === 'string' && message.subject.length > L.subjectChars) return `The subject is over ${L.subjectChars} characters.`;
     if (Array.isArray(message.attachments) && message.attachments.length > L.attachments) return `A message carries at most ${L.attachments} attachments.`;
+    if (message.interactive && JSON.stringify(message.interactive).length > L.interactiveChars) return `The interactive payload is over ${L.interactiveChars} characters.`;
     return null;
 }
 

@@ -16,6 +16,7 @@
  * @structure t01..t15 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-governance
  * @version-history
+ *   2026-12-22 — t14b: adding a person to a group chat waits for a lead (security review portion 32).
  *   2026-12-15 — Rule 2b: t22 reads the lead's onboarding count unchanged after both refusals.
  *   v1.2.0 — 2026-11-15 — On the shared harness (test/helpers/harness.ts) instead of its own copies.
  *   v1.1.0 — 2026-11-15 — T19 (t05..t09) and T7 (t10..t15); renamed from e2e-team-admin.ts.
@@ -225,6 +226,31 @@ await test('t14 a send by an agent that works for the team waits; an agent with 
     assert(dec.status === 200, `approve ${dec.status}`);
     const sent = await json('/v1/messages', { method: 'POST', headers: auth(leadAgent.token), body: msg });
     assert(sent.status === 201, `after approval ${sent.status} ${JSON.stringify(sent.body.error ?? '')}`);
+});
+
+await test('t14b adding a person to a group chat waits as a send does, and after the approval the same call adds them; removing does not wait', async () => {
+    const opened = await json('/v1/messages/groups', { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ members: [member.name], subject: `Tarjous ${stamp}`, body: 'Aloitetaan.' }) });
+    assert(opened.status === 201, `open ${opened.status} ${JSON.stringify(opened.body.error ?? '')}`);
+    const id = opened.body.data.conversation_id;
+    const inGroup = async () => {
+        const g = await json(`/v1/messages/groups/${id}`, { headers: auth(lead.token) });
+        return [...g.body.data.participants, ...g.body.data.invited] as string[];
+    };
+    const add = () => json(`/v1/messages/groups/${id}/members`, { method: 'POST', headers: auth(leadAgent.token), body: JSON.stringify({ add: [operator.name] }) });
+    const held = await add();
+    assert(held.status === 403 && held.body.error?.code === 'TEAM_APPROVAL_REQUIRED', `held ${held.status} ${JSON.stringify(held.body.error)}`);
+    assert(!(await inGroup()).includes(operator.ghii), 'nobody was added while it waits');
+    const waiting = await json('/v1/teams/waiting', { headers: auth(lead.token) });
+    const ask = waiting.body.data.approvals.find((a: any) => JSON.stringify(a).includes('add people to a group conversation'));
+    assert(ask, `the lead sees it: ${JSON.stringify(waiting.body.data.approvals)}`);
+    const dec = await json(`/v1/organisms/${teamId}/approvals/${ask.id}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(dec.status === 200, `approve ${dec.status}`);
+    const done = await add();
+    assert(done.status === 200, `after approval ${done.status} ${JSON.stringify(done.body.error ?? '')}`);
+    assert((await inGroup()).includes(operator.ghii), 'the person is in the group or invited');
+    const out = await json(`/v1/messages/groups/${id}/members`, { method: 'POST', headers: auth(leadAgent.token), body: JSON.stringify({ remove: [operator.name] }) });
+    assert(out.status === 200 && out.body.data.members[0].result === 'removed', `remove ${out.status} ${JSON.stringify(out.body)}`);
+    assert(!(await inGroup()).includes(operator.ghii), 'the person is out');
 });
 
 await test('t15 a declined ask is told back; refusals: filed by hand, edited, decided by a member', async () => {

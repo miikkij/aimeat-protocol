@@ -40,15 +40,20 @@
  *   v1.2.2 — 2026-12-12 — refreshSupportParticipants keeps the creator only in a local ticket. A
  *     ticket from another node is created by the first operator, who stayed in it after losing the
  *     role and kept getting the customer's messages (unit review 2026-12-10, F-9e8b764d1f).
+ *   v1.3.0 — 2026-12-22 — A ticket from another node takes the id the far side chose only when it can
+ *     be no thread of two people here (mayNameTicket); otherwise it has this node's own id and is found
+ *     by it again (localTicketId). A message that names a person and the id of the pair's own thread
+ *     is never a group message. The asker of a local ticket is added back only while they are still a
+ *     participant, so an erased account is not (security review portion 32, F-d621a6466d, F-6630317ae2).
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { ConversationRecord, DirectMessageAttachment } from '../../storage/interface.js';
 import type { DeliveryCtx } from './delivery.js';
 import { listOperatorGhiis } from '../operators.js';
 import { createGroupConversation, setParticipants, fanOutToParticipants } from '../conversation/group.js';
 import { isSameOwner } from '../../utils/gaii.js';
-import { deliveryTargetFor } from '../../utils/messaging.js';
+import { conversationIdFor, deliveryTargetFor, LOCAL_TICKET_PREFIX } from '../../utils/messaging.js';
 
 /** The local part. Reserved in utils/gaii.ts so nobody registers an owner by this name. */
 export const SUPPORT_LOCAL_PART = 'support';
@@ -211,6 +216,10 @@ export async function resolveGroupTarget(
   const route = resolveSupportRoute(ctx.peers.values());
 
   if (input.conversationId) {
+    // The sender names a person and the id that is these two addresses' own thread: a 1:1 message,
+    // whatever record an older version let another node store under that id.
+    const to = input.to?.trim();
+    if (to && !isAliasAddress(to, config.nodeId) && conversationIdFor(senderGhii, to) === input.conversationId) return { kind: 'none' };
     const existing = await ctx.storage.getConversation(input.conversationId);
     if (existing) {
       const fresh = await refreshSupportParticipants(ctx, config, existing);
@@ -264,6 +273,31 @@ export type ReceiveSupportResult =
   | { ok: false; status: number; code: string; message: string };
 
 /**
+ * This node's own id for a ticket whose far id it does not take: one id per far node, account and far
+ * id, so the next message of the same ticket finds the same thread.
+ */
+function localTicketId(sourceNode: string, senderGhii: string, farId: string): string {
+  const h = createHash('sha256').update(`support\0${sourceNode}\0${deliveryTargetFor(senderGhii)}\0${farId}`).digest('hex');
+  return `${LOCAL_TICKET_PREFIX}${h.slice(0, 32)}`;
+}
+
+/** The form of a pair thread's id (utils/messaging.ts conversationIdFor). */
+const PAIR_ID = /^[0-9a-f]{32}$/i;
+
+/**
+ * May an id the far side chose become the id of a group thread here? A pair thread stores no record,
+ * so "no record has this id" does not say the id is free: a group under it would turn every later
+ * message of that pair into a message to the group. An id of the pair form is taken only when it is
+ * the pair of the sender and this node's support address, and no id is taken that a mailbox here
+ * already holds messages under (security review portion 32, F-d621a6466d).
+ */
+async function mayNameTicket(ctx: DeliveryCtx, config: AimeatConfig, farId: string, senderGhii: string): Promise<boolean> {
+  const own = [`${SUPPORT_LOCAL_PART}@${config.nodeId}`, SUPPORT_ADDRESS].some(a => conversationIdFor(senderGhii, a) === farId);
+  if (PAIR_ID.test(farId) && !own) return false;
+  return !(await ctx.storage.conversationIdInUse(farId));
+}
+
+/**
  * A support message that arrived from a peer, addressed to this node's support address.
  *
  * The cross-node leg is an ordinary signed 1:1 DM to `support@{thisNodeId}`; what happens HERE is
@@ -287,32 +321,38 @@ export async function receiveRemoteSupportMessage(
     return { ok: false, status: 503, code: 'NO_OPERATORS', message: 'This node has no operator to receive support messages' };
   }
 
-  const existing = await ctx.storage.getConversation(input.conversationId);
+  // A frame that names no thread is in the pair thread of the two addresses, as a 1:1 message is.
+  const farId = input.conversationId || conversationIdFor(input.senderGhii, `${SUPPORT_LOCAL_PART}@${config.nodeId}`);
+  const byFarId = await ctx.storage.getConversation(farId);
 
   // Does the stored thread genuinely belong to this correspondent? Owner AND node, which is what
   // isSameOwner compares: any peer with an owner called `alice` would otherwise be writing into
   // alice-from-somewhere-else's ticket.
-  const matches = !!existing
-    && existing.alias === SUPPORT_ADDRESS
-    && existing.remote?.nodeId === input.sourceNode
-    && isSameOwner(existing.remote.ghii, input.senderGhii);
+  const isTheirs = (c: ConversationRecord | null): c is ConversationRecord => !!c
+    && c.alias === SUPPORT_ADDRESS
+    && c.remote?.nodeId === input.sourceNode
+    && isSameOwner(c.remote.ghii, input.senderGhii);
+
+  const localId = localTicketId(input.sourceNode, input.senderGhii, farId);
+  const existing = isTheirs(byFarId) ? byFarId : await ctx.storage.getConversation(localId);
 
   let convo: ConversationRecord;
-  if (existing && matches) {
+  if (isTheirs(existing)) {
     convo = await refreshSupportParticipants(ctx, config, existing);
   } else {
     // Either a first message, or an id that names somebody else's thread. In the second case open a
-    // FRESH local thread and remember the id the far side uses, rather than refusing: a customer must
-    // not lose a support request to an id collision, and an existing thread must not be posted into
-    // by a stranger who guessed its id. Both are served by not reusing it.
+    // local thread under this node's own id and remember the id the far side uses, rather than
+    // refusing: a customer must not lose a support request to an id collision, and an existing thread
+    // must not be posted into by a stranger who guessed its id. Both are served by not reusing it.
+    const keepFarId = !byFarId && await mayNameTicket(ctx, config, farId, input.senderGhii);
     const created = await createGroupConversation(ctx, {
       // Reuse the far side's id only when it is free, so both sides usually agree on one name.
-      id: existing ? undefined : input.conversationId,
+      id: keepFarId ? farId : existing ? undefined : localId,
       createdBy: operators[0],
       participants: operators,
       subject: input.subject?.trim() || 'Support request',
       alias: SUPPORT_ADDRESS,
-      remote: { ghii: input.senderGhii, nodeId: input.sourceNode, conversationId: input.conversationId },
+      remote: { ghii: input.senderGhii, nodeId: input.sourceNode, conversationId: farId },
     });
     if (!created.ok) return { ok: false, status: 503, code: 'NO_OPERATORS', message: created.message };
     convo = created.conversation;
@@ -360,7 +400,10 @@ export async function refreshSupportParticipants(
   const operators = await listOperatorGhiis(ctx.storage, config);
   if (!operators.length) return convo;
 
-  const merged = [...new Set([...(convo.remote ? [] : [convo.createdBy]), ...operators])];
+  // The asker, while they are in the thread: an erased account is in no thread, and `createdBy` then
+  // holds the erasure's pseudonym.
+  const asker = !convo.remote && convo.participants.includes(convo.createdBy) ? [convo.createdBy] : [];
+  const merged = [...new Set([...asker, ...operators])];
   const unchanged = merged.length === convo.participants.length && merged.every(p => convo.participants.includes(p));
   if (unchanged) return convo;
 

@@ -14,6 +14,8 @@
  *   broadcastSummary(storage, senderGhii, id)
  * @usage import { resolveAudience, sendBroadcast } from './broadcast.js';
  * @version-history
+ *   v1.9.1 — 2026-12-22 — broadcastSummary reads the recipients' threads 20 at a time, not all at once
+ *     (security review portion 32).
  *   v1.9.0 — 2026-11-19 — broadcastSummary(): the results of one broadcast, moved out of GET
  *     /v1/messages/broadcast/:id unchanged, for aimeat_dm_broadcast_summary (feature audit 2026-11-19, 4.4 item 5).
  *   v1.8.0 — 2026-11-15 — broadcastFromPrincipal asks the team approval gate first (services/team/action-gate.ts, T7).
@@ -42,7 +44,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { DirectMessageAttachment, InteractivePayload, SharingGroupRecord, Storage } from '../../storage/interface.js';
+import type { DirectMessageAttachment, DirectMessageRecord, InteractivePayload, SharingGroupRecord, Storage } from '../../storage/interface.js';
 import { provenanceForWrite, type DeclaredProvenance } from '../ai/provenance.js';
 import { messageProvenanceContent } from './provenance.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
@@ -357,6 +359,9 @@ export async function broadcastToFederation(
   return { peers: count };
 }
 
+/** Thread reads of one summary in flight together: each holds a database connection and up to 200 messages. */
+const SUMMARY_READS_AT_ONCE = 20;
+
 /**
  * The results of one broadcast `senderGhii` sent: each recipient with the copy's status and its poll
  * answer, and the counts delivered, read and answered. Null when that sender has no such broadcast.
@@ -367,7 +372,8 @@ export async function broadcastSummary(storage: Storage, senderGhii: string, bro
   const copies = (await storage.listDmsByBroadcast(broadcastId, senderGhii)).filter(m => m.direction === 'outbound');
   if (copies.length === 0) return null;
   // For each outbound copy, find the recipient's reply (used by the poll results in Phase 2).
-  const recipients = await Promise.all(copies.map(async (m) => {
+  // One thread read per recipient, a few at a time: a broadcast to everyone has one per account.
+  const resultOf = async (m: DirectMessageRecord) => {
     const replies = await storage.listConversation(senderGhii, m.conversationId, { perPage: 200 });
     const answer = replies.messages.find(r => r.direction === 'inbound' && r.replyToId === m.id && r.interactive?.role === 'answers');
     return {
@@ -376,7 +382,11 @@ export async function broadcastSummary(storage: Storage, senderGhii: string, bro
       answered: !!answer,
       answers: answer?.interactive?.role === 'answers' ? answer.interactive.answers : undefined,
     };
-  }));
+  };
+  const recipients: Array<Awaited<ReturnType<typeof resultOf>>> = [];
+  for (let i = 0; i < copies.length; i += SUMMARY_READS_AT_ONCE) {
+    recipients.push(...await Promise.all(copies.slice(i, i + SUMMARY_READS_AT_ONCE).map(resultOf)));
+  }
   const first = copies[0];
   return {
     broadcast_id: broadcastId,

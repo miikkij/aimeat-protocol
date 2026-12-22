@@ -21,6 +21,8 @@
  *   readInboxOrganize · archiveConversations · updateInboxOrganize · organizeView
  * @usage const rec = await readInboxOrganize(storage, ghii); await archiveConversations(storage, ghii, ids, false);
  * @version-history
+ *   v1.1.1 -- 2026-12-22 -- The live event of a change names the owner whose list it is (security review
+ *     portion 32, F-7d1c367048).
  *   v1.1.0 -- 2026-09-13 -- The per-owner write queue moved to utils/serial-by-key.ts, shared with the
  *     notification settings record. Behaviour unchanged.
  *   v1.0.0 -- 2026-09-13 -- Initial, with the Messages list's sections, rules and archive.
@@ -163,8 +165,8 @@ async function writeInboxOrganize(storage: Storage, ownerGhii: string, rec: Inbo
     key: INBOX_ORGANIZE_KEY, ownerGaii: ownerGhii, value: clean, visibility: 'private', tags: ['settings', 'messages'],
     ttlHours: null, version: (existing?.version || 0) + 1, createdAt: existing?.createdAt || now, updatedAt: now,
   });
-  // The list is composed with this record, so every open Messages page has to look again.
-  emitChange('messages');
+  // The list is composed with this record, so this person's open Messages pages have to look again.
+  emitChange('messages', ownerGhii);
   return clean;
 }
 

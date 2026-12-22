@@ -14,6 +14,8 @@
  * @structure groupActor() · openGroupAs()
  * @usage const r = await openGroupAs(ctx, { principal, scopes, members, subject, body, pipeline: 'rest.messages_group_create' });
  * @version-history
+ *   2026-12-22 — groupErrorStatus takes any code: a member change answers the team approval's own too
+ *     (security review portion 32, F-6bf89ca395).
  *   v1.1.0 — 2026-11-15 — The team approval gate before the send turn (services/team/action-gate.ts, T7).
  *   v1.0.0 — 2026-10-21 — Initial: user-created group chat (wish-ryhm-keskustelu-viestit-puolelle).
  */
@@ -61,8 +63,8 @@ const STATUS: Record<GroupManageError, number> = {
 };
 
 /** The HTTP status for a group refusal, shared by every REST endpoint of group chat. */
-export function groupErrorStatus(code: GroupManageError): number {
-  return STATUS[code] ?? 400;
+export function groupErrorStatus(code: string): number {
+  return STATUS[code as GroupManageError] ?? 400;
 }
 
 /**
