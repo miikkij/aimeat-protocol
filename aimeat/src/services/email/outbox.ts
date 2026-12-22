@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description One mail through the node's own transport (SMTP or Microsoft Graph), with its retries kept in the stored
  *   outbox (services/outbox.ts) so a restart inside the retry window resumes them. The schedule
- *   (1 s, 3 s, 9 s), the log lines and the counters (email_sent, email_retried, email_failed) are
- *   the ones services/email.ts had in withRetry, unchanged.
+ *   (1 s, 3 s, 9 s) and the counters (email_sent, email_retried, email_failed) are the ones
+ *   services/email.ts had in withRetry. The log lines name the mail's type, never its subject or an address.
  *
  *   THE STORED MAIL IS ENCRYPTED. A waiting mail can hold a sign-in link or a verification code, so
  *   it is stored only as ciphertext bound to its outbox entry (encryption.ts encryptBound), and only
@@ -16,6 +16,8 @@
  *   const sendMail = createMailSender(transporter, { config, storage });
  *   const ok = await sendMail({ from, to, subject, html, text, type: 'notification' });
  * @version-history
+ *   v1.1.1 -- 2026-12-22 -- The log lines carry the mail's type in place of its subject, and the error
+ *     has no address in it (security review portion 37, F-6b897f4a05).
  *   v1.1.0 -- 2026-12-09 -- Each attempt records its outcome for the admin Email page (transport-health.ts),
  *     and the last error carries the transport's code. The schedule and the retries are unchanged.
  *   v1.0.1 -- 2026-11-05 -- contextOf exported for the data key's re-encrypt job (codebase analysis
@@ -44,7 +46,7 @@ export interface EmailAttachment {
 }
 
 export interface MailPayload {
-    from: string;
+    from: string | { name: string; address: string };
     to: string;
     subject: string;
     html: string;
@@ -87,22 +89,22 @@ export function createMailSender(
                 // admin Email page shows the newest failure with its code (transport-health.ts).
                 const failure = noteMailFailure(err);
                 m.lastError = `${failure.code}: ${failure.message}`;
-                logger.debug(`Email attempt failed: ${m.subject}`, { error: m.lastError });
+                logger.debug(`Email attempt failed: ${m.type}`, { error: m.lastError });
                 return false;
             }
             noteMailSent();
-            // Never log email addresses (privacy)
-            logger.info(`Email sent successfully: ${m.subject}`);
+            // No address and no subject in the log: the subject can be somebody's own words. The type
+            // says which kind of mail it was, and transport-health.ts takes addresses out of the error.
+            logger.info(`Email sent successfully: ${m.type}`);
             getStats()?.incrementTyped('email_sent', m.type);
             return true;
         },
         onRetry(m, attemptNo, delay) {
-            logger.warn(`Email send failed (${m.subject}), retry ${attemptNo}/${RETRY_DELAYS.length} in ${delay}ms`);
+            logger.warn(`Email send failed (${m.type}), retry ${attemptNo}/${RETRY_DELAYS.length} in ${delay}ms`);
             getStats()?.incrementTyped('email_retried', m.type);
         },
         async onExhausted(m) {
-            // Never log email addresses (privacy)
-            logger.error(`Email send failed after retries: ${m.subject}`, { error: m.lastError });
+            logger.error(`Email send failed after retries: ${m.type}`, { error: m.lastError });
             getStats()?.incrementTyped('email_failed', m.type);
         },
         seal(m, id) {

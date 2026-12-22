@@ -11,14 +11,27 @@
  *   A failure carries a stable `code` when the transport set one (graph-transport.ts and
  *   entra-app-token.ts set theirs on every error they throw); an SMTP error carries the mail
  *   library's code (EAUTH, ECONNECTION, ETIMEDOUT) or none.
- * @structure MailTransportError · MailTransportFailure · noteMailFailure · noteMailSent · mailTransportHealth ·
- *   resetMailTransportHealth
+ *
+ *   NO ADDRESS IS KEPT. A mail server commonly quotes the recipient in its refusal, and this message is
+ *   shown on the Email page and written to the node log, so every address in it is replaced before it
+ *   is kept. The code, the status and the rest of the server's sentence stay: they name the fault.
+ * @structure MailTransportError · MailTransportFailure · withoutAddresses · noteMailFailure · noteMailSent ·
+ *   mailTransportHealth · resetMailTransportHealth
  * @usage
  *   noteMailFailure(err);              // in the outbox attempt's catch
  *   const { lastFailure } = mailTransportHealth();
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The kept message has no e-mail address in it (security review portion 37,
+ *     F-6b897f4a05).
  *   v1.0.0 — 2026-12-09 — Initial, with the Microsoft Graph transport.
  */
+
+import { scrubEmails } from '../decide/scrub-detect.js';
+
+/** `text` with every e-mail address replaced, `<bob@host>` without a top-level domain included. */
+export function withoutAddresses(text: string): string {
+  return scrubEmails(text, () => '[address]').replace(/<[^<>\s]*@[^<>\s]*>/g, '<[address]>');
+}
 
 /** An error a mail transport throws: a stable code, the sentence that names the fix, the far end's status. */
 export class MailTransportError extends Error {
@@ -56,7 +69,7 @@ export function noteMailFailure(err: unknown): MailTransportFailure {
   const status = typeof e.status === 'number' ? e.status : typeof e.responseCode === 'number' ? e.responseCode : null;
   const failure: MailTransportFailure = {
     code: typeof e.code === 'string' && e.code ? e.code : 'UNKNOWN',
-    message: typeof e.message === 'string' && e.message ? e.message : String(err),
+    message: withoutAddresses(typeof e.message === 'string' && e.message ? e.message : String(err)),
     status,
     at: new Date().toISOString(),
   };

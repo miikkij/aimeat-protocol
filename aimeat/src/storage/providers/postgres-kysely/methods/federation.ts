@@ -8,6 +8,9 @@
  *   queue (with best-effort mailboxUsedBytes accounting), and the genesis-peer registry. Translated
  *   1:1 from the Prisma (Mongo) provider against the same tables.
  * @version-history
+ *   v1.7.0 — 2026-12-22 — createMailboxItemWithinQuota(): one conditional add of the size and the insert in
+ *     one transaction. A delete takes away the size of the rows it deleted, so two deletes of one item
+ *     subtract once (security review portion 37, F-d955a71de0).
  *   v1.6.0 — 2026-12-22 — updatePeeringRequest writes every field it is given, as the SQLite provider does;
  *     it wrote only status, so a join asked again at another tier kept the first tier on PostgreSQL.
  *   v1.5.0 — 2026-12-03 — countPeerPqPins(): active federation and genesis peers, and the pinned ones.
@@ -263,6 +266,22 @@ export const federationMethods = {
       .where('id', '=', item.personalNodeId).execute().catch(err => logger.warn('createMailboxItem: side-effect update failed', { error: String(err) }));
     return item;
   },
+  async createMailboxItemWithinQuota(this: PostgresKyselyStorage, item: MailboxItemRecord): Promise<MailboxItemRecord | null> {
+    return this.transaction(async () => {
+      // The update locks the node's row, so items that arrive together are counted one after another.
+      const r = await this.db.updateTable('PersonalNode').set({ mailboxUsedBytes: sql`"mailboxUsedBytes" + ${item.sizeBytes}` })
+        .where('id', '=', item.personalNodeId)
+        .where(sql<boolean>`"mailboxUsedBytes" + ${item.sizeBytes} <= "mailboxQuotaBytes"`).executeTakeFirst();
+      if (Number(r.numUpdatedRows ?? 0) === 0) return null;
+      await this.db.insertInto('MailboxItem').values({
+        id: item.id, personalNodeId: item.personalNodeId, type: item.type, fromGaii: item.fromGaii, toGaii: item.toGaii,
+        payload: item.payload, sizeBytes: item.sizeBytes, retentionDays: item.retentionDays,
+        expiresAt: new Date(item.expiresAt), createdAt: new Date(item.createdAt),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any).execute();
+      return item;
+    });
+  },
   async getMailboxItem(this: PostgresKyselyStorage, id: string): Promise<MailboxItemRecord | null> {
     const r = await this.db.selectFrom('MailboxItem').selectAll().where('id', '=', id).executeTakeFirst();
     return r ? toMailboxItem(r) : null;
@@ -275,10 +294,9 @@ export const federationMethods = {
     return (await q.execute()).map(toMailboxItem);
   },
   async deleteMailboxItem(this: PostgresKyselyStorage, id: string): Promise<boolean> {
-    const item = await this.db.selectFrom('MailboxItem').select(['personalNodeId', 'sizeBytes']).where('id', '=', id).executeTakeFirst();
+    const item = await this.db.deleteFrom('MailboxItem').where('id', '=', id).returning(['personalNodeId', 'sizeBytes']).executeTakeFirst();
     if (!item) return false;
-    await this.db.deleteFrom('MailboxItem').where('id', '=', id).execute();
-    await this.db.updateTable('PersonalNode').set({ mailboxUsedBytes: sql`"mailboxUsedBytes" - ${item.sizeBytes}` })
+    await this.db.updateTable('PersonalNode').set({ mailboxUsedBytes: sql`greatest(0, "mailboxUsedBytes" - ${item.sizeBytes})` })
       .where('id', '=', item.personalNodeId).execute().catch(err => logger.warn('deleteMailboxItem: side-effect update failed', { error: String(err) }));
     return true;
   },
@@ -295,16 +313,15 @@ export const federationMethods = {
   },
   async cleanExpiredMailboxItems(this: PostgresKyselyStorage): Promise<number> {
     const now = new Date();
-    const expired = await this.db.selectFrom('MailboxItem').select(['personalNodeId', 'sizeBytes']).where('expiresAt', '<', now).execute();
+    const expired = await this.db.deleteFrom('MailboxItem').where('expiresAt', '<', now).returning(['personalNodeId', 'sizeBytes']).execute();
     if (expired.length === 0) return 0;
     const nodeBytes = new Map<string, number>();
     for (const item of expired) nodeBytes.set(item.personalNodeId, (nodeBytes.get(item.personalNodeId) ?? 0) + item.sizeBytes);
     for (const [nodeId, bytes] of nodeBytes) {
-      await this.db.updateTable('PersonalNode').set({ mailboxUsedBytes: sql`"mailboxUsedBytes" - ${bytes}` })
+      await this.db.updateTable('PersonalNode').set({ mailboxUsedBytes: sql`greatest(0, "mailboxUsedBytes" - ${bytes})` })
         .where('id', '=', nodeId).execute().catch(err => logger.warn('cleanExpiredMailboxItems: side-effect update failed', { error: String(err) }));
     }
-    const r = await this.db.deleteFrom('MailboxItem').where('expiresAt', '<', now).executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0);
+    return expired.length;
   },
 
   // ── Genesis Peers (Phase 3.4; business key = record id ↔ DB `id`) ──

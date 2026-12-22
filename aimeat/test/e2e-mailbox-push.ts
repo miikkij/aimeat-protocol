@@ -45,6 +45,8 @@
  * @usage
  *   cd aimeat && pnpm exec node --import tsx test/e2e-mailbox-push.ts
  * @version-history
+ *   2026-12-22 -- Phase 3: an unconfirmed address gets no mail and the settings say so; the owner then
+ *     confirms it, which the mail assertions after it now need (security review portion 37, F-d9df1b509d).
  *   2026-12-15 -- Rule 2b: the bell notification created through the public route reads back on the owner's list.
  *   2026-12-04 -- The quiet hours window ends two minutes ahead: one minute failed when the PATCH and the check straddled a minute boundary.
  *   v1.2.0 -- 2026-10-18 -- A third, older notification of type direct_message: the digest prints it first under "Messages", said from its locale key, before the two held ones under "Everything else".
@@ -580,6 +582,30 @@ async function run(): Promise<void> {
         const list = await json(`/v1/personal/push/subscriptions/${encodeURIComponent(personalNodeId)}`, { headers: bearer(tokenA) });
         assert(list.body.data.total === 1, `one subscription expected: ${short(list.body.data)}`);
         assert(list.body.data.subscriptions[0].failure_count === 0, `starts clean: ${short(list.body.data.subscriptions[0])}`);
+    });
+
+    // The notice goes only to an address the account has confirmed (security review portion 37,
+    // F-d9df1b509d), so the owner confirms theirs here; every assertion below stays as it was.
+    await test('an address the owner has not confirmed gets no mail, the settings say so, and confirming it clears that', async () => {
+        const url = `/v1/personal/anchor/${encodeURIComponent(personalNodeId)}/notifications`;
+        const patch = await json(url, {
+            method: 'PATCH', headers: bearer(tokenA),
+            body: JSON.stringify({ enabled: true, quietHoursUtc: null, channels: ['email'], email: mailboxEmail, notifyTypes: ['work_assignment', 'action_request'] }),
+        });
+        assert(patch.status === 200 && patch.body.data.email === mailboxEmail, `patch ${patch.status}: ${short(patch.body)}`);
+        assert(patch.body.data.email_confirmed === false && /no confirmed email address/.test(String(patch.body.data.email_note)),
+            `the settings must say the address waits for its proof: ${short(patch.body.data)}`);
+        const r = await json(`/v1/personal/push/test/${encodeURIComponent(personalNodeId)}`, { method: 'POST', headers: bearer(tokenA), body: '{}' });
+        assert(r.body.data.test_sent === false && r.body.data.reason === 'email_not_confirmed', `nothing goes to an unconfirmed address: ${short(r.body.data)}`);
+        assert(smtp!.mailTo(mailboxEmail).length === 0, `a mail went out: ${smtp!.mailTo(mailboxEmail).length}`);
+
+        const ask = await json('/v1/ghii/email/verify', { method: 'POST', headers: bearer(tokenA), body: JSON.stringify({ email: mailboxEmail }) });
+        assert(ask.status === 200, `email/verify ${ask.status}: ${short(ask.body)}`);
+        const code = (await smtp!.waitForMail(mailboxEmail, /\b\d{6}\b/)).text.match(/\b\d{6}\b/)?.[0];
+        const confirm = await json('/v1/ghii/email/confirm', { method: 'POST', headers: bearer(tokenA), body: JSON.stringify({ code, verification_id: ask.body.data.verification_id }) });
+        assert(confirm.status === 200, `email/confirm ${confirm.status}: ${short(confirm.body)}`);
+        const back = await json(url, { headers: bearer(tokenA) });
+        assert(back.body.data.email_confirmed === true && back.body.data.email_note === null, `confirmed now: ${short(back.body.data)}`);
     });
 
     await test('web push fails, email succeeds, and the mail says what is waiting', async () => {

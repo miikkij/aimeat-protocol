@@ -4,6 +4,8 @@
  *   handling of the webhook secret.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-webhook
  * @version-history
+ *   2026-12-22 — 6a2 and 6a3: a test of the webhook counts as an event's delivery does (security review
+ *     portion 37, coherence C8).
  *   2026-12-16 — 5d: the test event arrives in the v1 envelope (version, agent_gaii, node_id) with an
  *     X-AIMEAT-Delivery id, as a real event does (security review portion 20, coherence C4). Red on
  *     the old source at the delivery id: the test route sent none.
@@ -404,6 +406,51 @@ await test('6a. A queued task reaches the receiver as a signed task event in the
     assert(!!logged, 'the delivery log has no success entry for the task event');
     const cfg = await json(`/v1/agents/${agentName}/webhook`, { headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(cfg.body.data.fail_count === 0, `a success resets the fail count: ${cfg.body.data.fail_count}`);
+});
+
+// Coherence C8 (security review portion 37): the test route kept its own books. A success left the
+// failure count, and no number of failed tests switched the webhook off.
+await test('6a2. A failed test counts one failure, and a test that works sets the count to 0', async () => {
+    const auth = { Authorization: `Bearer ${ownerToken}` };
+    const readHook = async () => (await json(`/v1/agents/${agentName}/webhook`, { headers: auth })).body.data;
+    receiverStatus = 500;
+    try {
+        const bad = await json(`/v1/agents/${agentName}/webhook/test`, { method: 'POST', headers: auth });
+        assert(bad.status === 200 && bad.body.data.delivered === false, `failing test: ${bad.status} ${JSON.stringify(bad.body.data)}`);
+    } finally { receiverStatus = 200; }
+    const after = await readHook();
+    assert(after.fail_count === 1 && after.enabled === true, `after one failure: ${JSON.stringify(after)}`);
+    const good = await json(`/v1/agents/${agentName}/webhook/test`, { method: 'POST', headers: auth });
+    assert(good.status === 200 && good.body.data.delivered === true, `working test: ${good.status} ${JSON.stringify(good.body.data)}`);
+    const healed = await readHook();
+    assert(healed.fail_count === 0 && healed.enabled === true, `after a success: ${JSON.stringify(healed)}`);
+});
+
+await test('6a3. The tenth failed test in a row switches the webhook off, and a test that works switches it on again', async () => {
+    const auth = { Authorization: `Bearer ${ownerToken}` };
+    const readHook = async () => (await json(`/v1/agents/${agentName}/webhook`, { headers: auth })).body.data;
+    receiverStatus = 500;
+    try {
+        for (let i = 1; i <= 10; i++) {
+            const bad = await json(`/v1/agents/${agentName}/webhook/test`, { method: 'POST', headers: auth });
+            assert(bad.status === 200 && bad.body.data.delivered === false, `failing test ${i}: ${bad.status} ${JSON.stringify(bad.body)}`);
+            if (i === 9) assert((await readHook()).enabled === true, 'the ninth failure switched the webhook off');
+        }
+    } finally { receiverStatus = 200; }
+    const off = await readHook();
+    assert(off.enabled === false && off.fail_count === 10 && off.url === WEBHOOK_URL, `after ten failures: ${JSON.stringify(off)}`);
+    const good = await json(`/v1/agents/${agentName}/webhook/test`, { method: 'POST', headers: auth });
+    assert(good.status === 200 && good.body.data.delivered === true, `working test: ${good.status} ${JSON.stringify(good.body.data)}`);
+    const on = await readHook();
+    assert(on.enabled === true && on.fail_count === 0, `after the working test: ${JSON.stringify(on)}`);
+    // The step that matters: an event is delivered again, with the secret the owner had.
+    received.length = 0;
+    const t = await json(`/v1/agents/${agentName}/tasks`, {
+        method: 'POST', headers: auth, body: JSON.stringify({ title: 'After the repair', description: 'Delivered again', status: 'queued' }),
+    });
+    assert(t.status === 201, `task ${t.status}: ${JSON.stringify(t.body?.error)}`);
+    const d = await waitForDelivery(x => ['task.queued', 'task.approved'].includes(String(x.headers['x-aimeat-event'])));
+    assert(d.headers['x-aimeat-signature'] === expectedSignature(SIGNING_SECRET, d.raw), 'the event after the repair is not signed with the kept secret');
 });
 
 // ─── Phase 6b: Integration subtab composite (mount fold) ───

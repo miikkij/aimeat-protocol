@@ -15,6 +15,9 @@
  * @structure EMAIL_RE · SHARE_MAIL · mailParties · noticeSuperseded · noticeWithdrawn
  * @usage void noticeSuperseded(deps, ownerGhii, name, previousHash, newHash);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — One mail per party and event, and each takes a turn of the account's mail
+ *     allowance: three shares of one party gave it three mails, and nothing counted them (security
+ *     review portion 37, coherence C5).
  *   v1.0.2 — 2026-12-23 — Both mails in the data owner's language (en, fi, es).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
@@ -26,6 +29,7 @@ import type { ConsentRecord, Storage } from '../../storage/interface.js';
 import { bare } from './contract.js';
 import { nodeContext } from '../node/context.js';
 import { sendMail } from '../mail-gate.js';
+import { takeMailSendOnNode } from '../account/limits.js';
 import { recipientLocale } from '../notifications/recipient-words.js';
 import type { Locale } from '../../i18n.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -38,10 +42,6 @@ type StoreDeps = { storage: Storage };
 
 /** A contact the node mails: one address, nothing around it. */
 export const EMAIL_RE = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
-
-/** Why a share notice draws on no account count (mail-gate.ts third-party). */
-const SHARE_NOTICE_BOUND = 'The node\'s own notice of a publish or a withdrawal the owner made: one mail per live share, '
-    + 'to the contact of a party the owner already shares with.';
 
 interface ShareMail { subject: string; body: (partyName: string) => string }
 
@@ -94,20 +94,29 @@ export const SHARE_MAIL: Record<Locale, {
     },
 };
 
-/** Mail the party of each share. Answers how many mails were sent. */
+/**
+ * Mail each party of `shares` once, however many of the shares are its own. Answers how many mails
+ * were sent. Each mail takes a turn of the account's mail allowance, as the party link does
+ * (parties/invite.ts sendShareLink): the contact is an address the owner typed. With no turn left the
+ * rest are not mailed and the log says how many (security review portion 37, C5).
+ */
 async function mailParties(
     deps: StoreDeps, ownerGhii: string, shares: ConsentRecord[], subject: string, body: (partyName: string) => string,
 ): Promise<number> {
     const mail = nodeContext().email;
     if (!mail?.enabled || !shares.length) return 0;
-    const parties = (await readParties(deps.storage, ownerGhii)).parties;
+    const uids = new Set(shares.map(share => shareMetaOf(share).partyUid));
+    const parties = (await readParties(deps.storage, ownerGhii)).parties
+        .filter(p => uids.has(p.uid) && EMAIL_RE.test(p.contact?.trim() ?? ''));
     let sent = 0;
-    for (const share of shares) {
-        const party = parties.find(p => p.uid === shareMetaOf(share).partyUid);
-        const to = party?.contact?.trim();
-        if (!party || !to || !EMAIL_RE.test(to)) continue;
+    for (const [i, party] of parties.entries()) {
         try {
-            if (await sendMail(mail, { kind: 'third-party', to, count: { uncounted: SHARE_NOTICE_BOUND } },
+            const turn = await takeMailSendOnNode(ownerGhii);
+            if (!turn.ok) {
+                logger.warn('datapackage share notice: the account has used its mail allowance, the rest are not mailed', { owner: ownerGhii, notMailed: parties.length - i });
+                break;
+            }
+            if (await sendMail(mail, { kind: 'third-party', to: party.contact!.trim(), count: { turn } },
                 { form: 'notification', subject, body: body(party.displayName || party.name) }) === 'sent') sent++;
         } catch (err) {
             logger.warn('datapackage share notice: a mail could not be sent', { owner: ownerGhii, party: party.name, error: String(err) });

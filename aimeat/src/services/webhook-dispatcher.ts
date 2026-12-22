@@ -14,9 +14,9 @@
  *   - signedWebhookHeaders(event, secret, body, deliveryId) -- the headers of one signed delivery (also the test route's)
  *   - fireOnce(delivery, attemptNo) -- one signed POST to the webhook as it is now; the retries run in the stored outbox (outbox.ts)
  *   - recordFinalFailure(delivery, attempts) -- every attempt failed
- *   - onSuccess(agentGaii) -- resets fail counter
- *   - onFailure(agentGaii, failCount) -- increments counter, auto-disables at threshold
- *   - logDelivery(agentGaii, event, payload, result) -- persists + prunes
+ *   - heldBack(agent, agentGaii, event) -- the agent is stopped or its account deactivated: no event now
+ *   - The failure count, the switch-off at the tenth failure and the delivery log are
+ *     webhook/delivery-books.ts, shared with POST /v1/agents/:name/webhook/test
  *
  * @usage
  *   import { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
@@ -60,6 +60,9 @@
  *   See: docs/superpowers/specs/2026-05-23-agent-integration-architecture-design.md, Appendix A
  *
  * @version-history
+ *   2026-12-22 -- A retry asks again whether the agent is stopped or its account deactivated, as the
+ *     first attempt does (F-46bc853c89). The bookkeeping moved to webhook/delivery-books.ts (coherence
+ *     C8). Security review portion 37.
  *   2026-12-16 -- Every attempt reads the agent's webhook as it is then: a retry goes to the changed
  *     address with the changed secret, and a removed or switched-off webhook ends the delivery with no
  *     failure counted. X-AIMEAT-Delivery is one id per delivery, the same on its retries. The headers
@@ -79,7 +82,7 @@
  */
 
 import { createHmac, randomUUID } from 'node:crypto';
-import type { Storage, WebhookDeliveryLog } from '../storage/interface.js';
+import type { AgentRecord, Storage } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import { validateOutboundUrl, safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
@@ -88,17 +91,12 @@ import { type WebhookEventType, buildWebhookEnvelope } from '../models/webhook-s
 import { isStopped, isWakeWebhookEvent } from './agent/stop-rules.js';
 import { deliverWithRetries, registerOutboxHandler } from './outbox.js';
 import { deactivatedSince } from './account/deactivated.js';
+import { recordWebhookSuccess, recordWebhookFailure, logWebhookDelivery } from './webhook/delivery-books.js';
 
 // ── Constants ──────────────────────────────────────────────────────────
 
 /** Retry delays in ms: 5s, 30s, 2min */
 const RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
-
-/** Auto-disable webhook after this many consecutive failures */
-const MAX_CONSECUTIVE_FAILURES = 10;
-
-/** Keep only the last N delivery log entries per agent */
-const DELIVERY_LOG_KEEP = 50;
 
 /** HTTP timeout for each delivery attempt */
 const FETCH_TIMEOUT_MS = 10_000;
@@ -144,14 +142,6 @@ export interface DispatchOptions {
   storage: Storage;
 }
 
-interface DeliveryResult {
-  status: 'success' | 'failed';
-  httpStatus?: number;
-  errorMessage?: string;
-  attemptCount: number;
-  latencyMs: number;
-}
-
 // ── Factory ────────────────────────────────────────────────────────────
 
 export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
@@ -163,8 +153,8 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
    * IT NEVER REJECTS, AND THAT IS THE POINT. Fifteen call sites invoke this and exactly one of them
    * awaits or catches — every other one is `webhookDispatcher.dispatchWebhookEvent(...)` on its own
    * line, after the route has already answered 200. So a throw ABOVE the inner try blocks (the agent
-   * lookup is a database read) was an unhandled rejection: the webhook was never sent, onFailure
-   * never ran, webhookFailCount stayed clean, and nothing anywhere said so. Wrapping it here rather
+   * lookup is a database read) was an unhandled rejection: the webhook was never sent, no failure was
+   * recorded, webhookFailCount stayed clean, and nothing anywhere said so. Wrapping it here rather
    * than at fifteen call sites is the same argument as withDeclaredInputOnly on the CLI dispatch —
    * a per-caller version leaves whichever one somebody forgets still swallowing it, which is the bug.
    *
@@ -198,23 +188,7 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       return;
     }
 
-    // A stopped agent is not woken for new work over its webhook either (services/agent/stop-rules.ts).
-    // Events about work it is already doing still go out.
-    if (isStopped(agent) && isWakeWebhookEvent(event)) {
-      logger.debug('Webhook dispatch: skipped (the agent is stopped)', { agentGaii, event });
-      return;
-    }
-
-    // A deactivated account's agents get no webhook, as its schedules do not run
-    // (services/account/deactivated.ts). Nothing is switched off or counted, so reactivation resumes
-    // delivery. A failed owner read is logged and does not stop the delivery: this path never rejects.
-    let deactivated: string | null = null;
-    try { deactivated = await deactivatedSince(storage, agentGaii); }
-    catch (err) { logger.warn('Webhook dispatch: the account could not be read', { agentGaii, event, ...errorFields(err) }); }
-    if (deactivated) {
-      logger.info('Webhook dispatch: skipped (the account is deactivated)', { agentGaii, event, since: deactivated });
-      return;
-    }
+    if (await heldBack(agent, agentGaii, event)) return;
 
     // Check webhook is configured and enabled
     if (!agent.webhookUrl || !agent.webhookEnabled) {
@@ -236,8 +210,8 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
         url: agent.webhookUrl,
         reason: urlCheck.reason,
       });
-      await onFailure(agentGaii, agent.webhookFailCount ?? 0);
-      await logDelivery(agentGaii, event, data, {
+      await recordWebhookFailure(storage, agentGaii);
+      await logWebhookDelivery(storage, agentGaii, event, data, {
         status: 'failed',
         errorMessage: `URL validation failed: ${urlCheck.reason}`,
         attemptCount: 0,
@@ -262,6 +236,31 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
   }
 
   /**
+   * Whether this event is not for this agent now. The first attempt and every retry ask it, because
+   * both answers can change inside the retry window, and after a restart (F-46bc853c89).
+   *
+   * A stopped agent is not woken for new work over its webhook either (services/agent/stop-rules.ts);
+   * events about work it is already doing still go out. A deactivated account's agents get no webhook,
+   * as its schedules do not run (services/account/deactivated.ts). Nothing is switched off or counted,
+   * so a start or a reactivation resumes delivery. A failed owner read is logged and does not stop the
+   * delivery: this path never rejects.
+   */
+  async function heldBack(agent: AgentRecord, agentGaii: string, event: WebhookEventType): Promise<boolean> {
+    if (isStopped(agent) && isWakeWebhookEvent(event)) {
+      logger.debug('Webhook dispatch: skipped (the agent is stopped)', { agentGaii, event });
+      return true;
+    }
+    let deactivated: string | null = null;
+    try { deactivated = await deactivatedSince(storage, agentGaii); }
+    catch (err) { logger.warn('Webhook dispatch: the account could not be read', { agentGaii, event, ...errorFields(err) }); }
+    if (deactivated) {
+      logger.info('Webhook dispatch: skipped (the account is deactivated)', { agentGaii, event, since: deactivated });
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * One HTTP POST, signed, with a 10 s timeout, and its bookkeeping on success. The retry schedule
    * (5 s, 30 s, 2 min) and the final failure are the outbox handler's (registered below).
    *
@@ -280,6 +279,8 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       logger.info('Webhook delivery dropped (the webhook was removed or switched off)', { agentGaii, event, attempt: attemptNo });
       return true;
     }
+    // dispatch() asked this just before the first attempt.
+    if (attemptNo > 1 && await heldBack(current, agentGaii, event)) return true;
     const url = current.webhookUrl;
 
     try {
@@ -299,16 +300,10 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       }
       // Success (2xx)
       logger.info('Webhook delivered', { agentGaii, event, attempt: attemptNo, httpStatus: response.status, latencyMs });
-      // THE BOOKKEEPING CAN FAIL TOO. Each step is a database write; a throw here is caught and
-      // logged below rather than counted as a failed delivery, which would send the event again.
-      try {
-        await onSuccess(agentGaii);
-        await logDelivery(agentGaii, event, data, { status: 'success', httpStatus: response.status, attemptCount: attemptNo, latencyMs });
-      } catch (err) {
-        logger.error('Webhook delivery bookkeeping failed after the request finished', {
-          agentGaii, event, attempt: attemptNo, error: err instanceof Error ? err.message : String(err),
-        });
-      }
+      // THE BOOKKEEPING CAN FAIL TOO. Each step is a database write; both functions log their own failure
+      // and never reject, so it is not counted as a failed delivery, which would send the event again.
+      await recordWebhookSuccess(storage, agentGaii);
+      await logWebhookDelivery(storage, agentGaii, event, data, { status: 'success', httpStatus: response.status, attemptCount: attemptNo, latencyMs });
       return true;
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
@@ -323,12 +318,9 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     const { agentGaii, event, data } = d;
     logger.error('Webhook delivery failed permanently', { agentGaii, event, totalAttempts: attempts });
 
-    // Load current fail count (may have changed during retries)
-    const agent = await storage.getAgent(agentGaii);
-    const currentFailCount = agent?.webhookFailCount ?? 0;
-    await onFailure(agentGaii, currentFailCount);
+    await recordWebhookFailure(storage, agentGaii);
 
-    await logDelivery(agentGaii, event, data, {
+    await logWebhookDelivery(storage, agentGaii, event, data, {
       status: 'failed',
       httpStatus: d.last?.httpStatus,
       errorMessage: d.last?.errorMessage ?? 'failed',
@@ -358,76 +350,6 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       return { agentGaii: s.agentGaii, event: s.event as WebhookEventType, data: (s.data ?? {}) as Record<string, unknown>, body: s.body, deliveryId };
     },
   });
-
-  /**
-   * Handle successful delivery: reset fail counter and record timestamp.
-   */
-  async function onSuccess(agentGaii: string): Promise<void> {
-    try {
-      await storage.updateAgent(agentGaii, {
-        webhookFailCount: 0,
-        webhookLastSuccess: new Date().toISOString(),
-      });
-    } catch (err) {
-      logger.error('Failed to update agent webhook success state', { agentGaii, ...errorFields(err) });
-    }
-  }
-
-  /**
-   * Handle failed delivery: increment fail counter, auto-disable at threshold.
-   */
-  async function onFailure(agentGaii: string, currentFailCount: number): Promise<void> {
-    const newFailCount = currentFailCount + 1;
-    try {
-      const updates: Record<string, unknown> = {
-        webhookFailCount: newFailCount,
-        webhookLastFailure: new Date().toISOString(),
-      };
-
-      if (newFailCount >= MAX_CONSECUTIVE_FAILURES) {
-        updates.webhookEnabled = false;
-        logger.warn('Webhook auto-disabled after consecutive failures', {
-          agentGaii,
-          failCount: newFailCount,
-          threshold: MAX_CONSECUTIVE_FAILURES,
-        });
-      }
-
-      await storage.updateAgent(agentGaii, updates);
-    } catch (err) {
-      logger.error('Failed to update agent webhook failure state', { agentGaii, ...errorFields(err) });
-    }
-  }
-
-  /**
-   * Persist a delivery log entry and prune old records.
-   */
-  async function logDelivery(
-    agentGaii: string,
-    event: WebhookEventType,
-    data: Record<string, unknown>,
-    result: DeliveryResult,
-  ): Promise<void> {
-    const log: WebhookDeliveryLog = {
-      id: randomUUID(),
-      agentGaii,
-      event,
-      payload: data,
-      status: result.status,
-      httpStatus: result.httpStatus,
-      errorMessage: result.errorMessage,
-      attemptCount: result.attemptCount,
-      latencyMs: result.latencyMs,
-      createdAt: new Date().toISOString(),
-    };
-
-    try {
-      await storage.appendDeliveryLog(log);
-      await storage.pruneDeliveryLog(agentGaii, DELIVERY_LOG_KEEP);
-    } catch (err) {
-      logger.error('Failed to persist webhook delivery log', { agentGaii, event, ...errorFields(err) });
-    }
-  }
 
   return { dispatchWebhookEvent };
 }

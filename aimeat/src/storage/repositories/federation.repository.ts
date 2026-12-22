@@ -14,6 +14,8 @@
  *   - *GenesisPeer: genesis-peer registry
  *
  * @version-history
+ *   v1.3.0 — 2026-12-22 — createMailboxItemWithinQuota(): the quota test and the add are one step
+ *     (security review portion 37, F-d955a71de0).
  *   v1.2.0 — 2026-12-03 — countPeerPqPins(): active peers and the ones with a pinned ML-DSA-65 key.
  *   v1.1.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id (secaudit2026nov26).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
@@ -49,6 +51,11 @@ export interface FederationRepository {
   updatePersonalNode(nodeId: string, updates: Partial<PersonalNodeRecord>): Promise<PersonalNodeRecord | null>;
   deletePersonalNode(nodeId: string): Promise<boolean>;
   createMailboxItem(item: MailboxItemRecord): Promise<MailboxItemRecord>;
+  /**
+   * Store an item for a registered personal node when its size still fits the node's quota, and add the
+   * size in the same step; null, and nothing stored, when it does not fit or the node is not registered.
+   */
+  createMailboxItemWithinQuota(item: MailboxItemRecord): Promise<MailboxItemRecord | null>;
   getMailboxItem(id: string): Promise<MailboxItemRecord | null>;
   listMailboxItems(personalNodeId: string, opts?: { type?: string; limit?: number }): Promise<MailboxItemRecord[]>;
   deleteMailboxItem(id: string): Promise<boolean>;

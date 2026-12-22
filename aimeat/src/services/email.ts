@@ -51,11 +51,14 @@
  *     leaves the service disabled and is recorded for the admin Email page (email/transport-health.ts).
  *     Through Graph an unset From becomes the mailbox's address. smtpTransportOptions() moved there.
  *   2026-12-23 -- The two sign-in subjects come from the template table, so a Spanish reader gets Spanish.
+ *   2026-12-22 -- sendWithAttachments() gives the display name and the address as two fields. Joined
+ *     into one string, a configured From with a name of its own put ">" at the end of the caller's
+ *     name, and a name that ends in a backslash broke the address (security review portion 37).
  */
 
 import type { Transporter } from 'nodemailer';
 import type { AimeatConfig } from '../config.js';
-import { createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
+import { addressOf, createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
 import { noteMailFailure } from './email/transport-health.js';
 import { logger } from '../utils/logger.js';
 import { nodeContext, provideNodeService } from './node/context.js';
@@ -127,8 +130,8 @@ function createDisabledService(): EmailService {
 }
 
 // ── Transport options ────────────────────────────────────
-// The SMTP options and the Graph transport are built in services/email/node-transport.ts, which the
-// personal-node mail notice (mailbox-notification.ts) shares. Re-exported for the callers that import it here.
+// The SMTP options and the Graph transport are built in services/email/node-transport.ts. Re-exported
+// for the callers that import it here.
 export { smtpTransportOptions } from './email/node-transport.js';
 
 // ── Factory ──────────────────────────────────────────────
@@ -207,10 +210,11 @@ export function createEmailService(config: AimeatConfig, storage?: Storage | nul
     },
 
     async sendWithAttachments(to: string, subject: string, html: string, text: string, attachments: EmailAttachment[], opts?: { replyTo?: string; fromName?: string; headers?: Record<string, string> }): Promise<boolean> {
-      // Display name is quoted-escaped; the address itself is always the node's configured from.
-      const fromHeader = opts?.fromName ? `"${opts.fromName.replaceAll('"', "'")}" <${from}>` : from;
+      // The caller's name with the node's own address, as two fields: the mail library quotes the name.
+      // The configured From can carry a name of its own ("AIMEAT <noreply@...>"), so only its address is used.
+      const fromField = opts?.fromName ? { name: opts.fromName, address: addressOf(from) } : from;
       return sendMail({
-        from: fromHeader, to, subject, html, text, type: 'outbound',
+        from: fromField, to, subject, html, text, type: 'outbound',
         ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}),
         // The disclosure header rides here. It was accepted in the signature and dropped before
         // the wire until 2026-09-08, so a caller that declared AI authorship on the outbound

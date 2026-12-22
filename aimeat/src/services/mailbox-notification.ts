@@ -7,12 +7,18 @@
  * @structure
  *   - MailboxPushPayload, NotifyResult interfaces
  *   - isAllowedPushEndpoint() SSRF prevention helper
+ *   - defaultPreferences() · notificationSettingsView() the settings answer, with whether the mail address is confirmed
  *   - MailboxNotificationService class (notify, clearCooldown, sendWebPush, sendEmail, isInQuietHours)
  * @usage
  *   import { MailboxNotificationService } from '../services/mailbox-notification.js';
- *   const notifier = new MailboxNotificationService(config, storage);
+ *   const notifier = new MailboxNotificationService(config, storage, emailService);
  *   void notifier.notify(personalNodeId, mailboxItem);
  * @version-history
+ *   v1.7.0 -- 2026-12-22 -- The mail notice is an owner mail through mail-gate.ts: it goes to the address
+ *     the account has confirmed and to no other. Both time limits are taken before the send and given
+ *     back when nothing went out; the mail limit is kept in the node's storage and a reconnect does not
+ *     clear it. A deactivated account gets no notice (security review portion 37, F-d9df1b509d,
+ *     F-79e52d18c3).
  *   v1.0.0 -- 2026-04-20 -- Initial mailbox notification service with web push
  *   v1.1.0 -- 2026-05-01 -- Add email channel, notification templates, quiet hours
  *   v1.2.0 -- 2026-05-21 -- Add stats counter instrumentation (mailbox_notif_sent, mailbox_notif_failed, mailbox_notif_blocked)
@@ -30,15 +36,25 @@
 
 import { createRequire } from 'node:module';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, MailboxItemRecord, PersonalPushSubscriptionRecord, NotificationPreferences } from '../storage/interface.js';
+import type { Storage, GHIIRecord, MailboxItemRecord, PersonalPushSubscriptionRecord, NotificationPreferences } from '../storage/interface.js';
+import type { EmailService } from './email.js';
 import { logger } from '../utils/logger.js';
+import { deactivatedSince } from './account/deactivated.js';
+import { windowCounter } from './ephemeral-claims.js';
+import { sendMail } from './mail-gate.js';
+import { provenOwnerAddress } from './owner/mail-address.js';
 import { resolveTemplate } from './notifications/templates.js';
-import { emailTemplateLang, emailText } from './email/templates.js';
+import { emailTemplateLang } from './email/templates.js';
 import { getStats } from './stats.js';
 import { sendWebPush, settlePushFailure } from './notifications/push-send.js';
-import { createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
 
 const require = createRequire(import.meta.url);
+
+/**
+ * Mail notices sent per personal node inside email.rate_limit_min, counted in the node's storage: the
+ * limit belongs to the mailbox, so neither a reconnect nor a restart starts it again.
+ */
+const mailNotices = windowCounter('mailbox-mail-notice');
 
 export interface MailboxPushPayload {
   type: 'mailbox_alert';
@@ -77,15 +93,18 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
   }
 }
 
-/** The mail's last line, in the language of the person's own notification preferences. */
+/**
+ * The mail's last line, in the language of the person's own notification preferences; the endpoint
+ * follows it. These settings are not on the Notifications page: no page holds them.
+ */
 const TURN_OFF: Record<string, string> = {
-  en: 'You can turn these emails off on the Notifications page in AIMEAT.',
-  fi: 'Voit poistaa nämä sähköpostit käytöstä AIMEATin Ilmoitukset-sivulla.',
-  es: 'Puedes desactivar estos correos en la página Notificaciones de AIMEAT.',
+  en: 'To stop these emails, change the notification settings of your own server:',
+  fi: 'Jos et halua näitä sähköposteja, muuta oman palvelimesi ilmoitusasetuksia:',
+  es: 'Para dejar de recibir estos correos, cambia los ajustes de notificaciones de tu propio servidor:',
 };
 
 /** Default notification preferences for a new node */
-function defaultPreferences(personalNodeId: string, config: AimeatConfig): NotificationPreferences {
+export function defaultPreferences(personalNodeId: string, config: AimeatConfig): NotificationPreferences {
   return {
     personalNodeId,
     enabled: true,
@@ -97,15 +116,46 @@ function defaultPreferences(personalNodeId: string, config: AimeatConfig): Notif
   };
 }
 
+/** How a person confirms the address the notices go to, the end of both sentences below. */
+const CONFIRM_HOW = 'You confirm an address on the Email page of your profile (/v1/profile?tab=email), or with POST /v1/ghii/email/verify and the code it mails.';
+
+/**
+ * What the settings routes answer about a node's notices (GET and PATCH
+ * /v1/personal/anchor/:nodeId/notifications). `email_confirmed` says whether the stored address is the
+ * one the owner's account has confirmed; `email_note` says in words where the mail goes when it is not.
+ */
+export async function notificationSettingsView(storage: Storage, ownerName: string, prefs: NotificationPreferences, isDefault: boolean) {
+  const proven = prefs.email ? provenOwnerAddress(await storage.getGHIIByOwner(ownerName)) : null;
+  const confirmed = !!prefs.email && !!proven && proven.toLowerCase().trim() === prefs.email.toLowerCase().trim();
+  let note: string | null = null;
+  if (prefs.email && !proven) {
+    note = `No mail notice is sent yet: your account has no confirmed email address. Confirm ${prefs.email} as your account's address, and the notices start to arrive there. ${CONFIRM_HOW}`;
+  } else if (prefs.email && !confirmed) {
+    note = `The mail notices go to your account's confirmed address, not to ${prefs.email}. To get them at ${prefs.email}, make it your account's address and confirm it. ${CONFIRM_HOW}`;
+  }
+  return {
+    personal_node_id: prefs.personalNodeId,
+    enabled: prefs.enabled,
+    channels: prefs.channels,
+    notify_types: prefs.notifyTypes,
+    cooldown_minutes: prefs.cooldownMinutes,
+    quiet_hours_utc: prefs.quietHoursUtc,
+    email: prefs.email,
+    email_confirmed: confirmed,
+    email_note: note,
+    is_default: isDefault,
+  };
+}
+
 export class MailboxNotificationService {
   private webpush: typeof import('web-push') | null = null;
-  private emailTransport: import('nodemailer').Transporter | null = null;
   private cooldownMap = new Map<string, number>();
-  private emailCooldownMap = new Map<string, number>();
 
   constructor(
     private config: AimeatConfig,
     private storage: Storage,
+    /** The node's mail service; without one the email channel sends nothing. */
+    private email: EmailService | null = null,
   ) {
     if (config.pushEnabled && config.vapidPublicKey && config.vapidPrivateKey) {
       try {
@@ -120,17 +170,6 @@ export class MailboxNotificationService {
         logger.warn('MailboxNotificationService: failed to initialize web-push', { error: String(err) });
       }
     }
-
-    // Email transport (Phase 2): the node's own, SMTP or Microsoft Graph (email/node-transport.ts).
-    const graphReady = config.emailTransport === 'graph' && graphSettingsMissing(config).length === 0;
-    if (graphReady || (config.emailTransport !== 'graph' && config.smtpHost && config.smtpUser)) {
-      try {
-        this.emailTransport = createNodeTransport(config).transporter;
-        logger.info('MailboxNotificationService: email transport initialized');
-      } catch (err) {
-        logger.warn('MailboxNotificationService: failed to initialize email transport', { error: String(err) });
-      }
-    }
   }
 
   /**
@@ -138,6 +177,9 @@ export class MailboxNotificationService {
    * Fire-and-forget — callers should `void` this.
    */
   async notify(personalNodeId: string, mailboxItem: MailboxItemRecord): Promise<NotifyResult> {
+    // The cooldown is taken before anything is sent, so items that arrive together send one notice
+    // between them (F-79e52d18c3); `giveBack` restores it when nothing went out.
+    let giveBack: (() => void) | null = null;
     try {
       const prefs = (await this.storage.getNotificationPreferences(personalNodeId))
         ?? defaultPreferences(personalNodeId, this.config);
@@ -151,10 +193,17 @@ export class MailboxNotificationService {
         return { sent: false, reason: 'type_not_configured' };
       }
 
+      const ownerName = (await this.storage.getPersonalNode(personalNodeId))?.ownerName ?? null;
+      if (await deactivatedSince(this.storage, ownerName)) {
+        getStats()?.incrementTyped('mailbox_notif_blocked', 'account_deactivated');
+        return { sent: false, reason: 'account_deactivated' };
+      }
+
+      // From here to the `set` below nothing is awaited, so two calls cannot both pass the check.
       const now = Date.now();
-      const lastNotified = this.cooldownMap.get(personalNodeId) ?? 0;
+      const before = this.cooldownMap.get(personalNodeId);
       const cooldownMs = prefs.cooldownMinutes * 60_000;
-      if (now - lastNotified < cooldownMs) {
+      if (now - (before ?? 0) < cooldownMs) {
         getStats()?.incrementTyped('mailbox_notif_blocked', 'cooldown');
         return { sent: false, reason: 'cooldown_active' };
       }
@@ -163,6 +212,13 @@ export class MailboxNotificationService {
         getStats()?.incrementTyped('mailbox_notif_blocked', 'quiet_hours');
         return { sent: false, reason: 'quiet_hours' };
       }
+
+      this.cooldownMap.set(personalNodeId, now);
+      giveBack = () => {
+        if (this.cooldownMap.get(personalNodeId) !== now) return; // a reconnect cleared it, or a later notice holds it
+        if (before === undefined) this.cooldownMap.delete(personalNodeId);
+        else this.cooldownMap.set(personalNodeId, before);
+      };
 
       const stats = await this.storage.getMailboxStats(personalNodeId);
       // Only fetch oldest item for age calculation (limit 1 to avoid loading all items)
@@ -200,28 +256,41 @@ export class MailboxNotificationService {
         }
       }
 
-      // Email channel
+      // Email channel. The stored address is what the owner typed; the mail goes to the address their
+      // account has confirmed, because the typed one can be somebody else's (F-d9df1b509d).
+      let notConfirmed = false;
       if (prefs.channels.includes('email') && prefs.email) {
-        const emailSent = await this.sendEmail(personalNodeId, prefs.email, payload, locale);
-        if (emailSent) { sentAny = true; sentChannels.push('email'); getStats()?.incrementTyped('mailbox_notif_sent', 'email'); }
+        const account = ownerName ? await this.storage.getGHIIByOwner(ownerName) : null;
+        if (provenOwnerAddress(account)) {
+          const emailSent = await this.sendEmail(personalNodeId, account, payload, locale);
+          if (emailSent) { sentAny = true; sentChannels.push('email'); getStats()?.incrementTyped('mailbox_notif_sent', 'email'); }
+        } else {
+          notConfirmed = true;
+          getStats()?.incrementTyped('mailbox_notif_blocked', 'email_not_confirmed');
+        }
       }
 
-      if (sentAny) {
-        this.cooldownMap.set(personalNodeId, now);
-      }
+      if (sentAny) giveBack = null;
 
       const uniqueChannels = [...new Set(sentChannels)];
-      return { sent: sentAny, channel: uniqueChannels.join(',') || undefined };
+      return {
+        sent: sentAny, channel: uniqueChannels.join(',') || undefined,
+        ...(!sentAny && notConfirmed ? { reason: 'email_not_confirmed' } : {}),
+      };
     } catch (err) {
       logger.error('MailboxNotificationService.notify failed', { personalNodeId, error: String(err) });
       return { sent: false, reason: 'internal_error' };
+    } finally {
+      giveBack?.();
     }
   }
 
-  /** Clear cooldown when a node reconnects */
+  /**
+   * Clear the cooldown when a node reconnects, so the next time it goes away the owner hears of new
+   * work at once. The mail limit stays: it bounds how often this node mails one person.
+   */
   clearCooldown(personalNodeId: string): void {
     this.cooldownMap.delete(personalNodeId);
-    this.emailCooldownMap.delete(personalNodeId);
   }
 
   private async sendWebPush(sub: PersonalPushSubscriptionRecord, payload: MailboxPushPayload, locale: string): Promise<boolean> {
@@ -272,17 +341,19 @@ export class MailboxNotificationService {
     }
   }
 
-  private async sendEmail(personalNodeId: string, email: string, payload: MailboxPushPayload, locale: string): Promise<boolean> {
-    if (!this.emailTransport) return false;
+  private async sendEmail(personalNodeId: string, account: GHIIRecord | null, payload: MailboxPushPayload, locale: string): Promise<boolean> {
+    if (!this.email?.enabled) return false;
 
-    // Check email-specific rate limit
-    const now = Date.now();
-    const lastEmail = this.emailCooldownMap.get(personalNodeId) ?? 0;
-    const emailCooldownMs = this.config.emailRateLimitMin * 60_000;
-    if (now - lastEmail < emailCooldownMs) {
+    // One mail per personal node inside email.rate_limit_min, taken before the send. A call that finds
+    // the place taken, and a send that did not go out, give their count back, so only a sent mail holds it.
+    const windowMs = this.config.emailRateLimitMin * 60_000;
+    const limited = windowMs > 0;
+    if (limited && (await mailNotices.bump(personalNodeId, { windowMs })).count > 1) {
+      await mailNotices.release(personalNodeId);
       return false;
     }
 
+    let sent = false;
     try {
       const tpl = await resolveTemplate(this.storage, 'email_mailbox', locale, {
         count: payload.pending_count,
@@ -290,26 +361,24 @@ export class MailboxNotificationService {
         nodeId: payload.node_id,
         age: payload.oldest_item_age_minutes,
       });
-      await this.emailTransport.sendMail({
-        from: nodeFromAddress(this.config),
-        to: email,
+      sent = await sendMail(this.email, { kind: 'owner', account }, {
+        form: 'notification',
         subject: tpl.subject ?? `AIMEAT: ${payload.pending_count} pending message(s) for your AIMEAT`,
-        text: [
+        body: [
           tpl.body,
           '',
-          '---',
-          emailText(locale, 'footer'),
-          TURN_OFF[emailTemplateLang(locale)] ?? TURN_OFF.en,
+          `${TURN_OFF[emailTemplateLang(locale)] ?? TURN_OFF.en} PATCH /v1/personal/anchor/${personalNodeId}/notifications`,
         ].join('\n'),
-      });
-
-      this.emailCooldownMap.set(personalNodeId, now);
-      logger.info('Email notification sent', { personalNodeId, email: email.substring(0, 3) + '***' });
-      return true;
+      }) === 'sent';
+      if (sent) logger.info('Email notification sent', { personalNodeId });
+      else getStats()?.incrementTyped('mailbox_notif_failed', 'email');
+      return sent;
     } catch (err) {
       logger.error('Email notification failed', { personalNodeId, error: String(err) });
       getStats()?.incrementTyped('mailbox_notif_failed', 'email');
       return false;
+    } finally {
+      if (limited && !sent) await mailNotices.release(personalNodeId);
     }
   }
 

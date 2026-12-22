@@ -12,6 +12,9 @@
  *   - GET    /v1/agents/:name/webhook/log   -- Get delivery log
  *   - GET    /v1/agents/:name/integration/overview -- Integration subtab composite (webhook + delivery log + onboarding checklist)
  * @version-history
+ *   2026-12-22 -- The test keeps the same books as an event's delivery (services/webhook/delivery-books.ts):
+ *     a success sets the failure count to 0 and switches on a webhook the count had switched off, the
+ *     tenth failure in a row switches it off, and the log is pruned (security review portion 37, C8).
  *   2026-12-16 -- The test event is the v1 envelope (version, event, timestamp, node_id, agent_gaii,
  *     data) with the `agent` and `node` fields it carried before, sent with the dispatcher's headers
  *     including X-AIMEAT-Delivery (coherence C4). The agent named in the path is read with
@@ -45,6 +48,7 @@ import { emitChange } from '../services/event-bus.js';
 import { createAgentIntegrationOverviewService } from '../services/db/agent-integration-overview-db-service.js';
 import { buildWebhookTestEnvelope, WEBHOOK_TEST_EVENT } from '../models/webhook-schemas.js';
 import { signedWebhookHeaders } from '../services/webhook-dispatcher.js';
+import { recordWebhookSuccess, recordWebhookFailure, logWebhookDelivery } from '../services/webhook/delivery-books.js';
 import { agentFromPath } from './agents/agent-path.js';
 
 /* ── Zod validation schema ── */
@@ -224,30 +228,12 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
     const latencyMs = Date.now() - startMs;
     const deliveryStatus = deliveryError ? 'failed' : 'success';
 
-    // Log the delivery
-    await storage.appendDeliveryLog({
-      id: randomUUID(),
-      agentGaii,
-      event: WEBHOOK_TEST_EVENT,
-      payload,
-      status: deliveryStatus,
-      httpStatus,
-      errorMessage: deliveryError,
-      attemptCount: 1,
-      latencyMs,
-      createdAt: new Date().toISOString(),
+    // The same books as an event's delivery (services/webhook/delivery-books.ts).
+    if (deliveryStatus === 'success') await recordWebhookSuccess(storage, agentGaii);
+    else await recordWebhookFailure(storage, agentGaii);
+    await logWebhookDelivery(storage, agentGaii, WEBHOOK_TEST_EVENT, payload, {
+      status: deliveryStatus, httpStatus, errorMessage: deliveryError, attemptCount: 1, latencyMs,
     });
-
-    // Update last success/failure on the agent
-    const now = new Date().toISOString();
-    if (deliveryStatus === 'success') {
-      await storage.updateAgent(agentGaii, { webhookLastSuccess: now });
-    } else {
-      await storage.updateAgent(agentGaii, {
-        webhookLastFailure: now,
-        webhookFailCount: (agent.webhookFailCount ?? 0) + 1,
-      });
-    }
 
     res.json(success(config.nodeId, {
       delivered: deliveryStatus === 'success',

@@ -9,6 +9,7 @@
  *   2026-11-03, decision 14a of 2026-11-05).
  * @usage pnpm exec vitest run test/unit/email-recipients-verified.test.ts
  * @version-history
+ *   2026-12-22 — Deactivated accounts are skipped and counted (security review portion 37, F-8826c79972).
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 14a of 2026-11-05).
  */
 import { createHash } from 'node:crypto';
@@ -44,5 +45,26 @@ describe('who the operator group mail reaches', () => {
     expect(r.operatorsUnverified).toBe(1);
     expect(r.accounts).toBe(6);
     expect(r.operatorAccounts).toBe(2);
+  });
+
+  it('skips a deactivated account and a deactivated operator, counts them, and lists them again after reactivation', async () => {
+    const at2 = '2026-12-01T00:00:00.000Z';
+    let disabledAt: string | null = at2;
+    const some = {
+      listGHIIs: async () => [verified('alice'), verified('bob'), verified('carol'), verified('dave')],
+      listOwners: async () => [
+        { name: 'alice', roles: ['owner', 'operator'] }, { name: 'bob', roles: ['owner', 'operator'], disabledAt },
+        { name: 'carol', roles: ['owner'], disabledAt }, { name: 'dave', roles: ['owner'], disabledAt: null },
+      ],
+    };
+    const r = await emailReach(some as never);
+    expect(r.all).toEqual(['alice@example.test', 'dave@example.test']);
+    expect(r.operators).toEqual(['alice@example.test']);
+    expect([r.deactivated, r.operatorsDeactivated, r.unverified]).toEqual([2, 1, 0]);
+    disabledAt = null;
+    const back = await emailReach(some as never);
+    expect(back.all).toHaveLength(4);
+    expect(back.operators).toEqual(['alice@example.test', 'bob@example.test']);
+    expect(back.deactivated).toBe(0);
   });
 });

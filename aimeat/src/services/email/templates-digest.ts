@@ -8,6 +8,8 @@
  * @structure DigestSection · DIGEST_SECTIONS · notificationDigestEmail
  * @usage const { subject, html, text } = notificationDigestEmail({ count, items, pageUrl }, locale);
  * @version-history
+ *   v1.2.2 — 2026-12-23 — A title is one line in the text form too, as it is in the HTML (security review
+ *     portion 37).
  *   v1.2.1 — 2026-12-23 — The approved wording.
  *   v1.2.0 — 2026-10-18 — The lines come in three sections, in this order: messages, then what the
  *     owner's apps sent, then everything else, each under its own heading with its count. Asked by
@@ -106,7 +108,8 @@ export function notificationDigestEmail(args: DigestEmailArgs, locale?: string):
     s(locale, 'heading'), '', s(locale, 'intro'),
     ...sections.flatMap(sec => [
       '', heading(sec.key, sec.items.length),
-      ...sec.items.map(i => `- ${i.title}${i.atLabel ? ` (${i.atLabel})` : ''}${i.body ? `: ${firstLine(i.body)}` : ''}`),
+      // One line per item: a title with a line break in it would print a line of its own.
+      ...sec.items.map(i => `- ${i.title.replace(/\s+/g, ' ')}${i.atLabel ? ` (${i.atLabel})` : ''}${i.body ? `: ${firstLine(i.body)}` : ''}`),
     ]),
     '', args.pageUrl, '', s(locale, 'why'), '', `-- ${emailText(locale, 'footer')}`,
   ].join('\n');

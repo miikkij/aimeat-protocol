@@ -15,6 +15,8 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
+ *     review portion 37, C9).
  *   2026-12-22 — Security review portion 30: an app without an address of its own is served with an origin
  *     of its own (F-5f8a57e5fb); the draft origin clears a former holder's storage (F-b26db42550); an own
  *     domain whose label serves another app now answers not found, and its draft link opens the draft.
@@ -309,7 +311,7 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
   // And this answers WHAT KIND of visitor, the same call the apex route makes (routes/apps/read.ts).
   // This origin is where people and AI fetchers actually land. No-op unless the owner opted this
   // page in by creating its stream. Never awaited.
-  countPageView(storage, { ownerGaii: app.ownerGaii, name: app.filename, userAgent: protect.userAgent, geo: protect.geo });
+  countPageView(storage, { ownerGaii: app.ownerGaii, name: app.filename, userAgent: protect.userAgent, geo: protect.geo, optedOut: protect.visit.optedOut });
   // And where the visitor came from, counted for every owner by default (services/visibility/).
   countVisit(storage, protect.config, { ownerGaii: app.ownerGaii, target: app.filename, ...protect.visit });
 

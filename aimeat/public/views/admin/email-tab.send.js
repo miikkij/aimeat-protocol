@@ -15,6 +15,8 @@
  *     group send reaches
  *
  * @version-history
+ *   v2.3.0 — 2026-12-22 — The recipients box says how many deactivated accounts a group send skips, when
+ *     there are any (security review portion 37, F-8826c79972).
  *   v2.2.0 — 2026-12-09 — The test message names its transport (SMTP or Microsoft Graph) and, when it was
  *     refused, shows the transport's reason and code from the answer instead of a general sentence.
  *   v2.1.0 — 2026-11-05 — The group send reaches verified addresses only: the box says how many of the
@@ -160,13 +162,16 @@ export function GroupSend({ recipients }) {
     setSending(false);
   }
 
+  // Deactivated accounts of the chosen group: the send skips them. The row is there when there are any.
+  const deactivated = (group === 'operators' ? r.operators_deactivated : r.deactivated) ?? 0;
   const who = html`<${Reply} label=${E('group.whoTitle')}
     rows=${[
       { key: 'ops', name: E('group.operators'), value: E('group.ofN', { n: num(r.operators_with_address ?? 0), total: num(r.operators ?? 0) }) },
       { key: 'all', name: E('group.everyone'), value: E('group.ofN', { n: num(r.with_address ?? 0), total: num(r.accounts ?? 0) }) },
       // Accounts of the chosen group whose address is not verified: the send skips them.
       { key: 'unverified', name: E('group.unverified'),
-        value: num((group === 'operators' ? r.operators_unverified : r.unverified) ?? 0), last: true },
+        value: num((group === 'operators' ? r.operators_unverified : r.unverified) ?? 0), last: !deactivated },
+      ...(deactivated ? [{ key: 'deactivated', name: E('group.deactivated'), value: num(deactivated), last: true }] : []),
     ]}
     hint=${E('group.whoHint')} />`;
 

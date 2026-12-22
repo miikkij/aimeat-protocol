@@ -10,6 +10,8 @@
  *   - resolvePromptContent: picks a locale override (exact tag, then language prefix) or the default
  *
  * @version-history
+ *   v1.0.1 — 2026-12-22 — Only own properties are read for a language tag and a variable name (security
+ *     review portion 37).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { SystemPromptRecord } from '../../storage/interface.js';
@@ -23,7 +25,7 @@ export function substituteVariables(
   vars: Record<string, string | number | undefined>,
 ): string {
   return content.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => {
-    const val = vars[key];
+    const val = Object.hasOwn(vars, key) ? vars[key] : undefined;
     return val !== undefined ? String(val) : `{{${key}}}`;
   });
 }
@@ -43,10 +45,10 @@ export function resolvePromptContent(
   // Parse first language tag (e.g., "fi-FI,fi;q=0.9,en;q=0.8" → "fi-FI")
   const tag = acceptLanguage.split(',')[0].trim().split(';')[0].trim().toLowerCase();
   if (!tag) return record.content;
-  // Exact match
-  if (record.locales[tag] && record.locales[tag].length > 0) return record.locales[tag];
-  // Language prefix (e.g., "fi-fi" → "fi")
-  const lang = tag.split('-')[0];
-  if (lang !== tag && record.locales[lang] && record.locales[lang].length > 0) return record.locales[lang];
-  return record.content;
+  // The tag is the caller's text, so only the record's own languages are read: a header that names a
+  // property every object has ("constructor") got a function in place of the text.
+  const locales = record.locales;
+  const own = (key: string): string | undefined => (Object.hasOwn(locales, key) ? locales[key] : undefined);
+  // Exact match, then the language prefix (e.g., "fi-fi" → "fi"); an empty override counts as absent.
+  return own(tag) || own(tag.split('-')[0]) || record.content;
 }

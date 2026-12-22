@@ -29,6 +29,9 @@
  * @usage
  *   if (takeSignInMail('reset', recipientKey(to)).ok) await sendMail(...);
  * @version-history
+ *   2026-12-22 — The code an emailed invitation is accepted with counts here as `invite-code`
+ *     (services/invitation/code.ts): who holds the link asks for it, and it goes to the invited address
+ *     (security review portion 37, F-80d93dcdcb).
  *   2026-12-22 — Header only: the links of an app's own users count here too (F-818fd414cd).
  *   2026-12-15 — Initial (F-41c0b50763, F-8e53b7f33a); sign-in links per address, a setting (lead u004).
  */
@@ -40,7 +43,7 @@ import { usageLimit } from '../../config/usage-limits.js';
 export const SIGN_IN_MAIL_LIMIT = { windowMs: 60 * 60_000, max: 5 } as const;
 
 /** The mails this limit counts, each on its own count. */
-export type SignInMailKind = 'reset' | 'username' | 'address-code' | 'address-code-account';
+export type SignInMailKind = 'reset' | 'username' | 'address-code' | 'address-code-account' | 'invite-code';
 
 // process-local: a second process keeps its own counts, so each recipient may get the limit from each process.
 const take = rateBuckets(SIGN_IN_MAIL_LIMIT.windowMs);

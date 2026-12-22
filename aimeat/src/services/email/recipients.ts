@@ -13,11 +13,17 @@
  *   account has not verified may be somebody else's. Accounts whose address is not verified are
  *   counted, so the operator's mail view says how many the send skips.
  *
+ *   ACTIVE ACCOUNTS ONLY. A deactivated account gets no mail the node writes (services/notifications/
+ *   sweeps.ts, login-link.ts), and a deactivated operator is not one of the operators. They are counted
+ *   too; a reactivated account is listed again.
+ *
  * @structure
- *   - EmailReach: the two lists, the totals they came from, and the unverified counts
+ *   - EmailReach: the two lists, the totals they came from, and the counts of the skipped
  *   - emailReach(storage): one pass over the GHII records and the owner roles
  *
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A deactivated account is not listed; `deactivated` and `operatorsDeactivated`
+ *     count the accounts with an address skipped for it (security review portion 37, F-8826c79972).
  *   v1.1.0 — 2026-11-05 — Only verified addresses are listed; `unverified` and `operatorsUnverified`
  *     count the accounts whose address is skipped (codebase analysis 2026-11-03, decision 14a of 2026-11-05).
  *   v1.0.1 — 2026-10-05 — The operator accounts are found with isOperatorAccount (secaudit 2026-10, C2).
@@ -41,6 +47,10 @@ export interface EmailReach {
     unverified: number;
     /** The operators among them: a group send to the operators skips them. */
     operatorsUnverified: number;
+    /** Deactivated accounts carrying an address, verified or not: every group send skips them. */
+    deactivated: number;
+    /** The operators among them. */
+    operatorsDeactivated: number;
 }
 
 /**
@@ -54,14 +64,22 @@ export async function emailReach(storage: Storage): Promise<EmailReach> {
     const ghiis = await storage.listGHIIs();
     const owners = await storage.listOwners();
     const operatorNames = new Set(owners.filter(isOperatorAccount).map(o => o.name));
+    const deactivatedNames = new Set(owners.filter(o => o.disabledAt).map(o => o.name));
 
     const all: string[] = [];
     const operators: string[] = [];
     let unverified = 0;
     let operatorsUnverified = 0;
+    let deactivated = 0;
+    let operatorsDeactivated = 0;
     for (const g of ghiis) {
         if (!g.notificationEmail) continue;
         const isOperator = operatorNames.has(g.ownerName ?? '');
+        if (deactivatedNames.has(g.ownerName ?? '')) {
+            deactivated++;
+            if (isOperator) operatorsDeactivated++;
+            continue;
+        }
         const to = provenOwnerAddress(g);
         if (!to) {
             unverified++;
@@ -71,5 +89,5 @@ export async function emailReach(storage: Storage): Promise<EmailReach> {
         all.push(to);
         if (isOperator) operators.push(to);
     }
-    return { accounts: ghiis.length, operatorAccounts: operatorNames.size, all, operators, unverified, operatorsUnverified };
+    return { accounts: ghiis.length, operatorAccounts: operatorNames.size, all, operators, unverified, operatorsUnverified, deactivated, operatorsDeactivated };
 }

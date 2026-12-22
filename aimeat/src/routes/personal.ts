@@ -13,6 +13,9 @@
  *   - notifications: GET/PATCH preferences with channel/cooldown/quiet-hours/type validation
  *
  * @version-history
+ *   2026-12-22 — The notification settings answer through notificationSettingsView: `email_confirmed` and
+ *     `email_note` say whether the mail notice goes to the stored address and, when not, what to do
+ *     (security review portion 37, F-d9df1b509d).
  *   2026-12-22 — The notification address is checked by the shared isValidEmail; it only had to hold an @.
  *   2026-10-27 — POST /v1/personal/anchor checks the slots and inserts one anchor at a time in the
  *     process, and checks again after the insert in an order every process agrees on, taking out an
@@ -36,7 +39,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, MailboxItemRecord, NotificationPreferences } from '../storage/interface.js';
 import type { TunnelManager } from '../services/personal-tunnel.js';
 import type { MailboxNotificationService } from '../services/mailbox-notification.js';
-import { isAllowedPushEndpoint } from '../services/mailbox-notification.js';
+import { defaultPreferences, isAllowedPushEndpoint, notificationSettingsView } from '../services/mailbox-notification.js';
 import { MailboxService } from '../services/mailbox.js';
 import { requireAuth, requireRole, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
@@ -636,28 +639,9 @@ export function personalRouter(
       }
 
       const stored = await storage.getNotificationPreferences(nodeId);
-      const defaults: NotificationPreferences = {
-        personalNodeId: nodeId,
-        enabled: true,
-        channels: ['web_push'],
-        notifyTypes: [...config.pushNotifyTypes],
-        cooldownMinutes: config.pushCooldownMin,
-        quietHoursUtc: null,
-        email: null,
-      };
+      const prefs = stored ?? defaultPreferences(nodeId, config);
 
-      const prefs = stored ?? defaults;
-
-      res.json(success(config.nodeId, {
-        personal_node_id: prefs.personalNodeId,
-        enabled: prefs.enabled,
-        channels: prefs.channels,
-        notify_types: prefs.notifyTypes,
-        cooldown_minutes: prefs.cooldownMinutes,
-        quiet_hours_utc: prefs.quietHoursUtc,
-        email: prefs.email,
-        is_default: !stored,
-      }, [
+      res.json(success(config.nodeId, await notificationSettingsView(storage, node.ownerName, prefs, !stored), [
         {
           description: 'Update notification preferences',
           method: 'PATCH',
@@ -739,15 +723,7 @@ export function personalRouter(
       }
 
       // Merge with existing preferences (or defaults)
-      const existing = await storage.getNotificationPreferences(nodeId) ?? {
-        personalNodeId: nodeId,
-        enabled: true,
-        channels: ['web_push'] as ('web_push' | 'email')[],
-        notifyTypes: [...config.pushNotifyTypes],
-        cooldownMinutes: config.pushCooldownMin,
-        quietHoursUtc: null,
-        email: null,
-      };
+      const existing = await storage.getNotificationPreferences(nodeId) ?? defaultPreferences(nodeId, config);
 
       const merged: NotificationPreferences = {
         personalNodeId: nodeId,
@@ -761,16 +737,7 @@ export function personalRouter(
 
       const saved = await storage.upsertNotificationPreferences(merged);
 
-      res.json(success(config.nodeId, {
-        personal_node_id: saved.personalNodeId,
-        enabled: saved.enabled,
-        channels: saved.channels,
-        notify_types: saved.notifyTypes,
-        cooldown_minutes: saved.cooldownMinutes,
-        quiet_hours_utc: saved.quietHoursUtc,
-        email: saved.email,
-        is_default: false,
-      }, [
+      res.json(success(config.nodeId, await notificationSettingsView(storage, node.ownerName, saved, false), [
         {
           description: 'View notification preferences',
           method: 'GET',

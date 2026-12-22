@@ -22,6 +22,8 @@
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-graph
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The group mail skips a deactivated account and counts it (security review
+ *     portion 37, F-8826c79972).
  *   v1.0.0 — 2026-12-09 — Initial, with the Microsoft Graph mail transport.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -206,6 +208,59 @@ async function run(): Promise<void> {
     await test('with the credential right again, mail goes', async () => {
         const r = await testMail(opToken, `egback${STAMP}@aimeat.test`);
         assert(r.status === 200 && r.body.data.sent === true, `test mail ${r.status} ${short(r.body)}`);
+    });
+
+    console.log('Phase 3 — who the operator\'s mail to a group reaches');
+
+    /** An account whose address is confirmed with the code that was mailed to it. */
+    async function confirmed(name: string): Promise<string> {
+        const address = `${name}@aimeat.test`;
+        const reg = await json('/v1/ghii', {
+            method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: OWNER_PASSWORD, email: address }),
+        });
+        assert(reg.status === 201, `register ${reg.status}: ${short(reg.body)}`);
+        const code = /\b\d{6}\b/.exec(lastSendTo(address)?.mail.text ?? '')?.[0];
+        const ok = await json('/v1/ghii/verify-email', { method: 'POST', body: JSON.stringify({ verification_id: reg.body.data.verification_id, code }) });
+        assert(ok.status === 200, `verify ${ok.status}: ${short(ok.body)}`);
+        return address;
+    }
+
+    // F-8826c79972 (security review portion 37): a deactivated account gets no group mail, is counted
+    // in the status and in the send's answer, and is a recipient again after the reactivation.
+    await test('a group send skips a deactivated account, counts it, and reaches it again when it is active', async () => {
+        const off = `egoff${STAMP}`;
+        const offAddress = await confirmed(off);
+        const onAddress = await confirmed(`egon${STAMP}`);
+        const reach = async () => (await json('/v1/admin/email/status', { headers: bearer(opToken) })).body.data.recipients;
+        const send = (subject: string) => json('/v1/admin/email/send-group', {
+            method: 'POST', headers: bearer(opToken), body: JSON.stringify({ group: 'all', subject, body: 'To active accounts.' }),
+        });
+        const arrived = async (address: string, subject: string): Promise<boolean> => {
+            for (let i = 0; i < 100; i++) {
+                if (lastSendTo(address)?.mail.subject === subject) return true;
+                await sleep(100);
+            }
+            return false;
+        };
+        const before = await reach();
+        const disabled = await json(`/v1/admin/owners/${off}/disable`, { method: 'POST', headers: bearer(opToken) });
+        assert(disabled.status === 200, `disable ${disabled.status}: ${short(disabled.body)}`);
+        const during = await reach();
+        assert(during.deactivated === before.deactivated + 1 && during.with_address === before.with_address - 1,
+            `the status must count it as deactivated: ${short(during)} after ${short(before)}`);
+        const first = `Active only ${STAMP}`;
+        const skipped = await send(first);
+        assert(skipped.status === 200 && skipped.body.data.skipped_deactivated === during.deactivated && skipped.body.data.total === during.with_address,
+            `the send must skip what the status counted: ${short(skipped.body.data)}`);
+        assert(await arrived(onAddress, first), 'the active account gets the group mail');
+        await sleep(500);
+        assert(lastSendTo(offAddress)?.mail.subject !== first, 'a deactivated account must get no group mail');
+        const enabled = await json(`/v1/admin/owners/${off}/enable`, { method: 'POST', headers: bearer(opToken) });
+        assert(enabled.status === 200, `enable ${enabled.status}: ${short(enabled.body)}`);
+        const second = `Active again ${STAMP}`;
+        const again = await send(second);
+        assert(again.status === 200, `second send ${again.status}: ${short(again.body)}`);
+        assert(await arrived(offAddress, second), 'an account that is active again gets the group mail');
     });
 }
 

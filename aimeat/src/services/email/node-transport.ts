@@ -2,9 +2,8 @@
  * @file src/services/email/node-transport.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The node's own mail transport, built in one place for both of its users: the email
- *   service (services/email.ts, every mail the mail gate sends) and the personal-node mail notice
- *   (services/mailbox-notification.ts). email.transport chooses it:
+ * @description The node's own mail transport, built in one place for its one user: the email service
+ *   (services/email.ts, every mail the mail gate sends). email.transport chooses it:
  *
  *   - `smtp` (default): the SMTP server in email.smtp_*, with a username and a password when set.
  *   - `graph`: Microsoft Graph as one Exchange Online mailbox (graph-transport.ts), with an app-only
@@ -16,6 +15,8 @@
  * @usage
  *   const { transporter, kind } = createNodeTransport(config);
  * @version-history
+ *   2026-12-22 — addressOf exported for services/email.ts. The personal-node mail notice goes through the
+ *     mail gate too, so this file has one user (security review portion 37, F-d9df1b509d).
  *   v1.0.0 — 2026-12-09 — Initial. smtpTransportOptions() moved here from services/email.ts unchanged,
  *     with the Graph transport beside it.
  */
@@ -72,7 +73,7 @@ export function graphSettingsMissing(config: GraphConfig): string[] {
 }
 
 /** "notifications@example.com" out of "Example <notifications@example.com>". */
-function addressOf(fromHeader: string): string {
+export function addressOf(fromHeader: string): string {
   const inAngles = fromHeader.match(/<([^>]+)>/);
   return (inAngles ? inAngles[1]! : fromHeader).trim();
 }

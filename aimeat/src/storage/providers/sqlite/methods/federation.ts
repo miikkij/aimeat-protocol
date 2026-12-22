@@ -8,6 +8,9 @@
  * @structure federationMethods · rowToFederationPeer(row)
  * @usage Object.assign(SqliteStorage.prototype, federationMethods) in ../index.ts
  * @version-history
+ *   v1.5.0 — 2026-12-22 — createMailboxItemWithinQuota(): one conditional add of the size and the insert in
+ *     one transaction. Two deletes of one item subtract its size once, and updatePersonalNode keeps the
+ *     used size (security review portion 37, F-d955a71de0).
  *   v1.4.0 — 2026-12-03 — countPeerPqPins(): active federation and genesis peers, and the pinned ones.
  *   v1.3.0 — 2026-12-03 — pqPublicKey and pqPinnedAt on a federation peer; a save without them keeps
  *     the stored pin while the peer's Ed25519 key is unchanged (migration 0141).
@@ -135,9 +138,11 @@ export const federationMethods = {
   },
 
   async updatePersonalNode(this: SqliteStorage, nodeId: string, updates: Partial<PersonalNodeRecord>): Promise<PersonalNodeRecord | null> {
-    const existing = await this.getPersonalNode(nodeId);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates, updatedAt: new Date().toISOString() };
+    // Read and written with nothing awaited between: every column is written back, the used size included,
+    // and an item stored in between would lose its size.
+    const row = this.db.prepare('SELECT * FROM personal_nodes WHERE nodeId = ?').get(nodeId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializePersonalNode(row), ...updates, updatedAt: new Date().toISOString() };
     this.db.prepare(
       `UPDATE personal_nodes SET ownerName = ?, anchorNodeId = ?, publicKey = ?, status = ?,
        agentGaiis = ?, lastSeen = ?, mailboxQuotaBytes = ?, mailboxUsedBytes = ?,
@@ -196,6 +201,23 @@ export const federationMethods = {
     return { ...item };
   },
 
+  async createMailboxItemWithinQuota(this: SqliteStorage, item: MailboxItemRecord): Promise<MailboxItemRecord | null> {
+    return this.db.transaction((): MailboxItemRecord | null => {
+      const fits = this.db.prepare(
+        'UPDATE personal_nodes SET mailboxUsedBytes = mailboxUsedBytes + ? WHERE nodeId = ? AND mailboxUsedBytes + ? <= mailboxQuotaBytes'
+      ).run(item.sizeBytes, item.personalNodeId, item.sizeBytes).changes > 0;
+      if (!fits) return null;
+      this.db.prepare(
+        `INSERT INTO mailbox_items (id, personalNodeId, type, fromGaii, toGaii, payload, sizeBytes, retentionDays, expiresAt, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        item.id, item.personalNodeId, item.type, item.fromGaii, item.toGaii,
+        item.payload, item.sizeBytes, item.retentionDays, item.expiresAt, item.createdAt,
+      );
+      return { ...item };
+    })();
+  },
+
   async getMailboxItem(this: SqliteStorage, id: string): Promise<MailboxItemRecord | null> {
     const row = this.db.prepare('SELECT * FROM mailbox_items WHERE id = ?').get(id) as Record<string, unknown> | undefined;
     return row ? this.deserializeMailboxItem(row) : null;
@@ -212,14 +234,15 @@ export const federationMethods = {
   },
 
   async deleteMailboxItem(this: SqliteStorage, id: string): Promise<boolean> {
-    const item = await this.getMailboxItem(id);
+    // The size of the row this call deleted, so two deletes of one item subtract once.
+    const item = this.db.prepare('DELETE FROM mailbox_items WHERE id = ? RETURNING personalNodeId, sizeBytes')
+      .get(id) as { personalNodeId: string; sizeBytes: number } | undefined;
     if (!item) return false;
     // Update the personal node's mailbox usage
     this.db.prepare(
       'UPDATE personal_nodes SET mailboxUsedBytes = MAX(0, mailboxUsedBytes - ?) WHERE nodeId = ?'
     ).run(item.sizeBytes, item.personalNodeId);
-    const result = this.db.prepare('DELETE FROM mailbox_items WHERE id = ?').run(id);
-    return result.changes > 0;
+    return true;
   },
 
   async deleteMailboxItemsByNode(this: SqliteStorage, personalNodeId: string): Promise<number> {
