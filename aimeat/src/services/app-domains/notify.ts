@@ -11,6 +11,7 @@
  * @structure DOMAINS_PAGE · tellOperators · tellOwner
  * @usage await tellOwner(ctx, record, 'app_domain_live', {});
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The Approve action names the request the notice describes (F-bea5fe2e01).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { notify, type NotifAction } from '../notify.js';
@@ -19,7 +20,7 @@ import { emitChange } from '../event-bus.js';
 import { opsEvent } from '../node-admin/ops-events.js';
 import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 import type { DomainCtx } from './store.js';
-import type { AppDomainRecord } from './contract.js';
+import { requestIdOf, type AppDomainRecord } from './contract.js';
 
 /** The operators' page of app addresses (public/views/admin/app-domains-tab.js). */
 export const DOMAINS_PAGE = '/v1/admin?tab=app-domains';
@@ -34,7 +35,7 @@ export async function tellOperators(ctx: DomainCtx, type: OperatorNotice, r: App
     app, owner: r.owner, domain: r.display, reason: r.approval.reason ?? '', until: (r.approval.until ?? '').slice(0, 10), ...vars,
   };
   const decide: NotifAction[] = [
-    { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: decisionPath(r), body: { decision: 'approve' }, style: 'primary' },
+    { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: decisionPath(r), body: { decision: 'approve', request_id: requestIdOf(r) }, style: 'primary' },
     { id: 'decline', label: 'Decline', kind: 'navigate', link: DOMAINS_PAGE },
   ];
   const texts: Record<OperatorNotice, { title: string; body: string; actions?: NotifAction[] }> = {

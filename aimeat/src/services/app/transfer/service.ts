@@ -25,6 +25,7 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-22 — moveApp reads the served own domains again after the move (security review portion 30, F-bf85bf7c4b).
  *   2026-12-17 — An accept names the offer it read (`offered_at`); an offer the owner changed since is
  *     refused 409 OFFER_CHANGED, and an accept that names none is taken only while the offer was never
  *     changed (F-fdcc8dfd91). The same terms offered again change nothing and notify nobody (`repeated`),
@@ -51,6 +52,7 @@ import { isOperatorAccount, oldestOperatorAccount } from '../../../utils/operato
 import { logger } from '../../../utils/logger.js';
 import { notify } from '../../notify.js';
 import { recordAppAudit } from '../audit.js';
+import { changed as domainsChanged } from '../../app-domains/remove-all.js';
 import { runTransferSteps } from './steps.js';
 import { custodySinceOf } from './sweeps.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../organism-binding/gate.js';
@@ -232,6 +234,9 @@ export async function moveApp(
     fromRef: `${from.ownerName}/${app.filename}`, toRef: `${to.ownerName}/${app.filename}`, remaining,
     ...(opts.keepGrants ? { keepGrants: true } : {}),
   }));
+  // Its own domains were moved or removed: the served addresses are read again, here and in the node's
+  // other processes, now that the move is committed (F-bf85bf7c4b).
+  if (result.done['own domains']) await domainsChanged({ storage, config });
   await recordAppAudit(storage, {
     ownerGhii: to.ownerGhii, filename: app.filename, by, action: 'app.transferred',
     detail: { app_id: app.appId, from: from.ownerName, to: to.ownerName, failed: result.failed.join(',') || null },

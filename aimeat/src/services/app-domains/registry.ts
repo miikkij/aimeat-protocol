@@ -14,13 +14,17 @@
  *   servedDomainsOf · anyServedDomains · setServedDomainsForTest
  * @usage const served = servedDomain('calendar.example.com'); // { owner, filename, label, primary, ... } | null
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The label is the app's label now; an unproven name that leads to an address is not
+ *     answered 404; overlapping reads end in the order they started; every page of the table is read
+ *     (security review portion 30, F-c2f9235fd1, F-c6a89c8cb3, F-6ed2af6168, F-2067368c8b).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, SubdomainSiteRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { parseRecord, stateOf, isServed } from './contract.js';
-import { readRetired } from './store.js';
+import { stateOf, isServed, hasCertificate, resolvesNowhere, type AppDomainRecord } from './contract.js';
+import { listAllDomains, readRetired } from './store.js';
 
 /** One address the node answers. */
 export interface ServedDomain {
@@ -40,12 +44,22 @@ let byHost = new Map<string, ServedDomain>();
 // process-local: the same copy, by app
 let byApp = new Map<string, ServedDomain[]>();
 /**
- * Every own domain the node knows and does not serve: waiting, suspended, declined, ended, or removed
- * with its certificate maybe still on the server. A request there must not reach the node's own pages
+ * Own domains the node knows and does not serve: suspended, declined, ended or waiting, or removed with
+ * their certificate maybe still on the server. A request there must not reach the node's own pages
  * and sign-in, which would then stand on somebody's domain (middleware/subdomain.ts answers 404).
+ *
+ * A name nobody proved is a claim, and it takes nothing from the node: when it leads to an address, the
+ * node may be answering there already under a name its configuration does not hold (an alias, an
+ * internal name, an old domain), so it is not on the list (security review portion 30, F-c6a89c8cb3).
+ * Only while the name leads nowhere at all does the node answer 404 for an unproven one.
  */
 // process-local: the same copy, the names not served
 let unserved = new Set<string>();
+
+// process-local: the order of this process's own reads of the table
+let started = 0;
+// process-local: the latest read whose answer is in the copies above
+let applied = 0;
 
 function index(list: ServedDomain[]): void {
   const hosts = new Map<string, ServedDomain>();
@@ -65,24 +79,49 @@ function index(list: ServedDomain[]): void {
   byApp = apps;
 }
 
-/** Read the table again. Never throws: on a failure the previous map stays. */
+/** The mapping's target names this app: the owner part an account name, or a full identity of this node. */
+function targetIs(site: SubdomainSiteRecord, r: AppDomainRecord): boolean {
+  const slash = site.target.indexOf('/');
+  return site.kind === 'app' && slash > 0 && site.target.slice(slash + 1) === r.filename && localAccountName(site.target.slice(0, slash)) === r.owner;
+}
+
+/**
+ * The app's label now: the one the address was added with while it is still this app's (a label an
+ * operator turned off serves nothing here either), else the one the app has instead, else none. A
+ * label that names another app serves that app, on this owner's domain (F-c2f9235fd1).
+ */
+function labelNow(sites: SubdomainSiteRecord[], r: AppDomainRecord): string | null {
+  const own = sites.filter(s => targetIs(s, r));
+  return (own.find(s => s.subdomain === r.label) ?? own.find(s => s.enabled))?.subdomain ?? null;
+}
+
+/**
+ * Read the table again. Never throws: on a failure the previous map stays. Reads may overlap, and one
+ * that started earlier and ends later is dropped: every change is followed by a read that starts after
+ * it, so the latest started read is the one that has seen every change (F-6ed2af6168).
+ */
 export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatConfig }): Promise<void> {
+  const turn = ++started;
   try {
-    const rows = await ctx.storage.listAppDomains({ limit: 5000 });
+    const all = await listAllDomains(ctx);
+    const retired = await readRetired(ctx);
     const now = new Date().toISOString();
-    const served = rows.map(r => parseRecord(r.record)).filter(r => r !== null && isServed(stateOf(r, now)));
-    const servedNames = new Set(served.map(r => r?.domain));
-    unserved = new Set([...rows.map(r => r.domain), ...(await readRetired(ctx))].filter(d => !servedNames.has(d)));
+    const served = all.filter(r => isServed(stateOf(r, now)));
+    const sites = served.length ? await ctx.storage.listSubdomainSites() : [];
     const list: ServedDomain[] = [];
     for (const r of served) {
-      if (!r) continue;
-      const label = r.label;
+      const label = labelNow(sites, r);
       if (!label) {
-        logger.warn('app-domains: a served address has no app label, so it is not answered', { domain: r.domain, app: `${r.owner}/${r.filename}` });
+        logger.warn('app-domains: the app of a served address has no label now, so the address is not answered', { domain: r.domain, app: `${r.owner}/${r.filename}`, label: r.label });
         continue;
       }
       list.push({ domain: r.domain, owner: r.owner, filename: r.filename, label, primary: r.primary, primaryDomain: null, others: r.others });
     }
+    if (turn < applied) return;
+    applied = turn;
+    const answered = new Set(list.map(d => d.domain));
+    const silent = all.filter(r => !!r.verifiedAt || hasCertificate(r) || resolvesNowhere(r.dns)).map(r => r.domain);
+    unserved = new Set([...silent, ...retired].filter(d => !answered.has(d)));
     index(list);
   } catch (err) {
     logger.warn('app-domains: the served addresses were not read again', { error: String(err) });
@@ -104,7 +143,7 @@ export function servedDomainsOf(owner: string, filename: string): ServedDomain[]
   return byApp.get(`${owner}/${filename}`) ?? [];
 }
 
-/** True for an own domain the node knows and does not serve now. */
+/** True for an own domain the node knows and does not serve now (see `unserved` for an unproven one). */
 export function isUnservedDomain(host: string): boolean {
   return unserved.size > 0 && unserved.has(host);
 }

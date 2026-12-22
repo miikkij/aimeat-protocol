@@ -8,6 +8,7 @@
  *   admin pages take the shared components' look (Jouni, 2026-09-22), and only the operator menu
  *   keeps the admin's own.
  * @version-history
+ *   v2.2.0 — 2026-12-22 — Toast has a role (status, or alert for a failure), so its message is announced.
  *   v2.1.0 — 2026-12-06 — when() writes the stamp in the reader's date format and time zone
  *     (format.js dateTime); it showed the UTC hour of the ISO string.
  *   v2.0.0 — 2026-09-27 — The parts draw library components: Row is the Reading, Badge the status
@@ -172,7 +173,7 @@ export function useToast() {
   return [msg, showError, showSuccess, clear];
 }
 
-/** The message a page's act left, with the way to wave it away. */
+/** The message a page's act left, with the way to wave it away. A screen reader says it when it appears. */
 export function Toast({ type, text, onDismiss }) {
-  return html`<${Alert} type=${type} message=${text} onDismiss=${onDismiss} />`;
+  return html`<${Alert} type=${type} message=${text} onDismiss=${onDismiss} role=${type === 'error' ? 'alert' : 'status'} />`;
 }

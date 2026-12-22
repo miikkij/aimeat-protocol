@@ -3001,7 +3001,7 @@
       },
       "all": {
         "title": "Todos los dominios propios",
-        "lead": "Detalles muestra toda la historia de un dominio: quién lo agregó, qué vio el servidor en cada comprobación, quién lo aprobó y cuándo llegó el certificado. Suspender detiene un dominio enseguida y conserva los ajustes del propietario.",
+        "lead": "Detalles muestra la historia de un dominio: quién lo agregó, cuándo se encontró o se perdió su DNS, quién lo aprobó y cuándo llegó el certificado. Si el dominio no tiene aplicación ahora, muestra cuándo y por qué se suspendió. Suspender detiene un dominio enseguida y conserva los ajustes del propietario.",
         "filter": "Mostrar",
         "f": {
           "all": "Todos",
@@ -3025,7 +3025,9 @@
         "remove": "Quitar",
         "cancel": "Cancelar",
         "suspendReason": "Motivo",
-        "suspendReasonHint": "El propietario lo lee."
+        "suspendReasonHint": "El propietario lo lee.",
+        "keptNoApp": "Sin aplicación ahora",
+        "keptLead": "El dominio se quitó de su aplicación después de suspenderlo. Si alguien lo agrega de nuevo, sigue suspendido hasta que lo reanudes."
       },
       "state": {
         "waiting_dns": "Esperando al propietario",
@@ -3077,6 +3079,7 @@
       "declined": "{domain} rechazado.",
       "suspended": "{domain} suspendido.",
       "resumed": "{domain} reanudado.",
+      "keptResumed": "{domain} ya no está suspendido.",
       "removed": "{domain} quitado.",
       "removeAsk": "¿Quitar {domain} de {app}? La aplicación deja de responder allí, y el servidor borra su certificado.",
       "ai": {
@@ -21117,7 +21120,7 @@
     "cfgDesc_consent_party_self_registration": "Si una aplicación puede dejar que la gente se registre sin una cuenta en este servidor. Siempre desactivado en un servidor que solo muestra su contenido a las cuentas con sesión iniciada.",
     "cfgDesc_compliance_balancing_test": "Si este servidor pide la prueba de ponderación de una aplicación cuyo registro indica el interés legítimo. Opcional por defecto: la prueba está disponible y nada la pide.",
     "cfgDesc_compliance_regulated_ai_modes": "Qué recibe de los datos regulados un modelo de IA que no corre en este servidor. Escribe una línea por cada tipo de datos regulados con la forma tipo=modo, por ejemplo health=local. Vacío por defecto: cada tipo está en notify, así que el contenido sale como antes y cada envío deja una anotación en el registro de clasificación.",
-    "cfgDesc_consent_app_party_signups_per_hour": "Cuántas veces una misma dirección de red puede registrarse en las aplicaciones de este servidor en una hora. 0 significa sin límite.",
+    "cfgDesc_consent_app_party_signups_per_hour": "Cuántas veces una misma dirección de red puede registrarse en las aplicaciones de este servidor en una hora. También puede pedir un enlace de acceso y abrirlo ese mismo número de veces. 0 significa sin límite.",
     "cfgDesc_consent_app_party_pending_hours": "Cuánto tiempo sigue en la lista de la aplicación una persona que se registró y no abrió el enlace del correo. Después la plaza queda libre y la persona puede registrarse de nuevo. 0: sigue en la lista hasta que el propietario de la aplicación la quite.",
     "cfgDesc_consent_app_party_max": "Cuántas personas pueden registrarse en una aplicación sin cuenta, contando los registros que aún esperan a que se abra su enlace. Cuando la aplicación está llena, se rechaza el registro nuevo y el propietario lo ve en la página de la aplicación. Un valor más bajo no quita a nadie: impide registros nuevos hasta que haya menos personas. De 1 a 1 000 000; 10 000 por defecto.",
     "cfgDesc_dataspace_enabled": "Abre este servidor a los conectores de los espacios de datos de la UE. Los emisores de confianza se configuran por separado para cada espacio de datos.",
@@ -36528,6 +36531,7 @@
     "domains.checkNow": "Comprobar ahora",
     "domains.makePrimary": "Hacer principal",
     "domains.remove": "Quitar",
+    "domains.removeTitle": "Quitar dominio",
     "domains.removeAsk": "¿Quitar {domain}? La aplicación deja de responder allí enseguida, y el servidor borra su certificado.",
     "domains.state.waiting_dns": "Esperándote",
     "domains.state.waiting_approval": "Esperando a quien gestiona el servidor",
@@ -36569,6 +36573,7 @@
     "domains.others.site": "Cada dominio muestra la aplicación como sitio propio",
     "domains.others.siteHint": "Para dominios que sirven a públicos distintos, por ejemplo en idiomas distintos. Quien visita inicia sesión en cada dominio por separado, y una compra solo se ve en el dominio donde se hizo, salvo que inicie sesión con una cuenta.",
     "domains.done.added": "Agregado. Ahora agrega los registros DNS.",
+    "domains.done.addedSuspended": "Agregado, pero quien gestiona el servidor suspendió este dominio. Funcionará cuando lo reanude.",
     "domains.done.requested": "Agregado. Quien gestiona el servidor lo aprueba; mientras tanto, agrega los registros DNS.",
     "domains.done.asked_again": "Pedido de nuevo. Quien gestiona el servidor decide.",
     "domains.done.checked": "Comprobado.",
@@ -36578,6 +36583,7 @@
     "domains.refused.INVALID_DOMAIN": "El servidor no puede usar ese dominio. Escribe un dominio registrado, sin https://, por ejemplo calendario.example.com. Los nombres bajo .local, .test, .invalid y similares no son dominios registrados.",
     "domains.refused.DOMAIN_OF_THIS_NODE": "Ese nombre es del propio servidor. Escribe un dominio que tengas.",
     "domains.refused.DOMAIN_TAKEN": "Otra aplicación de este servidor ya tiene este dominio.",
+    "domains.refused.takenProof": "Otra aplicación de este servidor ya tiene este dominio. Si el dominio es tuyo, agrega el registro TXT de abajo donde gestionas su DNS y vuelve a agregar el dominio aquí. Entonces será tuyo.",
     "domains.refused.DOMAIN_ALREADY_ADDED": "Esta aplicación ya tiene este dominio.",
     "domains.refused.TOO_MANY_DOMAINS": "Ya tienes tantos dominios propios como permite el servidor. Quita uno primero.",
     "domains.refused.REASON_REQUIRED": "Indica el motivo: quien gestiona el servidor aprueba el dominio.",
@@ -36591,6 +36597,7 @@
     "domains.seen.txtFound": "Registro TXT encontrado.",
     "domains.seen.txtMissing": "Registro TXT no encontrado.",
     "domains.seen.noAddress": "El nombre no apunta a ninguna dirección.",
+    "domains.seen.privateAddress": "una dirección de una red privada",
     "domains.seen.foreign": "El nombre apunta a {addresses}, que no es este servidor.",
     "domains.seen.pointsHere": "El nombre apunta a este servidor ({addresses}).",
     "domains.turn.waiting_dns": "Agrega los registros DNS donde compraste el dominio. El servidor los comprueba solo, y un cambio puede tardar una hora en verse. Última comprobación: {seen}",
@@ -36600,6 +36607,7 @@
     "domains.turn.live": "La aplicación responde en {url}.",
     "domains.turn.failing": "El dominio ya no apunta a este servidor. {seen} Corrige los registros DNS: el dominio se suspende 7 días y se quita 30 días después del {since}.",
     "domains.turn.suspended": "Quien gestiona el servidor suspendió el dominio: {reason}",
+    "domains.turn.suspendedEarlier": "Quien gestiona el servidor suspendió este dominio antes de que lo agregaras aquí. Funcionará cuando lo reanude.",
     "domains.turn.suspendedByNode": "Suspendido porque su DNS no apunta aquí desde hace 7 días. Vuelve a funcionar cuando su DNS apunte aquí.",
     "domains.turn.declined": "Rechazado: {note} Pide de nuevo con otro motivo o quita el dominio.",
     "domains.turn.ended": "La fecha de fin que aprobó quien gestiona el servidor ya pasó. Pide de nuevo con otro motivo o quita el dominio.",

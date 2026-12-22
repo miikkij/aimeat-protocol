@@ -13,6 +13,9 @@
  * @structure meta · DomainsSection({ d }) · DomainRow · Records · Steps · AddForm · OthersChoice · refusalText
  * @usage const mod = await import('./sections/domains.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A taken domain shows the TXT record that proves it is the person's, with its copy
+ *     button; a step is ticked only when it happened (domain-steps.js); an add that comes back suspended
+ *     says so; the Remove question has a title and its own button word.
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { h } from 'preact';
@@ -33,6 +36,7 @@ import { Choice } from '/components/Choice.js';
 import { CopyButton } from '/components/CopyButton.js';
 import { getAppDomains, addAppDomain, setAppDomains, checkAppDomain, removeAppDomain, turnWords } from '/js/services/app-domains.js';
 import { confirmAsk } from '/views/appcat/dialogs/confirm.js';
+import { domainSteps, asksForRecords } from '/views/appcat/sections/domain-steps.js';
 import { x } from '/views/appcat/i18n.js';
 
 const html = htm.bind(h);
@@ -40,36 +44,39 @@ const X = (key, vars) => x('domains.' + key, vars);
 
 export const meta = { id: 'domains', title: 'domains.title', show: (d) => !!(d && d.isOwnPublished) };
 
+/** The TXT record that proves a domain another account has is this person's ({ name, value }), when the refusal gives one. */
+const proofOf = (err) => (err && err.response && err.response.error && err.response.error.details && err.response.error.details.proof) || null;
+
 /** Why the server refused, in the page's language when the code is one this section knows. */
 export function refusalText(err) {
   const code = err && err.code;
+  if (proofOf(err)) return X('refused.takenProof');
   return code ? tOr('appcat.domains.refused.' + code, err.message) : ((err && err.message) || X('failed'));
 }
 
 const TONE = { live: 'fine', failing: 'attention', waiting_dns: 'attention', waiting_approval: 'attention', waiting_certificate: 'attention', suspended: 'danger', declined: 'danger', ended: 'off' };
 
-/** The five steps and where this address stands on them; the current one is named whose turn it is. */
+/** The five steps, ticked as the server's answer proves them (domain-steps.js); the current one says whose turn it is. */
 function Steps({ dom }) {
-  const step = dom.turn.step;
-  const rows = [1, 2, 3, 4, 5].map((n) => {
-    const done = n < step || dom.state === 'live';
-    const now = n === step && dom.state !== 'live';
+  const rows = domainSteps(dom).map(({ n, done, now }) => {
     const words = n === 3 && !dom.approval.required ? X('step.3none') : X('step.' + n);
     return { key: String(n), k: `${n}`, v: now ? html`<strong>${words}</strong>` : words, sub: now ? turnWords(dom) : (done ? '✓' : undefined), state: now ? 'attention' : (done ? 'fine' : undefined) };
   });
   return html`<${Facts} rows=${rows} />`;
 }
 
-/** The records the owner adds where the domain was bought, each with a copy button. */
+/** One DNS record as a fact, its value with a copy button. */
+const recordRow = (r) => ({
+  key: `${r.type}-${r.value}`, k: r.type,
+  v: html`<${Code}>${r.name}<//> → <${Code}>${r.value}<//> <${CopyButton} text=${r.value} />`,
+  sub: r.why === 'ownership' ? X('records.ownership') : X('records.pointsHere'),
+});
+
+/** The records the owner adds where the domain was bought. */
 function Records({ dom }) {
-  const row = (r) => ({
-    key: `${r.type}-${r.value}`, k: r.type,
-    v: html`<${Code}>${r.name}<//> → <${Code}>${r.value}<//> <${CopyButton} text=${r.value} />`,
-    sub: r.why === 'ownership' ? X('records.ownership') : X('records.pointsHere'),
-  });
   return html`
     <${Note} kind="quiet">${X('records.lead')}<//>
-    <${Facts} rows=${dom.records.map(row)} />
+    <${Facts} rows=${dom.records.map(recordRow)} />
     ${dom.cname_instead ? html`<${Note} kind="aside" size="small">${X('records.cname', { target: dom.cname_instead.value })}<//>` : null}`;
 }
 
@@ -81,7 +88,6 @@ function stateWords(dom) {
 
 /** One address: its name, whether it is primary, its state; the records and the steps while it waits. */
 function DomainRow({ dom, onCheck, onPrimary, onRemove }) {
-  const waiting = dom.state === 'waiting_dns' || dom.state === 'failing';
   return html`
     <${Box} tone=${dom.turn.whose === 'owner' ? 'waiting' : undefined} name=${dom.display}
       marks=${dom.primary ? html` <${Mark} kind="status">${X('primary')}<//>` : null}
@@ -93,7 +99,7 @@ function DomainRow({ dom, onCheck, onPrimary, onRemove }) {
         <${Action} small tone="danger" onClick=${() => onRemove(dom)}>${X('remove')}<//>`}>
       <${Note} kind=${dom.turn.whose === 'owner' ? 'report' : 'hint'}>${dom.turn.whose ? X('whose.' + dom.turn.whose) + ' ' : ''}${turnWords(dom)}<//>
       ${dom.state === 'live' && !dom.primary && dom.others === 'redirect' ? html`<${Note} kind="quiet">${X('redirects')}<//>` : null}
-      ${waiting ? html`<${Records} dom=${dom} />` : null}
+      ${asksForRecords(dom) ? html`<${Records} dom=${dom} />` : null}
       ${dom.state !== 'live' ? html`<${Steps} dom=${dom} />` : null}
       ${dom.dns ? html`<${Note} kind="quiet" size="small">${X('lastCheck', { when: dateTime(dom.dns.checked_at) })}<//>` : null}
     <//>`;
@@ -146,7 +152,8 @@ function OthersChoice({ value, onChange }) {
 export default function DomainsSection({ d }) {
   const [view, setView] = useState(null);
   const [error, setError] = useState('');
-  const [refused, setRefused] = useState('');
+  // Why the last change was refused, and the record that answers it: { text, proof } or null.
+  const [refused, setRefused] = useState(null);
   const load = useCallback(async () => {
     try {
       const r = await getAppDomains(d.owner, d.filename);
@@ -157,12 +164,12 @@ export default function DomainsSection({ d }) {
       setError(refusalText(err));
     }
   }, [d.owner, d.filename]);
-  useEffect(() => { setView(null); setRefused(''); load(); }, [load]);
+  useEffect(() => { setView(null); setRefused(null); load(); }, [load]);
   useEffect(() => onLiveUpdate(['app-domains'], () => load()), [load]);
 
   /** Run one change; the refusal stands under the section in words. True when it went through. */
   const act = async (fn, word) => {
-    setRefused('');
+    setRefused(null);
     try {
       const r = await fn();
       if (word) d.notice(typeof word === 'function' ? word(r) : word, 'success');
@@ -170,16 +177,21 @@ export default function DomainsSection({ d }) {
       return true;
     } catch (err) {
       console.warn('[appcat] an app address change was refused', err);
-      setRefused(refusalText(err));
+      setRefused({ text: refusalText(err), proof: proofOf(err) });
       return false;
     }
   };
-  const add = (body) => act(() => addAppDomain(d.owner, d.filename, body), (r) => X('done.' + ((r && r.data && r.data.outcome) || 'added')));
+  /** What an add led to. One that came back suspended waits for an operator, not for the records. */
+  const addedWords = (r) => {
+    const { outcome, domain } = (r && r.data) || {};
+    return domain && domain.state === 'suspended' ? X('done.addedSuspended') : X('done.' + (outcome || 'added'));
+  };
+  const add = (body) => act(() => addAppDomain(d.owner, d.filename, body), addedWords);
   const check = (dom) => act(() => checkAppDomain(d.owner, d.filename, dom.domain), X('done.checked'));
   const primary = (dom) => act(() => setAppDomains(d.owner, d.filename, { primary: dom.domain }), X('done.primary'));
   const others = (value) => act(() => setAppDomains(d.owner, d.filename, { others: value }), X('done.others'));
   const remove = async (dom) => {
-    if (!(await confirmAsk(X('removeAsk', { domain: dom.display }), { danger: true }))) return;
+    if (!(await confirmAsk(X('removeAsk', { domain: dom.display }), { danger: true, title: X('removeTitle'), confirmLabel: X('remove') }))) return;
     await act(() => removeAppDomain(d.owner, d.filename, dom.domain), X('done.removed'));
   };
 
@@ -197,7 +209,8 @@ export default function DomainsSection({ d }) {
       ? html`<${Note} kind="aside" chapter>${X('off')}<//>`
       : full ? html`<${Note} kind="aside" chapter>${X('full', { n: view.max_per_app })}<//>` : html`<${AddForm} view=${view} onAdd=${add} />`}
     ${view.certificates ? null : html`<${Note} kind="aside" size="small" chapter>${X('noCertificates')}<//>`}
-    ${refused ? html`<${Note} kind="report" tone="refused" chapter>${refused}<//>` : null}
+    ${refused ? html`<${Note} kind="report" tone="refused" chapter>${refused.text}<//>` : null}
+    ${refused && refused.proof ? html`<${Facts} rows=${[recordRow({ type: 'TXT', why: 'ownership', ...refused.proof })]} />` : null}
     <${Note} kind="aside" chapter>${X('beforeSelling')}<//>
     <${Note} kind="aside" tone="suggestion" chapter>${X('aiExample')}<//>`;
 }

@@ -3002,7 +3002,7 @@
       },
       "all": {
         "title": "Kaikki omat verkkotunnukset",
-        "lead": "Tiedot näyttää verkkotunnuksen koko historian: kuka sen lisäsi, mitä palvelin näki kussakin tarkistuksessa, kuka sen hyväksyi ja milloin varmenne tuli. Keskeytä pysäyttää verkkotunnuksen heti, ja omistajan asetukset säilyvät.",
+        "lead": "Tiedot näyttää verkkotunnuksen historian: kuka sen lisäsi, milloin sen DNS löytyi tai katosi, kuka sen hyväksyi ja milloin varmenne tuli. Jos verkkotunnuksella ei ole nyt sovellusta, Tiedot näyttää, milloin ja miksi se keskeytettiin. Keskeytä pysäyttää verkkotunnuksen heti, ja omistajan asetukset säilyvät.",
         "filter": "Näytä",
         "f": {
           "all": "Kaikki",
@@ -3026,7 +3026,9 @@
         "remove": "Poista",
         "cancel": "Peru",
         "suspendReason": "Syy",
-        "suspendReasonHint": "Omistaja lukee sen."
+        "suspendReasonHint": "Omistaja lukee sen.",
+        "keptNoApp": "Ei sovellusta nyt",
+        "keptLead": "Verkkotunnus poistettiin sovellukselta keskeytyksen jälkeen. Jos joku lisää sen uudelleen, se pysyy keskeytettynä, kunnes painat Jatka."
       },
       "state": {
         "waiting_dns": "Odottaa omistajaa",
@@ -3078,6 +3080,7 @@
       "declined": "{domain} hylätty.",
       "suspended": "{domain} keskeytetty.",
       "resumed": "{domain} toimii taas.",
+      "keptResumed": "Verkkotunnus {domain} ei ole enää keskeytetty.",
       "removed": "{domain} poistettu.",
       "removeAsk": "Poistetaanko {domain} sovellukselta {app}? Sovellus lakkaa vastaamasta siinä, ja palvelin poistaa sen varmenteen.",
       "ai": {
@@ -21120,7 +21123,7 @@
     "cfgDesc_consent_party_self_registration": "Saako sovellus päästää käyttäjiä rekisteröitymään ilman tiliä tällä palvelimella. Aina pois, jos palvelin näyttää sisältönsä vain kirjautuneille.",
     "cfgDesc_compliance_balancing_test": "Pyytääkö palvelin tasapainotestin sovellukselta, jonka rekisterin käsittelyperuste on oikeutettu etu. Oletuksena vapaaehtoinen: testi on käytettävissä, mutta palvelin ei pyydä sitä.",
     "cfgDesc_compliance_regulated_ai_modes": "Mitä palvelimen ulkopuolinen tekoälymalli saa säännellystä tiedosta. Kirjoita kullekin säännellyn tiedon lajille oma rivi muodossa laji=tila, esimerkiksi health=local. Oletuksena tyhjä: jokainen laji on notify-tilassa, eli sisältö lähtee kuten ennenkin, ja jokaisesta lähetyksestä tehdään kirjaus luokittelun lokiin.",
-    "cfgDesc_consent_app_party_signups_per_hour": "Montako kertaa samasta verkko-osoitteesta voi rekisteröityä tämän palvelimen sovelluksiin tunnin aikana. 0 tarkoittaa, ettei rajaa ole.",
+    "cfgDesc_consent_app_party_signups_per_hour": "Montako kertaa samasta verkko-osoitteesta voi rekisteröityä tämän palvelimen sovelluksiin tunnin aikana. Kirjautumislinkkiä voi pyytää yhtä monta kertaa ja linkin avata yhtä monta kertaa. 0 tarkoittaa, ettei rajaa ole.",
     "cfgDesc_consent_app_party_pending_hours": "Kuinka kauan henkilö pysyy sovelluksen listalla, jos hän rekisteröityi mutta ei avannut sähköpostin linkkiä. Sen jälkeen paikka vapautuu, ja hän voi rekisteröityä uudelleen. 0: hän pysyy listalla, kunnes sovelluksen omistaja poistaa hänet.",
     "cfgDesc_consent_app_party_max": "Kuinka monta henkilöä voi rekisteröityä yhteen sovellukseen ilman tiliä. Määrään lasketaan myös ne, joiden linkki odottaa vielä avaamista. Kun sovellus on täynnä, uusi rekisteröityminen hylätään, ja sovelluksen omistaja näkee sen sovelluksen sivulla. Pienempi arvo ei poista ketään: se estää uudet rekisteröitymiset, kunnes henkilöitä on vähemmän. 1–1 000 000, oletus 10 000.",
     "cfgDesc_dataspace_enabled": "Avaa palvelimen EU:n data-avaruuksien liittimille. Luotetut myöntäjät asetetaan data-avaruus kerrallaan.",
@@ -36531,6 +36534,7 @@
     "domains.checkNow": "Tarkista nyt",
     "domains.makePrimary": "Tee pääverkkotunnukseksi",
     "domains.remove": "Poista",
+    "domains.removeTitle": "Poista verkkotunnus",
     "domains.removeAsk": "Poistetaanko {domain}? Sovellus lakkaa vastaamasta siinä heti, ja palvelin poistaa sen varmenteen.",
     "domains.state.waiting_dns": "Odottaa sinua",
     "domains.state.waiting_approval": "Odottaa ylläpitäjää",
@@ -36572,6 +36576,7 @@
     "domains.others.site": "Jokainen verkkotunnus näyttää sovelluksen omana sivustonaan",
     "domains.others.siteHint": "Sopii, kun verkkotunnukset palvelevat eri yleisöjä, esimerkiksi eri kielillä. Kävijä kirjautuu jokaisessa verkkotunnuksessa erikseen, ja ostos näkyy vain siinä verkkotunnuksessa, jossa se tehtiin, ellei hän kirjaudu tilillä.",
     "domains.done.added": "Lisätty. Lisää nyt DNS-tietueet.",
+    "domains.done.addedSuspended": "Lisätty, mutta ylläpitäjä on keskeyttänyt tämän verkkotunnuksen. Se tulee käyttöön, kun ylläpitäjä poistaa keskeytyksen.",
     "domains.done.requested": "Lisätty. Ylläpitäjä hyväksyy sen. Lisää sillä välin DNS-tietueet.",
     "domains.done.asked_again": "Pyydetty uudelleen. Ylläpitäjä päättää.",
     "domains.done.checked": "Tarkistettu.",
@@ -36581,6 +36586,7 @@
     "domains.refused.INVALID_DOMAIN": "Palvelin ei voi käyttää tätä verkkotunnusta. Anna rekisteröity verkkotunnus ilman https://-alkua, esimerkiksi kalenteri.example.fi. Nimet kuten .local, .test ja .invalid eivät ole rekisteröityjä verkkotunnuksia.",
     "domains.refused.DOMAIN_OF_THIS_NODE": "Nimi kuuluu tälle palvelimelle itselleen. Anna verkkotunnus, jonka omistat.",
     "domains.refused.DOMAIN_TAKEN": "Toisella tämän palvelimen sovelluksella on jo tämä verkkotunnus.",
+    "domains.refused.takenProof": "Toisella tämän palvelimen sovelluksella on jo tämä verkkotunnus. Jos verkkotunnus on sinun, lisää sen DNS-tietoihin alla oleva TXT-tietue ja lisää verkkotunnus tänne uudelleen. Sen jälkeen se on sinun.",
     "domains.refused.DOMAIN_ALREADY_ADDED": "Sovelluksella on jo tämä verkkotunnus.",
     "domains.refused.TOO_MANY_DOMAINS": "Sinulla on jo niin monta omaa verkkotunnusta kuin palvelin sallii. Poista ensin yksi.",
     "domains.refused.REASON_REQUIRED": "Kerro syy, koska ylläpitäjä hyväksyy verkkotunnuksen.",
@@ -36594,6 +36600,7 @@
     "domains.seen.txtFound": "TXT-tietue löytyi.",
     "domains.seen.txtMissing": "TXT-tietuetta ei löytynyt.",
     "domains.seen.noAddress": "Nimi ei osoita mihinkään osoitteeseen.",
+    "domains.seen.privateAddress": "sisäverkossa",
     "domains.seen.foreign": "Nimi osoittaa osoitteeseen {addresses}, joka ei ole tämä palvelin.",
     "domains.seen.pointsHere": "Nimi osoittaa tälle palvelimelle ({addresses}).",
     "domains.turn.waiting_dns": "Lisää DNS-tietueet siellä, mistä ostit verkkotunnuksen. Palvelin tarkistaa ne itse, ja muutos voi näkyä vasta tunnin päästä. Viimeisin tarkistus: {seen}",
@@ -36603,6 +36610,7 @@
     "domains.turn.live": "Sovellus vastaa osoitteessa {url}.",
     "domains.turn.failing": "Verkkotunnus ei enää osoita tälle palvelimelle. {seen} Korjaa DNS-tietueet: verkkotunnus keskeytetään 7 päivän ja poistetaan 30 päivän kuluttua päivästä {since}.",
     "domains.turn.suspended": "Ylläpitäjä keskeytti verkkotunnuksen: {reason}",
+    "domains.turn.suspendedEarlier": "Ylläpitäjä on keskeyttänyt verkkotunnuksen jo ennen kuin lisäsit sen. Se tulee käyttöön, kun ylläpitäjä poistaa keskeytyksen.",
     "domains.turn.suspendedByNode": "Keskeytetty, koska sen DNS ei ole osoittanut tänne 7 päivään. Se toimii taas, kun sen DNS osoittaa tänne.",
     "domains.turn.declined": "Hylätty: {note} Pyydä uudelleen uudella syyllä tai poista verkkotunnus.",
     "domains.turn.ended": "Ylläpitäjän hyväksymä päättymispäivä on mennyt. Pyydä uudelleen uudella syyllä tai poista verkkotunnus.",

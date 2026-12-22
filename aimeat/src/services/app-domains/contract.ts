@@ -13,11 +13,18 @@
  *   waits for that too. Then the server's certificate task asks for a certificate (cert-task.ts), and
  *   when it reports one, the address is live. A live address whose DNS stops pointing here is
  *   failing at once, still served for FAIL_SUSPEND_DAYS, then suspended, and removed after
- *   FAIL_REMOVE_DAYS (decided 2026-11-15).
+ *   FAIL_REMOVE_DAYS (decided 2026-11-15). An address that was verified and lost its DNS before it had a
+ *   certificate, or whose certificate ran out while its DNS was wrong, is not served; it is removed
+ *   FAIL_REMOVE_DAYS after its DNS was lost, too (`lostSince`).
+ *
+ *   PROVEN. The TXT record is the one proof of who holds the name. Until it was seen the row is a claim:
+ *   it takes no certificate, and an account that proves the name takes the name over (claim.ts).
  * @structure APP_DOMAIN_SPEC · AppDomainState · AppDomainRecord · AppDomainEvent · DnsSeen · stateOf ·
- *   isServed · withEvent · constants
+ *   isServed · withEvent · hasCertificate · suspendedByOperator · requestIdOf · resolvesNowhere · constants
  * @usage const state = stateOf(record, new Date().toISOString());
  * @version-history
+ *   v1.1.0 — 2026-12-22 — hasCertificate, suspendedByOperator, requestIdOf, resolvesNowhere; `lostSince`,
+ *     `approval.requestId`, `dns.more` and `dns.failures` (security review portion 30).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 
@@ -54,16 +61,24 @@ export interface DnsSeen {
   checkedAt: string;
   /** The TXT record `_aimeat.<domain>` carries this address's token. */
   txt: boolean;
-  /** Every address the name resolves to is this server's, and there is at least one. */
+  /** Every address the name resolves to is this server's, and there is at least one. Decided on the full answer. */
   pointsHere: boolean;
+  /**
+   * The addresses, at most DNS_KEEP of each kind (`more` counts the rest). An address of an internal
+   * network reads PRIVATE_ADDRESS (dns.ts): the owner learns that it is not this server, not which it is.
+   */
   a: string[];
   aaaa: string[];
-  /** The CNAME the name has, when it has one. */
+  /** The CNAME the name has, when it has one; null too when the name leads to an internal network. */
   cname: string | null;
   /** Addresses the name resolves to that are not this server's. */
   foreign: string[];
+  /** How many addresses were seen and not kept. */
+  more?: number;
   /** A lookup that failed for another reason than "no such record" (a timeout, a refused query). */
   error?: string;
+  /** Failed lookups in a row; the next check waits longer (check.ts nextCheckAt). */
+  failures?: number;
 }
 
 export interface AppDomainEvent {
@@ -80,6 +95,11 @@ export interface AppDomainApproval {
   /** Whether this address needs an operator's approval. */
   required: boolean;
   status: 'not_needed' | 'waiting' | 'approved' | 'declined';
+  /**
+   * Names this request: a new one for each ask, so a decision reaches the request the operator read and
+   * not one made after it (requestIdOf). Absent on a request from before 2026-12-22.
+   */
+  requestId?: string;
   /** Why the owner wants it (asked on a node where an operator approves). */
   reason?: string;
   /** The end date the owner asked for, ISO; absent is no end date. */
@@ -136,7 +156,12 @@ export interface AppDomainRecord {
   cert: AppDomainCert;
   /** Set when a live address's DNS stopped pointing here; cleared when it points here again. */
   failingSince?: string;
-  /** Set when the address is not served: by an operator (by its principal) or by the node (`node`). */
+  /** Set when a verified address without a valid certificate lost its DNS; cleared when it is right again. */
+  lostSince?: string;
+  /**
+   * Set when the address is not served: by an operator (by its principal, or `operator` when the
+   * suspension was kept from an earlier row of the name, suspensions.ts) or by the node (`node`).
+   */
   suspended?: { by: string; at: string; reason: string };
   history: AppDomainEvent[];
 }
@@ -160,16 +185,37 @@ export function isServed(state: AppDomainState): boolean {
   return state === 'live' || state === 'failing';
 }
 
+/** The certificate task got a certificate for this address, and it has not reported it gone. */
+export function hasCertificate(r: AppDomainRecord): boolean {
+  return !!r.cert.issuedAt || r.cert.status === 'issued';
+}
+
+/** An operator suspended the address; the node's own suspension (its DNS failed) is not one. */
+export function suspendedByOperator(r: AppDomainRecord): boolean {
+  return !!r.suspended && r.suspended.by !== 'node';
+}
+
+/** What names the request an operator reads and decides. */
+export function requestIdOf(r: AppDomainRecord): string {
+  return r.approval.requestId ?? r.addedAt;
+}
+
+/** The last check got an answer, and the name leads to no address at all. */
+export function resolvesNowhere(dns: DnsSeen | null): boolean {
+  return !!dns && !dns.error && !dns.cname && dns.a.length === 0 && dns.aaaa.length === 0 && dns.foreign.length === 0;
+}
+
 /** The record with one more event, the oldest dropped past HISTORY_MAX. */
 export function withEvent(r: AppDomainRecord, ev: AppDomainEvent): AppDomainRecord {
   const history = [...r.history, ev];
   return { ...r, history: history.length > HISTORY_MAX ? history.slice(history.length - HISTORY_MAX) : history };
 }
 
-/** The record without the failing mark and, with `suspension`, without the suspension too. */
+/** The record without the failing marks and, with `suspension`, without the suspension too. */
 export function cleared(r: AppDomainRecord, suspension: boolean): AppDomainRecord {
   const next = { ...r };
   delete next.failingSince;
+  delete next.lostSince;
   if (suspension) delete next.suspended;
   return next;
 }

@@ -11,16 +11,23 @@
  *   app has, and one past the node's limits. It shows the two DNS records and checks them at once.
  *   On a node where an operator approves (policy.ts), the owner gives a reason and may give an end
  *   date, and the operators are asked; elsewhere they are told. The app's first address is its
- *   primary. Adding a declined or ended address of the same app again asks again.
+ *   primary. Adding a declined or ended address of the same app again asks again. A name another
+ *   account's app has goes to the account that proves it with the TXT record (claim.ts), and a name an
+ *   operator suspended comes back suspended (suspensions.ts).
  *
  *   SET. Which address is primary, and what the app's other addresses do: redirect to the primary
  *   (one origin, one sign-in, one browser storage; recommended) or each serve the app as its own site.
  *
- *   REMOVE. The row goes, the certificate goes to the server task's removal list (store.ts retire).
- * @structure DomainActor · DomainResult · addDomain · setDomains · removeDomain · checkOwnDomain ·
- *   changed (re-exported from remove-all.ts)
+ *   REMOVE. The row goes, a certificate the server's task got goes to its removal list (store.ts retire),
+ *   and the oldest address left becomes primary when the primary one went.
+ * @structure DomainActor · DomainResult · addDomain · setDomains · ownDomain · removeAddress · removeDomain ·
+ *   checkOwnDomain · changed (re-exported from remove-all.ts)
  * @usage const r = await addDomain(ctx, actor, { filename: 'calendar.html', domain: 'calendar.example.com' });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — An account that proves a name gets it; an operator's suspension stands when the name
+ *     comes back; the limits are counted with the insert; one removal for the owner, the operator and the
+ *     node; a check and a removal ask the app that was named (security review portion 30, F-039001aab5,
+ *     F-7f76245d60, F-b9b1be5f52, F-14ae24c5f0, F-a7bee05be2, coherence C3 and C5).
  *   v1.0.1 — 2026-12-02 — changed, removeDomainsOfApp and removeDomainsOfOwner moved to remove-all.ts:
  *     the delete sweep imported them from here, and this file's audit import led back to the sweep.
  *   v1.0.0 — 2026-12-01 — Initial.
@@ -32,13 +39,12 @@ import { logger } from '../../utils/logger.js';
 import { changed } from './remove-all.js';
 import { normalizeDomain } from './names.js';
 import { domainsMode, attachUnder, readiness } from './policy.js';
-import {
-  readDomain, listDomainsOfApp, listDomainsOfOwner, insertDomain, updateDomain, retire, forgetRetired, UNCHANGED,
-  type DomainCtx,
-} from './store.js';
-import { checkDomain } from './check.js';
-import { tellOperators } from './notify.js';
-import { APP_DOMAIN_SPEC, withEvent, type AppDomainRecord, type AppDomainApproval } from './contract.js';
+import { readDomain, recordOf, listDomainsOfApp, insertDomain, updateDomain, removeRow, UNCHANGED, type DomainCtx } from './store.js';
+import { claimToken, holdsNameNow, proofRecord, takenMessage } from './claim.js';
+import { keptSuspension, KEPT_BY } from './suspensions.js';
+import { checkDomain, checkChanged } from './check.js';
+import { tellOperators, tellOwner } from './notify.js';
+import { APP_DOMAIN_SPEC, withEvent, suspendedByOperator, type AppDomainRecord, type AppDomainApproval } from './contract.js';
 
 /** Who acts: the principal, the account it acts for, and whether that account is an operator's. */
 export interface DomainActor {
@@ -48,7 +54,8 @@ export interface DomainActor {
   operator: boolean;
 }
 
-export type DomainFail = { ok: false; status: number; code: string; message: string };
+/** `details.proof`: the TXT record that proves a taken domain is the caller's, for a page to show. */
+export type DomainFail = { ok: false; status: number; code: string; message: string; details?: { proof: { name: string; value: string } } };
 export type DomainResult<T> = { ok: true; data: T } | DomainFail;
 
 export const fail = (status: number, code: string, message: string): DomainFail => ({ ok: false, status, code, message });
@@ -112,13 +119,19 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
   if (until && typeof until !== 'string') return until;
   const approval: AppDomainApproval = under
     ? { required: false, status: 'not_needed', under }
-    : { required: true, status: 'waiting', reason, ...(until ? { until } : {}) };
+    : { required: true, status: 'waiting', requestId: randomBytes(6).toString('hex'), reason, ...(until ? { until } : {}) };
   const at = new Date().toISOString();
 
-  const existing = await readDomain(ctx, name.ascii);
-  if (existing) {
-    if (existing.owner !== actor.owner || existing.filename !== input.filename) {
-      return fail(409, 'DOMAIN_TAKEN', `${name.display} is already the own domain of another app on this server.`);
+  const row = await ctx.storage.getAppDomain(name.ascii);
+  const existing = row ? recordOf(row) : null;
+  const token = await claimToken(ctx, actor.owner, name.ascii);
+  const taken: DomainFail = { ...fail(409, 'DOMAIN_TAKEN', takenMessage(name.display, name.ascii, token)), details: { proof: proofRecord(name.ascii, token) } };
+  if (existing && existing.owner !== actor.owner) {
+    // The name goes to the account that proves it (claim.ts); naming it takes nothing from anybody.
+    if (!(await holdsNameNow(ctx.config, existing, token))) return taken;
+  } else if (existing) {
+    if (existing.filename !== input.filename) {
+      return fail(409, 'DOMAIN_TAKEN', `${name.display} is already the own domain of another app of yours, ${existing.filename}. Remove it there first.`);
     }
     if (existing.approval.status !== 'declined' && !(existing.approval.until && existing.approval.until <= at)) {
       return fail(409, 'DOMAIN_ALREADY_ADDED', `${name.display} is already an own domain of this app.`);
@@ -132,26 +145,35 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
   }
 
   const ofApp = await listDomainsOfApp(ctx, actor.owner, input.filename);
-  if (ofApp.length >= ctx.config.appDomainsMaxPerApp) {
-    return fail(409, 'TOO_MANY_DOMAINS', `An app may have ${ctx.config.appDomainsMaxPerApp} own domains on this server.`);
-  }
-  const ofOwner = await listDomainsOfOwner(ctx, actor.owner);
-  if (ofOwner.length >= ctx.config.appDomainsMaxPerOwner) {
-    return fail(409, 'TOO_MANY_DOMAINS', `One person may give their apps ${ctx.config.appDomainsMaxPerOwner} own domains on this server.`);
-  }
   const primary = ofApp.length === 0 || input.primary === true;
+  // Read after the row: a removal keeps the suspension before its row goes (store.ts removeRow).
+  const stopped = (!!existing && suspendedByOperator(existing)) || !!(await keptSuspension(ctx, name.ascii));
+  const suspension = stopped ? { by: KEPT_BY, at, reason: 'An operator of this server suspended this domain before it was added here. It is served after an operator resumes it.' } : undefined;
   const record: AppDomainRecord = {
     spec: APP_DOMAIN_SPEC, domain: name.ascii, display: name.display, owner: actor.owner, filename: input.filename,
-    label, primary, others: ofApp[0]?.others ?? 'redirect', token: randomBytes(10).toString('hex'),
+    label, primary, others: ofApp[0]?.others ?? 'redirect', token,
     addedBy: actor.principal, addedAt: at, approval, dns: null, nextCheckAt: at,
-    cert: { status: 'none', attempts: 0 },
-    history: [{ at, kind: 'added', by: actor.principal, ...(reason ? { note: reason } : {}) }],
+    cert: { status: 'none', attempts: 0 }, ...(suspension ? { suspended: suspension } : {}),
+    history: [
+      { at, kind: 'added', by: actor.principal, ...(reason ? { note: reason } : {}) },
+      ...(suspension ? [{ at, kind: 'suspended', by: suspension.by, note: suspension.reason }] : []),
+    ],
   };
-  if (!(await insertDomain(ctx, record))) return fail(409, 'DOMAIN_TAKEN', `${name.display} is already the own domain of an app on this server.`);
-  await forgetRetired(ctx, [record.domain]);
+  switch (await insertDomain(ctx, record, existing && row ? row : undefined)) {
+    case 'taken': return taken;
+    case 'app_full': return fail(409, 'TOO_MANY_DOMAINS', `An app may have ${ctx.config.appDomainsMaxPerApp} own domains on this server.`);
+    case 'owner_full': return fail(409, 'TOO_MANY_DOMAINS', `One person may give their apps ${ctx.config.appDomainsMaxPerOwner} own domains on this server.`);
+  }
+  if (existing) {
+    await afterRemoval(ctx, existing, 'node');
+    await tellOwner(ctx, existing, 'app_domain_removed', { reason: 'Another account on this server proved with the domain\'s own TXT record that it holds the domain, and yours was no longer there.' });
+  }
   if (primary) {
-    for (const other of ofApp.filter(d => d.primary)) {
-      await updateDomain(ctx, other.domain, cur => (cur.primary ? withEvent({ ...cur, primary: false }, { at, kind: 'primary', by: actor.principal, note: `primary is now ${record.domain}` }) : UNCHANGED));
+    // One primary, also when several first addresses arrive at once: the asked one, else the oldest.
+    const primaries = (await listDomainsOfApp(ctx, actor.owner, input.filename)).filter(d => d.primary);
+    const stays = input.primary === true ? record.domain : primaries[0]?.domain;
+    for (const other of primaries.filter(d => d.domain !== stays)) {
+      await updateDomain(ctx, other.domain, cur => (cur.primary ? withEvent({ ...cur, primary: false }, { at, kind: 'primary', by: actor.principal, note: `primary is now ${stays}` }) : UNCHANGED));
     }
   }
   audit(ctx, record, actor.principal, 'domain.added', { under: under ?? 'request' });
@@ -162,22 +184,26 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
   return { ok: true, data: { domain: checked, outcome: approval.required ? 'requested' : 'added' } };
 }
 
-/** The address, if it is the actor's own (or the actor is an operator). */
-export async function ownDomain(ctx: DomainCtx, actor: DomainActor, domain: unknown): Promise<DomainResult<AppDomainRecord>> {
+/**
+ * The address the caller named. With `filename` (every owner endpoint and tool names the app), it is
+ * the address of that app of the actor's own, or not found. Without it, the actor is an operator, who
+ * acts on any address.
+ */
+export async function ownDomain(ctx: DomainCtx, actor: DomainActor, domain: unknown, filename?: string): Promise<DomainResult<AppDomainRecord>> {
   const name = normalizeDomain(ctx.config, domain, true);
-  if (!name.ok) return fail(404, 'NOT_FOUND', 'Domain not found');
-  const r = await readDomain(ctx, name.ascii);
-  if (!r || (r.owner !== actor.owner && !actor.operator)) return fail(404, 'NOT_FOUND', 'Domain not found');
-  return { ok: true, data: r };
+  const r = name.ok ? await readDomain(ctx, name.ascii) : null;
+  const theirs = !!r && (filename === undefined ? actor.operator : r.owner === actor.owner && r.filename === filename);
+  return r && theirs ? { ok: true, data: r } : fail(404, 'NOT_FOUND', 'Domain not found');
 }
 
-/** Check the actor's own address now. */
-export async function checkOwnDomain(ctx: DomainCtx, actor: DomainActor, domain: unknown): Promise<DomainResult<AppDomainRecord>> {
-  const own = await ownDomain(ctx, actor, domain);
+/** Check an address of the actor's own app now. */
+export async function checkOwnDomain(ctx: DomainCtx, actor: DomainActor, input: { filename: string; domain: unknown }): Promise<DomainResult<AppDomainRecord>> {
+  const own = await ownDomain(ctx, actor, input.domain, input.filename);
   if (!own.ok) return own;
   const after = await checkDomain(ctx, own.data.domain);
   if (!after) return fail(404, 'NOT_FOUND', 'Domain not found');
-  await changed(ctx);
+  // A check that saw what the last one saw changes no page and no served address.
+  if (checkChanged(own.data, after)) await changed(ctx);
   return { ok: true, data: after };
 }
 
@@ -213,20 +239,37 @@ export async function setDomains(ctx: DomainCtx, actor: DomainActor, input: SetI
   return { ok: true, data: await listDomainsOfApp(ctx, actor.owner, input.filename) };
 }
 
-/** Remove the actor's own address (an operator may remove any). */
-export async function removeDomain(ctx: DomainCtx, actor: DomainActor, domain: unknown): Promise<DomainResult<{ removed: string }>> {
-  const own = await ownDomain(ctx, actor, domain);
-  if (!own.ok) return own;
-  const r = own.data;
-  await ctx.storage.deleteAppDomain(r.domain);
-  await retire(ctx, [r.domain]);
+/** What follows for the app when one of its addresses went: the next primary, and the audit line. */
+async function afterRemoval(ctx: DomainCtx, r: AppDomainRecord, by: string): Promise<void> {
   // The app keeps a primary while it has addresses: the oldest one left takes over.
   if (r.primary) {
     const left = await listDomainsOfApp(ctx, r.owner, r.filename);
-    if (left[0]) await updateDomain(ctx, left[0].domain, cur => withEvent({ ...cur, primary: true }, { at: new Date().toISOString(), kind: 'primary', by: 'node', note: `${r.domain} was removed` }));
+    if (left[0] && !left.some(d => d.primary)) {
+      await updateDomain(ctx, left[0].domain, cur => withEvent({ ...cur, primary: true }, { at: new Date().toISOString(), kind: 'primary', by: 'node', note: `${r.domain} was removed` }));
+    }
   }
-  audit(ctx, r, actor.principal, 'domain.removed');
+  audit(ctx, r, by, 'domain.removed');
+}
+
+/**
+ * Remove one address of an app that goes on: the row (store.ts removeRow), the next primary and the
+ * audit line. The owner's removal, the operator's and the node's own (sweep.ts) all come here. `still`
+ * is asked of the current record. Null when nothing was removed.
+ */
+export async function removeAddress(ctx: DomainCtx, domain: string, by: string, still: (cur: AppDomainRecord) => boolean): Promise<AppDomainRecord | null> {
+  const gone = await removeRow(ctx, domain, still);
+  if (gone) await afterRemoval(ctx, gone, by);
+  return gone;
+}
+
+/** Remove an address of the actor's own app; without `filename`, an operator removes any. */
+export async function removeDomain(ctx: DomainCtx, actor: DomainActor, input: { filename?: string; domain: unknown }): Promise<DomainResult<{ removed: string }>> {
+  const own = await ownDomain(ctx, actor, input.domain, input.filename);
+  if (!own.ok) return own;
+  const { owner, filename } = own.data;
+  const gone = await removeAddress(ctx, own.data.domain, actor.principal, cur => cur.owner === owner && cur.filename === filename);
+  if (!gone) return fail(404, 'NOT_FOUND', 'Domain not found');
   await changed(ctx);
-  return { ok: true, data: { removed: r.domain } };
+  return { ok: true, data: { removed: gone.domain } };
 }
 

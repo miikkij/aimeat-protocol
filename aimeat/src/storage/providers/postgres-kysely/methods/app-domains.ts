@@ -8,22 +8,27 @@
  *   A row is replaced by ONE UPDATE conditional on its version, so under READ COMMITTED a second writer
  *   re-reads the row the first one changed and its version test fails. JSON is TEXT, read and written
  *   whole, so both backends store the same bytes.
+ *
+ *   THE LIMITS. insertAppDomainCapped takes a transaction-scoped advisory lock named by the owner before
+ *   it counts, so two adds of one owner run one after the other (the app's limit is within it: an app
+ *   has one owner).
  * @structure appDomainMethods · toDomain · domainColumns · listLimit
  * @usage Object.assign(PostgresKyselyStorage.prototype, appDomainMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — insertAppDomainCapped; deleteAppDomain on a version; listAppDomains `after`.
  *   v1.0.0 — 2026-12-01 — Initial
  */
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
 import type { DB } from '../db-types.js';
-import type { AppDomainRow } from '../../../types/app-domains.js';
+import type { AppDomainRow, AppDomainInsertOutcome, AppDomainInsertRule } from '../../../types/app-domains.js';
 
 /**
- * Only `db` is used here, so the `this` type names it rather than the whole storage class. Importing
- * PostgresKyselyStorage from ../index.js would be an import cycle, because index.ts binds this module
- * onto the prototype.
+ * Only `db` and `transaction` are used here, so the `this` type names those rather than the whole
+ * storage class. Importing PostgresKyselyStorage from ../index.js would be an import cycle, because
+ * index.ts binds this module onto the prototype.
  */
-type Db = { db: Kysely<DB> };
+type Db = { db: Kysely<DB>; transaction<T>(fn: () => Promise<T>): Promise<T> };
 type Row = Record<string, unknown>;
 
 function toDomain(r: Row): AppDomainRow {
@@ -62,6 +67,29 @@ export const appDomainMethods = {
     return Number(res.numInsertedOrUpdatedRows ?? 0) === 1;
   },
 
+  async insertAppDomainCapped(this: Db, row: AppDomainRow, rule: AppDomainInsertRule): Promise<AppDomainInsertOutcome> {
+    return this.transaction(async () => {
+      const db = this.db;
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`app-domains:${row.ownerGhii}`}))`.execute(db);
+      const have = await db.selectFrom('AppDomain').select('version').where('domain', '=', row.domain).executeTakeFirst();
+      if (have && Number(have.version) !== rule.replaces) return 'taken' as const;
+      const count = async (col: 'appId' | 'ownerGhii', value: string) => Number((await db.selectFrom('AppDomain')
+        .select(eb => eb.fn.countAll<string>().as('n')).where(col, '=', value).where('domain', '<>', row.domain).executeTakeFirst())?.n ?? 0);
+      // Refused before anything is written: the present row stays.
+      if (await count('appId', row.appId) >= rule.perApp) return 'app_full' as const;
+      if (await count('ownerGhii', row.ownerGhii) >= rule.perOwner) return 'owner_full' as const;
+      if (have) {
+        const gone = await db.deleteFrom('AppDomain').where('domain', '=', row.domain).where('version', '=', Number(have.version)).executeTakeFirst();
+        if (Number(gone.numDeletedRows) !== 1) return 'taken' as const;
+      }
+      const res = await db.insertInto('AppDomain')
+        .values({ domain: row.domain, ...domainColumns(row), version: row.version || 1 })
+        .onConflict(oc => oc.column('domain').doNothing())
+        .executeTakeFirst();
+      return Number(res.numInsertedOrUpdatedRows ?? 0) === 1 ? 'created' as const : 'taken' as const;
+    });
+  },
+
   async getAppDomain(this: Db, domain: string): Promise<AppDomainRow | null> {
     const r = await this.db.selectFrom('AppDomain').selectAll().where('domain', '=', domain).executeTakeFirst();
     return r ? toDomain(r as unknown as Row) : null;
@@ -79,8 +107,8 @@ export const appDomainMethods = {
     return rows.map(r => toDomain(r as unknown as Row));
   },
 
-  async listAppDomains(this: Db, opts?: { limit?: number; offset?: number }): Promise<AppDomainRow[]> {
-    const rows = await this.db.selectFrom('AppDomain').selectAll().orderBy('domain', 'asc')
+  async listAppDomains(this: Db, opts?: { limit?: number; offset?: number; after?: string }): Promise<AppDomainRow[]> {
+    const rows = await this.db.selectFrom('AppDomain').selectAll().where('domain', '>', opts?.after ?? '').orderBy('domain', 'asc')
       .limit(listLimit(opts?.limit)).offset(Math.max(0, Math.floor(Number(opts?.offset ?? 0)) || 0)).execute();
     return rows.map(r => toDomain(r as unknown as Row));
   },
@@ -94,8 +122,10 @@ export const appDomainMethods = {
     return Number(res.numUpdatedRows) === 1;
   },
 
-  async deleteAppDomain(this: Db, domain: string): Promise<boolean> {
-    const res = await this.db.deleteFrom('AppDomain').where('domain', '=', domain).executeTakeFirst();
+  async deleteAppDomain(this: Db, domain: string, expectedVersion?: number): Promise<boolean> {
+    let q = this.db.deleteFrom('AppDomain').where('domain', '=', domain);
+    if (expectedVersion !== undefined) q = q.where('version', '=', expectedVersion);
+    const res = await q.executeTakeFirst();
     return Number(res.numDeletedRows) > 0;
   },
 

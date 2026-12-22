@@ -11,6 +11,8 @@
  * @structure appDomainTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — aimeat_admin_domain_decide takes `request_id`; the descriptions name the proof of a
+ *     taken domain, the kept suspensions and the add limit (security review portion 30).
  *   v1.0.0 — 2026-12-01 — Initial (wish-appille-oma-domain-fqdn).
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
@@ -33,7 +35,7 @@ export const appDomainTools = [
     },
     {
         name: 'aimeat_app_domain_add',
-        description: `Give one of the person's own apps an address on a domain they hold, such as calendar.example.com: people then open the app, sign in and buy there, and its address on this node keeps working. The answer names the two DNS records the person adds where they bought the domain (give them \`records\` exactly as they are; \`cname_instead\` for a name under their own domain) and what the node saw at once. The node checks the records by itself and the person is told when they are found and when the address is live. The app's first address is its primary one; \`primary\` true makes a new one primary. On a node where an operator approves (\`mode\` operator), \`reason\` is required (who the address is for) and \`until\` may give an end date; the answer is then HTTP 202 with outcome "requested". Adding a declined or ended address of the same app asks again. Refused: DOMAIN_TAKEN (another app has it), DOMAIN_ALREADY_ADDED, DOMAIN_OF_THIS_NODE, INVALID_DOMAIN, TOO_MANY_DOMAINS, REASON_REQUIRED, APP_DOMAINS_OFF, APP_DOMAINS_NOT_SET_UP. ${TURNS} Same as POST /v1/apps/{owner}/{filename}/domains.`,
+        description: `Give one of the person's own apps an address on a domain they hold, such as calendar.example.com: people then open the app, sign in and buy there, and its address on this node keeps working. The answer names the two DNS records the person adds where they bought the domain (give them \`records\` exactly as they are; \`cname_instead\` for a name under their own domain) and what the node saw at once. The node checks the records by itself and the person is told when they are found and when the address is live. The app's first address is its primary one; \`primary\` true makes a new one primary. On a node where an operator approves (\`mode\` operator), \`reason\` is required (who the address is for) and \`until\` may give an end date; the answer is then HTTP 202 with outcome "requested". Adding a declined or ended address of the same app asks again. Refused: DOMAIN_TAKEN (another app has it: when the domain is the person's, the refusal names the TXT record that proves it; after they add that record, call this again and the domain is theirs), RATE_LIMITED (too many adds in a day), DOMAIN_ALREADY_ADDED, DOMAIN_OF_THIS_NODE, INVALID_DOMAIN, TOO_MANY_DOMAINS, REASON_REQUIRED, APP_DOMAINS_OFF, APP_DOMAINS_NOT_SET_UP. ${TURNS} Same as POST /v1/apps/{owner}/{filename}/domains.`,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Add App Own Domain', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -83,7 +85,7 @@ export const appDomainTools = [
     },
     {
         name: 'aimeat_admin_domains',
-        description: 'Operator-only. Every app address on this node: the node\'s `mode` and `policy`, whether it is `ready` and what is `missing`, the addresses owners\' records must point at (`ipv4`, `ipv6`, `cname_target`), `counts` (live, waiting for an operator, waiting for the owner, failing, certificate ending within 30 days, suspended), `task` (the server\'s certificate task: last run, `late` after 6 hours without one) and `domains` (each with its app and owner, state, whose turn it is, what DNS showed, the approval, the certificate and its history). `state` narrows the list; "waiting_operator" is the approval queue. Same data as GET /v1/admin/app-domains. Returns an operator-role error for non-operators.',
+        description: 'Operator-only. Every app address on this node: the node\'s `mode` and `policy`, whether it is `ready` and what is `missing`, the addresses owners\' records must point at (`ipv4`, `ipv6`, `cname_target`), `counts` (live, waiting for an operator, waiting for the owner, failing, certificate ending within 30 days, suspended), `task` (the server\'s certificate task: last run, `late` after 6 hours without one), `kept_suspensions` (domains an operator suspended whose address was removed since: each comes back suspended when somebody adds it, until an operator resumes it) and `domains` (each with its app and owner, state, whose turn it is, what DNS showed, the approval, the certificate and its history). `state` narrows the list; "waiting_operator" is the approval queue. Same data as GET /v1/admin/app-domains. Returns an operator-role error for non-operators.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: App Own Domains', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -95,7 +97,7 @@ export const appDomainTools = [
     },
     {
         name: 'aimeat_admin_domain_decide',
-        description: 'Operator-only. Act on one app address: "approve" or "decline" a request (approving before its DNS is right is allowed: it then opens once the records are found), "suspend" it at once (the app stops answering there and the owner keeps their settings; `note` is the reason), "resume" it, or "remove" it. A decline and a suspend need `note`, which the owner reads. The owner is told, and the act is recorded on their account. Same as POST /v1/admin/app-domains/{domain}/decision, /suspend, /resume and DELETE /v1/admin/app-domains/{domain}.',
+        description: 'Operator-only. Act on one app address: "approve" or "decline" a request (approving before its DNS is right is allowed: it then opens once the records are found), "suspend" it at once (the app stops answering there and the owner keeps their settings; `note` is the reason; the suspension stands when the domain is removed and added again), "resume" it (also a domain in `kept_suspensions`, which has no address now: the answer is then `released`), or "remove" it. A decline and a suspend need `note`, which the owner reads. With "approve" and "decline", give `request_id` from the request you read (`approval.request_id` in aimeat_admin_domains): when the owner made a new request since, the answer is REQUEST_CHANGED and nothing is decided. The owner is told, and the act is recorded on their account. Same as POST /v1/admin/app-domains/{domain}/decision, /suspend, /resume and DELETE /v1/admin/app-domains/{domain}.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Decide an App Own Domain', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
@@ -105,6 +107,7 @@ export const appDomainTools = [
             domain: DOMAIN,
             decision: { type: 'string', required: true, enum: ['approve', 'decline', 'suspend', 'resume', 'remove'], description: 'What to do.' },
             note: { type: 'string', description: 'The reason, for the owner. Required with "decline" and "suspend".' },
+            request_id: { type: 'string', description: 'With "approve" or "decline": the `approval.request_id` of the request you read, so the decision reaches that request and no later one.' },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

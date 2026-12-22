@@ -364,7 +364,9 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
   },
   {
     // The app's own domains: the offer's choice (plan §5). Moved, the DNS records stay the former
-    // owner's to keep; removed, the new owner adds their own.
+    // owner's to keep; removed, the new owner adds their own. The move changes the rows' columns, which
+    // say whose address it is (app-domains/store.ts recordOf); moveApp reads the served addresses again
+    // after the transaction, when the label and the domains both name the new owner.
     name: 'own domains', run: async c => {
       if (c.choices.domains === 'move') return c.storage.moveAppDomains(c.fromRef, c.toRef, c.to.ownerGhii);
       return removeDomainsOfApp({ storage: c.storage, config: c.config }, c.from.ownerName, c.filename);

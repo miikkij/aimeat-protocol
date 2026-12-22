@@ -2957,7 +2957,7 @@
       },
       "all": {
         "title": "All own domains",
-        "lead": "Details shows the whole history of a domain: who added it, what the server saw at each check, who approved it and when the certificate came. Suspend stops a domain at once and keeps the owner's settings.",
+        "lead": "Details shows the history of a domain: who added it, when its DNS was found or lost, who approved it and when the certificate came. For a domain with no app now, it shows when and why the domain was suspended. Suspend stops a domain at once and keeps the owner's settings.",
         "filter": "Show",
         "f": {
           "all": "All",
@@ -2981,7 +2981,9 @@
         "remove": "Remove",
         "cancel": "Cancel",
         "suspendReason": "Reason",
-        "suspendReasonHint": "The owner reads it."
+        "suspendReasonHint": "The owner reads it.",
+        "keptNoApp": "No app now",
+        "keptLead": "The domain was removed from its app after it was suspended. If somebody adds it again, it stays suspended until you resume it."
       },
       "state": {
         "waiting_dns": "Waiting for the owner",
@@ -3033,6 +3035,7 @@
       "declined": "{domain} declined.",
       "suspended": "{domain} suspended.",
       "resumed": "{domain} resumed.",
+      "keptResumed": "The suspension of {domain} is lifted.",
       "removed": "{domain} removed.",
       "removeAsk": "Remove {domain} from {app}? The app stops answering there, and the server removes its certificate.",
       "ai": {
@@ -20353,7 +20356,7 @@
     "cfgDesc_consent_party_self_registration": "Whether an app may let people register without an account on this server. Always off on a server that shows its content to signed-in accounts only.",
     "cfgDesc_compliance_balancing_test": "Whether this server asks for the balancing test of an app whose register names legitimate interests. Optional by default: the test is there to use, and nothing asks for it.",
     "cfgDesc_compliance_regulated_ai_modes": "What an AI model outside this server gets of regulated data, one domain=mode entry per data domain, such as health=local. Empty by default: every domain is notify, so the content goes as before and each send is marked in the classification audit.",
-    "cfgDesc_consent_app_party_signups_per_hour": "How many times one network address may sign up to this server's apps in an hour. 0 means no limit.",
+    "cfgDesc_consent_app_party_signups_per_hour": "How many times one network address may sign up to this server's apps in an hour. It may also ask for a sign-in link and open one that many times each. 0 means no limit.",
     "cfgDesc_consent_app_party_pending_hours": "How long a person who signed up to an app and never opened the mailed link stays on the app's list. After that the place is free again, and the person can sign up again. 0 keeps them until the app's owner removes them.",
     "cfgDesc_consent_app_party_max": "The most people who can register to one app without an account, counting the signups still waiting for their link. When an app is full, a new signup is refused and the app's owner sees it on the app's page. A lower value removes nobody: it stops new signups until the app holds fewer. 1 to 1 000 000, 10 000 by default.",
     "cfgDesc_dataspace_enabled": "Opens this server to the connectors of EU data spaces. The trusted issuers are set one data space at a time.",
@@ -35608,6 +35611,7 @@
     "domains.checkNow": "Check now",
     "domains.makePrimary": "Make primary",
     "domains.remove": "Remove",
+    "domains.removeTitle": "Remove domain",
     "domains.removeAsk": "Remove {domain}? The app stops answering there at once, and the server removes its certificate.",
     "domains.state.waiting_dns": "Waiting for you",
     "domains.state.waiting_approval": "Waiting for an operator",
@@ -35649,6 +35653,7 @@
     "domains.others.site": "Each domain shows the app as its own site",
     "domains.others.siteHint": "For domains that serve different audiences, for example in different languages. A visitor signs in on each domain separately, and a purchase shows only on the domain where it was made, unless they sign in with an account.",
     "domains.done.added": "Added. Now add the DNS records.",
+    "domains.done.addedSuspended": "Added, but an operator of this server has suspended this domain. It is served after an operator resumes it.",
     "domains.done.requested": "Added. An operator approves it; add the DNS records meanwhile.",
     "domains.done.asked_again": "Asked again. An operator decides.",
     "domains.done.checked": "Checked.",
@@ -35658,6 +35663,7 @@
     "domains.refused.INVALID_DOMAIN": "This server cannot use that domain. Give a domain you have registered, without https://, for example calendar.example.com. Names under .local, .test, .invalid and the like are not registered domains.",
     "domains.refused.DOMAIN_OF_THIS_NODE": "That name belongs to this server itself. Give a domain you hold.",
     "domains.refused.DOMAIN_TAKEN": "Another app on this server already has this domain.",
+    "domains.refused.takenProof": "Another app on this server already has this domain. If the domain is yours, add the TXT record below where you manage its DNS, and add the domain here again. It is then yours.",
     "domains.refused.DOMAIN_ALREADY_ADDED": "This app has this domain already.",
     "domains.refused.TOO_MANY_DOMAINS": "You have as many own domains as this server allows. Remove one first.",
     "domains.refused.REASON_REQUIRED": "Give the reason: an operator approves the domain.",
@@ -35671,6 +35677,7 @@
     "domains.seen.txtFound": "TXT record found.",
     "domains.seen.txtMissing": "TXT record not found.",
     "domains.seen.noAddress": "The name points to no address.",
+    "domains.seen.privateAddress": "an address inside a private network",
     "domains.seen.foreign": "The name points to {addresses}, which is not this server.",
     "domains.seen.pointsHere": "The name points to this server ({addresses}).",
     "domains.turn.waiting_dns": "Add the DNS records where you bought the domain. The server checks them by itself, and a change can take an hour to show. Last check: {seen}",
@@ -35680,6 +35687,7 @@
     "domains.turn.live": "The app answers at {url}.",
     "domains.turn.failing": "The domain no longer points to this server. {seen} Fix the DNS records: the domain is suspended 7 days and removed 30 days after {since}.",
     "domains.turn.suspended": "An operator suspended the domain: {reason}",
+    "domains.turn.suspendedEarlier": "An operator of this server suspended the domain before it was added here. It is served after an operator resumes it.",
     "domains.turn.suspendedByNode": "Suspended because its DNS has not pointed here for 7 days. It is served again once its DNS points here.",
     "domains.turn.declined": "Declined: {note} Ask again with a new reason, or remove the domain.",
     "domains.turn.ended": "The end date the operator approved has passed. Ask again with a new reason, or remove the domain.",

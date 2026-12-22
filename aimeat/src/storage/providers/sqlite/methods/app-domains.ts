@@ -8,11 +8,12 @@
  * @structure appDomainMethods · toDomain · domainParams · listLimit
  * @usage Object.assign(SqliteStorage.prototype, appDomainMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — insertAppDomainCapped; deleteAppDomain on a version; listAppDomains `after`.
  *   v1.0.0 — 2026-12-01 — Initial
  */
 import type Database from 'better-sqlite3';
 import { logger } from '../../../../utils/logger.js';
-import type { AppDomainRow } from '../../../types/app-domains.js';
+import type { AppDomainRow, AppDomainInsertOutcome, AppDomainInsertRule } from '../../../types/app-domains.js';
 
 /**
  * Only `db` is used here, so the `this` type names that field rather than the whole storage class.
@@ -49,12 +50,27 @@ function listLimit(limit: unknown): number {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 5000) : 500;
 }
 
+const INSERT_DOMAIN = `INSERT OR IGNORE INTO app_domains (domain, ownerGhii, appId, state, record, createdAt, updatedAt, version)
+      VALUES (@domain, @ownerGhii, @appId, @state, @record, @createdAt, @updatedAt, @version)`;
+
 export const appDomainMethods = {
   async insertAppDomain(this: Db, row: AppDomainRow): Promise<boolean> {
-    const res = this.db.prepare(`INSERT OR IGNORE INTO app_domains (domain, ownerGhii, appId, state, record, createdAt, updatedAt, version)
-      VALUES (@domain, @ownerGhii, @appId, @state, @record, @createdAt, @updatedAt, @version)`)
-      .run({ ...domainParams(row), version: row.version || 1 });
-    return res.changes === 1;
+    return this.db.prepare(INSERT_DOMAIN).run({ ...domainParams(row), version: row.version || 1 }).changes === 1;
+  },
+
+  async insertAppDomainCapped(this: Db, row: AppDomainRow, rule: AppDomainInsertRule): Promise<AppDomainInsertOutcome> {
+    const run = this.db.transaction((): AppDomainInsertOutcome => {
+      const have = this.db.prepare('SELECT version FROM app_domains WHERE domain = ?').get(row.domain) as { version: number } | undefined;
+      if (have && Number(have.version) !== rule.replaces) return 'taken';
+      const count = (col: 'appId' | 'ownerGhii', value: string) => Number((this.db
+        .prepare(`SELECT COUNT(*) AS n FROM app_domains WHERE ${col} = ? AND domain <> ?`).get(value, row.domain) as { n: number }).n);
+      // Refused before anything is written: the present row stays.
+      if (count('appId', row.appId) >= rule.perApp) return 'app_full';
+      if (count('ownerGhii', row.ownerGhii) >= rule.perOwner) return 'owner_full';
+      if (have) this.db.prepare('DELETE FROM app_domains WHERE domain = ?').run(row.domain);
+      return this.db.prepare(INSERT_DOMAIN).run({ ...domainParams(row), version: row.version || 1 }).changes === 1 ? 'created' : 'taken';
+    });
+    return run();
   },
 
   async getAppDomain(this: Db, domain: string): Promise<AppDomainRow | null> {
@@ -72,10 +88,10 @@ export const appDomainMethods = {
       .all(ownerGhii) as Row[]).map(toDomain);
   },
 
-  async listAppDomains(this: Db, opts?: { limit?: number; offset?: number }): Promise<AppDomainRow[]> {
+  async listAppDomains(this: Db, opts?: { limit?: number; offset?: number; after?: string }): Promise<AppDomainRow[]> {
     const offset = Math.max(0, Math.floor(Number(opts?.offset ?? 0)) || 0);
-    return (this.db.prepare('SELECT * FROM app_domains ORDER BY domain ASC LIMIT ? OFFSET ?')
-      .all(listLimit(opts?.limit), offset) as Row[]).map(toDomain);
+    return (this.db.prepare('SELECT * FROM app_domains WHERE domain > ? ORDER BY domain ASC LIMIT ? OFFSET ?')
+      .all(opts?.after ?? '', listLimit(opts?.limit), offset) as Row[]).map(toDomain);
   },
 
   async updateAppDomain(this: Db, row: AppDomainRow, expectedVersion: number): Promise<boolean> {
@@ -86,8 +102,9 @@ export const appDomainMethods = {
     return res.changes === 1;
   },
 
-  async deleteAppDomain(this: Db, domain: string): Promise<boolean> {
-    return this.db.prepare('DELETE FROM app_domains WHERE domain = ?').run(domain).changes > 0;
+  async deleteAppDomain(this: Db, domain: string, expectedVersion?: number): Promise<boolean> {
+    if (expectedVersion === undefined) return this.db.prepare('DELETE FROM app_domains WHERE domain = ?').run(domain).changes > 0;
+    return this.db.prepare('DELETE FROM app_domains WHERE domain = ? AND version = ?').run(domain, expectedVersion).changes > 0;
   },
 
   async deleteAppDomainsByApp(this: Db, appId: string): Promise<AppDomainRow[]> {

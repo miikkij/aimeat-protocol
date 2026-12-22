@@ -10,13 +10,16 @@
  *   and the settings: who may add an address, the limits and server addresses (read here, changed on
  *   the Config page), and the server's certificate task, red after 6 hours without a run. One read,
  *   GET /v1/admin/app-domains, re-read on the SSE change domains `app-domains` and `config`.
- * @structure A · AppDomainsTab(props) · Strip · WaitingSection · AllSection · SettingsSection · HistoryList
+ * @structure A · AppDomainsTab(props) · Strip · WaitingSection · AllSection · KeptRow · SettingsSection · HistoryList
  * @usage NAV_GROUPS entry { id: 'app-domains', component: AppDomainsTab } in views/admin.js
  * @version-history
+ *   v1.0.1 — 2026-12-22 — Approve and Decline name the request on the screen, so a newer one is not decided;
+ *     the list also shows a suspension kept for a domain no app has any more, with its Resume (KeptRow);
+ *     after an act the focus is on the Details of its row, or on the picked view when the row is gone.
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { h } from 'preact';
-import { useState, useEffect, useCallback } from 'preact/hooks';
+import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { date, dateTime } from '/js/format.js';
@@ -57,6 +60,16 @@ const broken = (d) => d.state === 'failing' || d.state === 'suspended' || (d.sta
 /** The state in words: a certificate that failed is named so, as the strip and the filter count it. */
 const stateName = (d) => (d.state === 'waiting_certificate' && d.certificate.status === 'failed' ? A('state.certificateFailed') : A('state.' + d.state));
 const expiring = (d) => !!d.certificate.expires_at && new Date(d.certificate.expires_at).getTime() - Date.now() < 30 * 86_400_000;
+
+const doorId = (domain) => `adm-ad-details-${domain}`;
+/**
+ * Where the focus goes when the control that was pressed is gone: the Details button of that domain's
+ * row, else the view that is picked over the list (the row left it).
+ */
+const focusRow = (domain) => {
+  const el = document.getElementById(doorId(domain)) || document.querySelector('#adm-ad-all [role="radio"][aria-checked="true"]');
+  if (el instanceof HTMLElement) el.focus();
+};
 
 function Strip({ counts, toSection }) {
   return html`<${FigureStrip} wrap items=${[
@@ -128,7 +141,7 @@ function HistoryList({ history }) {
 }
 
 /** The suspension's reason under a row, then Suspend or Cancel. */
-function SuspendLine({ d, onSuspend, onCancel }) {
+function SuspendLine({ d, onSuspend, onDone, onCancel }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -136,7 +149,7 @@ function SuspendLine({ d, onSuspend, onCancel }) {
     setBusy(true);
     const done = await onSuspend(d, reason.trim());
     setBusy(false);
-    if (done) onCancel();
+    if (done) onDone();
   };
   return html`
     <${Stack} gap="small">
@@ -148,18 +161,48 @@ function SuspendLine({ d, onSuspend, onCancel }) {
     <//>`;
 }
 
-function AllSection({ number, domains, onSuspend, onResume, onRemove }) {
+/**
+ * One domain an operator suspended whose app has no address there any more (`kept_suspensions`): in the
+ * same columns as the others, with the suspension and its Resume under Details.
+ */
+function KeptRow({ k, open, onToggle, onResume }) {
+  return html`
+    <${Row} open=${open} panel=${html`
+        <${Stack} gap="small">
+          <${Marks}><${Action} small onClick=${() => onResume(k)}>${A('all.resume')}<//><//>
+          <${Facts} rows=${[
+            { key: 'at', k: A('state.suspended'), v: dateTime(k.at) },
+            { key: 'reason', k: A('all.suspendReason'), v: quoted(k.reason) },
+          ]} />
+          <${Note} kind="quiet">${A('all.keptLead')}<//>
+        <//>`}>
+      <${Name}>${k.display}<//>
+      <${When}>—<//>
+      <${Who}>${A('all.keptNoApp')}<//>
+      <${Cell} line><${Mark} kind="status" tone=${TONE.suspended}>${A('state.suspended')}<//><//>
+      <${When}>—<//>
+      <${Doors}><${Action} id=${doorId(k.domain)} small row expanded=${open} onClick=${onToggle}>${A('all.details')}<//><//>
+    <//>`;
+}
+
+function AllSection({ number, domains, kept, onSuspend, onResume, onResumeKept, onRemove }) {
   const [filter, setFilter] = useState('all');
   const [shown, setShown] = useState(null);
   const [suspending, setSuspending] = useState(null);
   const pick = (d) => filter === 'all' || (filter === 'failing' && broken(d))
     || (filter === 'expiring' && expiring(d)) || (filter === 'suspended' && d.state === 'suspended');
   const rows = domains.filter(pick);
+  // A kept suspension belongs to the views All and Suspended; it has no DNS and no certificate to fail.
+  const keptRows = filter === 'all' || filter === 'suspended' ? kept : [];
+  const total = domains.length + kept.length;
+  const inView = (f) => (f === 'all' ? total
+    : f === 'suspended' ? domains.filter(d => d.state === 'suspended').length + kept.length
+      : domains.filter(f === 'failing' ? broken : expiring).length);
   return html`
-    <${Section} id="adm-ad-all" num=${number} title=${A('all.title')} count=${domains.length ? num(domains.length) : undefined}>
+    <${Section} id="adm-ad-all" num=${number} title=${A('all.title')} count=${total ? num(total) : undefined}>
       <${Choice} tone="filter" ariaLabel=${A('all.filter')} value=${filter} onChange=${(v) => setFilter(v || 'all')}
-        options=${FILTERS.map(f => ({ value: f, label: A('all.f.' + f), count: f === 'all' ? domains.length : domains.filter(d => f === 'failing' ? broken(d) : f === 'expiring' ? expiring(d) : d.state === 'suspended').length }))} />
-      <${List} cols="name-when-who-state-when-doors" labels apart empty=${domains.length ? A('all.noneFiltered') : A('all.none')}
+        options=${FILTERS.map(f => ({ value: f, label: A('all.f.' + f), count: inView(f) }))} />
+      <${List} cols="name-when-who-state-when-doors" labels apart empty=${total ? A('all.noneFiltered') : A('all.none')}
         head=${[A('all.colAddress'), A('all.colCert'), A('all.colApp'), A('all.colState'), A('all.colDns'), '']}>
         ${rows.map(d => html`
           <${Row} key=${d.domain} open=${shown === d.domain} panel=${html`
@@ -172,16 +215,18 @@ function AllSection({ number, domains, onSuspend, onResume, onRemove }) {
                 <//>
                 <${HistoryList} history=${d.history} />
               <//>`}
-            below=${suspending === d.domain ? html`<${SuspendLine} d=${d} onSuspend=${onSuspend} onCancel=${() => setSuspending(null)} />` : undefined}>
+            below=${suspending === d.domain ? html`<${SuspendLine} d=${d} onSuspend=${onSuspend} onDone=${() => setSuspending(null)} onCancel=${() => { setSuspending(null); focusRow(d.domain); }} />` : undefined}>
             <${Name} href=${d.served ? d.url : undefined} newTab meta=${d.primary ? A('all.primary') : undefined} desc=${seenWords(d.dns)}>${d.display}<//>
             <${When} warn=${expiring(d)}>${d.certificate.expires_at ? date(d.certificate.expires_at) : d.certificate.status === 'failed' ? A('all.certFailed') : A('all.noCert')}<//>
             <${Who} sub=${d.owner}>${d.filename}<//>
             <${Cell} line><${Mark} kind="status" tone=${broken(d) ? 'danger' : (TONE[d.state] || 'off')}>${stateName(d)}<//><//>
             <${When} warn=${broken(d)}>${d.dns ? dateTime(d.dns.checked_at) : '—'}<//>
             <${Doors}>
-              <${Action} small row expanded=${shown === d.domain} onClick=${() => setShown(shown === d.domain ? null : d.domain)}>${A('all.details')}<//>
+              <${Action} id=${doorId(d.domain)} small row expanded=${shown === d.domain} onClick=${() => setShown(shown === d.domain ? null : d.domain)}>${A('all.details')}<//>
             <//>
           <//>`)}
+        ${keptRows.map(k => html`<${KeptRow} key=${k.domain} k=${k} open=${shown === k.domain}
+          onToggle=${() => setShown(shown === k.domain ? null : k.domain)} onResume=${onResumeKept} />`)}
       <//>
       <${Note} kind="quiet">${A('all.lead')}<//>
     <//>`;
@@ -217,12 +262,16 @@ export default function AppDomainsTab(props) {
   const [toast, showErr, showOk, clearToast] = useToast();
   const { confirm, ConfirmUI } = useConfirm();
 
+  // The domain an act was on: the list that follows draws other controls in its row, or no row, so the
+  // focus is put there once that list is on the page.
+  const acted = useRef(null);
   const load = useCallback(async () => {
     try {
       const r = await getAdminAppDomains();
       setList(r.data);
       setFailed(false);
     } catch (e) {
+      acted.current = null;
       setFailed(true);
       showErr((e && e.message) || t('common.error'));
     }
@@ -230,16 +279,23 @@ export default function AppDomainsTab(props) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => onLiveUpdate(['app-domains', 'config'], () => load()), [load]);
 
+  useEffect(() => {
+    if (acted.current) focusRow(acted.current);
+    acted.current = null;
+  }, [list]);
+
   const toSection = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const write = async (fn, word) => {
+  const write = async (fn, word, domain) => {
     try {
       await fn();
       showOk(word);
+      acted.current = domain || null;
       await load();
       return true;
     } catch (e) {
       swallowed('app-domains-tab: write', e);
       showErr((e && e.message) || t('common.error'));
+      if (domain) focusRow(domain);
       return false;
     }
   };
@@ -249,12 +305,13 @@ export default function AppDomainsTab(props) {
     if (refused.length) throw new Error(refused[0].reason || A('settings.refused'));
     reload?.();
   }, A('settings.saved'));
-  const decide = (d, decision, note) => write(() => decideAppDomain(d.domain, decision, note), A(decision === 'approve' ? 'approved' : 'declined', { domain: d.display }));
-  const suspend = (d, reason) => write(() => suspendAppDomain(d.domain, reason), A('suspended', { domain: d.display }));
-  const resume = (d) => write(() => resumeAppDomain(d.domain), A('resumed', { domain: d.display }));
+  const decide = (d, decision, note) => write(() => decideAppDomain(d.domain, decision, note, d.approval.request_id), A(decision === 'approve' ? 'approved' : 'declined', { domain: d.display }), d.domain);
+  const suspend = (d, reason) => write(() => suspendAppDomain(d.domain, reason), A('suspended', { domain: d.display }), d.domain);
+  const resume = (d) => write(() => resumeAppDomain(d.domain), A('resumed', { domain: d.display }), d.domain);
+  const resumeKept = (k) => write(() => resumeAppDomain(k.domain), A('keptResumed', { domain: k.display }), k.domain);
   const remove = (d) => confirm(
     A('removeAsk', { domain: d.display, app: d.app }),
-    () => write(() => adminRemoveAppDomain(d.domain), A('removed', { domain: d.display })),
+    () => write(() => adminRemoveAppDomain(d.domain), A('removed', { domain: d.display }), d.domain),
     { danger: true, title: A('all.remove'), confirmLabel: A('all.remove') },
   );
 
@@ -268,7 +325,7 @@ export default function AppDomainsTab(props) {
     <${Note} kind="lead">${A('lead')}<//>
     <${Strip} counts=${list.counts} toSection=${toSection} />
     <${WaitingSection} number="01" domains=${list.domains} onDecide=${decide} />
-    <${AllSection} number="02" domains=${list.domains} onSuspend=${suspend} onResume=${resume} onRemove=${remove} />
+    <${AllSection} number="02" domains=${list.domains} kept=${list.kept_suspensions || []} onSuspend=${suspend} onResume=${resume} onResumeKept=${resumeKept} onRemove=${remove} />
     <${SettingsSection} number="03" list=${list} onPolicy=${onPolicy} switchPage=${switchPage} />
     <${Note} kind="aside" size="small">
       <b>${A('ai.title')}</b> ${A('ai.text')}

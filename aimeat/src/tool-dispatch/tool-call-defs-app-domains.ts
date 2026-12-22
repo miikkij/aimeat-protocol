@@ -8,6 +8,7 @@
  * @structure appDomainCliTools[]
  * @usage import { appDomainCliTools } from './tool-call-defs-app-domains.js';
  * @version-history
+ *   v1.0.1 — 2026-12-22 — aimeat_admin_domain_decide forwards `request_id` (F-bea5fe2e01).
  *   v1.0.0 — 2026-12-01 — Initial (wish-appille-oma-domain-fqdn).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -75,7 +76,8 @@ export const appDomainCliTools: ConnectCliToolDefinition[] = [
       if (decision === 'remove') return client.delete(path);
       if (decision === 'suspend') return client.post(`${path}/suspend`, note ? { reason: note } : {});
       if (decision === 'resume') return client.post(`${path}/resume`, {});
-      return client.post(`${path}/decision`, { decision, ...(note ? { note } : {}) });
+      const requestId = optionalString(input, 'request_id');
+      return client.post(`${path}/decision`, { decision, ...(note ? { note } : {}), ...(requestId ? { request_id: requestId } : {}) });
     },
   },
 ];

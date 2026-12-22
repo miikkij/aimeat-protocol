@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links.
  *   2026-12-21 -- Typical uses: where apps break (aimeat_admin_app_errors).
  *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
  *     _event_target_set, _delete, _test, aimeat_admin_operator_alerts).
@@ -343,7 +344,8 @@ without an account here. \`aimeat_admin_app_party_registrations\` lists the apps
 requested, open or refused) and, with \`action: "decide"\`, approves or refuses one (\`owner\`, \`app\`,
 \`decision\`, \`reason\`). Decide only as the operator says; the Config page's group Data out shows the
 same list. One network address may sign up to the apps \`consent.app_party_signups_per_hour\` times an
-hour (30; 0 is no limit). One app holds at most \`consent.app_party_max\` people (10 000; 1 to
+hour (30; 0 is no limit), and ask for a sign-in link and open one as many times, each on its own count.
+One app holds at most \`consent.app_party_max\` people (10 000; 1 to
 1 000 000; a lower value removes nobody, it stops new signups until the app holds fewer), and a signup
 nobody confirms keeps its place among them for \`consent.app_party_pending_hours\` after its last link
 (24; 0 keeps it until the owner removes it). The owner sees the count against the limit on the app's

@@ -11,9 +11,14 @@
  * @structure domainToApi · turnOf · recordsFor · appDomainsView · operatorDomainsView
  * @usage res.json(success(nodeId, await appDomainsView(ctx, 'alice', 'calendar.html', false)));
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The certificate task's error is for the operators; approval.request_id;
+ *     kept_suspensions in the operators' view (security review portion 30, F-076fe2b03d, F-bea5fe2e01,
+ *     F-b9b1be5f52).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
-import { stateOf, isServed, FAIL_SUSPEND_DAYS, FAIL_REMOVE_DAYS, type AppDomainRecord, type AppDomainState } from './contract.js';
+import { domainToUnicode } from 'node:url';
+import { listKeptSuspensions, KEPT_BY } from './suspensions.js';
+import { stateOf, isServed, requestIdOf, FAIL_SUSPEND_DAYS, FAIL_REMOVE_DAYS, type AppDomainRecord, type AppDomainState } from './contract.js';
 import { domainsMode, attachUnder, readiness } from './policy.js';
 import { listDomainsOfApp, listAllDomains, type DomainCtx } from './store.js';
 import { seenText } from './check.js';
@@ -60,8 +65,16 @@ export function turnOf(r: AppDomainRecord, state: AppDomainState, now: string): 
   }
 }
 
-/** One address as every door answers it. */
-export function domainToApi(config: DomainCtx['config'], r: AppDomainRecord, now = new Date().toISOString()) {
+/** What the owner reads of a certificate that could not be fetched: what they can look at, and who has the error. */
+const OWNER_CERT_ERROR = 'The server could not get the certificate, and it tries again. Check that the domain\'s A and AAAA records name only the addresses in `records` and that no CAA record of the domain keeps Let\'s Encrypt out. If both are right, ask the operators of this server: they read the error.';
+
+/**
+ * One address as every endpoint and tool answers it. `operator`: the reader is an operator, who also
+ * reads the certificate task's own error; it can name the server's addresses and set-up, so the owner
+ * reads what they can act on instead (security review portion 30, F-076fe2b03d).
+ */
+export function domainToApi(config: DomainCtx['config'], r: AppDomainRecord, reader: { operator: boolean }, now = new Date().toISOString()) {
+  const certError = (error: string) => (reader.operator ? error : OWNER_CERT_ERROR);
   const state = stateOf(r, now);
   const { records, cname_instead } = recordsFor(config, r);
   return {
@@ -69,19 +82,19 @@ export function domainToApi(config: DomainCtx['config'], r: AppDomainRecord, now
     url: `https://${r.domain}/`, state, served: isServed(state), primary: r.primary, others: r.others,
     turn: turnOf(r, state, now),
     records, cname_instead,
-    dns: r.dns ? { checked_at: r.dns.checkedAt, txt: r.dns.txt, points_here: r.dns.pointsHere, a: r.dns.a, aaaa: r.dns.aaaa, cname: r.dns.cname, foreign: r.dns.foreign, ...(r.dns.error ? { error: r.dns.error } : {}), seen: seenText(r.dns) } : null,
+    dns: r.dns ? { checked_at: r.dns.checkedAt, txt: r.dns.txt, points_here: r.dns.pointsHere, a: r.dns.a, aaaa: r.dns.aaaa, cname: r.dns.cname, foreign: r.dns.foreign, ...(r.dns.more ? { more: r.dns.more } : {}), ...(r.dns.error ? { error: r.dns.error } : {}), seen: seenText(r.dns) } : null,
     next_check_at: r.nextCheckAt, verified_at: r.verifiedAt ?? null,
     approval: {
-      required: r.approval.required, status: r.approval.status, reason: r.approval.reason ?? null, until: r.approval.until ?? null,
+      required: r.approval.required, status: r.approval.status, request_id: r.approval.required ? requestIdOf(r) : null, reason: r.approval.reason ?? null, until: r.approval.until ?? null,
       under: r.approval.under ?? null, decided_by: r.approval.decidedBy ?? null, decided_at: r.approval.decidedAt ?? null, note: r.approval.note ?? null,
     },
     certificate: {
       status: r.cert.status, issued_at: r.cert.issuedAt ?? null, expires_at: r.cert.expiresAt ?? null,
-      last_error: r.cert.lastError ?? null, next_try_at: r.cert.nextTryAt ?? null,
+      last_error: r.cert.lastError ? certError(r.cert.lastError) : null, next_try_at: r.cert.nextTryAt ?? null,
     },
     failing_since: r.failingSince ?? null, suspended: r.suspended ?? null,
     added_by: r.addedBy, added_at: r.addedAt,
-    history: r.history.slice(-30),
+    history: r.history.slice(-30).map(e => (e.kind === 'certificate_failed' && e.note ? { ...e, note: certError(e.note) } : e)),
   };
 }
 
@@ -112,15 +125,26 @@ export async function appDomainsView(ctx: DomainCtx, owner: string, filename: st
     // The app's address on this node, which keeps working beside its own addresses.
     app_url: urls[`${owner}/${filename}`] ?? null,
     others: list[0]?.others ?? 'redirect',
-    domains: list.map(r => domainToApi(ctx.config, r, now)),
+    domains: list.map(r => domainToApi(ctx.config, r, { operator: isOperator }, now)),
   };
 }
 
-/** The operators' view of every address on the node, with counts by who is waiting. */
+/**
+ * The operators' view of every address on the node, with counts by who is waiting, and the names whose
+ * suspension is kept without an address (suspensions.ts): each is lifted by resuming the name.
+ */
 export async function operatorDomainsView(ctx: DomainCtx, filter: { state?: string } = {}) {
   const all = await listAllDomains(ctx);
   const now = new Date().toISOString();
-  const rows = all.map(r => domainToApi(ctx.config, r, now));
+  const held = new Map((await listKeptSuspensions(ctx)).map(k => [k.domain, k]));
+  // A suspension that came back with the name: the operators read the reason one of them wrote.
+  const withReason = (r: AppDomainRecord): AppDomainRecord => {
+    const k = r.suspended?.by === KEPT_BY ? held.get(r.domain) : undefined;
+    return k && r.suspended ? { ...r, suspended: { ...r.suspended, reason: k.reason } } : r;
+  };
+  const rows = all.map(r => domainToApi(ctx.config, withReason(r), { operator: true }, now));
+  const present = new Set(all.map(r => r.domain));
+  const kept = [...held.values()].filter(k => !present.has(k.domain)).map(k => ({ ...k, display: domainToUnicode(k.domain) || k.domain }));
   // Not working: its DNS points away, it is suspended, or its last certificate try failed.
   const broken = (r: DomainApi) => r.state === 'failing' || r.state === 'suspended' || (r.state === 'waiting_certificate' && r.certificate.status === 'failed');
   const counts = {
@@ -137,5 +161,5 @@ export async function operatorDomainsView(ctx: DomainCtx, filter: { state?: stri
   const pick = filter.state
     ? rows.filter(r => filter.state === 'waiting_operator' ? r.approval.required && r.approval.status === 'waiting' : r.state === filter.state)
     : rows;
-  return { ...settingsView(ctx), policy: ctx.config.appDomainsPolicy, counts, task: await taskHealth(ctx), domains: pick };
+  return { ...settingsView(ctx), policy: ctx.config.appDomainsPolicy, counts, task: await taskHealth(ctx), kept_suspensions: kept, domains: pick };
 }

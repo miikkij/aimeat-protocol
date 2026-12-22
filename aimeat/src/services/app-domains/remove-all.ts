@@ -2,18 +2,22 @@
  * @file src/services/app-domains/remove-all.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Every own domain of one app, or of one owner, goes: the rows, and the certificates
- *   to the certificate task's removal list. The app delete sweep (services/app/delete-sweep.ts) and
- *   account erasure (services/owner/erasure.ts) call these. They live apart from service.ts because
- *   service.ts records the app audit log (services/app/audit.ts), whose module chain reaches the
- *   delete sweep, and an import back from the sweep closed a cycle.
+ * @description Every own domain of one app, or of one owner, goes: the rows, through the one removal
+ *   (store.ts removeRow), which hands the certificates the task got to its removal list and keeps an
+ *   operator's suspension. The app delete sweep (services/app/delete-sweep.ts), an app transfer
+ *   (services/app/transfer/steps.ts) and account erasure (services/owner/erasure.ts) call these. They
+ *   live apart from service.ts because service.ts records the app audit log (services/app/audit.ts),
+ *   whose module chain reaches the delete sweep, and an import back from the sweep closed a cycle.
  * @structure changed · removeDomainsOfApp · removeDomainsOfOwner
  * @usage await removeDomainsOfApp({ storage, config }, 'alice', 'calendar.html');
  * @version-history
+ *   v1.1.0 — 2026-12-22 — Each row goes through removeRow: only a name with a certificate of the task's is
+ *     handed to it, and an operator's suspension stays (security review portion 30, F-a7bee05be2, F-b9b1be5f52).
  *   v1.0.0 — 2026-12-02 — Moved unchanged from service.ts to break the import cycle through app/audit.ts.
  */
 import { emitChange } from '../event-bus.js';
-import { listDomainsOfOwner, retire, type DomainCtx } from './store.js';
+import type { AppDomainRow } from '../../storage/interface.js';
+import { removeRow, type DomainCtx } from './store.js';
 import { refreshAppDomains } from './registry.js';
 import { appIdOf } from './contract.js';
 
@@ -24,20 +28,26 @@ export async function changed(ctx: DomainCtx): Promise<void> {
   emitChange('apps');
 }
 
-/** Every address of one app goes (the app is deleted): rows, and certificates to the removal list. */
+/** Each of these rows goes, one after another. How many went. */
+async function removeEach(ctx: DomainCtx, rows: AppDomainRow[]): Promise<number> {
+  let n = 0;
+  for (const row of rows) if (await removeRow(ctx, row.domain)) n++;
+  return n;
+}
+
+/** Every address of one app goes (the app is deleted, or given away without its addresses). */
 export async function removeDomainsOfApp(ctx: DomainCtx, owner: string, filename: string): Promise<number> {
-  const rows = await ctx.storage.deleteAppDomainsByApp(appIdOf(owner, filename));
-  if (rows.length === 0) return 0;
-  await retire(ctx, rows.map(r => r.domain));
-  await changed(ctx);
-  return rows.length;
+  const appId = appIdOf(owner, filename);
+  // The rows whose record does not read hold no mark to keep: the delete by app takes them.
+  const n = await removeEach(ctx, await ctx.storage.listAppDomainsOfApp(appId)) + (await ctx.storage.deleteAppDomainsByApp(appId)).length;
+  if (n) await changed(ctx);
+  return n;
 }
 
 /** Every address of one owner goes (account erasure). */
 export async function removeDomainsOfOwner(ctx: DomainCtx, owner: string): Promise<number> {
-  const list = await listDomainsOfOwner(ctx, owner);
-  const n = await ctx.storage.deleteAppDomainsByOwner(`${owner}@${ctx.config.nodeId}`);
-  if (list.length) await retire(ctx, list.map(r => r.domain));
+  const ghii = `${owner}@${ctx.config.nodeId}`;
+  const n = await removeEach(ctx, await ctx.storage.listAppDomainsOfOwner(ghii)) + await ctx.storage.deleteAppDomainsByOwner(ghii);
   if (n) await changed(ctx);
   return n;
 }

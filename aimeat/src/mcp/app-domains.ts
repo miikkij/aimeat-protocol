@@ -10,6 +10,8 @@
  * @structure registerAppDomainTools(mcp, storage, config, caller)
  * @usage import { registerAppDomainTools } from './app-domains.js';
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The service decides whether the domain is the named app's, for the check and the
+ *     removal, as REST asks it; the decision takes `request_id` (coherence C5, F-bea5fe2e01).
  *   v1.0.0 — 2026-12-01 — Initial (wish-appille-oma-domain-fqdn).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -48,64 +50,55 @@ export function registerAppDomainTools(
   mcp.registerTool('aimeat_app_domain_add', reg('aimeat_app_domain_add'), async ({ app, domain, primary, reason, until }) => {
     const c = caller();
     if (c.visitor) return toolError('FORBIDDEN', VISITOR);
-    const r = await addDomain(ctx, await actorOf(c), { filename: String(app), domain, primary, reason, until });
+    const actor = await actorOf(c);
+    const r = await addDomain(ctx, actor, { filename: String(app), domain, primary, reason, until });
     if (!r.ok) return toolError(r.code, r.message);
-    return text({ outcome: r.data.outcome, domain: domainToApi(config, r.data.domain) });
+    return text({ outcome: r.data.outcome, domain: domainToApi(config, r.data.domain, actor) });
   });
 
   mcp.registerTool('aimeat_app_domain_check', reg('aimeat_app_domain_check'), async ({ app, domain }) => {
     const c = caller();
     if (c.visitor) return toolError('FORBIDDEN', VISITOR);
-    const r = await checkOwnDomain(ctx, { ...(await actorOf(c)), operator: false }, domain);
+    const actor = await actorOf(c);
+    const r = await checkOwnDomain(ctx, actor, { filename: String(app), domain });
     if (!r.ok) return toolError(r.code, r.message);
-    if (r.data.filename !== String(app)) return toolError('NOT_FOUND', 'Domain not found');
-    return text({ domain: domainToApi(config, r.data) });
+    return text({ domain: domainToApi(config, r.data, actor) });
   });
 
   mcp.registerTool('aimeat_app_domain_set', reg('aimeat_app_domain_set'), async ({ app, primary, others }) => {
     const c = caller();
     if (c.visitor) return toolError('FORBIDDEN', VISITOR);
-    const r = await setDomains(ctx, await actorOf(c), { filename: String(app), primary, others });
+    const actor = await actorOf(c);
+    const r = await setDomains(ctx, actor, { filename: String(app), primary, others });
     if (!r.ok) return toolError(r.code, r.message);
-    return text({ domains: r.data.map(d => domainToApi(config, d)) });
+    return text({ domains: r.data.map(d => domainToApi(config, d, actor)) });
   });
 
   mcp.registerTool('aimeat_app_domain_remove', reg('aimeat_app_domain_remove'), async ({ app, domain }) => {
     const c = caller();
     if (c.visitor) return toolError('FORBIDDEN', VISITOR);
-    const actor = { ...(await actorOf(c)), operator: false };
-    const own = await checkFilename(actor.owner, String(app), domain);
-    if (own) return own;
-    const r = await removeDomain(ctx, actor, domain);
+    const r = await removeDomain(ctx, await actorOf(c), { filename: String(app), domain });
     if (!r.ok) return toolError(r.code, r.message);
     return text(r.data);
   });
-
-  /** The address belongs to this app of this owner, or the tool answers not found. */
-  async function checkFilename(owner: string, filename: string, domain: unknown) {
-    const view = await appDomainsView(ctx, owner, filename, false);
-    if (!view) return toolError('NOT_FOUND', 'App not found');
-    const name = String(domain ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/].*$/, '');
-    return view.domains.some(d => d.domain === name || d.display === name) ? null : toolError('NOT_FOUND', 'Domain not found');
-  }
 
   mcp.registerTool('aimeat_admin_domains', reg('aimeat_admin_domains'), async ({ state }) => {
     if (!(await caller().operator())) return toolError('FORBIDDEN', OPERATOR_AGENT_REFUSAL);
     return text(await operatorDomainsView(ctx, { state: typeof state === 'string' ? state : undefined }));
   });
 
-  mcp.registerTool('aimeat_admin_domain_decide', reg('aimeat_admin_domain_decide'), async ({ domain, decision, note }) => {
+  mcp.registerTool('aimeat_admin_domain_decide', reg('aimeat_admin_domain_decide'), async ({ domain, decision, note, request_id }) => {
     const c = caller();
     if (!(await c.operator())) return toolError('FORBIDDEN', OPERATOR_AGENT_REFUSAL);
     const actor = { ...(await actorOf(c)), operator: true };
     if (decision === 'remove') {
-      const r = await removeDomain(ctx, actor, domain);
+      const r = await removeDomain(ctx, actor, { domain });
       return r.ok ? text(r.data) : toolError(r.code, r.message);
     }
     const r = decision === 'suspend' ? await suspendDomain(ctx, actor, { domain, reason: note })
       : decision === 'resume' ? await resumeDomain(ctx, actor, { domain })
-        : await decideDomain(ctx, actor, { domain, decision, note });
+        : await decideDomain(ctx, actor, { domain, decision, note, requestId: request_id });
     if (!r.ok) return toolError(r.code, r.message);
-    return text({ domain: domainToApi(config, r.data) });
+    return text('released' in r.data ? r.data : { domain: domainToApi(config, r.data, { operator: true }) });
   });
 }

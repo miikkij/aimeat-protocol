@@ -7,56 +7,103 @@
  *   table's compare-and-set), so two changes at once never lose one. The row's state column is
  *   written from the record (contract.ts stateOf) on every write.
  *
- *   RETIRED ADDRESSES. A removed address can still have a certificate on the server. Its name goes to
- *   one memory record under the node's system owner, and the certificate task removes the certificate
- *   and reports it (cert-task.ts). The record holds names only.
- * @structure DomainCtx · rowOf · readDomain · listDomainsOfApp · listAllDomains · insertDomain ·
- *   updateDomain · removeDomain · retire · readRetired · forgetRetired
+ *   WHOSE. The row's columns say whose address it is and on which app, and a record is read with the
+ *   owner and file name they name: an app transfer moves the columns (storage moveAppDomains), and the
+ *   record's own copy still names the former owner.
+ *
+ *   REMOVED only through removeRow: the row goes on the version that was read, after the two marks that
+ *   outlive it are written. An operator's suspension is kept by name (suspensions.ts), and a name whose
+ *   certificate the server's task got goes to the RETIRED list, one memory record under the node's
+ *   system owner that holds names only: the task deletes the certificate and reports it (cert-task.ts). A
+ *   name the task never got a certificate for is never on that list, because the server may hold a
+ *   certificate of that name for another site.
+ * @structure DomainCtx · rowOf · recordOf · readDomain · listDomainsOfApp · listDomainsOfOwner ·
+ *   listAllRows · listAllDomains · insertDomain · updateDomain · removeRow · retire · retireIssued · readRetired ·
+ *   forgetRetired
  * @usage const next = await updateDomain(ctx, 'calendar.example.com', r => ({ ...r, primary: true }));
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The record's owner and file name come from the row; removeRow is the one removal;
+ *     only a name with a certificate of the task's is retired, and the list has no cap; every page of the
+ *     table is read; the limits are counted with the insert (security review portion 30, F-a7bee05be2,
+ *     F-bf85bf7c4b, F-b9b1be5f52, F-07530c3f46, F-14ae24c5f0, F-2067368c8b).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
-import type { Storage, AppDomainRow } from '../../storage/interface.js';
+import { randomInt } from 'node:crypto';
+import type { Storage, AppDomainRow, AppDomainInsertOutcome } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { parseRecord, stateOf, appIdOf, type AppDomainRecord } from './contract.js';
+import { keepSuspension, dropSuspension } from './suspensions.js';
+import { parseRecord, stateOf, appIdOf, hasCertificate, suspendedByOperator, type AppDomainRecord } from './contract.js';
 
 export interface DomainCtx { storage: Storage; config: AimeatConfig }
 
-/** The table row of a record. */
+/**
+ * The table row of a record. A new row starts at a random version, so a row that was removed and added
+ * again is never on the version somebody read before (a removal on a version would take the new one).
+ */
 export function rowOf(ctx: DomainCtx, r: AppDomainRecord, base?: AppDomainRow): AppDomainRow {
   const now = new Date().toISOString();
   return {
     domain: r.domain, ownerGhii: `${r.owner}@${ctx.config.nodeId}`, appId: appIdOf(r.owner, r.filename),
     state: stateOf(r, now), record: r as unknown as Record<string, unknown>,
-    createdAt: base?.createdAt ?? r.addedAt, updatedAt: now, version: base?.version ?? 1,
+    createdAt: base?.createdAt ?? r.addedAt, updatedAt: now, version: base?.version ?? randomInt(1, 1_000_000_000),
   };
 }
 
+/** The record of a row, its owner and file name taken from the row's columns; null when it is not one. */
+export function recordOf(row: AppDomainRow): AppDomainRecord | null {
+  const r = parseRecord(row.record);
+  if (!r) return null;
+  const slash = row.appId.indexOf('/');
+  return { ...r, domain: row.domain, owner: localAccountName(row.ownerGhii), filename: slash > 0 ? row.appId.slice(slash + 1) : r.filename };
+}
+
+const records = (rows: AppDomainRow[]) => rows.map(recordOf).filter((r): r is AppDomainRecord => r !== null);
+
 export async function readDomain(ctx: DomainCtx, domain: string): Promise<AppDomainRecord | null> {
   const row = await ctx.storage.getAppDomain(domain);
-  return row ? parseRecord(row.record) : null;
+  return row ? recordOf(row) : null;
 }
 
 export async function listDomainsOfApp(ctx: DomainCtx, owner: string, filename: string): Promise<AppDomainRecord[]> {
-  const rows = await ctx.storage.listAppDomainsOfApp(appIdOf(owner, filename));
-  return rows.map(r => parseRecord(r.record)).filter((r): r is AppDomainRecord => r !== null);
+  return records(await ctx.storage.listAppDomainsOfApp(appIdOf(owner, filename)));
 }
 
 export async function listDomainsOfOwner(ctx: DomainCtx, owner: string): Promise<AppDomainRecord[]> {
-  const rows = await ctx.storage.listAppDomainsOfOwner(`${owner}@${ctx.config.nodeId}`);
-  return rows.map(r => parseRecord(r.record)).filter((r): r is AppDomainRecord => r !== null);
+  return records(await ctx.storage.listAppDomainsOfOwner(`${owner}@${ctx.config.nodeId}`));
+}
+
+const PAGE = 1000;
+
+/** Every row of the table, by name, read a page at a time. */
+export async function listAllRows(ctx: DomainCtx): Promise<AppDomainRow[]> {
+  const out: AppDomainRow[] = [];
+  for (let after: string | undefined; ;) {
+    const page = await ctx.storage.listAppDomains({ limit: PAGE, ...(after ? { after } : {}) });
+    out.push(...page);
+    if (page.length < PAGE) return out;
+    after = page[page.length - 1].domain;
+  }
 }
 
 /** Every address on the node, by name. */
 export async function listAllDomains(ctx: DomainCtx): Promise<AppDomainRecord[]> {
-  const rows = await ctx.storage.listAppDomains({ limit: 5000 });
-  return rows.map(r => parseRecord(r.record)).filter((r): r is AppDomainRecord => r !== null);
+  return records(await listAllRows(ctx));
 }
 
-/** Insert a new address. False when the name is taken. */
-export async function insertDomain(ctx: DomainCtx, r: AppDomainRecord): Promise<boolean> {
-  return ctx.storage.insertAppDomain(rowOf(ctx, r));
+/**
+ * Insert a new address under the node's limits per app and per owner, counted with the insert. With
+ * `replaces`, it takes the place of the name's present row in the same transaction, on the version
+ * named, and the present row's marks are written as in removeRow (claim.ts decides when).
+ */
+export async function insertDomain(ctx: DomainCtx, r: AppDomainRecord, replaces?: AppDomainRow): Promise<AppDomainInsertOutcome> {
+  const former = replaces ? recordOf(replaces) : null;
+  if (former) await outlive(ctx, former);
+  return ctx.storage.insertAppDomainCapped(rowOf(ctx, r), {
+    perApp: ctx.config.appDomainsMaxPerApp, perOwner: ctx.config.appDomainsMaxPerOwner,
+    ...(replaces ? { replaces: replaces.version } : {}),
+  });
 }
 
 /**
@@ -69,7 +116,7 @@ export async function updateDomain(
 ): Promise<AppDomainRecord | null> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const row = await ctx.storage.getAppDomain(domain);
-    const cur = row ? parseRecord(row.record) : null;
+    const cur = row ? recordOf(row) : null;
     if (!row || !cur) return null;
     const next = mutate(cur);
     if (next === UNCHANGED) return cur;
@@ -78,27 +125,65 @@ export async function updateDomain(
   throw new Error(`app-domains: ${domain} changed under ten writes in a row`);
 }
 
+/** Write what outlives a row that is about to go. True when an operator's suspension was kept. */
+async function outlive(ctx: DomainCtx, r: AppDomainRecord): Promise<boolean> {
+  await retire(ctx, [r]);
+  if (!r.suspended || !suspendedByOperator(r)) return false;
+  await keepSuspension(ctx, r.domain, r.suspended);
+  return true;
+}
+
+/**
+ * Remove one address, on the version read: the one removal every path uses. `still` is asked of the
+ * current record, again after a conflict, so a caller that decided on an earlier read removes nothing
+ * that changed since. The marks are written before the row goes, so a stop between the two never loses
+ * an operator's suspension. Answers the record removed, or null when nothing was.
+ */
+export async function removeRow(ctx: DomainCtx, domain: string, still: (cur: AppDomainRecord) => boolean = () => true): Promise<AppDomainRecord | null> {
+  let kept = false;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const row = await ctx.storage.getAppDomain(domain);
+    const cur = row ? recordOf(row) : null;
+    if (!row || !cur) return null;
+    // Resumed by an operator while this removal was under way: the mark written for it goes again.
+    if (kept && !suspendedByOperator(cur)) { await dropSuspension(ctx, domain); kept = false; }
+    if (!still(cur)) return null;
+    kept = await outlive(ctx, cur) || kept;
+    if (await ctx.storage.deleteAppDomain(domain, row.version)) return cur;
+  }
+  throw new Error(`app-domains: ${domain} changed under ten removals in a row`);
+}
+
 // ── Retired addresses: certificates the server task removes ────────────────────────────────────
 
 const RETIRED_KEY = 'app-domains.retired';
 const systemOwner = (nodeId: string) => `system@${nodeId}`;
 
-interface RetiredRecord { spec: 'aimeat.app-domains-retired/v1'; domains: Array<{ domain: string; at: string }> }
+/** `issued` says the task had got a certificate for the name; an entry without it is from before 2026-12-22 and proves nothing. */
+interface RetiredRecord { spec: 'aimeat.app-domains-retired/v1'; domains: Array<{ domain: string; at: string; issued?: true }> }
 
 const parseRetired = (v: unknown): RetiredRecord => {
   const r = v as RetiredRecord | null | undefined;
-  return r && r.spec === 'aimeat.app-domains-retired/v1' && Array.isArray(r.domains) ? r : { spec: 'aimeat.app-domains-retired/v1', domains: [] };
+  return { spec: 'aimeat.app-domains-retired/v1', domains: r && r.spec === 'aimeat.app-domains-retired/v1' && Array.isArray(r.domains) ? r.domains.filter(d => d?.issued === true) : [] };
 };
 
-/** Name addresses whose certificate the server task removes. */
-export async function retire(ctx: DomainCtx, domains: string[]): Promise<void> {
+/** Name addresses whose certificate the server task removes: only those the task got a certificate for. */
+export async function retire(ctx: DomainCtx, list: AppDomainRecord[]): Promise<void> {
+  await retireIssued(ctx, list.filter(hasCertificate).map(r => r.domain));
+}
+
+/**
+ * Names the task got a certificate for, whose address is gone: removed addresses (retire), and one that
+ * went while certbot ran, which the task's own report names. The list holds every one until the
+ * task reports it removed, however many they are.
+ */
+export async function retireIssued(ctx: DomainCtx, domains: string[]): Promise<void> {
   if (domains.length === 0) return;
   const at = new Date().toISOString();
   await updateRecord<RetiredRecord>(ctx.storage, systemOwner(ctx.config.nodeId), RETIRED_KEY, parseRetired, cur => {
     const known = new Set(cur.domains.map(d => d.domain));
-    const add = domains.filter(d => !known.has(d)).map(domain => ({ domain, at }));
-    // A name added again later is a new address; the list keeps at most the newest 2000.
-    return add.length ? { ...cur, domains: [...cur.domains, ...add].slice(-2000) } : UNCHANGED;
+    const add = domains.filter(d => !known.has(d)).map(domain => ({ domain, at, issued: true as const }));
+    return add.length ? { ...cur, domains: [...cur.domains, ...add] } : UNCHANGED;
   }, { tag: 'app-domains' });
 }
 
@@ -107,7 +192,7 @@ export async function readRetired(ctx: DomainCtx): Promise<string[]> {
   return parseRetired(rec?.value).domains.map(d => d.domain);
 }
 
-/** The task removed these certificates, or the name is in use again: take them off the list. */
+/** The task removed these certificates, or got a new one for the name: take them off the list. */
 export async function forgetRetired(ctx: DomainCtx, domains: string[]): Promise<void> {
   if (domains.length === 0) return;
   const drop = new Set(domains);
