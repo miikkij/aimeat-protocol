@@ -27,6 +27,8 @@
  * @structure pageStreamId · countPageView · resetPageViewCache (tests)
  * @usage countPageView(storage, { ownerGhii: app.ownerGaii, name: filename, userAgent: … });
  * @version-history
+ *   v1.2.0 — 2026-12-22 — Passes on that the visitor asked not to be followed, so such a view counts in
+ *     the total only (security review portion 37, C9).
  *   v1.1.0 — 2026-09-18 — Carries the place the route read from the proxy's headers through to the
  *     hit, so a page whose owner chose a precision can say where its readers are.
  *   v1.0.0 — 2026-08-24 — Initial, with the signals collector.
@@ -90,6 +92,8 @@ export function countPageView(storage: Storage, args: {
   /** Where the request came from, as the route read it from the proxy's headers. Kept only at the
    *  precision the stream's owner chose, and only for people. */
   geo?: SignalGeoInput | null;
+  /** The visitor asked not to be followed (utils/visit-signals.ts, optedOut): the total only. */
+  optedOut?: boolean;
 }): void {
   const ownerGhii = ownerGhiiOf(args.ownerGaii);
   const streamId = args.streamId ?? pageStreamId(args.name);
@@ -112,7 +116,7 @@ export function countPageView(storage: Storage, args: {
       notMeasured.delete(cacheKey);
       await recordHit(storage, {
         ownerGhii, streamId, event: 'view', channel: 'page',
-        ref: args.ref ?? args.name, userAgent: args.userAgent, geo: args.geo,
+        ref: args.ref ?? args.name, userAgent: args.userAgent, geo: args.geo, optedOut: args.optedOut,
       });
     } catch (e) {
       logger.warn('signals: a page view could not be counted', { streamId, error: String(e) });

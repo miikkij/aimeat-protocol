@@ -12,9 +12,12 @@
  * @structure contactsRouter(config, storage): GET /v1/contacts (merged address book);
  *   POST /v1/contacts (save an identity OR a person); PATCH /v1/contacts/:contactId (what the
  *   owner knows about a person); DELETE /v1/contacts/:contactId (remove — never resets the DM
- *   gate); POST /v1/contacts/resolve (email → GHII exact match, or invite fallback signal).
+ *   gate); POST /v1/contacts/resolve (email → GHII exact match, or invite fallback signal);
+ *   POST /v1/contacts/invite and /v1/contacts/invite/cancel (send and withdraw an invitation).
  * @usage app.use(contactsRouter(config, storage))
  * @version-history
+ *   2026-12-22 — POST /v1/contacts/invite/cancel: the sender withdraws an open invitation (security
+ *     review portion 37, C10; Jouni, 2026-12-22).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.email_lookup, rate_limits.contact_handles; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-05 — PATCH /v1/contacts/:contactId admits the owner's agent holding messages:send, as
  *     DELETE does, and acts on the owner's address book (codebase analysis 2026-11-03, decision 13a
@@ -66,7 +69,7 @@
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { validateBody } from '../models/schemas.js';
-import { ContactAddBody, ContactUpdateBody } from '../models/write-body-schemas.js';
+import { ContactAddBody, ContactInviteCancelBody, ContactUpdateBody } from '../models/write-body-schemas.js';
 import type { Storage } from '../storage/interface.js';
 import type { OutboundContactLink } from '../models/outbound-schemas.js';
 import { success, error } from '../middleware/envelope.js';
@@ -81,7 +84,7 @@ import {
 } from '../services/contacts.js';
 import { identityKind } from '../services/local-identity.js';
 import { contactTogether } from '../services/contacts-together.js';
-import { createContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';
+import { createContactInvitation, cancelContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';
 import { invitePublic } from '../services/invitations.js';
 import { mintContactHandle, resolveContactHandle } from '../services/contact/handles.js';
 import { resolveAppOriginTarget } from '../services/app/origin-target.js';
@@ -201,6 +204,21 @@ export function contactsRouter(config: AimeatConfig, storage: Storage): Router {
         return;
       }
       throw e;
+    }
+  });
+
+  /* ── POST /v1/contacts/invite/cancel — withdraw an open invitation the owner sent, named by
+   * `invitation_id` or by the `email` it went to (in the body, as /invite and /resolve take an address,
+   * so that no address is in a URL). The same callers as /invite: who may send one may withdraw one.
+   * No address lookup is counted: the answer speaks of the owner's own invitations only. ── */
+  router.post('/v1/contacts/invite/cancel', requireAuth(), requireLocalSession(), requireRole('agent'), requireScope('messages:send'), validateBody(ContactInviteCancelBody, config.nodeId), async (req, res) => {
+    const b = (req.body ?? {}) as { invitation_id?: string; email?: string };
+    try {
+      const cancelled = await cancelContactInvitation(storage, req.auth!.owner as string, { invitationId: b.invitation_id, email: b.email });
+      res.json(success(config.nodeId, { invitation: invitePublic(cancelled) }));
+    } catch (e) {
+      if (!(e instanceof ContactInvitationError)) throw e;
+      res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
     }
   });
 

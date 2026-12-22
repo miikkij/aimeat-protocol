@@ -7,6 +7,7 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-22 -- settleContactState (security review portion 37, F-244f9e874c).
  *   2026-12-22 -- changeConversation, conversationIdInUse, listConversationRecords and
  *     deleteReactionsOfMessage (security review portion 32).
  *   2026-12-16 -- listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
@@ -239,6 +240,12 @@ export interface DirectMessageRepository {
    *  omitted an EXISTING row keeps its origin (the DM gate must never downgrade a saved contact)
    *  and a new row defaults to 'message'. */
   setContactState(ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord>;
+  /**
+   * setContactState for a write that follows from a message or a save rather than from the owner's
+   * decision about a block: a blocked contact stays blocked and an accepted one is not set back to
+   * pending, decided on the stored row in the write itself. Answers the row as it is afterwards.
+   */
+  settleContactState(ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord>;
   listContacts(ownerGhii: string, opts?: { state?: ContactConsentRecord['state'] }): Promise<ContactConsentRecord[]>;
   /** The accepted contacts of every account, at most `limit` (default 200, at most 1000), in a fixed
    *  order after the row `after` names. For work over the whole node at start, never for a caller's read. */

@@ -56,6 +56,17 @@ function makeStore(opts: { cas: boolean }): Storage {
         .map(([id, row]) => ({ key: id.split('|')[1], ownerGaii: id.split('|')[0], value: clone(row.value), version: row.version, createdAt: row.createdAt, updatedAt: row.updatedAt }));
       return { items, total: items.length };
     },
+    // The per-owner lists the service reads with since 2026-12-22: one owner's rows only.
+    async listMemory(ownerGaii: string, { prefix }: { prefix: string }) {
+      await Promise.resolve();
+      return [...rows.entries()]
+        .filter(([id]) => id.startsWith(`${ownerGaii}|${prefix}`))
+        .map(([id, row]) => ({ key: id.split('|')[1], ownerGaii, value: clone(row.value), version: row.version, createdAt: row.createdAt, updatedAt: row.updatedAt }));
+    },
+    async listMemoryMeta(ownerGaii: string, { prefix }: { prefix: string }) {
+      await Promise.resolve();
+      return [...rows.keys()].filter((id) => id.startsWith(`${ownerGaii}|${prefix}`)).map((id) => ({ key: id.split('|')[1], ownerGaii }));
+    },
     async deleteMemory(ownerGaii: string, key: string) {
       await Promise.resolve();
       return rows.delete(`${ownerGaii}|${key}`);

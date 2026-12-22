@@ -31,6 +31,8 @@
  *   finvoiceBlocker() · submitInvoice() / refreshDeliveryStatus() glue used by the finance routes
  * @usage const op = getFinvoiceOperator(config); if (op) await submitInvoice(...)
  * @version-history
+ *   2026-12-22 — The delivery fields are written without the invoice's status, so a payment recorded
+ *     while the operator answers stays (security review portion 37, F-cb5c614375).
  *   v1.3.0 — 2026-12-05 — operatorForInvoice(): with Maventa, the seller company's own account when it has
  *     one (services/company/company-einvoice-account.ts), else the server's. finvoiceBlockerFor() asks it.
  *   v1.2.0 — 2026-12-05 — The 'maventa' adapter; finvoiceBlocker(), asked before the draft is sent;
@@ -226,7 +228,7 @@ export async function submitInvoice(config: AimeatConfig, storage: Storage, invo
   }
   const xml = buildFinvoiceXml(invoice, { originalInvoiceNumber: originalNumber });
   const { messageId } = await operator.submit(invoice, xml);
-  await storage.setInvoiceStatus(invoice.id, invoice.status, {
+  await storage.setInvoiceDelivery(invoice.id, {
     operatorMessageId: messageId,
     deliveryStatus: 'pending',
     deliveryMethod: 'finvoice',
@@ -248,7 +250,7 @@ export async function refreshDeliveryStatus(config: AimeatConfig, storage: Stora
   }
   const status = await operator.status(invoice.operatorMessageId);
   if (status !== invoice.deliveryStatus) {
-    await storage.setInvoiceStatus(invoice.id, invoice.status, { deliveryStatus: status });
+    await storage.setInvoiceDelivery(invoice.id, { deliveryStatus: status });
   }
   const updated = await storage.getInvoice(invoice.id);
   if (!updated) throw new FinanceError('NOT_FOUND', 404, 'Invoice disappeared during refresh');

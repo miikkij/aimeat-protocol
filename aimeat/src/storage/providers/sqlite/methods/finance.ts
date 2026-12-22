@@ -12,13 +12,14 @@
  * @structure financeMethods — invoices · vouchers · vat codes · fiscal years · counters
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-22 — setInvoiceDelivery and markInvoiceOverdue (security review portion 37, F-cb5c614375).
  *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
  *   2026-11-19 — finance_vouchers.paymentMethod written and read; listVouchersByPaymentMethod and
  *     countVouchersWithPaymentMethod (node-wide, for the AML cash finding; migration 0133).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
-import type { FinanceRepository, InvoiceStatusPatch } from '../../../repositories/finance.repository.js';
+import type { FinanceRepository, InvoiceDeliveryPatch, InvoiceStatusPatch } from '../../../repositories/finance.repository.js';
 import type {
   InvoiceRecord, InvoiceQuery, InvoiceStatus, InvoiceType, InvoiceParty, InvoiceLine,
   InvoiceDeliveryMethod, InvoiceDeliveryStatus, VatBreakdownEntry,
@@ -230,6 +231,20 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
     }
     params.push(id);
     this.db.prepare(`UPDATE finance_invoices SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  },
+
+  async setInvoiceDelivery(this: SqliteStorage, id: string, patch: InvoiceDeliveryPatch): Promise<void> {
+    const sets = ['updatedAt = ?'];
+    const params: unknown[] = [new Date().toISOString()];
+    for (const col of ['deliveryStatus', 'deliveryMethod', 'operatorMessageId'] as const) {
+      if (patch[col] !== undefined) { sets.push(`${col} = ?`); params.push(patch[col]); }
+    }
+    this.db.prepare(`UPDATE finance_invoices SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
+  },
+
+  async markInvoiceOverdue(this: SqliteStorage, id: string): Promise<void> {
+    this.db.prepare(`UPDATE finance_invoices SET status = 'overdue', updatedAt = ? WHERE id = ? AND status = 'sent'`)
+      .run(new Date().toISOString(), id);
   },
 
   async deleteInvoice(this: SqliteStorage, id: string): Promise<boolean> {

@@ -8,6 +8,8 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
+ *     stop, and the daily limit counts by company id (migration 0174; security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
  *   v1.2.0 — 2026-08-30 — list/count filter on organismId (the column has been written since
  *     2026-08-23; this makes it readable per company).
  *   v1.1.0 — 2026-08-17 — TARGET-063: emailHash/links/relation (migration 0041) and the
@@ -17,7 +19,7 @@
 import { sql, type Selectable } from 'kysely';
 import type { OutboundRepository } from '../../../repositories/outbound.repository.js';
 import type {
-  OutboundContactRecord, OutboundContactQuery, OutboundContactLink,
+  OutboundContactRecord, OutboundContactQuery, OutboundContactLink, OutboundContactCard, OptOutBy,
   OutboundMessageRecord, OutboundLogQuery, OutboundChannel, OutboundKind, OutboundStatus,
 } from '../../../../models/outbound-schemas.js';
 import type { OutboundContact as ContactRow, OutboundMessage as MessageRow, Json } from '../db-types.js';
@@ -37,6 +39,7 @@ function toContact(r: Selectable<ContactRow>): OutboundContactRecord {
     relation: r.relation ?? null,
     optedOut: r.optedOut,
     optOutAt: r.optOutAt ?? null,
+    optOutBy: (r.optOutBy as OptOutBy | null) ?? null,
     optOutToken: r.optOutToken,
     bounceCount: r.bounceCount,
     suppressedAt: r.suppressedAt ?? null,
@@ -51,6 +54,7 @@ function toMessage(r: Selectable<MessageRow>): OutboundMessageRecord {
     id: r.id,
     ownerGhii: r.ownerGhii,
     organismId: r.organismId ?? null,
+    companyId: r.companyId ?? null,
     sentBy: r.sentBy ?? null,
     contactId: r.contactId,
     channel: r.channel as OutboundChannel,
@@ -71,14 +75,14 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
       emailHash: row.emailHash,
       ghii: row.ghii, tags: jsonb(row.tags) as unknown as Json,
       links: jsonb(row.links) as unknown as Json, relation: row.relation,
-      optedOut: row.optedOut, optOutAt: row.optOutAt, optOutToken: row.optOutToken,
+      optedOut: row.optedOut, optOutAt: row.optOutAt, optOutBy: row.optOutBy, optOutToken: row.optOutToken,
       bounceCount: row.bounceCount, suppressedAt: row.suppressedAt, notes: row.notes,
       createdAt: row.createdAt, updatedAt: row.updatedAt,
     }).execute();
   },
 
   async getOutboundContact(this: PostgresKyselyStorage, id: string): Promise<OutboundContactRecord | undefined> {
-    const r = await this.db.selectFrom('OutboundContact').selectAll().where('id', '=', id).executeTakeFirst();
+    const r = await this.db.selectFrom('OutboundContact').selectAll().where('id', '=', id).where('removedAt', 'is', null).executeTakeFirst();
     return r ? toContact(r) : undefined;
   },
 
@@ -86,11 +90,13 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     const r = await this.db.selectFrom('OutboundContact').selectAll()
       .where('ownerGhii', '=', ownerGhii)
       .where(sql<boolean>`lower("email") = ${email.toLowerCase()}`)
+      .where('removedAt', 'is', null)
       .executeTakeFirst();
     return r ? toContact(r) : undefined;
   },
 
   async findOutboundContactByToken(this: PostgresKyselyStorage, optOutToken: string): Promise<OutboundContactRecord | undefined> {
+    // A removed contact's row answers too: the links in the mails it was sent keep working.
     const r = await this.db.selectFrom('OutboundContact').selectAll()
       .where('optOutToken', '=', optOutToken)
       .executeTakeFirst();
@@ -104,12 +110,13 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     const rows = await this.db.selectFrom('OutboundContact').selectAll()
       .where('emailHash', '=', emailHash)
       .where('ghii', 'is', null)
+      .where('removedAt', 'is', null)
       .execute();
     return rows.map(toContact);
   },
 
   async listOutboundContacts(this: PostgresKyselyStorage, query: OutboundContactQuery): Promise<OutboundContactRecord[]> {
-    let q = this.db.selectFrom('OutboundContact').selectAll().where('ownerGhii', '=', query.ownerGhii);
+    let q = this.db.selectFrom('OutboundContact').selectAll().where('ownerGhii', '=', query.ownerGhii).where('removedAt', 'is', null);
     if (query.optedOut !== undefined) q = q.where('optedOut', '=', query.optedOut);
     if (query.suppressed !== undefined) q = query.suppressed ? q.where('suppressedAt', 'is not', null) : q.where('suppressedAt', 'is', null);
     if (query.tag) q = q.where(sql<boolean>`"tags" @> ${JSON.stringify([query.tag])}::jsonb`);
@@ -121,7 +128,7 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
   },
 
   async countOutboundContacts(this: PostgresKyselyStorage, query: OutboundContactQuery): Promise<number> {
-    let q = this.db.selectFrom('OutboundContact').select(sql<number>`count(*)`.as('n')).where('ownerGhii', '=', query.ownerGhii);
+    let q = this.db.selectFrom('OutboundContact').select(sql<number>`count(*)`.as('n')).where('ownerGhii', '=', query.ownerGhii).where('removedAt', 'is', null);
     if (query.optedOut !== undefined) q = q.where('optedOut', '=', query.optedOut);
     if (query.suppressed !== undefined) q = query.suppressed ? q.where('suppressedAt', 'is not', null) : q.where('suppressedAt', 'is', null);
     if (query.tag) q = q.where(sql<boolean>`"tags" @> ${JSON.stringify([query.tag])}::jsonb`);
@@ -129,25 +136,73 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     return Number(r?.n ?? 0);
   },
 
-  async updateOutboundContact(this: PostgresKyselyStorage, row: OutboundContactRecord): Promise<void> {
+  async updateOutboundContactCard(this: PostgresKyselyStorage, id: string, patch: Partial<OutboundContactCard>, at: string): Promise<void> {
     await this.db.updateTable('OutboundContact').set({
-      name: row.name, email: row.email, emailHash: row.emailHash, ghii: row.ghii,
-      tags: jsonb(row.tags) as unknown as Json,
-      links: jsonb(row.links) as unknown as Json, relation: row.relation,
-      optedOut: row.optedOut, optOutAt: row.optOutAt,
-      bounceCount: row.bounceCount, suppressedAt: row.suppressedAt, notes: row.notes,
-      updatedAt: row.updatedAt,
-    }).where('id', '=', row.id).execute();
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+      ...(patch.tags !== undefined ? { tags: jsonb(patch.tags) as unknown as Json } : {}),
+      ...(patch.links !== undefined ? { links: jsonb(patch.links) as unknown as Json } : {}),
+      ...(patch.relation !== undefined ? { relation: patch.relation } : {}),
+      updatedAt: at,
+    }).where('id', '=', id).where('removedAt', 'is', null).execute();
   },
 
-  async deleteOutboundContact(this: PostgresKyselyStorage, id: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('OutboundContact').where('id', '=', id).executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0) > 0;
+  async linkOutboundContact(this: PostgresKyselyStorage, id: string, ghii: string, at: string): Promise<void> {
+    await this.db.updateTable('OutboundContact').set({ ghii, updatedAt: at }).where('id', '=', id).where('removedAt', 'is', null).execute();
+  },
+
+  async setOutboundOptOut(this: PostgresKyselyStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false }, at: string): Promise<void> {
+    if (!change.optedOut) {
+      await this.db.updateTable('OutboundContact').set({ optedOut: false, optOutAt: null, optOutBy: null, updatedAt: at })
+        .where('id', '=', id).where('optedOut', '=', true).where('optOutBy', '=', 'sender').execute();
+      return;
+    }
+    // The recipient takes over a mark the sender made; the sender takes over nothing.
+    let q = this.db.updateTable('OutboundContact').set({ optedOut: true, optOutAt: at, optOutBy: change.by, updatedAt: at }).where('id', '=', id);
+    q = change.by === 'recipient'
+      ? q.where((eb) => eb.or([eb('optedOut', '=', false), eb('optOutBy', '=', 'sender')]))
+      : q.where('optedOut', '=', false);
+    await q.execute();
+  },
+
+  async countOutboundBounce(this: PostgresKyselyStorage, id: string, suppressAt: number, at: string): Promise<void> {
+    await this.db.updateTable('OutboundContact').set({
+      bounceCount: sql<number>`"bounceCount" + 1`,
+      suppressedAt: sql<string | null>`CASE WHEN "bounceCount" + 1 >= ${suppressAt} THEN ${at}::text ELSE "suppressedAt" END`,
+      updatedAt: at,
+    }).where('id', '=', id).execute();
+  },
+
+  async clearOutboundBounce(this: PostgresKyselyStorage, id: string, at: string): Promise<void> {
+    await this.db.updateTable('OutboundContact').set({ bounceCount: 0, suppressedAt: null, updatedAt: at }).where('id', '=', id).execute();
+  },
+
+  async removeOutboundContact(this: PostgresKyselyStorage, id: string, emailHash: string, at: string): Promise<void> {
+    const gone = await this.db.deleteFrom('OutboundContact').where('id', '=', id)
+      .where('optedOut', '=', false).where('bounceCount', '=', 0).where('suppressedAt', 'is', null)
+      .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM "OutboundMessage" m WHERE m."contactId" = "OutboundContact"."id" AND m."channel" = 'email' AND m."status" = 'sent')`)
+      .executeTakeFirst();
+    if (Number(gone.numDeletedRows ?? 0) > 0) return;
+    // The hash stands where the address was, so the unique index of owner and address still holds.
+    await this.db.updateTable('OutboundContact').set({
+      name: '', email: emailHash, emailHash, ghii: null, tags: jsonb([]) as unknown as Json, links: jsonb([]) as unknown as Json,
+      relation: null, notes: null, removedAt: at, updatedAt: at,
+    }).where('id', '=', id).execute();
+  },
+
+  async reviveOutboundContact(this: PostgresKyselyStorage, row: OutboundContactRecord): Promise<OutboundContactRecord | undefined> {
+    const r = await this.db.updateTable('OutboundContact').set({
+      name: row.name, email: row.email, ghii: row.ghii,
+      tags: jsonb(row.tags) as unknown as Json, links: jsonb(row.links) as unknown as Json,
+      relation: row.relation, notes: row.notes, removedAt: null, createdAt: row.createdAt, updatedAt: row.updatedAt,
+    }).where('ownerGhii', '=', row.ownerGhii).where('emailHash', '=', row.emailHash).where('removedAt', 'is not', null)
+      .returningAll().executeTakeFirst();
+    return r ? toContact(r) : undefined;
   },
 
   async createOutboundMessage(this: PostgresKyselyStorage, row: OutboundMessageRecord): Promise<void> {
     await this.db.insertInto('OutboundMessage').values({
-      id: row.id, ownerGhii: row.ownerGhii, organismId: row.organismId ?? null,
+      id: row.id, ownerGhii: row.ownerGhii, organismId: row.organismId ?? null, companyId: row.companyId ?? null,
       sentBy: row.sentBy ?? null, contactId: row.contactId,
       channel: row.channel, kind: row.kind, subject: row.subject,
       templateId: row.templateId, status: row.status, error: row.error,
@@ -180,8 +235,8 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     return Number(r?.n ?? 0);
   },
 
-  async countOutboundMessagesSince(this: PostgresKyselyStorage, ownerGhii: string, sinceIso: string, organismId?: string | null): Promise<number> {
-    // organismId undefined counts every send this owner made, which is what the cap has always
+  async countOutboundMessagesSince(this: PostgresKyselyStorage, ownerGhii: string, sinceIso: string, companyId?: string): Promise<number> {
+    // companyId undefined counts every send this owner made, which is what the cap has always
     // been. Passed, it counts one company's — so two companies do not share one allowance and one
     // busy company cannot silence the other.
     let q = this.db.selectFrom('OutboundMessage')
@@ -189,9 +244,7 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
       .where('ownerGhii', '=', ownerGhii)
       .where('status', '=', 'sent')
       .where('createdAt', '>=', sinceIso);
-    if (organismId !== undefined) {
-      q = organismId === null ? q.where('organismId', 'is', null) : q.where('organismId', '=', organismId);
-    }
+    if (companyId !== undefined) q = q.where('companyId', '=', companyId);
     const r = await q.executeTakeFirst();
     return Number(r?.n ?? 0);
   },

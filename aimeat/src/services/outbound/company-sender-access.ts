@@ -29,9 +29,15 @@
  *   A COMPANY WITH NO ORGANISM IS NEVER SHARED. An absent link is a refusal, not a wildcard: the
  *   safe reading of "this company belongs to no group" is that no group may speak for it.
  *
+ *   ONLY AN ORGANISM ITS OWNER IS IN. The organism on the company record is text its owner writes, so
+ *   it shares the company with that organism only while the company's owner is an active member there.
+ *   Otherwise a member of any organism would be offered a company somebody outside it had named.
+ *
  * @structure SendingCompany · resolveSendingCompany · listSendableCompanies
  * @usage const sender = await resolveSendingCompany(storage, callerGhii, companyId);
  * @version-history
+ *   2026-12-22 — A company is shared with an organism only while its owner is an active member of it
+ *     (security review portion 37, F-075cf80d90).
  *   2026-09-28 — An agent the organism does not admit (agentAccess 'listed') does not send as its company.
  *   v1.0.1 — 2026-09-24 — The caller's account is localAccountName's: a visitor's home GHII stays
  *     whole, so it never finds the memberships of the local account sharing its local part
@@ -57,6 +63,11 @@ export interface SendingCompany {
 /** The bare account name a membership row is keyed by; another node's GHII names no local row. */
 const bareOwner = (ghii: string): string => localAccountName(String(ghii || ''));
 
+/** Is the company's own owner an active member of the organism the company names? */
+async function ownerIsIn(storage: Storage, company: CompanyRecord, organismId: string): Promise<boolean> {
+  return (await storage.getMembership(organismId, bareOwner(company.ownerGhii)))?.status === 'active';
+}
+
 /**
  * May this caller send as this company, and whose book is it?
  *
@@ -78,6 +89,7 @@ export async function resolveSendingCompany(
   if (!company.organismId) return null;
   const membership = await storage.getMembership(company.organismId, bareOwner(callerGhii));
   if (!membership || membership.status !== 'active') return null;
+  if (!await ownerIsIn(storage, company, company.organismId)) return null;
   // An organism that admits only listed agents does not let its other agents speak for its company.
   if (await barredAgentFor(storage, company.organismId, principal)) return null;
 
@@ -109,6 +121,7 @@ export async function listSendableCompanies(
     const shared = await storage.listCompanies({ organismId: m.organismId, limit: 100, offset: 0 });
     for (const company of shared) {
       if (seen.has(company.id)) continue;
+      if (!await ownerIsIn(storage, company, m.organismId)) continue;
       seen.add(company.id);
       out.push({ company, via: 'organism' });
     }

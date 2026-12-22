@@ -8,6 +8,8 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
+ *     stop, and the daily limit counts by company id (security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
  *   v1.2.0 — 2026-08-30 — logWhere filters on organismId (the column has been written since
  *     2026-08-23; this makes it readable per company).
  *   v1.1.0 — 2026-08-17 — TARGET-063: emailHash/links/relation (safeAddColumn in schema.ts) and
@@ -16,7 +18,7 @@
  */
 import type { OutboundRepository } from '../../../repositories/outbound.repository.js';
 import type {
-  OutboundContactRecord, OutboundContactQuery, OutboundContactLink,
+  OutboundContactRecord, OutboundContactQuery, OutboundContactLink, OutboundContactCard, OptOutBy,
   OutboundMessageRecord, OutboundLogQuery, OutboundChannel, OutboundKind, OutboundStatus,
 } from '../../../../models/outbound-schemas.js';
 import type { SqliteStorage } from '../index.js';
@@ -36,6 +38,7 @@ function toContact(r: Row): OutboundContactRecord {
     relation: (r.relation as string | null) ?? null,
     optedOut: Number(r.optedOut) === 1,
     optOutAt: (r.optOutAt as string | null) ?? null,
+    optOutBy: (r.optOutBy as OptOutBy | null) ?? null,
     optOutToken: r.optOutToken as string,
     bounceCount: Number(r.bounceCount),
     suppressedAt: (r.suppressedAt as string | null) ?? null,
@@ -50,6 +53,7 @@ function toMessage(r: Row): OutboundMessageRecord {
     id: r.id as string,
     ownerGhii: r.ownerGhii as string,
     organismId: (r.organismId as string | null) ?? null,
+    companyId: (r.companyId as string | null) ?? null,
     sentBy: (r.sentBy as string | null) ?? null,
     contactId: r.contactId as string,
     channel: r.channel as OutboundChannel,
@@ -64,7 +68,7 @@ function toMessage(r: Row): OutboundMessageRecord {
 }
 
 function contactWhere(query: OutboundContactQuery): { sql: string; params: unknown[] } {
-  const clauses = ['ownerGhii = ?'];
+  const clauses = ['ownerGhii = ?', 'removedAt IS NULL'];
   const params: unknown[] = [query.ownerGhii];
   if (query.optedOut !== undefined) { clauses.push('optedOut = ?'); params.push(query.optedOut ? 1 : 0); }
   if (query.suppressed !== undefined) clauses.push(query.suppressed ? 'suppressedAt IS NOT NULL' : 'suppressedAt IS NULL');
@@ -91,29 +95,30 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
     this.db.prepare(`
       INSERT INTO outbound_contacts (
         id, ownerGhii, name, email, emailHash, ghii, tags, links, relation,
-        optedOut, optOutAt, optOutToken,
+        optedOut, optOutAt, optOutBy, optOutToken,
         bounceCount, suppressedAt, notes, createdAt, updatedAt
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
       row.id, row.ownerGhii, row.name, row.email, row.emailHash, row.ghii,
       JSON.stringify(row.tags), JSON.stringify(row.links), row.relation,
-      row.optedOut ? 1 : 0, row.optOutAt, row.optOutToken, row.bounceCount,
+      row.optedOut ? 1 : 0, row.optOutAt, row.optOutBy, row.optOutToken, row.bounceCount,
       row.suppressedAt, row.notes, row.createdAt, row.updatedAt,
     );
   },
 
   async getOutboundContact(this: SqliteStorage, id: string): Promise<OutboundContactRecord | undefined> {
-    const r = this.db.prepare('SELECT * FROM outbound_contacts WHERE id = ?').get(id) as Row | undefined;
+    const r = this.db.prepare('SELECT * FROM outbound_contacts WHERE id = ? AND removedAt IS NULL').get(id) as Row | undefined;
     return r ? toContact(r) : undefined;
   },
 
   async findOutboundContactByEmail(this: SqliteStorage, ownerGhii: string, email: string): Promise<OutboundContactRecord | undefined> {
-    const r = this.db.prepare('SELECT * FROM outbound_contacts WHERE ownerGhii = ? AND lower(email) = ?')
+    const r = this.db.prepare('SELECT * FROM outbound_contacts WHERE ownerGhii = ? AND lower(email) = ? AND removedAt IS NULL')
       .get(ownerGhii, email.toLowerCase()) as Row | undefined;
     return r ? toContact(r) : undefined;
   },
 
   async findOutboundContactByToken(this: SqliteStorage, optOutToken: string): Promise<OutboundContactRecord | undefined> {
+    // A removed contact's row answers too: the links in the mails it was sent keep working.
     const r = this.db.prepare('SELECT * FROM outbound_contacts WHERE optOutToken = ?').get(optOutToken) as Row | undefined;
     return r ? toContact(r) : undefined;
   },
@@ -122,7 +127,7 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
     // An empty hash is what a row written before the column existed carries. Matching on it would
     // return every legacy row for every verification, so it is refused rather than queried.
     if (!emailHash) return [];
-    const rows = this.db.prepare('SELECT * FROM outbound_contacts WHERE emailHash = ? AND ghii IS NULL')
+    const rows = this.db.prepare('SELECT * FROM outbound_contacts WHERE emailHash = ? AND ghii IS NULL AND removedAt IS NULL')
       .all(emailHash) as Row[];
     return rows.map(toContact);
   },
@@ -142,31 +147,66 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
     return Number(r.n);
   },
 
-  async updateOutboundContact(this: SqliteStorage, row: OutboundContactRecord): Promise<void> {
-    this.db.prepare(`
-      UPDATE outbound_contacts SET
-        name = ?, email = ?, emailHash = ?, ghii = ?, tags = ?, links = ?, relation = ?,
-        optedOut = ?, optOutAt = ?,
-        bounceCount = ?, suppressedAt = ?, notes = ?, updatedAt = ?
-      WHERE id = ?
-    `).run(
-      row.name, row.email, row.emailHash, row.ghii, JSON.stringify(row.tags),
-      JSON.stringify(row.links), row.relation, row.optedOut ? 1 : 0,
-      row.optOutAt, row.bounceCount, row.suppressedAt, row.notes, row.updatedAt, row.id,
-    );
+  async updateOutboundContactCard(this: SqliteStorage, id: string, patch: Partial<OutboundContactCard>, at: string): Promise<void> {
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    if (patch.name !== undefined) { sets.push('name = ?'); params.push(patch.name); }
+    if (patch.notes !== undefined) { sets.push('notes = ?'); params.push(patch.notes); }
+    if (patch.tags !== undefined) { sets.push('tags = ?'); params.push(JSON.stringify(patch.tags)); }
+    if (patch.links !== undefined) { sets.push('links = ?'); params.push(JSON.stringify(patch.links)); }
+    if (patch.relation !== undefined) { sets.push('relation = ?'); params.push(patch.relation); }
+    this.db.prepare(`UPDATE outbound_contacts SET ${[...sets, 'updatedAt = ?'].join(', ')} WHERE id = ? AND removedAt IS NULL`)
+      .run(...params, at, id);
   },
 
-  async deleteOutboundContact(this: SqliteStorage, id: string): Promise<boolean> {
-    const r = this.db.prepare('DELETE FROM outbound_contacts WHERE id = ?').run(id);
-    return r.changes > 0;
+  async linkOutboundContact(this: SqliteStorage, id: string, ghii: string, at: string): Promise<void> {
+    this.db.prepare('UPDATE outbound_contacts SET ghii = ?, updatedAt = ? WHERE id = ? AND removedAt IS NULL').run(ghii, at, id);
+  },
+
+  async setOutboundOptOut(this: SqliteStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false }, at: string): Promise<void> {
+    if (!change.optedOut) {
+      this.db.prepare(`UPDATE outbound_contacts SET optedOut = 0, optOutAt = NULL, optOutBy = NULL, updatedAt = ?
+        WHERE id = ? AND optedOut = 1 AND optOutBy = 'sender'`).run(at, id);
+      return;
+    }
+    // The recipient takes over a mark the sender made; the sender takes over nothing.
+    this.db.prepare(`UPDATE outbound_contacts SET optedOut = 1, optOutAt = ?, optOutBy = ?, updatedAt = ?
+      WHERE id = ? AND (optedOut = 0${change.by === 'recipient' ? " OR optOutBy = 'sender'" : ''})`).run(at, change.by, at, id);
+  },
+
+  async countOutboundBounce(this: SqliteStorage, id: string, suppressAt: number, at: string): Promise<void> {
+    this.db.prepare(`UPDATE outbound_contacts SET bounceCount = bounceCount + 1,
+        suppressedAt = CASE WHEN bounceCount + 1 >= ? THEN ? ELSE suppressedAt END, updatedAt = ? WHERE id = ?`)
+      .run(suppressAt, at, at, id);
+  },
+
+  async clearOutboundBounce(this: SqliteStorage, id: string, at: string): Promise<void> {
+    this.db.prepare('UPDATE outbound_contacts SET bounceCount = 0, suppressedAt = NULL, updatedAt = ? WHERE id = ?').run(at, id);
+  },
+
+  async removeOutboundContact(this: SqliteStorage, id: string, emailHash: string, at: string): Promise<void> {
+    const gone = this.db.prepare(`DELETE FROM outbound_contacts WHERE id = ? AND optedOut = 0 AND bounceCount = 0 AND suppressedAt IS NULL
+      AND NOT EXISTS (SELECT 1 FROM outbound_messages m WHERE m.contactId = outbound_contacts.id AND m.channel = 'email' AND m.status = 'sent')`).run(id);
+    if (gone.changes > 0) return;
+    // The hash stands where the address was, so the unique index of owner and address still holds.
+    this.db.prepare(`UPDATE outbound_contacts SET name = '', email = ?, emailHash = ?, ghii = NULL, tags = '[]', links = '[]',
+      relation = NULL, notes = NULL, removedAt = ?, updatedAt = ? WHERE id = ?`).run(emailHash, emailHash, at, at, id);
+  },
+
+  async reviveOutboundContact(this: SqliteStorage, row: OutboundContactRecord): Promise<OutboundContactRecord | undefined> {
+    const r = this.db.prepare(`UPDATE outbound_contacts SET name = ?, email = ?, ghii = ?, tags = ?, links = ?, relation = ?, notes = ?,
+      removedAt = NULL, createdAt = ?, updatedAt = ? WHERE ownerGhii = ? AND emailHash = ? AND removedAt IS NOT NULL RETURNING *`)
+      .get(row.name, row.email, row.ghii, JSON.stringify(row.tags), JSON.stringify(row.links), row.relation, row.notes,
+        row.createdAt, row.updatedAt, row.ownerGhii, row.emailHash) as Row | undefined;
+    return r ? toContact(r) : undefined;
   },
 
   async createOutboundMessage(this: SqliteStorage, row: OutboundMessageRecord): Promise<void> {
     this.db.prepare(`
-      INSERT INTO outbound_messages (id, ownerGhii, organismId, sentBy, contactId, channel, kind, subject, templateId, status, error, invoiceId, createdAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      INSERT INTO outbound_messages (id, ownerGhii, organismId, companyId, sentBy, contactId, channel, kind, subject, templateId, status, error, invoiceId, createdAt)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
-      row.id, row.ownerGhii, row.organismId ?? null, row.sentBy ?? null, row.contactId, row.channel, row.kind, row.subject,
+      row.id, row.ownerGhii, row.organismId ?? null, row.companyId ?? null, row.sentBy ?? null, row.contactId, row.channel, row.kind, row.subject,
       row.templateId, row.status, row.error, row.invoiceId, row.createdAt,
     );
   },
@@ -186,16 +226,13 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
     return Number(r.n);
   },
 
-  async countOutboundMessagesSince(this: SqliteStorage, ownerGhii: string, sinceIso: string, organismId?: string | null): Promise<number> {
-    // organismId undefined counts every send this owner made, which is what the cap has always
+  async countOutboundMessagesSince(this: SqliteStorage, ownerGhii: string, sinceIso: string, companyId?: string): Promise<number> {
+    // companyId undefined counts every send this owner made, which is what the cap has always
     // been. Passed, it counts one company's — so two companies do not share one allowance and one
     // busy company cannot silence the other.
-    const scoped = organismId !== undefined;
-    const sql = `SELECT COUNT(*) AS n FROM outbound_messages WHERE ownerGhii = ? AND status = 'sent' AND createdAt >= ?${
-      scoped ? (organismId === null ? ' AND organismId IS NULL' : ' AND organismId = ?') : ''}`;
-    const params: unknown[] = [ownerGhii, sinceIso];
-    if (scoped && organismId !== null) params.push(organismId);
-    const r = this.db.prepare(sql).get(...params) as { n: number };
+    const r = this.db.prepare(`SELECT COUNT(*) AS n FROM outbound_messages
+      WHERE ownerGhii = ? AND status = 'sent' AND createdAt >= ?${companyId !== undefined ? ' AND companyId = ?' : ''}`)
+      .get(ownerGhii, sinceIso, ...(companyId !== undefined ? [companyId] : [])) as { n: number };
     return Number(r.n);
   },
 };

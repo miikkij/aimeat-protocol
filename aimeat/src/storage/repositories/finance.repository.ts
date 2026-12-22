@@ -18,6 +18,8 @@
  * @usage Storage interface composes this; providers implement in methods/finance*.ts.
  *
  * @version-history
+ *   2026-12-22 — setInvoiceDelivery and markInvoiceOverdue: neither can set a paid invoice back
+ *     (security review portion 37, F-cb5c614375).
  *   2026-12-05 — listInvoicesPastDue, a node-wide read for the payment reminder job (NextGen 2026-12 #10).
  *   2026-11-19 — listVouchersByPaymentMethod and countVouchersWithPaymentMethod, node-wide reads for the
  *     AML cash finding (migration 0133).
@@ -53,6 +55,9 @@ export interface InvoiceStatusPatch {
   fiscalYearId?: string;
 }
 
+/** The delivery fields of an invoice, written without its status. */
+export type InvoiceDeliveryPatch = Pick<InvoiceStatusPatch, 'deliveryStatus' | 'deliveryMethod' | 'operatorMessageId'>;
+
 export interface FinanceRepository {
   // ── Invoices ──────────────────────────────────────────────────────────────
   createInvoice(row: InvoiceRecord): Promise<void>;
@@ -63,6 +68,13 @@ export interface FinanceRepository {
   updateInvoiceDraft(row: InvoiceRecord): Promise<void>;
   /** Status transition + the fields that transition assigns. */
   setInvoiceStatus(id: string, status: InvoiceStatus, patch?: InvoiceStatusPatch): Promise<void>;
+  /**
+   * How the invoice travels, and nothing else: the invoice's status is never part of this write, so
+   * a payment recorded meanwhile stays. Does nothing when the invoice is gone.
+   */
+  setInvoiceDelivery(id: string, patch: InvoiceDeliveryPatch): Promise<void>;
+  /** sent → overdue, only while the invoice is still 'sent'. */
+  markInvoiceOverdue(id: string): Promise<void>;
   /** Draft-only deletion is enforced by the service; providers just delete. */
   deleteInvoice(id: string): Promise<boolean>;
   /** Payment matching: find a sent invoice by its reference number for one owner. */

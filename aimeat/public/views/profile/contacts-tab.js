@@ -10,6 +10,8 @@
  * @structure ContactsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'contacts'.
  * @version-history
+ *   v2.7.0 — 2026-12-22 — cancelInvite(row): an open invitation is cancelled after a question, and the
+ *     row can be invited again (security review portion 37, C10; Jouni, 2026-12-22).
  *   v2.6.0 — 2026-11-27 — A refusal is said in the page's language by its code (js/refusal-words.js:
  *     contacts.refusal.*, the invitation's own words, the organism invitation's own words) with one
  *     sentence per action when the code has none; the server's English sentence for an AI is no
@@ -89,6 +91,7 @@ export default function ContactsTab({ showToast }) {
   const fail = (e, fallbackKey, vars, prefix = 'contacts.refusal.') =>
     showToast?.(refusalText(e, prefix, fallbackKey, vars), true);
   const INVITE_WORDS = ['contacts.refusal.invite.', 'contacts.refusal.'];
+  const CANCEL_WORDS = ['contacts.refusal.cancelInvite.', 'contacts.refusal.'];
 
   const load = useCallback(async ({ showSpinner = true } = {}) => {
     if (showSpinner) setLoading(true);
@@ -248,6 +251,19 @@ export default function ContactsTab({ showToast }) {
       finally { setBusy(false); }
     });
   }
+  function cancelInvite(row) {
+    if (!row.invitation) return;
+    confirm(c('cancelInviteConfirm', { email: row.email }), async () => {
+      setBusy(true);
+      try {
+        const r = await contactsService.cancelInvite(row.invitation.id);
+        if (r?.ok === false) throw r;
+        showToast?.(c('inviteCancelled', { email: row.email }));
+      } catch (e) { fail(e, 'contacts.refusal.cancelInviteFailed', { email: row.email }, CANCEL_WORDS); }
+      // Read again after a refusal too: the person may have accepted while the page was open.
+      try { await load({ showSpinner: false }); } finally { setBusy(false); }
+    }, { danger: true, title: c('cancelInvite'), confirmLabel: c('cancelInvite'), cancelLabel: c('keepInvite') });
+  }
   async function toggleOrgChooser() {
     const next = !orgChooser;
     setOrgChooser(next);
@@ -302,7 +318,7 @@ export default function ContactsTab({ showToast }) {
     form, formResolve, formErrors, editing, personData, orgChooser, myOrganisms, me: myGhii, ConfirmUI,
     rowOf, personOf, pickView, openPerson, setFold, openAdd, setRoad, setWho, setQ, setSearchOpen, setPeopleFilter, setShowAll, setAgentsFilter,
     setForm, resetForm, setEditing, openTab, message, openConversation,
-    add, emailUnresolved, resolveForm, savePerson, startEdit, saveEdit, invite, toggleOrgChooser, inviteToOrganism, remove, copyPrompt,
+    add, emailUnresolved, resolveForm, savePerson, startEdit, saveEdit, invite, cancelInvite, toggleOrgChooser, inviteToOrganism, remove, copyPrompt,
   };
   return renderContactsView(ctx);
 }

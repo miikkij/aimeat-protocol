@@ -21,6 +21,10 @@
  * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-22 — sendAsCompany takes the send's own reply-to address, which was dropped here and used
+ *     on every other way out (security review portion 37, C7). The From is a name and an address for the
+ *     mail library to write, and the log lines carry the mail's type, the company and the error's code
+ *     with every address replaced, never the subject (portion 37, F-6b897f4a05).
  *   2026-12-21 — The kept token is found by the stored ciphertext of the client secret, not by a
  *     SHA-256 of the secret itself: a fast hash of a credential is what CodeQL js/insufficient-password-hash
  *     names, and the ciphertext changes with every saved secret just the same.
@@ -51,6 +55,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { CompanySmtpRecord, CompanySmtpPublic, CompanySmtpAuthMethod } from '../../models/company-smtp-schemas.js';
 import { toPublicSmtp } from '../../models/company-smtp-schemas.js';
 import type { EmailAttachment } from '../email.js';
+import { withoutAddresses } from '../email/transport-health.js';
 import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
 import { logger } from '../../utils/logger.js';
 import { isValidEmail } from '../../utils/email-validator.js';
@@ -285,6 +290,9 @@ function sendFailureText(err: unknown, host: string, port: number, authMethod: C
   }
 }
 
+/** What the log calls a company's mail: the type services/email.ts gives the same mail when it goes through the node. */
+const MAIL_TYPE = 'outbound';
+
 /**
  * Sends one message through the company's own SMTP server. Never throws on a delivery
  * failure — the outbound door records the outcome in its log, and an exception here would
@@ -296,6 +304,8 @@ export async function sendAsCompany(
   // Extra headers the caller wants on the wire. Today that is the optional AI disclosure, and
   // it rides here rather than in the body because its audience is machines.
   headers: Record<string, string> = {},
+  // The address the caller asked replies to go to; the company's own reply address without one.
+  replyTo?: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { smtp, password } = sender;
   // Checked again at send: the operator's list may have changed, and a name may resolve elsewhere
@@ -311,7 +321,7 @@ export async function sendAsCompany(
     try {
       auth = { type: 'OAuth2', user: smtp.username ?? smtp.fromAddress, accessToken: await companyToken(smtp, password, sender.entraAuthority) };
     } catch (err) {
-      logger.error(`Company SMTP token refused: ${subject}`, { code: (err as { code?: string }).code });
+      logger.error(`Company SMTP token refused: ${MAIL_TYPE}`, { company: smtp.companyId, code: (err as { code?: string }).code });
       return { ok: false, error: tokenFailureText(err) };
     }
   } else if (smtp.username) {
@@ -325,18 +335,22 @@ export async function sendAsCompany(
     auth,
   });
   try {
-    const from = smtp.fromName ? `"${smtp.fromName.replaceAll('"', "'")}" <${smtp.fromAddress}>` : smtp.fromAddress;
+    // Name and address apart, so the mail library quotes the name and no name can change the address.
+    const from = smtp.fromName ? { name: smtp.fromName, address: smtp.fromAddress } : smtp.fromAddress;
     await transporter.sendMail({
       from, to, subject, html, text,
       ...(Object.keys(headers).length ? { headers } : {}),
-      replyTo: smtp.replyTo ?? undefined,
+      replyTo: replyTo ?? smtp.replyTo ?? undefined,
       attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
     });
-    // Never log the recipient address (the same privacy rule the shared service keeps).
-    logger.info(`Company SMTP send ok: ${subject}`);
+    // Never log the recipient address or the subject (the same privacy rule the shared service keeps).
+    logger.info(`Company SMTP send ok: ${MAIL_TYPE}`, { company: smtp.companyId });
     return { ok: true };
   } catch (err) {
-    logger.error(`Company SMTP send failed: ${subject}`, { error: (err as Error).message });
+    const e = err as { message?: unknown; code?: unknown; responseCode?: unknown };
+    logger.error(`Company SMTP send failed: ${MAIL_TYPE}`, {
+      company: smtp.companyId, code: e?.code, status: e?.responseCode, error: withoutAddresses(String(e?.message ?? err)),
+    });
     if (smtp.authMethod === 'entra' && (err as { code?: unknown })?.code === 'EAUTH') forgetCompanyToken(smtp.companyId);
     return { ok: false, error: sendFailureText(err, smtp.host, smtp.port, smtp.authMethod) };
   } finally {

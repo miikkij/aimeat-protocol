@@ -26,6 +26,10 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-22 — A removed person's unsubscribe and bounce stop stay with the address, and the link to
+ *     a newly proven account writes that column only (security review portion 37, F-7c897d908f, F-b298e16a4a).
+ *     Saving or removing a contact never writes over a block made meanwhile (F-244f9e874c).
+ *     include 'invites' names the invitation's id, which cancels it (C10).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
  *   v2.7.1 — 2026-10-31 — removeContact refuses a blocked contact (409 BLOCKED) before it removes
@@ -71,7 +75,7 @@ import { conversationIdFor } from '../utils/messaging.js';
 import { emitChange } from './event-bus.js';
 import { inviteEmailHash } from './invitations.js';
 import { nodeContext } from './node/context.js';
-import { ensureContact, updateContactCard, sendOutbound, OutboundError } from './outbound/outbound-service.js';
+import { ensureContact, removeOutboundContact, updateContactCard, sendOutbound, OutboundError } from './outbound/outbound-service.js';
 import { revokeContactHandles } from './contact/handles.js';
 import { parseGaiiLoose, localAccountName, ownerCoordinate } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -152,9 +156,9 @@ export interface ContactRow {
   conversation_id: string | null;
   /** Organisms both are active members of. Present only with include 'together'. */
   shared_organisms?: SharedOrganism[];
-  /** The owner's open invitation to this person, who has no account here. Present only with
-   *  include 'invites', and only on `mail` rows. */
-  invitation?: { created_at: string; expires_at: string } | null;
+  /** The owner's open invitation to this person, who has no account here; `id` is what cancels it
+   *  (cancelContactInvitation). Present only with include 'invites', and only on `mail` rows. */
+  invitation?: { id: string; created_at: string; expires_at: string } | null;
 }
 
 /** What a listing may add beyond the rows: `together` (shared organisms per person, one query
@@ -444,7 +448,7 @@ export async function listContactsMerged(
       looked++;
       const inv = await pendingContactInvitation(storage, inviter, r.email)
         .catch(err => { logger.warn('listContactsMerged: invitations are best-effort', { error: String(err) }); return null; });
-      r.invitation = inv ? { created_at: inv.createdAt, expires_at: inv.expiresAt } : null;
+      r.invitation = inv ? { id: inv.id, created_at: inv.createdAt, expires_at: inv.expiresAt } : null;
     }
   }
 
@@ -512,7 +516,8 @@ async function addIdentityContact(
         `No ${what} "${contactId}" on this server — check the id, or add them as a person with a name and an email`);
     }
   }
-  const contact = await storage.setContactState(ownerGhii, contactId, 'accepted', undefined, 'saved');
+  const contact = await storage.settleContactState(ownerGhii, contactId, 'accepted', undefined, 'saved');
+  if (contact.state === 'blocked') throw new ContactsError(409, 'BLOCKED', 'That contact is blocked — unblock them in Messages first');
   emitChange('messages', ownerGhii);
   return { contact_id: contactId, kind: identityKind(contactId), consent: contact };
 }
@@ -598,7 +603,8 @@ async function findPersonRecord(storage: Storage, ownerGhii: string, contactId: 
  * back to origin 'message' (the gate state survives); a pure saved row with no history is deleted.
  * Blocked rows are managed in Messages. For a person, the contact record goes; the append-only
  * send log does not, which is the same bargain DELETE /v1/outbound/contacts/:id already makes —
- * what left the node stays answerable after the address book forgets the address.
+ * what left the node stays answerable after the address book forgets the address. An unsubscribe and
+ * a bounce stop stay too, by the hash of the address (outbound-service.ts removeOutboundContact).
  */
 export async function removeContact(
   storage: Storage, ownerGhii: string, contactId: string,
@@ -616,7 +622,7 @@ export async function removeContact(
     : false;
 
   if (person) {
-    await storage.deleteOutboundContact(person.id);
+    await removeOutboundContact(storage, person);
     // A handle outlives nothing it was minted for. An app holding one for someone the owner has
     // just removed must not still be able to write to them for the rest of the window.
     revokeContactHandles(ownerGhii, contactId);
@@ -632,7 +638,8 @@ export async function removeContact(
 
   if (consent) {
     if (hasHistory) {
-      await storage.setContactState(ownerGhii, contactId, consent.state, undefined, 'message');
+      // A blocked contact was refused above; one blocked since then keeps its block.
+      await storage.settleContactState(ownerGhii, contactId, consent.state as 'accepted' | 'pending', undefined, 'message');
     } else {
       await storage.deleteContact(ownerGhii, contactId);
     }
@@ -733,7 +740,8 @@ export async function promoteContactsForVerifiedEmail(
     // The owner's own address book never holds the owner: they reach everything anyway, and a
     // self-row would show up in every picker as somebody to grant access to.
     if (rec.ownerGhii === ghii) continue;
-    await storage.updateOutboundContact({ ...rec, ghii, updatedAt: new Date().toISOString() });
+    // Only the link is written: an unsubscribe made after the read above stays (F-b298e16a4a).
+    await storage.linkOutboundContact(rec.id, ghii, new Date().toISOString());
     linked++;
     emitChange('messages', rec.ownerGhii);
   }

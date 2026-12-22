@@ -8,6 +8,7 @@
  * @structure directMessageMethods
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — settleContactState (security review portion 37, F-244f9e874c).
  *   2026-12-16 — listDmsAddressedTo passes `before` on (security review portion 20).
  *   2026-12-22 — changeConversation, conversationIdInUse, listConversationRecords,
  *     listAcceptedContacts and deleteReactionsOfMessage (security review portion 32). Parity with PostgreSQL.
@@ -211,6 +212,10 @@ export const directMessageMethods = {
 
   async setContactState(this: SqliteStorage, ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {
     return directMessageRepo.setContactState(this.db, ownerGhii, contactId, state, firstMessageId, origin);
+  },
+
+  async settleContactState(this: SqliteStorage, ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {
+    return directMessageRepo.settleContactState(this.db, ownerGhii, contactId, state, firstMessageId, origin);
   },
 
   async listContacts(this: SqliteStorage, ownerGhii: string, opts?: { state?: ContactConsentRecord['state'] }): Promise<ContactConsentRecord[]> {

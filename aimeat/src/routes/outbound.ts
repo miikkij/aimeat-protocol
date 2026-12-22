@@ -14,6 +14,10 @@
  * @usage app.use(outboundRouter(config, storage)) in routes-loader
  * @version-history
  *   2026-12-23 — The unsubscribe page says the same in Spanish too.
+ *   2026-12-22 — Security review portion 37. The unsubscribe and the bounce stop outlive a removed contact, and
+ *     the owner's opt-out switch lifts only the owner's own mark (F-f3b36c806e). Attaching an invoice needs
+ *     finance:read or finance:write beside outbound:send (F-b866d463c9), and a refusal by an inbox reads
+ *     as any other undelivered message to a caller who does not see accounts (F-1b9b1f6d47).
  *   2026-10-16 — POST /v1/outbound/unsubscribe: the RFC 8058 one-click opt-out a mail program posts to
  *     the List-Unsubscribe address. GET /v1/outbound/sender: the footer's sender record, validated. The
  *     send takes locale, image_url and image_alt.
@@ -58,8 +62,11 @@ import { success, error } from '../middleware/envelope.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { emitChange } from '../services/event-bus.js';
 import {
-  OutboundError, ensureContact, requireOwnContact, recordBounce, setOptOut, sendOutbound,
+  OutboundError, ensureContact, requireOwnContact, removeOutboundContact, recordBounce, clearBounces, setOptOut, sendOutbound,
 } from '../services/outbound/outbound-service.js';
+import { logRowWithoutAccounts, refusalWithoutAccounts } from '../services/outbound/outbound-error.js';
+import { INVOICE_ATTACH_REFUSAL, INVOICE_ATTACH_WORD, mayAttachInvoice } from '../services/outbound/invoice-attachment.js';
+import { denyScope403 } from '../auth/deny.js';
 import { resolveCompanyScope } from '../services/finance/company-scope.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { resolveIdentity } from '../utils/gaii.js';
@@ -164,9 +171,7 @@ function seesAccounts(req: Request): boolean {
 
 /** A send-log row as this caller may read it: without `channel` unless they see accounts. */
 function publicMessage(m: OutboundMessageRecord, sees: boolean): Record<string, unknown> {
-  const safe: Record<string, unknown> = { ...m };
-  if (!sees) delete safe.channel;
-  return safe;
+  return sees ? { ...m } : logRowWithoutAccounts(m);
 }
 
 /**
@@ -183,10 +188,10 @@ function sendErr(res: Response, config: AimeatConfig, e: unknown, sees = true): 
         url: `/v1/outbound/log?status=${encodeURIComponent(e.details.status)}`,
       }]
       : undefined;
-    // The channel tried says whether the address has an account here; see seesAccounts().
-    const details: Record<string, unknown> | undefined = e.details ? { ...e.details } : undefined;
-    if (details && !sees) delete details.channel;
-    res.status(e.statusCode).json(error(config.nodeId, e.code, e.message, e.statusCode, details, hints));
+    // The channel tried, and a refusal by an inbox, say whether the address has an account here; see
+    // seesAccounts() and services/outbound/outbound-error.ts.
+    const { message, details } = sees ? e : refusalWithoutAccounts(e);
+    res.status(e.statusCode).json(error(config.nodeId, e.code, message, e.statusCode, details ? { ...details } : undefined, hints));
     return true;
   }
   return false;
@@ -237,7 +242,7 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/outbound/contacts/:id', requireAuth(), requireScope('outbound:send'), async (req, res) => {
     try {
       const contact = await requireOwnContact(storage, resolve(req), req.params.id as string);
-      await storage.deleteOutboundContact(contact.id);
+      await removeOutboundContact(storage, contact);
       emitChange('outbound', resolve(req));
       res.json(success(config.nodeId, { removed: contact.id }));
     } catch (e) {
@@ -245,7 +250,8 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
     }
   });
 
-  // Owner-side opt-out toggle (the recipient's own path is the public unsubscribe link).
+  // Owner-side opt-out toggle (the recipient's own path is the public unsubscribe link). It lifts the
+  // mark the owner's side set, and answers 409 OPTED_OUT_BY_RECIPIENT for the recipient's own.
   router.post('/v1/outbound/contacts/:id/opt-out', requireAuth(), requireScope('outbound:send'), async (req, res) => {
     try {
       const optedOut = req.body?.opted_out;
@@ -254,7 +260,7 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
         return;
       }
       const contact = await requireOwnContact(storage, resolve(req), req.params.id as string);
-      const updated = await setOptOut(storage, contact, optedOut);
+      const updated = await setOptOut(storage, contact, optedOut, 'sender');
       emitChange('outbound', resolve(req));
       res.json(success(config.nodeId, { contact: publicContact(updated, seesAccounts(req)) }));
     } catch (e) {
@@ -268,8 +274,7 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
     try {
       const contact = await requireOwnContact(storage, resolve(req), req.params.id as string);
       if (req.body?.clear === true) {
-        const cleared = { ...contact, bounceCount: 0, suppressedAt: null, updatedAt: new Date().toISOString() };
-        await storage.updateOutboundContact(cleared);
+        const cleared = await clearBounces(storage, contact);
         emitChange('outbound', resolve(req));
         res.json(success(config.nodeId, { contact: publicContact(cleared, seesAccounts(req)) }));
         return;
@@ -322,6 +327,11 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
       if (b.connection_id && !holdsConnectionsUse(req)) {
         res.status(403).json(error(config.nodeId, 'SCOPE_REQUIRED',
           'Sending through a connected mailbox needs the connections:use permission as well as outbound:send.'));
+        return;
+      }
+      // The same for an invoice: the attachment is a read of the owner's books (invoice-attachment.ts).
+      if (b.invoice_id && !isOwnerInPerson(req.auth!) && !mayAttachInvoice(req.auth!.scopes ?? [])) {
+        denyScope403(req, res, [INVOICE_ATTACH_WORD], INVOICE_ATTACH_REFUSAL);
         return;
       }
       const result = await sendOutbound(config, storage, resolve(req), {
@@ -468,6 +478,13 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
   // One limiter for both methods: the link and the one-click POST spend the same allowance per address.
   const unsubscribeLimit = rateLimit({ windowMs: 60_000, max: 30, keyBy: 'ip' });
 
+  /** The recipient's own decision. It also takes over a mark the sender's side had already set. */
+  async function unsubscribe(contact: OutboundContactRecord): Promise<void> {
+    if (contact.optedOut && contact.optOutBy !== 'sender') return;
+    await setOptOut(storage, contact, true, 'recipient');
+    emitChange('outbound', contact.ownerGhii);
+  }
+
   router.get('/v1/outbound/unsubscribe', unsubscribeLimit, async (req, res) => {
     const token = typeof req.query.token === 'string' ? req.query.token : '';
     if (!token || token.length > 100) {
@@ -476,10 +493,7 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
     }
     const contact = await storage.findOutboundContactByToken(token);
     // Unknown token answers the same as success — the link must not confirm address existence.
-    if (contact && !contact.optedOut) {
-      await setOptOut(storage, contact, true);
-      emitChange('outbound', contact.ownerGhii);
-    }
+    if (contact) await unsubscribe(contact);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send('<!doctype html><html lang="fi"><head><meta charset="utf-8"><title>Tilaus peruttu / Unsubscribed / Suscripción cancelada</title></head>'
       + '<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">'
@@ -510,10 +524,7 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
     }
     const contact = await storage.findOutboundContactByToken(token);
     // Unknown token answers the same as success, as on the GET: no address is confirmed.
-    if (contact && !contact.optedOut) {
-      await setOptOut(storage, contact, true);
-      emitChange('outbound', contact.ownerGhii);
-    }
+    if (contact) await unsubscribe(contact);
     res.json(success(config.nodeId, { unsubscribed: true }));
   });
 

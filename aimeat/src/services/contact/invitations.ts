@@ -9,9 +9,14 @@
  *   which the accept route already treats as "an account and nothing more" because the agent door
  *   needed exactly that. The email is written in the inviter's name and carries their message.
  *   Build note 2026-07-16 left "invite without organism" open; this closes it.
- * @structure ContactInvitationError · createContactInvitation · pendingContactInvitation
+ * @structure ContactInvitationError · createContactInvitation · pendingContactInvitation · cancelContactInvitation
  * @usage const { invitation, acceptUrl, emailSent } = await createContactInvitation(storage, config, { inviterName, email, message });
  * @version-history
+ *   2026-12-22 — cancelContactInvitation: the sender withdraws their own open invitation, by its id or
+ *     by its address, and the refusals name it. One person sends one address at most
+ *     CONTACT_INVITE_MAX_PER_ADDRESS_DAY invitations a day, because a cancelled one no longer stops the
+ *     next. The limit of open ones counts the invitations with no organism only (security review
+ *     portion 37, C10; Jouni, 2026-12-22).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
  *   v1.1.1 — 2026-11-04 — The invitation mail goes through mail-gate.ts sendMail as a third-party mail
@@ -26,14 +31,21 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
 import { hashInviteToken, inviteEmailHash, INVITE_DEFAULT_EXPIRY_DAYS } from '../invitations.js';
+import { withdrawInvitation } from '../invitation/use.js';
 import { nodeContext } from '../node/context.js';
 import { sendMail } from '../mail-gate.js';
 import { contactInviteEmail } from '../email/templates.js';
 import { takeEmailLookup } from '../email/lookup-limit.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 
-/** How many invitations one person may have open at once, organism ones included. */
+/** How many invitations with no organism one person may have open at once. */
 export const CONTACT_INVITE_MAX_PENDING_PER_INVITER = 50;
+/**
+ * How many invitations one person may send one address in 24 hours. An open one stops the next, but a
+ * cancelled one does not, so without this one address could get a mail for every cancel. A person who
+ * corrects the message or sends a lost mail again needs two or three.
+ */
+export const CONTACT_INVITE_MAX_PER_ADDRESS_DAY = 5;
 const DAY_MS = 86_400_000;
 
 /** A refusal the caller maps to its own error shape (HTTP envelope / MCP text). */
@@ -59,16 +71,54 @@ export interface ContactInvitationResult {
   emailSent: boolean;
 }
 
+/** An invitation this person sent to somebody with no organism behind it: one this file made. */
+const isOwn = (i: InvitationRecord, inviterName: string): boolean =>
+  i.organismId === null && i.type === 'link' && i.meta?.kind === 'contact' && i.invitedBy === inviterName;
+
+const isOpen = (i: InvitationRecord): boolean => i.status === 'pending' && new Date(i.expiresAt).getTime() > Date.now();
+
+/** Every invitation this person sent to this address, the open one first and then the newest. */
+async function ownInvitationsTo(storage: Storage, inviterName: string, email: string): Promise<InvitationRecord[]> {
+  const clean = (email || '').trim().toLowerCase();
+  if (!isValidEmail(clean)) return [];
+  const rows = await storage.listInvitationsByEmailHash(inviteEmailHash(clean), { type: 'link' });
+  return rows.filter(i => isOwn(i, inviterName))
+    .sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || b.createdAt.localeCompare(a.createdAt));
+}
+
 /** The inviter's own live invitation to this address, if one is open: pending, not expired, no
  *  organism, sent by them. What the address-book row reports as "invitation sent". */
 export async function pendingContactInvitation(
   storage: Storage, inviterName: string, email: string,
 ): Promise<InvitationRecord | null> {
-  const clean = (email || '').trim().toLowerCase();
-  if (!isValidEmail(clean)) return null;
-  const rows = await storage.listInvitationsByEmailHash(inviteEmailHash(clean), { status: 'pending', type: 'link' });
-  const now = Date.now();
-  return rows.find(i => i.organismId === null && i.invitedBy === inviterName && new Date(i.expiresAt).getTime() > now) ?? null;
+  const [first] = await ownInvitationsTo(storage, inviterName, email);
+  return first && isOpen(first) ? first : null;
+}
+
+/**
+ * Withdraw an invitation this person sent, named by its id or by the address it went to. Its link then
+ * opens nothing (404, as for every cancelled invitation), its place in the limit is free, and the
+ * address can be invited again. An invitation of somebody else, or one to an organism, is answered as not found; one
+ * that was used, cancelled or has ended is refused and stays as it is.
+ */
+export async function cancelContactInvitation(
+  storage: Storage, inviterName: string, which: { invitationId?: string; email?: string },
+): Promise<InvitationRecord> {
+  const id = which.invitationId?.trim();
+  const email = which.email?.trim();
+  if (!id && !email) {
+    throw new ContactInvitationError(400, 'INVALID_INPUT', 'Name the invitation by "invitation_id" or by the "email" address it was sent to');
+  }
+  const found = id ? await storage.getInvitation(id) : (await ownInvitationsTo(storage, inviterName, email!))[0];
+  if (!found || !isOwn(found, inviterName)) {
+    throw new ContactInvitationError(404, 'NOT_FOUND', 'You have no such invitation: aimeat_contact_list with include "invites" shows the open ones of the people you saved');
+  }
+  const cancelled = await withdrawInvitation(storage, found.id);
+  if (cancelled) return cancelled;
+  const now = await storage.getInvitation(found.id);
+  throw new ContactInvitationError(409, 'INVALID_STATE', now?.status === 'accepted'
+    ? 'The invitation was accepted already, so it cannot be cancelled'
+    : `The invitation is not open: it is ${now?.status ?? 'removed'}`);
 }
 
 /**
@@ -102,12 +152,23 @@ export async function createContactInvitation(
     if (existing.ghii === inviterGhii) throw new ContactInvitationError(400, 'INVALID_INPUT', 'That address is your own account');
     throw new ContactInvitationError(409, 'ALREADY_HERE', 'That address already has an account here: add them as a contact instead');
   }
-  if (await pendingContactInvitation(storage, input.inviterName, cleanEmail)) {
-    throw new ContactInvitationError(409, 'ALREADY_INVITED', 'You already have an open invitation to that address: wait for it to be answered or to expire');
+  const sent = await ownInvitationsTo(storage, input.inviterName, cleanEmail);
+  if (sent[0] && isOpen(sent[0])) {
+    throw new ContactInvitationError(409, 'ALREADY_INVITED',
+      'You already have an open invitation to that address: wait for it to be answered or to expire, or cancel it (aimeat_contact_invite_cancel, POST /v1/contacts/invite/cancel) and send a new one');
   }
-  const open = await storage.countInvitationsByInviter(input.inviterName, { type: 'link', statuses: ['pending'] });
+  const dayAgo = new Date(Date.now() - DAY_MS).toISOString();
+  if (sent.filter(i => i.createdAt > dayAgo).length >= CONTACT_INVITE_MAX_PER_ADDRESS_DAY) {
+    throw new ContactInvitationError(429, 'ADDRESS_INVITE_LIMIT',
+      `You sent that address ${CONTACT_INVITE_MAX_PER_ADDRESS_DAY} invitations in 24 hours, the most one person may send to one address. Invite them again tomorrow`);
+  }
+  // Invitations to an organism have a limit and a cancel of their own, so they take no place here.
+  const open = await storage.countInvitationsByInviter(input.inviterName, { organismId: null, type: 'link', statuses: ['pending'] });
   if (open >= CONTACT_INVITE_MAX_PENDING_PER_INVITER) {
-    throw new ContactInvitationError(429, 'TOO_MANY_INVITES', 'You have too many open invitations: cancel some or wait for them to expire before sending more');
+    throw new ContactInvitationError(429, 'TOO_MANY_INVITES',
+      `You have ${open} open invitations to people outside this node, and ${CONTACT_INVITE_MAX_PENDING_PER_INVITER} is the most one person may have. `
+      + 'A place opens when you cancel one you no longer need (aimeat_contact_invite_cancel, POST /v1/contacts/invite/cancel), '
+      + `when somebody accepts, or when an invitation ends ${INVITE_DEFAULT_EXPIRY_DAYS} days after it was sent.`);
   }
 
   const now = Date.now();

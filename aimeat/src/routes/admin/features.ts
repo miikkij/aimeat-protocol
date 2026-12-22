@@ -12,6 +12,9 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2026-12-22 — The group mail skips deactivated accounts: GET /v1/admin/email/status adds
+ *     recipients.deactivated and recipients.operators_deactivated, and POST /v1/admin/email/send-group
+ *     answers skipped_deactivated (security review portion 37, F-8826c79972).
  *   2026-11-19 — The operator's confirmation of a person's level is also kept in their verification
  *     history, under the operator's resolved identity (resolveIdentity), not the bare `sub`.
  *   2026-11-10 — The operator's test push uses the same calm words as /v1/push/test, in their language.
@@ -269,6 +272,8 @@ export function adminFeaturesRouter(
                 operators_with_address: reach.operators.length,
                 unverified: reach.unverified,
                 operators_unverified: reach.operatorsUnverified,
+                deactivated: reach.deactivated,
+                operators_deactivated: reach.operatorsDeactivated,
             },
             sent: emailCounts(),
         }));
@@ -331,10 +336,11 @@ export function adminFeaturesRouter(
             return;
         }
         // The same count the status route prints on the button, from the same function. It lists
-        // verified addresses only, and counts the accounts whose address it skips.
+        // verified addresses of active accounts only, and counts the accounts it skips.
         const reach = await emailReach(storage);
         const recipients = group === 'operators' ? reach.operators : reach.all;
         const skippedUnverified = group === 'operators' ? reach.operatorsUnverified : reach.unverified;
+        const skippedDeactivated = group === 'operators' ? reach.operatorsDeactivated : reach.deactivated;
         const { html: mailHtml, text: mailText } = notificationEmailHtml(subject as string, body as string);
         let sent = 0;
         for (const addr of recipients) {
@@ -342,7 +348,7 @@ export function adminFeaturesRouter(
                 { form: 'html', subject: subject as string, html: mailHtml, text: mailText }) === 'sent';
             if (ok) sent++;
         }
-        res.json(success(config.nodeId, { sent, total: recipients.length, skipped_unverified: skippedUnverified, group }));
+        res.json(success(config.nodeId, { sent, total: recipients.length, skipped_unverified: skippedUnverified, skipped_deactivated: skippedDeactivated, group }));
         emitChange('features');
     }));
 

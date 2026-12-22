@@ -22,6 +22,8 @@
  *   const why = await acceptedAlready({ storage, config }, deliveryGhii, senderGhii);   // null: no
  *   const state = await settleFirstContact({ storage, config }, { mailboxGhii, senderGhii, messageId });
  * @version-history
+ *   2026-12-22 — A block made while a first contact is settled is not written over (settleContactState;
+ *     security review portion 37, F-244f9e874c).
  *   v1.0.0 — 2026-12-22 — Moved out of message/send.ts (security review portion 32, C4).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -49,7 +51,9 @@ export async function acceptedAlready(deps: Deps, mailboxGhii: string, senderGhi
  * The state of the contact when a message from `senderGhii` arrives in `mailboxGhii`, written when it
  * changes. With no contact yet: accepted when a reason above or the caller's own (`callerAccepts`)
  * holds, and otherwise pending, with this message as its request. A request that waits moves to
- * accepted when a reason above has become true since. A block and an accepted contact stay as they are.
+ * accepted when a reason above has become true since. A block and an accepted contact stay as they are,
+ * also when they were made after this function read the contact: the write asks the stored row, and the
+ * state it answers is the one the caller acts on.
  */
 export async function settleFirstContact(deps: Deps, input: {
   mailboxGhii: string;
@@ -62,8 +66,8 @@ export async function settleFirstContact(deps: Deps, input: {
   if (contact && contact.state !== 'pending') return contact.state;
   if (contact) {
     if (!(await acceptedAlready(deps, mailboxGhii, senderGhii))) return contact.state;
-    return (await deps.storage.setContactState(mailboxGhii, senderGhii, 'accepted')).state;
+    return (await deps.storage.settleContactState(mailboxGhii, senderGhii, 'accepted')).state;
   }
   const accepted = !!(await input.callerAccepts?.()) || !!(await acceptedAlready(deps, mailboxGhii, senderGhii));
-  return (await deps.storage.setContactState(mailboxGhii, senderGhii, accepted ? 'accepted' : 'pending', messageId)).state;
+  return (await deps.storage.settleContactState(mailboxGhii, senderGhii, accepted ? 'accepted' : 'pending', messageId)).state;
 }

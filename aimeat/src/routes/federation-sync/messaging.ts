@@ -8,7 +8,8 @@
  *   2026-12-22 — The broadcast meets the size limits and the count per minute of the message route, one
  *     count for one frame (overInboundCount), and each copy gets its content risk marks at the intake.
  *     Its first contact is settled by the shared rule (services/contact/acceptance.ts), and its live
- *     event names the mailbox it reached, as a read receipt's event does.
+ *     event names the mailbox it reached, as a read receipt's event does. A block set while the
+ *     broadcast runs keeps the copy out.
  *   2026-12-15 — The storage grant's authority check moved unchanged to services/message/attachment-grant.ts,
  *     which a network member's grant runs too (federation phase 5.1, V6).
  *   2026-12-15 — The message's intake after the signature and the count moved unchanged to
@@ -453,6 +454,8 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 // Another sender of the peer meets the rule an ordinary first message follows, which also
                 // accepts a request that waits when its recipient has accepted the sender since.
                 const state = await settleFirstContact({ storage, config }, { mailboxGhii: g.ghii, senderGhii, messageId: id, callerAccepts: () => fromPeerOperator });
+                // Blocked since the check above: no copy, as for a block that was there before.
+                if (state === 'blocked') continue;
                 const isRequest = state === 'pending';
                 await storage.createDirectMessage({
                     id, ownerGhii: g.ghii, conversationId, senderGhii, recipientGhii: g.ghii,

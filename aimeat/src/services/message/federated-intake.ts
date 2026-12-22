@@ -14,6 +14,8 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-22 — A block made while the first contact is settled answers BLOCKED (security review
+ *     portion 37, F-244f9e874c).
  *   2026-12-22 — The notice, its reply button and the agent's wake name the conversation the row is stored in,
  *     and the notice has the words of the local path (C3); the first-contact reasons are contact/acceptance.ts,
  *     so a waiting request moves on when one holds (C4); the live event names the mailbox (F-38226a335a).
@@ -218,6 +220,10 @@ export async function receiveFederatedMessage(
     const state = await settleFirstContact({ storage, config }, {
         mailboxGhii: deliveryGhii, senderGhii: String(message.senderGhii), messageId: message.id, callerAccepts: answersThisSide,
     });
+    // Blocked since the check above: the same answer as there.
+    if (state === 'blocked') {
+        return { status: 403, body: error(config.nodeId, 'BLOCKED', 'Recipient is not accepting messages from this sender') };
+    }
     const isRequest = state === 'pending';
 
     // Idempotent: a retried delivery must not create a duplicate inbox copy.

@@ -1299,10 +1299,14 @@ export interface OutboundContact {
   name: string;
   notes: string | null;
   optOutAt: string | null;
+  /** 'recipient' | 'sender'; null on an opt-out made before 0174. Migration 0174. */
+  optOutBy: string | null;
   optOutToken: string;
   optedOut: Generated<boolean>;
   ownerGhii: string;
   relation: string | null;
+  /** Set when the owner removed the contact and the row stays for its marks. Migration 0174. */
+  removedAt: string | null;
   suppressedAt: string | null;
   tags: Generated<Json>;
   updatedAt: string;
@@ -1311,6 +1315,8 @@ export interface OutboundContact {
 /** Outbound door: append-only send log; the daily limit counts rows here. */
 export interface OutboundMessage {
   channel: string;
+  /** The company it was sent as, by id; the daily limit counts by it. Migration 0174. */
+  companyId: string | null;
   contactId: string;
   createdAt: string;
   error: string | null;

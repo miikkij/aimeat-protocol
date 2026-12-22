@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The owner's address book on the CLI dispatch (`aimeat connect call` and
- *   `POST /local/call/<tool>`): list, invite by email, save, remove, and resolve an email to an
+ *   `POST /local/call/<tool>`): list, invite by email, cancel an invitation, save, remove, and resolve an email to an
  *   account. Thin REST proxies over /v1/contacts/* (src/routes/contacts.ts), so the scope check,
  *   the validation and the rule that one request reaches one address stay in the route.
  *
@@ -14,6 +14,7 @@
  * @structure contactCliTools[] — the handler table, spread by index.ts
  * @usage import { contactCliTools } from './tool-call-defs-contacts.js';
  * @version-history
+ *   v1.1.0 — 2026-12-22 — aimeat_contact_invite_cancel (security review portion 37, C10).
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP module (wish: every MCP tool on aimeat connect serve).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -36,6 +37,14 @@ export const contactCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => client.post('/v1/contacts/invite', {
             email: requiredString(input, 'email'),
             message: input.message,
+        }),
+    },
+    {
+        // → POST /v1/contacts/invite/cancel — the route finds the invitation by its id or its address.
+        name: 'aimeat_contact_invite_cancel',
+        handler: ({ client }, input) => client.post('/v1/contacts/invite/cancel', {
+            invitation_id: input.invitation_id,
+            email: input.email,
         }),
     },
     {

@@ -26,6 +26,8 @@
  * @structure registerConnectionTools(mcp, storage, config, getAgentGaii, scopes)
  * @usage registerConnectionTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-22 — aimeat_mail_send asks finance:read or finance:write for invoice_id, and a refusal by an
+ *     inbox reads as any other undelivered message (security review portion 37, F-b866d463c9, F-1b9b1f6d47).
  *   2026-11-21 — aimeat_mail_read and aimeat_mail_search carry content_risk (services/content/risk-read.ts).
  *   2026-11-13 — aimeat_mail_send hands template_id, variables, invoice_id, from_name, company_id and
  *     links to sendOutbound, as POST /v1/outbound/send does (structure programme 2026-11, unit 3b).
@@ -82,6 +84,9 @@ import { listSendAsAliases } from '../services/connections/send-mail.js';
 import { connectionHoldersOf, listUsableConnections, requireUsableConnection, mailboxHolderFor, readAsOwnerRefusal } from '../services/connections/access.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { sendOutbound, OutboundError } from '../services/outbound/outbound-service.js';
+import { refusalWithoutAccounts } from '../services/outbound/outbound-error.js';
+import { INVOICE_ATTACH_WORD, mayAttachInvoice } from '../services/outbound/invoice-attachment.js';
+import { scopeDeniedText } from './scope-denied-answer.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { listPublishHistory, repliesForAttempt } from '../services/connections/history.js';
 import { toolError } from './tool-error.js';
@@ -328,6 +333,10 @@ export function registerConnectionTools(
             annotations: annotationsFor('aimeat_mail_send') },
             async ({ contact_id, subject, body, connection_id, from_alias, kind, reply_to, ai_disclosure, ai_provenance_id, theme, locale, image_url, image_alt,
                 template_id, variables, invoice_id, from_name, company_id, links }): Promise<TextResult> => {
+                // An invoice is a read of the owner's books, asked as POST /v1/outbound/send asks it.
+                if (invoice_id && !mayAttachInvoice(scopes)) {
+                    return fail(scopeDeniedText('aimeat_mail_send', [INVOICE_ATTACH_WORD], { baseUrl: config.baseUrl, agentGaii: principal() }));
+                }
                 try {
                     // THE OUTBOUND DOOR, NOT AROUND IT. Saved contact, suppression, opt-out, the
                     // daily allowance, the unsubscribe link and the append-only log all happen in
@@ -378,12 +387,11 @@ export function registerConnectionTools(
                     // carries in details, beside the code and the sentence, so every door says the
                     // same thing about the same attempt.
                     if (err.details) {
-                        const details: Record<string, unknown> = { ...err.details };
-                        delete details.channel;
+                        const { message, details } = refusalWithoutAccounts(err);
                         return {
                             content: [{
                                 type: 'text',
-                                text: JSON.stringify({ code: err.code, ...details, note: err.message }),
+                                text: JSON.stringify({ code: err.code, ...details, note: message }),
                             }],
                             isError: true,
                         };

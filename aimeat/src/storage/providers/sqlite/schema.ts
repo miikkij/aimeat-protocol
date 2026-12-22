@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-22 — outbound_contacts.optOutBy and removedAt, outbound_messages.companyId (migration 0174).
  *   2026-12-22 — The peer columns moved to schema-columns-peers.ts unchanged (max-file-lines).
  *   2026-12-22 — board_subscriptions.appGrantId and failureCount, and the reply index of board_posts (migration 0173).
  *   2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
@@ -721,9 +722,16 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('outbound_messages', 'organismId', 'TEXT');
   // Who pressed send. Mirrors Postgres 0054.
   safeAddColumn('outbound_messages', 'sentBy', 'TEXT');
+  // The company by id (the daily limit counts by it), who made an opt-out, and the row a removed
+  // contact leaves for its marks. Mirrors Postgres 0174, where the reasons stand.
+  safeAddColumn('outbound_messages', 'companyId', 'TEXT');
+  safeAddColumn('outbound_contacts', 'optOutBy', 'TEXT');
+  safeAddColumn('outbound_contacts', 'removedAt', 'TEXT');
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_outbound_messages_company
       ON outbound_messages(ownerGhii, organismId, createdAt);
+    CREATE INDEX IF NOT EXISTS idx_outbound_messages_companyid ON outbound_messages(ownerGhii, companyId, createdAt) WHERE companyId IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_outbound_contacts_removed ON outbound_contacts(ownerGhii, emailHash) WHERE removedAt IS NOT NULL;
   `);
 
   // Where a package came from, when it was pulled off another node: the source, the instant its

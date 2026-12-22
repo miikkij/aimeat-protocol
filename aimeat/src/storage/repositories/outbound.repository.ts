@@ -8,6 +8,8 @@
  *   the send-log counter counts in SQL because it is a GATE.
  * @usage Storage interface composes this; providers implement in methods/outbound.ts.
  * @version-history
+ *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
+ *     stop, and the daily limit counts by company id (security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
  *   v1.1.0 — 2026-08-17 — TARGET-063: findUnresolvedOutboundContactsByEmailHash, the promotion
  *     lookup. Deliberately its own method rather than a flag on OutboundContactQuery: the query
  *     type is what the /v1/outbound routes build from request input, and this one is cross-owner.
@@ -15,7 +17,7 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 2: outbound door.
  */
 import type {
-  OutboundContactRecord, OutboundContactQuery,
+  OutboundContactRecord, OutboundContactQuery, OutboundContactCard, OptOutBy,
   OutboundMessageRecord, OutboundLogQuery,
 } from '../../models/outbound-schemas.js';
 
@@ -36,9 +38,30 @@ export interface OutboundRepository {
   findUnresolvedOutboundContactsByEmailHash(emailHash: string): Promise<OutboundContactRecord[]>;
   listOutboundContacts(query: OutboundContactQuery): Promise<OutboundContactRecord[]>;
   countOutboundContacts(query: OutboundContactQuery): Promise<number>;
-  /** Full-row update (service merges; opt-out/bounce fields flow through here). */
-  updateOutboundContact(row: OutboundContactRecord): Promise<void>;
-  deleteOutboundContact(id: string): Promise<boolean>;
+
+  // Every write names only the columns it changes. There is no whole-row update, because a row read
+  // earlier would put back an opt-out or a bounce stop made since (security review portion 37).
+  /** Write the named card fields. */
+  updateOutboundContactCard(id: string, patch: Partial<OutboundContactCard>, at: string): Promise<void>;
+  /** Link the contact to the account that proved the address. */
+  linkOutboundContact(id: string, ghii: string, at: string): Promise<void>;
+  /**
+   * Set the opt-out, or lift it. A recipient's opt-out stays the recipient's when the sender sets one
+   * too, and lifting changes only an opt-out the sender made.
+   */
+  setOutboundOptOut(id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false }, at: string): Promise<void>;
+  /** Count one bounce; at `suppressAt` bounces the address is stopped. */
+  countOutboundBounce(id: string, suppressAt: number, at: string): Promise<void>;
+  /** Forget the bounces and the stop. */
+  clearOutboundBounce(id: string, at: string): Promise<void>;
+  /**
+   * Remove a contact from the book. When the address opted out or bounced, or a message went out to it
+   * (its unsubscribe link has to keep working), the row stays with an empty card and the marks, and
+   * only the token lookup and reviveOutboundContact see it. Otherwise the row is deleted.
+   */
+  removeOutboundContact(id: string, emailHash: string, at: string): Promise<void>;
+  /** Put a card on the row an earlier removal kept for this owner and address, if there is one. */
+  reviveOutboundContact(row: OutboundContactRecord): Promise<OutboundContactRecord | undefined>;
 
   // ── Send log (append-only) ────────────────────────────────────────────────
   createOutboundMessage(row: OutboundMessageRecord): Promise<void>;
@@ -47,9 +70,8 @@ export interface OutboundRepository {
   /**
    * The daily-limit gate: sent messages for one owner since an ISO timestamp.
    *
-   * `organismId` narrows it to ONE company's sends. Omitted counts every send the owner made,
-   * which is what the cap has always been and what an owner with one company still gets. Passing
-   * null counts the sends that name no company, which is every send made before TARGET-072.
+   * `companyId` narrows it to ONE company's sends. Omitted counts every send the owner made, which
+   * is what the cap has always been for a send that names no company.
    */
-  countOutboundMessagesSince(ownerGhii: string, sinceIso: string, organismId?: string | null): Promise<number>;
+  countOutboundMessagesSince(ownerGhii: string, sinceIso: string, companyId?: string): Promise<number>;
 }

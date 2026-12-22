@@ -9,6 +9,8 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
+ *     review portion 37, C9).
  *   2026-12-22 — A draft link on the shared app host goes to the draft's own address, as on the node's
  *     address (security review portion 30).
  *   2026-12-16 — The grant the redirect mints names the app's access code, and a grant is checked
@@ -192,7 +194,7 @@ import { recordAppOpen } from '../../services/usage/record-app-open.js';
 import { countPageView } from '../../services/signals/page-views.js';
 import { geoFromHeaders } from '../../utils/geo-headers.js';
 import { countVisit } from '../../services/visibility/visibility-counter.js';
-import { visitSignals } from '../../utils/visit-signals.js';
+import { optedOut, visitSignals } from '../../utils/visit-signals.js';
 import { ownerTagsFor, withOwnerTags } from '../../services/visibility/analytics-tags.js';
 import { isOperatorCaller, operatorOverride } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -820,6 +822,7 @@ export function registerReadRoutes(
         countPageView(storage, {
             ownerGaii: app.ownerGaii, name: filename, userAgent: req.get('user-agent'),
             geo: geoFromHeaders(config.geoHeaders, (name) => req.get(name)),
+            optedOut: optedOut((name) => req.get(name)),
         });
         // Where the visitor came from, counted for every owner by default (services/visibility/).
         countVisit(storage, config, { ownerGaii: app.ownerGaii, target: filename, ...visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) });

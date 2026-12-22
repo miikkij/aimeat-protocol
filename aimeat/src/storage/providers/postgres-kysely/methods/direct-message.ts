@@ -9,6 +9,7 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-22 — settleContactState (security review portion 37, F-244f9e874c).
  *   2026-12-22 — changeConversation (the row is locked for the change), conversationIdInUse,
  *     listConversationRecords, listAcceptedContacts and deleteReactionsOfMessage (security review portion 32). Parity with SQLite.
  *   2026-12-16 — listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
@@ -632,6 +633,22 @@ export const directMessageMethods = {
       state, updatedAt: now, ...(firstMessageId ? { firstMessageId } : {}), ...(origin ? { origin } : {}),
     })).returningAll().execute();
     return toContactRecord(rows[0]);
+  },
+
+  async settleContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {
+    const now = new Date();
+    const id = contactDocId(ownerGhii, contactId);
+    // One statement decides on the row as it is: a block is never written over, and an accepted
+    // contact is not set back to pending. No row comes back when the stored one stays.
+    const written = await this.db.insertInto('ContactConsent').values({
+      id, ownerGhii, contactId, state, firstMessageId: firstMessageId ?? null, origin: origin ?? 'message', createdAt: now, updatedAt: now,
+    }).onConflict(oc => oc.column('id').doUpdateSet({
+      state, updatedAt: now, ...(firstMessageId ? { firstMessageId } : {}), ...(origin ? { origin } : {}),
+    }).where('ContactConsent.state', 'in', state === 'accepted' ? ['pending', 'accepted'] : ['pending']))
+      .returningAll().executeTakeFirst();
+    if (written) return toContactRecord(written);
+    // Gone between the two statements: the contact was removed meanwhile, and the arrival makes it again.
+    return (await this.getContact(ownerGhii, contactId)) ?? this.setContactState(ownerGhii, contactId, state, firstMessageId, origin);
   },
 
   async listContacts(this: PostgresKyselyStorage, ownerGhii: string, opts?: { state?: ContactConsentRecord['state'] }): Promise<ContactConsentRecord[]> {

@@ -11,6 +11,8 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-22 -- A block made while the message is on its way holds: neither contact write goes over it,
+ *     and the send answers BLOCKED (security review portion 37, F-244f9e874c).
  *   2026-12-22 -- The first-contact reasons moved to contact/acceptance.ts, which a message from another
  *     node and a group ask too, and the live event names the two mailboxes (security review portion 32,
  *     C4 and F-38226a335a). Same answers.
@@ -401,7 +403,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   // back freely (no spurious request gate on the initiator). Never overrides a block.
   const senderContact = await storage.getContact(senderGhii, recipientGhii);
   if (senderContact?.state !== 'blocked') {
-    await storage.setContactState(senderGhii, recipientGhii, 'accepted');
+    await storage.settleContactState(senderGhii, recipientGhii, 'accepted');
   }
 
   // Local, and the recipient has not accepted this sender yet: the message is in their requests
@@ -427,6 +429,11 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       const state = await settleFirstContact(ctx, {
         mailboxGhii: deliveryGhii, senderGhii, messageId: id, callerAccepts: () => !!input.skipContactGate,
       });
+      // Blocked since the check above: the answer is the one a block has always had.
+      if (state === 'blocked') {
+        await storage.updateMessageDeliveryStatus(id, 'undeliverable', { error: 'blocked' });
+        return { ok: false, code: 'BLOCKED' };
+      }
       isRequest = state === 'pending';
       awaitingApproval = isRequest;
     }

@@ -9,6 +9,7 @@
  *   contacts.
  * @usage import * as contactsService from '/js/services/contacts.js';
  * @version-history
+ *   v1.3.0 — 2026-12-22 — cancelInvite(id) withdraws an open invitation (security review portion 37, C10).
  *   v1.2.0 — 2026-08-30 — The Contacts page in the poster face: listContacts takes include
  *     ('together,invites'), together(id) reads what the owner and one person share, invite() sends
  *     an invitation to join here with no organism behind it, getPrompt() fetches the chat prompt.
@@ -44,6 +45,11 @@ export async function together(contactId) {
  *  ({ ok, data: { invitation, email_sent, accept_url } } or { ok: false, error }). */
 export async function invite(email, message) {
   return apiPost('/v1/contacts/invite', { email, ...(message ? { message } : {}) });
+}
+
+/** Cancel an open invitation of your own: `id` is the row's `invitation.id` (include 'invites'). */
+export async function cancelInvite(id) {
+  return apiPost('/v1/contacts/invite/cancel', { invitation_id: id });
 }
 
 /** The prompt for keeping the address book from a chat connected over MCP. */

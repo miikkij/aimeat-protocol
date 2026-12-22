@@ -18,10 +18,11 @@
  *   `.nullable()` where the handler treats null as "not given" or "clear it", so a form that sends
  *   null for an empty field is not refused.
  * @structure OrganismCreateBody · OrganismUpdateBody · AccessRequestBody · WorkspaceCreateBody ·
- *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactUpdateBody · ProfileUpdateBody ·
+ *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactInviteCancelBody · ContactUpdateBody · ProfileUpdateBody ·
  *   SetupSettingsBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   v1.8.0 — 2026-12-22 — ContactInviteCancelBody: POST /v1/contacts/invite/cancel (security review portion 37, C10).
  *   v1.7.0 — 2026-12-16 — SetupSettingsBody: POST /v1/setup/settings.
  *   v1.6.0 — 2026-12-05 — TeamOnboardingBody: `ai_tools`, the AI tools the person uses at work.
  *     TeamSetupTeams: `ai_tool_names`. AiToolsImportBody and AiToolsInviteBody (the inventory of AI tools).
@@ -191,6 +192,12 @@ export const ContactAddBody = z.looseObject({
     tags: tags(),
     links: links(),
     relation: safeText(CONTACT_LIMITS.relation).nullable().optional(),
+});
+
+/** POST /v1/contacts/invite/cancel: one of the two is needed; cancelContactInvitation says so. */
+export const ContactInviteCancelBody = z.looseObject({
+    invitation_id: z.string().max(INPUT_LIMITS.id).optional(),
+    email: z.string().max(INPUT_LIMITS.email).optional(),
 });
 
 /** PATCH /v1/contacts/:contactId. */

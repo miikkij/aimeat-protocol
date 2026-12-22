@@ -11,6 +11,9 @@
  * @structure sharedOrganisms — for MANY contacts at once (the cover column) · contactTogether — for one person
  * @usage const t = await contactTogether(storage, config, ownerGhii, contactGhii, conversations);
  * @version-history
+ *   2026-12-22 — Reads the one person's agents in place of every agent of the node, leaves out the
+ *     unlisted ones the owner has no conversation with, and checks at most TOGETHER_WORKSPACES_MAX
+ *     workspaces (security review portion 37, F-5d93690f72, F-3c00f8cf64).
  *   v1.0.0 — 2026-08-30 — Initial (design canvas "AIMEAT Kontaktien sivu", direction A).
  *   v1.1.0 — 2026-10-19 — Each of the contact's agents carries `avatar` (services/agent-avatar.ts), one batched read.
  *   v1.0.1 — 2026-09-26 — bare() takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
@@ -22,6 +25,7 @@ import type { ConversationSummary } from '../storage/repositories/direct-message
 import { canReadWorkspace } from './workspace/access.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
+import { listedAgents } from './catalogue/catalogue-read.js';
 import { readAvatarsOrEmpty, type AvatarView } from './agent/avatar.js';
 
 /** An organism both are active members of, with the CONTACT's role in it. */
@@ -30,7 +34,11 @@ export interface SharedOrganism { id: string; name: string; role: OrganismMember
 export interface SharedWorkspace { organism_id: string; organism_name: string; ws: string; name: string; }
 /** One of the contact's agents, with the last message it exchanged with the owner. */
 export interface ContactAgent { gaii: string; display_name: string | null; avatar: AvatarView | null; last_seen: string | null; last_message_at: string | null; message_count: number; }
-export interface ContactTogether { organisms: SharedOrganism[]; workspaces: SharedWorkspace[]; agents: ContactAgent[]; }
+export interface ContactTogether {
+  organisms: SharedOrganism[]; workspaces: SharedWorkspace[]; agents: ContactAgent[];
+  /** Present and true when more workspaces exist than one answer checks (TOGETHER_WORKSPACES_MAX). */
+  workspaces_truncated?: true;
+}
 
 /**
  * How many contacts the cover column is computed for in one listing. Each costs one membership
@@ -38,6 +46,13 @@ export interface ContactTogether { organisms: SharedOrganism[]; workspaces: Shar
  * read as "none shared", which the caller says rather than hides.
  */
 export const SHARED_LOOKUP_CAP = 200;
+
+/**
+ * How many workspaces one "together" answer checks. Each costs two access checks, so an answer over
+ * every workspace of large shared organisms had no upper cost. Two people share a handful; past the
+ * number the answer says `workspaces_truncated`.
+ */
+export const TOGETHER_WORKSPACES_MAX = 500;
 
 const bare = (ghii: string): string => localAccountName(ghii);
 
@@ -84,6 +99,7 @@ export async function sharedOrganisms(
  *  routes use. Read from every member's copy of the organism's workspace registry. */
 async function sharedWorkspacesIn(
   storage: Storage, config: AimeatConfig, org: SharedOrganism, ownerGhii: string, contactGhii: string,
+  budget: { left: number },
 ): Promise<SharedWorkspace[]> {
   const organism = await storage.getOrganism(org.id);
   if (!organism) return [];
@@ -97,6 +113,8 @@ async function sharedWorkspacesIn(
     for (const w of list) {
       if (!w?.id || seen.has(w.id)) continue;
       seen.add(w.id);
+      budget.left -= 1;
+      if (budget.left < 0) return out;
       const [mine, theirs] = await Promise.all([
         canReadWorkspace(storage, config, organism, undefined, bare(ownerGhii), ownerGhii, w.id),
         canReadWorkspace(storage, config, organism, undefined, bare(contactGhii), contactGhii, w.id),
@@ -119,14 +137,20 @@ export async function contactTogether(
 ): Promise<ContactTogether> {
   const organisms = (await sharedOrganisms(storage, ownerGhii, [contactGhii])).get(contactGhii) ?? [];
   const workspaces: SharedWorkspace[] = [];
+  const budget = { left: TOGETHER_WORKSPACES_MAX };
   for (const org of organisms) {
-    try { workspaces.push(...await sharedWorkspacesIn(storage, config, org, ownerGhii, contactGhii)); }
+    if (budget.left < 0) break;
+    try { workspaces.push(...await sharedWorkspacesIn(storage, config, org, ownerGhii, contactGhii, budget)); }
     catch (err) { logger.warn('contactTogether: workspaces are best-effort', { organism: org.id, error: String(err) }); }
   }
   const convs = conversations ?? await storage.listConversations(ownerGhii);
   const byPeer = new Map(convs.map(c => [c.peerGhii, c]));
   const owner = bare(contactGhii);
-  const theirs = (await storage.listAgents()).filter(a => a.owner === owner && a.gaii.endsWith(`@${config.nodeId}`));
+  // This person's agents only, and of them the ones the public directory lists or the owner has
+  // written with: an agent its person keeps out of every list stays out of this one too.
+  const all = (await storage.getAgentsByOwner(owner)).filter(a => a.gaii.endsWith(`@${config.nodeId}`));
+  const listed = new Set(listedAgents(all).map(a => a.gaii));
+  const theirs = all.filter(a => listed.has(a.gaii) || byPeer.has(a.gaii));
   const avatars = await readAvatarsOrEmpty(storage, theirs.map(a => a.gaii), logger.warn.bind(logger), 'contactTogether');
   const agents: ContactAgent[] = theirs
     .map(a => {
@@ -134,5 +158,5 @@ export async function contactTogether(
       return { gaii: a.gaii, display_name: a.displayName ?? null, avatar: avatars.get(a.gaii) ?? null, last_seen: a.lastSeen ?? null, last_message_at: conv?.updatedAt ?? null, message_count: conv?.messageCount ?? 0 };
     })
     .sort((x, y) => (y.last_message_at ?? '').localeCompare(x.last_message_at ?? ''));
-  return { organisms, workspaces, agents };
+  return { organisms, workspaces, agents, ...(budget.left < 0 ? { workspaces_truncated: true } : {}) };
 }

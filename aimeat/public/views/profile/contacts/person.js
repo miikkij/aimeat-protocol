@@ -12,6 +12,7 @@
  * @structure renderPerson · secKnow · secTogether · secMessages · foldPermissions · orgChooser
  * @usage import { renderPerson } from './person.js';
  * @version-history
+ *   v1.16.0 -- 2026-12-22 -- "Cancel invitation" beside the mark of an open invitation (security review portion 37, C10).
  *   v1.15.0 -- 2026-09-26 -- Every part is a kit component (the page frame as data, FigureStrip, Facts with what is not written down grey, List, Box, Tab in its fold tone, Mark, Note, Action): the page passes data and writes no class. Put back from main: how a person came into the book, how often you wrote and a sent invitation are dim tags (page group G8).
  *   v1.14.0 -- 2026-09-26 -- What you share with a person is the Listing (listing, listing-row, the name with its line; cut name-name, two to a line), a unification: the look most tabs use.
  *   v1.13.0 -- 2026-09-26 -- The line under an organism or an agent you share is the Listing's typewriter line (.listing-meta), a unification: Jouni's decision "Meta line".
@@ -67,7 +68,7 @@ export function renderPerson(ctx, row) {
     row.origin === 'saved' && row.message_count ? { label: c('messagedTimes', { n: row.message_count }), tone: 'dim' } : null,
   ];
   const doors = html`
-    ${mail ? (row.invitation ? html`<${Mark} tone="dim">${c('inviteSent', { when: day(row.invitation.created_at) })}<//>` : html`<${Loud} control disabled=${ctx.busy} onClick=${() => ctx.invite(row)}>${c('invite')}<//>`)
+    ${mail ? (row.invitation ? html`<${Mark} tone="dim">${c('inviteSent', { when: day(row.invitation.created_at) })}<//><${Action} small tone="danger" disabled=${ctx.busy} onClick=${() => ctx.cancelInvite(row)}>${c('cancelInvite')}<//>` : html`<${Loud} control disabled=${ctx.busy} onClick=${() => ctx.invite(row)}>${c('invite')}<//>`)
       : html`<${Loud} onClick=${() => ctx.message(row.contact_id)}>${c('message')}<//>`}
     <${Actions}>
       ${person ? html`<${Tab} tone="fold" on=${ctx.orgChooser} pressed=${!!ctx.orgChooser} onClick=${() => ctx.toggleOrgChooser()}>${c('inviteToOrganism')}<//><${Action} small onClick=${() => ctx.openTab('organisms')}>${c('shareWorkspace')}<//>` : null}

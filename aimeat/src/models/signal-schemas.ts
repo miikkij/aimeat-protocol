@@ -29,6 +29,7 @@
  *   SignalMonthRecord · key builders · emptyMonth/emptyDay helpers
  * @usage import { streamKey, monthKey, type SignalMonthRecord } from '../models/signal-schemas.js';
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A subject roll may carry `proven` (security review portion 37, F-80ac8a1145).
  *   v1.1.1 — 2026-10-11 — SIGNAL_MONTH_SPEC names /v1/specs/signals-contract.md, which the node
  *     serves; /docs/specs/ had answered 404.
  *   v1.1.0 — 2026-09-18 — WHERE a person came from: a stream may keep a place per hit at a
@@ -198,6 +199,9 @@ export interface SignalSubjectRoll {
   /** Whether anything this subject did looked like a machine. A campaign report uses it to keep a
    *  scanner's open out of "these people opened it". */
   machine: boolean;
+  /** The subject came with the code this node wrote into the address (services/signals/subject-code.ts),
+   *  so it keeps its place when the record is full. Absent on every other subject. */
+  proven?: true;
 }
 
 /**

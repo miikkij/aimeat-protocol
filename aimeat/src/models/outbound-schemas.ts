@@ -16,6 +16,8 @@
  * @structure OutboundContactRecord · OutboundContactLink · OutboundMessageRecord (send log) · query types
  * @usage import type { OutboundContactRecord, ... } from '../models/outbound-schemas.js';
  * @version-history
+ *   2026-12-22 — optOutBy, who made the opt-out, OutboundContactCard, and companyId on the send log
+ *     (security review portion 37, F-f3b36c806e, F-84e4a6d553).
  *   v1.2.0 — 2026-08-30 — OutboundLogQuery.organismId: the send log answers "what did this
  *     company send" with the same organism scoping the finance queries use.
  *   v1.1.0 — 2026-08-17 — TARGET-063. The record is now also the ADDRESS-BOOK entry for a person
@@ -65,6 +67,9 @@ export interface OutboundContactRecord {
   relation: string | null;
   optedOut: boolean;
   optOutAt: string | null;
+  /** Who made the opt-out. Null when there is none, and on one made before 2026-12-22, which counts
+   *  as the recipient's: until then the node did not record who made it. */
+  optOutBy: OptOutBy | null;
   /** Unguessable token for the public unsubscribe link. */
   optOutToken: string;
   bounceCount: number;
@@ -74,6 +79,12 @@ export interface OutboundContactRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+/** 'recipient': the unsubscribe link in a mail. 'sender': the owner's own switch on the contact. */
+export type OptOutBy = 'recipient' | 'sender';
+
+/** The card half of a contact: what the owner knows about the person. A write names only what changes. */
+export type OutboundContactCard = Pick<OutboundContactRecord, 'name' | 'notes' | 'tags' | 'links' | 'relation'>;
 
 export type OutboundChannel = 'inbox' | 'email';
 
@@ -100,6 +111,10 @@ export interface OutboundMessageRecord {
    * their companies, which is every send made before 2026-08-23.
    */
   organismId: string | null;
+  /** The company the message was sent as, by its id. The daily limit counts by it, because the
+   *  organism a company names is a field its owner can change. Null for a send that names no company
+   *  and for everything sent before 2026-12-22. */
+  companyId: string | null;
   /**
    * WHO PRESSED SEND, as an exact principal (GHII / GAII / GEAI).
    *

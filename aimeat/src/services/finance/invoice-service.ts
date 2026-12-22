@@ -22,6 +22,7 @@
  *   year a date falls in is resolved in fiscal-years.ts)
  * @usage const svc = financeInvoiceService(storage); await svc.send(ownerGhii, id, ...);
  * @version-history
+ *   2026-12-22 — applyOverdue changes a sent invoice only (security review portion 37, F-cb5c614375).
  *   2026-12-05 — assertParty, assertLines, computeLines, todayIso and addDays are exported: a quote
  *     (services/quotes/quote-service.ts) checks and computes its lines as an invoice does.
  *   2026-12-05 — updateDraft keeps the draft's books when organismId is absent and moves it when one is
@@ -328,8 +329,9 @@ export async function createCreditNote(storage: Storage, ownerGhii: string, orig
 /** Lazy sent→overdue transition applied on read (persisted, same idea as session expiry). */
 export async function applyOverdue(storage: Storage, inv: InvoiceRecord): Promise<InvoiceRecord> {
   if (inv.status === 'sent' && inv.dueDate && inv.dueDate < todayIso()) {
-    await storage.setInvoiceStatus(inv.id, 'overdue', {});
-    return { ...inv, status: 'overdue' };
+    // Only a sent invoice becomes overdue: a payment recorded since the read keeps 'paid'.
+    await storage.markInvoiceOverdue(inv.id);
+    return (await storage.getInvoice(inv.id)) ?? { ...inv, status: 'overdue' };
   }
   return inv;
 }

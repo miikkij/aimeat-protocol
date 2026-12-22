@@ -5,6 +5,8 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-22 — aimeat_contact_invite_cancel, and aimeat_contact_invite names it (security review
+ *     portion 37, C10; Jouni, 2026-12-22).
  *   2026-12-22 — aimeat_dm_delete_as_owner and aimeat_dm_thread: what a delete takes with it, and
  *     agent_stopped (security review portion 32).
  *   2026-12-21 — aimeat_agent_propose takes `crew_file` (an agent that runs a crew file on its
@@ -785,12 +787,12 @@ export const agentMessagingTools = [
         input: {
             q: { type: 'string', description: 'Filter by id, name or email (case-insensitive substring).' },
             state: { type: 'string', enum: ['pending', 'accepted', 'blocked'], description: 'Narrow to one consent state (default hides blocked). Only identities have one, so this excludes saved people.' },
-            include: { type: 'string', description: 'Comma-separated extras. "together": the organisms each person and the owner share, on every ghii row. "invites": the owner\'s open invitation on every person without an account.' },
+            include: { type: 'string', description: 'Comma-separated extras. "together": the organisms each person and the owner share, on every ghii row. "invites": the owner\'s open invitation on every person without an account, with the id aimeat_contact_invite_cancel takes.' },
         },
     },
     {
         name: 'aimeat_contact_invite',
-        description: "Invite a person to join this AIMEAT with no organism behind it: they get an email in the owner's name with a link that opens an account here, and if the owner wrote them down as a contact, that entry becomes them when they arrive. Refused when the address already has an account (add them with aimeat_contact_add instead), when the owner's own invitation to it is still open, or when the owner has too many open. To invite someone INTO an organism, use aimeat_organism_invite_email. Send one only when the owner asks: it is an email in their name. It takes messages:send, here and on POST /v1/contacts/invite alike. An invitation counts as an address lookup: one account has 20 in 10 minutes, the owner and all their agents together, and past that the answer is RATE_LIMITED with the seconds to wait.",
+        description: "Invite a person to join this AIMEAT with no organism behind it: they get an email in the owner's name with a link that opens an account here, and if the owner wrote them down as a contact, that entry becomes them when they arrive. Refused when the address already has an account (add them with aimeat_contact_add instead), when the owner's own invitation to it is still open, when the owner has too many open (aimeat_contact_invite_cancel cancels one), or when the owner sent that address 5 in 24 hours. To invite someone INTO an organism, use aimeat_organism_invite_email. Send one only when the owner asks: it is an email in their name. It takes messages:send, here and on POST /v1/contacts/invite alike. An invitation counts as an address lookup: one account has 20 in 10 minutes, the owner and all their agents together, and past that the answer is RATE_LIMITED with the seconds to wait.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Invite a Person by Email', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -799,6 +801,19 @@ export const agentMessagingTools = [
         input: {
             email: { type: 'string', required: true, description: 'The address to invite.', zod: z.string().max(200) },
             message: { type: 'string', description: 'A short message from the owner, included in the email.', zod: z.string().max(1000) },
+        },
+    },
+    {
+        name: 'aimeat_contact_invite_cancel',
+        description: "Cancel an open invitation the owner sent with aimeat_contact_invite: its link stops working, its place in the owner's limit of open invitations is free, and the address can be invited again. Name it by invitation_id (aimeat_contact_invite answers it, and aimeat_contact_list with include \"invites\" shows it on each saved person who has no account) or by the email it went to. Answers NOT_FOUND for an invitation the owner did not send and for one to an organism (use aimeat_organism_invitation_email_cancel for that), and INVALID_STATE for one that was accepted or cancelled already or has ended: nothing changes then. The person gets no message about it. Do it only when the owner asks. It takes messages:send, here and on POST /v1/contacts/invite/cancel alike.",
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Cancel an Invitation', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+        scope: 'messages:send',
+        surfaces: ['agent'],
+        input: {
+            invitation_id: { type: 'string', description: 'The id of the invitation. Pass this or email.' },
+            email: { type: 'string', description: 'The address the invitation was sent to. Read only when invitation_id is not given.', zod: z.string().max(200) },
         },
     },
     {

@@ -16,6 +16,7 @@
  * @structure financeMethods — invoices · vouchers · vat codes · fiscal years · counters
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-22 — setInvoiceDelivery and markInvoiceOverdue (security review portion 37, F-cb5c614375).
  *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
  *   2026-11-19 — FinanceVoucher.paymentMethod written and read; listVouchersByPaymentMethod and
@@ -23,7 +24,7 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import { sql, type Selectable } from 'kysely';
-import type { FinanceRepository, InvoiceStatusPatch } from '../../../repositories/finance.repository.js';
+import type { FinanceRepository, InvoiceDeliveryPatch, InvoiceStatusPatch } from '../../../repositories/finance.repository.js';
 import type {
   InvoiceRecord, InvoiceQuery, InvoiceStatus, InvoiceType, InvoiceParty, InvoiceLine,
   InvoiceDeliveryMethod, InvoiceDeliveryStatus, VatBreakdownEntry,
@@ -253,6 +254,20 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
       ...(patch?.fiscalYearId !== undefined ? { fiscalYearId: patch.fiscalYearId } : {}),
       updatedAt: new Date().toISOString(),
     }).where('id', '=', id).execute();
+  },
+
+  async setInvoiceDelivery(this: PostgresKyselyStorage, id: string, patch: InvoiceDeliveryPatch): Promise<void> {
+    await this.db.updateTable('FinanceInvoice').set({
+      ...(patch.deliveryStatus !== undefined ? { deliveryStatus: patch.deliveryStatus } : {}),
+      ...(patch.deliveryMethod !== undefined ? { deliveryMethod: patch.deliveryMethod } : {}),
+      ...(patch.operatorMessageId !== undefined ? { operatorMessageId: patch.operatorMessageId } : {}),
+      updatedAt: new Date().toISOString(),
+    }).where('id', '=', id).execute();
+  },
+
+  async markInvoiceOverdue(this: PostgresKyselyStorage, id: string): Promise<void> {
+    await this.db.updateTable('FinanceInvoice').set({ status: 'overdue', updatedAt: new Date().toISOString() })
+      .where('id', '=', id).where('status', '=', 'sent').execute();
   },
 
   async deleteInvoice(this: PostgresKyselyStorage, id: string): Promise<boolean> {

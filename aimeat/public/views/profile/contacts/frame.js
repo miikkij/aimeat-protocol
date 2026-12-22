@@ -10,6 +10,7 @@
  * @structure c · rel · day · parts · nameOf · initials · kindWord · stateWord · sortPeople · peopleRows · noAccountRows · agentRows · crumb · pageLinks · renderPage
  * @usage import { c, renderPage, peopleRows } from './frame.js';
  * @version-history
+ *   v1.14.0 -- 2026-12-22 -- A person whose invitation is open has "Cancel invitation" on the row (security review portion 37, C10).
  *   v1.13.0 -- 2026-11-27 -- A person's or an agent's row whose first message waits for the owner's answer (state
  *     'pending') says so in the coral line under the name (state.pending), so the row that needs the person reads as one.
  *   v1.12.0 -- 2026-10-26 -- A row of origin 'colleague' (a person of a company server, members see each other on) says "colleague" where a saved row says "saved".
@@ -127,7 +128,7 @@ export function noAccountRows(ctx, rows) {
         <${Desc}>${r.note || ''}<//>
         <${Cell} meta>${r.invitation ? c('inviteSent', { when: day(r.invitation.created_at) }) : c('notInvited')}<//>
         <${Doors}>
-          ${r.invitation ? null : html`<${Action} small row disabled=${ctx.busy} onClick=${() => ctx.invite(r)}>${c('invite')}<//>`}
+          ${r.invitation ? html`<${Action} small row tone="danger" disabled=${ctx.busy} onClick=${() => ctx.cancelInvite(r)}>${c('cancelInvite')}<//>` : html`<${Action} small row disabled=${ctx.busy} onClick=${() => ctx.invite(r)}>${c('invite')}<//>`}
           <${Action} small row soft onClick=${() => ctx.openPerson(r.contact_id)}>${c('open')}<//>
         <//>
       <//>`)}

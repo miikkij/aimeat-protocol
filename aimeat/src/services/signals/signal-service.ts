@@ -27,6 +27,13 @@
  * @structure SignalError · createStream/listStreams/getStream/deleteStream · recordHit · readReport
  * @usage await recordHit(storage, { ownerGhii, streamId, event: 'open', userAgent });
  * @version-history
+ *   2026-12-22 — Security review portion 37. Every list read names the owner in the query, so another
+ *     account's streams cannot hide a person's streams or months (F-c939f64d76). saveStream counts and
+ *     writes in one queue per owner and on the version (F-edd83ba4f1). deleteStream removes the stream
+ *     first, and a hit creates a month only while its stream exists (F-c3fb28bb88). A refused hit of a
+ *     full day costs one write a minute (F-e428e3fea3, full-days.ts). A subject this node put into the
+ *     address keeps its place in the record (F-80ac8a1145, subject-code.ts). A visitor who asked not to
+ *     be followed counts in the total only, a mail's recipient included (C9; Jouni, 2026-12-22).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.1.1 — 2026-10-08 — withKeyLock is exported: the AI visibility counter
@@ -44,12 +51,15 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import {
   SIGNAL_EVENTS, SIGNAL_CHANNELS, MAX_STREAMS_PER_OWNER, MAX_SUBJECTS_PER_MONTH,
-  MAX_HITS_PER_STREAM_PER_DAY, RETAIN_MONTHS, MAX_SUBJECT_LEN, MAX_REF_LEN, STREAM_ID_RE,
+  MAX_HITS_PER_STREAM_PER_DAY, RETAIN_MONTHS, MAX_REF_LEN, STREAM_ID_RE,
   streamKey, STREAM_KEY_PREFIX, monthKey, monthKeyPrefix, monthOf, dayOf, emptyDay, emptyMonth,
   SIGNAL_GEO_LEVELS, MAX_PLACES_PER_MONTH, MAX_PLACE_NAME_LEN, UNKNOWN_COUNTRY,
   type SignalStreamConfig, type SignalMonthRecord, type SignalEvent, type SignalChannel,
   type SignalGeoLevel, type SignalGeoInput, type SignalPlace, type SignalDayCounts,
+  type SignalSubjectRoll,
 } from '../../models/signal-schemas.js';
+import { forgetFull, markFull, noteRefused, waitingFor, written } from './full-days.js';
+import { isSubjectCode, normalSubject } from './subject-code.js';
 import { classifyVisitor } from './visitor-class.js';
 import { logger } from '../../utils/logger.js';
 
@@ -114,15 +124,29 @@ export async function getStream(
 }
 
 export async function listStreams(storage: Storage, ownerGhii: string): Promise<SignalStreamConfig[]> {
-  const { items } = await storage.listAllMemory({ prefix: STREAM_KEY_PREFIX, limit: MAX_STREAMS_PER_OWNER + 50 });
-  return items
-    .filter((r) => r.ownerGaii === ownerGhii && r.key.startsWith(STREAM_KEY_PREFIX))
+  const rows = await storage.listMemory(ownerGhii, { prefix: STREAM_KEY_PREFIX });
+  return rows
     .map((r) => r.value as unknown as SignalStreamConfig)
     .filter((c): c is SignalStreamConfig => !!c && typeof c.streamId === 'string')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/** Define or update a stream. The ceiling is checked before the write, never after. */
+/** The addresses of one owner's rows under a prefix, without their values. */
+async function ownKeys(storage: Storage, ownerGhii: string, prefix: string): Promise<string[]> {
+  return (await storage.listMemoryMeta(ownerGhii, { prefix })).map((r) => r.key);
+}
+
+const tooManyStreams = (): SignalError => new SignalError('TOO_MANY_STREAMS', 409,
+  `This account already holds ${MAX_STREAMS_PER_OWNER} signal streams. Delete one before adding another.`);
+
+/** How often a stream write is repeated after another process changed the same stream first. */
+const SAVE_ATTEMPTS = 5;
+
+/**
+ * Define or update a stream. The ceiling is checked before the write, in one queue per owner, so
+ * requests that arrive together are counted one after the other. A second process has its own queue:
+ * a stream created past the ceiling beside it is seen by the count after the write and removed again.
+ */
 export async function saveStream(
   storage: Storage, ownerGhii: string, input: StreamInput,
 ): Promise<SignalStreamConfig> {
@@ -140,51 +164,66 @@ export async function saveStream(
     throw new SignalError('INVALID_STREAM', 400, `geo must be one of: ${SIGNAL_GEO_LEVELS.join(', ')}`);
   }
 
-  const existing = await readStreamRecord(storage, ownerGhii, streamId);
-  if (!existing) {
-    const streams = await listStreams(storage, ownerGhii);
-    if (streams.length >= MAX_STREAMS_PER_OWNER) {
-      throw new SignalError('TOO_MANY_STREAMS', 409,
-        `This account already holds ${MAX_STREAMS_PER_OWNER} signal streams. Delete one before adding another.`);
-    }
-  }
+  return withKeyLock(`${ownerGhii}|${STREAM_KEY_PREFIX}`, async () => {
+    for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+      const existing = await readStreamRecord(storage, ownerGhii, streamId);
+      if (!existing && (await ownKeys(storage, ownerGhii, STREAM_KEY_PREFIX)).length >= MAX_STREAMS_PER_OWNER) {
+        throw tooManyStreams();
+      }
 
-  const now = nowIso();
-  const cfg: SignalStreamConfig = {
-    streamId,
-    ownerGhii,
-    label: label || existing?.cfg.label || streamId,
-    channel,
-    perSubject: input.perSubject ?? existing?.cfg.perSubject ?? true,
-    enabled: input.enabled ?? existing?.cfg.enabled ?? true,
-    group: group ?? existing?.cfg.group ?? null,
-    geo: (input.geo as SignalGeoLevel | undefined) ?? existing?.cfg.geo ?? 'off',
-    createdAt: existing?.cfg.createdAt ?? now,
-    updatedAt: now,
-  };
-  await storage.setMemory({
-    key: streamKey(streamId), ownerGaii: ownerGhii,
-    value: cfg as unknown as Record<string, unknown>,
-    visibility: 'owner', tags: ['signal-stream'], ttlHours: null,
-    version: (existing?.version ?? 0) + 1, createdAt: cfg.createdAt, updatedAt: now,
-  } as MemoryRecord);
-  streamsVersion++;
-  return cfg;
+      const now = nowIso();
+      const cfg: SignalStreamConfig = {
+        streamId,
+        ownerGhii,
+        label: label || existing?.cfg.label || streamId,
+        channel,
+        perSubject: input.perSubject ?? existing?.cfg.perSubject ?? true,
+        enabled: input.enabled ?? existing?.cfg.enabled ?? true,
+        group: group ?? existing?.cfg.group ?? null,
+        geo: (input.geo as SignalGeoLevel | undefined) ?? existing?.cfg.geo ?? 'off',
+        createdAt: existing?.cfg.createdAt ?? now,
+        updatedAt: now,
+      };
+      const record = {
+        key: streamKey(streamId), ownerGaii: ownerGhii,
+        value: cfg as unknown as Record<string, unknown>,
+        visibility: 'owner', tags: ['signal-stream'], ttlHours: null,
+        version: (existing?.version ?? 0) + 1, createdAt: cfg.createdAt, updatedAt: now,
+      } as MemoryRecord;
+      const saved = existing
+        ? await storage.setMemoryIfVersion(record, existing.version)
+        : await storage.createMemoryIfAbsent(record);
+      if (!saved) continue; // another process changed this stream first: read it and apply again
+
+      if (!existing && (await ownKeys(storage, ownerGhii, STREAM_KEY_PREFIX)).length > MAX_STREAMS_PER_OWNER) {
+        await storage.deleteMemory(ownerGhii, record.key);
+        throw tooManyStreams();
+      }
+      streamsVersion++;
+      return cfg;
+    }
+    throw new SignalError('CONFLICT', 409, 'This signal stream is being changed by another request. Send the change again.');
+  });
 }
 
-/** Remove a stream and every month it collected. The public link stops counting immediately. */
+/**
+ * Remove a stream and every month it collected. The public link stops counting immediately.
+ *
+ * The stream goes first: a hit creates a month record only while its stream exists (recordHit), so
+ * after this step no new month can appear, and each month is removed in the queue its hits use. Months
+ * whose stream is already gone are removed too, so a call that was cut short can be repeated.
+ */
 export async function deleteStream(
   storage: Storage, ownerGhii: string, streamId: string,
 ): Promise<{ deleted: boolean; monthsRemoved: number }> {
-  const existing = await readStreamRecord(storage, ownerGhii, streamId);
-  const { items } = await storage.listAllMemory({ prefix: monthKeyPrefix(streamId), limit: 500 });
-  let monthsRemoved = 0;
-  for (const row of items) {
-    if (row.ownerGaii !== ownerGhii) continue;
-    if (await storage.deleteMemory(ownerGhii, row.key)) monthsRemoved++;
-  }
-  const deleted = existing ? await storage.deleteMemory(ownerGhii, streamKey(streamId)) : false;
+  const deleted = await storage.deleteMemory(ownerGhii, streamKey(streamId));
   streamsVersion++;
+  let monthsRemoved = 0;
+  for (const key of await ownKeys(storage, ownerGhii, monthKeyPrefix(streamId))) {
+    const id = `${ownerGhii}|${key}`;
+    if (await withKeyLock(id, () => storage.deleteMemory(ownerGhii, key))) monthsRemoved++;
+    forgetFull(id);
+  }
   return { deleted, monthsRemoved };
 }
 
@@ -197,11 +236,39 @@ export interface HitInput {
   channel?: string;
   /** Opaque sender-minted token. The node never learns who it stands for. */
   subject?: string | null;
+  /** The keyed code this node wrote beside the subject into an address it made (subject-code.ts). */
+  subjectCode?: string | null;
   /** Which link, page or item inside the stream. */
   ref?: string | null;
   userAgent?: string | null;
   /** Where the request came from, as the reverse proxy reported it. Null when the node is not told. */
   geo?: SignalGeoInput | null;
+  /** The visitor asked not to be followed (utils/visit-signals.ts). The hit then counts in the day's
+   *  total and nowhere else, also when it names a subject. */
+  optedOut?: boolean;
+}
+
+/**
+ * Give a subject of this hit its roll in the month record.
+ *
+ * Past MAX_SUBJECTS_PER_MONTH a new subject has no place, except one this node put into the address
+ * itself: it takes the place of the roll that has been quiet longest among those without a code.
+ * Subjects are text a request carries, so without this a request that makes them up could keep the
+ * recipients of a real message out of the owner's report for the rest of the month.
+ */
+function takeSubjectPlace(rec: SignalMonthRecord, subject: string, proven: boolean, fresh: SignalSubjectRoll): void {
+  if (Object.keys(rec.subjects).length >= MAX_SUBJECTS_PER_MONTH) {
+    rec.subjectsTruncated = true;
+    if (!proven) return;
+    let quietest: string | null = null;
+    for (const [token, roll] of Object.entries(rec.subjects)) {
+      if (roll.proven) continue;
+      if (quietest === null || roll.lastAt < rec.subjects[quietest].lastAt) quietest = token;
+    }
+    if (quietest === null) return;
+    delete rec.subjects[quietest];
+  }
+  rec.subjects[subject] = proven ? { ...fresh, proven: true } : fresh;
 }
 
 /** A name from a header, made safe to be part of a map key: no separator, no control character. */
@@ -305,34 +372,55 @@ export async function withKeyLock<T>(key: string, fn: () => Promise<T>): Promise
  */
 export async function recordHit(storage: Storage, input: HitInput): Promise<HitOutcome> {
   const { ownerGhii, streamId } = input;
+  const now = nowIso();
+  const month = monthOf(now);
+  const day = dayOf(now);
+  const key = monthKey(streamId, month);
+  const id = `${ownerGhii}|${key}`;
+
+  // A day already known to be full is answered without a read (full-days.ts). `write`: this hit is in
+  // the waiting count, and it is the one that writes the count this minute.
+  const full = noteRefused(id, day);
+  if (full === 'waits') return { counted: false, reason: 'daily-cap' };
+  let waitsAlready = full === 'write';
 
   // Refuse before writing: does this stream exist, and is it on?
   const stream = await getStream(storage, ownerGhii, streamId);
-  if (!stream) return { counted: false, reason: 'unknown-stream' };
-  if (!stream.enabled) return { counted: false, reason: 'disabled' };
+  if (!stream || !stream.enabled) {
+    forgetFull(id);
+    return { counted: false, reason: stream ? 'disabled' : 'unknown-stream' };
+  }
 
   const event = (SIGNAL_EVENTS as readonly string[]).includes(input.event ?? '')
     ? (input.event as SignalEvent) : 'view';
   const channel = (SIGNAL_CHANNELS as readonly string[]).includes(input.channel ?? '')
     ? (input.channel as SignalChannel) : stream.channel;
-  const rawSubject = stream.perSubject && input.subject
-    ? String(input.subject).trim().slice(0, MAX_SUBJECT_LEN) : null;
+  const rawSubject = stream.perSubject && input.subject ? normalSubject(String(input.subject)) : null;
   // A stranger picks this value and it becomes a map key below, so a prototype key would let them
   // reach Object.prototype through rec.subjects. Reject it: the hit still counts in the totals, it
   // simply is not tracked under that subject.
   const subject = rawSubject && !FORBIDDEN_KEYS.has(rawSubject) ? rawSubject : null;
   const ref = input.ref ? String(input.ref).trim().slice(0, MAX_REF_LEN) : null;
+  const proven = !!subject && !!input.subjectCode
+    && await isSubjectCode(ownerGhii, streamId, subject, input.subjectCode);
   const visitor = classifyVisitor(input.userAgent);
+  // The visitor asked not to be followed: the total only, as the AI visibility counter does. The
+  // image and the links of a mail name their recipient, and that recipient's request is no exception.
+  const totalOnly = !!input.optedOut;
 
-  const now = nowIso();
-  const month = monthOf(now);
-  const day = dayOf(now);
-  const key = monthKey(streamId, month);
-
-  return withKeyLock(`${ownerGhii}|${key}`, async () => {
+  return withKeyLock(id, async () => {
+    if (!waitsAlready) {
+      // The hits queued behind the one that found the day full need no read of the record either.
+      const now2 = noteRefused(id, day);
+      if (now2 === 'waits') return { counted: false, reason: 'daily-cap' };
+      waitsAlready = now2 === 'write';
+    }
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
       const row = await storage.getMemory(ownerGhii, key);
       const version = row?.version ?? 0;
+      // A new month is written only while the stream exists, read again here in the queue: without it
+      // a hit that read the stream before its deletion would leave a record behind that nothing lists.
+      if (!row && !(await getStream(storage, ownerGhii, streamId))) return { counted: false, reason: 'unknown-stream' };
       const rec: SignalMonthRecord = row
         ? (row.value as unknown as SignalMonthRecord)
         : emptyMonth(streamId, month, now);
@@ -341,16 +429,36 @@ export async function recordHit(storage: Storage, input: HitInput): Promise<HitO
       if (dayCounts.total >= MAX_HITS_PER_STREAM_PER_DAY) {
         // The ceiling is reached: record that it happened, count nothing more. A suppressed flood
         // has to be visible in the record, or a quiet day and a blocked day look identical.
-        rec.dropped = (rec.dropped ?? 0) + 1;
+        const waiting = waitingFor(id);
+        rec.dropped = (rec.dropped ?? 0) + waiting + (waitsAlready ? 0 : 1);
         rec.updatedAt = now;
         rec.days[day] = dayCounts;
         if (await writeMonth(storage, ownerGhii, key, rec, version, row?.createdAt ?? now)) {
+          written(id, waiting);
+          markFull(id, day);
           return { counted: false, reason: 'daily-cap' };
         }
         continue;
       }
+      if (waitsAlready) {
+        // The record says the day has room after all: this hit is counted, and leaves the waiting sum.
+        written(id, 1);
+        waitsAlready = false;
+      }
+      const waiting = waitingFor(id);
+      if (waiting) rec.dropped = (rec.dropped ?? 0) + waiting;
 
       dayCounts.total += 1;
+      if (totalOnly) {
+        rec.days[day] = dayCounts;
+        rec.updatedAt = now;
+        if (await writeMonth(storage, ownerGhii, key, rec, version, row?.createdAt ?? now)) {
+          if (version === 0) await afterNewMonth(storage, ownerGhii, streamId, month);
+          if (waiting) forgetFull(id);
+          return { counted: true };
+        }
+        continue;
+      }
       bump(dayCounts.events, event);
       bump(dayCounts.channels, channel);
       bump(dayCounts.classes, visitor.klass);
@@ -373,19 +481,19 @@ export async function recordHit(storage: Storage, input: HitInput): Promise<HitO
           bump(known.events, event);
           if (ref) known.lastRef = ref;
           if (visitor.klass !== 'human') known.machine = true;
-        } else if (Object.keys(rec.subjects).length < MAX_SUBJECTS_PER_MONTH) {
-          rec.subjects[subject] = {
+          if (proven) known.proven = true;
+        } else {
+          takeSubjectPlace(rec, subject, proven, {
             firstAt: now, lastAt: now, events: { [event]: 1 }, lastRef: ref,
             machine: visitor.klass !== 'human',
-          };
-        } else {
-          rec.subjectsTruncated = true;
+          });
         }
       }
       rec.updatedAt = now;
 
       if (await writeMonth(storage, ownerGhii, key, rec, version, row?.createdAt ?? now)) {
-        if (version === 0) await pruneOldMonths(storage, ownerGhii, streamId, month);
+        if (version === 0) await afterNewMonth(storage, ownerGhii, streamId, month);
+        if (waiting) forgetFull(id);
         return { counted: true, klass: visitor.klass, aiAgent: visitor.aiAgent };
       }
       // Lost the swap: another process counted between the read and the write. Read and re-apply.
@@ -415,6 +523,21 @@ async function writeMonth(
 }
 
 /**
+ * After a new month record: drop the months past the window, and look at the stream once more. In a
+ * second process a deletion can finish between the check before the write and the write itself; the
+ * month is then removed again, so nothing the owner deleted stays stored.
+ */
+async function afterNewMonth(
+  storage: Storage, ownerGhii: string, streamId: string, month: string,
+): Promise<void> {
+  if (!(await getStream(storage, ownerGhii, streamId))) {
+    await storage.deleteMemory(ownerGhii, monthKey(streamId, month));
+    return;
+  }
+  await pruneOldMonths(storage, ownerGhii, streamId, month);
+}
+
+/**
  * Drop month records past the retention window. Runs only when a NEW month record was created,
  * which is once per stream per month — cheap, self-cleaning, and no scheduled job to forget.
  */
@@ -422,10 +545,8 @@ async function pruneOldMonths(
   storage: Storage, ownerGhii: string, streamId: string, currentMonth: string,
 ): Promise<void> {
   try {
-    const { items } = await storage.listAllMemory({ prefix: monthKeyPrefix(streamId), limit: 200 });
-    const months = items
-      .filter((r) => r.ownerGaii === ownerGhii)
-      .map((r) => r.key.slice(monthKeyPrefix(streamId).length))
+    const months = (await ownKeys(storage, ownerGhii, monthKeyPrefix(streamId)))
+      .map((k) => k.slice(monthKeyPrefix(streamId).length))
       .filter((m) => m < currentMonth)
       .sort()
       .reverse();
@@ -495,12 +616,14 @@ export async function readReport(
   const from = fromDay ? monthOf(fromDay) : (opts.from && /^\d{4}-\d{2}$/.test(opts.from) ? opts.from : thisMonth);
   const to = toDay ? monthOf(toDay) : (opts.to && /^\d{4}-\d{2}$/.test(opts.to) ? opts.to : thisMonth);
 
-  const { items } = await storage.listAllMemory({ prefix: monthKeyPrefix(streamId), limit: 200 });
-  const records = items
-    .filter((r) => r.ownerGaii === ownerGhii)
-    .map((r) => r.value as unknown as SignalMonthRecord)
+  // The months of this owner's stream by their keys, then only the asked ones with their values.
+  const prefix = monthKeyPrefix(streamId);
+  const inRange = (await ownKeys(storage, ownerGhii, prefix))
+    .filter((k) => k.slice(prefix.length) >= from && k.slice(prefix.length) <= to);
+  const rows = await Promise.all(inRange.map((k) => storage.getMemory(ownerGhii, k)));
+  const records = rows
+    .map((r) => r?.value as unknown as SignalMonthRecord | undefined)
     .filter((m): m is SignalMonthRecord => !!m && typeof m.month === 'string')
-    .filter((m) => m.month >= from && m.month <= to)
     .sort((a, b) => a.month.localeCompare(b.month));
 
   const totals: SignalReport['totals'] = {
@@ -517,7 +640,8 @@ export async function readReport(
   };
 
   for (const rec of records) {
-    totals.dropped += rec.dropped ?? 0;
+    // The refusals of the last minute of a full day wait in memory before one write (full-days.ts).
+    totals.dropped += (rec.dropped ?? 0) + waitingFor(`${ownerGhii}|${prefix}${rec.month}`);
     truncated = truncated || !!rec.subjectsTruncated;
     placesTruncated = placesTruncated || !!rec.placesTruncated;
     for (const [day, counts] of Object.entries(rec.days ?? {})) {
@@ -569,7 +693,7 @@ export async function readReport(
     subjects: opts.includeSubjects ? subjects : undefined,
     subjectsTruncated: truncated,
     reading: {
-      opens: 'An estimate. Mail apps fetch images on the reader\'s behalf (Apple Mail always, and it cannot be told apart from a person), so treat opens as a minimum with machine noise in it.',
+      opens: 'An estimate. Mail apps fetch images on the reader\'s behalf (Apple Mail always, and it cannot be told apart from a person), so treat opens as a minimum with machine noise in it. A reader whose browser or mail app asks not to be followed is in the total only, never in opens.',
       clicks: 'An act. Somebody chose the link, and known scanners are counted as machines instead.',
       ai: 'Named AI fetchers, split by why they came: a name ending in :asked means a person asked an AI something and it fetched this to answer.',
       geo: 'People only, and where their network is, which is not always where they are: a VPN or a mobile carrier moves a person to another city or country. ZZ is a visit whose place could not be told. No address is kept.',

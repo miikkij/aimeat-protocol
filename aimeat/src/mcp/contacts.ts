@@ -10,9 +10,12 @@
  *   feed identity pickers: use a resolved/looked-up owner with aimeat_organism_invite /
  *   aimeat_organism_member_add / aimeat_workspace_member_grant.
  * @structure registerContactTools(mcp, storage, config, getAgentGaii, scopes, caller) — registers
- *   aimeat_contact_list, aimeat_contact_add, aimeat_contact_remove, aimeat_contact_resolve_email.
+ *   aimeat_contact_list, aimeat_contact_invite, aimeat_contact_invite_cancel, aimeat_contact_add,
+ *   aimeat_contact_remove, aimeat_contact_resolve_email.
  * @usage import { registerContactTools } from './contacts.js';
  * @version-history
+ *   2026-12-22 — aimeat_contact_invite_cancel withdraws an open invitation the owner sent, with the
+ *     service POST /v1/contacts/invite/cancel uses (security review portion 37, C10; Jouni, 2026-12-22).
  *   2026-10-26 — aimeat_contact_list passes the config to listContactsFor, which reads members see each
  *     other from it: on a company node the list holds every other person of the node.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -59,7 +62,7 @@ import {
     ContactsError, addContact, removeContact, listContactsFor, resolveContactEmail,
     type AddContactInput,
 } from '../services/contacts.js';
-import { createContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';
+import { createContactInvitation, cancelContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';
 import { invitePublic } from '../services/invitations.js';
 import { toolError } from './tool-error.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -123,6 +126,25 @@ export function registerContactTools(
             } catch (e) {
                 // With its code, as the REST door answers: an invitation counts as an address lookup
                 // and can be RATE_LIMITED, which an agent has to tell apart from a refused address.
+                if (e instanceof ContactInvitationError) return { ...toolError(e.code, e.message) };
+                return withCaughtError({ content: [{ type: 'text' as const, text: errText(e) }], isError: true }, e);
+            }
+        },
+    );
+
+    // ── aimeat_contact_invite_cancel — withdraw an open invitation the owner sent ──
+    mcp.registerTool(
+        'aimeat_contact_invite_cancel',
+        {
+            description: descriptionFor('aimeat_contact_invite_cancel'),
+            inputSchema: zodShapeFor('aimeat_contact_invite_cancel'),
+            annotations: annotationsFor('aimeat_contact_invite_cancel'),
+        },
+        async ({ invitation_id, email }) => {
+            try {
+                const cancelled = await cancelContactInvitation(storage, localAccountName(getAgentGaii()), { invitationId: invitation_id, email });
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'cancelled', invitation: invitePublic(cancelled) }) }] };
+            } catch (e) {
                 if (e instanceof ContactInvitationError) return { ...toolError(e.code, e.message) };
                 return withCaughtError({ content: [{ type: 'text' as const, text: errText(e) }], isError: true }, e);
             }

@@ -8,6 +8,7 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-22 -- settleContactState: a block is never written over (security review portion 37, F-244f9e874c).
  *   2026-12-22 -- conversationIdInUse, listConversationRecords, listAcceptedContacts and
  *     deleteReactionsOfMessage (security review portion 32). Parity with PostgreSQL.
  *   2026-12-16 -- listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
@@ -746,6 +747,25 @@ export function setContactState(
     db.prepare('INSERT INTO contact_consents (ownerGhii, contactId, state, firstMessageId, origin, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(ownerGhii, contactId, state, firstMessageId ?? null, origin ?? 'message', now, now);
   }
+  return getContact(db, ownerGhii, contactId)!;
+}
+
+/** setContactState, only while the stored row allows it: a block stays, and an accepted contact is not
+ *  set back to pending. Answers the row as it is after the call. */
+export function settleContactState(
+  db: Database.Database,
+  ownerGhii: string,
+  contactId: string,
+  state: 'accepted' | 'pending',
+  firstMessageId?: string,
+  origin?: ContactConsentRecord['origin'],
+): ContactConsentRecord {
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO contact_consents (ownerGhii, contactId, state, firstMessageId, origin, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (ownerGhii, contactId) DO UPDATE SET state = excluded.state,
+      firstMessageId = COALESCE(excluded.firstMessageId, firstMessageId), origin = COALESCE(?, origin), updatedAt = excluded.updatedAt
+    WHERE state = 'pending' OR (state = 'accepted' AND excluded.state = 'accepted')`)
+    .run(ownerGhii, contactId, state, firstMessageId ?? null, origin ?? 'message', now, now, origin ?? null);
   return getContact(db, ownerGhii, contactId)!;
 }
 

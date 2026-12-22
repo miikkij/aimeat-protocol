@@ -113,6 +113,7 @@ e2e-federation-own-nodes
 e2e-federation-network-reach
 e2e-federation-outsiders
 e2e-federation-publications
+e2e-customer-mail-rules
 e2e-federation-join
 e2e-federation-network
 e2e-federation-network-agreement
@@ -128,6 +129,7 @@ e2e-goals
 e2e-hook-when-missing
 e2e-iam-parties
 e2e-input-validation
+e2e-invitation-rights
 e2e-invite-email-preview
 e2e-key-reencrypt
 e2e-knowledge-create-mcp

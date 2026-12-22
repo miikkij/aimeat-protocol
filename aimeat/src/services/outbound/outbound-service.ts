@@ -27,6 +27,14 @@
  *   v1.24.1 — 2026-12-23 — An invoice sent with no text of its own gets the words of the invoice's mail, in the
  *     invoice's language; it was Finnish for every seller.
  *   2026-12-23 — The invoice mail's ready words write the due date as Finnish does (22.12.2026).
+ *   2026-12-22 — Security review portion 37. The unsubscribe and the bounce stop belong to the address in the
+ *     owner's book and outlive the contact; the sender lifts only the opt-out they set; each write names
+ *     its columns (F-f3b36c806e, F-7c897d908f, F-92d77d46cd, F-5c0bfa907d, F-9d2e9651e2). A send takes its
+ *     daily place first, a company counts by its id, and the shared sender has a ceiling per account
+ *     (daily-limit.ts; F-db2cc5bd75, F-84e4a6d553). The delivery mark writes its own field only
+ *     (F-cb5c614375), and a company's own mail server gets the caller's reply_to (C7). The error and
+ *     the invoice attachment moved to outbound-error.ts and invoice-attachment.ts. The tracking image
+ *     address carries a code for its subject (F-80ac8a1145).
  *   2026-12-17 — Every logged attempt, a refused daily limit and a bounce are signalled to the usage
  *     watch, with no subject, body or address (services/usage-watch/watch.ts; kind 6).
  *   2026-12-06 — An invoice's PDF travels under the name a download of it gets (finance/invoice-pdf.ts
@@ -82,16 +90,15 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { OutboundContactRecord, OutboundContactLink, OutboundKind, OutboundMessageRecord, OutboundStatus, OutboundChannel } from '../../models/outbound-schemas.js';
+import type { OptOutBy, OutboundContactRecord, OutboundContactLink, OutboundKind, OutboundMessageRecord, OutboundStatus, OutboundChannel } from '../../models/outbound-schemas.js';
 import type { EmailAttachment } from '../email.js';
 import { nodeContext } from '../node/context.js';
 import { inviteEmailHash } from '../invitations.js';
 import { sendDirectMessage } from '../message/send.js';
 import { emitChange } from '../../services/event-bus.js';
-import { renderInvoicePdf, invoiceSaveName } from '../finance/invoice-pdf.js';
-import { invoiceMailWords } from '../finance/invoice-mail-words.js';
-import { buildFinvoiceXml } from '../finance/finvoice.js';
-import { requireOwnInvoice } from '../finance/invoice-service.js';
+import { OutboundError, loggedRefusal, sendFailedError } from './outbound-error.js';
+import { attachInvoice } from './invoice-attachment.js';
+import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './daily-limit.js';
 import { resolveCompanySender, sendAsCompany } from '../company/company-smtp.js';
 import { buildOutboundProviders } from '../connections/providers.js';
 import { requireEncryptionKey } from '../connections/credential.js';
@@ -104,6 +111,7 @@ import { isValidEmail } from '../../utils/email-validator.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { MAIL_PREFIX } from '../local-identity.js';
 import { getStream } from '../signals/signal-service.js';
+import { SUBJECT_CODE_PARAM, normalSubject, subjectCode } from '../signals/subject-code.js';
 import { renderCampaignEmail, listUnsubscribeHeaders } from './campaign-email.js';
 import { safeHttpsUrl } from './campaign-markup.js';
 import { loadSenderIdentity } from './sender-identity.js';
@@ -116,69 +124,7 @@ import { sendMail } from '../mail-gate.js';
 import { teamAgentGate } from '../team/action-gate.js';
 import { watchSignal } from '../usage-watch/watch.js';
 
-/**
- * Where a refused or failed attempt was recorded, so a caller can find it again.
- *
- * Carried on every OutboundError thrown AFTER a send-log row was written, and on no other: a refusal
- * that wrote nothing (an unknown contact, a daily allowance that is used up) has no row to name, and
- * inventing an id would send somebody looking for a record that does not exist.
- */
-export interface SendAttemptDetails {
-  /** The send-log row, as GET /v1/outbound/log lists it. */
-  message_id: string;
-  status: OutboundStatus;
-  channel: OutboundChannel;
-  /** The code or the provider's own words, exactly as the row's `error` holds it. */
-  reason: string;
-}
-
-export class OutboundError extends Error {
-  constructor(
-    public readonly code: string,
-    public readonly statusCode: number,
-    message: string,
-    public readonly details?: SendAttemptDetails,
-  ) {
-    super(message);
-    this.name = 'OutboundError';
-  }
-}
-
-/** The error a logged refusal throws: the row it wrote, in `details`. */
-function loggedRefusal(code: string, statusCode: number, message: string, log: OutboundMessageRecord): OutboundError {
-  return new OutboundError(code, statusCode, message, {
-    message_id: log.id, status: log.status, channel: log.channel, reason: log.error ?? log.status,
-  });
-}
-
-/**
- * A send that reached channel selection and did not go out, as the error every door answers.
- *
- * THE MAPPING, decided by the developer on 2026-09-13. Code SEND_FAILED on both, and the HTTP status
- * says which of the two things the send log can tell apart happened:
- *
- *   503: this node had NOTHING TO SEND THROUGH. No shared transport, and neither a company server
- *        nor a connected mailbox was named. Retrying changes nothing until someone configures one;
- *        the fix is on the node or in the request, never at the recipient. Reason EMAIL_DISABLED.
- *   502: the channel that carries the message REFUSED OR FAILED it. The node's SMTP server
- *        (SMTP_SEND_FAILED), a company's own server (its words), a connected mailbox's provider
- *        (MAILBOX_*), or the recipient's AIMEAT inbox on this node (BLOCKED, RECIPIENT_NOT_FOUND).
- *        The node did its part and the channel said no.
- *
- * It used to be a result with status 'failed', which every door then had to remember to read. The
- * REST route did not, and answered 200 for a message nobody received; the three tool doors each
- * carried their own copy of the check. Thrown from the one function every door calls, it cannot be
- * forgotten.
- */
-export function sendFailedError(log: OutboundMessageRecord, noTransport: boolean): OutboundError {
-  const reason = log.error ?? log.status;
-  const repair = noTransport
-    ? 'This server has no mail transport set up: send through a connected mailbox (connection_id) or a company with its own mail server, or ask whoever runs the server to configure one.'
-    : 'The channel refused or failed it: read the reason before sending again, because a refusal from the recipient\'s side does not change on a retry.';
-  return loggedRefusal('SEND_FAILED', noTransport ? 503 : 502,
-    `Not sent (${reason}). Nothing reached the recipient; the attempt is in the send log as ${log.id}. ${repair}`,
-    log);
-}
+export { OutboundError, sendFailedError, type SendAttemptDetails } from './outbound-error.js';
 
 const SUPPRESS_AFTER_BOUNCES = 3;
 
@@ -252,14 +198,35 @@ export async function ensureContact(storage: Storage, ownerGhii: string, input: 
     ghii, tags: (input.tags ?? []).slice(0, 20),
     links: normalizeLinks(input.links),
     relation: normalizeRelation(input.relation),
-    optedOut: false, optOutAt: null,
+    optedOut: false, optOutAt: null, optOutBy: null,
     optOutToken: randomBytes(24).toString('base64url'),
     bounceCount: 0, suppressedAt: null,
     notes: input.notes ?? null,
     createdAt: now, updatedAt: now,
   };
-  await storage.createOutboundContact(record);
+  // An unsubscribe and a bounce stop belong to the address in this owner's book, so an address that
+  // was removed and is saved again gets them back with its old unsubscribe token (security review
+  // portion 37, F-f3b36c806e).
+  const kept = await storage.reviveOutboundContact(record);
+  if (kept) return kept;
+  try {
+    await storage.createOutboundContact(record);
+  } catch (e) {
+    // Two saves of one address at the same moment: the unique index lets one in, and both get that row.
+    const other = await storage.findOutboundContactByEmail(ownerGhii, email);
+    if (other) return other;
+    throw e;
+  }
   return record;
+}
+
+/**
+ * Take a contact out of the owner's book, the one way every surface removes one. What the ADDRESS
+ * asked for outlives the card: the opt-out, the bounce stop and the unsubscribe links already sent
+ * (storage removeOutboundContact), kept by the hash of the address and deleted with the account.
+ */
+export async function removeOutboundContact(storage: Storage, contact: OutboundContactRecord): Promise<void> {
+  await storage.removeOutboundContact(contact.id, contact.emailHash || inviteEmailHash(contact.email), new Date().toISOString());
 }
 
 /**
@@ -274,17 +241,19 @@ export async function updateContactCard(
   storage: Storage, contact: OutboundContactRecord,
   patch: { name?: string; notes?: string | null; tags?: string[]; links?: OutboundContactLink[]; relation?: string | null },
 ): Promise<OutboundContactRecord> {
-  const updated: OutboundContactRecord = {
-    ...contact,
-    name: patch.name && patch.name.trim() ? patch.name.trim().slice(0, 140) : contact.name,
-    notes: patch.notes === undefined ? contact.notes : (patch.notes ?? null),
-    tags: patch.tags === undefined ? contact.tags : patch.tags.slice(0, 20),
-    links: patch.links === undefined ? contact.links : normalizeLinks(patch.links),
-    relation: patch.relation === undefined ? contact.relation : normalizeRelation(patch.relation),
-    updatedAt: new Date().toISOString(),
-  };
-  await storage.updateOutboundContact(updated);
-  return updated;
+  await storage.updateOutboundContactCard(contact.id, {
+    ...(patch.name && patch.name.trim() ? { name: patch.name.trim().slice(0, 140) } : {}),
+    ...(patch.notes !== undefined ? { notes: patch.notes ?? null } : {}),
+    ...(patch.tags !== undefined ? { tags: patch.tags.slice(0, 20) } : {}),
+    ...(patch.links !== undefined ? { links: normalizeLinks(patch.links) } : {}),
+    ...(patch.relation !== undefined ? { relation: normalizeRelation(patch.relation) } : {}),
+  }, new Date().toISOString());
+  return storedContact(storage, contact);
+}
+
+/** The contact as it is stored now, after a write of some of its columns; the one read earlier when it is gone. */
+async function storedContact(storage: Storage, contact: OutboundContactRecord): Promise<OutboundContactRecord> {
+  return (await storage.getOutboundContact(contact.id)) ?? contact;
 }
 
 /** Owner asserts ownership; absent and not-yours answer identically (404). */
@@ -316,27 +285,35 @@ export async function resolveOwnContact(storage: Storage, ownerGhii: string, ref
 
 /** Records a bounce; the third one suppresses the address until the owner clears it. */
 export async function recordBounce(storage: Storage, contact: OutboundContactRecord): Promise<OutboundContactRecord> {
-  const bounceCount = contact.bounceCount + 1;
-  const updated: OutboundContactRecord = {
-    ...contact, bounceCount,
-    suppressedAt: bounceCount >= SUPPRESS_AFTER_BOUNCES ? new Date().toISOString() : contact.suppressedAt,
-    updatedAt: new Date().toISOString(),
-  };
-  await storage.updateOutboundContact(updated);
+  await storage.countOutboundBounce(contact.id, SUPPRESS_AFTER_BOUNCES, new Date().toISOString());
   // A bounce is a message that did not arrive: the usage watch counts it with the refused sends.
   watchSignal({ name: 'mail_refused', actor: contact.ownerGhii, owner: contact.ownerGhii, target: contact.id, code: 'bounce', entry: 'mail', outcome: 'refused' });
-  return updated;
+  return storedContact(storage, contact);
 }
 
-/** Public token-based opt-out (the unsubscribe link) or owner-side toggle. */
-export async function setOptOut(storage: Storage, contact: OutboundContactRecord, optedOut: boolean): Promise<OutboundContactRecord> {
-  const updated: OutboundContactRecord = {
-    ...contact, optedOut,
-    optOutAt: optedOut ? new Date().toISOString() : null,
-    updatedAt: new Date().toISOString(),
-  };
-  await storage.updateOutboundContact(updated);
-  return updated;
+/** The owner clears the bounces and the stop; the opt-out is not touched. */
+export async function clearBounces(storage: Storage, contact: OutboundContactRecord): Promise<OutboundContactRecord> {
+  await storage.clearOutboundBounce(contact.id, new Date().toISOString());
+  return storedContact(storage, contact);
+}
+
+/**
+ * The unsubscribe link ('recipient') or the owner's switch ('sender'). The sender lifts the mark they
+ * set themselves. The recipient's unsubscribe is their decision, so the sender's switch does not lift
+ * it (security review portion 37, F-f3b36c806e); an opt-out from before the node recorded who made it
+ * counts as the recipient's, because the link is where nearly every one of them comes from.
+ */
+export async function setOptOut(
+  storage: Storage, contact: OutboundContactRecord, optedOut: boolean, by: OptOutBy = 'recipient',
+): Promise<OutboundContactRecord> {
+  await storage.setOutboundOptOut(contact.id, optedOut ? { optedOut: true, by } : { optedOut: false }, new Date().toISOString());
+  const now = await storedContact(storage, contact);
+  if (!optedOut && now.optedOut) {
+    throw new OutboundError('OPTED_OUT_BY_RECIPIENT', 409,
+      'The recipient unsubscribed, so marketing to this address stays off until they ask for it themselves. '
+      + 'Order confirmations, invoices and other transactional mail still go out.');
+  }
+  return now;
 }
 
 /**
@@ -353,8 +330,11 @@ async function openPixelUrl(
   const stream = await getStream(storage, ownerGhii, input.signalStreamId);
   if (!stream || !stream.enabled) return null;
   const owner = localAccountName(ownerGhii);
+  const subject = normalSubject(input.signalSubject);
+  // The code keeps this recipient's place in the report when the month record is full (F-80ac8a1145).
+  const code = await subjectCode(ownerGhii, stream.streamId, subject);
   return `${config.baseUrl}/v1/signals/${encodeURIComponent(owner)}/${encodeURIComponent(stream.streamId)}/px.svg`
-    + `?e=open&c=email&s=${encodeURIComponent(input.signalSubject.slice(0, 64))}`;
+    + `?e=open&c=email&s=${encodeURIComponent(subject)}${code ? `&${SUBJECT_CODE_PARAM}=${code}` : ''}`;
 }
 
 export interface SendInput {
@@ -467,7 +447,8 @@ export interface SendResult {
 }
 
 function substitute(text: string, variables: Record<string, string>): string {
-  return text.replace(/\{\{(\w+)\}\}/g, (m, key: string) => variables[key] ?? m);
+  // Own names only: a placeholder such as {{constructor}} is text the caller gave no value for.
+  return text.replace(/\{\{(\w+)\}\}/g, (m, key: string) => (Object.hasOwn(variables, key) ? variables[key]! : m));
 }
 
 async function loadTemplate(storage: Storage, ownerGhii: string, templateId: string): Promise<{ subject: string; body: string }> {
@@ -519,6 +500,16 @@ async function resolveMailbox(
  * is returned. A refusal or a failure throws OutboundError, and one that wrote a row names it.
  */
 export async function sendOutbound(config: AimeatConfig, storage: Storage, ownerGhii: string, input: SendInput): Promise<SendResult> {
+  const places = dailyPlaces(config, storage);
+  try {
+    return await sendWithin(places, config, storage, ownerGhii, input);
+  } finally {
+    // After the log row: from then on the row counts, or nothing went out (daily-limit.ts).
+    await places.giveBack();
+  }
+}
+
+async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: Storage, ownerGhii: string, input: SendInput): Promise<SendResult> {
   // A lead image the caller named but that cannot be shown is a mistake in the request, refused before anything is counted or logged.
   if (input.image && !(safeHttpsUrl(input.image.url) && input.image.alt?.trim())) {
     throw new OutboundError('INVALID_IMAGE', 400, 'The lead image needs an https address and alt text (image_url and image_alt).');
@@ -554,6 +545,7 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
     throw new OutboundError('NOT_FOUND', 404, 'Company not found');
   }
   const organismId = sender ? sender.company.organismId : null;
+  const companyId = sender ? sender.company.id : null;
 
   // WHICH MAILBOX IS SPEAKING, resolved here for the same reason the company is: before the first
   // gate, so a refused send is logged with the sender it would have used, and so a caller naming a
@@ -577,13 +569,13 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
 
   // Gate 2: suppression beats everything.
   if (contact.suppressedAt) {
-    const log = await writeLog(storage, bookOwner, contact.id, 'email', input.kind, input.subject ?? '(suppressed)', input.templateId ?? null, 'suppressed', `Address suppressed after ${contact.bounceCount} bounces`, input.invoiceId ?? null, organismId, ownerGhii);
+    const log = await writeLog(storage, bookOwner, contact.id, 'email', input.kind, input.subject ?? '(suppressed)', input.templateId ?? null, 'suppressed', `Address suppressed after ${contact.bounceCount} bounces`, input.invoiceId ?? null, organismId, companyId, ownerGhii);
     throw loggedRefusal('SUPPRESSED', 422, 'Recipient address is suppressed (bounces); clear it on the contact first', log);
   }
 
   // Gate 3: opt-out blocks marketing only.
   if (contact.optedOut && input.kind === 'marketing') {
-    const log = await writeLog(storage, bookOwner, contact.id, 'email', input.kind, input.subject ?? '(opted out)', input.templateId ?? null, 'skipped', 'Recipient has opted out of marketing', input.invoiceId ?? null, organismId, ownerGhii);
+    const log = await writeLog(storage, bookOwner, contact.id, 'email', input.kind, input.subject ?? '(opted out)', input.templateId ?? null, 'skipped', 'Recipient has opted out of marketing', input.invoiceId ?? null, organismId, companyId, ownerGhii);
     throw loggedRefusal('OPTED_OUT', 422, 'Recipient has opted out of marketing messages', log);
   }
 
@@ -593,9 +585,7 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
   // person who is silenced has no way to see why: the number they are counted against is somebody
   // else's sending. A send that names no company keeps counting against the owner-wide total,
   // which is what every account had before and still has.
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const sentToday = await storage.countOutboundMessagesSince(bookOwner, since, organismId ?? undefined);
-  if (sentToday >= config.outboundDailyLimit) {
+  if (!await places.take(bookOwner, companyId)) {
     watchSignal({ name: 'mail_refused', actor: ownerGhii, owner: bookOwner, target: contact.id, code: 'daily_limit', entry: 'mail', outcome: 'refused' });
     throw new OutboundError('DAILY_LIMIT', 429, `Outbound daily limit reached (${config.outboundDailyLimit}/24h)`);
   }
@@ -617,22 +607,12 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
   const attachments: EmailAttachment[] = [...(input.attachments ?? [])];
   let invoiceId: string | null = null;
   if (input.invoiceId) {
-    // The CALLER's invoice, deliberately, not the company's book. An invoice is finance, which has
-    // its own cross-owner rule (finance.accountants); letting a sending permission reach somebody
-    // else's invoices would be a second, quieter door into the books.
-    const invoice = await requireOwnInvoice(storage, ownerGhii, input.invoiceId).catch(() => {
-      throw new OutboundError('NOT_FOUND', 404, 'Invoice not found');
-    });
-    if (!invoice.invoiceNumber) throw new OutboundError('NOT_SENT', 409, 'Send the invoice first (draft → sent), then deliver it');
-    invoiceId = invoice.id;
-    const pdf = await renderInvoicePdf(invoice);
-    // The PDF travels under the name a download of it gets ("Lasku 2026-3 <buyer>.pdf"), so the buyer
-    // saves it under a name that says what it is; the Finvoice file keeps its machine name.
-    attachments.push({ filename: invoiceSaveName(invoice), content: pdf, contentType: 'application/pdf' });
-    attachments.push({ filename: `finvoice-${invoice.invoiceNumber}.xml`, content: Buffer.from(buildFinvoiceXml(invoice), 'utf-8'), contentType: 'application/xml' });
-    const words = invoiceMailWords(invoice, contact.name);
-    if (!subject) subject = words.subject;
-    if (!body) body = words.body;
+    // Whether the caller may read an invoice is asked where the session is (mayAttachInvoice).
+    const invoice = await attachInvoice(storage, ownerGhii, input.invoiceId, contact.name);
+    invoiceId = invoice.invoiceId;
+    attachments.push(...invoice.attachments);
+    if (!subject) subject = invoice.subject;
+    if (!body) body = invoice.body;
   }
 
   if (!subject.trim() || !body.trim()) {
@@ -759,16 +739,23 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
         status = res.ok ? 'sent' : 'failed';
         if (!res.ok) error = res.error ?? 'MAILBOX_SEND_FAILED';
       } else if (companySender) {
-        const res = await sendAsCompany(companySender, contact.email, subject, html, text, attachments, extraHeaders);
+        const res = await sendAsCompany(companySender, contact.email, subject, html, text, attachments, extraHeaders, input.replyTo);
         status = res.ok ? 'sent' : 'failed';
         if (!res.ok) error = res.error;
       } else if (emailSvc?.enabled) {
+        if (!await places.takeShared(bookOwner)) {
+          watchSignal({ name: 'mail_refused', actor: ownerGhii, owner: bookOwner, target: contact.id, code: 'daily_limit', entry: 'mail', outcome: 'refused' });
+          throw new OutboundError('DAILY_LIMIT', 429,
+            `This account has sent ${sharedSenderCeiling(config)} messages from this server's shared address in 24 hours, the most one account may, over all its companies. `
+            + 'Send from a connected mailbox (connection_id) or from a company with its own mail server, which this limit does not count, or send again when the 24 hours are over.');
+        }
         const ok = await sendMail(emailSvc, { kind: 'third-party', to: contact.email, count: { turn } }, { form: 'attachments', subject, html, text, attachments, opts: {
           replyTo: input.replyTo, fromName: input.fromName,
           ...(Object.keys(extraHeaders).length ? { headers: extraHeaders } : {}),
         } }) === 'sent';
         status = ok ? 'sent' : 'failed';
-        if (!ok) error = 'SMTP_SEND_FAILED';
+        if (ok) places.sharedWentOut();
+        else error = 'SMTP_SEND_FAILED';
       } else {
         status = 'failed';
         error = 'EMAIL_DISABLED';
@@ -780,10 +767,9 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
   // The record of what went out, stored only for a message that did.
   if (status === 'sent') await storeHeldProvenance(storage, heldProvenance);
 
-  // Invoice delivery state follows the actual outcome.
-  if (invoiceId && status === 'sent') {
-    await storage.setInvoiceStatus(invoiceId, (await storage.getInvoice(invoiceId))!.status, { deliveryStatus: 'delivered' });
-  }
+  // Invoice delivery state follows the actual outcome, and only that field: a payment recorded while
+  // the mail was on its way keeps its status, and an invoice that is gone changes nothing.
+  if (invoiceId && status === 'sent') await storage.setInvoiceDelivery(invoiceId, { deliveryStatus: 'delivered' });
 
   // THE BOOK, NOT THE CALLER — and this line said `ownerGhii` until 2026-08-26, which meant a
   // SUCCESSFUL send by a colleague of the company's owner was filed under the colleague while every
@@ -791,7 +777,7 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
   // allowance therefore counted a book that only ever received refusals and never bound at all, and
   // "what has this company sent" answered with the owner's own sends and nobody else's. WHO pressed
   // send is `sentBy`, which is what that value was actually being used for.
-  const log = await writeLog(storage, bookOwner, contact.id, channel, input.kind, subject, input.templateId ?? null, status, error, invoiceId, organismId, ownerGhii);
+  const log = await writeLog(storage, bookOwner, contact.id, channel, input.kind, subject, input.templateId ?? null, status, error, invoiceId, organismId, companyId, ownerGhii);
   emitChange('outbound', bookOwner);
   // The caller's own surfaces are watching too when the book is somebody else's, and an event that
   // reached only the book would leave the person who pressed send looking at a stale screen.
@@ -813,10 +799,10 @@ async function writeLog(
   storage: Storage, ownerGhii: string, contactId: string, channel: OutboundChannel,
   kind: OutboundKind, subject: string, templateId: string | null,
   status: OutboundStatus, error: string | null, invoiceId: string | null,
-  organismId: string | null, sentBy: string | null,
+  organismId: string | null, companyId: string | null, sentBy: string | null,
 ): Promise<OutboundMessageRecord> {
   const log: OutboundMessageRecord = {
-    id: randomUUID(), ownerGhii, organismId, sentBy, contactId, channel, kind,
+    id: randomUUID(), ownerGhii, organismId, companyId, sentBy, contactId, channel, kind,
     subject: subject.slice(0, 300), templateId, status, error, invoiceId,
     createdAt: new Date().toISOString(),
   };

@@ -24,6 +24,9 @@
  * @structure PIXEL_SVG · signalsRouter (streams CRUD · report · public pixel · public hit)
  * @usage app.use(signalsRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.5.0 — 2026-12-22 — Security review portion 37: the image address may carry the code this node
+ *     made for its subject (`k`, F-80ac8a1145), and both public endpoints pass on `Sec-GPC: 1` or
+ *     `DNT: 1`, so such a hit counts in the total only, also when it names a subject (C9).
  *   v1.4.0 — 2026-12-20 — Mounts an app's error reports (routes/apps/errors.ts).
  *   v1.3.0 — 2026-10-08 — Mounts the on-page behaviour routes (routes/visibility-behaviour.ts, layer D).
  *   v1.2.0 — 2026-10-08 — Mounts the AI visibility routes (routes/visibility.ts).
@@ -45,7 +48,9 @@ import {
   SignalError, saveStream, listStreams, deleteStream, recordHit, readReport,
 } from '../services/signals/signal-service.js';
 import { SIGNAL_CHANNELS, SIGNAL_EVENTS, SIGNAL_GEO_LEVELS } from '../models/signal-schemas.js';
+import { SUBJECT_CODE_PARAM } from '../services/signals/subject-code.js';
 import { geoFromHeaders } from '../utils/geo-headers.js';
+import { optedOut } from '../utils/visit-signals.js';
 import { visibilityRouter } from './visibility.js';
 import { visibilityBehaviourRouter } from './visibility-behaviour.js';
 import { appErrorsRouter } from './apps/errors.js';
@@ -188,9 +193,11 @@ export function signalsRouter(config: AimeatConfig, storage: Storage): Router {
           event: typeof req.query.e === 'string' ? req.query.e : 'open',
           channel: typeof req.query.c === 'string' ? req.query.c : undefined,
           subject: typeof req.query.s === 'string' ? req.query.s : null,
+          subjectCode: typeof req.query[SUBJECT_CODE_PARAM] === 'string' ? req.query[SUBJECT_CODE_PARAM] : null,
           ref: typeof req.query.r === 'string' ? req.query.r : null,
           userAgent: req.get('user-agent'),
           geo: geoFromHeaders(config.geoHeaders, (name) => req.get(name)),
+          optedOut: optedOut((name) => req.get(name)),
         });
       } catch (e) {
         // A counter must never cost the reader their image, so this is swallowed on purpose —
@@ -224,6 +231,7 @@ export function signalsRouter(config: AimeatConfig, storage: Storage): Router {
           ref: parsed.data.ref ?? null,
           userAgent: req.get('user-agent'),
           geo: geoFromHeaders(config.geoHeaders, (name) => req.get(name)),
+          optedOut: optedOut((name) => req.get(name)),
         });
         counted = out.counted;
       } catch (e) {
