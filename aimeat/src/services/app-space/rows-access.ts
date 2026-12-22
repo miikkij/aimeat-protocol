@@ -25,6 +25,8 @@
  * @structure decideAppRows(deps, ask) · AppRowsAct · AppRowsDecision
  * @usage const d = await decideAppRows({ storage }, { caller, appClaim, appId, space: 'scores', act: 'append' });
  * @version-history
+ *   v1.2.0 — 2026-12-22 — The app and whose token it is come from access.ts spaceCaller, which refuses
+ *     the rows of an app the operator hid (security review portion 30, F-55b22dea49).
  *   v1.1.0 — 2026-12-08 — A reader's read and an allowed append record the space's day (touch.ts;
  *     app space phase 4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
@@ -32,14 +34,12 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { CallerContext } from '../caller-context.js';
-import { builderRung, readerAudiences, writesSide, type AppSpaceSide } from './access.js';
-import { equalAppId } from '../app/record-keys.js';
+import { builderRung, readerAudiences, spaceCaller, writesSide, type AppSpaceSide } from './access.js';
 import { getMember } from '../app/members.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import type { AppSpaceAudience } from '../data-map/app-space-parts.js';
 import { rowSpaceNames, rowSpaceOf, type AppRowSpaceDecl } from '../data-map/app-space-rows.js';
-import { isAppId } from '../../utils/app-id.js';
 import { touchSpace } from './touch.js';
 
 export type AppRowsAct = 'read' | 'append' | 'delete';
@@ -64,6 +64,8 @@ export type AppRowsDecision =
     person: string | null;
     /** The caller writes this side as a builder: removes any row, appends past the per-minute limit. */
     builder: boolean;
+    /** The operator hid the app: only its owner and the operator are here, and nobody else hears a change. */
+    closed: boolean;
     /** The caller is the operator acting for moderation; the act goes in the app's audit log. */
     operator?: true;
   }
@@ -79,14 +81,9 @@ const audienceWords: Record<AppSpaceAudience, string> = {
 export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk): Promise<AppRowsDecision> {
   const { storage } = deps;
   const { caller } = ask;
-  if (!isAppId(ask.appId)) return refuse(404, 'APP_NOT_FOUND', `"${ask.appId}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
-  const app = await storage.getAppIdentity(ask.appId);
-  if (!app) return refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
-
-  const isAppToken = caller.roles.includes('app');
-  const ownApp = isAppToken && typeof ask.appClaim === 'string' && equalAppId(ask.appClaim, `${app.ownerName}/${app.filename}`);
-  const side: AppSpaceSide = isAppToken ? (ask.draftClaim ? 'draft' : 'live') : (ask.side ?? 'live');
-  const outsider = (isAppToken && !ownApp) || caller.kind === 'ecosystem';
+  const at = await spaceCaller(storage, ask);
+  if (!at.ok) return at;
+  const { app, side, ownApp, outsider, closed } = at;
 
   const map = await readAppDataMap(storage, app.ownerGhii, appDataMapId(app.filename)) as { space?: { rows?: unknown } } | null;
   const decl = rowSpaceOf(map?.space, ask.space);
@@ -112,11 +109,11 @@ export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk)
       }
       reads = reads.filter(r => r === 'public');
     }
-    if (reads.includes(decl.audience)) {
+    if (reads.includes(decl.audience) && !at.moderating) {
       await touchSpace(storage, app, 'read');
-      return { ok: true, app, side, decl, person, builder };
+      return { ok: true, app, side, decl, person, builder, closed };
     }
-    if (!caller.anonymous && !caller.visitor && await caller.operator()) return { ok: true, app, side, decl, person, builder: false, operator: true };
+    if (!caller.anonymous && !caller.visitor && await caller.operator()) return { ok: true, app, side, decl, person, builder: false, closed, operator: true };
     if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'The rows of this row space are not public. Sign in to read them.');
     return refuse(403, 'FORBIDDEN', side === 'draft'
       ? 'The draft side of an app space is read by the app\'s owner, the owner\'s agents and its collaborators.'
@@ -125,7 +122,7 @@ export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk)
 
   if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', ask.act === 'append' ? 'Appending a row needs a sign-in.' : 'Removing a row needs a sign-in.');
   if (!person) {
-    if (ask.act === 'delete' && !caller.visitor && await caller.operator()) return { ok: true, app, side, decl, person: null, builder: false, operator: true };
+    if (ask.act === 'delete' && !caller.visitor && await caller.operator()) return { ok: true, app, side, decl, person: null, builder: false, closed, operator: true };
     return refuse(403, 'FORBIDDEN', 'Only a person signed in to this node writes rows here, in their own name. A token of another app, an ecosystem app and a visitor from another node do not.');
   }
   if (isAgent && !ownApp && !caller.has('memory:write')) {
@@ -134,12 +131,12 @@ export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk)
 
   if (ask.act === 'delete') {
     const operator = !builder && !caller.visitor && await caller.operator();
-    return { ok: true, app, side, decl, person, builder, ...(operator ? { operator: true as const } : {}) };
+    return { ok: true, app, side, decl, person, builder, closed, ...(operator ? { operator: true as const } : {}) };
   }
 
   // Append.
   if (side === 'draft') {
-    return builder ? { ok: true, app, side, decl, person, builder }
+    return builder ? { ok: true, app, side, decl, person, builder, closed }
       : refuse(403, 'FORBIDDEN', 'The draft side of an app space takes rows from the app\'s owner, the owner\'s agents and its collaborators only.');
   }
   if (decl.append === 'builders' && !builder) {
@@ -149,5 +146,5 @@ export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk)
     return refuse(403, 'FORBIDDEN', `"${decl.name}" takes rows from the app's members only.`);
   }
   await touchSpace(storage, app, 'write');
-  return { ok: true, app, side, decl, person, builder };
+  return { ok: true, app, side, decl, person, builder, closed };
 }

@@ -7,6 +7,7 @@
  * @structure appSpaceStatsMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appSpaceStatsMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-22 — lockAppSpaceWrites (security review portion 30, F-4dedf8a1b9).
  *   v1.1.0 — 2026-12-09 — appSpaceTotalsFor counts only the keys under `appspace.` and the files under
  *     `appspace/`, from the rows rather than "MemoryTotals", and names each kind's bytes
  *     (../app-space-sums.ts; app space phase 5).
@@ -101,5 +102,9 @@ export const appSpaceStatsMethods = {
   async markAppSpaceUnused(this: Db, appId: string, at: string): Promise<boolean> {
     const r = await this.db.updateTable('AppIdentity').set({ unusedAt: at }).where('appId', '=', appId).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+
+  async lockAppSpaceWrites(this: Db, scope: string): Promise<void> {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`app-space-write:${scope}`}))`.execute(this.db);
   },
 };

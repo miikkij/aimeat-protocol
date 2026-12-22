@@ -10,16 +10,19 @@
  *   The rows go for good, not to the bin: the space has no person to take them back, and an id that
  *   comes back for a later app of the same name is never this one (utils/app-id.ts). A stored file's
  *   object goes the way every deleted file's does.
+ *
+ *   NO CHANGE EVENT. The delete announces `apps`, and the space has no reader once its app is gone. A
+ *   `memory` or `files` change for an `app:` owner goes to every open stream on the node (part-live.ts).
  * @structure removeAppSpace(storage, appId) → { keys, files, rows }
  * @usage await removeAppSpace(storage, identity.appId);
  * @version-history
+ *   v1.2.0 — 2026-12-22 — No `memory` and `files` change to every stream (coherence review of portion 30, C6).
  *   v1.1.0 — 2026-12-08 — The rows of every row space go too (storage/types/app-rows.ts).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { Storage } from '../../storage/interface.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { SPACE_FILE_PREFIX } from './prefixes.js';
-import { emitRecordChange } from '../event-bus.js';
 
 const PAGE = 500;
 
@@ -40,8 +43,6 @@ export async function removeAppSpace(storage: Storage, appId: string): Promise<{
       // A page none of whose rows went would come back the same: stop rather than read it again.
       if (page.length < PAGE || gone === 0) break;
     }
-    emitRecordChange('memory', owner, 'private');
-    emitRecordChange('files', owner, 'private');
   }
   return { keys, files, rows };
 }

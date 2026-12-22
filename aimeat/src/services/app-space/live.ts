@@ -17,9 +17,13 @@
  *   - a token of another app, an ecosystem app, a visitor from another node, the anonymous principal
  *     and a stream without an account: public only.
  *   The draft side: the builders who write it, and nobody else.
+ *   An app the operator hid: its owner, and nobody else. A change there is sent to the builders'
+ *   audience whatever the part declares (part-live.ts, rows.ts), so a public one asks this too.
  * @structure StreamHolder · appSpaceHearing(storage, holder) → (evt) => Promise<boolean>
  * @usage const hears = appSpaceHearing(storage, holder); if (await hears(evt.appSpace)) queue(evt.domain);
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A stream hears nothing of an app the operator hid, its owner's excepted
+ *     (security review portion 30, F-55b22dea49).
  *   v1.1.0 — 2026-12-09 — The same decision serves a key's and a file's event (part-live.ts; app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
@@ -28,6 +32,7 @@ import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { AppSpaceAudience } from '../data-map/app-space-parts.js';
 import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
 import { getMember } from '../app/members.js';
+import { appClosedNow } from '../app/access.js';
 import { equalAppId } from '../app/record-keys.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -50,6 +55,7 @@ export interface StreamHolder {
 interface Standing { live: readonly AppSpaceAudience[]; draft: boolean }
 
 const PUBLIC_ONLY: Standing = { live: ['public'], draft: false };
+const NOTHING: Standing = { live: [], draft: false };
 const ALL: readonly AppSpaceAudience[] = ['public', 'signed-in', 'members', 'builders'];
 /** How long one stream trusts its answer for one app. */
 const STANDING_TTL_MS = 30_000;
@@ -59,6 +65,7 @@ async function standingOf(storage: Storage, holder: StreamHolder, app: AppIdenti
   if (holder.kind === 'app' && !(holder.appClaim && equalAppId(holder.appClaim, `${app.ownerName}/${app.filename}`))) return PUBLIC_ONLY;
   if (holder.kind === 'agent' && !holder.memoryRead) return PUBLIC_ONLY;
   if (ownerGhiiOf(holder.principal) === app.ownerGhii) return { live: ALL, draft: true };
+  if (await appClosedNow(storage, app)) return NOTHING;
   const dev = await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal: holder.principal });
   if (dev) return { live: ALL, draft: mayAct(dev.level, 'draft') };
   const member = (await getMember(storage, `${app.ownerName}/${app.filename}`, holder.principal)) !== null;

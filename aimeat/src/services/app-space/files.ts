@@ -18,6 +18,8 @@
  *   uploadSpaceFile · spaceUploadUrl · deleteSpaceFile
  * @usage const out = await uploadSpaceFile(deps, { caller, appId, path: 'art/ship.png', data, mimeType });
  * @version-history
+ *   v1.4.0 — 2026-12-22 — A list's cursor names no path its reader may not read (F-cfdd119996), and
+ *     locateSpaceFile says whether a cache may share the answer (security review portion 30).
  *   v1.3.0 — 2026-12-15 — spaceFileDetails: a file's details and the text of a small text file, the answer
  *     aimeat_app_space_read gave in its own handler, for that tool and GET .../space/files/{path}?details=true,
  *     which the CLI dispatch reads (it had fetched the bytes and parsed them as JSON). It replaces
@@ -37,6 +39,7 @@ import { decideAppSpace, type AppSpaceAsk } from './access.js';
 import { audienceOfPart } from '../data-map/app-space-parts.js';
 import { writeStorageFile, removeStorageFile, mintStorageUploadUrl } from '../stored-files/write.js';
 import { recordSpaceOperatorRead } from './audit.js';
+import { cursorAfter, listCursor } from './list-cursor.js';
 import { SPACE_FILE_PREFIX } from './prefixes.js';
 
 export { SPACE_FILE_PREFIX };
@@ -82,9 +85,10 @@ export async function listSpaceFiles(
   if (!d.ok) return d;
   if (d.operatorRead) await recordSpaceOperatorRead(deps.storage, d.app, ask.caller.principal, { kind: 'files', path: folder });
   const limit = Math.min(Math.max(1, Math.floor(ask.limit ?? LIST_DEFAULT)), LIST_MAX);
-  const rows = await deps.storage.listStorageFilesPage(appSpaceOwner(d.app.appId, d.side), {
-    prefix: SPACE_FILE_PREFIX + folder, limit: limit + 1,
-    ...(ask.cursor && isSpacePath(ask.cursor) ? { after: SPACE_FILE_PREFIX + ask.cursor } : {}),
+  const owner = appSpaceOwner(d.app.appId, d.side);
+  const after = await cursorAfter(deps, owner, ask.cursor, isSpacePath);
+  const rows = await deps.storage.listStorageFilesPage(owner, {
+    prefix: SPACE_FILE_PREFIX + folder, limit: limit + 1, ...(after ? { after: SPACE_FILE_PREFIX + after } : {}),
   });
   const page = rows.slice(0, limit);
   const items: SpaceFileMeta[] = [];
@@ -94,17 +98,22 @@ export async function listSpaceFiles(
     if (audience && !d.reads.includes(audience)) continue;
     items.push(metaOf(f, audience));
   }
-  const last = page[page.length - 1];
-  return { ok: true, side: d.side, items, next_cursor: rows.length > limit && last ? last.key.slice(SPACE_FILE_PREFIX.length) : null };
+  const last = rows.length > limit ? page[page.length - 1]?.key.slice(SPACE_FILE_PREFIX.length) : undefined;
+  return {
+    ok: true, side: d.side, items,
+    next_cursor: last ? await listCursor(deps, owner, last, items[items.length - 1]?.path === last) : null,
+  };
 }
 
 /**
  * One file the caller may read, as its metadata and where its bytes are (`owner`, `key`), without the
- * bytes: the route serves it through serveStoredFile, which reads a range as a range.
+ * bytes: the route serves it through serveStoredFile, which reads a range as a range. `shared` says
+ * every reader gets this answer, so a cache may keep it: a public part of the live side, of an app the
+ * operator did not hide.
  */
 export async function locateSpaceFile(
   deps: Deps, ask: Ask & { path: string },
-): Promise<{ ok: true; side: string; file: StorageFileRecord; audience: string | null; owner: string; key: string } | Refusal> {
+): Promise<{ ok: true; side: string; file: StorageFileRecord; audience: string | null; shared: boolean; owner: string; key: string } | Refusal> {
   if (!isSpacePath(ask.path)) return badPath(ask.path);
   const d = await decideAppSpace(deps, { ...ask, act: 'read', part: { kind: 'files', path: ask.path } });
   if (!d.ok) return d;
@@ -113,7 +122,7 @@ export async function locateSpaceFile(
   const key = SPACE_FILE_PREFIX + ask.path;
   const file = await deps.storage.getStorageFileMeta(owner, key);
   if (!file) return spaceFileMissing(ask.path, d.side);
-  return { ok: true, side: d.side, file, audience: d.audience, owner, key };
+  return { ok: true, side: d.side, file, audience: d.audience, shared: d.side === 'live' && d.audience === 'public' && !d.closed, owner, key };
 }
 
 const spaceFileMissing = (path: string, side: string): Refusal =>

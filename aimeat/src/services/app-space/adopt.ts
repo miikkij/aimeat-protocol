@@ -14,20 +14,30 @@
  *     writes a DRAFT of the page with only the old base addresses replaced. It never publishes. When
  *     the app already has a draft, the draft is left alone and the answer lists the replacements.
  *   - `release` deletes the originals, only the ones whose copy is in the live space with the same
- *     size, and refuses while the published page or the owner's manifest still names a source.
+ *     content, and refuses while the published page or the owner's manifest still names a source.
  *
  *   WHO. The app's owner (for an organism's app, its responsible person) and the owner's agents with
  *   app:write. Never an app token, a collaborator or another person: the sources are the owner's own
- *   storage and the storage of the owner's own agents, and moving them is the owner's choice.
+ *   storage and the storage of the owner's own agents, and moving them is the owner's choice. An agent
+ *   moves the files it may read where they are, and deletes originals with storage:write
+ *   (./adopt-access.ts); what it may not read is named in `not_taken`.
  *
- *   ONE WRITE PATH. A file is written through writeStorageFile with the space as its owner, so the
- *   quota, the per-file limit and the secret check are the ones every space file has; a key through
- *   storeSpaceKey. The copy reads each file's bytes and writes a new object (never a shared blobRef).
- *   A file whose copy is already in place with the same size is skipped, so a copy run again after a
- *   refusal or past COPY_MAX goes on where it stopped.
+ *   WHO READS THE COPY. A source whose files are all public becomes a public part; one that holds a file
+ *   that is not public is for the builders, and is declared so before its first byte is copied. The
+ *   manifest follows its record's visibility the same way.
+ *
+ *   ONE WRITE PATH. A file is written by copyFileIntoSpace (./copy-file.ts) with the space as its
+ *   owner, so the quota, the per-file limit and the secret check are the ones every space file has; a
+ *   key through storeSpaceKey. A file whose copy is already in place with the same content is skipped,
+ *   so a copy run again after a refusal or past COPY_MAX goes on where it stopped.
  * @structure adoptPlan · adoptCopy · adoptRelease · COPY_MAX · assetsScriptAt
  * @usage const out = await adoptCopy({ storage, config }, { caller, appId });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — Security review portion 30. An agent moves and deletes only what its own
+ *     permissions reach (F-4778550c81); what is not public is declared for the builders before it is
+ *     copied (F-4856fe0f92), the manifest included (F-4a431fc3de); a copy is known by its content, not
+ *     its size (F-7e783b814a); a page's addresses are replaced in one pass (F-ea4a406818), and one that
+ *     names no file keeps its text, so a name a script fills in still works.
  *   2026-12-16 — loadsAssetsLib reads the page's script elements in one pass (scriptElements), not with
  *     a pattern that was quadratic on a page of unclosed `<script` openers (secaudit 2026-12, portion 23).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5).
@@ -37,12 +47,18 @@ import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { CallerContext } from '../caller-context.js';
 import type { DataMap } from '../data-map/data-map-types.js';
-import { appSpaceOwner, isAppId } from '../../utils/app-id.js';
-import { builderRung } from './access.js';
-import { findAdoptSources, spacePathFor, manifestKeyOf, pubAddressesIn, ownersOwn, type AdoptFound, type AdoptSource } from './adopt-sources.js';
-import { SPACE_FILE_PREFIX } from './prefixes.js';
-import { storeSpaceKey } from './memory.js';
-import { writeStorageFile, removeStorageFile } from '../stored-files/write.js';
+import { appSpaceOwner } from '../../utils/app-id.js';
+import { builderRung, spaceCaller } from './access.js';
+import {
+  findAdoptSources, spacePathFor, manifestKeyOf, pubAddressesIn, ownersOwn, replaceAddresses, replaceLeadingAddress,
+  type AdoptFound, type AdoptSource,
+} from './adopt-sources.js';
+import { adoptReaderOf, copyRefusal, manifestDeleteRefusal, releaseRefusal } from './adopt-access.js';
+import { copyFileIntoSpace, sameStoredBytes } from './copy-file.js';
+import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from './prefixes.js';
+import { secretInSpaceValue, storeSpaceKey } from './memory.js';
+import { APP_SPACE_MAX_PARTS, audienceOfPart, type AppSpacePart, type AppSpaceParts } from '../data-map/app-space-parts.js';
+import { removeStorageFile } from '../stored-files/write.js';
 import { recordAppAudit } from '../app/audit.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
@@ -64,9 +80,9 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 async function gate(deps: Deps, ask: Ask): Promise<{ ok: true; app: AppIdentityRow } | Refusal> {
   const { storage } = deps;
   const { caller } = ask;
-  if (!isAppId(ask.appId)) return refuse(404, 'APP_NOT_FOUND', `"${ask.appId}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
-  const app = await storage.getAppIdentity(ask.appId);
-  if (!app) return refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
+  const at = await spaceCaller(storage, ask);
+  if (!at.ok) return at;
+  const { app } = at;
   if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'Moving an app\'s content needs a sign-in.');
   if (caller.roles.includes('app') || caller.kind === 'ecosystem' || caller.visitor) {
     return refuse(403, 'FORBIDDEN', 'Only the app\'s owner, or the owner\'s agent, moves its content into its space.');
@@ -82,31 +98,39 @@ async function gate(deps: Deps, ask: Ask): Promise<{ ok: true; app: AppIdentityR
 
 /**
  * The address an old one has in the space, written the way the page wrote it (absolute or relative).
- * A file's address under a base keeps its own path below the base's new folder.
+ * A file's address under a base keeps its own path below the base's new folder. One that names no file
+ * there, such as a name the page's script fills in (`…/data/${name}.json`), keeps its text as written.
  */
-function newAddress(config: AimeatConfig, appId: string, source: AdoptSource, written: string): string {
+function newAddress(config: AimeatConfig, appId: string, source: AdoptSource, written: string, files: ReadonlySet<string>): string {
   let target = source.target;
   if (source.base && !written.endsWith('/')) {
     const key = pubAddressesIn(written, config.baseUrl)[0]?.key;
-    target = (key && spacePathFor(source, key)) || source.target;
+    const below = key?.slice(source.prefix.length) ?? '';
+    const asWritten = written.split('/').slice(-below.split('/').length).join('/');
+    target = key && !files.has(key) && decodeURIComponent(asWritten) === below
+      ? source.target + asWritten
+      : (key && spacePathFor(source, key)) || source.target;
   }
   const path = `/v1/apps/${appId}/space/files/${target}`;
   return /^https?:\/\//i.test(written) ? `${config.baseUrl.replace(/\/$/, '')}${path}` : path;
 }
 
-/** Every old address and its new one, longest first so a base never replaces part of a longer address. */
+/** Every old address and its new one, longest first so a person replacing them by hand never replaces
+ *  part of a longer address with a base. */
 function replacementsOf(config: AimeatConfig, appId: string, sources: AdoptSource[]): Array<{ from: string; to: string }> {
-  const list = sources.flatMap(s => s.written.map(w => ({ from: w, to: newAddress(config, appId, s, w) })));
+  const list = sources.flatMap(s => {
+    const files = new Set(s.items.map(i => i.key));
+    return s.written.map(w => ({ from: w, to: newAddress(config, appId, s, w, files) }));
+  });
   return list.sort((a, b) => b.from.length - a.from.length);
 }
 
+const byAddress = (reps: Array<{ from: string; to: string }>): ReadonlyMap<string, string> => new Map(reps.map(r => [r.from, r.to]));
+
 /** A JSON value with every string that starts with an old address rewritten. */
-function rewriteValue(value: unknown, reps: Array<{ from: string; to: string }>, depth = 0): unknown {
+function rewriteValue(value: unknown, reps: ReadonlyMap<string, string>, depth = 0): unknown {
   if (depth > 12) return value;
-  if (typeof value === 'string') {
-    const r = reps.find(x => value.startsWith(x.from));
-    return r ? r.to + value.slice(r.from.length) : value;
-  }
+  if (typeof value === 'string') return replaceLeadingAddress(value, reps);
   if (Array.isArray(value)) return value.map(v => rewriteValue(v, reps, depth + 1));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewriteValue(v, reps, depth + 1)]));
@@ -118,7 +142,7 @@ function rewriteValue(value: unknown, reps: Array<{ from: string; to: string }>,
 function sourceView(config: AimeatConfig, appId: string, s: AdoptSource) {
   return {
     from: { principal: s.principal, prefix: s.prefix, written: s.written },
-    to: { folder: s.target, address: newAddress(config, appId, s, s.written[0] ?? '') },
+    to: { folder: s.target, address: newAddress(config, appId, s, s.written[0] ?? '', new Set(s.items.map(i => i.key))) },
     files: s.files, bytes: s.bytes, truncated: s.truncated,
     audience: s.not_public > 0 ? 'builders' : 'public',
     not_public: s.not_public,
@@ -129,7 +153,7 @@ function sourceView(config: AimeatConfig, appId: string, s: AdoptSource) {
 export async function adoptPlan(deps: Deps, ask: Ask) {
   const g = await gate(deps, ask);
   if (!g.ok) return g;
-  const found = await findAdoptSources(deps, g.app);
+  const found = await findAdoptSources(deps, g.app, { reader: adoptReaderOf(deps, ask.caller) });
   return planView(deps.config, g.app, found);
 }
 
@@ -142,9 +166,10 @@ function planView(config: AimeatConfig, app: AppIdentityRow, found: AdoptFound) 
     sources: found.sources.map(s => sourceView(config, app.appId, s)),
     files: found.sources.reduce((n, s) => n + s.files, 0),
     bytes: found.sources.reduce((n, s) => n + s.bytes, 0),
-    manifest: found.manifest ? { key: found.manifest.key, to_key: 'assets' } : null,
+    manifest: found.manifest ? { key: found.manifest.key, to_key: 'assets', audience: found.manifest.is_public ? 'public' : 'builders' } : null,
     page_changes: reps,
     not_taken: found.not_taken,
+    not_taken_more: found.not_taken_more,
     missing: found.missing,
     next: found.sources.length || found.manifest
       ? 'Show this plan to the person. On their yes, run the copy: it writes the live side of the app space and a draft of the page, and publishes nothing.'
@@ -159,8 +184,11 @@ export interface AdoptCopyResult {
   bytes: number;
   more: boolean;
   stopped?: { path: string; code: string; message: string };
-  parts: Array<{ kind: 'keys' | 'files'; prefix: string; audience: string }>;
+  /** The parts this call declared in the data map. */
+  parts: AppSpacePart[];
   manifest: { from: string; to: string } | null;
+  /** What the copy left out, as the plan names it. */
+  not_taken: AdoptFound['not_taken'];
   draft: { written: true; replacements: number } | { written: false; reason: string; replacements: Array<{ from: string; to: string }> } | null;
 }
 
@@ -169,7 +197,10 @@ export async function adoptCopy(deps: Deps, ask: Ask & { sources?: string[] }): 
   const g = await gate(deps, ask);
   if (!g.ok) return g;
   const app = g.app;
-  const found = await findAdoptSources(deps, app);
+  // The data map says who reads each copied part, and writing it asks this; asked before any file is copied.
+  const mayNot = copyRefusal(ask.caller);
+  if (mayNot) return refuse(403, 'SCOPE_DENIED', mayNot);
+  const found = await findAdoptSources(deps, app, { reader: adoptReaderOf(deps, ask.caller) });
   // The caller may name the sources to take, by the prefix the plan answered; none named takes all.
   const chosen = ask.sources?.length ? found.sources.filter(s => ask.sources!.includes(s.prefix)) : found.sources;
   if (ask.sources?.length && chosen.length !== ask.sources.length) {
@@ -177,30 +208,48 @@ export async function adoptCopy(deps: Deps, ask: Ask & { sources?: string[] }): 
     return refuse(400, 'INVALID_INPUT', `sources names a prefix the plan does not have. The plan's sources are: ${known.join(', ') || 'none'}.`);
   }
   if (!chosen.length && !found.manifest) {
-    return refuse(404, 'NOTHING_TO_ADOPT', 'The app keeps nothing outside its space that the adopt tool can move.');
+    return refuse(404, 'NOTHING_TO_ADOPT', found.not_taken.length
+      ? `The adopt tool can move nothing here. ${found.not_taken[0].reason}`
+      : 'The app keeps nothing outside its space that the adopt tool can move.');
   }
 
   const live = appSpaceOwner(app.appId, 'live');
-  const result: AdoptCopyResult = { ok: true, copied: 0, skipped: 0, bytes: 0, more: false, parts: [], manifest: null, draft: null };
+  const result: AdoptCopyResult = { ok: true, copied: 0, skipped: 0, bytes: 0, more: false, parts: [], manifest: null, not_taken: found.not_taken, draft: null };
+  // What is not public is declared for the builders BEFORE its first byte is in the live side, where a
+  // wider part above it would serve it, and stays so when the copy stops half-way.
+  const closed: AppSpacePart[] = [
+    ...chosen.filter(s => s.not_public > 0).map(s => ({ kind: 'files' as const, prefix: s.target, audience: 'builders' as const })),
+    ...(found.manifest && !found.manifest.is_public ? [{ kind: 'keys' as const, prefix: 'assets', audience: 'builders' as const }] : []),
+  ];
+  if (closed.length) {
+    const declared = await declareParts(deps, ask.caller, app, closed);
+    if (!declared.ok) return declared;
+    result.parts.push(...closed);
+  }
+  const space = await spaceOf(storage, app);
+  const open: AppSpacePart[] = [];
+
   let budget = COPY_MAX;
   const copiedWhole: CopiedSource[] = [];
   for (const s of chosen) {
     for (const item of s.items) {
       const path = spacePathFor(s, item.key);
       if (!path) { result.stopped = { path: item.key, code: 'INVALID_INPUT', message: `The file "${item.key}" has no name the app space takes.` }; break; }
-      const existing = await storage.getStorageFileMeta(live, SPACE_FILE_PREFIX + path);
-      if (existing && existing.size === item.size) { result.skipped++; continue; }
-      if (budget === 0) { result.more = true; break; }
-      const file = await storage.getStorageFile(s.principal, item.key);
-      if (!file) continue;
-      const out = await writeStorageFile(deps, live, {
-        key: SPACE_FILE_PREFIX + path, data: Buffer.from(file.data), mimeType: file.mimeType, visibility: 'private',
-      });
-      if (!out.ok) { result.stopped = { path, code: out.code, message: out.message }; break; }
+      // A folder below this one that the data map opens wider wins over the part declared above.
+      const audience = item.visibility === 'public' ? 'builders' : audienceOfPart(space, { kind: 'files', path });
+      if (audience !== 'builders') {
+        result.stopped = { path, code: 'PART_IS_OPEN', message: `"${item.key}" is not public where it is now, and the app's data map opens the folder it would go to ("${path}") to: ${audience}. Declare that folder for the builders in space.parts (aimeat_datamap_set), or make the file public, and run the copy again.` };
+        break;
+      }
+      const out = await copyFileIntoSpace(deps, { owner: s.principal, key: item.key, size: item.size }, { owner: live, key: SPACE_FILE_PREFIX + path }, budget > 0);
+      if (out.done === 'missing') continue;
+      if (out.done === 'same') { result.skipped++; continue; }
+      if (out.done === 'waiting') { result.more = true; break; }
+      if (out.done === 'refused') { result.stopped = { path, code: out.code, message: out.message }; break; }
       result.copied++; result.bytes += item.size; budget--;
     }
     if (result.stopped || result.more) break;
-    result.parts.push({ kind: 'files', prefix: s.target, audience: s.not_public > 0 ? 'builders' : 'public' });
+    if (s.not_public === 0) open.push({ kind: 'files', prefix: s.target, audience: 'public' });
     copiedWhole.push({ principal: s.principal, prefix: s.prefix, base: s.base, target: s.target, at: new Date().toISOString() });
   }
   if (copiedWhole.length) {
@@ -210,21 +259,22 @@ export async function adoptCopy(deps: Deps, ask: Ask & { sources?: string[] }): 
 
   const reps = replacementsOf(config, app.appId, chosen);
   if (!result.stopped && found.manifest) {
-    const out = await storeSpaceKey(deps, {
-      app, side: 'live', key: 'assets', value: rewriteValue(found.manifest.value, reps),
-      principal: ask.caller.principal, scopes: ask.caller.scopes,
+    const value = rewriteValue(found.manifest.value, byAddress(reps));
+    const out = secretInSpaceValue(JSON.stringify(value)) ?? await storeSpaceKey(deps, {
+      app, side: 'live', key: 'assets', value, principal: ask.caller.principal, scopes: ask.caller.scopes,
     });
     if (!out.ok) result.stopped = { path: 'assets', code: out.code, message: out.message };
     else {
       result.manifest = { from: found.manifest.key, to: 'assets' };
-      result.parts.push({ kind: 'keys', prefix: 'assets', audience: 'public' });
+      if (found.manifest.is_public) open.push(...await manifestParts(storage, live, space));
     }
   }
 
-  // The parts that were copied whole are declared, so the page reads them as it read the originals.
-  if (result.parts.length) {
-    const declared = await declareParts(deps, ask.caller, app, result.parts);
+  // A public source that was copied whole is declared so, and the page reads it as it read the originals.
+  if (open.length) {
+    const declared = await declareParts(deps, ask.caller, app, open);
     if (!declared.ok) return declared;
+    result.parts.push(...open);
   }
 
   if (!result.stopped && !result.more && found.page && reps.length) {
@@ -242,9 +292,25 @@ export async function adoptCopy(deps: Deps, ask: Ask & { sources?: string[] }): 
   return result;
 }
 
+/** The parts the app's data map declares now. */
+async function spaceOf(storage: Storage, app: AppIdentityRow): Promise<AppSpaceParts | null> {
+  return ((await readAppDataMap(storage, app.ownerGhii, appDataMapId(app.filename))) as { space?: AppSpaceParts } | null)?.space ?? null;
+}
+
+/**
+ * The parts that open the manifest's key and nothing else. A part names a prefix, so `assets` covers
+ * every key that starts with it: each such key the space holds keeps the audience it had.
+ */
+async function manifestParts(storage: Storage, live: string, space: AppSpaceParts | null): Promise<AppSpacePart[]> {
+  const rows = await storage.listMemoryMeta(live, { prefix: `${SPACE_KEY_PREFIX}assets`, limit: APP_SPACE_MAX_PARTS });
+  const beside = rows.map(r => r.key.slice(SPACE_KEY_PREFIX.length)).filter(key => key !== 'assets')
+    .map(key => ({ kind: 'keys' as const, prefix: key, audience: audienceOfPart(space, { kind: 'keys', path: key }) }));
+  return [{ kind: 'keys', prefix: 'assets', audience: 'public' }, ...beside.filter(p => p.audience !== 'public')];
+}
+
 /** Add the copied parts to the data map's `space.parts`, replacing a part of the same prefix. */
 async function declareParts(
-  deps: Deps, caller: CallerContext, app: AppIdentityRow, parts: AdoptCopyResult['parts'],
+  deps: Deps, caller: CallerContext, app: AppIdentityRow, parts: AppSpacePart[],
 ): Promise<{ ok: true } | Refusal> {
   const current = await readAppDataMap(deps.storage, app.ownerGhii, appDataMapId(app.filename));
   const base: Partial<DataMap> = current ?? {
@@ -277,13 +343,9 @@ async function writePageDraft(
   if (existing) {
     return { written: false, reason: 'The app has a draft already, and the adopt tool never overwrites one. Make these replacements in it (aimeat_app_draft_replace).', replacements: reps };
   }
-  let next = html;
-  let count = 0;
-  for (const r of reps) {
-    const parts = next.split(r.from);
-    count += parts.length - 1;
-    next = parts.join(r.to);
-  }
+  const replaced = replaceAddresses(html, byAddress(reps));
+  let next = replaced.text;
+  let count = replaced.count;
   // aimeat-assets reads the space's manifest only through AIMEAT.appSpace: a page that loads the
   // assets library and not the space library gets it, before the assets script.
   const assetsAt = withSpaceManifest && !loadsSpaceLib(next) ? assetsScriptAt(next) : -1;
@@ -301,7 +363,7 @@ async function writePageDraft(
 export interface AdoptReleaseResult {
   ok: true;
   deleted: number;
-  /** Originals kept because the live space has no copy of the same size. */
+  /** Originals kept, with the reason: the live space holds no copy with the same content, for one. */
   kept: Array<{ principal: string; key: string; reason: string }>;
   /** The owner's old aimeat-assets manifest key, removed because the space holds its copy. */
   manifest_removed: string | null;
@@ -312,6 +374,9 @@ export async function adoptRelease(deps: Deps, ask: Ask & { sources?: string[] }
   const g = await gate(deps, ask);
   if (!g.ok) return g;
   const app = g.app;
+  const { caller } = ask;
+  const mayNot = releaseRefusal(caller);
+  if (mayNot) return refuse(403, 'SCOPE_DENIED', mayNot);
   // What may be released is what a copy recorded, never the caller's word alone.
   // A second fence beside the reserved key: only the owner's own storage and the owner's agents'.
   const recorded = (await readCopiedSources(storage, app)).filter(s => ownersOwn(app, s.principal));
@@ -337,16 +402,29 @@ export async function adoptRelease(deps: Deps, ask: Ask & { sources?: string[] }
   }
   const result: AdoptReleaseResult = { ok: true, deleted: 0, kept: [], manifest_removed: null };
   if (spaceManifest && pageReadsSpace && await storage.getMemoryMeta(app.ownerGhii, manifestKeyOf(app))) {
-    if (await storage.deleteMemory(app.ownerGhii, manifestKeyOf(app), ask.caller.principal)) result.manifest_removed = manifestKeyOf(app);
+    const keep = manifestDeleteRefusal(caller);
+    if (keep) result.kept.push({ principal: app.ownerGhii, key: manifestKeyOf(app), reason: keep });
+    else if (await storage.deleteMemory(app.ownerGhii, manifestKeyOf(app), caller.principal)) result.manifest_removed = manifestKeyOf(app);
   }
+  const reader = adoptReaderOf(deps, caller);
   for (const source of chosen) {
     let after: string | undefined;
+    // Files that stay and that this agent may not read: counted, never named to it.
+    let unnamed = 0;
+    let unnamedWhy = '';
     for (;;) {
       const rows = await storage.listStorageFilesPage(source.principal, { prefix: source.prefix, limit: 500, ...(after ? { after } : {}) });
       for (const r of rows) {
         const path = spacePathFor(source, r.key);
-        const copy = path ? await storage.getStorageFileMeta(live, SPACE_FILE_PREFIX + path) : null;
-        if (!copy || copy.size !== r.size) { result.kept.push({ principal: source.principal, key: r.key, reason: 'The live space has no copy of this file with the same size.' }); continue; }
+        const copy = path ? { owner: live, key: SPACE_FILE_PREFIX + path } : null;
+        // The copy is compared by its content: a file somebody put there with the same size is no copy.
+        const there = copy ? await storage.getStorageFileMeta(copy.owner, copy.key) : null;
+        if (!copy || there?.size !== r.size || !await sameStoredBytes(storage, { owner: source.principal, key: r.key }, copy)) {
+          const seen = await reader.files([r]);
+          if (seen.left) { unnamed++; unnamedWhy = seen.reason; }
+          else result.kept.push({ principal: source.principal, key: r.key, reason: 'The live space has no copy of this file with the same content.' });
+          continue;
+        }
         const out = await removeStorageFile(deps, source.principal, r.key);
         if (out.ok) result.deleted++;
         else result.kept.push({ principal: source.principal, key: r.key, reason: out.message });
@@ -354,6 +432,7 @@ export async function adoptRelease(deps: Deps, ask: Ask & { sources?: string[] }
       if (rows.length < 500) break;
       after = rows[rows.length - 1].key;
     }
+    if (unnamed) result.kept.push({ principal: source.principal, key: source.prefix, reason: `${unnamed} files here have no copy in the live space with the same content. ${unnamedWhy}` });
   }
   await recordAppAudit(storage, {
     ownerGhii: app.ownerGhii, filename: app.filename, by: ask.caller.principal, action: 'space.adopt_release',

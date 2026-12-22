@@ -7,6 +7,7 @@
  * @structure appSpaceStatsMethods · toIdentity
  * @usage Object.assign(SqliteStorage.prototype, appSpaceStatsMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-22 — lockAppSpaceWrites (security review portion 30, F-4dedf8a1b9).
  *   v1.1.0 — 2026-12-09 — appSpaceTotalsFor counts only the keys under `appspace.` and the files under
  *     `appspace/`, from the rows rather than the owner's memory totals, and names each kind's bytes
  *     (repos/app-space-sums.ts; app space phase 5).
@@ -103,5 +104,10 @@ export const appSpaceStatsMethods = {
 
   async markAppSpaceUnused(this: Db, appId: string, at: string): Promise<boolean> {
     return this.db.prepare('UPDATE app_identity SET unusedAt = ? WHERE appId = ?').run(at, appId).changes > 0;
+  },
+
+  async lockAppSpaceWrites(this: Db, _scope: string): Promise<void> {
+    // No lock to take: a transaction here holds the one write lock of the database (BEGIN IMMEDIATE),
+    // transactions run one at a time, and a write started outside one waits until it commits.
   },
 };

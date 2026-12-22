@@ -10,6 +10,8 @@
  * @structure AppSpaceGroup · AppSpaceTotals · AppSpaceStatsRepository
  * @usage const groups = await storage.appSpaceKeyGroups(appSpaceOwner(appId, 'live'));
  * @version-history
+ *   v1.2.0 — 2026-12-22 — lockAppSpaceWrites: a write's count and its write are one step (security
+ *     review portion 30, F-4dedf8a1b9, F-448cf789ee).
  *   v1.1.0 — 2026-12-09 — The totals count only the space's own keys and files (the `appspace.` and
  *     `appspace/` prefixes), and name the bytes of each kind (app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
@@ -70,4 +72,12 @@ export interface AppSpaceStatsRepository {
   listAppSpacesUnreadSince(before: string, opts: { limit: number; after?: string }): Promise<AppIdentityRow[]>;
   /** Mark a space as unused at `at`. Whether the app has a stable id. */
   markAppSpaceUnused(appId: string, at: string): Promise<boolean>;
+  /**
+   * Hold the write lock of every app space that shares the ceiling `scope` names, until the open
+   * transaction ends: a write counts what the spaces hold and then adds to it, and two at one moment
+   * would both count the total from before either. PostgreSQL takes a transaction-scoped advisory
+   * lock; on SQLite the open transaction is that lock. Called inside `transaction()` only
+   * (services/app-space/write-lock.ts, the one caller).
+   */
+  lockAppSpaceWrites(scope: string): Promise<void>;
 }

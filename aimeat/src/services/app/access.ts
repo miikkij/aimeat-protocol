@@ -15,10 +15,13 @@
  *   an operator are exempt the way they are exempt from the code: the caller of mayOpenApp decides
  *   that, because the operator pass writes a trail line (routes/apps/read.ts operatorReads).
  * @structure APP_ACCESS_VALUES · parseAppAccessInput · appAccessOf · appAccessLevelOf · appAudience · appNeedsCodeOrPayment · appNeedsSignIn · mayOpenApp ·
- *   resolveAppTarget · resolveServableApp · appIsRestricted (which app an app origin serves, and whether it needs a grant)
+ *   resolveAppTarget · resolveServableApp · appIsRestricted (which app an app origin serves, and whether it needs a grant) ·
+ *   appClosedNow (whether an operator hid the app, for what an app carries beside its page)
  * @usage
  *   if (appNeedsSignIn(config, app) && !(await mayOpenApp(storage, config, app, req.auth))) → refuse
  * @version-history
+ *   v1.4.0 — 2026-12-22 — appClosedNow: the operator's hide, asked by the app's own space and its own
+ *     users as the app page asks it (security review portion 30, F-55b22dea49).
  *   v1.3.0 — 2026-11-13 — resolveAppTarget, resolveServableApp and appIsRestricted moved here unchanged from
  *     routes/subdomain-app-gate.ts (its history holds theirs), so services/subdomain-sites.ts no longer
  *     imports a route file (structure programme 2026-11, unit 4).
@@ -129,6 +132,21 @@ export async function resolveAppTarget(storage: Storage, target: string): Promis
 export async function resolveServableApp(storage: Storage, target: string): Promise<AppRecord | null> {
   const app = await resolveAppTarget(storage, target);
   return app && !app.operatorHidden ? app : null;
+}
+
+/**
+ * Whether an operator hid this app, from its latest version's row (the row the page's own gate reads,
+ * services/app/read-gate.ts hiddenFromReader). What an app carries beside its page asks it: its space
+ * (services/app-space/) and its own users. Who still gets in is the caller's to say, as on the page:
+ * the owner and an operator, and nobody else, who is answered as for an app that does not exist.
+ *
+ * Not a deactivated owner: their credentials end and their published pages stay
+ * (docs/it-adoption/07-security.md, Deprovisioning). An app with no published version answers false.
+ */
+export async function appClosedNow(
+  storage: Pick<Storage, 'findOperatorHiddenApps'>, app: Pick<AppRecord, 'ownerName' | 'filename'>,
+): Promise<boolean> {
+  return (await storage.findOperatorHiddenApps([{ ownerName: app.ownerName, filename: app.filename }])).length > 0;
 }
 
 /** True when the app must not be served openly at a subdomain root: a code, a payment, or a sign-in

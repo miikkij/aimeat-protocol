@@ -25,6 +25,9 @@
  *   deleteSpaceKey
  * @usage const out = await writeSpaceKey({ storage, config }, { caller, appId, key: 'levels.one', value });
  * @version-history
+ *   v1.3.0 — 2026-12-22 — Security review portion 30. The count of the space and the write are one step
+ *     (F-4dedf8a1b9); a list's cursor names no key its reader may not read (F-cfdd119996); a provenance
+ *     record is made only where the node makes them and stored only when the value is (C4).
  *   v1.2.0 — 2026-12-09 — Keys under `adopt.` are the adopt tool's own record: every caller is refused
  *     403 RESERVED_KEY on write and delete (RESERVED_SPACE_PREFIX; app space phase 5).
  *   v1.1.0 — 2026-12-09 — A key write and delete fire the key's own live event for the streams that read
@@ -32,7 +35,7 @@
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk, type AppSpaceDecision, type AppSpaceSide } from './access.js';
@@ -40,9 +43,11 @@ import { audienceOfPart } from '../data-map/app-space-parts.js';
 import { checkAppSpaceQuota } from './quota.js';
 import { chargeOverage } from '../quota.js';
 import { secretFindings } from '../app/generated-code-lint.js';
-import { provenanceForWrite } from '../ai/provenance.js';
+import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { announceSpacePart } from './part-live.js';
 import { recordSpaceOperatorRead } from './audit.js';
+import { cursorAfter, listCursor } from './list-cursor.js';
+import { withSpaceWriteLock } from './write-lock.js';
 import { SPACE_KEY_PREFIX } from './prefixes.js';
 
 export { SPACE_KEY_PREFIX };
@@ -82,9 +87,9 @@ export async function listSpaceKeys(
   if (!d.ok) return d;
   const limit = Math.min(Math.max(1, Math.floor(ask.limit ?? LIST_DEFAULT)), LIST_MAX);
   const owner = appSpaceOwner(d.app.appId, d.side);
+  const after = await cursorAfter(deps, owner, ask.cursor, isSpaceKey);
   const rows = await deps.storage.listMemoryMeta(owner, {
-    prefix: SPACE_KEY_PREFIX + prefix, limit: limit + 1,
-    ...(ask.cursor && isSpaceKey(ask.cursor) ? { after: SPACE_KEY_PREFIX + ask.cursor } : {}),
+    prefix: SPACE_KEY_PREFIX + prefix, limit: limit + 1, ...(after ? { after: SPACE_KEY_PREFIX + after } : {}),
   });
   const page = rows.slice(0, limit);
   const items: SpaceKeyMeta[] = [];
@@ -94,8 +99,11 @@ export async function listSpaceKeys(
     if (audience && !d.reads.includes(audience)) continue;
     items.push({ key, size: r.byteSize, version: r.version, updated_at: r.updatedAt, audience });
   }
-  const last = page[page.length - 1];
-  return { ok: true, side: d.side, items, next_cursor: rows.length > limit && last ? last.key.slice(SPACE_KEY_PREFIX.length) : null };
+  const last = rows.length > limit ? page[page.length - 1]?.key.slice(SPACE_KEY_PREFIX.length) : undefined;
+  return {
+    ok: true, side: d.side, items,
+    next_cursor: last ? await listCursor(deps, owner, last, items[items.length - 1]?.key === last) : null,
+  };
 }
 
 export async function readSpaceKey(
@@ -119,6 +127,14 @@ const reserved = (key: string): Refusal | null => key.startsWith(RESERVED_SPACE_
   ? { ok: false, status: 403, code: 'RESERVED_KEY', message: `Keys under "${RESERVED_SPACE_PREFIX}" are written by the node's adopt tool (aimeat_app_space_adopt) and by nobody else.` }
   : null;
 
+/** The refusal of a value that holds a key, a token or a private key, or null. Takes the value as JSON. */
+export function secretInSpaceValue(json: string): Refusal | null {
+  return secretFindings(json).length ? {
+    ok: false, status: 422, code: 'SECRET_IN_VALUE',
+    message: 'The value holds what looks like an API key, a token or a private key. Everyone who reads this part of the app space would read it. Keep a key in the owner\'s secrets (aimeat_secret_set) and never in app content.',
+  } : null;
+}
+
 export async function writeSpaceKey(
   deps: Deps, ask: Ask & { key: string; value: unknown; expectedVersion?: number },
 ): Promise<{ ok: true; side: string; key: string; version: number; overage_morsels: number } | Refusal> {
@@ -130,12 +146,8 @@ export async function writeSpaceKey(
   if (!d.ok) return d;
 
   const json = JSON.stringify(ask.value);
-  if (secretFindings(json).length) {
-    return {
-      ok: false, status: 422, code: 'SECRET_IN_VALUE',
-      message: 'The value holds what looks like an API key, a token or a private key. Everyone who reads this part of the app space would read it. Keep a key in the owner\'s secrets (aimeat_secret_set) and never in app content.',
-    };
-  }
+  const secret = secretInSpaceValue(json);
+  if (secret) return secret;
   const ownApp = ask.caller.roles.includes('app') && !!ask.appClaim;
   const out = await storeSpaceKey(deps, {
     app: d.app, side: d.side, key: ask.key, value: ask.value, json, principal: ask.caller.principal,
@@ -161,29 +173,38 @@ export async function storeSpaceKey(deps: Deps, a: {
   }
   const owner = appSpaceOwner(a.app.appId, a.side);
   const key = SPACE_KEY_PREFIX + a.key;
-  const existing = await storage.getMemoryMeta(owner, key);
-  if (a.expectedVersion !== undefined && (existing?.version ?? 0) !== a.expectedVersion) {
-    return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: `The key is at version ${existing?.version ?? 0}, not ${a.expectedVersion}. Read it again and write on the version you read.` };
-  }
-  const quota = await checkAppSpaceQuota(config, storage, { app: a.app, addBytes: size, replacingBytes: existing?.byteSize ?? 0, newKeys: existing ? 0 : 1 });
-  if (!quota.allowed) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', message: quota.reason! };
+  // The count of the space and the write are one step, so two writes never both fit under one limit.
+  const out = await withSpaceWriteLock(storage, a.app, async (): Promise<{ ok: true; version: number; overageMorsels: number } | Refusal> => {
+    const existing = await storage.getMemoryMeta(owner, key);
+    if (a.expectedVersion !== undefined && (existing?.version ?? 0) !== a.expectedVersion) {
+      return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: `The key is at version ${existing?.version ?? 0}, not ${a.expectedVersion}. Read it again and write on the version you read.` };
+    }
+    const quota = await checkAppSpaceQuota(config, storage, { app: a.app, addBytes: size, replacingBytes: existing?.byteSize ?? 0, newKeys: existing ? 0 : 1 });
+    if (!quota.allowed) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', message: quota.reason! };
 
-  const provenanceId = await provenanceForWrite(storage, {
-    principal: a.principal, scopes: a.scopes, content: json, mediaKind: 'text',
-    pipeline: 'app-space', nodeId: config.nodeId, baseUrl: config.baseUrl,
+    // Held until the write lands: the record store only adds, so a record about a value that was never
+    // stored could not be taken back. None is made where the node has provenance switched off.
+    const held: AiProvenanceRecordRow[] = [];
+    const provenanceId = await provenanceForWrite(storage, {
+      principal: a.principal, scopes: a.scopes, content: json, mediaKind: 'text',
+      pipeline: 'app-space', nodeId: config.nodeId, baseUrl: config.baseUrl,
+      labelPolicy: config.aiLabelPublic, enabled: config.aiProvenance, held,
+    });
+    const now = new Date().toISOString();
+    const record: MemoryRecord = {
+      key, ownerGaii: owner, value: a.value, visibility: 'private', tags: [], ttlHours: null,
+      version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
+      ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
+      ...(a.writtenByApp ? { writtenByApp: a.writtenByApp } : {}),
+    };
+    const stored = existing ? await storage.setMemoryIfVersion(record, existing.version) : await storage.createMemoryIfAbsent(record);
+    if (!stored) return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'Another write changed the key at the same moment. Read it again and write on the version you read.' };
+    await storeHeldProvenance(storage, held);
+    if (quota.overageMorsels > 0) await chargeOverage(storage, a.app.ownerGhii, quota.overageMorsels, 'storage_overage');
+    return { ok: true, version: record.version, overageMorsels: quota.overageMorsels };
   });
-  const now = new Date().toISOString();
-  const record: MemoryRecord = {
-    key, ownerGaii: owner, value: a.value, visibility: 'private', tags: [], ttlHours: null,
-    version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
-    ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
-    ...(a.writtenByApp ? { writtenByApp: a.writtenByApp } : {}),
-  };
-  const stored = existing ? await storage.setMemoryIfVersion(record, existing.version) : await storage.createMemoryIfAbsent(record);
-  if (!stored) return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'Another write changed the key at the same moment. Read it again and write on the version you read.' };
-  if (quota.overageMorsels > 0) await chargeOverage(storage, a.app.ownerGhii, quota.overageMorsels, 'storage_overage');
-  await announceSpacePart(storage, { app: a.app, side: a.side }, 'keys', a.key);
-  return { ok: true, version: record.version, overageMorsels: quota.overageMorsels };
+  if (out.ok) await announceSpacePart(storage, { app: a.app, side: a.side }, 'keys', a.key);
+  return out;
 }
 
 export async function deleteSpaceKey(

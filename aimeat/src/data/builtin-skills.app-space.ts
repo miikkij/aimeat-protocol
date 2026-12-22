@@ -13,6 +13,8 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
+ *   v1.3.0 — 2026-12-22 — What an agent needs for the adopt tool, a copy known by its content, a person's
+ *     row at a full space, and a space of an app the operator hid (security review portion 30).
  *   v1.2.0 — 2026-12-14 — A file address answers byte ranges (routes/apps/app-space.ts).
  *   v1.1.0 — 2026-12-13 — The upload address: the REST route, its hour, and the right asked again when
  *     the bytes arrive (services/upload/principal.ts).
@@ -94,7 +96,8 @@ collaborator writes both and promotes. The app's code writes keys and files only
 person is one of these. Users never write keys or files; they add rows.
 
 **The operator** may read any part for moderation, and every such read is in the app's audit log,
-which the owner reads (\`aimeat_app_manage\` action \`audit\`).
+which the owner reads (\`aimeat_app_manage\` action \`audit\`). While the operator has hidden an app, its
+space answers the owner, the owner's agents and the operator; everybody else gets \`APP_NOT_FOUND\`.
 
 ## Live and draft
 
@@ -103,7 +106,8 @@ app's builders see; on the app's preview \`AIMEAT.appSpace\` reads and writes th
 content with \`side: "draft"\`, look at it through the preview
 (\`aimeat_app_manage\` action \`preview_link\`), then \`aimeat_app_space_promote\` copies the
 keys under \`prefix\`, the files under \`folder\` or everything to live. Promote overwrites and adds,
-never deletes, and is written in the audit log.
+never deletes, and is written in the audit log. One call copies 500 items; \`more: true\` means call
+again with the same scope, and it goes on with the rest (\`unchanged\` counts what live already held).
 
 ## Rows: what users add in their own name
 
@@ -120,9 +124,10 @@ removes every row they wrote.
 Operator settings, these by default: 2 GB and 10 000 keys per app (both sides together), 10 GB
 for all app spaces of one owner, or of one organism for an organism's apps; one value holds the
 node's value limit (1024 kB by default) and one file the node's file limit. Past a byte limit the
-app's owner pays the excess in morsels at the storage rate; the key limit is a wall, so fold small
-keys into one record. A row space holds 100 000 rows and takes 30 rows a minute per person. A value
-or a text file holding an API key or a token is refused (\`SECRET_IN_VALUE\`). \`aimeat_app_space_usage\`
+app's owner pays the excess of what its builders write in morsels at the storage rate, and the rows of
+the people who use the app are refused (\`QUOTA_EXCEEDED\`) until somebody makes room; the key limit is
+a wall, so fold small keys into one record. A row space holds 100 000 rows and takes 30 rows a minute
+per person, a replaced and a removed row counted too. A value or a text file holding an API key or a token is refused (\`SECRET_IN_VALUE\`). \`aimeat_app_space_usage\`
 answers the use against every limit; with \`by_part: true\` and \`side\` it answers the space part by
 part with who reads each part, which is what to show the person.
 
@@ -139,11 +144,11 @@ moves that content, in this order, and every step after the plan waits for the p
 1. **\`plan\`** reads and writes nothing. It answers each source: where it is, the target folder,
    the files and bytes, the audience the folder gets (\`public\` when every file was public, else
    \`builders\`), the page addresses that would change, \`not_taken\` (another person's storage, which
-   never moves) and \`missing\` (an address that names no file).
+   never moves, and the owner's own files you may not read, with the reason) and \`missing\` (an address that names no file).
 2. **Show the plan to the person** in their words: how many files, how much, where they go, who
    will read them. Copy only on their yes. \`sources\` with the plan's \`from.prefix\` values takes
    only some of them.
-3. **\`copy\`** copies the files into the LIVE side (a file already there with the same size is
+3. **\`copy\`** copies the files into the LIVE side (a file already there with the same content is
    skipped), declares each folder in the data map's \`space.parts\`, copies the manifest to the space
    key \`assets\` with its addresses rewritten, records what it copied in the space key
    \`adopt.sources\`, and writes a DRAFT of the page in which only the old addresses are replaced;
@@ -155,13 +160,16 @@ moves that content, in this order, and every step after the plan waits for the p
    \`preview_link\`), check that every picture, sound and data file loads, and give the person the link.
 5. **Publish** the draft (\`aimeat_app_draft_publish\`) when the person says so.
 6. **\`release\`**, only on the person's word, deletes the originals. It deletes only the files the
-   copy recorded whose live copy has the same size, keeps the rest in \`kept\` with the reason, and
+   copy recorded whose live copy has the same content, keeps the rest in \`kept\` with the reason, and
    is refused \`STILL_NAMED\` while the PUBLISHED page still names a source. It also removes the old
    \`<app>.assets\` key once the space holds its copy and the published page reads it (it loads
    \`aimeat-app-space.js\`, or no aimeat-assets at all).
 
 The tool moves only the owner's own storage and the storage of the owner's own agents, and only
-the owner and the owner's agents with \`app:write\` run it. It moves files and the asset manifest;
+the owner and the owner's agents with \`app:write\` run it. An agent also needs \`memory:write\` to copy
+and \`storage:write\` to release, and it moves the files it may read where they are: public ones, and
+with \`storage:read\` those the owner lets it read (visibility \`owner\`, a consent, or
+\`memory:read-as-owner\`). The owner in person moves every file. It moves files and the asset manifest;
 other keys the app keeps in the owner's memory, and each player's own saves and scores, stay where
 they are. \`copy\` and \`release\` are written in the app's audit log as \`space.adopt\` and
 \`space.adopt_release\`.

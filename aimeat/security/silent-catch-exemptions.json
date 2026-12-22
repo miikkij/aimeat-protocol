@@ -1,6 +1,10 @@
 {
   "note": "How many silent-catch findings an eslint-disable directive suppresses in each file under src/ and public/. An exemption is a finding somebody chose to keep, so adding one has to be as visible as adding the finding: the gate refuses a file that holds more than its count, and refuses any directive with no reason after `--`. Counted from ESLint's own suppression record, so a block disable counts every finding it covers. Seeded 2026-10-16 with the developer's approval of the W25 acceptance criterion (\"per-line exemptions counted\"); the reasons are on the directives themselves and were not re-read when this was seeded. Removing one lowers its count; the gate names the gain so it can be locked in. Re-seeding forgives the lot.",
   "files": {
+    "src/services/app-space/list-cursor.ts": {
+      "count": 1,
+      "reason": "2026-12-22 (security review portion 30, F-cfdd119996): a list cursor the caller sends may be from another list or made up; the authenticated decryption then refuses it, and the list starts over as for any cursor it cannot read. The key is read before the try, so a storage failure still throws."
+    },
     "public/views/profile/landing-page.js": {
       "count": 11,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."

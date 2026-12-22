@@ -40,6 +40,8 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.22.0 — 2026-12-22 — The quota counts a replaced file's bytes as leaving (C1), and a file of an app
+ *     space is counted and written as one step (app-space/file-write.ts; security review portion 30).
  *   v1.21.0 — 2026-12-18 — ctx.files.write (services/extension/files.ts) stores through this write. Two
  *     inputs for it: `extension`, whose own `ext/{name}/` prefix the key fence opens to the shared
  *     anonymous agent as it was open before, and `inFlightBytes`, the run's other writes not stored yet,
@@ -180,6 +182,7 @@ import { fileStored, fileRemoved } from './hooks.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { announceStoredSpaceFile } from '../app-space/part-live.js';
+import { createSpaceFile } from '../app-space/file-write.js';
 
 /** A media type whose bytes are text a person or a program reads, where a key could sit in plain view. */
 const isTextType = (mime: string | undefined): boolean =>
@@ -504,7 +507,8 @@ export async function writeStorageFile(
     if (storeRefused) return storeRefused;
 
     // M-2 (§8.4): the account-wide ceiling, which is a different gate from the per-file one above.
-    const quota = await checkStorageQuota(config, storage, ownerGaii, size, input.store?.id, input.mimeType, input.inFlightBytes ?? 0);
+    // A file under the key is replaced, so its bytes leave with it and only the difference counts.
+    const quota = await checkStorageQuota(config, storage, ownerGaii, size, input.store?.id, input.mimeType, input.inFlightBytes ?? 0, input.key);
     if (!quota.allowed) {
         return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: quota.reason! };
     }
@@ -548,14 +552,19 @@ export async function writeStorageFile(
         ...(decided.id ? { aiProvenanceId: decided.id } : {}),
         ...(input.store?.id ? { storeChoice: input.store.id } : {}),
     };
-    const file = input.object
+    // In an app space the quota is asked again and the row written as one step, with the charge
+    // (app-space/file-write.ts), when no bytes go to an object store.
+    const counted = inAppSpace && !input.object ? await createSpaceFile(deps, record) : null;
+    if (counted && !counted.ok) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: counted.reason };
+    const file = counted ? counted.file : input.object
         ? await adoptStorageObject(storage, record, input.object.blobRef, { maxDatabaseBytes: config.storageMaxFileSizeMb * 1024 * 1024 })
         : await storage.createStorageFile(record);
     await storeHeldProvenance(storage, held);
+    const overageMorsels = counted ? counted.overageMorsels : quota.overageMorsels;
 
     // M-3 (§15): the charge that follows the check. Missing on the tool door, so the same upload
     // was metered through the browser and free through MCP.
-    if (quota.overageMorsels > 0) {
+    if (!counted && quota.overageMorsels > 0) {
         await chargeOverage(storage, ownerGaii, quota.overageMorsels, 'storage_overage');
     }
 
@@ -588,7 +597,7 @@ export async function writeStorageFile(
 
     // The request the publish gate asked for, now that the file it names exists.
     const filed = raise.kind === 'ask' ? await fileFilePublishRequest({ storage, config }, raise.requester, file) : null;
-    return { ok: true, file, overageMorsels: quota.overageMorsels, ...publishOutcome(filed, closed.warning) };
+    return { ok: true, file, overageMorsels, ...publishOutcome(filed, closed.warning) };
 }
 
 export interface StorageDeleteRefusal {

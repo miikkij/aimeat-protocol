@@ -11,7 +11,8 @@
  *   (data-map/app-space-rows.ts) is read on every call: its schema is checked by the code that checks
  *   a workspace row (workspace-rows/row-schema.ts checkRowBodies), its index fields go to the same
  *   three columns (workspace-rows/row-space.ts columnsForBody), and its limits hold for everyone but
- *   the per-minute one, which builders do not meet.
+ *   the per-minute one, which builders do not meet. Past the app's byte quota the app's owner pays, so
+ *   only the builders write there; a person using the app is refused.
  *
  *   ONE ROW PER PERSON. A space that declares `onePerUser` names each person's row from the person,
  *   with a keyed hash (the node's pseudonym key, classification/pseudonymise.ts), so the unique index
@@ -28,6 +29,10 @@
  * @structure appendSpaceRows · listSpaceRows · deleteSpaceRow · rowView
  * @usage const out = await appendSpaceRows({ storage, config }, { caller, appClaim, appId, space: 'scores', rows: [{ body }] });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — Security review portion 30. The limits, the author of a repeated row id and
+ *     the write are one step (F-4dedf8a1b9, F-448cf789ee); a person who does not build the app is
+ *     refused past the app's quota, where the owner had paid for every such row (F-7b2703bbcd); the
+ *     per-minute limit counts a replaced and a removed row (F-8735af51f2).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import { createHmac, randomUUID } from 'node:crypto';
@@ -44,6 +49,8 @@ import { secretFindings } from '../app/generated-code-lint.js';
 import { pseudonymKey } from '../classification/pseudonymise.js';
 import { emitAppSpaceChange } from '../event-bus.js';
 import { recordSpaceOperatorRead, recordSpaceOperatorRemove } from './audit.js';
+import { withSpaceWriteLock } from './write-lock.js';
+import { windowCounter } from '../ephemeral-claims.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
@@ -100,6 +107,42 @@ function beats(keep: AppRowSpaceDecl['keep'], next: number | null, stored: numbe
   return keep === 'higher' ? next > stored : next < stored;
 }
 
+/** One person's writes in one row space. */
+interface Writer { appId: string; side: 'live' | 'draft'; space: string; person: string }
+
+const WRITE_WINDOW_MS = 60_000;
+/** The rows each person wrote in the window, node-wide (services/ephemeral-claims.ts). */
+const rowWrites = windowCounter('app-space-row-writes');
+const writerKey = (w: Writer): string => `${w.appId}\u0000${w.side}\u0000${w.space}\u0000${w.person}`;
+
+/**
+ * How many rows this person wrote in the last minute: the larger of the rows made in the last 60
+ * seconds that are still stored, and the counted writes. The stored rows alone miss a row that was
+ * replaced (it keeps its first createdAt) and one that was removed.
+ */
+async function writesInLastMinute(storage: Storage, w: Writer): Promise<number> {
+  const made = await storage.countAppRows({ appId: w.appId, side: w.side, space: w.space, author: w.person, since: new Date(Date.now() - WRITE_WINDOW_MS).toISOString() });
+  const counted = await rowWrites.read(writerKey(w));
+  return Math.max(made, counted && counted.expiresAt > Date.now() ? counted.count : 0);
+}
+
+/**
+ * Take `rows` writes of this person's minute, in one statement each, so calls at one moment share one
+ * limit. True when they fit. The caller gives back what it did not write, also when they do not fit.
+ */
+async function takeWrites(w: Writer, rows: number, perMinute: number): Promise<boolean> {
+  let count = 0;
+  for (let i = 0; i < rows; i++) count = (await rowWrites.bump(writerKey(w), { windowMs: WRITE_WINDOW_MS })).count;
+  return count <= perMinute;
+}
+
+async function giveBackWrites(w: Writer, rows: number): Promise<void> {
+  for (let i = 0; i < rows; i++) await rowWrites.release(writerKey(w));
+}
+
+/** What an append wrote, before the answer is made. */
+interface Appended { ok: true; written: number; kept: number; dropped: number; overageMorsels: number }
+
 export async function appendSpaceRows(
   deps: Deps, ask: Ask & { rows: Array<{ rowId?: unknown; occurredAt?: unknown; body?: unknown }> },
 ): Promise<{
@@ -113,13 +156,14 @@ export async function appendSpaceRows(
   const { app, side, decl } = d;
   const person = d.person as string;
 
-  // Per person per minute, counted in the table so every process of the node counts the same rows.
+  // Per person per minute, counted node-wide. Read here, and taken below when the rows are sound.
   const perMinute = Math.min(decl.perMinute ?? config.appSpaceRowsPerMinute, config.appSpaceRowsPerMinute);
+  const writer: Writer = { appId: app.appId, side, space: decl.name, person };
+  const tooMany = (recent: number): Refusal =>
+    refusal(429, 'RATE_LIMITED', `"${decl.name}" takes ${perMinute} rows a minute from one person, and you have written ${recent} in the last minute. Try again in a minute.`);
   if (!d.builder) {
-    const recent = await storage.countAppRows({ appId: app.appId, side, space: decl.name, author: person, since: new Date(Date.now() - 60_000).toISOString() });
-    if (recent + ask.rows.length > perMinute) {
-      return refusal(429, 'RATE_LIMITED', `"${decl.name}" takes ${perMinute} rows a minute from one person, and you have written ${recent} in the last minute. Try again in a minute.`);
-    }
+    const recent = await writesInLastMinute(storage, writer);
+    if (recent + ask.rows.length > perMinute) return tooMany(recent);
   }
 
   const now = new Date().toISOString();
@@ -165,43 +209,67 @@ export async function appendSpaceRows(
 
   // A repeated row id inside one call: the last one wins, as it does across calls.
   const batch = [...new Map(records.map(r => [r.rowId, r])).values()];
-  const stored = new Map((await storage.getAppRowsByIds(app.appId, side, decl.name, batch.map(r => r.rowId))).map(r => [r.rowId, r]));
-  const toWrite: AppRowRecord[] = [];
-  let kept = 0;
-  for (const r of batch) {
-    const old = stored.get(r.rowId);
-    if (!old) { toWrite.push(r); continue; }
-    if (old.author !== person) return refusal(403, 'ROW_NOT_YOURS', `The row "${r.rowId}" of "${decl.name}" was written by another person. A row is changed only by the person who wrote it; append it under another row id.`);
-    if (!decl.onePerUser && decl.own !== 'edit') {
-      return refusal(409, 'ROW_EXISTS', `"${decl.name}" keeps a row as it was written (own: "${decl.own}"); the row "${r.rowId}" exists. Append under another row id${decl.own === 'delete' ? ', or remove the row first' : ''}.`);
-    }
-    if (decl.onePerUser && !beats(decl.keep, r.rank, old.rank)) { kept++; continue; }
-    toWrite.push(r);
-  }
-
-  const adding = toWrite.filter(r => !stored.has(r.rowId)).length;
   const maxRows = Math.min(decl.maxRows ?? config.appSpaceMaxRows, config.appSpaceMaxRows);
-  if (adding > 0 && decl.whenFull === 'refuse') {
-    const held = await storage.countAppRows({ appId: app.appId, side, space: decl.name });
-    if (held + adding > maxRows) {
-      return refusal(413, 'SPACE_FULL', `"${decl.name}" holds ${held} rows and may hold ${maxRows}. The app's builders remove rows, or declare whenFull "drop-oldest" so the oldest rows make room.`);
-    }
-  }
 
-  let overageMorsels = 0;
-  if (toWrite.length) {
+  // What is stored under these ids, every limit and the write itself, as one step (write-lock.ts): the
+  // storage method replaces the content of a row whose id exists and keeps its author, so whose row it
+  // is must still be true when it writes.
+  const write = () => withSpaceWriteLock(storage, app, async (): Promise<Appended | Refusal> => {
+    const stored = new Map((await storage.getAppRowsByIds(app.appId, side, decl.name, batch.map(r => r.rowId))).map(r => [r.rowId, r]));
+    const toWrite: AppRowRecord[] = [];
+    let kept = 0;
+    for (const r of batch) {
+      const old = stored.get(r.rowId);
+      if (!old) { toWrite.push(r); continue; }
+      if (old.author !== person) return refusal(403, 'ROW_NOT_YOURS', `The row "${r.rowId}" of "${decl.name}" was written by another person. A row is changed only by the person who wrote it; append it under another row id.`);
+      if (!decl.onePerUser && decl.own !== 'edit') {
+        return refusal(409, 'ROW_EXISTS', `"${decl.name}" keeps a row as it was written (own: "${decl.own}"); the row "${r.rowId}" exists. Append under another row id${decl.own === 'delete' ? ', or remove the row first' : ''}.`);
+      }
+      if (decl.onePerUser && !beats(decl.keep, r.rank, old.rank)) { kept++; continue; }
+      toWrite.push(r);
+    }
+    if (!toWrite.length) return { ok: true, written: 0, kept, dropped: 0, overageMorsels: 0 };
+
+    const adding = toWrite.filter(r => !stored.has(r.rowId)).length;
+    if (adding > 0 && decl.whenFull === 'refuse') {
+      const held = await storage.countAppRows({ appId: app.appId, side, space: decl.name });
+      if (held + adding > maxRows) {
+        return refusal(413, 'SPACE_FULL', `"${decl.name}" holds ${held} rows and may hold ${maxRows}. The app's builders remove rows, or declare whenFull "drop-oldest" so the oldest rows make room.`);
+      }
+    }
+
     const addBytes = toWrite.reduce((n, r) => n + r.bytes, 0);
     const replacingBytes = toWrite.reduce((n, r) => n + (stored.get(r.rowId)?.bytes ?? 0), 0);
     const quota = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes });
+    // The excess is the app owner's to pay, so only the app's builders write past the quota. A person
+    // using the app is refused, in words that say nothing of the owner's balance.
+    if (!d.builder && (!quota.allowed || quota.overageMorsels > 0)) {
+      return refusal(413, 'QUOTA_EXCEEDED', 'This app\'s own space is full, so it takes no new rows from the people who use it. The app\'s owner or its builders make room: they remove rows, keys or files the app no longer needs, or the operator raises the limit.');
+    }
     if (!quota.allowed) return refusal(413, quota.code ?? 'QUOTA_EXCEEDED', quota.reason ?? 'The app space quota is exceeded.');
-    overageMorsels = quota.overageMorsels;
     await storage.appendAppRows(toWrite);
-    if (overageMorsels > 0) await chargeOverage(storage, app.ownerGhii, overageMorsels, 'storage_overage');
+    if (quota.overageMorsels > 0) await chargeOverage(storage, app.ownerGhii, quota.overageMorsels, 'storage_overage');
+    const dropped = decl.whenFull === 'drop-oldest' ? await storage.trimAppRows(app.appId, side, decl.name, maxRows) : 0;
+    return { ok: true, written: toWrite.length, kept, dropped, overageMorsels: quota.overageMorsels };
+  });
+
+  // The minute is taken before the write, so calls at one moment share it, and what was not written
+  // (a refusal, a row that did not beat the stored one) is given back.
+  let out: Appended | Refusal;
+  if (d.builder) out = await write();
+  else {
+    let written = 0;
+    try {
+      out = await takeWrites(writer, batch.length, perMinute) ? await write() : tooMany(perMinute);
+      if (out.ok) written = out.written;
+    } finally {
+      await giveBackWrites(writer, batch.length - written);
+    }
   }
-  const dropped = toWrite.length && decl.whenFull === 'drop-oldest' ? await storage.trimAppRows(app.appId, side, decl.name, maxRows) : 0;
-  if (toWrite.length || dropped) emitAppSpaceChange(app.appId, decl.name, side, decl.audience);
+  if (!out.ok) return out;
+  if (out.written) emitAppSpaceChange(app.appId, decl.name, side, d.closed ? 'builders' : decl.audience);
   return {
-    ok: true, side, space: decl.name, written: toWrite.length, kept, row_ids: batch.map(r => r.rowId), dropped, overage_morsels: overageMorsels,
+    ok: true, side, space: decl.name, written: out.written, kept: out.kept, row_ids: batch.map(r => r.rowId), dropped: out.dropped, overage_morsels: out.overageMorsels,
   };
 }
 
@@ -249,6 +317,6 @@ export async function deleteSpaceRow(
   if (!own && !d.builder && !d.operator) return refusal(403, 'ROW_NOT_YOURS', 'A row is removed by the person who wrote it, the app\'s builders or the operator.');
   if (!own && !d.builder && d.operator) await recordSpaceOperatorRemove(deps.storage, app, ask.caller.principal, { side, space: decl.name, row_id: row.rowId });
   await deps.storage.deleteAppRow(app.appId, side, decl.name, row.rowId);
-  emitAppSpaceChange(app.appId, decl.name, side, decl.audience);
+  emitAppSpaceChange(app.appId, decl.name, side, d.closed ? 'builders' : decl.audience);
   return { ok: true, side, space: decl.name, row_id: row.rowId, removed: true };
 }

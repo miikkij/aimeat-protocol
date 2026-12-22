@@ -14,6 +14,7 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-app-space-stats.test.ts
  * @version-history
+ *   2026-12-22 — lockAppSpaceWrites holds two writes of one scope apart (security review portion 30).
  *   2026-12-09 — The totals and sumAppSpaceUsageOfOwner count only the keys under `appspace.` and the
  *     files under `appspace/`: a key and a file outside them, `_` included, count nowhere (app space phase 5).
  *   2026-12-08 — Initial (app space phase 4).
@@ -143,5 +144,29 @@ describe('AppSpaceStatsRepository on both providers', () => {
       unread: ['old'], both: ['old', 'read'], marked: true, missing: false, afterMark: ['read'],
       mark: '2026-12-08', cleared: null, lastRead: '2026-12-09', readRow: ['2026-11-01', '2026-11-02'],
     });
+  });
+
+  it('holds two writes of one scope apart, so the second counts what the first wrote', async () => {
+    const r = await onEach(async (s, p) => {
+      const appId = idOf(p, 'l');
+      const add = (scope: string, space: string) => s.transaction(async () => {
+        await s.lockAppSpaceWrites(scope);
+        const held = await s.countAppRows({ appId, side: 'live', space });
+        if (held > 0) return 'full';
+        const at = '2026-12-22T10:00:00.000Z';
+        await s.appendAppRows([{
+          id: randomUUID(), appId, side: 'live', space, rowId: randomUUID(), author: `alice${p}@n`, writtenBy: `alice${p}@n`,
+          k1: '', k2: '', k3: '', rank: null, occurredAt: at, createdAt: at, updatedAt: at, body: {}, bytes: 2,
+        }]);
+        return 'written';
+      });
+      const one = await Promise.all(Array.from({ length: 6 }, () => add(`owner:alice${p}@n`, 'one')));
+      // Another scope is not held up by this one: both finish while the other's transaction is open.
+      const two = await Promise.all([add(`owner:alice${p}@n`, 'a'), add(`organism:o${p}`, 'b')]);
+      const stored = await s.countAppRows({ appId, side: 'live', space: 'one' });
+      await s.deleteAppRowsOfApp(appId);
+      return { one: [...one].sort(), two, stored };
+    });
+    expect(same(r)).toEqual({ one: ['full', 'full', 'full', 'full', 'full', 'written'], two: ['written', 'written'], stored: 1 });
   });
 });

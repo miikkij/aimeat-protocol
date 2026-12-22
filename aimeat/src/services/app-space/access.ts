@@ -20,11 +20,17 @@
  *   THE OPERATOR reads any part for moderation; the answer carries `operatorRead` and the route
  *   writes the entry in the app's audit log before it answers. The operator does not write.
  *
+ *   AN APP THE OPERATOR HID (services/app/access.ts appClosedNow) keeps its space for its owner and
+ *   the operator, as it keeps its page; everybody else gets the answer of an app that does not exist,
+ *   public parts included. The operator's read is a moderation read, whatever the part's audience.
+ *
  *   NEVER compare two space owners with isSameOwner: `app:A` and `app:B` parse to the same empty owner.
- * @structure decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide · AppSpaceDecision · builderRung ·
- *   principalWritesSpace
+ * @structure spaceCaller(storage, ask) · decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide ·
+ *   AppSpaceDecision · builderRung · principalWritesSpace
  * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
  * @version-history
+ *   v1.4.0 — 2026-12-22 — spaceCaller: the app and whose token it is, once for the space, its rows and
+ *     adopt; it refuses the space of an app the operator hid (security review portion 30, F-55b22dea49).
  *   v1.3.0 — 2026-12-13 — principalWritesSpace: the write right asked again from a principal alone,
  *     for the upload address's PUT (services/upload/principal.ts).
  *   v1.2.0 — 2026-12-08 — An allowed write and a reader's read record the space's day (touch.ts; app
@@ -39,6 +45,7 @@ import type { CallerContext } from '../caller-context.js';
 import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
 import { equalAppId } from '../app/record-keys.js';
 import { getMember } from '../app/members.js';
+import { appClosedNow } from '../app/access.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
@@ -70,12 +77,62 @@ export type AppSpaceDecision =
     reads: readonly AppSpaceAudience[];
     /** The parts the data map declares, for a list to find each entry's audience. */
     space: AppSpaceParts | null;
+    /** The operator hid the app: the answer is for its owner or the operator, and no cache may share it. */
+    closed: boolean;
   }
   | { ok: false; status: number; code: string; message: string };
 
 const ALL_AUDIENCES: readonly AppSpaceAudience[] = ['public', 'signed-in', 'members', 'builders'];
 
-const refuse = (status: number, code: string, message: string): AppSpaceDecision => ({ ok: false, status, code, message });
+type SpaceRefusal = { ok: false; status: number; code: string; message: string };
+const refuse = (status: number, code: string, message: string): SpaceRefusal => ({ ok: false, status, code, message });
+
+/** The app a call names, and what the caller's credential is to it. */
+export interface SpaceCaller {
+  ok: true;
+  app: AppIdentityRow;
+  /** The side the call works on: an app token's own, else the one asked for (live by default). */
+  side: AppSpaceSide;
+  /** The caller is this app's own token. */
+  ownApp: boolean;
+  /** A token of another app, or an ecosystem app: a reader of public parts and nothing else. */
+  outsider: boolean;
+  /** The operator hid the app, and the caller is its owner or the operator. */
+  closed: boolean;
+  /** The caller is let into a hidden app as the operator, not as its owner. */
+  moderating: boolean;
+}
+
+/**
+ * The start of every decision about an app's space: the app of a stable id, whose token the caller
+ * holds, and whether the operator hid the app. What the caller may then do is each decision's own.
+ */
+export async function spaceCaller(
+  storage: Storage, ask: Pick<AppSpaceAsk, 'caller' | 'appClaim' | 'draftClaim' | 'appId' | 'side'>,
+): Promise<SpaceCaller | SpaceRefusal> {
+  const { caller } = ask;
+  if (!isAppId(ask.appId)) return refuse(404, 'APP_NOT_FOUND', `"${ask.appId}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
+  const missing = refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
+  const app = await storage.getAppIdentity(ask.appId);
+  if (!app) return missing;
+
+  const isAppToken = caller.roles.includes('app');
+  const ownApp = isAppToken && typeof ask.appClaim === 'string' && equalAppId(ask.appClaim, `${app.ownerName}/${app.filename}`);
+  // An app token works on the side its origin gave it; nobody else's choice of side reaches it.
+  const side: AppSpaceSide = isAppToken ? (ask.draftClaim ? 'draft' : 'live') : (ask.side ?? 'live');
+  const outsider = (isAppToken && !ownApp) || caller.kind === 'ecosystem';
+
+  const closed = await appClosedNow(storage, app);
+  let moderating = false;
+  if (closed) {
+    const known = !caller.anonymous && !caller.visitor;
+    if (!known || caller.ownerGhii !== app.ownerGhii) {
+      moderating = known && await caller.operator();
+      if (!moderating) return missing;
+    }
+  }
+  return { ok: true, app, side, ownApp, outsider, closed, moderating };
+}
 
 /** The rung of a co-developer, or 'owner', or null for anyone who does not build this app. */
 export async function builderRung(
@@ -98,14 +155,16 @@ export const writesSide = (rung: 'owner' | number | null, side: AppSpaceSide): b
  * Whether `principal` still writes `side` of this app's space, asked again when the bytes of an
  * upload address minted for the space arrive (services/upload/principal.ts): a collaborator whose level
  * the owner lowered inside the address's hour stores nothing. The rungs are builderRung's, read from
- * the principal the token names; an ecosystem app and a principal of another node never write. The
- * permission word an agent needs is asked by the upload check itself.
+ * the principal the token names; an ecosystem app and a principal of another node never write, and a
+ * collaborator does not write the space of an app the operator hid. The permission word an agent needs
+ * is asked by the upload check itself.
  */
 export async function principalWritesSpace(
   storage: Storage, app: AppIdentityRow, principal: string, side: AppSpaceSide,
 ): Promise<boolean> {
   if (isGEAI(principal) || localAccountOf(principal) === null) return false;
   if (ownerGhiiOf(principal) === app.ownerGhii) return true;
+  if (await appClosedNow(storage, app)) return false;
   const dev = await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal });
   return writesSide(dev ? dev.level : null, side);
 }
@@ -116,17 +175,9 @@ export async function decideAppSpace(
 ): Promise<AppSpaceDecision> {
   const { storage } = deps;
   const { caller } = ask;
-  if (!isAppId(ask.appId)) return refuse(404, 'APP_NOT_FOUND', `"${ask.appId}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
-  const app = await storage.getAppIdentity(ask.appId);
-  if (!app) return refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
-
-  const isAppToken = caller.roles.includes('app');
-  const ownApp = isAppToken && typeof ask.appClaim === 'string' && equalAppId(ask.appClaim, `${app.ownerName}/${app.filename}`);
-  // An app token works on the side its origin gave it; nobody else's choice of side reaches it.
-  const side: AppSpaceSide = isAppToken ? (ask.draftClaim ? 'draft' : 'live') : (ask.side ?? 'live');
-
-  // A token of another app, and an ecosystem app, are readers of public parts and nothing else.
-  const outsider = (isAppToken && !ownApp) || caller.kind === 'ecosystem';
+  const at = await spaceCaller(storage, ask);
+  if (!at.ok) return at;
+  const { app, side, ownApp, outsider, closed } = at;
   const rung = outsider ? null : await builderRung(storage, caller, app);
   const isAgent = caller.kind === 'agent' && !caller.anonymous;
 
@@ -146,12 +197,12 @@ export async function decideAppSpace(
       return refuse(403, 'SCOPE_DENIED', 'Writing in an app space needs the app:write permission. The owner adds it to this agent on the Agents page.');
     }
     await touchSpace(storage, app, 'write');
-    return { ok: true, app, side: wantedSide, audience: null, builder: true, reads: ALL_AUDIENCES, space: null };
+    return { ok: true, app, side: wantedSide, audience: null, builder: true, reads: ALL_AUDIENCES, space: null, closed };
   }
 
   if (ask.act === 'usage') {
-    if (rung !== null) return { ok: true, app, side, audience: null, builder: true, reads: ALL_AUDIENCES, space: null };
-    if (!caller.anonymous && await caller.operator()) return { ok: true, app, side, audience: null, builder: false, operatorRead: true, reads: ALL_AUDIENCES, space: null };
+    if (rung !== null && !at.moderating) return { ok: true, app, side, audience: null, builder: true, reads: ALL_AUDIENCES, space: null, closed };
+    if (!caller.anonymous && await caller.operator()) return { ok: true, app, side, audience: null, builder: false, operatorRead: true, reads: ALL_AUDIENCES, space: null, closed };
     return refuse(caller.anonymous ? 401 : 403, caller.anonymous ? 'AUTH_REQUIRED' : 'FORBIDDEN', 'The use of an app space is shown to its owner, its collaborators and the operator.');
   }
 
@@ -168,12 +219,12 @@ export async function decideAppSpace(
     }
     reads = reads.filter(r => r === 'public');
   }
-  if (reads.includes(audience)) {
+  if (reads.includes(audience) && !at.moderating) {
     await touchSpace(storage, app, 'read');
-    return { ok: true, app, side, audience, builder: rung !== null, reads, space };
+    return { ok: true, app, side, audience, builder: rung !== null, reads, space, closed };
   }
   if (!caller.anonymous && !caller.visitor && await caller.operator()) {
-    return { ok: true, app, side, audience, builder: false, operatorRead: true, reads: ALL_AUDIENCES, space };
+    return { ok: true, app, side, audience, builder: false, operatorRead: true, reads: ALL_AUDIENCES, space, closed };
   }
   if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'This part of the app space is not public. Sign in to read it.');
   return refuse(403, 'FORBIDDEN', side === 'draft'

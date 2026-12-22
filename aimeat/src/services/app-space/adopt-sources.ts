@@ -14,13 +14,19 @@
  *   WHOSE FILES. Only the app's owner and the owner's own agents are sources: a person's agents act in
  *   the person's name and what they stored is the person's (security rule "the owner sees everything
  *   their own agents hold"). An address in another person's storage is listed as `not_taken` and never
- *   read further. An address on another host is not this node's and is left out.
+ *   read further. An address on another host is not this node's and is left out. Of the owner's own
+ *   files an agent takes the ones it may read (./adopt-access.ts); the others are named there too.
  *
- *   BOUNDED. At most SOURCE_FILES_MAX files per source and SOURCES_MAX sources, read in pages.
- * @structure findAdoptSources · pubAddressesIn · targetFolderFor · AdoptSource · SOURCES_MAX ·
- *   SOURCE_FILES_MAX
- * @usage const found = await findAdoptSources({ storage, config }, app);
+ *   BOUNDED. At most SOURCE_FILES_MAX files per source and SOURCES_MAX sources, read in pages. The
+ *   page is its author's to fill, up to the app size limit, so the work on its addresses grows with
+ *   their number and never with its square.
+ * @structure findAdoptSources · pubAddressesIn · replaceAddresses · replaceLeadingAddress ·
+ *   targetFolderFor · AdoptSource · SOURCES_MAX · SOURCE_FILES_MAX · NOT_TAKEN_MAX
+ * @usage const found = await findAdoptSources({ storage, config }, app, { reader });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — Security review portion 30. What an agent may not read is left out and named
+ *     (F-4778550c81); the manifest's visibility is kept (F-4a431fc3de); an address is found under its
+ *     base, and replaced, in one pass over the page (F-ea4a406818).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5, plan Development doc-mxfvxpnn5qqn).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -29,11 +35,14 @@ import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { appDisplayName } from '../app/app-ref.js';
 import { isSpacePath } from './files.js';
+import type { AdoptReader } from './adopt-access.js';
 
 /** The most distinct sources one plan reads. */
 export const SOURCES_MAX = 50;
 /** The most files one source may hold for the plan to read it whole. */
 export const SOURCE_FILES_MAX = 5000;
+/** The most addresses in other people's storage one plan names; the rest are counted. */
+export const NOT_TAKEN_MAX = 500;
 const PAGE = 500;
 
 /** One address the app names, as it is written in the page or the manifest. */
@@ -67,12 +76,14 @@ export interface AdoptSource {
 
 export interface AdoptFound {
   sources: AdoptSource[];
-  /** Addresses in another person's storage: never taken. */
+  /** What is not taken, with the reason: another person's storage, and what the caller may not read. */
   not_taken: Array<{ written: string; principal: string; reason: string }>;
+  /** How many addresses in other people's storage are past the NOT_TAKEN_MAX that `not_taken` names. */
+  not_taken_more: number;
   /** Addresses that name no file the node holds. */
   missing: string[];
-  /** The owner's aimeat-assets manifest key, when it exists. */
-  manifest: { key: string; value: unknown } | null;
+  /** The owner's aimeat-assets manifest key, when it exists, and whether the record is public. */
+  manifest: { key: string; value: unknown; is_public: boolean } | null;
   /** The page bytes the addresses were read from, for the page draft. */
   page: { version: number; html: string } | null;
 }
@@ -84,6 +95,7 @@ function decoded(part: string): string | null {
 }
 
 const PUB_RE =/(?:https?:\/\/[A-Za-z0-9.-]+(?::\d+)?)?\/v1\/pub\/([^/"'`\s<>?#()\\]+)\/([^"'`\s<>?#()\\]*)/g;
+const LEADING_RE = new RegExp(`^${PUB_RE.source}`);
 
 /** The `/v1/pub` addresses in a text, on this node's own origin or written relative. */
 export function pubAddressesIn(text: string, baseUrl: string): PubAddress[] {
@@ -101,6 +113,44 @@ export function pubAddressesIn(text: string, baseUrl: string): PubAddress[] {
     out.push({ written, principal, key });
   }
   return out;
+}
+
+/** Characters that end an address in text without ending it for PUB_RE: `…/ship.png,` in a list. */
+const AFTER_ADDRESS = /[,;:|&*!$=[\]{}]/;
+
+/**
+ * The addresses of a text replaced in one pass, each looked up whole; `count` is how many were. An
+ * address with punctuation after it is looked up without it too, at most 8 times, so a page of a
+ * hundred thousand addresses takes one reading and not one for each address.
+ */
+export function replaceAddresses(text: string, to: ReadonlyMap<string, string>): { text: string; count: number } {
+  let count = 0;
+  const next = text.replace(PUB_RE, written => {
+    const found = addressFor(written, to);
+    if (found === null) return written;
+    count++;
+    return found;
+  });
+  return { text: next, count };
+}
+
+function addressFor(written: string, to: ReadonlyMap<string, string>): string | null {
+  const whole = to.get(written);
+  if (whole !== undefined) return whole;
+  for (let i = written.length - 1, tries = 0; i > 0 && tries < 8; i--) {
+    if (!AFTER_ADDRESS.test(written[i])) continue;
+    tries++;
+    const cut = to.get(written.slice(0, i));
+    if (cut !== undefined) return cut + written.slice(i);
+  }
+  return null;
+}
+
+/** A text that starts with an address, with that address replaced; any other text as it is. */
+export function replaceLeadingAddress(text: string, to: ReadonlyMap<string, string>): string {
+  const written = LEADING_RE.exec(text)?.[0];
+  const found = written ? addressFor(written, to) : null;
+  return written && found !== null ? found + text.slice(written.length) : text;
 }
 
 /**
@@ -138,15 +188,66 @@ type Deps = { storage: Storage; config: AimeatConfig };
 /** The owner's aimeat-assets manifest key of an app (the library's default, `<app>.assets`). */
 export const manifestKeyOf = (app: Pick<AppIdentityRow, 'filename'>): string => `${appDisplayName(app.filename)}.assets`;
 
-/** Read the app's page and manifest and the files they name; `pageOnly` reads the page alone. */
-export async function findAdoptSources(deps: Deps, app: AppIdentityRow, opts: { pageOnly?: boolean } = {}): Promise<AdoptFound> {
+/** One key the app names in one principal's storage, and every way it writes the address. */
+interface Named { written: Set<string>; principal: string; key: string }
+
+/**
+ * The addresses without the ones a named base covers, whose spellings join the outermost base over
+ * them. One walk down the folders of each key, so a page of hundreds of thousands of addresses takes
+ * as long as reading them (it compared every address with every base).
+ */
+function foldIntoBases(named: Named[]): Named[] {
+  interface Folder { next: Map<string, Folder>; base?: Named }
+  const roots = new Map<string, Folder>();
+  const rootOf = (principal: string): Folder => {
+    let r = roots.get(principal);
+    if (!r) roots.set(principal, r = { next: new Map() });
+    return r;
+  };
+  // The folders of a key: `a/b/` and `a/b/file` are both in a, then b.
+  const foldersOf = (key: string): string[] => key.split('/').slice(0, -1);
+  for (const e of named) {
+    if (!e.key.endsWith('/')) continue;
+    let at = rootOf(e.principal);
+    for (const s of foldersOf(e.key)) {
+      let next = at.next.get(s);
+      if (!next) at.next.set(s, next = { next: new Map() });
+      at = next;
+    }
+    at.base = e;
+  }
+  return named.filter(e => {
+    let at: Folder | undefined = roots.get(e.principal);
+    for (const s of foldersOf(e.key)) {
+      at = at?.next.get(s);
+      if (!at) return true;
+      if (at.base && at.base !== e) {
+        for (const w of e.written) at.base.written.add(w);
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+/**
+ * Read the app's page and manifest and the files they name. `pageOnly` reads the page alone; `reader`
+ * is who runs the tool, and what it may not read is left out and named in `not_taken`.
+ */
+export async function findAdoptSources(
+  deps: Deps, app: AppIdentityRow, opts: { pageOnly?: boolean; reader?: AdoptReader } = {},
+): Promise<AdoptFound> {
   const { storage, config } = deps;
   const slug = appDisplayName(app.filename);
   const published = await storage.getApp(app.ownerGhii, app.filename);
   const html = published?.data ? Buffer.from(published.data).toString('utf8') : '';
   const manifestKey = manifestKeyOf(app);
   const manifestRec = opts.pageOnly ? null : await storage.getMemory(app.ownerGhii, manifestKey);
-  const manifest = manifestRec ? { key: manifestKey, value: manifestRec.value } : null;
+  const notTaken: AdoptFound['not_taken'] = [];
+  const hidden = manifestRec && opts.reader ? await opts.reader.record(manifestRec) : null;
+  if (hidden) notTaken.push({ written: manifestKey, principal: app.ownerGhii, reason: hidden });
+  const manifest = manifestRec && !hidden
+    ? { key: manifestKey, value: manifestRec.value, is_public: manifestRec.visibility === 'public' } : null;
 
   const addresses = [
     ...pubAddressesIn(html, config.baseUrl),
@@ -154,12 +255,14 @@ export async function findAdoptSources(deps: Deps, app: AppIdentityRow, opts: { 
   ];
 
   // One source per principal and key; a file under a base the app also names is that base's.
-  const byId = new Map<string, { written: Set<string>; principal: string; key: string }>();
-  const notTaken: AdoptFound['not_taken'] = [];
+  const byId = new Map<string, Named>();
+  const others = new Set<string>();
   for (const a of addresses) {
     const principal = storedOwner(a.principal, config.nodeId);
     if (!ownersOwn(app, principal)) {
-      if (!notTaken.some(n => n.written === a.written)) {
+      if (others.has(a.written)) continue;
+      others.add(a.written);
+      if (others.size <= NOT_TAKEN_MAX) {
         notTaken.push({ written: a.written, principal, reason: 'This is another person\'s storage. Only the app owner\'s files and the files of the owner\'s own agents move into the app space.' });
       }
       continue;
@@ -169,38 +272,44 @@ export async function findAdoptSources(deps: Deps, app: AppIdentityRow, opts: { 
     entry.written.add(a.written);
     byId.set(id, entry);
   }
-  const bases = [...byId.values()].filter(e => e.key === '' || e.key.endsWith('/'));
-  for (const [id, e] of byId) {
-    const covered = bases.some(b => b !== e && b.principal === e.principal && e.key.startsWith(b.key));
-    if (covered) {
-      const base = bases.find(b => b !== e && b.principal === e.principal && e.key.startsWith(b.key))!;
-      for (const w of e.written) base.written.add(w);
-      byId.delete(id);
-    }
-  }
 
   const sources: AdoptSource[] = [];
   const missing: string[] = [];
-  for (const e of [...byId.values()].slice(0, SOURCES_MAX)) {
-    const base = e.key === '' || e.key.endsWith('/');
-    let items: AdoptSource['items'] = [];
+  for (const e of foldIntoBases([...byId.values()]).slice(0, SOURCES_MAX)) {
+    const base = e.key.endsWith('/');
+    const items: AdoptSource['items'] = [];
+    let seen = 0;
+    let left = 0;
+    let why = '';
     let truncated = false;
+    const take = async (rows: StorageFileRecord[]): Promise<void> => {
+      const got = opts.reader ? await opts.reader.files(rows) : { taken: rows, left: 0, reason: '' };
+      for (const r of got.taken) items.push({ key: r.key, size: r.size, mimeType: r.mimeType, visibility: r.visibility });
+      seen += rows.length;
+      left += got.left;
+      why = got.reason || why;
+    };
     if (base) {
       let after: string | undefined;
       for (;;) {
         const rows = await storage.listStorageFilesPage(e.principal, { prefix: e.key, limit: PAGE, ...(after ? { after } : {}) });
-        for (const r of rows) {
-          if (items.length >= SOURCE_FILES_MAX) { truncated = true; break; }
-          items.push({ key: r.key, size: r.size, mimeType: r.mimeType, visibility: r.visibility });
-        }
+        const room = SOURCE_FILES_MAX - seen;
+        truncated = rows.length > room;
+        await take(rows.slice(0, room));
         if (truncated || rows.length < PAGE) break;
         after = rows[rows.length - 1].key;
       }
     } else {
       const meta = await storage.getStorageFileMeta(e.principal, e.key);
-      if (meta) items = [{ key: meta.key, size: meta.size, mimeType: meta.mimeType, visibility: meta.visibility }];
+      if (meta) await take([meta]);
     }
-    if (items.length === 0) { missing.push(...e.written); continue; }
+    if (left > 0) {
+      notTaken.push({ written: [...e.written][0], principal: e.principal, reason: `${left} of the ${seen} files here are left out. ${why}` });
+    }
+    if (items.length === 0) {
+      if (left === 0) for (const w of e.written) missing.push(w);
+      continue;
+    }
     // A key that is no space path (a character the space does not take) gets a cleaned name; a base
     // that was the app's own top folder goes to `content/`, never to the whole space.
     const cleaned = cleanPath(targetFolderFor(e.key, slug));
@@ -210,10 +319,11 @@ export async function findAdoptSources(deps: Deps, app: AppIdentityRow, opts: { 
     sources.push({
       written: [...e.written], principal: e.principal, prefix: e.key, base,
       target: safeTarget, files: items.length, bytes: items.reduce((n, i) => n + i.size, 0),
-      not_public: items.filter(i => i.visibility !== 'public').length, truncated, items,
+      // A file left out counts too: the part is for the builders while its folder holds one, copied or not.
+      not_public: items.filter(i => i.visibility !== 'public').length + left, truncated, items,
     });
   }
-  return { sources, not_taken: notTaken, missing, manifest, page: published ? { version: published.versionNumber, html } : null };
+  return { sources, not_taken: notTaken, not_taken_more: Math.max(0, others.size - NOT_TAKEN_MAX), missing, manifest, page: published ? { version: published.versionNumber, html } : null };
 }
 
 /** Each segment of a path in the characters a space path takes. */

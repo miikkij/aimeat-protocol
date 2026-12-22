@@ -20,13 +20,15 @@
  *   row names and removes it then. The sweep is also what removes the objects of an erased account,
  *   whose rows go by a cascade that runs in each provider and never passes through here.
  * @structure FileStoreTarget · FileStoreResolver · wrapStorageWithFileStores · directUploadTarget ·
- *   storedObjectFacts · discardStorageObject · adoptStorageObject · replaceStorageFileContent ·
+ *   fileGoesToDatabase · storedObjectFacts · discardStorageObject · adoptStorageObject · replaceStorageFileContent ·
  *   directDownloadUrl · RelocateOptions ·
  *   RELOCATE_ATTEMPTS · relocateStorageFile
  * @usage wrapStorageWithFileStores(storage, resolver);   // once, right after createStorage
  *   await relocateStorageFile(storage, owner, key, target);   // the move actions
  *   const up = await directUploadTarget(storage, owner, undefined, 'image/png', 3600);   // client PUTs to up.url
  * @version-history
+ *   v1.6.0 — 2026-12-22 — fileGoesToDatabase: whether a write moves bytes to an object store, asked before
+ *     it runs in a transaction (services/app-space/file-write.ts, security review portion 30).
  *   v1.5.0 — 2026-12-13 — replaceStorageFileContent: new content for a file, written only while the row
  *     is the version that was checked (an approved change to a public file; finding
  *     f-portionm2-public-bytes-replace).
@@ -224,6 +226,17 @@ export async function directUploadTarget(storage: Storage, ownerGaii: string, ch
   const url = target.store.signedUrl(objectKey, { kind: 'write', expiresInSec, contentType });
   if (!url) return null;
   return { blobRef: formatBlobRef(target.storeId, objectKey), url, headers: signedWriteHeaders(target.store.kind, contentType) };
+}
+
+/**
+ * Whether createStorageFile would keep this file's bytes in the database: a write that touches no
+ * object store may run inside a transaction, and one that does must not hold it over the network.
+ */
+export async function fileGoesToDatabase(storage: Storage, file: Pick<StorageFileRecord, 'ownerGaii' | 'storeChoice' | 'size' | 'mimeType'>): Promise<boolean> {
+  const raw = rawOf(storage);
+  if (!raw) return true;
+  const resolved = await raw.resolver.forWrite(file.ownerGaii, file.storeChoice);
+  return !resolved || !targetTakes(resolved, file.size, file.mimeType);
 }
 
 /** The size and type of the object a reference names, or null when it is not there (not uploaded yet). */

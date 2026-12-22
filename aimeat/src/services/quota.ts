@@ -9,6 +9,9 @@
  * Micro-memory:  default 500 KB total per agent (hard limit)
  *
  * @version-history
+ *   2026-12-22 — checkStorageQuota takes `replacesKey`: a file stored over one with the same key counts
+ *     the difference, for a person's file and an app space's. Both sizes counted, so a new version of a
+ *     file near the quota was billed or refused for space it did not take (security review portion 30, C1).
  *   2026-12-18 — checkStorageQuota takes `inFlightBytes`: bytes the same writer has asked for and not
  *     stored yet count toward the projected total, while the store's own size test reads this file
  *     alone (ctx.files.write through the shared write, security review portion 26, FY3).
@@ -35,7 +38,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { Storage, StorageFileRecord } from '../storage/interface.js';
 import { localAccountOf } from '../utils/gaii.js';
 import { checkMemoryQuotaAlarm } from './quota-alarm.js';
 import { writesToOwnStore } from './file-store/file-store-resolver.js';
@@ -62,13 +65,16 @@ export async function getMemoryTotalBytes(storage: Storage, gaii: string): Promi
 /** Calculate total storage file size for an agent (sum of file.size). A file kept in the storage its
  *  owner connected (`owner:` reference) is kept at their expense and is not counted. */
 export async function getStorageTotalBytes(storage: Storage, gaii: string): Promise<number> {
-    const files = await storage.listStorageFiles(gaii);
-    let total = 0;
-    for (const f of files) {
-        if (f.blobRef?.startsWith('owner:')) continue;
-        total += f.size;
-    }
-    return total;
+    return totalFileBytes(await storage.listStorageFiles(gaii));
+}
+
+const totalFileBytes = (files: Array<Pick<StorageFileRecord, 'size' | 'blobRef'>>): number =>
+    files.reduce((total, f) => total + countedFileBytes(f), 0);
+
+/** What one stored file uses of its owner's storage quota: its size, or nothing for no file and for
+ *  one kept in the storage its owner connected. */
+function countedFileBytes(file: Pick<StorageFileRecord, 'size' | 'blobRef'> | null | undefined): number {
+    return !file || file.blobRef?.startsWith('owner:') ? 0 : file.size;
 }
 
 /**
@@ -194,29 +200,39 @@ export async function checkStorageQuota(
      * the person's own store takes the file is asked about this file's size alone.
      */
     inFlightBytes = 0,
+    /**
+     * The key the file is stored under: a file already there is replaced, so only the difference is
+     * new. A write that adds nothing passes and costs nothing, over the quota or not.
+     */
+    replacesKey?: string,
 ): Promise<QuotaCheckResult> {
     // A file of an app's own space meets the app space limits, and the app's owner pays the excess.
     const space = parseAppSpaceOwner(gaii);
     if (space) {
         const app = await storage.getAppIdentity(space.appId);
         if (!app) return { allowed: false, currentBytes: 0, quotaBytes: 0, overageBytes: 0, overageMorsels: 0, reason: 'The app this space belongs to is gone.' };
-        const q = await checkAppSpaceQuota(config, storage, { app, addBytes: additionalBytes + inFlightBytes });
+        const addBytes = additionalBytes + inFlightBytes;
+        const replacingBytes = replacesKey ? countedFileBytes(await storage.getStorageFileMeta(gaii, replacesKey)) : 0;
+        const q = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes });
         return {
             allowed: q.allowed, currentBytes: q.app.bytes, quotaBytes: q.app.quotaBytes,
-            overageBytes: Math.max(0, q.app.bytes + additionalBytes + inFlightBytes - q.app.quotaBytes), overageMorsels: q.overageMorsels,
+            overageBytes: Math.max(0, q.app.bytes + addBytes - replacingBytes - q.app.quotaBytes), overageMorsels: q.overageMorsels,
             ...(q.reason ? { reason: q.reason } : {}),
         };
     }
-    const currentBytes = await getStorageTotalBytes(storage, gaii);
+    const files = await storage.listStorageFiles(gaii);
+    const currentBytes = totalFileBytes(files);
+    const replacingBytes = replacesKey ? countedFileBytes(files.find(f => f.key === replacesKey)) : 0;
     // A file that goes to the storage its owner connected uses none of the node's. A small file the
     // store does not take stays in the database and counts (store-takes.ts).
     if (additionalBytes > 0 && await writesToOwnStore({ storage, config }, gaii, storeChoice, { size: additionalBytes, mimeType })) {
         return { allowed: true, currentBytes, quotaBytes: config.storageQuotaMb * 1024 * 1024, overageBytes: 0, overageMorsels: 0 };
     }
-    const projectedBytes = currentBytes + additionalBytes + inFlightBytes;
+    const added = additionalBytes + inFlightBytes - replacingBytes;
+    const projectedBytes = currentBytes + added;
     const quotaBytes = config.storageQuotaMb * 1024 * 1024;
 
-    if (projectedBytes <= quotaBytes) {
+    if (projectedBytes <= quotaBytes || (replacingBytes > 0 && added <= 0)) {
         return { allowed: true, currentBytes, quotaBytes, overageBytes: 0, overageMorsels: 0 };
     }
 

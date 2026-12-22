@@ -18,6 +18,8 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.5.1 — 2026-12-22 — A file is sent as cacheable by anyone only when locateSpaceFile says every
+ *     reader gets it: never one of an app the operator hid (security review portion 30).
  *   v1.5.0 — 2026-12-15 — GET .../space/files/* with `?details=true` answers the file's details as JSON,
  *     and the text of a small text file (spaceFileDetails, the answer of aimeat_app_space_read), so the
  *     CLI dispatch reads a file as the node MCP tool does.
@@ -194,7 +196,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     }
     const out = await locateSpaceFile(deps, { ...askOf(req), path: pathOf(req) });
     if (!out.ok) return refuse(res, out);
-    const shared = out.audience === 'public' && out.side === 'live';
+    const { shared } = out;
     // A public part is the same for everyone and may be cached and read from another origin; any other is not.
     res.setHeader('Cache-Control', shared ? 'public, max-age=300' : 'private, no-store');
     res.setHeader('Cross-Origin-Resource-Policy', shared ? 'cross-origin' : 'same-site');
