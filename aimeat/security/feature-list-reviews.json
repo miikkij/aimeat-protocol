@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:37ef6dda217e26dd51324633"
+      "digest": "sha256:67b83c2062a7804138fd3dc8"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-21",
@@ -410,12 +410,12 @@
       "digest": "sha256:83aa002c0d8cfb9e215d81e5"
     },
     "22. Companion projects": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "python/aimeat-crewai/pyproject.toml",
         "python/aimeat-crewai/README.md"
       ],
-      "digest": "sha256:c47571d15936ea81b5fd9431"
+      "digest": "sha256:3b6fb0c77be5f9a797105d2e"
     },
     "23. Removed, and what replaced it": {
       "reviewedOn": "2026-11-19",
@@ -1151,10 +1151,10 @@
       "aimeat/src/data/library-packs/sdk.ts": "5258302e5ac0b9a5",
       "aimeat/src/data/library-packs/translations.ts": "80082f90fca63207",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
-      "aimeat/src/data/library-packs/vendored-creative.ts": "8b7ae34a63c3c891",
+      "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
       "aimeat/src/data/library-packs/vendored-maps.ts": "2f095deb037c6de9",
       "aimeat/src/data/library-packs/vendored-media.ts": "28ceec528cc4b6e4",
-      "aimeat/src/data/library-packs/vendored-motion.ts": "47b1418f6c0b0108",
+      "aimeat/src/data/library-packs/vendored-motion.ts": "a77419c5549fb88c",
       "aimeat/src/data/library-packs/vendored.ts": "2e981cb05c8a9991",
       "aimeat/src/tool-catalog/definitions/designbook.ts": "c94ece8bf2d36a4c",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
@@ -1416,7 +1416,7 @@
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"
     },
     "22. Companion projects": {
-      "python/aimeat-crewai/pyproject.toml": "5ffdbd485d8e5ef9",
+      "python/aimeat-crewai/pyproject.toml": "e86d5f1045dab63f",
       "python/aimeat-crewai/README.md": "4fd2b0186551f35e"
     },
     "23. Removed, and what replaced it": {

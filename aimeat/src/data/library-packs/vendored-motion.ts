@@ -17,6 +17,7 @@
  *   v1.2.0 — 2026-10-25 — motion 13.5.1 and lenis 1.3.27, both in place.
  *   v1.3.0 — 2026-12-11 — motion 15.0.2 and anime.js 5.0.1 as new files (motion@15, anime@5) that
  *     the packs now include; motion@13 and anime@4 stay for the apps that name them. lenis 1.3.30 in place.
+ *   v1.3.1 — 2026-12-22 — motion 15.0.3, anime.js 5.1.0 and lenis 1.3.32, all in place.
  */
 import type { LibraryPack } from '../library-packs.js';
 
@@ -31,7 +32,7 @@ export const MOTION_PACKS: LibraryPack[] = [
     url: '/lib/motion@15.min.js',
     include: ['<script src="{{BASE_URL}}/lib/motion@15.min.js"></script>'],
     requires: [],
-    version: '15.0.2',
+    version: '15.0.3',
     majorPin: 'motion@15 (motion@13.min.js stays for the apps that name it; a future Motion 16 ships as motion@16.min.js, this file never changes)',
     license: 'MIT',
     sourceUrl: 'https://motion.dev',
@@ -75,9 +76,10 @@ export const MOTION_PACKS: LibraryPack[] = [
       { version: '13.1.1', date: '2026-09-02', summary: 'Initial vendoring of motion 13.1.1 UMD at /lib/motion@13.min.js. The vanilla core of Framer Motion, so apps get springs, scroll-linked progress and enter-on-view without a framework. The @13 filename is the compatibility contract: a future Motion 14 ships as a NEW motion@14.min.js file and this one is never touched again.' },
       { version: '13.5.1', date: '2026-10-25', summary: 'motion 13.1.1 -> 13.5.1 in place at /lib/motion@13.min.js. Nothing is removed from window.Motion and sixteen names are added; the seven documented here (animate, scroll, inView, stagger, spring, press, hover) behave as before. New: animate.addEffect for a custom animated value, a negative spring bounce that undershoots instead of overshooting, and a smaller, faster animate and scroll. Motion 14 (drag, animateLayout, grid stagger) is not on this node; it would ship as motion@14.min.js.' },
       { version: '15.0.2', date: '2026-12-11', summary: 'MAJOR, as a NEW file: Motion 15.0.2 at /lib/motion@15.min.js, and the pack now includes it, so a new app gets Motion 15. /lib/motion@13.min.js stays byte for byte for the apps that name it. The seven documented calls (animate, scroll, inView, stagger, spring, press, hover) keep their form, so code written for 13 runs unchanged. Added on window.Motion: drag, pinch and animateLayout. Removed are only internal names no app should call. The file grows from about 141 kB to 202 kB. The Atelier kit\'s motion parts load this file too.' },
+      { version: '15.0.3', date: '2026-12-22', summary: 'motion 15.0.2 -> 15.0.3 in place at /lib/motion@15.min.js, fixes only: unitless SVG values animate as px in Firefox, a drag ends only from the pointer that started it, an error thrown in one frame callback no longer stops the animation loop, and layout coordinates hold when a fixed body locks scrolling. No call changes form.' },
     ],
     interviewTriggers: ['liike', 'animaatio', 'animation', 'motion', 'spring', 'jousi', 'scroll', 'vieritys', 'parallax', 'transition', 'siirtymä'],
-    sizeEstimate: '~202KB',
+    sizeEstimate: '~205KB',
     status: 'preview',
     modelTier: 'frontier',
     apiCaveat: 'This is the VANILLA global Motion 15, not framer-motion and not React: no imports, no <motion.div>, no useAnimate. Call Motion.animate(el, keyframes, options), and springs are options ({ type: "spring", stiffness, damping }), not an easing string. The Motion One v10 `animate(el, {...}, { easing: "ease-out" })` form a model may remember is gone; the option is `ease`.',
@@ -92,7 +94,7 @@ export const MOTION_PACKS: LibraryPack[] = [
     url: '/lib/anime@5.min.js',
     include: ['<script src="{{BASE_URL}}/lib/anime@5.min.js"></script>'],
     requires: [],
-    version: '5.0.1',
+    version: '5.1.0',
     majorPin: 'anime@5 (anime@4.min.js stays for the apps that name it; a future anime 6 ships as anime@6.min.js, this file never changes)',
     license: 'MIT',
     sourceUrl: 'https://animejs.com',
@@ -150,6 +152,7 @@ export const MOTION_PACKS: LibraryPack[] = [
     changelog: [
       { version: '4.5.0', date: '2026-09-02', summary: 'Initial vendoring of animejs 4.5.0 UMD at /lib/anime@4.min.js. v4 is a full rewrite: window.anime is a namespace (anime.animate, anime.createTimeline, anime.stagger, anime.utils) and the v3 anime({ targets }) callable is gone, so the pack doc contains the v4 idioms. The @4 filename is the compatibility contract: a future v5 ships as a NEW anime@5.min.js file.' },
       { version: '5.0.1', date: '2026-12-11', summary: 'MAJOR, as a NEW file: anime.js 5.0.1 at /lib/anime@5.min.js, and the pack now includes it, so a new app gets v5. /lib/anime@4.min.js stays byte for byte for the apps that name it. Nothing is removed from window.anime; parseColor, stretchAnimation, refreshTweens and version are added. What changes for v4 code: duration is read only (use .stretch(ms)), a new animation also replaces a delayed one on the same property, timeline children apply their from values when added, .then() resolves with the callback\'s result, utils.get returns rgba() colours. Playback is 1.2 to 3 times faster for transforms and timelines. The Atelier kit\'s anime parts load this file too.' },
+      { version: '5.1.0', date: '2026-12-22', summary: 'anime.js 5.0.1 -> 5.1.0 in place at /lib/anime@5.min.js. One behaviour change: a boolean value on a plain object or a DOM property stays a boolean (utils.set(settings, { enabled: true }) sets true, not 1), flips at half of its tween instead of passing through the numbers between 0 and 1, and skips the modifier of its animation; a CSS property still gets 1 or 0. Fixed: a number on a CSS property whose value is auto (animate(el, { height: 200 })) no longer ends at 0px, and onScroll\'s onLeave runs when the scroll stops exactly on an edge.' },
     ],
     interviewTriggers: ['animaatio', 'animation', 'timeline', 'aikajana', 'stagger', 'porrastus', 'sequence', 'liike', 'svg', 'carousel', 'karuselli'],
     sizeEstimate: '~128KB',
@@ -170,7 +173,7 @@ export const MOTION_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/lib/lenis@1.min.js"></script>',
     ],
     requires: [],
-    version: '1.3.30',
+    version: '1.3.32',
     majorPin: 'lenis@1 (a future Lenis 2 ships as lenis@2.min.js + lenis@2.css, these files never change)',
     license: 'MIT',
     sourceUrl: 'https://lenis.darkroom.engineering',
@@ -218,9 +221,10 @@ export const MOTION_PACKS: LibraryPack[] = [
       { version: '1.3.26', date: '2026-09-02', summary: 'Initial vendoring of lenis 1.3.26 at /lib/lenis@1.min.js plus the required /lib/lenis@1.css. The @1 filenames are the compatibility contract: a future Lenis 2 ships as new files beside these. The one thing to know against older examples is that 1.x has autoRaf, so the hand-written requestAnimationFrame loop is not only unnecessary but harmful.' },
       { version: '1.3.27', date: '2026-10-25', summary: 'lenis 1.3.26 -> 1.3.27 in place, same files and options. destroy() now removes the lenis class from <html> for good (it used to come back), and scrollTo() accepts an SVG element as its target.' },
       { version: '1.3.30', date: '2026-12-11', summary: 'lenis 1.3.27 -> 1.3.30 in place, same files and options; lenis@1.css is unchanged. With autoRaf the frame loop now stops while nothing moves, so a resting page costs no frames. lock() and unlock() hold gestures for as long as needed, reset() is public (stop a glide before your own code scrolls the page), a locked scrollTo gives way to a touch pan already under way, wheel steps smaller than a pixel add up instead of being lost, isScrolling and the lenis-scrolling class always return to false, and allowNestedScroll: "smooth" smooth-scrolls nested scrollers (Lenis.get(element) returns their instance).' },
+      { version: '1.3.32', date: '2026-12-22', summary: 'lenis 1.3.30 -> 1.3.32 in place, both files; the options you already use keep their meaning. New and off by default: smoothKeyboard: true makes the arrow keys, Page Up and Down, Space, Home and End glide like the wheel, and data-lenis-prevent-keyboard on an element leaves its keys native. A mouse wheel in Firefox is always read in lines, an anchor whose id contains % scrolls to its target, and a link with an invalid href no longer throws on click.' },
     ],
     interviewTriggers: ['scroll', 'vieritys', 'smooth scroll', 'pehmeä vieritys', 'parallax', 'liike', 'motion', 'storytelling', 'landing'],
-    sizeEstimate: '~18KB + 1KB CSS',
+    sizeEstimate: '~24KB + 1KB CSS',
     status: 'preview',
     modelTier: 'frontier',
     apiCaveat: 'Lenis 1.x runs its own frame loop: `new Lenis({ autoRaf: true })` and NO hand-written requestAnimationFrame(lenis.raf) loop, which every older example shows and which double-drives the scroll. /lib/lenis@1.css is required, not optional. A container instead of the page is { wrapper, content }.',

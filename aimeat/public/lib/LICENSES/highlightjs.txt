@@ -1,4 +1,4 @@
-highlight.js 11.12.0 (@highlightjs/cdn-assets)
+highlight.js 11.13.0 (@highlightjs/cdn-assets)
 
 BSD 3-Clause License
 

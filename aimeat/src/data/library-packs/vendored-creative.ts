@@ -9,6 +9,7 @@
  * @structure CREATIVE_PACKS: LibraryPack[]
  * @usage Imported by ./vendored.ts only. Do not import directly.
  * @version-history
+ *   v1.4.3 — 2026-12-22 — pixi.js 8.24.0 in place.
  *   v1.4.2 — 2026-12-21 — The three and three-world aiDocs say that the renderer throws without WebGL
  *     and the app shows a message instead (three apps on aimeat.io broke on it, 2026-12-21).
  *   v1.4.1 — 2026-12-11 — The deprecated three, p5 and phaser packs name no demo template; p5v2's demo
@@ -214,7 +215,7 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/lib/pixi-unsafe-eval@8.min.js"></script>',
     ],
     requires: [],
-    version: '8.23.0',
+    version: '8.24.0',
     majorPin: 'pixi@8',
     license: 'MIT',
     sourceUrl: 'https://pixijs.com',
@@ -241,6 +242,7 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       { version: '8.20.1', date: '2026-07-17', summary: 'ADDED REQUIRED include: /lib/pixi-unsafe-eval@8.min.js (load after pixi). AEB-3 run aeb3-pixi-001 found PixiJS v8 cannot start under the published-app CSP (no unsafe-eval) without this companion — existing apps that load only pixi@8.min.js show a startup error and should add the second script tag.' },
       { version: '8.22.0', date: '2026-10-25', summary: 'pixi.js 8.20.1 -> 8.22.0 in place, both files. Two behaviour changes an existing app may notice. Pressing Tab on a fresh page now activates the accessibility layer, as the documented default always said; an app that does not want that passes accessibilityOptions: { activateOnTab: false } to app.init. Matrix.decompose(), setFromMatrix(), reparentChild() and replaceChild() now turn a mirrored matrix into a rotation and a negative scale instead of a skew. New: a federated contextmenu event on containers (sprite.on("contextmenu", e => e.preventDefault())), and accessibleText on buttons. The v8 idioms in this doc are unchanged.' },
       { version: '8.23.0', date: '2026-12-11', summary: 'pixi.js 8.22.0 -> 8.23.0 in place, both files. One behaviour change: an interactive ancestor of the object under the pointer (an interactive app.stage, for example) now receives globalpointermove, globalmousemove and globaltouchmove ONCE per move instead of twice; code that counted the calls sees half as many. New: PIXI.SmoothGraphics, a Graphics with the same drawing API whose edges and thin lines are anti-aliased in the shader without MSAA, and PIXI.DashLineShader for dashed strokes on it (smooth.context.customShader = new PIXI.DashLineShader({ dash: 10, gap: 5 })). Many WebGL and WebGPU fixes (buffer and index updates, render-target depth, Safari MSAA). The v8 idioms in this doc are unchanged.' },
+      { version: '8.24.0', date: '2026-12-22', summary: 'pixi.js 8.23.0 -> 8.24.0 in place, both files. Two behaviour changes an existing app may notice. A parent\'s on<event> property handler (panel.onpointertap = ...) now runs ONCE per event, after its children\'s handlers, instead of twice: a toggle in it no longer flips back, a child\'s stopPropagation() stops it, and code that skipped the second call must go. To run before the children, listen to the capture event (panel.on("pointerdowncapture", ...)). And destroy({ children: true }) now also destroys the GraphicsContext a Graphics made for itself, so a second Graphics built from it (new PIXI.Graphics(first.context)) throws on its next render: create the shared context yourself with new PIXI.GraphicsContext(), or pass context: false to destroy. The v8 idioms in this doc are unchanged.' },
     ],
     demoTemplateId: 'comp-pixi-stage',
     interviewTriggers: ['sprite', 'particle', 'webgl', '2d render', 'renderöinti'],

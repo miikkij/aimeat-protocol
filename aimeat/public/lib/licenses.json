@@ -191,18 +191,18 @@
     {
       "id": "motion15",
       "name": "Motion",
-      "version": "15.0.2",
+      "version": "15.0.3",
       "spdx": "MIT",
       "copyright": "Copyright (c) 2024 Motion B.V. (https://motion.dev)",
       "homepage": "https://motion.dev",
-      "source": "https://registry.npmjs.org/motion/-/motion-15.0.2.tgz (dist/motion.js)",
+      "source": "https://registry.npmjs.org/motion/-/motion-15.0.3.tgz (dist/motion.js)",
       "licenseFile": "LICENSES/motion.txt",
       "files": [
         "motion@15.min.js"
       ],
       "modified": false,
       "note": "Motion 15, served beside motion@13.min.js rather than over it. The licence text is unchanged from 13.",
-      "purl": "pkg:npm/motion@15.0.2"
+      "purl": "pkg:npm/motion@15.0.3"
     },
     {
       "id": "anime",
@@ -223,27 +223,27 @@
     {
       "id": "anime5",
       "name": "anime.js",
-      "version": "5.0.1",
+      "version": "5.1.0",
       "spdx": "MIT",
       "copyright": "Copyright (c) 2025 Julian Garnier",
       "homepage": "https://animejs.com",
-      "source": "https://registry.npmjs.org/animejs/-/animejs-5.0.1.tgz (dist/bundles/anime.umd.min.js)",
+      "source": "https://registry.npmjs.org/animejs/-/animejs-5.1.0.tgz (dist/bundles/anime.umd.min.js)",
       "licenseFile": "LICENSES/anime.txt",
       "files": [
         "anime@5.min.js"
       ],
       "modified": false,
       "note": "anime.js 5, served beside anime@4.min.js rather than over it. The licence text is unchanged from 4.5.0.",
-      "purl": "pkg:npm/animejs@5.0.1"
+      "purl": "pkg:npm/animejs@5.1.0"
     },
     {
       "id": "lenis",
       "name": "Lenis",
-      "version": "1.3.30",
+      "version": "1.3.32",
       "spdx": "MIT",
       "copyright": "Copyright (c) 2024 darkroom.engineering",
       "homepage": "https://lenis.darkroom.engineering",
-      "source": "https://cdn.jsdelivr.net/npm/lenis@1.3.30/dist/",
+      "source": "https://registry.npmjs.org/lenis/-/lenis-1.3.32.tgz (dist/)",
       "licenseFile": "LICENSES/lenis.txt",
       "files": [
         "lenis@1.min.js",
@@ -251,7 +251,7 @@
       ],
       "modified": false,
       "note": "Both files are needed: the stylesheet contains the html.lenis rules without which the hijacked scroll container never gets its height.",
-      "purl": "pkg:npm/lenis@1.3.30"
+      "purl": "pkg:npm/lenis@1.3.32"
     },
     {
       "id": "p5",
@@ -291,18 +291,18 @@
     {
       "id": "pixijs",
       "name": "PixiJS",
-      "version": "8.23.0",
+      "version": "8.24.0",
       "spdx": "MIT",
       "copyright": "Copyright (c) 2013-2023 Mathew Groves, Chad Engler",
       "homepage": "https://pixijs.com",
-      "source": "https://cdn.jsdelivr.net/npm/pixi.js@8.23.0/dist/",
+      "source": "https://registry.npmjs.org/pixi.js/-/pixi.js-8.24.0.tgz (dist/)",
       "licenseFile": "LICENSES/pixijs.txt",
       "files": [
         "pixi@8.min.js",
         "pixi-unsafe-eval@8.min.js"
       ],
       "modified": false,
-      "purl": "pkg:npm/pixi.js@8.23.0"
+      "purl": "pkg:npm/pixi.js@8.24.0"
     },
     {
       "id": "phaser",
@@ -448,18 +448,18 @@
     {
       "id": "dompurify",
       "name": "DOMPurify",
-      "version": "3.5.1",
+      "version": "3.5.2",
       "spdx": "(MPL-2.0 OR Apache-2.0)",
       "copyright": "Copyright (c) Cure53 and other contributors",
       "homepage": "https://github.com/cure53/DOMPurify",
-      "source": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz (dist/purify.min.js; tarball sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==)",
+      "source": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.2.tgz (dist/purify.min.js; tarball sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==)",
       "licenseFile": "LICENSES/dompurify.txt",
       "files": [
-        "dompurify@3.5.1/**"
+        "dompurify@3.5.2/**"
       ],
       "modified": false,
       "note": "Used under Apache-2.0. The licence file contains both texts the package ships.",
-      "purl": "pkg:npm/dompurify@3.5.1"
+      "purl": "pkg:npm/dompurify@3.5.2"
     },
     {
       "id": "markdown-it",
@@ -495,32 +495,32 @@
     {
       "id": "markdown-it-footnote",
       "name": "markdown-it-footnote",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "spdx": "MIT",
       "copyright": "Copyright (c) 2014-2015 Vitaly Puzrin, Alex Kocharin",
       "homepage": "https://github.com/markdown-it/markdown-it-footnote",
-      "source": "https://cdn.jsdelivr.net/npm/markdown-it-footnote@4.0.0/dist/markdown-it-footnote.min.js (the file npm markdown-it-footnote@4.0.0 ships; sha256 d6fee58a3b56c5742fa18f3e01f1d317cc99975683ebd39c9195cb2aff0c2e42)",
+      "source": "https://registry.npmjs.org/markdown-it-footnote/-/markdown-it-footnote-4.1.0.tgz (dist/markdown-it-footnote.min.js; sha256 d8b24d97a40828d22fe71ffe5eab0b27013cbb10cf447ba79e89c7ba581c97b6)",
       "licenseFile": "LICENSES/markdown-it-footnote.txt",
       "files": [
-        "markdown-it-footnote@4.0.0/**"
+        "markdown-it-footnote@4.1.0/**"
       ],
       "modified": false,
-      "purl": "pkg:npm/markdown-it-footnote@4.0.0"
+      "purl": "pkg:npm/markdown-it-footnote@4.1.0"
     },
     {
       "id": "highlightjs",
       "name": "highlight.js",
-      "version": "11.12.0",
+      "version": "11.13.0",
       "spdx": "BSD-3-Clause",
       "copyright": "Copyright (c) 2006, Ivan Sagalaev",
       "homepage": "https://highlightjs.org/",
-      "source": "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js (the file npm @highlightjs/cdn-assets@11.12.0 ships; sha256 8ab71eb09c51f501e5e25157d9cff100e46cc29bcbfc744d0b746d451fca7f53)",
+      "source": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.13.0.tgz (highlight.min.js; sha256 06304a5de1d3fa5b5d4029e6036b083d061e9f023f27e1ee9cc03a504fa92aba)",
       "licenseFile": "LICENSES/highlightjs.txt",
       "files": [
-        "highlightjs@11.12.0/**"
+        "highlightjs@11.13.0/**"
       ],
       "modified": false,
-      "purl": "pkg:npm/%40highlightjs/cdn-assets@11.12.0"
+      "purl": "pkg:npm/%40highlightjs/cdn-assets@11.13.0"
     },
     {
       "id": "codemirror-md",

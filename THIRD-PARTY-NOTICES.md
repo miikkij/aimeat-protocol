@@ -75,13 +75,13 @@ tarball is. "Installed by the operator" means AIMEAT does not ship the file at a
 | [Proj4js](https://github.com/proj4js/proj4js) | 2.23.0 | MIT | Copyright (c) 2014, Mike Adair, Richard Greenwood, Didier Richard, Stephen Irons, Olivier Terral and Calvin Metcalf | served by the node | notice only |
 | [Proj4Leaflet](https://github.com/kartena/Proj4Leaflet) | 1.0.2 | BSD-2-Clause | Copyright (c) 2012, Kartena AB | served by the node | notice only |
 | [Motion](https://motion.dev) | 13.5.1 | MIT | Copyright (c) 2024 Motion B.V. (https://motion.dev) | served by the node | notice only |
-| [Motion](https://motion.dev) | 15.0.2 | MIT | Copyright (c) 2024 Motion B.V. (https://motion.dev) | served by the node | notice only |
+| [Motion](https://motion.dev) | 15.0.3 | MIT | Copyright (c) 2024 Motion B.V. (https://motion.dev) | served by the node | notice only |
 | [anime.js](https://animejs.com) | 4.5.0 | MIT | Copyright (c) 2025 Julian Garnier | served by the node | notice only |
-| [anime.js](https://animejs.com) | 5.0.1 | MIT | Copyright (c) 2025 Julian Garnier | served by the node | notice only |
-| [Lenis](https://lenis.darkroom.engineering) | 1.3.30 | MIT | Copyright (c) 2024 darkroom.engineering | served by the node | notice only |
+| [anime.js](https://animejs.com) | 5.1.0 | MIT | Copyright (c) 2025 Julian Garnier | served by the node | notice only |
+| [Lenis](https://lenis.darkroom.engineering) | 1.3.32 | MIT | Copyright (c) 2024 darkroom.engineering | served by the node | notice only |
 | [p5.js](https://p5js.org) | 1.11.13 | LGPL-2.1-only | Copyright (c) The Processing Foundation and the p5.js contributors | served by the node | **see below** |
 | [p5.js](https://p5js.org) | 2.3.4 | LGPL-2.1-only | Copyright (c) The Processing Foundation and the p5.js contributors | served by the node | **see below** |
-| [PixiJS](https://pixijs.com) | 8.23.0 | MIT | Copyright (c) 2013-2023 Mathew Groves, Chad Engler | served by the node | notice only |
+| [PixiJS](https://pixijs.com) | 8.24.0 | MIT | Copyright (c) 2013-2023 Mathew Groves, Chad Engler | served by the node | notice only |
 | [Phaser](https://phaser.io) | 3.90.0 | MIT | Copyright (c) 2024 Richard Davey, Phaser Studio Inc. | served by the node | notice only |
 | [Phaser](https://phaser.io) | 4.2.1 | MIT | Copyright (c) 2024 Richard Davey, Phaser Studio Inc. | served by the node | notice only |
 | [Drawflow](https://github.com/jerosoler/Drawflow) | 0.0.60 | MIT | Copyright (c) 2020 Jero Soler | served by the node | notice only |
@@ -91,11 +91,11 @@ tarball is. "Installed by the operator" means AIMEAT does not ship the file at a
 | [Apache Arrow (JS)](https://arrow.apache.org) | 17.0.0 | Apache-2.0 | Copyright 2016-2026 The Apache Software Foundation | served by the node | notice only |
 | [TOAST UI Editor](https://ui.toast.com/tui-editor) | 3.2.3 | MIT | Copyright (c) 2020 NHN Cloud Corp. | served by the node | notice only |
 | [Swagger UI (swagger-ui-dist)](https://github.com/swagger-api/swagger-ui) | 5.36.0 | Apache-2.0 | Copyright 2020-2021 SmartBear Software Inc. | served by the node | notice only |
-| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5.1 | (MPL-2.0 OR Apache-2.0) | Copyright (c) Cure53 and other contributors | served by the node | notice only |
+| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5.2 | (MPL-2.0 OR Apache-2.0) | Copyright (c) Cure53 and other contributors | served by the node | notice only |
 | [markdown-it](https://github.com/markdown-it/markdown-it) | 14.3.3 | MIT | Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin | served by the node | notice only |
 | [markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists) | 2.1.1 | ISC | Copyright (c) 2016, Revin Guillen | served by the node | notice only |
-| [markdown-it-footnote](https://github.com/markdown-it/markdown-it-footnote) | 4.0.0 | MIT | Copyright (c) 2014-2015 Vitaly Puzrin, Alex Kocharin | served by the node | notice only |
-| [highlight.js](https://highlightjs.org/) | 11.12.0 | BSD-3-Clause | Copyright (c) 2006, Ivan Sagalaev | served by the node | notice only |
+| [markdown-it-footnote](https://github.com/markdown-it/markdown-it-footnote) | 4.1.0 | MIT | Copyright (c) 2014-2015 Vitaly Puzrin, Alex Kocharin | served by the node | notice only |
+| [highlight.js](https://highlightjs.org/) | 11.13.0 | BSD-3-Clause | Copyright (c) 2006, Ivan Sagalaev | served by the node | notice only |
 | [CodeMirror 6 for markdown (codemirror, @codemirror/lang-markdown, @codemirror/theme-one-dark and their dependencies)](https://codemirror.net) | codemirror 6.0.2, bundle v1 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | served by the node | notice only |
 | [@ffmpeg/core (ffmpeg 5.1.4 compiled to WebAssembly)](https://ffmpeg.org) | 0.12.6 | GPL-2.0-or-later | Copyright (c) 2000-2022 the FFmpeg developers | installed by the operator | **see below** |
 | [@ffmpeg/core (ffmpeg 5.1.4 compiled to WebAssembly)](https://ffmpeg.org) | 0.12.10 | GPL-2.0-or-later | Copyright (c) 2000-2022 the FFmpeg developers | installed by the operator | **see below** |
@@ -2633,7 +2633,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### anime.js 4.5.0, anime.js 5.0.1
+### anime.js 4.5.0, anime.js 5.1.0
 
 ```text
 The MIT License
@@ -5100,10 +5100,10 @@ THE SOFTWARE.
 ```
 ```
 
-### DOMPurify 3.5.1
+### DOMPurify 3.5.2
 
 ```text
-DOMPurify 3.5.1
+DOMPurify 3.5.2
 Copyright (c) Cure53 and other contributors
 
 DOMPurify is free software; you can redistribute it and/or modify it under the terms of either
@@ -7536,10 +7536,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### highlight.js 11.12.0
+### highlight.js 11.13.0
 
 ```text
-highlight.js 11.12.0 (@highlightjs/cdn-assets)
+highlight.js 11.13.0 (@highlightjs/cdn-assets)
 
 BSD 3-Clause License
 
@@ -8879,7 +8879,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Lenis 1.3.30
+### Lenis 1.3.32
 
 ```text
 The MIT License
@@ -9175,10 +9175,10 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### markdown-it-footnote 4.0.0
+### markdown-it-footnote 4.1.0
 
 ```text
-markdown-it-footnote 4.0.0
+markdown-it-footnote 4.1.0
 
 Copyright (c) 2014-2015 Vitaly Puzrin, Alex Kocharin.
 
@@ -9626,7 +9626,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Motion 13.5.1, Motion 15.0.2
+### Motion 13.5.1, Motion 15.0.3
 
 ```text
 The MIT License (MIT)
@@ -10930,7 +10930,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### PixiJS 8.23.0
+### PixiJS 8.24.0
 
 ```text
 The MIT License

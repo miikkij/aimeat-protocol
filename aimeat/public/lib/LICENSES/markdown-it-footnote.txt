@@ -1,4 +1,4 @@
-markdown-it-footnote 4.0.0
+markdown-it-footnote 4.1.0
 
 Copyright (c) 2014-2015 Vitaly Puzrin, Alex Kocharin.
 
