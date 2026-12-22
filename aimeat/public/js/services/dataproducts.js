@@ -16,6 +16,7 @@
  *   deleteParty · partyReads · createParty · sendShareLink · listSourceChoices
  * @usage import * as dp from '/js/services/dataproducts.js';
  * @version-history
+ *   v1.4.0 — 2026-12-22 — runProduct takes `acceptShapeChange`.
  *   v1.3.0 — 2026-11-02 — sharedData: the owner's "Data you share" (WP11).
  *   v1.2.0 — 2026-11-01 — sendShareLink sends the one-time link (POST /v1/parties/{party}/invite) in the
  *     page's language (WP9b).
@@ -42,8 +43,13 @@ export async function defineProduct(name, body) { return data(await apiPut(`/v1/
 export async function previewDraft(name, body) { return data(await apiPost(`/v1/dataproducts/${enc(name)}/preview`, body)); }
 /** A description draft by the owner's own AI: `{ description, lang, provenance }`; a refusal names `details.reason`. */
 export async function describeDraft(name, body) { return data(await apiPost(`/v1/dataproducts/${enc(name)}/describe`, body)); }
-/** Build and publish one version of a stored definition. */
-export async function runProduct(name) { return data(await apiPost(`/v1/dataproducts/${enc(name)}/run`, {})); }
+/**
+ * Build and publish one version of a stored definition. A version that would change the columns its
+ * readers rely on is refused (SHAPE_CHANGED) unless `acceptShapeChange` says the person agreed.
+ */
+export async function runProduct(name, { acceptShapeChange = false } = {}) {
+  return data(await apiPost(`/v1/dataproducts/${enc(name)}/run`, acceptShapeChange ? { accept_shape_change: true } : {}));
+}
 export async function deleteProduct(name) { return data(await apiDelete(`/v1/dataproducts/${enc(name)}`)); }
 
 /* ── The packages a product builds ─────────────────────────────────────────────────────────── */

@@ -36594,7 +36594,8 @@ paths:
         version, audience, withdrawn; null before the first run), its `freshness` against its own
         schedule (`state` fresh, late, stale or unscheduled; null while nothing is published), the
         named shares exist on it now (`shares`) and the served reads through them in the last seven
-        days (`reads_7d`). Each source has a short `label` (the extension and its action, the
+        days (`reads_7d`). `consumers` is how many of the owner's own apps and data products read it.
+        Each source has a short `label` (the extension and its action, the
         memory key, the file name). `data_intermediation` is the node's data intermediation mode
         (AIMEAT_DATA_INTERMEDIATION: report, none, node or owners), which a sale on EXCHANGE is subject
         to. The owner in person, or the owner's agent, app grant or ecosystem app with `storage:read`.
@@ -36602,7 +36603,7 @@ paths:
       security: [{ BearerAuth: [] }]
       responses:
         '200':
-          description: '`{ products: [{ name, title, visibility, sources: [{ id, kind, label }], combine, schedule, next_run_at, last_run, updated_at, package: { content_hash, updated_at, visibility, withdrawn } | null, freshness: { state, due_at, stale_at, reason_code } | null, shares, reads_7d }], total, data_intermediation }`'
+          description: '`{ products: [{ name, title, visibility, sources: [{ id, kind, label }], combine, schedule, next_run_at, last_run, updated_at, package: { content_hash, updated_at, visibility, withdrawn } | null, freshness: { state, due_at, stale_at, reason_code } | null, shares, reads_7d, consumers }], total, data_intermediation }`'
         '401':
           description: AUTH_REQUIRED. No credential, or the shared anonymous principal
         '403':
@@ -36622,7 +36623,7 @@ paths:
       security: [{ BearerAuth: [] }]
       responses:
         '200':
-          description: '`{ definition, schedule: { id, cron, timezone, enabled, next_run_at } | null, next_change_run_at, package | null }`. `next_change_run_at`: for a product that runs on a source change, when the run after a seen change is due (null when none waits). `visitor_shares`: the live shares of the package to people on other AIMEAT nodes (each a share view with `recipient_kind: visitor`, `display_name`, `last_read_at`, `reads_7d`); shares to parties are in GET /v1/parties.'
+          description: '`{ definition, schedule: { id, cron, timezone, enabled, next_run_at } | null, next_change_run_at, consumers, package | null }`. `next_change_run_at`: for a product that runs on a source change, when the run after a seen change is due (null when none waits). `consumers`: the owner''s own apps and data products that read the package, `[{ kind: app | product, ref, title?, resource?, fields?, what? }]`: an app from the `reads` of its data map (`ref` is owner/name), a product from its `datapackage` source. One without `fields` counts as reading every column. An app of another account is never listed. `definition.lastRun` of a run refused for its shape has `code: SHAPE_CHANGED` and `shape_changes`. `visitor_shares`: the live shares of the package to people on other AIMEAT nodes (each a share view with `recipient_kind: visitor`, `display_name`, `last_read_at`, `reads_7d`); shares to parties are in GET /v1/parties.'
         '403':
           description: SCOPE_DENIED without storage:read
         '404':
@@ -36683,7 +36684,7 @@ paths:
             schema: { $ref: '#/components/schemas/DataProductDefinitionInput' }
       responses:
         '200':
-          description: 'Replaced. `{ definition, created: false, schedule }`'
+          description: 'Replaced. `{ definition, created: false, schedule, shape_changes?, consumers? }`. `shape_changes`: what the new definition takes away from the readers of the newest version (as in POST .../run); the next run is refused with SHAPE_CHANGED until it is accepted. `consumers`: the owner''s own apps and data products those changes reach.'
         '201':
           description: 'Defined. `{ definition, created: true, schedule }`'
         '400':
@@ -36736,7 +36737,7 @@ paths:
             schema: { $ref: '#/components/schemas/DataProductDefinitionInput' }
       responses:
         '200':
-          description: '`{ name, audience, allowed_audience, sources, resources: [{ name, row_count, schema, rows }], transformations, validation: { ok, issues }, publish_check: { ok, code?, message? }, published: false, content_hash?, unchanged?, odps?, odps_yaml? }`'
+          description: '`{ name, audience, allowed_audience, sources, resources: [{ name, row_count, schema, rows }], transformations, validation: { ok, issues }, shape_changes?, publish_check: { ok, code?, message?, changes?, consumers? }, published: false, content_hash?, unchanged?, odps?, odps_yaml? }`'
         '400':
           description: A source or the combine was refused; `details.source` names the source
         '403':
@@ -36797,15 +36798,34 @@ paths:
         stays on its previous one, the definition's `lastRun` names the error and the source, and the
         package pointer records the failure when the package exists. An agent without publish:public
         publishing to public gets 202 with `publish_request`. Needs `storage:write` and `memory:write`.
+
+        The shape the newest version promised its readers is kept. A new column is published. A run
+        that would remove a table or a column, change a column's type, or read a source whose rows no
+        longer have a column every row had, is refused with 409 SHAPE_CHANGED: `details.changes` lists
+        them, `[{ kind: source_column_missing | table_removed | column_removed | type_changed, source?,
+        table?, column?, published_as?, from?, to? }]`, and `details.consumers` the owner's own apps and
+        data products they reach. Whole numbers that become decimals are no change of type, and an empty
+        source keeps its columns. `accept_shape_change: true` publishes the new shape in this one run;
+        a schedule or a source change never accepts one. A run after a source change that fails tells
+        the owner once (notification type `dataproduct_failed`) until a run succeeds.
       tags: [Data Packages]
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                accept_shape_change: { type: boolean, description: 'The caller accepts, for this run, that the new version changes the shape its readers rely on.' }
       responses:
         '200':
           description: 'Unchanged: the same bytes are the newest version already'
         '201':
-          description: '`{ package_id, content_hash, descriptor_url, odps_url, unchanged, rows, resources, sources, last_run }`'
+          description: '`{ package_id, content_hash, descriptor_url, odps_url, unchanged, rows, resources, sources, shape_changes?, last_run }`. `shape_changes`: what the caller accepted.'
         '202':
           description: >-
             Published at the audience the package had; making it public waits for the owner
@@ -36819,7 +36839,8 @@ paths:
           description: NOT_FOUND
         '409':
           description: >-
-            AUDIENCE_WIDER_THAN_SOURCE or PERSONAL_DATA_PUBLIC; or PACKAGE_WITHDRAWN, when an app starts the
+            AUDIENCE_WIDER_THAN_SOURCE or PERSONAL_DATA_PUBLIC; SHAPE_CHANGED (`details.changes`,
+            `details.consumers`); or PACKAGE_WITHDRAWN, when an app starts the
             run of a product whose package its owner withdrew (the owner's own run restores it; a scheduled
             or on-change run of such a product fails the same way and records it on `last_run`)
         '422':

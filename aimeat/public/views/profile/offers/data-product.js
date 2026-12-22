@@ -9,9 +9,12 @@
  *   (GET /v1/dataproducts/{name}), the package (GET /v1/datapackages/{owner}/{name}), its versions and
  *   the owner's parties, whose shares of this package are the readers; it reads them again on every
  *   live update, never on a timer. Made of the component kit: the page passes data, never a class.
- * @structure ProductPage · SharesTab · VersionsTab · ColumnsTab · OriginTab
+ * @structure ProductPage · SharesTab · OwnReaders · VersionsTab · ColumnsTab · OriginTab
  * @usage html`<${ProductPage} ctx=${ctx} name=${name} />`
  * @version-history
+ *   v1.3.0 — 2026-12-22 — An update stopped because it would change the readers' columns says what would
+ *     change, and publishes it after a question that names who reads it; the owner's own apps and data
+ *     products that read this one are listed under the shares.
  *   v1.2.0 — 2026-11-01 — The version notes and the transformations in the page's language; a return to
  *     earlier bytes is its own row and the newest row is the current version; the Origin tab shows the
  *     description (Markdown), the licence as a link to its deed and the attribution; the title is the
@@ -34,14 +37,14 @@ import { Tabs, TabPanel } from '/components/Tabs.js';
 import { Box } from '/components/Box.js';
 import { List, Row, Name, Desc, Who, Num, When, Cell, Doors, Group } from '/components/List.js';
 import { Facts, FactLine } from '/components/Facts.js';
-import { Action, Loud } from '/components/Action.js';
+import { Action, Actions, Loud } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { renderPage } from './frame.js';
 import { ConnectSteps } from './data-connect.js';
 import { ShareDialog } from './share-dialog.js';
 import { SellDialog } from './sell-dialog.js';
 import { Markdown } from '/components/Markdown.js';
-import { d, freshWord, scheduleWords, nextRunWords, versionNumber, productTitle, shortHash, audienceWord, errText } from './data-model.js';
+import { d, freshWord, scheduleWords, nextRunWords, versionNumber, productTitle, shortHash, audienceWord, errText, changesWords, readerName, shapeRefusalOf, shapeQuestion } from './data-model.js';
 import { wordsOf, licenceOf, versionNote, transformWords, purposeWords } from './data-words.js';
 
 const TABS = ['shares', 'versions', 'columns', 'connect', 'origin'];
@@ -55,6 +58,19 @@ function sharesOf(parties, name, visitorShares = []) {
   for (const p of parties || []) for (const s of p.shares || []) if (s.package === name && s.status === 'active') out.push({ ...s, party: p });
   for (const s of visitorShares) out.push({ ...s, party: { kind: 'visitor', display_name: s.display_name || s.recipient } });
   return out;
+}
+
+/** The owner's own apps (from their data maps) and data products that read this one, each with its columns. */
+function OwnReaders({ consumers, onProduct }) {
+  if (!consumers?.length) return null;
+  return html`<${List} cols="name-who-doors" labels apart head=${[d('product.colReader'), d('product.colReads'), '']} rows=${consumers} render=${(c, i) => html`
+    <${Row} key=${c.kind + c.ref + i}>
+      <${Name} meta=${[d('product.readerKind.' + c.kind), c.what].filter(Boolean).join(' · ')}>${readerName(c)}<//>
+      <${Who}>${c.fields?.length ? c.fields.join(', ') : d('product.readsAll')}<//>
+      <${Doors}>${c.kind === 'app'
+        ? html`<${Action} small row href=${`/v1/appcat?app=${encodeURIComponent(c.ref)}`}>${d('list.open')}<//>`
+        : html`<${Action} small row onClick=${() => onProduct(c.ref)}>${d('list.open')}<//>`}<//>
+    <//>`} />`;
 }
 
 function SharesTab({ shares, onRevoke, busy }) {
@@ -141,7 +157,7 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
         published ? dp.listVersions(owner, name).catch((err) => { swallowed('data-product: versions', err); return null; }) : null,
         dp.listParties().catch((err) => { swallowed('data-product: parties', err); return null; }),
       ]);
-      setState({ def: got.definition, schedule: got.schedule, nextChange: got.next_change_run_at || null, pkg, versions: ver?.versions || [], retention: ver?.retention_policy || null, shares: sharesOf(parties?.parties, name, got.visitor_shares) });
+      setState({ def: got.definition, schedule: got.schedule, nextChange: got.next_change_run_at || null, consumers: got.consumers || [], pkg, versions: ver?.versions || [], retention: ver?.retention_policy || null, shares: sharesOf(parties?.parties, name, got.visitor_shares) });
     } catch (err) { swallowed('data-product: load', err); setState({ failed: errText(err, 'product.loadFailed') }); }
   }, [name, owner]);
   useEffect(() => { load(); }, [load]);
@@ -160,14 +176,24 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
   const withdrawn = latest?.status === 'withdrawn';
   const fresh = pkg?.freshness;
   const current = versions.find((v) => v.current);
+  // A run that failed updated nothing: the rows are then as old as the current version.
+  const updatedAt = def.lastRun?.ok === false ? current?.at : def.lastRun?.at;
   const rows = (pkg?.descriptor?.resources || []).reduce((n, r) => n + (r.rowCount || 0), 0);
   const title = productTitle({ title: wordsOf(def).title, name });
   const reads7 = shares.reduce((n, s) => n + (s.reads_7d || 0), 0);
 
-  const run = async () => {
+  // A run that would change the columns the readers rely on is refused; the person sees what changes
+  // and who reads it, and only then may publish it.
+  const run = async (acceptShapeChange = false) => {
     setBusy(true);
-    try { const out = await dp.runProduct(name); ctx.showToast(out?.unchanged ? d('product.unchanged') : d('product.ran')); await load(); ctx.data.reload(); }
-    catch (err) { ctx.showToast(errText(err, 'product.runFailed')); }
+    try { const out = await dp.runProduct(name, { acceptShapeChange }); ctx.showToast(out?.unchanged ? d('product.unchanged') : d('product.ran')); await load(); ctx.data.reload(); }
+    catch (err) {
+      const shape = shapeRefusalOf(err);
+      if (shape && !acceptShapeChange) {
+        ctx.confirm(shapeQuestion(shape), () => run(true), { danger: true, title: d('product.shapePublish'), confirmLabel: d('product.shapePublish') });
+        await load();
+      } else ctx.showToast(errText(err, 'product.runFailed'));
+    }
     setBusy(false);
   };
   const withdraw = () => ctx.confirm(d('product.withdrawConfirm', { title, n: shares.length }), async () => {
@@ -195,21 +221,22 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
     latest?.exchange?.exchange ? { label: d('product.onSale'), tone: 'sun' } : null,
   ].filter(Boolean);
   const actions = html`
-    ${withdrawn ? html`<${Loud} disabled=${busy} onClick=${run}>${d('product.publishAgain')}<//>`
+    ${withdrawn ? html`<${Loud} disabled=${busy} onClick=${() => run()}>${d('product.publishAgain')}<//>`
       : current ? html`<${Loud} onClick=${() => setShareOpen(true)}>${d('product.share')}<//>`
-        : html`<${Loud} disabled=${busy} onClick=${run}>${d('product.runNow')}<//>`}
+        : html`<${Loud} disabled=${busy} onClick=${() => run()}>${d('product.runNow')}<//>`}
     ${current && !withdrawn ? html`
       <${Action} small onClick=${() => setSellOpen(true)}>${latest?.exchange?.exchange ? d('product.sellEdit') : d('product.sell')}<//>
-      <${Action} small soft disabled=${busy} onClick=${run}>${d('product.runNow')}<//>
+      <${Action} small soft disabled=${busy} onClick=${() => run()}>${d('product.runNow')}<//>
       <${Action} small tone="danger" disabled=${busy} onClick=${withdraw}>${d('product.withdraw')}<//>` : null}`;
   const strip = html`<${FigureStrip} items=${[
-    { key: 'rows', n: num(rows), label: d('product.figRows'), sub: def.lastRun?.at ? d('product.lastRun', { when: ago(def.lastRun.at) }) : '' },
+    { key: 'rows', n: num(rows), label: d('product.figRows'), sub: updatedAt ? d('product.lastRun', { when: ago(updatedAt) }) : '' },
     { key: 'versions', n: versions.length, label: d('product.figVersions'), sub: fresh ? freshWord(fresh.state) : '' },
     { key: 'shares', n: shares.length, label: d('product.figShares'), sub: '' },
     { key: 'reads', n: num(reads7), label: d('product.figReads'), sub: '' },
   ]} />`;
   const body = {
-    shares: html`<${SharesTab} shares=${shares} onRevoke=${revoke} busy=${busy} />`,
+    shares: html`<${SharesTab} shares=${shares} onRevoke=${revoke} busy=${busy} />
+      <${OwnReaders} consumers=${state.consumers} onProduct=${(n) => ctx.pickView({ kind: 'product', name: n })} />`,
     versions: html`<${VersionsTab} versions=${versions} retention=${state.retention} />`,
     columns: html`<${ColumnsTab} descriptor=${pkg?.descriptor} />`,
     connect: current ? html`<${ConnectSteps} owner=${owner} name=${name} pkg=${pkg} visibility=${latest?.visibility} />` : html`<${Note} kind="quiet">${d('product.notPublishedYet')}<//>`,
@@ -224,7 +251,10 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
       <${SellDialog} open=${sellOpen} onClose=${() => setSellOpen(false)} owner=${owner} name=${name} title=${title}
         current=${latest?.exchange} mode=${ctx.data.intermediation} showToast=${ctx.showToast} onSaved=${load} />`,
     children: html`
-      ${def.lastRun && def.lastRun.ok === false ? html`<${Note} kind="aside" size="small">${d('product.lastRunFailed', { when: ago(def.lastRun.at), error: def.lastRun.error || '' })}<//>` : null}
+      ${def.lastRun?.ok === false && def.lastRun.code === 'SHAPE_CHANGED' ? html`
+        <${Note} kind="aside" size="small">${d('product.shapeStopped', { when: ago(def.lastRun.at), changes: changesWords(def.lastRun.shape_changes) })}<//>
+        <${Actions}><${Action} small disabled=${busy} onClick=${() => run()}>${d('product.shapePublish')}<//><//>`
+        : def.lastRun?.ok === false ? html`<${Note} kind="aside" size="small">${d('product.lastRunFailed', { when: ago(def.lastRun.at), error: def.lastRun.error || '' })}<//>` : null}
       ${fresh && ['late', 'stale'].includes(fresh.state) ? html`<${Note} kind="aside" size="small">${d('fresh.why.' + fresh.state)}<//>` : null}
       <${Tabs} kind="view" label=${d('product.tabsLabel')} value=${tab} onSelect=${setTab}
         items=${TABS.map((tb) => ({ value: tb, label: d('product.tab.' + tb), count: tb === 'shares' ? shares.length : tb === 'versions' ? versions.length : undefined }))} />

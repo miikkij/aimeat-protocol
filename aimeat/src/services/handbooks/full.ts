@@ -8,6 +8,8 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-22) ADDITIVE: Data products: a run that would change the readers' columns, and an overview
+ *     app built on one data product per app.
  *   (2026-12-14) ADDITIVE: Memory says which call writes the person's own memory (owner_scope true)
  *     and where a write without it lands. A chat's first write went to its own agent memory.
  *   (2026-12-13) ADDITIVE: "Show a page" says where the guided tours of the node's own pages are
@@ -132,7 +134,12 @@ source changes" is the schedule \`{ on: "change" }\` (not for an extension sourc
 AIMEAT account on another server is shared with by \`recipient: "name@their-server"\` instead of a
 name, with no key; and \`aimeat_dataproduct\` action \`describe\` drafts the description with the
 person's own AI for them to change. The Offers page
-shows the same product, where the person changes it. The follow-ups work the same way:
+shows the same product, where the person changes it. When a change would take a column away from the
+readers or change its type, \`run\` publishes nothing and answers \`SHAPE_CHANGED\`: tell the person what
+changes and which of their own apps and products read it, and run it with \`accept_shape_change: true\`
+only when they agree. An overview that gathers figures from several of their apps is built the same
+way: one data product per app, and one app that reads those products (its data map names them in
+\`reads\`), never an app that reads another app's storage. The follow-ups work the same way:
 "What data do I offer?" and "Is any of my data out of date?" are \`aimeat_dataproduct\` action
 \`list\` (each product with its freshness: up to date, late, out of date or no schedule; who may use
 it, its live shares and its reads this week); "Who reads my data?" is \`aimeat_exposure_report\` (the

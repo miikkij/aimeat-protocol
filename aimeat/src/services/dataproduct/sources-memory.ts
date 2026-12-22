@@ -22,6 +22,7 @@
  * @structure recordsAudienceCap · readRecordsSource · readAppSource · readMemorySource · familyMatches · descriptionsOfJson
  * @usage const src = await readMemorySource(call);
  * @version-history
+ *   2026-12-22 — Each source says which columns its rows held and which its schema declares (shape.ts).
  *   2026-12-17 — familyMatches walks the family over the key once (utils/glob-match.ts) instead of a
  *     backtracking RegExp, with the same answers (secaudit 2026-12, portion 25, coherence review C2).
  *   v1.4.2 — 2026-12-05 — The audience cap asks readsAsWorkspaceCreator, so the creator of a
@@ -57,6 +58,7 @@ import { atPath } from '../workflow/engine-step-rows.js';
 import {
     type ResolvedSource, type SourceCall, sourceError, needWord, shapeRows, tableOf, audienceOfStored, narrowest,
 } from './source-common.js';
+import { presenceOf, declaredColumns } from './shape.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { lit, notDot, starPart, walkGlob, type GlobPart } from '../../utils/glob-match.js';
 
@@ -141,7 +143,8 @@ export async function readRecordsSource(call: SourceCall): Promise<ResolvedSourc
     for (const [name, p] of Object.entries(schema?.properties ?? {})) { types[name] = fieldTypeOfJson(p); order.push(name); }
     const table = tableOf(spec.id, shapeRows(rows, spec.columns), types, new Set(), spec.columns ? [] : order);
     return {
-        ...table, descriptions: descriptionsOfJson(schema?.properties), audience: await recordsAudienceCap(call, wsCaller, organismId, ws), fetchedAt: now(), labelSources,
+        ...table, presence: presenceOf(rows, spec.columns), declared: declaredColumns(order, spec.columns),
+        descriptions: descriptionsOfJson(schema?.properties), audience: await recordsAudienceCap(call, wsCaller, organismId, ws), fetchedAt: now(), labelSources,
         provenance: { kind: 'records', address: `organism:${organismId}/${ws}/${ot.name}`, title: `${ot.name} records` },
     };
 }
@@ -251,10 +254,10 @@ export async function readAppSource(call: SourceCall, exporting: boolean): Promi
     await mayLeave(call, shown, exporting);
     const personalFamily = publishable.some(p => (p.personalData === 'yes' || (Array.isArray(p.domains) && p.domains.length > 0))
         && shown.some(r => familyMatches(p.what, r.key)));
-    const rows = shapeRows(shown.flatMap(r => rowsOfValue(call, r)), spec.columns);
-    const table = tableOf(spec.id, rows);
+    const raw = shown.flatMap(r => rowsOfValue(call, r));
+    const table = tableOf(spec.id, shapeRows(raw, spec.columns));
     return {
-        ...table, personal: personalFamily ? new Set(table.columns) : new Set(),
+        ...table, presence: presenceOf(raw, spec.columns), personal: personalFamily ? new Set(table.columns) : new Set(),
         audience: narrowest(shown.map(r => audienceOfStored(r.visibility))), fetchedAt: now(),
         labelSources: shown.map(r => memoryTarget(r.ownerGaii, r.key)),
         provenance: { kind: 'app', address: `${caller.owner}/${appId}:${spec.key_prefix}` },
@@ -287,10 +290,11 @@ export async function readMemorySource(call: SourceCall, exporting: boolean): Pr
     const [shown] = await readerFor(deps, caller.auth).show([rec], r => memoryTarget(r.ownerGaii, r.key));
     if (!shown) throw sourceError(spec, 'NOT_FOUND', `there is no value at "${key}".`, 404);
     await mayLeave(call, [rec], exporting);
-    const table = tableOf(spec.id, shapeRows(rowsOfValue(call, rec), spec.columns));
+    const raw = rowsOfValue(call, rec);
+    const table = tableOf(spec.id, shapeRows(raw, spec.columns));
     return {
         // The record's label travels with the copy, as a records source's do.
-        ...table, audience: audienceOfStored(rec.visibility), fetchedAt: now(), labelSources: [memoryTarget(rec.ownerGaii, rec.key)],
+        ...table, presence: presenceOf(raw, spec.columns), audience: audienceOfStored(rec.visibility), fetchedAt: now(), labelSources: [memoryTarget(rec.ownerGaii, rec.key)],
         provenance: { kind: 'memory', address: `${rec.ownerGaii}:${key}${spec.rows_at ? `#${spec.rows_at}` : ''}` },
     };
 }

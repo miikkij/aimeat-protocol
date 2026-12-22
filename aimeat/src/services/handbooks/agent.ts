@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-22 — Data products: a run that would change the readers' columns (SHAPE_CHANGED), consumers, reads.
  *   2026-12-16 — Their own nodes: aimeat_own_node (federation phase C.1); what the networks offer (C.3).
  *   2026-12-16 — Publications to partners: aimeat_publication and aimeat_publication_follow (federation phase E).
  *   2026-12-16 — Outsiders on a company node: aimeat_organism_invite_email sign_in, home, external_days (federation phase D).
@@ -765,7 +766,11 @@ record, an extension action, a CSV or Excel file, another package), use \`aimeat
 Markdown; \`i18n\` { fi: { title, description, attribution }, en: {...} } gives each reader their own
 language, \`license\` (CC-BY-4.0, CC0-1.0 or proprietary) becomes a link to its deed and \`attribution\`
 says who to credit. \`define\` replaces the whole definition, so \`get\` it first, change the fields and
-\`run\` to publish the change. To give one package to
+\`run\` to publish the change. A version keeps the columns its readers rely on: a \`run\` that would take
+a table or a column away, or change a type, publishes nothing and answers \`SHAPE_CHANGED\` with what
+changes and which of the owner's own apps and products read it (\`get\` lists them as \`consumers\`).
+Say that to the owner; \`run\` with \`accept_shape_change: true\` only when they agree. An app you build
+on a package names it in its data map's \`reads\`, which is how it gets on that list. To give one package to
 a person with an AIMEAT account on another server, \`aimeat_party\` \`share\` takes \`recipient:
 "name@their-server"\` in place of a name and makes no key. To give one package to someone with no
 account here (a Power BI, a partner's program, a person), use \`aimeat_party\` action \`share\` with a

@@ -27,6 +27,7 @@
  * @structure DataMap(props) · dataMapState(map)
  * @usage html`<${DataMap} map=${m} findings=${f} regulatedAi=${r} say=${(k) => x(k)} />`
  * @version-history
+ *   v1.4.0 — 2026-12-22 — The data products the app reads (`reads`), with the columns it uses.
  *   v1.3.0 — 2026-11-22 — A `leaves` entry written as a plain sentence shows that sentence, and
  *     "cannot be recalled" shows only for `recallable: false` (it showed for every entry that left the
  *     field out). An `elsewhere` row with an unknown status, or without where and controlledBy, shows
@@ -136,6 +137,14 @@ function Leave({ entry, say }) {
   return html`${what}${to ? ` → ${to}` : null}${entry && entry.recallable === false ? html` <span class="data-map-norecall">${say('dataMap.leaves.noRecall')}</span>` : null}`;
 }
 
+/** One data package the app reads: its name (with the account, when it is another's), its columns and what for. */
+function Read({ entry }) {
+  if (!entry || typeof entry !== 'object') return String(entry ?? '');
+  const name = [entry.owner, entry.package].filter((x) => typeof x === 'string' && x).join('/');
+  const fields = Array.isArray(entry.fields) ? entry.fields.filter((f) => typeof f === 'string').join(', ') : '';
+  return html`<span class="data-map-key">${name}</span>${fields ? `: ${fields}` : null}${typeof entry.what === 'string' && entry.what ? ` · ${entry.what}` : null}`;
+}
+
 const Part = ({ children }) => html`<h4 class="data-map-part">${children}</h4>`;
 
 /** The acts an `invites` statement may name, each with its own words; an unknown act prints as written. */
@@ -183,6 +192,7 @@ export function DataMap({ map, findings = [], say = t, loading, regulatedAi = nu
     ${rows.length ? html`<${Part}>${say('dataMap.rowsLabel')}<//>${rows.map((r, i) => html`<${HeldRow} key=${r.what || i} row=${r} say=${say} regulatedAi=${regulatedAi} />`)}` : null}
     ${(map.machinery || []).length ? html`<${Part}>${say('dataMap.machineryLabel')}<//><p class="data-map-text">${map.machinery.join(' · ')}</p>` : null}
     <${Invites} map=${map} say=${say} />
+    ${Array.isArray(map.reads) && map.reads.length ? html`<${Part}>${say('dataMap.readsLabel')}<//><ul class="data-map-bullets">${map.reads.map((r, i) => html`<li key=${i}><${Read} entry=${r} /></li>`)}</ul>` : null}
     ${(map.leaves || []).length ? html`<${Part}>${say('dataMap.leavesLabel')}<//><ul class="data-map-bullets">${map.leaves.map((l, i) => html`<li key=${i}><${Leave} entry=${l} say=${say} /></li>`)}</ul>` : null}
     ${(map.elsewhere || []).length ? html`<${Part}>${say('dataMap.elsewhereLabel')}<//>${map.elsewhere.map((r, i) => html`<${ElsewhereRow} key=${i} row=${r} say=${say} />`)}` : null}
     ${found}

@@ -69,6 +69,19 @@ describe('the shape of a data map\'s parts', () => {
     expect(f?.message).toContain('localStorage notes.lang');
   });
 
+  it('names a reads entry with no package or with columns that are no list, and accepts a whole one', () => {
+    const whole = { package: 'security-status', resource: 'rows', fields: ['severity'], what: 'open findings' };
+    expect(finding(map({ reads: [whole, { package: 'delivery-status' }] }), 'DATAMAP_READS_INCOMPLETE')).toBeUndefined();
+    const f = finding(map({ reads: [whole, { what: 'the open findings' }, { package: 'x', fields: 'severity' }] }), 'DATAMAP_READS_INCOMPLETE');
+    expect(f?.message).toMatch(/^2 of 3 entries/);
+    expect(f?.message).toContain('the open findings');
+  });
+
+  it('asks a map that lists nothing to say so, unless the app says which data products it reads', () => {
+    expect(finding(map({ held: [] }), 'DATAMAP_NO_ROWS')).toBeDefined();
+    expect(finding(map({ held: [], reads: [{ package: 'security-status' }] }), 'DATAMAP_NO_ROWS')).toBeUndefined();
+  });
+
   it('ranks the three after the publishable finding and before the classification one, so the last four stay as they were', () => {
     const at = (c: string) => FINDING_CODES.indexOf(c as typeof FINDING_CODES[number]);
     for (const code of SHAPE_CODES) {

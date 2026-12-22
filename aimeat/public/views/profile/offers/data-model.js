@@ -9,9 +9,11 @@
  *   answer, so the list, the product page and the wizard say the same thing the same way.
  * @structure d · FRESH_TONE · freshWord · freshTone · needsLook · audienceWord · scheduleWords ·
  *   cronFor · scheduleOf · versionNumber · productTitle · shortHash · bytesWord · errText ·
- *   shareSentence · keyNote
+ *   changesWords · shapeRefusalOf · shapeQuestion · shareSentence · keyNote
  * @usage import { d, freshWord, scheduleWords } from './data-model.js';
  * @version-history
+ *   v1.3.0 — 2026-12-22 — changesWords, shapeRefusalOf and shapeQuestion: a version that would change its
+ *     readers' columns, in words.
  *   v1.2.0 — 2026-11-01 — versionNumber takes a row as well as a hash (a return to earlier bytes lists
  *     them twice); the clock is "6.00", not "06.00" (WP10e B1, B3).
  *   v1.1.0 — 2026-11-01 — "When the source changes" in words; errText, shareSentence and keyNote say a
@@ -107,10 +109,32 @@ export function versionNumber(versions, which) {
 export function errText(err, fallbackKey) {
   const code = err?.code || err?.response?.error?.code;
   const key = code ? `dataout.err.${code}` : '';
-  const details = err?.response?.error?.details || {};
+  const given = err?.response?.error?.details || {};
+  const details = Array.isArray(given.changes) ? { ...given, changes: changesWords(given.changes) } : given;
   const words = key ? t(key, { source: details.source || '', ...details, ...(details.allowed ? { allowed: audienceWord(details.allowed) } : {}) }) : '';
   if (words && words !== key) return words;
   return err?.message || d(fallbackKey);
+}
+
+const CHANGE_KINDS = ['source_column_missing', 'column_removed', 'table_removed', 'type_changed'];
+/** What a new version changes for its readers (`shape_changes`, or a SHAPE_CHANGED refusal's `changes`), in words. */
+export const changesWords = (changes) => (changes || []).map((c) => (CHANGE_KINDS.includes(c.kind)
+  ? d('product.change.' + c.kind, { source: c.source || '', column: c.column || '', table: c.table || '', from: c.from || '', to: c.to || '' })
+  : c.kind)).join(', ');
+
+/** The details of a refusal because the shape would change, or null for any other error. */
+export function shapeRefusalOf(err) {
+  const e = err?.response?.error;
+  return (err?.code || e?.code) === 'SHAPE_CHANGED' ? { changes: e?.details?.changes || [], consumers: e?.details?.consumers || [] } : null;
+}
+
+/** An own app or data product that reads a product, as its owner knows it: an app's ref is `<owner>/<app>`. */
+export const readerName = (c) => c.title || c.ref.slice(c.ref.indexOf('/') + 1);
+
+/** The question before a changed shape is published: what changes, and which own apps and products read it. */
+export function shapeQuestion({ changes, consumers }) {
+  const who = (consumers || []).map(readerName).join(', ');
+  return d('product.shapeConfirm', { changes: changesWords(changes), readers: who ? d('product.shapeReaders', { who }) : d('product.shapeNoReaders') });
 }
 
 /**

@@ -24,6 +24,8 @@
  * @structure DataMap · DataMapRow · ElsewhereRow · InvitesStatement · DataMapStamp · publicDataMap()
  * @usage import type { DataMap } from './data-map-types.js';
  * @version-history
+ *   v2.12.0 — 2026-12-22 — The optional app-level `reads`: the data packages the app reads, so the
+ *     package's owner sees whom a change of its shape reaches. Additive, so the spec stays /2.
  *   v2.11.1 — 2026-12-20 — The machinery words are a list the code can read (MACHINERY_WORDS), so the
  *     tool's parameter names them. The words are unchanged.
  *   v2.11.0 — 2026-12-08 — `space.rows`: the row spaces the app's users append to (app-space-rows.ts).
@@ -317,6 +319,24 @@ export interface LeavesRow {
   recallable: boolean;
 }
 
+/**
+ * A data package the app reads: one row per package and table. It is how the package's owner sees
+ * which apps a change of its columns would reach (services/dataproduct/consumers.ts). A row without
+ * `fields` counts as reading every column.
+ */
+export interface ReadsRow {
+  /** The package name, which is also the data product's name. */
+  package: string;
+  /** The account that publishes it; left out for the app owner's own. */
+  owner?: string;
+  /** The table in the package, when it has several. */
+  resource?: string;
+  /** The columns the app depends on, by their names in the package. */
+  fields?: string[];
+  /** What the app uses the data for. */
+  what?: string;
+}
+
 export interface DataMap {
   spec: typeof DATA_MAP_SPEC;
 
@@ -331,6 +351,8 @@ export interface DataMap {
   arrangement: string;
   machinery: (Machinery | string)[];
   leaves: LeavesRow[];
+  /** Optional: the data packages the app reads. See ReadsRow. */
+  reads?: ReadsRow[];
   /** Optional: the app invites people into organisms, and how. See InvitesStatement. */
   invites?: InvitesStatement;
   /** Optional: the app lets people without an account register to it. See RegistersStatement. */

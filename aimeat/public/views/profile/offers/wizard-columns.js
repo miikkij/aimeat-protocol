@@ -13,6 +13,7 @@
  * @structure columnsFromProbe · stepColumns · stepPreview
  * @usage const cols = columnsFromProbe(probe, sources, previous);
  * @version-history
+ *   v1.3.0 — 2026-12-22 — The preview's check names the columns a new version would change for its readers.
  *   v1.2.0 — 2026-11-01 — Step 3 takes the title, description and attribution per language (a tab per
  *     language; the page's own edits the base fields) and the attribution; the description field is the
  *     widest column of step 2, and the preview rows keep one line each (WP10e A2, A3, B8, B11).
@@ -116,7 +117,7 @@ function checks(preview, draft) {
     [preview?.validation?.ok !== false, preview?.validation?.ok !== false ? d('preview.validOk') : d('preview.validBad', { n: preview?.validation?.issues?.length || 0 })],
     [described, described ? d('preview.describedOk') : d('preview.describedBad')],
     [!personal, personal ? d('preview.personalIn') : d('preview.personalNone')],
-    preview?.publish_check && !preview.publish_check.ok ? [false, errText({ code: preview.publish_check.code, message: preview.publish_check.message }, 'wizard.failed')] : null,
+    preview?.publish_check && !preview.publish_check.ok ? [false, errText({ code: preview.publish_check.code, message: preview.publish_check.message, response: { error: { details: preview.publish_check } } }, 'wizard.failed')] : null,
   ].filter(Boolean);
 }
 

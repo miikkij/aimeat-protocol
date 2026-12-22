@@ -16,6 +16,7 @@
  * @structure runDataproductJob · runDataproductOnChange
  * @usage scheduler.registerKindExecutor('dataproduct', (job) => runDataproductJob(storage, config, job));
  * @version-history
+ *   2026-12-22 — A run after a source change that fails tells the owner (tellChangeRunFailed).
  *   v1.1.0 — 2026-11-01 — runDataproductOnChange: the run after a source change, as the definition's
  *     `runAs` maker through scheduleActor (WP9c). The shared half is runAsMaker.
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9.5).
@@ -26,7 +27,7 @@ import type { JobRunResult } from '../schedule/types.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { callerFromAuth } from '../caller-context.js';
 import { scheduleActor } from '../schedule/actor.js';
-import { runStored } from './service.js';
+import { runStored, tellChangeRunFailed } from './service.js';
 import { dataProductKey, asDefinition, runsOnChange, ON_CHANGE } from './definition.js';
 
 type Maker = Pick<ScheduledJobRecord, 'createdBy' | 'createdByAgent' | 'createdByApp' | 'ownerScope'> & { createdAt?: string };
@@ -59,5 +60,10 @@ export async function runDataproductJob(storage: Storage, config: AimeatConfig, 
 export async function runDataproductOnChange(storage: Storage, config: AimeatConfig, ownerGhii: string, name: string): Promise<void> {
     const def = asDefinition((await storage.getMemory(ownerGhii, dataProductKey(name)))?.value);
     if (!def || !runsOnChange(def) || !def.runAs) return;
-    await runAsMaker(storage, config, { ...def.runAs, ownerScope: ownerGhii, createdAt: def.createdAt }, name, ON_CHANGE);
+    try {
+        await runAsMaker(storage, config, { ...def.runAs, ownerScope: ownerGhii, createdAt: def.createdAt }, name, ON_CHANGE);
+    } catch (err) {
+        await tellChangeRunFailed({ storage, config }, ownerGhii, def, String((err as Error)?.message ?? err));
+        throw err;
+    }
 }

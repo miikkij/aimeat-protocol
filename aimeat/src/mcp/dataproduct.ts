@@ -13,6 +13,8 @@
  * @structure registerDataProductTool(mcp, config, storage, caller)
  * @usage registerDataProductTool(mcp, config, storage, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   v1.5.0 — 2026-12-22 — run takes `accept_shape_change`, and a SHAPE_CHANGED refusal names the
+ *     person's own apps and products that read what changes.
  *   v1.4.0 — 2026-11-02 — action "shared": what the account shares as data and who reads it
  *     (services/datapackage/shared-data.ts sharedDataForCaller, which GET /v1/datapackages/shared calls; WP11).
  *   v1.3.0 — 2026-11-01 — define and a draft preview take `attribution` and `i18n` (WP10e).
@@ -33,10 +35,18 @@ import {
     defineProduct, getProduct, listProducts, deleteProduct, previewProductAnswer, runStored,
     type DataProductAnswer, type DataProductCtx,
 } from '../services/dataproduct/service.js';
+import type { Consumer } from '../services/dataproduct/consumers.js';
 import { describeProduct } from '../services/dataproduct/describe.js';
 import { sharedDataForCaller } from '../services/datapackage/shared-data.js';
 
 const DEFINITION_FIELDS = ['title', 'description', 'keywords', 'license', 'attribution', 'i18n', 'sources', 'combine', 'columns', 'filter', 'schedule', 'retention', 'visibility', 'confirm_personal_public'] as const;
+
+/** The person's own apps and products a refused shape change reaches, as REST's `details.consumers` lists them. */
+function readersOf(details: Record<string, unknown> | undefined): string {
+    const consumers = (details?.consumers ?? []) as Consumer[];
+    if (!consumers.length) return 'None of the person\'s own apps or data products says that it reads what changes.';
+    return `What changes is read by: ${consumers.map(c => `${c.kind} ${c.ref}${c.fields ? ` (${c.fields.join(', ')})` : ''}`).join('; ')}.`;
+}
 
 export function registerDataProductTool(
     mcp: McpServer, config: AimeatConfig, storage: Storage,
@@ -49,7 +59,7 @@ export function registerDataProductTool(
             const words = [...out.message.matchAll(/"([a-z]+:[a-z-]+)"/g)].map(m => m[1]!);
             if (words.length) return { content: [{ type: 'text' as const, text: scopeDeniedText('aimeat_dataproduct', words, { baseUrl: config.baseUrl, agentGaii: caller().principal }) }], isError: true as const };
         }
-        return toolError(out.code, out.message);
+        return toolError(out.code, out.code === 'SHAPE_CHANGED' ? `${out.message} ${readersOf(out.details)}` : out.message);
     };
 
     mcp.registerTool('aimeat_dataproduct', {
@@ -73,7 +83,7 @@ export function registerDataProductTool(
             case 'get': return answer(await getProduct(ctx, name));
             case 'list': return answer(await listProducts(ctx));
             case 'preview': return answer(await previewProductAnswer(ctx, name, Array.isArray(body.sources) ? body : undefined));
-            case 'run': return answer(await runStored(ctx, name));
+            case 'run': return answer(await runStored({ ...ctx, ...(a.accept_shape_change === true ? { acceptShapeChange: true } : {}) }, name));
             case 'delete': return answer(await deleteProduct(ctx, name));
             case 'describe': return answer(await describeProduct(ctx, name, { ...body, ...(typeof a.lang === 'string' ? { lang: a.lang } : {}) }));
             default: return toolError('INVALID_INPUT', 'action is one of define, get, list, shared, preview, run, delete, describe.');

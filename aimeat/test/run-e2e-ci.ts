@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-22 -- Add e2e-dataproduct-contract.ts: a data product's shape changes only when somebody accepts it.
  *   2026-12-22 -- Add e2e-dataproduct-extension-audience.ts: what an extension action read decides the product's audience.
  *   2026-12-22 -- Add e2e-app-shared-host.ts: sign-in and draft link of an app with no address of its own.
  *   2026-12-22 -- Add e2e-party-access-ends.ts: where an outside party's access ends (security review portion 30).
@@ -2151,6 +2152,8 @@ const ALL_SUITES = [
     'test/e2e-dataproduct-records-audience.ts',
     // An extension source allows the audience of what its action read, not always public.
     'test/e2e-dataproduct-extension-audience.ts',
+    // What a data product promises its readers stays until somebody accepts a change: the shape check, who reads it, the notice after a failed change run.
+    'test/e2e-dataproduct-contract.ts',
     // A data package version keeps the labels of every item it was copied from: records, another package, a memory record, an extension run's reads (secaudit2026nov08b round 15).
     'test/e2e-datapackage-label-sources.ts',
     // The other reads of a package's stored files ask the labels the version keeps, as GET /v1/pub does (secaudit2026nov08b round 15b).

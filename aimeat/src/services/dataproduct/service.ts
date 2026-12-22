@@ -26,9 +26,10 @@
  *   EVERY RUN IS RECORDED on the definition as `lastRun`: when, whether it published, the version, the
  *   row counts, and for a failure the error and the source it came from. A failed run also goes on the
  *   package's pointer when the package exists (services/datapackage/store.ts recordFailure), so a
- *   consumer following the newest version sees that the newest attempt failed.
+ *   consumer following the newest version sees that the newest attempt failed. A run after a source
+ *   change that fails also tells the owner, once until it succeeds again (tellChangeRunFailed).
  * @structure DataProductCtx · DataProductAnswer · defineProduct · getProduct · listProducts · deleteProduct
- *   · previewProductAnswer · runStored
+ *   · previewProductAnswer · runStored · tellChangeRunFailed
  * @usage
  *   const out = await defineProduct(ctx, name, body);
  *   if (!out.ok) return render(out.status, out.code, out.message);
@@ -37,6 +38,9 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-22 — A run that changes the shape its readers rely on is refused unless accepted
+ *     (acceptShapeChange); define says what a new definition changes; get and list answer the owner's
+ *     own apps and products that read the package (./consumers.ts); a failed change run tells the owner.
  *   2026-11-28 — callerRefusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
@@ -61,8 +65,11 @@ import { readPointer } from '../datapackage/version-audience.js';
 import { logger } from '../../utils/logger.js';
 import {
     DataProductError, normaliseDefinition, dataProductKey, asDefinition, sourceLabel, DATAPRODUCT_KEY_PREFIX,
-    runsOnChange, type DataProductDefinition, type LastRun, type RunAs,
+    runsOnChange, type DataProductDefinition, type LastRun, type RunAs, type ShapeChange,
 } from './definition.js';
+import { affectedBy, consumersByPackage, consumersOf, type Consumer } from './consumers.js';
+import { notify } from '../notify.js';
+import { sharedDataLink } from '../notifications/links.js';
 import { noteChangeWatch, nextChangeRunAt } from './on-change.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf, shareView } from '../parties/shares.js';
 import { shareReadStats } from '../parties/read-stats.js';
@@ -81,6 +88,8 @@ export interface DataProductCtx {
     appGrant?: string;
     /** The schedule that fired a run. */
     schedule?: string;
+    /** run: the caller accepts that this version changes the shape its readers rely on (./shape.ts). */
+    acceptShapeChange?: boolean;
 }
 
 export type DataProductAnswer<T> = { ok: true; data: T } | { ok: false; status: number; code: string; message: string; source?: string; details?: Record<string, unknown> };
@@ -167,22 +176,40 @@ export async function defineProduct(ctx: DataProductCtx, name: string, body: Rec
     const previous = await readDefinition(ctx, name);
     const draft: DataProductDefinition = {
         ...norm.definition, definedBy: ctx.caller.principal, createdAt: previous?.createdAt ?? now, updatedAt: now,
-        ...(previous?.lastRun ? { lastRun: previous.lastRun } : {}),
+        ...keptByRuns(previous),
         ...(runsOnChange(norm.definition) ? { runAs: runAsOf(ctx) } : {}),
     };
     // Every source read as the caller, before anything is stored. A refusal of the audience or of a
-    // personal column is the definition's own error, so it is refused here too.
+    // personal column is the definition's own error, so it is refused here too. A changed shape is
+    // what a new definition is often for: the answer says it, and the run asks whether it is accepted.
+    let changes: ShapeChange[];
     try {
-        const prepared = await prepareBuild(buildCtx(ctx), draft);
+        const prepared = await prepareBuild({ ...buildCtx(ctx), acceptShapeChange: true }, draft);
         if (prepared.refusal) throw prepared.refusal;
+        changes = prepared.changes;
     } catch (e) { return refusal(e); }
+    const consumers = changes.length ? affectedBy(await consumersOf(ctx.deps, ctx.caller.ownerGhii, name), changes) : [];
+    // A run that ended while the sources were read keeps what it recorded.
     const stored = await updateRecord<DataProductDefinition>(ctx.deps.storage, ctx.caller.ownerGhii, dataProductKey(name),
-        v => asDefinition(v) as DataProductDefinition, () => draft, { tag: 'dataproduct' });
+        v => asDefinition(v) as DataProductDefinition, cur => ({ ...draft, ...keptByRuns(cur) }), { tag: 'dataproduct' });
     emitChange('memory', ctx.caller.ownerGhii);
     noteChangeWatch(ctx.caller.ownerGhii, name, stored);
     const synced = await syncSchedule(ctx, stored);
     if ('ok' in synced) return synced;
-    return { ok: true, data: { definition: stored, created: !previous, schedule: scheduleView(synced.schedule) } };
+    return { ok: true, data: { definition: shownDefinition(stored), created: !previous, schedule: scheduleView(synced.schedule),
+        ...(changes.length ? { shape_changes: changes, consumers } : {}) } };
+}
+
+/** What runs wrote on a definition, which a new definition of the same name keeps. */
+function keptByRuns(def: DataProductDefinition | null | undefined): Pick<DataProductDefinition, 'lastRun' | 'sourceShapes'> {
+    return { ...(def?.lastRun ? { lastRun: def.lastRun } : {}), ...(def?.sourceShapes ? { sourceShapes: def.sourceShapes } : {}) };
+}
+
+/** A definition as an answer shows it: without what the runs remember of the sources. */
+function shownDefinition(def: DataProductDefinition): DataProductDefinition {
+    const { sourceShapes, ...shown } = def;
+    void sourceShapes;
+    return shown;
 }
 
 /** Whom a change run of this caller's definition acts as: what a schedule record would keep of it. */
@@ -192,7 +219,11 @@ function runAsOf(ctx: DataProductCtx): RunAs {
 }
 
 function buildCtx(ctx: DataProductCtx): BuildContext {
-    return { deps: ctx.deps, caller: ctx.caller, ...(ctx.app ? { app: ctx.app } : {}), ...(ctx.schedule ? { schedule: ctx.schedule } : {}) };
+    return {
+        deps: ctx.deps, caller: ctx.caller, ...(ctx.app ? { app: ctx.app } : {}), ...(ctx.schedule ? { schedule: ctx.schedule } : {}),
+        // A run nobody started accepts nothing, whatever the caller of this function set.
+        ...(ctx.acceptShapeChange && !ctx.schedule ? { acceptShapeChange: true } : {}),
+    };
 }
 
 /** One definition, with its schedule and the package it builds. */
@@ -211,7 +242,9 @@ export async function getProduct(ctx: DataProductCtx, name: string): Promise<Dat
             recipient_kind: 'visitor', display_name: typeof c.metadata?.displayName === 'string' ? c.metadata.displayName : c.recipient,
             last_read_at: stats.get(c.id)?.last_read_at ?? null, reads_7d: stats.get(c.id)?.reads_7d ?? 0,
         }));
-    return { ok: true, data: { definition: def, schedule: scheduleView(job ?? null), next_change_run_at: nextChangeRunAt(ctx.caller.ownerGhii, name), visitor_shares: visitorShares, package: pointer ? { package_id: pointer.packageId, content_hash: pointer.contentHash || null, updated_at: pointer.updatedAt, visibility: pointer.visibility ?? 'public', ...(pointer.lastError ? { last_error: pointer.lastError } : {}) } : null } };
+    // The owner's own apps and products that read the package: what a change of its shape would reach.
+    const consumers = await consumersOf(ctx.deps, ctx.caller.ownerGhii, name);
+    return { ok: true, data: { definition: shownDefinition(def), schedule: scheduleView(job ?? null), next_change_run_at: nextChangeRunAt(ctx.caller.ownerGhii, name), consumers, visitor_shares: visitorShares, package: pointer ? { package_id: pointer.packageId, content_hash: pointer.contentHash || null, updated_at: pointer.updatedAt, visibility: pointer.visibility ?? 'public', ...(pointer.lastError ? { last_error: pointer.lastError } : {}) } : null } };
 }
 
 /** The caller's own definitions, newest first. */
@@ -224,6 +257,7 @@ export async function listProducts(ctx: DataProductCtx): Promise<DataProductAnsw
     // Each row's package, freshness, live shares and reads, so the list answers "what do I offer,
     // is any of it stale, who reads it" without a second call per product.
     const facts = await productListFacts(ctx.deps, ctx.caller.ownerGhii, defs.map(d => d.name));
+    const consumers = defs.length ? await consumersByPackage(ctx.deps, ctx.caller.ownerGhii) : new Map<string, Consumer[]>();
     const jobs = await ctx.deps.storage.listScheduledJobs({ ownerScope: ctx.caller.ownerGhii, type: DATAPRODUCT_SCHEDULE_KIND });
     // A product that runs on a source change has its next run only while a seen change waits.
     const nextRunOf = (name: string) => jobs.find(j => (j.input as { name?: unknown } | undefined)?.name === name)?.nextRunAt
@@ -231,7 +265,7 @@ export async function listProducts(ctx: DataProductCtx): Promise<DataProductAnsw
     return { ok: true, data: { products: defs.map(d => ({
         name: d.name, title: d.title ?? null, visibility: d.visibility, sources: d.sources.map(s => ({ id: s.id, kind: s.kind, ...sourceLabel(s) })),
         combine: d.combine.mode, schedule: d.schedule ?? null, next_run_at: nextRunOf(d.name), last_run: d.lastRun ?? null, updated_at: d.updatedAt,
-        ...(facts.get(d.name) ?? { package: null, freshness: null, shares: 0, reads_7d: 0 }),
+        ...(facts.get(d.name) ?? { package: null, freshness: null, shares: 0, reads_7d: 0 }), consumers: consumers.get(d.name)?.length ?? 0,
     })), total: defs.length, data_intermediation: intermediationMode(ctx.deps.config) } };
 }
 
@@ -258,7 +292,7 @@ export async function previewProductAnswer(ctx: DataProductCtx, name: string, dr
         const norm = normaliseDefinition(name, draftBody);
         if (!norm.ok) return { ok: false, status: 400, code: norm.code, message: norm.message };
         const now = new Date().toISOString();
-        def = { ...norm.definition, definedBy: ctx.caller.principal, createdAt: now, updatedAt: now };
+        def = { ...norm.definition, definedBy: ctx.caller.principal, createdAt: now, updatedAt: now, ...keptByRuns(await readDefinition(ctx, name)) };
     } else {
         def = await readDefinition(ctx, name);
         if (!def) return notFound(name);
@@ -268,10 +302,44 @@ export async function previewProductAnswer(ctx: DataProductCtx, name: string, dr
     } catch (e) { return refusal(e); }
 }
 
-/** Record a run on the definition, on its version, so a concurrent define is not lost. */
-async function recordRun(ctx: DataProductCtx, name: string, run: LastRun): Promise<void> {
-    await updateRecord(ctx.deps.storage, ctx.caller.ownerGhii, dataProductKey(name), v => asDefinition(v),
-        cur => (cur ? { ...cur, lastRun: run } : UNCHANGED), { tag: 'dataproduct' });
+/** Record a run on the definition, on its version, so a concurrent define is not lost. `shapes`: what a run that published saw. */
+async function recordRun(deps: SourceDeps, ownerGhii: string, name: string, run: LastRun, shapes?: DataProductDefinition['sourceShapes']): Promise<void> {
+    await updateRecord(deps.storage, ownerGhii, dataProductKey(name), v => asDefinition(v),
+        cur => (cur ? { ...cur, lastRun: run, ...(shapes ? { sourceShapes: shapes } : {}) } : UNCHANGED), { tag: 'dataproduct' });
+}
+
+/**
+ * Tell the owner that a run after a source change failed, on the first failure after a good run. A run
+ * on a clock is told by the scheduler (services/schedule/failures.ts), and a run by hand answers the
+ * person who started it; until 2026-12-22 a change run told nobody. A failure the run could not record
+ * itself (the maker lost its permission, an unexpected error) is recorded here first, so the
+ * product's page says it too. Best-effort: a notice that fails changes nothing about the run.
+ */
+export async function tellChangeRunFailed(deps: SourceDeps, ownerGhii: string, before: DataProductDefinition, error: string): Promise<void> {
+    try {
+        const now = asDefinition((await deps.storage.getMemory(ownerGhii, dataProductKey(before.name)))?.value);
+        if (!now) return;   // deleted while it ran
+        if (now.lastRun?.at === before.lastRun?.at) {
+            await recordRun(deps, ownerGhii, before.name, { at: new Date().toISOString(), ok: false, error });
+            if (await readPointer(deps, ownerGhii, before.name)) await recordFailure(deps, ownerGhii, before.name, error);
+        }
+        if (before.lastRun?.ok === false) return;
+        const name = now.title ?? now.name;
+        const run = now.lastRun?.ok === false && now.lastRun.at !== before.lastRun?.at ? now.lastRun : undefined;
+        const detail = run?.error ?? error;
+        const link = sharedDataLink(now.name);
+        // A changed shape waits for the owner's word, so it is said as that, with the names it concerns.
+        const what = [...new Set((run?.shape_changes ?? []).map(c => c.published_as ?? c.column ?? c.table ?? ''))].filter(Boolean).join(', ');
+        await notify(deps.storage, ownerGhii, {
+            type: 'dataproduct_failed',
+            title: `Your data product "${name}" could not update`,
+            body: `Its source changed, and the run failed. Readers keep the last version. ${detail}`,
+            link, i18n: what ? { key: 'dataproduct_shape', vars: { name, what } } : { key: 'dataproduct_failed', vars: { name, detail } },
+        });
+        emitChange('notifications', ownerGhii);
+    } catch (err) {
+        logger.warn('dataproduct: the owner could not be told about a failed change run', { name: before.name, error: String(err) });
+    }
 }
 
 /** Build and publish one version of a stored definition. */
@@ -282,15 +350,17 @@ export async function runStored(ctx: DataProductCtx, name: string): Promise<Data
     if (!def) return notFound(name);
     const at = new Date().toISOString();
     try {
-        const out = await runProduct(buildCtx(ctx), def);
+        const { outcome: out, shapes } = await runProduct(buildCtx(ctx), def);
         const run: LastRun = { at, ok: true, version: out.content_hash, unchanged: out.unchanged, rows: out.rows, sources: out.sources,
+            ...(out.shape_changes ? { shape_changes: out.shape_changes } : {}),
             ...(out.publish_request ? { publish_request: out.publish_request } : {}) };
-        await recordRun(ctx, name, run);
+        await recordRun(ctx.deps, ctx.caller.ownerGhii, name, run, shapes);
         return { ok: true, data: { ...out, last_run: run } };
     } catch (e) {
         if (!(e instanceof DataProductError)) throw e;
-        const run: LastRun = { at, ok: false, error: e.message, ...(e.source ? { source: e.source } : {}) };
-        await recordRun(ctx, name, run);
+        const run: LastRun = { at, ok: false, error: e.message, code: e.code, ...(e.source ? { source: e.source } : {}),
+            ...(e.code === 'SHAPE_CHANGED' ? { shape_changes: e.details?.changes as ShapeChange[] } : {}) };
+        await recordRun(ctx.deps, ctx.caller.ownerGhii, name, run);
         // The package's own pointer says the newest attempt failed, when the package exists already.
         if (await readPointer(ctx.deps, ctx.caller.ownerGhii, name)) {
             await recordFailure(ctx.deps, ctx.caller.ownerGhii, name, e.message)

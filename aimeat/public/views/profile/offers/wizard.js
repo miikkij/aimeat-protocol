@@ -15,6 +15,7 @@
  * @structure DataWizard · definitionOf · slugOf · STEPS
  * @usage html`<${DataWizard} ctx=${ctx} />`
  * @version-history
+ *   v1.3.0 — 2026-12-22 — Publish over a product that exists asks before it changes its readers' columns.
  *   v1.2.0 — 2026-11-01 — The definition carries the attribution and the words per language; a shut
  *     "Next" says why; "Publish" is shut, with the source named, while the audience is wider than the
  *     sources allow; step 3 builds again after its words change, so the ODPS excerpt is current (WP10e).
@@ -33,7 +34,7 @@ import { Tabs } from '/components/Tabs.js';
 import { Note } from '/components/Note.js';
 import { Actions, Action, Loud } from '/components/Action.js';
 import { renderPage } from './frame.js';
-import { d, cronFor, errText } from './data-model.js';
+import { d, cronFor, errText, shapeRefusalOf, shapeQuestion } from './data-model.js';
 import { getLocale } from '/js/i18n.js';
 
 /** The page's language for the AI's draft: fi, es, or en for any other. */
@@ -205,11 +206,16 @@ export function DataWizard({ ctx }) {
     if (then === 2 && !draft.description.trim() && ai.state === 'idle') void askDraft();
   });
   /** Step 5: define, run, share, sell. A step that fails says so; what was made before it stays. */
-  const publish = () => tryRun(async () => {
+  const publish = (acceptShapeChange = false) => tryRun(async () => {
     if (!draft.name) throw new Error(d('wizard.needName'));
     const def = definitionOf(draft);
     await dp.defineProduct(draft.name, def);
-    const ran = await dp.runProduct(draft.name);
+    // The name of a product that exists: a version that changes its readers' columns asks first.
+    const ran = await dp.runProduct(draft.name, { acceptShapeChange }).catch((err) => {
+      const shape = shapeRefusalOf(err);
+      if (shape && !acceptShapeChange) ctx.confirm(shapeQuestion(shape), () => publish(true), { danger: true, title: d('product.shapePublish'), confirmLabel: d('product.shapePublish') });
+      throw err;
+    });
     const shares = [];
     for (const s of draft.shares) {
       try {
@@ -245,7 +251,7 @@ export function DataWizard({ ctx }) {
     { label: d('wizard.next.schedule'), ok: !!draft.name && preview?.validation?.ok !== false, why: !draft.name ? d('wizard.why.name') : d('wizard.why.invalid'), run: () => go(3) },
     { label: d('wizard.next.who'), ok: true, run: () => go(4) },
     { label: d('wizard.publish'), ok: !!draft.name && (draft.visibility !== 'organism' || !!draft.organism) && !limit,
-      why: limit ? d('wizard.why.audience') : !draft.name ? d('wizard.why.name') : d('wizard.why.organism'), run: publish },
+      why: limit ? d('wizard.why.audience') : !draft.name ? d('wizard.why.name') : d('wizard.why.organism'), run: () => publish() },
   ][step];
   const back = step > 0 && step < 5 ? html`<${Action} small onClick=${() => go(step - 1)}>${d('wizard.back')}<//>` : null;
   const cancel = step < 5 ? html`<${Action} small soft onClick=${() => ctx.pickView({ kind: 'page', id: 'data' })}>${d('wizard.cancel')}<//>` : null;

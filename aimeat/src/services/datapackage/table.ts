@@ -27,6 +27,7 @@
  *   const issues = validateRows(rows, schema);
  *   const bytes = toCsv(rows, schema);
  * @version-history
+ *   2026-12-22 -- fits() is exported: a data product asks whether new values still fit a published type.
  *   2026-12-14 -- cell() records why a cell that starts with a formula character is written unchanged,
  *     and where a spreadsheet reader is sent instead (decision 3 of 2026-12-14). No code change.
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, A4/B1).
@@ -66,7 +67,7 @@ function isPaddedIdentifier(value: unknown): boolean {
 
 /** Does one value fit one declared type? `null`/`undefined`/'' are absent, not wrong — `primaryKey`
  *  is what makes a field required, so an optional gap must not be reported as a type error. */
-function fits(value: unknown, type: FieldType): boolean {
+export function fits(value: unknown, type: FieldType): boolean {
     if (value === null || value === undefined || value === '') return true;
     switch (type) {
         case 'any': return true;

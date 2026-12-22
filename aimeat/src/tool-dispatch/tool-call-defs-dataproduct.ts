@@ -6,6 +6,7 @@
  *   MCP: a thin proxy over /v1/dataproducts, one REST call per action, so the words, the source checks
  *   and the publish are the node's answer here too. Nothing in this file decides anything.
  * @version-history
+ *   v1.5.0 — 2026-12-22 — action "run" passes `accept_shape_change`.
  *   v1.4.0 — 2026-11-02 — action "shared" → GET /v1/datapackages/shared (WP11).
  *   v1.3.0 — 2026-11-01 — `attribution` and `i18n` pass through to define and a draft preview (WP10e).
  *   v1.2.0 — 2026-11-01 — action "describe" → POST /v1/dataproducts/{name}/describe, with `lang` (WP9c).
@@ -33,7 +34,7 @@ export const dataProductCliTools: ConnectCliToolDefinition[] = [
                 case 'define': return client.put(path, body);
                 case 'get': return client.get(path);
                 case 'preview': return client.post(`${path}/preview`, body);
-                case 'run': return client.post(`${path}/run`, {});
+                case 'run': return client.post(`${path}/run`, input.accept_shape_change === true ? { accept_shape_change: true } : {});
                 case 'delete': return client.delete(path);
                 case 'describe': return client.post(`${path}/describe`, { ...body, ...(typeof input.lang === 'string' ? { lang: input.lang } : {}) });
                 default: throw new Error('action is one of define, get, list, shared, preview, run, delete, describe');

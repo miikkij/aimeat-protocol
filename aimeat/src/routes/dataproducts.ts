@@ -17,6 +17,8 @@
  *   - POST   /v1/dataproducts/:name/describe  a description draft by the owner's own AI (storage:read, ai:use)
  * @usage app.use(dataProductsRouter(config, storage))
  * @version-history
+ *   v1.2.0 — 2026-12-22 — POST …/run takes `accept_shape_change`: the owner agrees to a version that
+ *     changes the columns its readers rely on; without it such a run is refused (409 SHAPE_CHANGED).
  *   v1.1.0 — 2026-11-01 — POST /v1/dataproducts/:name/describe: a description draft by the owner's own
  *     AI (storage:read and ai:use); a refusal carries its `details` (WP9c).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9).
@@ -92,7 +94,8 @@ export function dataProductsRouter(config: AimeatConfig, storage: Storage): Rout
     });
 
     router.post('/v1/dataproducts/:name/run', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:write', 'memory:write'), validateBody(DataProductRunBodySchema, config.nodeId), async (req, res) => {
-        const out = await runStored(ctxOf(req), name(req));
+        const accept = (req.body as { accept_shape_change?: boolean } | undefined)?.accept_shape_change === true;
+        const out = await runStored({ ...ctxOf(req), ...(accept ? { acceptShapeChange: true } : {}) }, name(req));
         render(req, res, out, out.ok && !out.data.unchanged && !out.data.publish_request ? 201 : out.ok && out.data.publish_request ? 202 : 200,
             out.ok ? [{ description: 'Read the descriptor (permanent)', method: 'GET', url: out.data.descriptor_url }] : []);
     });

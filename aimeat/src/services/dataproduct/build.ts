@@ -15,11 +15,14 @@
  *
  *   REFUSE BEFORE YOU WRITE. A source that fails, an audience wider than the narrowest source
  *   (AUDIENCE_WIDER_THAN_SOURCE), a personal column in a public product without the owner's
- *   confirmation (PERSONAL_DATA_PUBLIC, the code of the D1.7 guard) and a row that fails its schema all
- *   stop the build before anything is stored, so the package stays on its previous version.
+ *   confirmation (PERSONAL_DATA_PUBLIC, the code of the D1.7 guard), a shape its readers would have to
+ *   follow (SHAPE_CHANGED, ./shape.ts) and a row that fails its schema all stop the build before
+ *   anything is stored, so the package stays on its previous version.
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
- * @usage const out = await runProduct({ deps, caller }, definition);
+ * @usage const { outcome } = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-22 — A run that would take a table or a column away from its readers, or change a type, is
+ *     refused with SHAPE_CHANGED unless the caller accepts it (acceptShapeChange); a preview says it.
  *   2026-12-22 — AUDIENCE_WIDER_THAN_SOURCE over an extension source names what its action read.
  *   2026-12-18 — Each source is read with the definition's last save (savedAt), so an extension source
  *     of a product saved before the rule keeps the owner's reach (coherence review C2).
@@ -57,8 +60,11 @@ import { dataHolderFor } from '../datapackage/data-holder.js';
 import { PERSONAL_DATA_PUBLIC } from '../datapackage/personal-guard.js';
 import { PACKAGE_WITHDRAWN } from '../datapackage/version-audience.js';
 import { emitChange } from '../event-bus.js';
-import { DataProductError, scheduleLabelOf, type DataProductDefinition } from './definition.js';
+import { DataProductError, scheduleLabelOf, type DataProductDefinition, type SourceShape } from './definition.js';
 import { combineSources, type Combined } from './combine.js';
+import { currentTablesOf, columnHadValue } from '../datapackage/current-tables.js';
+import { settleSource, settleTables, shapeRefusal, usesColumn, type ShapeChange } from './shape.js';
+import { affectedBy, consumersOf } from './consumers.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
 import { readRecordsSource, readAppSource, readMemorySource } from './sources-memory.js';
 import { readExtensionSource, readFileSource, readDatapackageSource } from './sources-io.js';
@@ -70,6 +76,8 @@ export interface BuildContext {
     app?: string;
     /** The schedule that fired this build, when one did. */
     schedule?: string;
+    /** The caller accepts, for this build, that the shape its readers rely on changes (./shape.ts). */
+    acceptShapeChange?: boolean;
 }
 
 /** One source, read by its kind. */
@@ -92,16 +100,42 @@ export interface Prepared {
     allowed: string;
     /** Why a version at the definition's audience would be refused, before any publish is asked. */
     refusal?: DataProductError;
+    /** What this build changes for the readers of the newest version. A run is refused for it unless it is accepted. */
+    changes: ShapeChange[];
+    /** What to remember of each source when this build publishes. */
+    shapes: Record<string, SourceShape>;
+}
+
+/** Where a missing column of a source is published: its output name, and its table when each source has its own. */
+function publishedAt(def: DataProductDefinition, source: string, column: string, combined: Combined): Pick<ShapeChange, 'table' | 'published_as'> {
+    const name = def.columns?.find(c => c.source === source && c.from === column)?.name;
+    const table = combined.resources.length === 1 ? combined.resources[0]!.name : combined.resources[def.sources.findIndex(s => s.id === source)]?.name;
+    return { ...(table ? { table } : {}), ...(name && name !== column ? { published_as: name } : {}) };
 }
 
 /** Read every source, combine, and name what a publish at the definition's audience would refuse. */
 export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition): Promise<Prepared> {
     const exporting = def.visibility !== 'private';
     const sources: ResolvedSource[] = [];
+    const lost: Array<{ source: string; column: string }> = [];
+    const shapes: Record<string, SourceShape> = {};
     for (const spec of def.sources) {
-        sources.push(await resolveSource({ deps: ctx.deps, caller: ctx.caller, spec, productName: def.name, savedAt: def.updatedAt }, exporting));
+        const read = await resolveSource({ deps: ctx.deps, caller: ctx.caller, spec, productName: def.name, savedAt: def.updatedAt }, exporting);
+        const settled = settleSource(read, spec, def.sourceShapes?.[spec.id], c => usesColumn(def, spec.id, c), !ctx.acceptShapeChange);
+        sources.push(settled.source);
+        shapes[spec.id] = settled.shape;
+        lost.push(...settled.missing.map(column => ({ source: spec.id, column })));
     }
-    const combined = combineSources(def, sources);
+    const built = combineSources(def, sources);
+    const ownerGhii = ctx.caller.ownerGhii;
+    const store = { storage: ctx.deps.storage, config: ctx.deps.config };
+    const current = await currentTablesOf(store, ownerGhii, def.name);
+    const compared = await settleTables(current, built, (table, column) => columnHadValue(store, ownerGhii, def.name, current!, table, column));
+    const combined: Combined = { ...built, resources: compared.resources };
+    const changes: ShapeChange[] = [
+        ...lost.map(l => ({ kind: 'source_column_missing' as const, ...l, ...publishedAt(def, l.source, l.column, built) })),
+        ...compared.changes,
+    ];
     const allowed = narrowest(sources.map(s => s.audience));
     let refusal: DataProductError | undefined;
     const tooWide = sources.find(s => !audienceFits(def.visibility, s.audience));
@@ -144,7 +178,13 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
         ...(def.confirmPersonalPublic ? { confirmPersonalPublic: true } : {}),
         ...(def.retention ? { retentionPolicy: def.retention } : {}),
     };
-    return { sources, combined, input, allowed, ...(refusal ? { refusal } : {}) };
+    return { sources, combined, input, allowed, changes, shapes, ...(refusal ? { refusal } : {}) };
+}
+
+/** The refusal of a build that changes the shape, with the owner's own apps and products it reaches. */
+async function refusalOfShape(ctx: BuildContext, def: DataProductDefinition, changes: ShapeChange[]): Promise<DataProductError> {
+    const consumers = affectedBy(await consumersOf(ctx.deps, ctx.caller.ownerGhii, def.name), changes);
+    return shapeRefusal(changes, { changes, consumers });
 }
 
 const PREVIEW_ROWS = 20;
@@ -167,10 +207,15 @@ export async function previewProduct(ctx: BuildContext, def: DataProductDefiniti
         resources: combined.resources.map(r => ({ name: r.name, row_count: r.rows.length, schema: schemas[r.name], rows: r.rows.slice(0, PREVIEW_ROWS) })),
         transformations: combined.transformations,
         validation: { ok: issues.length === 0, issues },
+        ...(prepared.changes.length ? { shape_changes: prepared.changes } : {}),
         published: false,
     };
     if (prepared.refusal) return { ...base, publish_check: { ok: false, code: prepared.refusal.code, message: prepared.refusal.message } };
     if (issues.length) return { ...base, publish_check: { ok: false, code: 'QUALITY_GATE', message: `${issues.length} row/column problem(s); a run would write no version.` } };
+    if (prepared.changes.length) {
+        const shape = await refusalOfShape(ctx, def, prepared.changes);
+        return { ...base, publish_check: { ok: false, code: shape.code, message: shape.message, ...shape.details } };
+    }
     const ownerGhii = ctx.caller.ownerGhii;
     const dry = await publishPackage({ storage: ctx.deps.storage, config: ctx.deps.config }, ownerGhii, { ...prepared.input, visibility: def.visibility },
         { gaii: ctx.caller.principal, kind: 'dataproduct', ref: `dataproducts.${def.name}` }, { dryRun: true });
@@ -191,13 +236,19 @@ export interface RunOutcome {
     package_id: string; content_hash: string; descriptor_url: string; odps_url: string; unchanged: boolean;
     rows: number; resources: Array<{ name: string; url: string; rowCount: number; bytes: number }>;
     sources: Array<{ id: string; rows: number; fetchedAt: string }>;
+    /** What the caller accepted that this version changes for its readers. */
+    shape_changes?: ShapeChange[];
     publish_request?: unknown; warnings?: unknown[];
 }
 
-/** Build and publish one version. Throws DataProductError; nothing is stored when it throws. */
-export async function runProduct(ctx: BuildContext, def: DataProductDefinition): Promise<RunOutcome> {
+/**
+ * Build and publish one version. Throws DataProductError; nothing is stored when it throws. `shapes` is
+ * what the run saw of each source, for the definition to remember (./service.ts recordRun).
+ */
+export async function runProduct(ctx: BuildContext, def: DataProductDefinition): Promise<{ outcome: RunOutcome; shapes: Record<string, SourceShape> }> {
     const prepared = await prepareBuild(ctx, def);
     if (prepared.refusal) throw prepared.refusal;
+    if (prepared.changes.length && !ctx.acceptShapeChange) throw await refusalOfShape(ctx, def, prepared.changes);
     const store = { storage: ctx.deps.storage, config: ctx.deps.config };
     const ownerGhii = ctx.caller.ownerGhii;
     // The gate POST /v1/datapackages asks: an agent without publish:public publishes at the audience
@@ -228,12 +279,14 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
     // The gate's request, or the one a confirmation the run may not give on its own files.
     const asked = await askAfterPublish(store, ctx.caller.owner, ownerGhii, def.name, out, gate, () => requesterOf(store, ctx.caller, ctx.app))
         ?? closedNodeWarnings(gate.warning);
-    return {
+    const outcome: RunOutcome = {
         package_id: out.descriptor.aimeat.packageId, content_hash: out.contentHash, descriptor_url: out.descriptorUrl,
         odps_url: odpsAddress(ctx.deps.config.baseUrl, ctx.caller.owner, def.name, out.contentHash),
         unchanged: out.unchanged, rows: out.resources.reduce((n, r) => n + r.rowCount, 0), resources: out.resources,
         sources: prepared.sources.map(s => ({ id: s.id, rows: s.rows.length, fetchedAt: s.fetchedAt })),
+        ...(prepared.changes.length ? { shape_changes: prepared.changes } : {}),
         ...(asked.publish_request ? { publish_request: asked.publish_request } : {}),
         ...(asked.warnings?.length ? { warnings: asked.warnings } : {}),
     };
+    return { outcome, shapes: prepared.shapes };
 }

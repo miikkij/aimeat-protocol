@@ -30,6 +30,8 @@
  *   const out = normaliseDefinition(name, body);
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-22 — ShapeChange, SourceShape and `sourceShapes`: what a run would change for the readers
+ *     (./shape.ts). LastRun keeps the refusal's `code` and the changes.
  *   v1.3.0 — 2026-11-01 — `attribution` (who to credit) and `i18n` { <lang>: { title?, description?,
  *     attribution? } }, the words per language a build carries into the package (WP10e A2, A3).
  *   v1.2.0 — 2026-11-01 — `schedule: { on: 'change' }`: run when a source changes (WP9c); refused with
@@ -133,10 +135,40 @@ export interface LastRun {
     unchanged?: boolean;
     rows?: number;
     error?: string;
+    /** The refusal's code, for a page that says it in its own language. */
+    code?: string;
     /** The source the failure came from, when one did. */
     source?: string;
     sources?: Array<{ id: string; rows: number; fetchedAt: string }>;
+    /** What the run would have changed for its readers (refused), or changed (accepted). */
+    shape_changes?: ShapeChange[];
     publish_request?: unknown;
+}
+
+/** One thing a run changes in the shape a data product promises its readers (./shape.ts). */
+export interface ShapeChange {
+    kind: 'source_column_missing' | 'table_removed' | 'column_removed' | 'type_changed';
+    /** The source that lost the column (source_column_missing). */
+    source?: string;
+    table?: string;
+    column?: string;
+    /** The published name of a missing source column, when the mapping renames it. */
+    published_as?: string;
+    from?: FieldType;
+    to?: FieldType;
+}
+
+/** What the last run that published saw of one source (./shape.ts settleSource). */
+export interface SourceShape {
+    /** Which definition of the source this belongs to. */
+    spec: string;
+    /** Columns every row had. */
+    always: string[];
+    /** Columns only some rows had. */
+    some: string[];
+    /** Columns the source's own locked schema declared. */
+    declared: string[];
+    personal?: string[];
 }
 
 export interface DataProductDefinition {
@@ -169,6 +201,8 @@ export interface DataProductDefinition {
     createdAt: string;
     updatedAt: string;
     lastRun?: LastRun;
+    /** Per source id, what the last run that published saw. Set by a run; no surface shows it. */
+    sourceShapes?: Record<string, SourceShape>;
 }
 
 /** A refusal with a stable code, an HTTP status and a sentence that names what to change. */
@@ -180,7 +214,7 @@ export class DataProductError extends Error {
     }
 }
 
-type Normalised = { ok: true; definition: Omit<DataProductDefinition, 'definedBy' | 'createdAt' | 'updatedAt' | 'lastRun'> }
+type Normalised = { ok: true; definition: Omit<DataProductDefinition, 'definedBy' | 'createdAt' | 'updatedAt' | 'lastRun' | 'sourceShapes'> }
     | { ok: false; code: string; message: string };
 
 const SOURCE_ID_RE = /^[A-Za-z][A-Za-z0-9_]{0,15}$/;

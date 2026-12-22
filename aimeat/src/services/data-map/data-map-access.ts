@@ -12,6 +12,8 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-22 — readMap keeps the optional `reads`, the data packages the app reads, and refuses it
+ *     when it is no list.
  *   2026-12-16 — Another person's read of an app's map asks services/app/visibility.ts mayViewApp, which
  *     asks the app's audience too; the copy here did not (security review portion 23, C3).
  *   2026-12-15 — readMap refuses machinery, leaves, held or elsewhere sent as anything but a list,
@@ -331,9 +333,10 @@ export function readAiAct(v: unknown): AiActStatement | null {
 }
 
 /** The map's four lists and the row each one holds, as the refusal of a list that is not one names them. */
-const MAP_LISTS: ReadonlyArray<readonly ['machinery' | 'leaves' | 'held' | 'elsewhere', string]> = [
+const MAP_LISTS: ReadonlyArray<readonly ['machinery' | 'leaves' | 'reads' | 'held' | 'elsewhere', string]> = [
   ['machinery', 'machinery words such as ["ai-generation", "scheduling"]'],
   ['leaves', 'one row per thing the app sends out: [{ "what": "...", "to": "...", "recallable": false }]'],
+  ['reads', 'one row per data package the app reads: [{ "package": "...", "fields": ["..."], "what": "..." }]'],
   ['held', 'one row per key family: [{ "what": "...", "holds": "...", "kind": "...", "usedFor": "...", "where": "...", "owner": "...", "readers": "...", "writers": [] }]'],
   ['elsewhere', 'one row per copy kept outside this node: [{ "what": "...", "status": "...", "where": "...", "controlledBy": "...", "deletion": "..." }]'],
 ];
@@ -379,6 +382,7 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
     arrangement: str(body.arrangement),
     machinery: Array.isArray(body.machinery) ? body.machinery : [],
     leaves: Array.isArray(body.leaves) ? body.leaves : [],
+    ...(Array.isArray(body.reads) && body.reads.length ? { reads: body.reads } : {}),
     ...(invites ? { invites } : {}),
     ...(registers ? { registers } : {}),
     ...(aiAct ? { aiAct } : {}),

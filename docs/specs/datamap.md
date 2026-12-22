@@ -49,6 +49,7 @@ in two lines, without anyone opening the source.
 | `arrangement` | string | Where the data actually is, as prose. |
 | `machinery` | list | What the app relies on (values below; an unknown name is kept as written). |
 | `leaves` | list of `{ what, to, recallable }` | What the app sends out: `what` it sends, `to` where, and `recallable`, whether it can be recalled. Sent mail cannot. |
+| `reads` | list of `{ package, owner?, resource?, fields?, what? }`, optional | The data packages the app reads. `package` is the package's name, `owner` the account that publishes it (left out for the app owner's own), `resource` the table when the package has several, `fields` the columns the app depends on, and `what` what it uses them for. The owner of the package sees from it which of their own apps a change of the columns would reach (`GET /v1/dataproducts/{name}` `consumers`); an entry without `fields` counts as reading every column. It grants nothing: what the app may read is decided by its permissions. |
 | `invites` | `{ does, into }`, optional | The app invites people into organisms, and an invitation can create a new account. `does` lists what it does (values below; an unknown one is kept as written), `into` names which organisms in the app's own words. |
 | `registers` | `{ who, keeps }`, optional | The app lets people with no account here register to it with an e-mail address, and they become outside parties of the app's owner. `who` says who registers, in the app's own words ("buyers and sellers of the market"); `keeps` lists what the app keeps of each ("e-mail address", "listings"). The owner is the controller of that data, so the records of processing list it. |
 | `space` | `{ parts?: [{ kind, prefix, audience, holds? }], rows?: [{ name, ... }] }`, optional | Who reads each part of the app's own space on its live side (the content every user of the app shares, `/v1/apps/{appId}/space`). `kind` is `keys` or `files`, `prefix` a key prefix (`levels.`) or a file folder (`art/`), `audience` one of `public` (anyone, also signed out), `signed-in` (an account of this node), `members` (the app's roster) or `builders` (the owner, the collaborators and the owner's agents). The longest prefix that matches decides; a part no entry names is for the builders. At most 100 parts; a malformed field refuses the write with the reason. The draft side is read by the builders only. The adopt tool (`aimeat_app_space_adopt` `copy`, `POST /v1/apps/{appId}/space/adopt`) writes parts itself: one `files` part per folder it copied, with `audience` `public` when every file of the source was public and `builders` otherwise, and the `keys` part `assets` with `audience` `public` when it copied the aimeat-assets manifest. It replaces a part of the same kind and prefix, keeps every other field of the map, and writes no `holds`; for an app with no map yet it writes one with only `space` filled in and `form` `unstated`. `rows` declares the row spaces the app's users append to in their own name (`/v1/apps/{appId}/space/rows/{name}`), at most 20: `name` (lowercase letters, digits, `_`, `-`), `audience` (who reads, as for a part; default `builders`), `append` (`users` anyone signed in, `members`, or `builders`, the default), `own` (what an author does to their own row: `edit`, `delete` the default, `none`), `onePerUser` (one row per person; an append replaces it), `rankBy` (a number field a reader orders by) and `keep` (`latest`, or `higher` / `lower` with onePerUser and rankBy), `indexOn` (up to 3 fields a reader filters by), `maxRows` and `whenFull` (`refuse` or `drop-oldest`), `perMinute` (per person), `schema` (a JSON Schema every row's body meets), `holds`. |
@@ -149,7 +150,7 @@ The node never invents a map; it reads the stated one, folds it into one line fo
 what is missing. The findings, worst first: `DATAMAP_MISSING`, `DATAMAP_NO_PURPOSE`,
 `DATAMAP_NO_ARRANGEMENT`, `DATAMAP_FORM_UNSTATED`, `DATAMAP_FORM_CONTRADICTED`,
 `DATAMAP_ROW_NO_WHY`, `DATAMAP_NO_ROWS`, `DATAMAP_INVITES_UNSTATED`, `DATAMAP_REGISTERS_UNSTATED`, `DATAMAP_ROW_BAD_AGENT`, `DATAMAP_ROW_BAD_PUBLISHABLE`,
-`DATAMAP_ROW_BAD_VALUE`, `DATAMAP_LEAVES_INCOMPLETE`, `DATAMAP_ELSEWHERE_INCOMPLETE`,
+`DATAMAP_ROW_BAD_VALUE`, `DATAMAP_LEAVES_INCOMPLETE`, `DATAMAP_ELSEWHERE_INCOMPLETE`, `DATAMAP_READS_INCOMPLETE`,
 `DATAMAP_ROW_BAD_CLASSIFICATION`, `DATAMAP_ROW_BAD_DOMAIN`, `DATAMAP_PERSONAL_NO_DOMAIN`, `DATAMAP_AI_ACT_UNANSWERED`. The node reads the app's declared scopes for the invites finding,
 and an app with no map that asks for `organism:invite` has it beside `DATAMAP_MISSING`.
 `DATAMAP_AI_ACT_UNANSWERED` means that the map says the app uses AI (a model in its machinery, or
@@ -157,7 +158,8 @@ something sent to an AI service) and `aiAct.answers` is empty.
 `DATAMAP_ROW_BAD_VALUE` names a held row's value outside the vocabulary above, field by field.
 `DATAMAP_LEAVES_INCOMPLETE` names a `leaves` entry that is not `{ what, to, recallable }`, a plain
 sentence included, and `DATAMAP_ELSEWHERE_INCOMPLETE` an `elsewhere` entry without a known `status`,
-`where`, `controlledBy` and `deletion`. The page shows such an entry as written.
+`where`, `controlledBy` and `deletion`. `DATAMAP_READS_INCOMPLETE` names a `reads` entry without
+`package`, or whose `fields` is not a list of names. The page shows such an entry as written.
 A finding never refuses a map. The owner sees it; everyone else reads the map without it.
 
 `PUT /v1/datamap/apps/{owner}/{filename}` answers with the stored map, its stamp and the findings.
@@ -187,6 +189,6 @@ and its declared hosts there; the declaration on the extension is the source for
 
 `/2` replaced `/1` on 2026-08-25: `/1` described key families and their compliance columns and never
 said what the app was for. Optional fields added since (`organism-rows`, `classification`, `agent`,
-`madeFor`, `invites`, the machinery word `invites-people`, the row's `domains`, `registers` and the
-machinery word `registers-parties`) are additive and keep the format at `/2`; a map contains its own `spec` so a newer node can
+`madeFor`, `invites`, the machinery word `invites-people`, the row's `domains`, `registers`, the
+machinery word `registers-parties` and `reads`) are additive and keep the format at `/2`; a map contains its own `spec` so a newer node can
 read an older map.

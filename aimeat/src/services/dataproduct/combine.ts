@@ -22,6 +22,9 @@
  * @structure SourceTable · CombinedResource · Combined · combineSources · applyFilter · coerceTo · flatRow
  * @usage const combined = combineSources(definition, tables);
  * @version-history
+ *   2026-12-22 — A combined resource says which column types were read off its rows, and the build which
+ *     personal columns were left out, for the shape check (./shape.ts). A table whose rows are all
+ *     filtered away keeps its columns (it was published with none).
  *   v1.1.0 — 2026-11-01 — A source's own column descriptions (`descriptions`: a records space's schema,
  *     an extension action's output schema, another package's Table Schema) describe the output column
  *     unless the mapping gives one (WP9c, the wizard's step 2).
@@ -43,6 +46,12 @@ export interface SourceTable {
     personal: ReadonlySet<string>;
     /** What the source's own schema says each column is, where it says it. */
     descriptions?: Record<string, string>;
+    /** `types` were read off the values (a file has no schema), so they are no promise the source makes. */
+    typesInferred?: boolean;
+    /** Which columns every row has, and which only some have (./shape.ts presenceOf). */
+    presence?: { always: string[]; some: string[] };
+    /** The columns a schema the source is held to declares: a records space's lock, another package's Table Schema. */
+    declared?: string[];
 }
 
 export interface CombinedResource {
@@ -50,6 +59,8 @@ export interface CombinedResource {
     rows: Row[];
     /** Declared when a source or the mapping typed at least one column; otherwise inferred at publish. */
     schema: TableSchema | 'infer';
+    /** The columns of a declared `schema` whose type was read off the rows, not stated by a source or the mapping. */
+    inferred?: string[];
 }
 
 export interface Combined {
@@ -57,9 +68,11 @@ export interface Combined {
     transformations: Array<{ by: string; what: string }>;
     /** `B.email`: personal columns the mapping included. A public audience is refused while there is one. */
     personalIncluded: string[];
+    /** The output names of the personal columns that were left out. */
+    personalLeftOut: string[];
 }
 
-interface OutColumn { from: string; name: string; type?: FieldType; description?: string }
+interface OutColumn { from: string; name: string; type?: FieldType; description?: string; typeInferred?: boolean }
 
 const BY = 'dataproduct';
 
@@ -95,7 +108,9 @@ export function coerceTo(value: unknown, type: FieldType | undefined): unknown {
 }
 
 /** The output columns of one source, after the mapping and the personal rule. */
-function outColumnsOf(def: DataProductDefinition, t: SourceTable, transformations: Combined['transformations'], personalIncluded: string[]): OutColumn[] {
+function outColumnsOf(def: DataProductDefinition, t: SourceTable, transformations: Combined['transformations'], personalIncluded: string[], personalLeftOut: string[]): OutColumn[] {
+    // A join gives a right column that shares a name the source's id, so both names are the left-out column's.
+    const leftOut = (name: string) => personalLeftOut.push(name, `${name}_${t.id.toLowerCase()}`);
     const mapped = (def.columns ?? []).filter(c => c.source === t.id);
     const cols: OutColumn[] = [];
     if (mapped.length) {
@@ -107,23 +122,25 @@ function outColumnsOf(def: DataProductDefinition, t: SourceTable, transformation
             if (m.include === false) continue;
             if (personal && m.include !== true) {
                 transformations.push({ by: BY, what: `left out ${t.id}.${m.from}, which the data map marks personal` });
+                leftOut(m.name ?? m.from);
                 continue;
             }
             if (personal) personalIncluded.push(`${t.id}.${m.from}`);
             const name = m.name ?? m.from;
             if (name !== m.from) transformations.push({ by: BY, what: `renamed ${t.id}.${m.from} to ${name}` });
             const description = m.description ?? t.descriptions?.[m.from];
-            cols.push({ from: m.from, name, type: m.type ?? t.types[m.from], ...(description ? { description } : {}) });
+            cols.push({ from: m.from, name, type: m.type ?? t.types[m.from], ...(description ? { description } : {}), ...(!m.type && t.typesInferred ? { typeInferred: true } : {}) });
         }
         return cols;
     }
     for (const c of t.columns) {
         if (t.personal.has(c)) {
             transformations.push({ by: BY, what: `left out ${t.id}.${c}, which the data map marks personal` });
+            leftOut(c);
             continue;
         }
         const description = t.descriptions?.[c];
-        cols.push({ from: c, name: c, type: t.types[c], ...(description ? { description } : {}) });
+        cols.push({ from: c, name: c, type: t.types[c], ...(description ? { description } : {}), ...(t.typesInferred ? { typeInferred: true } : {}) });
     }
     return cols;
 }
@@ -140,9 +157,9 @@ function resourceNameOf(s: SourceSpec | undefined, id: string, count: number): s
     return RESOURCE_NAME_RE.test(lower) ? lower : `source-${lower}`;
 }
 
-/** The Table Schema of output columns: declared when at least one column is typed. */
+/** The Table Schema of output columns: declared when at least one column is typed, or when there is no row to infer from. */
 function schemaOf(cols: OutColumn[], rows: Row[]): TableSchema | 'infer' {
-    if (!cols.some(c => c.type)) {
+    if (rows.length && !cols.some(c => c.type)) {
         // Nothing typed: keep the mapping's descriptions on an inferred schema.
         if (!cols.some(c => c.description)) return 'infer';
     }
@@ -167,8 +184,9 @@ const keyOf = (v: unknown): string | null => (v === null || v === undefined || v
 export function combineSources(def: DataProductDefinition, tables: SourceTable[]): Combined {
     const transformations: Combined['transformations'] = [];
     const personalIncluded: string[] = [];
+    const personalLeftOut: string[] = [];
     const specOf = new Map(def.sources.map(s => [s.id, s]));
-    const outs = tables.map(t => ({ t, cols: outColumnsOf(def, t, transformations, personalIncluded) }));
+    const outs = tables.map(t => ({ t, cols: outColumnsOf(def, t, transformations, personalIncluded, personalLeftOut) }));
     for (const o of outs) {
         if (!o.cols.length) {
             throw new DataProductError('NO_COLUMNS', o.t.personal.size
@@ -218,10 +236,11 @@ export function combineSources(def: DataProductDefinition, tables: SourceTable[]
     return {
         resources: resources.map(r => {
             const schema = schemaOf(r.cols, r.rows);
-            return { name: r.name, rows: coerceRows(r.rows, schema), schema };
+            return { name: r.name, rows: coerceRows(r.rows, schema), schema, inferred: r.cols.filter(c => !c.type || c.typeInferred).map(c => c.name) };
         }),
         transformations,
         personalIncluded,
+        personalLeftOut,
     };
 }
 

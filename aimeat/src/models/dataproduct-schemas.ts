@@ -11,6 +11,7 @@
  *   DataProductBodySchema · DataProductRunBodySchema
  * @usage router.put('/v1/dataproducts/:name', ..., validateBody(DataProductBodySchema, config.nodeId), handler)
  * @version-history
+ *   2026-12-22 — The run body takes `accept_shape_change`.
  *   v1.3.0 — 2026-11-01 — `attribution` and `i18n` (DataProductWordsSchema, DataProductI18nSchema; WP10e).
  *   v1.2.0 — 2026-11-01 — `schedule.on: "change"` (WP9c); the describe body (DataProductDescribeBodySchema).
  *   v1.1.0 — 2026-11-01 — `retention` { keep, unit } (WP9a).
@@ -86,5 +87,5 @@ export const DataProductBodySchema = z.object({
 /** POST /v1/dataproducts/{name}/describe: a draft body (or none, for the stored definition) and the language. */
 export const DataProductDescribeBodySchema = DataProductBodySchema.extend({ lang: z.enum(['en', 'fi', 'es']).optional() }).strict();
 
-/** POST /v1/dataproducts/{name}/run takes no fields. */
-export const DataProductRunBodySchema = z.object({}).strict().optional();
+/** POST /v1/dataproducts/{name}/run: nothing, or the caller's word that the readers' shape may change this once. */
+export const DataProductRunBodySchema = z.object({ accept_shape_change: z.boolean().optional() }).strict().optional();

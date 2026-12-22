@@ -15,6 +15,8 @@
  * @structure summariseMap · checkMap · statesInvites · statesRegisters · stampFor · FINDING_CODES
  * @usage import { summariseMap, checkMap } from './data-map-check.js';
  * @version-history
+ *   v1.10.0 — 2026-12-22 — DATAMAP_READS_INCOMPLETE: a `reads` entry that names no data package, or
+ *     whose `fields` is no list of names. After the `elsewhere` one, and never a refusal.
  *   v1.9.2 — 2026-12-08 — The location `app-space` has its words.
  *   v1.9.1 — 2026-12-07 — A `leaves` or `elsewhere` entry without `what` is named by its own content in
  *     the finding; it threw, and the map write answered INTERNAL_ERROR.
@@ -78,6 +80,7 @@ export const FINDING_CODES = [
   'DATAMAP_ROW_BAD_VALUE',
   'DATAMAP_LEAVES_INCOMPLETE',
   'DATAMAP_ELSEWHERE_INCOMPLETE',
+  'DATAMAP_READS_INCOMPLETE',
   'DATAMAP_ROW_BAD_CLASSIFICATION',
   'DATAMAP_ROW_BAD_DOMAIN',
   'DATAMAP_PERSONAL_NO_DOMAIN',
@@ -112,6 +115,12 @@ const incompleteElsewhere = (e: unknown): boolean => {
   const o = e && typeof e === 'object' && !Array.isArray(e) ? e as Record<string, unknown> : null;
   return !o || !filled(o.what) || !(ELSEWHERE_STATUSES as readonly unknown[]).includes(o.status)
     || !filled(o.where) || !filled(o.controlledBy) || !filled(o.deletion);
+};
+
+/** A `reads` entry that does not name its package, or whose `fields` is not a list of column names. */
+const incompleteRead = (r: unknown): boolean => {
+  const o = r && typeof r === 'object' && !Array.isArray(r) ? r as Record<string, unknown> : null;
+  return !o || !filled(o.package) || (o.fields !== undefined && (!Array.isArray(o.fields) || !o.fields.every(filled)));
 };
 
 /**
@@ -354,7 +363,9 @@ export function checkMap(
   if (contradiction) {
     findings.push({ code: 'DATAMAP_FORM_CONTRADICTED', message: contradiction });
   }
-  if (map.held.length === 0 && map.elsewhere.length === 0 && map.form !== 'static') {
+  // An app that only reads data products stores nothing, and its `reads` say so.
+  const saysWhatItReads = Array.isArray(map.reads) && map.reads.length > 0;
+  if (map.held.length === 0 && map.elsewhere.length === 0 && !saysWhatItReads && map.form !== 'static') {
     findings.push({
       code: 'DATAMAP_NO_ROWS',
       message: 'The map lists nothing. If the app really stores nothing, say so by declaring it static.',
@@ -440,6 +451,15 @@ export function checkMap(
         + 'one is, who decides about it and what deleting our side does. Write each as { "what": "...", "status": '
         + `"${ELSEWHERE_STATUSES.join('" | "')}", "where": "...", "controlledBy": "...", "deletion": "..." }. `
         + `Entries: ${elsewhere.map(entryName).join('; ')}.`,
+    });
+  }
+  const reads = (Array.isArray(map.reads) ? map.reads as unknown[] : []).filter(incompleteRead);
+  if (reads.length > 0) {
+    findings.push({
+      code: 'DATAMAP_READS_INCOMPLETE',
+      message: `${reads.length} of ${map.reads!.length} entries in \`reads\` do not name the data package they read, or name its columns `
+        + 'as something other than a list. Write each as { "package": "security-status", "fields": ["severity", "status"], "what": "the open findings by severity" }. '
+        + `Entries: ${reads.map(entryName).join('; ')}.`,
     });
   }
 

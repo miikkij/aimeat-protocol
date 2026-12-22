@@ -20,6 +20,8 @@
  * @structure readExtensionSource · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-22 — Each source says which columns its rows held and which it declares, so a version that
+ *     would change its readers' columns is seen (shape.ts).
  *   2026-12-22 — An extension source allows the audience of what its run read (readsAudience). It was
  *     public whatever the action read, so a public product could carry a private file's or key's rows.
  *   2026-12-18 — An extension source's run reads as the agent or the ecosystem app that builds the
@@ -63,6 +65,7 @@ import { descriptionsOfJson, fieldTypeOfJson, recordsAudienceCap } from './sourc
 import {
     type ResolvedSource, type SourceCall, sourceError, needWord, shapeRows, tableOf, audienceOfStored, narrowest,
 } from './source-common.js';
+import { presenceOf, declaredColumns } from './shape.js';
 
 const now = () => new Date().toISOString();
 
@@ -112,7 +115,8 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
     const table = tableOf(spec.id, shapeRows(found, spec.columns), types);
     const personal = (await personalRowsFor(deps.storage, caller.ownerGhii, call.productName, { extension: spec.ext! })).length > 0;
     return {
-        ...table, ...(rowSchema && !spec.columns ? { descriptions: descriptionsOfJson(rowSchema) } : {}),
+        // Its output schema is what the action says, not what it is held to, so it declares nothing here.
+        ...table, presence: presenceOf(found, spec.columns), ...(rowSchema && !spec.columns ? { descriptions: descriptionsOfJson(rowSchema) } : {}),
         personal: personal ? new Set(table.columns) : new Set(), ...(await readsAudience(call, reads)), fetchedAt: now(), labelSources,
         provenance: { kind: 'extension', address: `ext:${spec.ext}/${spec.action}` },
     };
@@ -221,7 +225,7 @@ export async function readFileSource(call: SourceCall, exporting: boolean): Prom
     const table = tableOf(spec.id, shaped);
     const typed = typedFromStrings(table.rows, table.columns);
     return {
-        ...table, types: typed.types, audience: audienceOfStored(file.visibility), fetchedAt: now(),
+        ...table, types: typed.types, typesInferred: true, presence: presenceOf(raw, spec.columns), audience: audienceOfStored(file.visibility), fetchedAt: now(),
         labelSources: await fileCopyTargets(deps.storage, file.ownerGaii, file.key, file.workspaceRef),
         provenance: { kind: 'file', address: `${file.ownerGaii}/${file.key}`, title: file.key.split('/').pop() },
     };
@@ -254,7 +258,8 @@ export async function readDatapackageSource(call: SourceCall): Promise<ResolvedS
     // The labels the version read keeps travel with the copy (datapackage/source-labels.ts).
     const labelSources = await packageCopyTargets(deps.storage, ownerGhii, spec.name!, d.aimeat.contentHash, resource!);
     return {
-        ...table, descriptions, audience: audienceOfStored(pkg ? pkg.trusted.visibility ?? 'public' : 'private'), fetchedAt: now(), labelSources,
+        ...table, presence: presenceOf(all.rows, spec.columns), declared: declaredColumns(all.schema.fields.map(f => f.name), spec.columns),
+        descriptions, audience: audienceOfStored(pkg ? pkg.trusted.visibility ?? 'public' : 'private'), fetchedAt: now(), labelSources,
         lineage: `${d.aimeat.packageId}@${d.aimeat.contentHash}`,
         provenance: { kind: 'datapackage', address: opened.descriptorUrl, ...(d.title ? { title: d.title } : {}), ...(license ? { license } : {}) },
     };

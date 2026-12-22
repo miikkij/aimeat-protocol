@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-22 — A data product keeps the columns its readers rely on (SHAPE_CHANGED, consumers, reads).
  *   2026-12-21 — Section 6: the sweep after the erasure also takes the person's workflow runs and their logs,
  *     and a run that was worked on when the erasure removed it is not saved again and starts no further step
  *     (workflow/run-store.ts, workflow/dispatch-authority.ts).
@@ -274,6 +275,16 @@ data map marks personal stays out unless the person names it, and a public table
 their yes (\`confirm_personal_public\`). Each version names its sources; the same rows make no new
 version; a source that fails leaves the previous version and the run says which source failed.
 \`action: "delete"\` removes the product and its schedule and keeps the package.
+
+**A data product keeps the columns its readers rely on.** A new column is published. A run that would
+take a table or a column away, or change a column's type, publishes nothing: it answers
+\`SHAPE_CHANGED\` with what changes and which of the person's own apps and products read it, readers
+get the previous version, and a run after a source change also tells the person in the bell. Say in
+their words what changed. When it is a mistake, correct the source. When it is meant and nothing
+reads what goes away, run it once with \`accept_shape_change: true\` after they agree. When something
+reads it, define the new shape as a second product beside this one, move the readers to it, and
+delete the old one when \`action: "get"\` lists no \`consumers\` for it. An app gets on that list by the
+\`reads\` of its data map (\`aimeat_datamap_set\`): the package, the columns it uses and what for.
 
 What an export leaves out, and why:
 
