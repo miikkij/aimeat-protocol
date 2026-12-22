@@ -48,6 +48,8 @@
  *   targetsTheCutEnds · endAgentCredentials
  * @usage await endAgentCredentials(storage, gaii, { key: newPublicKey, holderChanged: true, tunnel: 'moved' });
  * @version-history
+ *   2026-12-22 — The push devices the agent's ended credentials registered for its owner end too
+ *     (security review portion 32).
  *   2026-12-16 — endTargetsItRegistered: a rekey and a migration end the delivery targets the agent's
  *     old credentials registered (registeredBy the agent, registeredCredentialIssuedAt before the
  *     stamp), for itself or for a sibling, and keep the owner's, the other agents' and the unrecorded
@@ -60,6 +62,7 @@
 import type { Storage, AgentRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
 import type { GaiiCutReason } from '../connect-tunnel/revocation.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
+import { endDevicesRegisteredBy } from '../notifications/push-devices.js';
 import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 
@@ -161,6 +164,8 @@ export async function endAgentCredentials(storage: Storage, gaii: string, cut: C
   for (const target of targetsTheCutEnds(targets, gaii, cut, stamp)) {
     if (await storage.deleteAgentV2PushConfig(agent.owner, target.id)) pushTargetsEnded++;
   }
+  // The push devices it registered for its owner, by the same rule: those of its old credentials.
+  if (cut.holderChanged || cut.endTargetsItRegistered) await endDevicesRegisteredBy(storage, agent.owner, gaii, stamp);
   if (cut.closeConnections) {
     try { cut.closeConnections(gaii); } catch (err) { logger.warn('credential cut: a live connection did not close', { gaii, error: String(err) }); }
   } else {

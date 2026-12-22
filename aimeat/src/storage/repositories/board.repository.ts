@@ -41,8 +41,9 @@ export interface BoardRepository {
   /**
    * Write the level, the federation flag, or both; an undefined one is left as the row has it, so a
    * change of one never writes back an older value of the other. An organism's board stays unfederated.
+   * With `onlyFrom`, written only while the board still has that level; null when it has another.
    */
-  updateBoardVisibility(id: string, visibility: string | undefined, federate?: boolean): Promise<BoardRecord | null>;
+  updateBoardVisibility(id: string, visibility: string | undefined, federate?: boolean, onlyFrom?: string): Promise<BoardRecord | null>;
   /**
    * Add and remove names on the reader list of the row as it is at the write, so two changes at the
    * same moment are both kept. 'full' when the change adds a name and the list would pass `max`; then
@@ -53,6 +54,8 @@ export interface BoardRepository {
   updateBoardRules(id: string, rules: BoardRules | null): Promise<BoardRecord | null>;
   deleteBoard(id: string): Promise<boolean>;
   createPost(post: BoardPostRecord): Promise<BoardPostRecord>;
+  /** Store a reply while the post it answers is there. Null when that post is gone, also when its delete runs now. */
+  createReply(reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null>;
   getPost(boardId: string, postId: string): Promise<BoardPostRecord | null>;
   listPosts(boardId: string, opts?: { category?: string; cursor?: string; limit?: number }): Promise<BoardPostRecord[]>;
   /** Move a post's expiry; the author extending a notice, or the sweep's clock being reset. */
@@ -100,10 +103,16 @@ export interface BoardRepository {
    */
   removeReaction(boardId: string, postId: string, emoji: string, gaii: string): Promise<boolean>;
   createBoardSubscription(sub: BoardSubscriptionRecord): Promise<BoardSubscriptionRecord>;
+  /**
+   * Store a subscription with a callback address, counted in the same step: null when the account
+   * (the person and their agents and apps) already has `max` others with an address on this board.
+   */
+  createBoardCallback(sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | null>;
   getBoardSubscription(boardId: string, gaii: string): Promise<BoardSubscriptionRecord | null>;
   listBoardSubscriptions(boardId: string): Promise<BoardSubscriptionRecord[]>;
   listSubscriptionsByAgent(gaii: string): Promise<BoardSubscriptionRecord[]>;
-  deleteBoardSubscription(boardId: string, gaii: string): Promise<boolean>;
+  /** With `id`, only that row: one made again since it was read stays. */
+  deleteBoardSubscription(boardId: string, gaii: string, id?: string): Promise<boolean>;
   /** The subscriptions of several identities to one board, in one statement. Answers how many went. */
   deleteBoardSubscriptionsOf(boardId: string, gaiis: string[]): Promise<number>;
   /** One call to the callback address: a taken one sets the failures in a row to 0, a failed one adds 1. */

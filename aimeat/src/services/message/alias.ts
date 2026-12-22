@@ -402,10 +402,12 @@ export async function refreshSupportParticipants(
 
   // The asker, while they are in the thread: an erased account is in no thread, and `createdBy` then
   // holds the erasure's pseudonym.
-  const asker = !convo.remote && convo.participants.includes(convo.createdBy) ? [convo.createdBy] : [];
-  const merged = [...new Set([...asker, ...operators])];
+  const membersOf = (thread: ConversationRecord): string[] =>
+    [...new Set([...(!thread.remote && thread.participants.includes(thread.createdBy) ? [thread.createdBy] : []), ...operators])];
+  const merged = membersOf(convo);
   const unchanged = merged.length === convo.participants.length && merged.every(p => convo.participants.includes(p));
   if (unchanged) return convo;
 
-  return (await setParticipants(ctx, convo.id, merged)) ?? convo;
+  // Made again from the row as it stands at the write: the asker may have been erased since it was read.
+  return (await setParticipants(ctx, convo.id, membersOf)) ?? convo;
 }

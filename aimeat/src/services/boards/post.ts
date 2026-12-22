@@ -507,7 +507,7 @@ export async function createBoardReply(
 
     // A reply lives as long as the notice it answers. Until 2026-08-30 it carried no expiry at all,
     // so replies outlived their parents and the TTL sweep never reached them.
-    const reply = await storage.createPost({
+    const reply = await storage.createReply({
         id: `reply-${randomBytes(8).toString('hex')}`,
         boardId: input.boardId,
         authorGaii: caller.gaii,
@@ -520,6 +520,8 @@ export async function createBoardReply(
         createdAt: new Date().toISOString(),
         ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
+    // Deleted since it was read above.
+    if (!reply) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Post not found' };
     contentRiskAfterWrite(deps, { kind: 'board', owner: ownerGhiiOf(board.ownerGaii), boardId: input.boardId, id: reply.id },
         { point: 'shared-write', writer: caller.gaii, text: contentRiskMessageText(reply.title, reply.body), ...(reply.ttlExpiresAt ? { expiresAt: reply.ttlExpiresAt } : {}) });
 

@@ -40,6 +40,7 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-22 -- A revoked app grant takes the app's push devices (app/grant-end.ts) (security review portion 32).
  *   2026-12-15 -- deactivateOwner over a directory's closing makes the closing the new party's, as it
  *     did over a home node's, so the directory's next sync does not lift it (change-prover, m14).
  *   2026-12-15 -- reactivateOwner takes onlyClosedBy and answers whether the account is active: the
@@ -76,6 +77,7 @@
  *   v1.0.0 — 2026-08-23 — Initial implementation (BR-04 phase 0).
  */
 import type { Storage } from '../../storage/interface.js';
+import { endAppGrant } from '../app/grant-end.js';
 import { logger } from '../../utils/logger.js';
 import type { AimeatConfig } from '../../config.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
@@ -131,7 +133,7 @@ async function revokeCredentialSteps(
   await step(storage, 'app_grants', async () => {
     for (const grant of await storage.listAppGrantsByOwner(name)) {
       if (grant.revoked) continue;
-      await storage.updateAppGrant(grant.grantId, { revoked: true });
+      await endAppGrant(storage, grant);
       grantsRevoked++;
     }
   }, incomplete);

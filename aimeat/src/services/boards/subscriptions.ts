@@ -52,8 +52,8 @@ export async function endedWithApp(storage: Storage, sub: Pick<BoardSubscription
     return !grant || grant.revoked;
 }
 
-/** Why this caller may not have the node call this address for this board, or null when it may. */
-async function callbackRefusal(deps: BoardWriteDeps, caller: BoardWriteCaller, boardId: string, url: unknown): Promise<BoardWriteRefusal | null> {
+/** Why this caller may not have the node call this address, or null when it may. The number is asked at the write. */
+async function callbackRefusal(deps: BoardWriteDeps, caller: BoardWriteCaller, url: unknown): Promise<BoardWriteRefusal | null> {
     const kind = caller.auth ? credentialKind(caller.auth) : 'owner';
     if (kind !== 'owner' && kind !== 'visitor' && !scopeIsCovered([...(caller.auth?.scopes ?? [])], CALLBACK_WORD)) {
         const ask = kind === 'agent' ? serviceAsk(caller.gaii, [CALLBACK_WORD], deps.config.baseUrl) : null;
@@ -69,13 +69,7 @@ async function callbackRefusal(deps: BoardWriteDeps, caller: BoardWriteCaller, b
     // send checks the address again, and CALLBACK_FAILURES_MAX ends the calls to one that never answers.
     const check = await validateOutboundUrl(url);
     if (!check.valid && !check.reason?.startsWith('DNS resolution')) return { ok: false, status: 400, code: 'INVALID_URL', message: check.reason ?? 'URL is not allowed' };
-    const account = ownerGhiiOf(caller.gaii);
-    const held = (await deps.storage.listBoardSubscriptions(boardId)).filter(s => s.callbackUrl && ownerGhiiOf(s.gaii) === account).length;
-    if (held < MAX_CALLBACKS_PER_ACCOUNT) return null;
-    return {
-        ok: false, status: 409, code: 'CALLBACK_LIMIT',
-        message: `This account already has ${held} callback addresses on this board, the most one account may have. Unsubscribe one of its agents to add another, or subscribe without callback_url and read the board.`,
-    };
+    return null;
 }
 
 /** Subscribe an identity to a board's new posts. */
@@ -99,7 +93,7 @@ export async function subscribeToBoard(
     }
     const wantsCallback = input.callbackUrl !== undefined && input.callbackUrl !== null && input.callbackUrl !== '';
     if (wantsCallback) {
-        const refused = await callbackRefusal(deps, caller, input.boardId, input.callbackUrl);
+        const refused = await callbackRefusal(deps, caller, input.callbackUrl);
         if (refused) return refused;
     }
 
@@ -108,9 +102,8 @@ export async function subscribeToBoard(
     if (existing && !(await endedWithApp(storage, existing)) && !(wantsCallback && callbackStopped(existing))) {
         return { ok: false, status: 409, code: 'CONFLICT', message: 'Already subscribed to this board' };
     }
-    if (existing) await storage.deleteBoardSubscription(input.boardId, caller.gaii);
 
-    const subscription = await storage.createBoardSubscription({
+    const record: BoardSubscriptionRecord = {
         id: `sub-${randomBytes(8).toString('hex')}`,
         boardId: input.boardId,
         gaii: caller.gaii,
@@ -118,7 +111,16 @@ export async function subscribeToBoard(
         ...(filters.data ? { filters: filters.data } : {}),
         ...(caller.auth?.app_grant ? { appGrantId: caller.auth.app_grant } : {}),
         createdAt: new Date().toISOString(),
-    });
+    };
+    const subscription = wantsCallback
+        ? await storage.createBoardCallback(record, ownerGhiiOf(caller.gaii), MAX_CALLBACKS_PER_ACCOUNT)
+        : await storage.createBoardSubscription(record);
+    if (!subscription) {
+        return {
+            ok: false, status: 409, code: 'CALLBACK_LIMIT',
+            message: `This account already has ${MAX_CALLBACKS_PER_ACCOUNT} callback addresses on this board, the most one account may have. Unsubscribe one of its agents to add another, or subscribe without callback_url and read the board.`,
+        };
+    }
 
     // A subscription changes what the board view says about itself, so the open page hears it.
     emitChange('boards');

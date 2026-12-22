@@ -50,6 +50,8 @@
  *   endApprovalsOfPats
  * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/agents/pat-approval-hooks.ts
  * @version-history
+ *   2026-12-22 — An ended grant takes the app's push devices, an ended outside app the ones it
+ *     registered (security review portion 32).
  *   2026-12-16 — endAgentApproval ends the agent through services/agent/credential-cut.ts
  *     endAgentCredentials, the cut every key change shares, and its delivery targets end with it: they
  *     posted the agent's turns to the address the ended holder chose (security review portion 18,
@@ -66,6 +68,9 @@
  *     session approved kept working after the person revoked that token (security review M3).
  */
 import type { Storage } from '../../storage/interface.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { endAppGrant } from '../app/grant-end.js';
+import { endDevicesRegisteredBy } from '../notifications/push-devices.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
@@ -155,13 +160,16 @@ export async function endAgentApproval(storage: Storage, gaii: string, hooks: Pa
 
 /** Revoke the app grant `grantId`, as the owner's DELETE /v1/app-grants/:grantId does. */
 export async function endAppGrantApproval(storage: Storage, grantId: string): Promise<void> {
-  await storage.updateAppGrant(grantId, { revoked: true, refreshTokenHash: null });
+  const grant = await storage.getAppGrant(grantId);
+  if (grant) await endAppGrant(storage, grant);
 }
 
 /** Stop the ecosystem app `geai`: status 'revoked' and its sessions revoked. Its record and data stay. */
 export async function endEcosystemAppApproval(storage: Storage, geai: string, hooks: PatApprovalHooks = {}): Promise<void> {
   await storage.updateEcosystemApp(geai, { status: 'revoked' });
   await storage.revokeSessionsByGaii(geai);
+  const account = localAccountOf(geai);
+  if (account) await endDevicesRegisteredBy(storage, account, geai);
   closeConnections(hooks, geai);
 }
 

@@ -43,7 +43,7 @@ import { toLocale, type Locale } from '../i18n.js';
 import { noticeTextIn } from './notifications/notice-text.js';
 import { getStats } from './stats.js';
 import { displayPrefsFor } from './display-prefs.js';
-import { receivingDevices, registerDevice } from './notifications/push-devices.js';
+import { receivingDevices, registerDevice, type DeviceRegistrant } from './notifications/push-devices.js';
 import { sendWebPush, settlePushFailure } from './notifications/push-send.js';
 
 const require = createRequire(import.meta.url);
@@ -121,7 +121,7 @@ export interface PushService {
     ownerName: string,
     subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
     appId?: string | null,
-    registeredBy?: string | null,
+    registrant?: DeviceRegistrant | null,
   ): Promise<PushSubscriptionRecord>;
   /** With `endpoint`, drop that one device; without it, every device this owner has. */
   unsubscribe(ownerName: string, endpoint?: string): Promise<boolean>;
@@ -159,7 +159,7 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
   return {
     get enabled() { return enabled && webpush !== null; },
 
-    async subscribe(ownerName, subscription, appId, registeredBy) {
+    async subscribe(ownerName, subscription, appId, registrant) {
       const record: PushSubscriptionRecord = {
         ownerName,
         endpoint: subscription.endpoint,
@@ -169,7 +169,8 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
         // and saying so is the whole point of the column (migration 0074).
         lastUsedAt: null,
         appId: appId ?? null,
-        registeredBy: registeredBy ?? null,
+        registeredBy: registrant?.registeredBy ?? null,
+        registeredCredentialIssuedAt: registrant?.registeredCredentialIssuedAt ?? null,
       };
       return registerDevice(storage, record);
     },

@@ -595,6 +595,7 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('push_subscriptions', 'failureCount', 'INTEGER NOT NULL DEFAULT 0');
   safeAddColumn('push_subscriptions', 'failingSince', 'TEXT');
   safeAddColumn('push_subscriptions', 'registeredBy', 'TEXT');
+  safeAddColumn('push_subscriptions', 'registeredCredentialIssuedAt', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_push_subscriptions_endpoint ON push_subscriptions (endpoint)');
 
   // organismId became NULLable when the node-level registration invite joined this table.

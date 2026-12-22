@@ -32,6 +32,7 @@ import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { tokenIssuedAt } from '../auth/credential-age.js';
 import type { PushService } from '../services/push.js';
 import { requireAuth, requireScope, requireAnyScope } from '../auth/middleware.js';
 import { validateOutboundUrl } from '../utils/url-validator.js';
@@ -148,9 +149,11 @@ export function pushRouter(config: AimeatConfig, storage: Storage, pushService: 
       const app = callerApp(req);
       const principal = resolveIdentity(req.auth!, config.nodeId);
       // An agent or an outside app is written on the device it registers, so the device ends with it.
-      const registeredBy = !app && principal !== ownerGhiiOf(principal) ? principal : null;
+      const issued = tokenIssuedAt(req.auth!);
+      const registrant = !app && principal !== ownerGhiiOf(principal)
+        ? { registeredBy: principal, registeredCredentialIssuedAt: issued ? new Date(issued.ms).toISOString() : new Date().toISOString() } : null;
       const record = await pushService.subscribe(
-        ownerName, { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, app, registeredBy);
+        ownerName, { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, app, registrant);
       res.status(201).json(success(config.nodeId, {
         subscription: {
           ownerName: record.ownerName, endpoint: record.endpoint, createdAt: record.createdAt,

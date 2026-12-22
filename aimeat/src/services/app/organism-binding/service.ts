@@ -23,6 +23,7 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · notifyManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2026-12-22 — The app's push devices go with its revoked grants (security review portion 32).
  *   2026-12-17 — Security review portion 24: a repeat of an open binding request tells the other side
  *     nothing again (F-0b2946162c); unbinding an app whose organism is gone is its owner's or an
  *     operator's act (F-10c3f96dde); an unbind reads the one app's grants (F-09ff51d90a); the owner's
@@ -325,6 +326,7 @@ export async function revokeGrantsWithNotice(deps: Deps, app: AppIdentityRow, wh
   // per app, so an organism's archive read the whole table once per bound app (F-09ff51d90a).
   const live = await deps.storage.listAppGrantsForApp(ref);
   await deps.storage.revokeAppGrantsForApp(ref);
+  await deps.storage.deletePushSubscriptionsForApp(ref); // an app's devices go with its grant (services/app/grant-end.ts)
   for (const p of [...new Set(live.map(g => g.gaii).filter(p => p && p !== app.ownerGhii))]) {
     await notify(deps.storage, p, {
       type: 'app_organism_unbound', title: `${app.filename} changed hands`,

@@ -97,7 +97,8 @@ export async function setBoardVisibility(
     if (visibility === 'public' && board.visibility !== 'public') {
         const over = await publicBoardCeiling(deps, caller, 'public', 0);
         if (over) {
-            await storage.updateBoardVisibility(board.id, board.visibility, board.federate ?? false);
+            // Only while it is still public: the keeper may have changed it again since.
+            await storage.updateBoardVisibility(board.id, board.visibility, board.federate ?? false, 'public');
             return over;
         }
     }

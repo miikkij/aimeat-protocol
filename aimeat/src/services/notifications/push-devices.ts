@@ -10,6 +10,8 @@
  *   - MAX_PUSH_DEVICES, MAX_PUSH_ENDPOINT_CHARS, MAX_PUSH_KEY_CHARS
  *   - pushSubscriptionProblem(endpoint, keys): why a registration is refused, or null
  *   - registerDevice(storage, record): store it, take the endpoint from other accounts, keep the number bounded
+ *   - DeviceRegistrant: the agent or outside app that registers a device, and its credential's age
+ *   - endDevicesRegisteredBy(storage, ownerName, registrant, before?): with its credential or its approval
  *   - receivingDevices(storage, ownerName)
  * @usage
  *   const all = await receivingDevices(storage, ownerName);
@@ -20,6 +22,7 @@
 import type { Storage, PushSubscriptionRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { deactivatedSince } from '../account/deactivated.js';
 
 /**
@@ -67,22 +70,46 @@ export async function registerDevice(storage: Storage, record: PushSubscriptionR
   return stored;
 }
 
-/** Whether the agent or outside app that registered a device still may: 'gone' when it no longer exists. */
-async function registrantStanding(storage: Storage, registrant: string): Promise<'may' | 'may-not' | 'gone'> {
+/** The agent or outside app that registers a device, and when the credential it did so with was issued. */
+export type DeviceRegistrant = Required<Pick<PushSubscriptionRecord, 'registeredBy' | 'registeredCredentialIssuedAt'>>;
+
+/** When the credential that registered this device was issued; a row without it counts from its own creation. */
+const registeredWith = (s: PushSubscriptionRecord) => recordIssuedAt(s.registeredCredentialIssuedAt ?? s.createdAt);
+
+/**
+ * End the devices `registrant` registered for this account: whoever held it chose their address and
+ * keys. With `before`, only the ones registered with a credential issued before that moment.
+ */
+export async function endDevicesRegisteredBy(
+  storage: Storage, ownerName: string, registrant: string, before?: string,
+): Promise<number> {
+  let ended = 0;
+  for (const s of await storage.listPushSubscriptionsByOwner(ownerName)) {
+    if (s.registeredBy !== registrant || (before && !madeAfter(before, registeredWith(s)))) continue;
+    if (await storage.deletePushSubscription(ownerName, s.endpoint)) ended++;
+  }
+  if (ended) logger.info('Push devices ended with the credential that registered them', { ownerName, registrant, ended });
+  return ended;
+}
+
+type Standing = { may: boolean; since: string | null };
+
+/** Whether the agent or outside app of this name may manage push, and since when it exists. Null when there is none. */
+async function registrantStanding(storage: Storage, registrant: string): Promise<Standing | null> {
   if (registrant.startsWith('eco:')) {
     const app = await storage.getEcosystemApp(registrant);
-    if (!app || app.status === 'revoked') return 'gone';
-    return scopeIsCovered(app.scopes, 'push:manage') ? 'may' : 'may-not';
+    if (!app || app.status === 'revoked') return null;
+    return { may: scopeIsCovered(app.scopes, 'push:manage'), since: app.createdAt ?? null };
   }
   const agent = await storage.getAgent(registrant);
-  if (!agent) return 'gone';
-  return !agent.stoppedAt && scopeIsCovered(agent.defaultScopes ?? [], 'push:manage') ? 'may' : 'may-not';
+  if (!agent) return null;
+  return { may: !agent.stoppedAt && scopeIsCovered(agent.defaultScopes ?? [], 'push:manage'), since: agent.createdAt ?? null };
 }
 
 /**
  * The owner's devices that receive a notice now. None while the account is deactivated: the rows stay
  * and receive again when it is opened. A device an agent registered receives while that agent may
- * manage push, and its row goes with the agent.
+ * manage push, and its row goes with the agent: one made later under the same name does not get it.
  */
 export async function receivingDevices(storage: Storage, ownerName: string): Promise<PushSubscriptionRecord[]> {
   const all = await storage.listPushSubscriptionsByOwner(ownerName);
@@ -92,14 +119,15 @@ export async function receivingDevices(storage: Storage, ownerName: string): Pro
     logger.info('Push skipped: the account is deactivated', { ownerName, since });
     return [];
   }
-  const standing = new Map<string, 'may' | 'may-not' | 'gone'>();
+  const standing = new Map<string, Standing | null>();
   const out: PushSubscriptionRecord[] = [];
   for (const s of all) {
     if (!s.registeredBy) { out.push(s); continue; }
     if (!standing.has(s.registeredBy)) standing.set(s.registeredBy, await registrantStanding(storage, s.registeredBy));
-    const now = standing.get(s.registeredBy);
-    if (now === 'may') out.push(s);
-    if (now === 'gone') {
+    const now = standing.get(s.registeredBy) ?? null;
+    if (now && !madeAfter(now.since, registeredWith(s))) {
+      if (now.may) out.push(s);
+    } else {
       await storage.deletePushSubscription(ownerName, s.endpoint);
       logger.info('Push device removed with the agent that registered it', { ownerName, registeredBy: s.registeredBy });
     }

@@ -27,10 +27,12 @@
  *   assignAppIdsOnce(storage, config)
  * @usage await assignAppIdsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-22 — A revoked grant takes the app's push devices (app/grant-end.ts) (security review portion 32).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { AppGrantRecord, Storage } from '../../storage/interface.js';
+import { endAppGrant } from '../app/grant-end.js';
 import { logger } from '../../utils/logger.js';
 import { newAppId } from '../../utils/app-id.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
@@ -123,7 +125,7 @@ async function runStep(
   const { gone, noFile } = await orphanGrants(storage, config.nodeId);
   const revoked: string[] = [];
   for (const g of gone) {
-    await storage.updateAppGrant(g.grantId, { revoked: true });
+    await endAppGrant(storage, g);
     revoked.push(g.app);
     logger.info('Revoked a grant to an app that no longer exists', { grantId: g.grantId, app: g.app, owner: g.owner });
   }

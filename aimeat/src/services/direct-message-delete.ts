@@ -52,16 +52,17 @@ export function ownerMailbox(auth: ActingPrincipal, nodeId: string): string {
 
 /**
  * Remove the notices that quote this message. A delivered message's notice names it in the reply
- * button (`replyTo`). A contact request's notice has no button, so it is found by its thread and by
- * the preview it carries.
+ * button (`replyTo`). A contact request's notice and an announcement's have no such button, so they
+ * are found by their thread and by the preview they carry.
  */
 async function removeNoticesOf(storage: Storage, owner: string, message: DirectMessageRecord): Promise<number> {
-  const request = `/v1/profile#inbox/req:${message.conversationId}`;
+  const threads = [`/v1/profile#inbox/req:${message.conversationId}`, `/v1/profile#inbox/${message.conversationId}`];
   const preview = messagePreviewWithAttachments(message.body, message.attachments);
   const refs = (await storage.listMemory(owner, { prefix: NOTIF_PREFIX }))
     .filter(r => {
       const v = r.value as { link?: string; actions?: Array<{ replyTo?: string }>; i18n?: { vars?: { preview?: unknown } } } | null;
-      return !!v && (v.actions?.some(a => a.replyTo === message.id) || (v.link === request && v.i18n?.vars?.preview === preview));
+      const repliesTo = v?.actions?.find(a => a.replyTo)?.replyTo;
+      return repliesTo ? repliesTo === message.id : threads.includes(v?.link ?? '') && v?.i18n?.vars?.preview === preview;
     })
     .map(r => ({ ownerGaii: owner, key: r.key }));
   return refs.length ? storage.bulkDeleteMemory(refs) : 0;

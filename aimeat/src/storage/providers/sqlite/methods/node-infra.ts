@@ -39,6 +39,7 @@ function toPushSubscription(row: Record<string, unknown>): PushSubscriptionRecor
     failureCount: Number(row.failureCount ?? 0),
     failingSince: (row.failingSince as string | null) ?? null,
     registeredBy: (row.registeredBy as string | null) ?? null,
+    registeredCredentialIssuedAt: (row.registeredCredentialIssuedAt as string | null) ?? null,
   };
 }
 
@@ -56,14 +57,15 @@ export const nodeInfraMethods = {
       // The conflict path refreshes the keys and nothing else: re-subscribing is not a delivery, and
       // writing lastUsedAt here is what made the column mean either (migration 0074).
       // A device that registers again starts its failure count over, and belongs to whoever registered it now.
-      `INSERT INTO push_subscriptions (ownerName, endpoint, keys, createdAt, lastUsedAt, appId, failureCount, registeredBy)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+      `INSERT INTO push_subscriptions (ownerName, endpoint, keys, createdAt, lastUsedAt, appId, failureCount, registeredBy, registeredCredentialIssuedAt)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
        ON CONFLICT(ownerName, endpoint) DO UPDATE SET keys = excluded.keys, appId = excluded.appId,
-         failureCount = 0, failingSince = NULL, registeredBy = excluded.registeredBy`
+         failureCount = 0, failingSince = NULL, registeredBy = excluded.registeredBy,
+         registeredCredentialIssuedAt = excluded.registeredCredentialIssuedAt`
     ).run(
       record.ownerName, record.endpoint,
       JSON.stringify(record.keys), record.createdAt, record.lastUsedAt,
-      record.appId ?? null, record.registeredBy ?? null,
+      record.appId ?? null, record.registeredBy ?? null, record.registeredCredentialIssuedAt ?? null,
     );
     return record;
   },

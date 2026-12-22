@@ -504,9 +504,10 @@ export async function fanOutToParticipants(
 export async function setParticipants(
   ctx: DeliveryCtx,
   conversationId: string,
-  participants: string[],
+  participants: (current: ConversationRecord) => string[],
 ): Promise<ConversationRecord | null> {
-  const merged = [...new Set(participants.map(p => p.trim()).filter(Boolean))].slice(0, MAX_GROUP_PARTICIPANTS);
-  if (!merged.length) return null;
-  return ctx.storage.updateConversation(conversationId, { participants: merged });
+  return ctx.storage.changeConversation(conversationId, current => {
+    const merged = [...new Set(participants(current).map(p => p.trim()).filter(Boolean))].slice(0, MAX_GROUP_PARTICIPANTS);
+    return merged.length ? { participants: merged } : null;
+  });
 }

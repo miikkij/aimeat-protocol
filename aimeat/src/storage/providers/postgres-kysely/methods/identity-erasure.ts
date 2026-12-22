@@ -17,6 +17,8 @@
  *     rows issued in the account name
  * @usage import { cascadeDeleteIdentityData } from './identity-erasure.js';
  * @version-history
+ *   2026-12-22 — The replies under the identity's board posts go with them (board-threads.ts)
+ *     (security review portion 32).
  *   2026-12-11 — PublishAttempt and PublishMetric of the identity's own connections join the
  *     per-identity cascade, before the connections.
  *   2026-11-20 — ValueKey and ValueDaily join the per-identity cascade (value signals, migration 0135).
@@ -40,6 +42,7 @@
  */
 import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
+import { deleteRepliesUnderDb } from './board-threads.js';
 import { partyIdentities, erasedPartyPseudonym } from '../../../erased-party.js';
 import { erasedCortexParts } from '../../../erased-cortex.js';
 import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
@@ -96,7 +99,9 @@ export async function cascadeDeleteIdentityData(db: Db, gaii: string): Promise<v
   await db.deleteFrom('Transaction').where('gaii', '=', gaii).execute();
 
   // Boards: posts authored, subscriptions held, then boards owned (with their posts and subscriptions)
-  await db.deleteFrom('BoardPost').where('authorGaii', '=', gaii).execute();
+  // The replies under a post go with it, as when its author deletes it: nobody can read them any more,
+  // and each repeats the post's title.
+  await deleteRepliesUnderDb(db, await db.deleteFrom('BoardPost').where('authorGaii', '=', gaii).returning(['boardId', 'postId']).execute());
   await db.deleteFrom('BoardSubscription').where('gaii', '=', gaii).execute();
   const boards = await db.selectFrom('Board').select('boardId').where('ownerGaii', '=', gaii).execute();
   const boardIds = boards.map(b => b.boardId);

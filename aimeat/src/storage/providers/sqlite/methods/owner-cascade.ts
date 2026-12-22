@@ -12,6 +12,7 @@
  * @structure cascadeMethods.cascadeDeleteAgentData(gaii) — every owner-scoped table for one identity
  * @usage Object.assign(SqliteStorage.prototype, cascadeMethods) in providers/sqlite/index.ts
  * @version-history
+ *   2026-12-22 — The replies under the identity's board posts go with them (security review portion 32).
  *   2026-12-11 — publish_attempts and publish_metrics of the identity's own connections join the
  *     cascade, before the connections.
  *   2026-11-20 — value_keys and value_daily join the cascade (value signals, phase 1).
@@ -77,8 +78,14 @@ export const cascadeMethods = {
     // stay keep the agent's identity, and deleting them here would take the other side's records.
     // Wallet transactions
     this.db.prepare('DELETE FROM wallet_transactions WHERE gaii = ?').run(gaii);
-    // Board posts authored by this agent
-    this.db.prepare('DELETE FROM board_posts WHERE authorGaii = ?').run(gaii);
+    // Board posts authored by this agent. The replies under a post go with it, as when its author
+    // deletes it: nobody can read them any more, and each repeats the post's title.
+    this.db.prepare(
+      `WITH RECURSIVE thread(boardId, id) AS (
+         SELECT boardId, id FROM board_posts WHERE authorGaii = ?
+         UNION SELECT p.boardId, p.id FROM board_posts p JOIN thread t ON p.boardId = t.boardId AND p.replyTo = t.id)
+       DELETE FROM board_posts WHERE (boardId, id) IN (SELECT boardId, id FROM thread)`,
+    ).run(gaii);
     // Board subscriptions
     this.db.prepare('DELETE FROM board_subscriptions WHERE gaii = ?').run(gaii);
     // Boards owned by this agent — also delete their posts and subscriptions

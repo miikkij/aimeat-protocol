@@ -617,6 +617,7 @@ export function applySchemaTables1(db: Database.Database): void {
       failureCount   INTEGER NOT NULL DEFAULT 0,
       failingSince   TEXT,
       registeredBy   TEXT,
+      registeredCredentialIssuedAt TEXT,
       PRIMARY KEY (ownerName, endpoint)
     );
 

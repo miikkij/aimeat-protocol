@@ -2501,6 +2501,7 @@ export interface PushSubscription {
   lastUsedAt: Timestamp | null;
   ownerName: string;
   registeredBy: string | null;
+  registeredCredentialIssuedAt: string | null;
 }
 
 export interface RealtimeRoom {

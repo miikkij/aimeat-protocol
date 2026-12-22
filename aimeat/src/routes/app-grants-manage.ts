@@ -50,6 +50,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireRole, requireRoleOrScope, requireOwnerPrincipal } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { READ_THROUGH_SCOPE, heldOwnerAdded } from '../services/app/grant-scopes.js';
+import { endAppGrant } from '../services/app/grant-end.js';
 import { listActiveAppGrants } from '../services/app/grant-list.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { isForeignPrincipal, localAccountName } from '../utils/gaii.js';
@@ -226,9 +227,7 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
     if (!grant || grant.owner !== owner) {
       return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Grant not found'));
     }
-    await storage.updateAppGrant(grant.grantId, { revoked: true, refreshTokenHash: null });
-    // The devices this person let the app notify end with the grant (security review portion 32, F-4b7742f766).
-    await storage.deletePushSubscriptionsForApp(grant.app, owner);
+    await endAppGrant(storage, grant);
     res.json(success(config.nodeId, { revoked: true, grant_id: grant.grantId }));
   });
 

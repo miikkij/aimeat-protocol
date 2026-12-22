@@ -172,7 +172,7 @@
     "0168_oauth_refresh_grant.sql": "5041c0566aaef5fc546431d6a4c183d40da357ff6857036d631b8bcfe0c38bdd",
     "0169_agent_v2_push_registrant.sql": "3e0e6347f046d3adc5fd3eea52a7e64f8945a0264e609e6026a74c1eccc4b9b2",
     "0170_company_smtp_entra.sql": "42a0357d253c83c1c796dfb208cc4aa80f255cd86a75a96aa9a09ad03f7206cf",
-    "0171_push_device_state.sql": "52e400f6f5c9fb2765fbcb677356d028ee0600c555a882a57ff1debefc1ee8be",
+    "0171_push_device_state.sql": "981269a821b6a0e58e7d7f9b69464483259a61893f21a52b8728c3554d4aa25d",
     "0172_memory_totals_notices.sql": "35b262f06c5a7095a204904539e04a271cf2123585a629feec735ee8dec810ec",
     "0173_board_subscription_state.sql": "3a9d62ddad26b22e1f7957de6659ffe5ec3811cdedc432ad5508e63e552a96d3"
   }

@@ -74,15 +74,15 @@ export const boardMethods = {
     return Number(row.n);
   },
 
-  async updateBoardVisibility(this: SqliteStorage, id: string, visibility: string | undefined, federate?: boolean): Promise<BoardRecord | null> {
+  async updateBoardVisibility(this: SqliteStorage, id: string, visibility: string | undefined, federate?: boolean, onlyFrom?: string): Promise<BoardRecord | null> {
     // COALESCE keeps the column the caller did not name as the row has it now. The flag is decided on
     // the level the row ends with: an organism's board is never federated.
     const flag = federate === undefined ? null : federate ? 1 : 0;
     const result = this.db.prepare(
       `UPDATE boards SET visibility = COALESCE(?, visibility),
               federate = CASE WHEN ? = 1 AND COALESCE(?, visibility) LIKE 'organism:%' THEN 0 ELSE COALESCE(?, federate) END
-        WHERE id = ?`,
-    ).run(visibility ?? null, flag, visibility ?? null, flag, id);
+        WHERE id = ? AND visibility = COALESCE(?, visibility)`,
+    ).run(visibility ?? null, flag, visibility ?? null, flag, id, onlyFrom ?? null);
     if (result.changes === 0) return null;
     return this.getBoard(id);
   },
@@ -110,6 +110,14 @@ export const boardMethods = {
     this.db.prepare('DELETE FROM board_subscriptions WHERE boardId = ?').run(id);
     const result = this.db.prepare('DELETE FROM boards WHERE id = ?').run(id);
     return result.changes > 0;
+  },
+
+  async createReply(this: SqliteStorage, reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null> {
+    // In one transaction: a write that calls another write waits its turn, so a delete could land in between.
+    return this.transaction(async () => {
+      const parent = this.db.prepare('SELECT 1 FROM board_posts WHERE boardId = ? AND id = ?').get(reply.boardId, reply.replyTo);
+      return parent ? this.createPost(reply) : null;
+    });
   },
 
   async createPost(this: SqliteStorage, post: BoardPostRecord): Promise<BoardPostRecord> {
@@ -351,8 +359,16 @@ export const boardMethods = {
     return rows.map(r => this.deserializeBoardSubscription(r));
   },
 
-  async deleteBoardSubscription(this: SqliteStorage, boardId: string, gaii: string): Promise<boolean> {
-    const result = this.db.prepare('DELETE FROM board_subscriptions WHERE boardId = ? AND gaii = ?').run(boardId, gaii);
+  async createBoardCallback(this: SqliteStorage, sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | null> {
+    // In one transaction, so a second subscription waits and counts this one.
+    return this.transaction(async () => {
+      const rows = this.db.prepare('SELECT gaii FROM board_subscriptions WHERE boardId = ? AND callbackUrl IS NOT NULL AND gaii <> ?').all(sub.boardId, sub.gaii) as Array<{ gaii: string }>;
+      return rows.filter(r => ownerGhiiOf(r.gaii) === account).length < max ? this.createBoardSubscription(sub) : null;
+    });
+  },
+
+  async deleteBoardSubscription(this: SqliteStorage, boardId: string, gaii: string, id?: string): Promise<boolean> {
+    const result = this.db.prepare('DELETE FROM board_subscriptions WHERE boardId = ? AND gaii = ? AND id = COALESCE(?, id)').run(boardId, gaii, id ?? null);
     return result.changes > 0;
   },
 

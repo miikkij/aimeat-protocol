@@ -138,7 +138,7 @@ async function isToBeCalled(deps: Deps, board: BoardRecord, sub: BoardSubscripti
     // Who may read the board is decided again here, because a subscription outlives the
     // access it was made under and no path that ends that access removes the row.
     if (!auth || !(await boardSubscriberAdmitted(storage, board, sub.gaii))) {
-        await storage.deleteBoardSubscription(sub.boardId, sub.gaii);
+        await storage.deleteBoardSubscription(sub.boardId, sub.gaii, sub.id);
         logger.info('Board subscription dropped', {
             boardId: sub.boardId, gaii: sub.gaii, why: auth ? 'the subscriber may no longer read the board' : 'what made it no longer exists',
         });

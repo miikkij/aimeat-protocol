@@ -58,18 +58,20 @@ function accountIn(identity: string, nodeId: string): string | null {
 
 /**
  * Did somebody of `account` write in this thread before `registered`? Read from the oldest messages of
- * one other member's mailbox: copies are written in time order, so the last page holds the first ones.
+ * the other members' mailboxes, one after another: a member who joined later or was erased too holds
+ * no early copy. Copies are written in time order, so the last page holds the first ones.
  */
 async function wroteBefore(storage: Storage, thread: ConversationRecord, account: string, registered: number): Promise<boolean> {
-  const mailbox = [thread.createdBy, ...thread.participants].map(deliveryTargetFor)
-    .find(m => m !== account && !m.startsWith(ERASED_PARTY_PREFIX));
-  if (!mailbox) return false;
-  const { total } = await storage.listConversation(mailbox, thread.id, { page: 1, perPage: 1 });
-  for (let page = Math.ceil(total / PAGE); page > 0; page--) {
-    const early = (await storage.listConversation(mailbox, thread.id, { page, perPage: PAGE })).messages
-      .filter(m => Date.parse(m.createdAt) < registered);
-    if (early.some(m => deliveryTargetFor(m.senderGhii) === account)) return true;
-    if (early.length === 0) return false;
+  const mailboxes = new Set([thread.createdBy, ...thread.participants].map(deliveryTargetFor)
+    .filter(m => m !== account && !m.startsWith(ERASED_PARTY_PREFIX)));
+  for (const mailbox of mailboxes) {
+    const { total } = await storage.listConversation(mailbox, thread.id, { page: 1, perPage: 1 });
+    for (let page = Math.ceil(total / PAGE); page > 0; page--) {
+      const early = (await storage.listConversation(mailbox, thread.id, { page, perPage: PAGE })).messages
+        .filter(m => Date.parse(m.createdAt) < registered);
+      if (early.some(m => deliveryTargetFor(m.senderGhii) === account)) return true;
+      if (early.length === 0) break;
+    }
   }
   return false;
 }

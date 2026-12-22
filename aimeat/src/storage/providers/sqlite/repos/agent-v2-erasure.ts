@@ -16,6 +16,7 @@
  *   THE RULE, the same one the v1 task table follows (owner-cascade.ts deletes agent_tasks by
  *   agentGaii, and work-erasure.ts keeps the other side's records):
  *     - the agent's push targets go, and so does every target bound to a task this deletes;
+ *     - the push devices the agent registered for its owner go: it chose their address and keys;
  *     - the tasks assigned to the agent go: they can never be done now, and the result of a finished
  *       one was the agent's work;
  *     - the turns sent to the agent go;
@@ -28,6 +29,7 @@
  * @structure clearDeletedAgentV2()
  * @usage clearDeletedAgentV2(this.db, gaii, new Date().toISOString())
  * @version-history
+ *   2026-12-22 — The push devices the principal registered go too (security review portion 32).
  *   2026-12-13 — Initial (wish of 2026-12-13: deleting an agent leaves its v2 tasks open).
  */
 import type Database from 'better-sqlite3';
@@ -37,6 +39,7 @@ const CANCEL_MESSAGE = 'The agent that asked for this was removed.';
 
 export function clearDeletedAgentV2(db: Database.Database, gaii: string, at: string): void {
   db.prepare('DELETE FROM agent_v2_push_configs WHERE principal = ?').run(gaii);
+  db.prepare('DELETE FROM push_subscriptions WHERE registeredBy = ?').run(gaii);
   // One statement with a subquery, as the Postgres twin does: a list of ids would grow with the
   // agent's tasks, and Postgres refuses more than 65,535 parameters in one statement.
   db.prepare('DELETE FROM agent_v2_push_configs WHERE taskId IN (SELECT taskId FROM agent_v2_tasks WHERE assignedTo = ?)').run(gaii);

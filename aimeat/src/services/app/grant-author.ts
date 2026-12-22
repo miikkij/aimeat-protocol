@@ -17,10 +17,12 @@
  * @structure authorAccountOf() · grantGivenToEarlierAuthor() · liveAppGrantFor()
  * @usage if (await grantGivenToEarlierAuthor(storage, grant)) { ...treat as absent... }
  * @version-history
+ *   2026-12-22 — A revoked grant takes the app's push devices (grant-end.ts) (security review portion 32).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import type { Storage, AppGrantRecord } from '../../storage/interface.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
+import { endAppGrant } from './grant-end.js';
 
 /** A portfolio target's prefix (services/app/origin-target.ts PORTFOLIO_TARGET_PREFIX). Spelled out,
  *  not imported: that module reaches routes/subdomains.ts, which would make an import cycle here. */
@@ -58,11 +60,11 @@ export async function grantGivenToEarlierAuthor(
  * the next consent create a fresh grant instead of reusing the old row and its old creation time.
  */
 export async function liveAppGrantFor(
-  storage: Pick<Storage, 'getOwner' | 'getAppGrantByOwnerAndApp' | 'updateAppGrant'>,
+  storage: Pick<Storage, 'getOwner' | 'getAppGrantByOwnerAndApp' | 'updateAppGrant' | 'deletePushSubscriptionsForApp'>,
   owner: string, app: string,
 ): Promise<AppGrantRecord | null> {
   const grant = await storage.getAppGrantByOwnerAndApp(owner, app);
   if (!grant || !(await grantGivenToEarlierAuthor(storage, grant))) return grant;
-  await storage.updateAppGrant(grant.grantId, { revoked: true, refreshTokenHash: null });
+  await endAppGrant(storage, grant);
   return null;
 }

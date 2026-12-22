@@ -237,7 +237,7 @@ describe('which devices receive', () => {
       name: 'helper', owner: 'alice', gaii, publicKey: 'pk', trustScore: 50, morselBalance: 0,
       capabilities: [], defaultScopes: ['push:manage'], createdAt: now, lastSeen: now,
     } as never);
-    await push.subscribe('alice', { endpoint: endpoint('/agent'), keys: browserKeys() }, null, gaii);
+    await push.subscribe('alice', { endpoint: endpoint('/agent'), keys: browserKeys() }, null, { registeredBy: gaii, registeredCredentialIssuedAt: now });
     await push.subscribe('alice', { endpoint: endpoint('/own'), keys: browserKeys() });
     await push.sendNotification('alice', PAYLOAD);
     expect(hits.sort()).toEqual(['/agent', '/own']);

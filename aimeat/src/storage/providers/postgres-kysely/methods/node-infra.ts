@@ -43,7 +43,7 @@ function toPushSub(r: Selectable<PushSubscription>): PushSubscriptionRecord {
     lastUsedAt: r.lastUsedAt ? iso(r.lastUsedAt) : null,
     appId: r.appId ?? null,
     failureCount: r.failureCount, failingSince: r.failingSince ? iso(r.failingSince) : null,
-    registeredBy: r.registeredBy ?? null,
+    registeredBy: r.registeredBy ?? null, registeredCredentialIssuedAt: r.registeredCredentialIssuedAt ?? null,
   };
 }
 function toTrustedIssuer(r: Selectable<TrustedIssuer>): TrustedIssuerRecord {
@@ -82,6 +82,7 @@ export const nodeInfraMethods = {
       appId: record.appId ?? null,
       // A device that registers again starts its failure count over, and belongs to whoever registered it now.
       failureCount: 0, failingSince: null, registeredBy: record.registeredBy ?? null,
+      registeredCredentialIssuedAt: record.registeredCredentialIssuedAt ?? null,
     };
     await this.db.insertInto('PushSubscription')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,7 +91,7 @@ export const nodeInfraMethods = {
       // so it leaves lastUsedAt where the last successful send put it. Writing it here is what made
       // the column mean two things (migration 0074).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .onConflict(oc => oc.columns(['ownerName', 'endpoint']).doUpdateSet({ keys: shared.keys, appId: shared.appId, failureCount: 0, failingSince: null, registeredBy: shared.registeredBy } as any)).execute();
+      .onConflict(oc => oc.columns(['ownerName', 'endpoint']).doUpdateSet({ keys: shared.keys, appId: shared.appId, failureCount: 0, failingSince: null, registeredBy: shared.registeredBy, registeredCredentialIssuedAt: shared.registeredCredentialIssuedAt } as any)).execute();
     return record;
   },
   async markPushSubscriptionDelivered(this: PostgresKyselyStorage, ownerName: string, endpoint: string, at: string): Promise<void> {

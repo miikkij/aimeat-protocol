@@ -291,6 +291,12 @@ export interface PushSubscriptionRecord {
    * principal exists and may manage push.
    */
   registeredBy?: string | null;
+  /**
+   * When the credential that registered it was issued, beside `registeredBy`. The device ends with that
+   * credential (services/agent/credential-cut.ts), and an agent made later under the same name does not
+   * get it.
+   */
+  registeredCredentialIssuedAt?: string | null;
 }
 
 // Phase 3.2 — Notification Templates (editable, per-locale)
