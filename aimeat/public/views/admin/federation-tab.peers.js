@@ -26,6 +26,8 @@
  *   - AskingToJoin (05) — the pending requests, and the door to the history
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   v2.2.0 — 2026-12-22 — "Join a server" first among the doors: asking another server to become a peer
+ *     (federation-tab.join.js).
  *   v2.1.0 — 2026-10-01 — Under a peer's rung, how it arrived when no operator added it (a package
  *     sale and who asked, a seller, an install set), so the operator finds such a peer on the page.
  *   v2.0.0 — 2026-09-27 — Library components, no class: the peers, the requests and the history
@@ -116,12 +118,13 @@ function Version({ version, behind, newest }) {
     <//>`;
 }
 
-export function PeerTable({ peers, overview, onActivate, onPromote, onRemove, onEmergency, onPolicy, onAdd, onTest }) {
+export function PeerTable({ peers, overview, onActivate, onPromote, onRemove, onEmergency, onPolicy, onAdd, onTest, onJoin }) {
   const newest = overview.newest_version;
 
   return html`
     <${Section} id="adm-fed-03" num="03" title=${S('peers.title')}
       doors=${html`
+        <${Action} small onClick=${onJoin}>${t('admin.fed.joinOut.open')}<//>
         <${Action} small soft onClick=${onAdd}>${S('peers.add')}<//>
         <${Action} small soft onClick=${onTest}>${S('peers.test')}<//>`}>
       <${Note} kind="lead">${S('peers.lead')}<//>

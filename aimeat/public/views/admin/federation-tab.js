@@ -23,6 +23,8 @@
  *   - FederationTab (default) — one read, six sections, and the actions
  * @usage Mounted by the admin dashboard tab router.
  * @version-history
+ *   v3.4.0 — 2026-12-22 — The peers' "Join a server" opens the join form (federation-tab.join.js): the address,
+ *     the tier, what happens next or why not, and the sentence for one's own AI.
  *   v3.3.0 — 2026-12-15 — Section 10, anchors (federation-tab.anchors.js).
  *   v3.2.0 — 2026-12-15 — Section 09, the daily settlements of work with other servers (federation-tab.settlements.js).
  *   v3.1.0 — 2026-12-13 — Section 08, networks (federation-tab.networks.js).
@@ -67,6 +69,7 @@ import * as api from '/js/services/admin.js';
 import { WhereWeStand, WhoMaySignIn } from './federation-tab.stands.js';
 import { PeerTable, AskingToJoin } from './federation-tab.peers.js';
 import { TheBook, WhatIsOffered, Reference, AddPeerForm, TestNodeForm } from './federation-tab.book.js';
+import { JoinForm } from './federation-tab.join.js';
 import { buildFederationPrompt } from './federation-tab.prompt.js';
 import { Networks } from './federation-tab.networks.js';
 import { WorkSettlements } from './federation-tab.settlements.js';
@@ -100,6 +103,8 @@ export default function FederationTab({ data, reload }) {
   const [adding, setAdding] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
+  const [joining, setJoining] = useState(false);
+  const [joinResult, setJoinResult] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [toast, showErr, showOk, clearToast] = useToast();
   const { confirm, ConfirmUI } = useConfirm();
@@ -228,6 +233,19 @@ export default function FederationTab({ data, reload }) {
     finally { setBusy(false); }
   }, []);
 
+  // The join's answer stays in the form: what happens next, or the refusal in the operator's words with
+  // the server's own answer under it (services/federation/join.ts says what to do in it).
+  const onJoin = useCallback(async (url, tier) => {
+    setBusy(true); setJoinResult(null);
+    try {
+      const r = await api.joinServer(url, tier);
+      setJoinResult({ ok: true, data: r.data, nodeId: overview?.this_node?.node_id || '' });
+      load();
+    } catch (e) {
+      setJoinResult({ ok: false, code: e.code || '', answer: e.response?.error?.message || e.message });
+    } finally { setBusy(false); }
+  }, [overview, load]);
+
   const onRebuildBook = useCallback(() =>
     run(() => api.rebuildFederationBook(), S('done.bookRebuilt')), [run]);
   const onMirrorBook = useCallback(() =>
@@ -258,8 +276,11 @@ export default function FederationTab({ data, reload }) {
     <${PeerTable} peers=${peers} overview=${overview}
       onActivate=${onActivate} onPromote=${onPromote} onRemove=${onRemove}
       onEmergency=${onEmergency} onPolicy=${onPolicyCell}
-      onAdd=${() => { setAdding(a => !a); setTesting(false); }}
-      onTest=${() => { setTesting(x => !x); setAdding(false); }} />
+      onAdd=${() => { setAdding(a => !a); setTesting(false); setJoining(false); }}
+      onTest=${() => { setTesting(x => !x); setAdding(false); setJoining(false); }}
+      onJoin=${() => { setJoining(x => !x); setAdding(false); setTesting(false); }} />
+    ${joining && html`<${JoinForm} busy=${busy} result=${joinResult} onJoin=${onJoin}
+      onClose=${() => { setJoining(false); setJoinResult(null); }} />`}
     ${adding && html`<${AddPeerForm} busy=${busy} onAdd=${onAdd} onClose=${() => setAdding(false)} />`}
     ${testing && html`<${TestNodeForm} busy=${busy} result=${testResult}
       onTest=${onTest} onClose=${() => { setTesting(false); setTestResult(null); }} />`}

@@ -181,6 +181,8 @@ export const untrustAnchor = (nodeId) => apiDelete(`/v1/federation/anchors/${enc
 export const syncAnchors = () => apiPost('/v1/federation/anchors/sync', {});
 export const revokeAnchorVouch = (serial) => apiDelete(`/v1/federation/anchor/vouches/${encodeURIComponent(serial)}`);
 export const joinGenesisNetwork = (genesisUrl, role) => apiPost('/v1/admin/federation/join', { genesis_url: genesisUrl, role: role || 'contributor' });
+// Ask another server to become this server's peer, at the tier this server gives it (services/federation/join.ts).
+export const joinServer = (url, tier) => apiPost('/v1/admin/federation/join', { url, tier });
 
 // ── Hooks ──
 // One read for the whole page: the eleven moments, which of them decide rather than notify, what is

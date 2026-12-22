@@ -14,6 +14,8 @@
  *   English, like every prompt here, while the page around it follows the reader's language.
  * @structure buildFederationPrompt({ url, peers, standing })
  * @version-history
+ *   v1.1.0 — 2026-12-22 — Joining another server, the one change the AI may make and only when asked:
+ *     aimeat_admin_federation_join with the address and the tier, then what the other operator must do.
  *   v1.0.0 — 2026-09-12 — Initial (the Federation page in the poster face).
  */
 
@@ -49,5 +51,7 @@ Start with aimeat_admin_federation. Read \`needs\` before the counts: it is the 
 == 4. One paragraph, then a short list ==
 Open with whether anything needs me today, in one sentence. Then at most five items, each one a thing to do with the node it is about. If nothing needs me, say that first and stop; do not pad it out.
 
-Do not change anything. Read, then tell me.`;
+Do not change anything. Read, then tell me.
+
+The one exception, only when I ask for it: to join another AIMEAT server, ask me its address and the tier this node gives it (contact: messages only; visiting: a trial; member: full work together), then call aimeat_admin_federation_join { url, tier } and tell me what the answer's \`next\` says, which is usually that the other server's operator approves the request and needs this node's id. If it is refused, the refusal says why and what to do: tell me that in one sentence.`;
 }
