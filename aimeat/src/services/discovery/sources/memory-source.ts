@@ -16,6 +16,8 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-22 — A notice that quotes a direct message is an entry only for a caller who may read the
+ *     owner's messages (security review portion 32, F-70a23f8c4b).
  *   2026-12-16 — The public scope leaves out the workspace links of another account's app behind an
  *     access code (services/app/tools-manifest-reach.ts; decision 2026-12-17): their ids reached anyone
  *     as an entry's description.
@@ -78,6 +80,7 @@ import { ownerScopeView, readsAsOwner } from '../../owner/scope-read.js';
 import { organismReadableRecords } from '../../organism/namespace-access.js';
 import { readWorkspaceManifest } from '../../workspace/meta.js';
 import { shownMemoryValue } from '../../secret/records.js';
+import { withheldFrom } from '../../notifications/withheld.js';
 import { appIdFromToolsKey } from '../../../models/app-tool-schemas.js';
 import type { DiscoveryPlace } from '../types.js';
 import { withoutFlagHiddenMemory } from '../../moderation-flags.js';
@@ -393,6 +396,8 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       // The workspace links of an app behind an access code are another account's only to its owner
       // and an operator, as GET /v1/memory/:gaii/:key answers them (services/app/tools-manifest-reach.ts).
       if (!ownerGaiis) candidates = await withoutHiddenToolManifests(storage, candidates, ctx.caller.ownerName || null);
+      // A notice that quotes a message this caller may not read is not a hit (services/notifications/withheld.ts).
+      candidates = candidates.filter(h => !withheldFrom(ctx.reader, { key: h.key, value: parsed(h.value) }));
       const kept = await ctx.reader.show(candidates, h => memoryTarget(h.ownerGaii, h.key));
       await attachPlaces(storage, config.nodeId, kept);
       return kept.map(h => ({ sourceId: MEMORY_SOURCE_ID, record: h, score: h.score }));

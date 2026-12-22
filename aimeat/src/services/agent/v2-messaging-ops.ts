@@ -21,6 +21,8 @@
  *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-22 — setPushTarget refuses an address this node may not call (400 INVALID_PUSH_CONFIG with the
+ *     reason), as the agent webhook does (security review portion 32, C8).
  *   2026-12-16 — readTurns: the body of listTurns after its limit clamp, so the A2A Task history reads
  *     turns by both rules (turnReadScope and the stop cut) and a stopped agent no longer reads there the
  *     turns sent to it after its stop (security review portion 21, coherence C2). listTurns answers as before.
@@ -59,6 +61,7 @@ import { ownTurnsWhileStopped, ownTurnHeld, ownWaitsRefusal } from './own-work-r
 import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
 import { sendAgentV2Message } from './v2-messaging.js';
+import { validateOutboundUrl } from '../../utils/url-validator.js';
 
 /** What every door is authenticated as. The same shape `req.auth` carries. */
 export interface Principal {
@@ -325,6 +328,18 @@ export async function setPushTarget(
     };
   }
   const holder = existing && asked === '' ? existing.principal : target;
+
+  // The address rule the send applies (utils/url-validator.ts), asked now, so the caller hears at once
+  // that this node will never call it, as PUT /v1/agents/:name/webhook answers. A name that does not
+  // resolve today is kept: a target may be registered before its host is up, and every send asks again.
+  const address = await validateOutboundUrl(input.url);
+  if (!address.valid && !/^DNS resolution/.test(address.reason ?? '')) {
+    const reason = `This node may not call that address: ${address.reason ?? 'the address is not allowed'}.`;
+    return {
+      ok: false, status: 400, code: 'INVALID_PUSH_CONFIG', message: `This delivery target cannot be registered. ${reason}`,
+      details: { defects: [{ field: 'url', reason }] },
+    };
+  }
 
   const now = new Date().toISOString();
   const record: AgentV2PushConfigRecord = {

@@ -17,6 +17,8 @@
  *   - findOperatorGhii() — the first, for a single-recipient notification
  * @usage const operators = await listOperatorGhiis(storage, config);
  * @version-history
+ *   v1.0.2 — 2026-12-22 — A deactivated operator account is not listed (security review portion 32,
+ *     F-fdc0ad2e38).
  *   v1.0.1 — 2026-10-05 — The operator accounts are found with isOperatorAccount (secaudit 2026-10, C2).
  *   v1.0.0 — 2026-08-11 — Initial, for support@operators; feedback.ts and federation-book.ts fold in.
  */
@@ -28,12 +30,13 @@ import { isOperatorAccount } from '../utils/operator-account.js';
  * Every operator's GHII on this node, in owner-name order so the list is stable between calls.
  *
  * `anonymous` is excluded: it is the placeholder account for unauthenticated activity, and if it
- * ever holds the role, addressing mail to it is not what anyone meant.
+ * ever holds the role, addressing mail to it is not what anyone meant. A deactivated account is
+ * excluded too: its owner cannot sign in, so an alert or a support message there reaches nobody.
  */
 export async function listOperatorGhiis(storage: Storage, config: AimeatConfig): Promise<string[]> {
   const owners = await storage.listOwners();
   return owners
-    .filter(o => o.name !== 'anonymous' && isOperatorAccount(o))
+    .filter(o => o.name !== 'anonymous' && !o.disabledAt && isOperatorAccount(o))
     .map(o => o.name)
     .sort()
     .map(name => `${name}@${config.nodeId}`);

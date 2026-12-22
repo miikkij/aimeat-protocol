@@ -25,6 +25,8 @@
  *   MESSAGE_DELIVERY_KIND
  * @usage const msg = await sendAgentV2Message(storage, { owner, from, to, role, parts, ... });
  * @version-history
+ *   2026-12-22 — The push targets of a deactivated account are not called; the turn is stored (security
+ *     review portion 32, C5).
  *   2026-12-12 — deliverTaskToPushTargets(): task news ("a task was given to you", spec aimeat.task/v1,
  *     event task.assigned) goes to the same push targets as a turn, through one POST loop (pushToTargets).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -41,6 +43,7 @@ import { emitDelivery } from '../event-bus.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { isStopped } from './stop-rules.js';
+import { deactivatedSince } from '../account/deactivated.js';
 
 /**
  * The tunnel `deliver` kind for a v2 turn. The frame's `kind` is an open string on the wire and the
@@ -182,6 +185,13 @@ async function pushToTargets(
     // The turn or the task is stored either way. A stopped agent is not woken for it over its push
     // targets, as it is not over the tunnel (services/agent/stop-rules.ts); it reads it after a start.
     if (dest.to.includes('#') && isStopped(await storage.getAgent(dest.to))) return;
+    // Nor is an agent of a deactivated account, or the account itself. No attempt is made, so no
+    // failure is counted and the targets are as they were when the account is active again.
+    const since = await deactivatedSince(storage, dest.to);
+    if (since) {
+      logger.info('v2 push: the recipient account is deactivated, so its push targets are not called', { ref: dest.ref, to: dest.to, since });
+      return;
+    }
     targets = await storage.listAgentV2PushConfigs(dest.owner, dest.to);
   } catch (err) {
     logger.warn('v2 push: could not read the recipient push targets', { ref: dest.ref, error: String(err) });

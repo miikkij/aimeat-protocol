@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — The listing and the search show a notice of a direct message without the message to a
+ *     caller who may not read the owner's messages (security review portion 32, F-70a23f8c4b).
  *   2026-12-15 — GET /v1/memory with owner_scope or ?agent= answers `omitted` and `note` when it left out
  *     same-owner records the caller may not read as the owner (seventh chat walk).
  *   2026-12-13 — POST /v1/memory refusing owner_scope to an agent answers `details.allow_url`, where its
@@ -105,7 +107,7 @@ import { resolveIdentity, isForeignPrincipal, isOwnerInPerson, localAccountName 
 import { exchangeOutcome } from '../../services/exchange/projection.js';
 import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone, MEMORY_LIST_MAX_LIMIT } from './shared.js';
 import { isVersionKey, searchHitShape, matchesType } from '../../services/memory/search-shape.js';
-import { presentMemories } from '../../services/classification/present-memory.js';
+import { presentHits, presentMemories } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { warningField } from '../../services/classification-exits.js';
@@ -556,9 +558,9 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         res.json(success(config.nodeId, { count: matched.length }));
         return;
       }
-      records = await memoryPageWithValues(storage, matched.slice(0, limit));
+      records = await memoryPageWithValues(storage, matched.slice(0, limit), reader);
       total = matched.length;
-      totalBytes = await shownMemoryBytes(storage, matched);
+      totalBytes = await shownMemoryBytes(storage, matched, reader);
     } else {
       let loaded: MemoryRecord[];
       if (ownerScope && !agentParam) {
@@ -695,7 +697,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const kept = includeVersions ? all : all.filter(r => !isVersionKey(r.key));
     // Typed against the stored value, then presented: the classification reader plus the credential
     // mask (TARGET-082). A hit this reader may not see is not in the answer or the total.
-    const results = await presentMemories(readerFor({ storage, config }, req.auth),
+    const results = await presentHits(readerFor({ storage, config }, req.auth),
       wantedTypes.length ? kept.filter(r => matchesType(r.value, wantedTypes)) : kept);
 
     // `include=meta` answers with a SNIPPET and the byte size instead of the whole value, which is

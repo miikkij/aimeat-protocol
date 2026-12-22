@@ -13,10 +13,13 @@
  *   including for records written before the source travelled with them.
  * @structure NOTIF_SETTINGS_KEY · types · defaultSettings · normalizeSettings ·
  *   readNotificationSettingsStrict · readNotificationSettings · updateNotificationSettings ·
- *   groupOfType · senderKey · sourceOf · prefsFor · quietState · localMinutes
+ *   groupOfType · groupOfNotice · senderKey · sourceOf · prefsFor · quietState · localMinutes
  * @usage const s = await readNotificationSettings(storage, ghii); const p = prefsFor(s, source, type);
  *   await updateNotificationSettings(storage, ghii, cur => ({ ...cur, lastDigestAt }));
  * @version-history
+ *   v1.7.0 — 2026-12-22 — groupOfNotice: the group of a notice from an app, an agent, an outside app or
+ *     an extension comes from its sender, not from the type the sender wrote, so it cannot pass the
+ *     quiet hours as a message (security review portion 32, F-0038786625, F-b060119c13).
  *   v1.6.0 — 2026-11-14 — `help_*` notifications (Ask someone who knows) are in the messages group.
  *   v1.5.0 — 2026-11-08 — Sender kind `ecosystem`: an outside app's notification is its own sender,
  *     keyed by its GEAI, so the owner can tell it apart and mute it (secaudit2026nov08 round 14,
@@ -215,6 +218,16 @@ export function groupOfType(type: string): NotifGroup {
   return 'other';
 }
 
+/**
+ * The group of a notice by who sent it. The type decides for the node's own notices and for what the
+ * owner writes to themselves. Another sender chooses its type freely, so its notices have one group
+ * whatever the type says: an app's are apps, everyone else's are other.
+ */
+export function groupOfNotice(type: string, source: Pick<NotifSource, 'kind'>): NotifGroup {
+  if (source.kind === 'aimeat' || source.kind === 'owner') return groupOfType(type);
+  return source.kind === 'app' ? 'apps' : 'other';
+}
+
 /** The settings key for a sender: `app:owner/file`, `extension:name`, `agent:gaii`, `ecosystem:geai`. */
 export const senderKey = (s: NotifSource): string => `${s.kind}:${s.id || s.name}`;
 
@@ -266,14 +279,14 @@ export function localMinutes(now: Date, tz: string): number {
 }
 const toMin = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
-/** Is it quiet now for this owner, and does this group break through. */
-export function quietState(settings: NotificationSettings, type: string, now = new Date()): { quiet: boolean } {
+/** Is it quiet now for this owner, and does this notice's group break through (groupOfNotice). */
+export function quietState(settings: NotificationSettings, type: string, source: Pick<NotifSource, 'kind'>, now = new Date()): { quiet: boolean } {
   const q = settings.quiet;
   if (!q) return { quiet: false };
   const cur = localMinutes(now, q.tz), start = toMin(q.start), end = toMin(q.end);
   const inWindow = start <= end ? (cur >= start && cur < end) : (cur >= start || cur < end);
   if (!inWindow) return { quiet: false };
-  return { quiet: !q.breakthrough.includes(groupOfType(type)) };
+  return { quiet: !q.breakthrough.includes(groupOfNotice(type, source)) };
 }
 
 /** Did the quiet window end in the last `withinMinutes` (for the sweep that sends the morning summary). */

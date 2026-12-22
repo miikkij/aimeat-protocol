@@ -17,11 +17,13 @@
  *   `byteSize`, which both providers write from the same `JSON.stringify` on every write; for a key
  *   the mask may change (shownMemoryValue: the credential records and a workspace share record), and
  *   for a row whose byteSize was never written, the value is read and measured as before.
- * @structure memoryPageWithValues(storage, page) · shownMemoryBytes(storage, rows)
+ * @structure memoryPageWithValues(storage, page, reader) · shownMemoryBytes(storage, rows, reader)
  * @usage
- *   const records = await memoryPageWithValues(storage, matched.slice(0, limit));
- *   const usedBytes = await shownMemoryBytes(storage, matched);
+ *   const records = await memoryPageWithValues(storage, matched.slice(0, limit), reader);
+ *   const usedBytes = await shownMemoryBytes(storage, matched, reader);
  * @version-history
+ *   2026-12-22 — Both take the reader: a notice of a direct message is shown and measured without the
+ *     message for one who may not read it (security review portion 32, F-70a23f8c4b).
  *   2026-11-04 — No per-key getMemory for a storage without getMemoryByKeys: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C1).
@@ -29,15 +31,23 @@
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { isSecretRecordKey, isWorkspaceShareKey, shownMemoryValue } from '../secret/records.js';
+import type { ContentReader } from '../classification/reader.js';
+import { presentedValue } from '../classification/present-memory.js';
+import { mayReadQuotes } from '../notifications/withheld.js';
 
 /** What a listing row carries besides its columns: the owner-scope shadow list and the classification warning. */
 type ListedMeta = MemoryMetaRow & { alsoUnder?: string[]; classificationWarning?: unknown };
 
 const addressOf = (ownerGaii: string, key: string): string => `${ownerGaii}\n${key}`;
 
-/** True when shownMemoryValue may show something other than the stored value for this key. */
-function maskedKey(key: string): boolean {
-    return isSecretRecordKey(key) || isWorkspaceShareKey(key);
+/** True when presentedValue may show something other than the stored value for this key. */
+function maskedKey(key: string, reader: ContentReader | undefined): boolean {
+    return isSecretRecordKey(key) || isWorkspaceShareKey(key) || (!!reader && key.startsWith('notif.') && !mayReadQuotes(reader));
+}
+
+/** The value `reader` is shown; with no reader, the credential mask alone. */
+function shownTo(reader: ContentReader | undefined, rec: MemoryRecord): unknown {
+    return reader ? presentedValue(reader, rec) : shownMemoryValue(rec.key, rec.value);
 }
 
 /** The records at these addresses, one read per owner, by address. Rows gone since the listing are absent. */
@@ -60,7 +70,7 @@ async function recordsAt(storage: Storage, rows: ReadonlyArray<{ ownerGaii: stri
  * listing row's `alsoUnder` and `classificationWarning`. A row deleted between the listing and this
  * read is left out.
  */
-export async function memoryPageWithValues(storage: Storage, page: readonly ListedMeta[]): Promise<MemoryRecord[]> {
+export async function memoryPageWithValues(storage: Storage, page: readonly ListedMeta[], reader?: ContentReader): Promise<MemoryRecord[]> {
     const found = await recordsAt(storage, page);
     const out: MemoryRecord[] = [];
     for (const row of page) {
@@ -68,7 +78,7 @@ export async function memoryPageWithValues(storage: Storage, page: readonly List
         if (!rec) continue;
         out.push({
             ...rec,
-            value: shownMemoryValue(rec.key, rec.value),
+            value: shownTo(reader, rec),
             ...(row.alsoUnder ? { alsoUnder: row.alsoUnder } : {}),
             ...(row.classificationWarning !== undefined ? { classificationWarning: row.classificationWarning } : {}),
         } as MemoryRecord);
@@ -77,18 +87,18 @@ export async function memoryPageWithValues(storage: Storage, page: readonly List
 }
 
 /** The sum of the UTF-8 length of `JSON.stringify` of each row's shown value: the value listing's `used_bytes`. */
-export async function shownMemoryBytes(storage: Storage, rows: readonly MemoryMetaRow[]): Promise<number> {
+export async function shownMemoryBytes(storage: Storage, rows: readonly MemoryMetaRow[], reader?: ContentReader): Promise<number> {
     let total = 0;
     const measure: MemoryMetaRow[] = [];
     for (const r of rows) {
-        if (maskedKey(r.key) || !(r.byteSize > 0)) measure.push(r);
+        if (maskedKey(r.key, reader) || !(r.byteSize > 0)) measure.push(r);
         else total += r.byteSize;
     }
     if (measure.length === 0) return total;
     const found = await recordsAt(storage, measure);
     for (const r of measure) {
         const rec = found.get(addressOf(r.ownerGaii, r.key));
-        total += rec ? Buffer.byteLength(JSON.stringify(shownMemoryValue(rec.key, rec.value)), 'utf8') : r.byteSize;
+        total += rec ? Buffer.byteLength(JSON.stringify(shownTo(reader, rec)), 'utf8') : r.byteSize;
     }
     return total;
 }

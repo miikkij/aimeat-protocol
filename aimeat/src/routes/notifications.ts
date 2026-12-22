@@ -17,6 +17,13 @@
  *   - DELETE /v1/notifications          — clear notifications (all, or a given { ids }) — the bell's "Clear all"
  * @usage app.use(notificationsRouter(config, storage));
  * @version-history
+ *   2026-12-22 — Security review portion 32. GET leaves the message out of a notice that quotes one for a
+ *     caller without the mailbox permission (`withheld` on the row, `messages_withheld`) and gives an
+ *     AI reader risk marks (F-70a23f8c4b, F-8f09dd36c9); `group` comes from the sender
+ *     (F-0038786625). /:id/answered names the app or the agent that acted and leaves an undecided
+ *     question open for them (409 QUESTION_OPEN; F-d78fced770). /read writes on the version read and
+ *     takes at most MAX_READ_IDS ids (F-9fea6bf92b, F-eaf784438b). POST answers 429 with Retry-After
+ *     past the sender's limit (F-fff3296da0).
  *   2026-12-02 — GET /v1/notifications with no query is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   2026-11-08 — GET /senders lists the owner's outside apps (kind `ecosystem`) that hold
  *     notifications:send or mail an automation report, each with the owner's decision, so the owner
@@ -67,36 +74,66 @@ import { NOTIF_PREFIX, servableNotifActions, type NotifAction } from '../service
 import { emitChange } from '../services/event-bus.js';
 import { createPrincipalNotification, NotificationCreateError } from '../services/notifications/create.js';
 import {
-  readNotificationSettingsStrict, updateNotificationSettings, normalizeSettings, sourceOf, groupOfType, senderKey, prefsFor, readMailLog,
+  readNotificationSettingsStrict, updateNotificationSettings, normalizeSettings, sourceOf, groupOfType, groupOfNotice, senderKey, prefsFor, readMailLog,
   NOTIF_GROUPS, type NotifSource, type NotificationSettings,
 } from '../services/notifications/settings.js';
 import { listOwnerNotifications, readNotificationInbox, findOwnerNotificationsByIds } from '../services/notifications/sweeps.js';
 import { logger } from '../utils/logger.js';
 import { answerNotifications, outcomeOfAction, type NotifAnswer } from '../services/notifications/answers.js';
-import { isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
+import { callerPrincipal, isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
+import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
+import { quotesMessage, withheldFrom, withoutQuote } from '../services/notifications/withheld.js';
+import { MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reader.js';
+import { riskForRead, withRisk } from '../services/content/risk-read.js';
+import { serviceAsk } from '../services/permission-ask.js';
+import { credentialKind } from '../services/caller-facts.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { registerShellPart } from './shell/shell.js';
 
-interface NotifValue { id: string; type: string; title: string; body: string; link: string; actions?: NotifAction[]; read: boolean; createdAt: string; source?: NotifSource; i18n?: unknown; held?: boolean; answered?: NotifAnswer }
+interface NotifValue { id: string; type: string; title: string; body: string; link: string; actions?: NotifAction[]; read: boolean; createdAt: string; source?: NotifSource; i18n?: unknown; held?: boolean; answered?: NotifAnswer; ref?: string }
+
+/** The most ids one mark-as-read names: five of the largest pages the list answers. */
+const MAX_READ_IDS = 1000;
 
 /** The data of GET /v1/notifications: the newest page of the owner's inbox and the unread and total counts. */
 async function notificationInboxData(
-  storage: Storage, ghii: string, owner: string, opts: { limit: number; unreadOnly: boolean },
-): Promise<{ notifications: unknown[]; unread: number; total: number }> {
+  { storage, config }: { storage: Storage; config: AimeatConfig }, auth: NonNullable<Express.Request['auth']>, opts: { limit: number; unreadOnly: boolean },
+): Promise<{ notifications: unknown[]; unread: number; total: number; messages_withheld?: unknown; content_risk_warning?: string }> {
+  const owner = auth.owner;
+  const ghii = `${owner}@${config.nodeId}`;
+  const reader = { kind: 'caller', auth };
   // The page, newest first, and the two counts, read in SQL: the rows a sort and a slice of every
   // notification of 90 days gave, without loading the rest (codebase analysis 2026-11-03, item C7).
   const inbox = await readNotificationInbox(storage, ghii, opts);
-  const list = inbox.rows
-    .map(r => r.value as NotifValue)
+  let withheld = 0;
+  const shown = inbox.rows
+    // The message a notice quotes is the mailbox's: without its permission the notice stays and the
+    // message is left out, as on every memory read (services/notifications/withheld.ts).
+    .map((r) => {
+      if (!withheldFrom(reader, r)) return r.value as NotifValue;
+      withheld++;
+      return withoutQuote(r.value, reader) as unknown as NotifValue;
+    })
     // Who sent it and which group it belongs to travel with every row, derived for the rows
     // written before the source did, so the page and the bell never have to guess. The buttons
     // travel only when the page may run them: the owner's browser runs an `api` button with the
     // owner's own session, so one that does not call a door of this node is dropped and logged,
     // whatever wrote the record and whenever (services/notify.ts servableNotifActions).
-    .map(v => ({ ...v, actions: servableNotifActions(v.actions, { recipient: ghii, notif: v.id }), source: sourceOf(v), group: groupOfType(v.type) }))
+    .map(v => ({ ...v, actions: servableNotifActions(v.actions, { recipient: ghii, notif: v.id }), source: sourceOf(v), group: groupOfNotice(v.type, sourceOf(v)) }))
     // An answered notice says whether the reader gave the answer, so the page can say "You allowed this".
     .map(v => (v.answered ? { ...v, answered: { ...v.answered, by_you: v.answered.by === ghii || v.answered.by === owner } } : v));
-  return { notifications: list, unread: inbox.unread, total: inbox.total };
+  // An AI reader gets the words another person wrote with their risk marks, as the mailbox reads give them.
+  const quoting = isOwnerInPerson(auth) ? [] : shown.filter(v => quotesMessage(v) && !('withheld' in v));
+  const risk = await riskForRead({ storage, config }, { inPerson: isOwnerInPerson(auth), ownerGhii: ghii, principal: auth.sub },
+    quoting.map(v => ({ subject: { kind: 'external' as const, owner: ghii, ref: `notification:${v.id}` }, text: [v.title, v.body].filter(s => s?.trim()).join('\n\n') })));
+  const riskOf = new Map(quoting.map((v, i) => [v.id, risk.items[i] ?? null]));
+  const list = shown.map(v => withRisk(v as unknown as Record<string, unknown>, riskOf.get(v.id) ?? null, ['title', 'body', 'i18n']));
+  const ask = withheld && credentialKind(auth) === 'agent' ? serviceAsk(auth.sub, [MESSAGES_READ_AS_OWNER_SCOPE], config.baseUrl) : null;
+  return {
+    notifications: list, unread: inbox.unread, total: inbox.total,
+    ...(withheld ? { messages_withheld: { count: withheld, ...(ask ?? {}) } } : {}),
+    ...(risk.warning ? { content_risk_warning: risk.warning } : {}),
+  };
 }
 
 export function notificationsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -115,7 +152,7 @@ export function notificationsRouter(config: AimeatConfig, storage: Storage): Rou
   const inbox = async (req: Express.Request, query: Record<string, unknown>) => {
     const onlyUnread = query.unread === '1' || query.unread === 'true';
     const limit = Math.min(200, Math.max(1, Number(query.limit) || 50));
-    return success(config.nodeId, await notificationInboxData(storage, ownerGhii(req), req.auth!.owner, { limit, unreadOnly: onlyUnread }));
+    return success(config.nodeId, await notificationInboxData({ storage, config }, req.auth!, { limit, unreadOnly: onlyUnread }));
   };
   router.get('/v1/notifications', requireAuth(), requireScope('memory:read'), async (req, res) => {
     res.json(await inbox(req, req.query));
@@ -251,6 +288,7 @@ export function notificationsRouter(config: AimeatConfig, storage: Storage): Rou
         { description: 'List your notifications', method: 'GET', url: '/v1/notifications' },
       ]));
     } catch (err) {
+      if (err instanceof NotificationCreateError && err.retryAfterSec) res.set('Retry-After', String(err.retryAfterSec));
       if (err instanceof NotificationCreateError) { res.status(err.status).json(error(config.nodeId, err.code, err.message)); return; }
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
     }
@@ -274,12 +312,25 @@ export function notificationsRouter(config: AimeatConfig, storage: Storage): Rou
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Name a button this notification carries: { "action": "<id>" }.'));
       return;
     }
+    // The page is the owner's own, and its button's call has run. An agent or an app names itself and
+    // says only that the notice is answered, never which way, and a question with a `ref` is closed by
+    // the flow that decides it, so nobody else can take its buttons away.
+    const inPerson = isOwnerInPerson(req.auth);
+    if (!inPerson && row.ref) {
+      res.status(409).json(error(config.nodeId, 'QUESTION_OPEN',
+        'Nobody has answered this question yet, so it keeps its buttons. Answer it first, and the notification closes by itself.'));
+      return;
+    }
+    const grant = req.auth!.app_grant ? await storage.getAppGrant(req.auth!.app_grant) : null;
     const answer = {
-      outcome: req.body?.already === true ? 'answered' as const : outcomeOfAction(action),
-      by: resolveIdentity(req.auth!, config.nodeId), at: new Date().toISOString(),
+      outcome: req.body?.already === true || !inPerson ? 'answered' as const : outcomeOfAction(action),
+      by: callerPrincipal(req.auth!, config.nodeId, grant?.app), at: new Date().toISOString(),
     };
     await answerNotifications(storage, ghii, { id }, answer);
-    res.json(success(config.nodeId, { answered: answer }));
+    // What is stored, which is another answer when one was written first.
+    const stored = (await findOwnerNotificationsByIds(storage, ghii, [id])).at(0)?.value as NotifValue | undefined;
+    if (!stored) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such notification on this account.')); return; }
+    res.json(success(config.nodeId, { answered: stored.answered ?? null }));
   });
 
   router.post('/v1/notifications/read', requireAuth(), requireScope('memory:write'), async (req, res) => {
@@ -287,6 +338,11 @@ export function notificationsRouter(config: AimeatConfig, storage: Storage): Rou
     const { ids, all } = req.body ?? {};
     if (!all && !Array.isArray(ids)) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Provide ids[] or all:true'));
+      return;
+    }
+    // The contract's maxItems too; here it holds when security.request_body_check only observes.
+    if (!all && ids.length > MAX_READ_IDS) {
+      res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', `Provide at most ${MAX_READ_IDS} ids in one call, or all:true. Nothing was marked.`));
       return;
     }
     const idSet = Array.isArray(ids) ? new Set(ids) : null;
@@ -298,18 +354,16 @@ export function notificationsRouter(config: AimeatConfig, storage: Storage): Rou
       ? await storage.listInboxRows(ghii, NOTIF_PREFIX, { unreadOnly: true })
       : await findOwnerNotificationsByIds(storage, ghii, idSet ?? []);
     let marked = 0;
-    const now = new Date().toISOString();
     for (const r of items) {
       const v = r.value as NotifValue;
       if (!v || v.read) continue;
-      if (all || (idSet && idSet.has(v.id))) {
-        await storage.setMemory({
-          key: r.key, ownerGaii: r.ownerGaii, value: { ...v, read: true },
-          visibility: r.visibility, tags: r.tags, ttlHours: r.ttlHours,
-          version: r.version + 1, createdAt: r.createdAt, updatedAt: now,
-        });
-        marked++;
-      }
+      if (!all && !idSet?.has(v.id)) continue;
+      // On the version read, so an answer given meanwhile keeps its words and a cleared notice stays gone.
+      const written = await updateMemoryRecord(storage, ghii, r.key, rec => {
+        const cur = rec?.value as NotifValue | undefined;
+        return !cur || cur.read ? UNCHANGED : { value: { ...cur, read: true } };
+      });
+      if (written) marked++;
     }
     res.json(success(config.nodeId, { marked }));
   });

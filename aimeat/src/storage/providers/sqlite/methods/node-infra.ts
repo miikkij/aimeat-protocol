@@ -8,6 +8,9 @@
  * @structure nodeInfraMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeInfraMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-22 — A push device's failure count, its registrant, and one endpoint for one account
+ *     (markPushSubscriptionFailed, releasePushEndpoint); deletePushSubscriptionsForApp takes an owner
+ *     (security review portion 32, F-bdb03560f2, F-4b7742f766).
  *   v1.3.0 — 2026-11-19 — deletePushSubscriptionsForApp: one DELETE for the devices of one app.
  *   v1.2.0 — 2026-11-19 — pseudonymiseSiteChangeLog: an erased account's lines name the erasure's pseudonym.
  *   v1.1.0 — 2026-10-09 — deleteVerificationNonce returns whether it removed the row.
@@ -33,6 +36,9 @@ function toPushSubscription(row: Record<string, unknown>): PushSubscriptionRecor
     createdAt: row.createdAt as string,
     lastUsedAt: (row.lastUsedAt as string | null) || null,
     appId: (row.appId as string | null) ?? null,
+    failureCount: Number(row.failureCount ?? 0),
+    failingSince: (row.failingSince as string | null) ?? null,
+    registeredBy: (row.registeredBy as string | null) ?? null,
   };
 }
 
@@ -49,21 +55,36 @@ export const nodeInfraMethods = {
     this.db.prepare(
       // The conflict path refreshes the keys and nothing else: re-subscribing is not a delivery, and
       // writing lastUsedAt here is what made the column mean either (migration 0074).
-      `INSERT INTO push_subscriptions (ownerName, endpoint, keys, createdAt, lastUsedAt, appId)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(ownerName, endpoint) DO UPDATE SET keys = excluded.keys, appId = excluded.appId`
+      // A device that registers again starts its failure count over, and belongs to whoever registered it now.
+      `INSERT INTO push_subscriptions (ownerName, endpoint, keys, createdAt, lastUsedAt, appId, failureCount, registeredBy)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+       ON CONFLICT(ownerName, endpoint) DO UPDATE SET keys = excluded.keys, appId = excluded.appId,
+         failureCount = 0, failingSince = NULL, registeredBy = excluded.registeredBy`
     ).run(
       record.ownerName, record.endpoint,
       JSON.stringify(record.keys), record.createdAt, record.lastUsedAt,
-      record.appId ?? null,
+      record.appId ?? null, record.registeredBy ?? null,
     );
     return record;
   },
 
   async markPushSubscriptionDelivered(this: SqliteStorage, ownerName: string, endpoint: string, at: string): Promise<void> {
     this.db.prepare(
-      'UPDATE push_subscriptions SET lastUsedAt = ? WHERE ownerName = ? AND endpoint = ?'
+      'UPDATE push_subscriptions SET lastUsedAt = ?, failureCount = 0, failingSince = NULL WHERE ownerName = ? AND endpoint = ?'
     ).run(at, ownerName, endpoint);
+  },
+
+  async markPushSubscriptionFailed(this: SqliteStorage, ownerName: string, endpoint: string, at: string): Promise<{ failures: number; since: string | null }> {
+    const row = this.db.prepare(
+      'UPDATE push_subscriptions SET failureCount = failureCount + 1, failingSince = COALESCE(failingSince, ?) WHERE ownerName = ? AND endpoint = ? RETURNING failureCount, failingSince'
+    ).get(at, ownerName, endpoint) as { failureCount: number; failingSince: string } | undefined;
+    return { failures: row?.failureCount ?? 0, since: row?.failingSince ?? null };
+  },
+
+  async releasePushEndpoint(this: SqliteStorage, endpoint: string, p256dh: string, keepOwner: string): Promise<number> {
+    return this.db.prepare(
+      `DELETE FROM push_subscriptions WHERE endpoint = ? AND ownerName <> ? AND json_extract(keys, '$.p256dh') = ?`
+    ).run(endpoint, keepOwner, p256dh).changes;
   },
 
   async getPushSubscription(this: SqliteStorage, ownerName: string): Promise<PushSubscriptionRecord | null> {
@@ -87,10 +108,10 @@ export const nodeInfraMethods = {
     return result.changes > 0;
   },
 
-  async deletePushSubscriptionsForApp(this: SqliteStorage, appId: string): Promise<number> {
+  async deletePushSubscriptionsForApp(this: SqliteStorage, appId: string, ownerName?: string): Promise<number> {
     const result = this.db.prepare(
-      `DELETE FROM push_subscriptions WHERE appId IS NOT NULL AND ${appIdIsSql('appId')}`,
-    ).run({ appId });
+      `DELETE FROM push_subscriptions WHERE appId IS NOT NULL AND ${appIdIsSql('appId')}${ownerName === undefined ? '' : ' AND ownerName = @ownerName'}`,
+    ).run(ownerName === undefined ? { appId } : { appId, ownerName });
     return result.changes;
   },
 

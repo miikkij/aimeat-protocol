@@ -13,6 +13,12 @@
  *   const push = createPushService(config, storage);
  *   await push.sendNotification(ownerName, { title: '...', body: '...' });
  * @version-history
+ *   v1.4.0 -- 2026-12-22 -- Security review portion 32. One send goes through push-send.ts (address check
+ *     at connect, deadline, bounded reply) and a device that fails pushMaxFailures times in a row is
+ *     removed (F-bdb03560f2, F-c2ad8746e3); which devices receive and how many are kept is
+ *     push-devices.ts (F-63b2dd0aa4, F-37dd88f612, F-4b7742f766); an extension whose name is only a word
+ *     of the title is still named before it (F-f57357842a). The text of a locale key is read in
+ *     notifications/notice-text.ts.
  *   v1.3.0 -- 2026-11-10 -- A push is written in the recipient's language and names its sender.
  *     `i18n` carries `notiftext.` keys that sendNotification resolves with the owner's locale
  *     (the bell already did this, the push carried the English fallback), and `from` puts the
@@ -33,11 +39,17 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, PushSubscriptionRecord } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
-import { createT, toLocale, type Locale } from '../i18n.js';
+import { toLocale, type Locale } from '../i18n.js';
+import { noticeTextIn } from './notifications/notice-text.js';
 import { getStats } from './stats.js';
 import { displayPrefsFor } from './display-prefs.js';
+import { receivingDevices, registerDevice } from './notifications/push-devices.js';
+import { sendWebPush, settlePushFailure } from './notifications/push-send.js';
 
 const require = createRequire(import.meta.url);
+
+/** How many of a person's devices one notice is sent to at the same time. */
+const DEVICES_AT_ONCE = 5;
 
 /** Words in the reader's language: a locale key under `notiftext.` (full path) and its {var} values. */
 export interface PushText { key: string; vars?: Record<string, string | number> }
@@ -63,25 +75,22 @@ export interface PushPayload {
   from?: string;
 }
 
-/** The text a `notiftext.` key gives in this language with its {var} filled; null when no language has the key. */
-export function pushTextIn(locale: Locale, text: PushText): string | null {
-  const full = `notiftext.${text.key}`;
-  const said = createT(locale)(full);
-  if (said === full) return null;
-  // The bell's {var} form (public/js/services/notifications.js), not the server's {{var}}.
-  return said.replace(/\{(\w+)\}/g, (m, name: string) => (text.vars && name in text.vars ? String(text.vars[name]) : m));
-}
-
 /** The language a person reads their notifications in: the one on their account, else English. */
 export async function pushLocaleOf(storage: Storage, ownerName: string): Promise<Locale> {
   return toLocale((await displayPrefsFor(storage, ownerName)).locale ?? undefined);
 }
 
-/** The sender's name before the title, unless the title already says who it is from. */
+/**
+ * The sender's name before the title, unless the title already names it as its sender: `<name>: …`, as
+ * the node writes it for an app and an agent, or the name alone. The name anywhere else in the words
+ * does not say who sent them, because the sender writes the title and may choose its name to fit.
+ */
 export function titleWithSender(title: string, from: string | undefined): string {
   const name = from?.trim();
-  if (!name || title.toLowerCase().includes(name.toLowerCase())) return title;
-  return `${name}: ${title}`;
+  if (!name) return title;
+  const said = title.trim().toLowerCase();
+  const named = said === name.toLowerCase() || said.startsWith(`${name.toLowerCase()}:`);
+  return named ? title : `${name}: ${title}`;
 }
 
 /** What goes on the wire: the words resolved for this owner, and the fields only the node reads taken off. */
@@ -89,7 +98,7 @@ async function wirePayload(storage: Storage, ownerName: string, payload: PushPay
   const { i18n, from, actions, ...rest } = payload;
   const wantsWords = !!(i18n?.title || i18n?.body || actions?.some(a => a.i18n));
   const locale = wantsWords ? await pushLocaleOf(storage, ownerName) : 'en';
-  const said = (t: PushText | undefined): string | null => (t ? pushTextIn(locale, t) : null);
+  const said = (t: PushText | undefined): string | null => (t ? noticeTextIn(locale, t) : null);
   return {
     ...rest,
     title: titleWithSender(said(i18n?.title) ?? payload.title, from),
@@ -105,11 +114,14 @@ export interface PushService {
    *
    * `appId` names the app whose OWN ORIGIN this subscription came from, and is omitted for the
    * node's own pages. It is the caller's to resolve from the session, never from a request body.
+   * `registeredBy` names the agent or outside app that registers the device for its owner, from the
+   * session too, and is omitted for the person's own session and for a hosted app.
    */
   subscribe(
     ownerName: string,
     subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
     appId?: string | null,
+    registeredBy?: string | null,
   ): Promise<PushSubscriptionRecord>;
   /** With `endpoint`, drop that one device; without it, every device this owner has. */
   unsubscribe(ownerName: string, endpoint?: string): Promise<boolean>;
@@ -147,7 +159,7 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
   return {
     get enabled() { return enabled && webpush !== null; },
 
-    async subscribe(ownerName, subscription, appId) {
+    async subscribe(ownerName, subscription, appId, registeredBy) {
       const record: PushSubscriptionRecord = {
         ownerName,
         endpoint: subscription.endpoint,
@@ -157,8 +169,9 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
         // and saying so is the whole point of the column (migration 0074).
         lastUsedAt: null,
         appId: appId ?? null,
+        registeredBy: registeredBy ?? null,
       };
-      return storage.createPushSubscription(record);
+      return registerDevice(storage, record);
     },
 
     async unsubscribe(ownerName, endpoint) {
@@ -169,9 +182,9 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
       if (!webpush) return false;
       // FAN OUT. A person has more than one browser, and each is its own row since 2026-08-11.
       // Delivery is per device: one endpoint failing says nothing about the others, so a dead one is
-      // pruned on its own and the rest still receive. Sequential on purpose — this is a handful of
-      // rows per person, and the push services rate-limit a burst from one sender anyway.
-      const all = await storage.listPushSubscriptionsByOwner(ownerName);
+      // pruned on its own and the rest still receive. A few at a time: the push services rate-limit a
+      // burst from one sender, and one that does not answer holds only its own group until the deadline.
+      const all = await receivingDevices(storage, ownerName);
       // THE APP'S OWN DEVICES WIN, AND THEY WIN ALONE. An installed app is its own origin, so a
       // notification arriving there wears the app's name and icon rather than this node's, which on
       // iOS is the only way it ever does. Sending to the node's devices as well would notify the
@@ -181,14 +194,11 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
       const subs = own.length > 0 ? own : all.filter(s => !s.appId);
       if (!subs.length) return false;
       const wire = JSON.stringify(await wirePayload(storage, ownerName, payload));
+      const sender = webpush;
       let delivered = 0;
-      for (const sub of subs) {
+      const deliver = async (sub: PushSubscriptionRecord): Promise<void> => {
         try {
-          await webpush.sendNotification(
-            { endpoint: sub.endpoint, keys: sub.keys },
-            wire,
-            { TTL: 86400 },
-          );
+          await sendWebPush(sender, sub, wire, 86400);
           // COUNT THE DELIVERY BEFORE WRITING IT DOWN. The notification has arrived; stamping when
           // this device last accepted one is bookkeeping. With the write above this line, a storage
           // hiccup threw into the catch below and a delivered notification was counted as failed and
@@ -201,11 +211,15 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
               ownerName, endpoint: sub.endpoint, error: String(err),
             }));
         } catch (err: unknown) {
-          const statusCode = (err as { statusCode?: number }).statusCode;
-          if (statusCode === 404 || statusCode === 410) {
-            // The push service says this registration is gone. Remove THAT endpoint; deleting by
-            // owner here would take the person's working devices down with the dead one.
-            await storage.deletePushSubscription(ownerName, sub.endpoint);
+          const { statusCode, unreached } = err as { statusCode?: number; unreached?: boolean };
+          // Remove THAT endpoint; deleting by owner here would take the person's working devices down
+          // with the dead one. A send that found no network or no address is this node's trouble as
+          // often as the device's, so it does not count.
+          const after = await settlePushFailure(err, config.pushMaxFailures, {
+            remove: () => storage.deletePushSubscription(ownerName, sub.endpoint),
+            count: async () => (unreached ? { failures: 0, since: null } : storage.markPushSubscriptionFailed(ownerName, sub.endpoint, new Date().toISOString())),
+          });
+          if (after.outcome === 'gone') {
             logger.info('Push subscription expired, removed', { ownerName, endpoint: sub.endpoint });
             getStats()?.increment('push_expired_subs');
           } else {
@@ -216,8 +230,8 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
             // which Apple refuses and FCM does not) and could only see it by re-running the send by
             // hand, reading the fields the node had held all along. Reported 2026-09-15.
             const body = (err as { body?: unknown }).body;
-            logger.warn('Push notification failed', {
-              ownerName, endpoint: sub.endpoint, statusCode,
+            logger.warn(after.outcome === 'worn-out' ? 'Push notification failed, device removed after max failures' : 'Push notification failed', {
+              ownerName, endpoint: sub.endpoint, statusCode, failures: after.failures,
               // The push service's own refusal, capped: it is a short JSON reason in every service
               // we speak to, and an unbounded body from a remote host does not belong in a log line.
               body: typeof body === 'string' ? body.slice(0, 500) : undefined,
@@ -226,6 +240,9 @@ export function createPushService(config: AimeatConfig, storage: Storage): PushS
           }
           getStats()?.incrementTyped('push_failed', 'general');
         }
+      };
+      for (let i = 0; i < subs.length; i += DEVICES_AT_ONCE) {
+        await Promise.all(subs.slice(i, i + DEVICES_AT_ONCE).map(deliver));
       }
       return delivered > 0;
     },

@@ -14,6 +14,10 @@
  *   readNotificationInbox and findOwnerNotificationsByIds (the bell's page and the by-id lookup)
  * @usage setInterval(() => sweepHeldPushes(storage, config, push), 5 * 60_000)
  * @version-history
+ *   v1.7.0 -- 2026-12-22 -- Both passes leave a deactivated account out before they claim anything
+ *     (F-bdd1cdc82b). The morning push leaves out a notice read or answered since and a sender the owner
+ *     muted or left to the bell since (F-fb5816b378). findOwnerNotificationsByIds reads 200 ids at a
+ *     time (F-f23cda2c1c). digestText fills the words with notice-text.ts noticeTextIn (security review portion 32).
  *   v1.6.0 -- 2026-11-10 -- The morning push is said in the recipient's language (digestText with the
  *     account's locale), a single held notice names its sender, and the summary title reads
  *     "N notifications arrived during your quiet hours". It went out in English, stored words.
@@ -53,30 +57,31 @@
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { pushLocaleOf, type PushService } from '../push.js';
+import { noticeTextIn } from './notice-text.js';
 import { NOTIF_PREFIX, notifLinkToUrl, pushSenderName } from '../notify.js';
-import { NOTIF_SETTINGS_KEY, normalizeSettings, quietJustEnded, updateNotificationSettings, appendMailLog, groupOfType, sourceOf, type NotificationSettings } from './settings.js';
+import { NOTIF_SETTINGS_KEY, normalizeSettings, quietJustEnded, updateNotificationSettings, appendMailLog, groupOfNotice, prefsFor, sourceOf, type NotificationSettings } from './settings.js';
 import { nodeContext } from '../node/context.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail } from '../mail-gate.js';
 import { notificationDigestEmail, DIGEST_SECTIONS, type DigestSection } from '../email/templates-digest.js';
 import { formatForPerson, type DisplayPrefs } from '../display-prefs.js';
-import { createT, toLocale } from '../../i18n.js';
+import { toLocale } from '../../i18n.js';
+import { deactivatedSince } from '../account/deactivated.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { NotifText } from '../notify.js';
 
-export interface StoredNotif { id: string; type: string; title: string; body: string; link: string; read: boolean; held?: boolean; createdAt: string; source?: unknown; i18n?: NotifText }
+export interface StoredNotif { id: string; type: string; title: string; body: string; link: string; read: boolean; held?: boolean; answered?: unknown; createdAt: string; source?: unknown; i18n?: NotifText }
 
 /**
- * Which section of the digest a notification is printed in. A direct message or a message request is
- * a message whoever sent it; an app's own notification, or the node's notice about an app, is the
- * apps section; everything else (agents, workflows, organisms, the account) is the rest.
+ * Which section of the digest a notification is printed in, by its group (groupOfNotice). The node's
+ * notice of a direct message or a message request is a message whoever wrote the message; an app's own
+ * notification, or the node's notice about an app, is the apps section; everything else (agents,
+ * workflows, organisms, the account) is the rest.
  */
 export function digestSectionOf(n: Pick<StoredNotif, 'type' | 'title' | 'source'>): DigestSection {
-  const group = groupOfType(n.type);
-  if (group === 'messages') return 'messages';
-  if (group === 'apps' || sourceOf(n).kind === 'app') return 'apps';
-  return 'other';
+  const group = groupOfNotice(n.type, sourceOf(n));
+  return group === 'messages' || group === 'apps' ? group : 'other';
 }
 
 /**
@@ -88,23 +93,24 @@ export function digestSectionOf(n: Pick<StoredNotif, 'type' | 'title' | 'source'
 export function digestText(n: Pick<StoredNotif, 'title' | 'body' | 'i18n'>, locale: string | undefined): { title: string; body: string } {
   const key = n.i18n?.key;
   if (!key) return { title: n.title, body: n.body };
-  const t = createT(toLocale((locale ?? '').slice(0, 2).toLowerCase()));
-  const vars = n.i18n?.vars ?? {};
-  const say = (part: 'title' | 'body', fallback: string): string => {
-    const k = `notiftext.${key}.${part}`;
-    const tpl = t(k);
-    if (tpl === k) return fallback;
-    return tpl.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
-  };
+  const lang = toLocale((locale ?? '').slice(0, 2).toLowerCase());
+  const say = (part: 'title' | 'body', fallback: string): string => noticeTextIn(lang, { key: `${key}.${part}`, vars: n.i18n?.vars }) ?? fallback;
   return { title: say('title', n.title), body: say('body', n.body) };
 }
 
-/** Every settings record on the node, by owner: the owners who decided something. */
-async function ownersWithSettings(storage: Storage): Promise<Array<{ ghii: string; settings: NotificationSettings }>> {
+/**
+ * The owners whose settings ask for this pass. A deactivated account is left out before anything of it
+ * is claimed or cleared: what waits for it goes out after the account is active again.
+ */
+async function ownersWithSettings(storage: Storage, wanted: (s: NotificationSettings) => boolean): Promise<Array<{ ghii: string; settings: NotificationSettings }>> {
   // Every owner who decided something, with no window: one record per owner, and a window in key
   // order would have left out the owners past it (QA audit F13-01).
   const { items } = await storage.listAllMemory({ prefix: NOTIF_SETTINGS_KEY });
-  return items.filter(r => r.key === NOTIF_SETTINGS_KEY).map(r => ({ ghii: r.ownerGaii, settings: normalizeSettings(r.value) }));
+  const asking = items.filter(r => r.key === NOTIF_SETTINGS_KEY).map(r => ({ ghii: r.ownerGaii, settings: normalizeSettings(r.value) }))
+    .filter(o => wanted(o.settings));
+  const active: typeof asking = [];
+  for (const o of asking) if (!await deactivatedSince(storage, o.ghii)) active.push(o);
+  return active;
 }
 
 /**
@@ -152,9 +158,16 @@ export async function findOwnerNotificationsByIds(storage: Storage, ghii: string
   const wanted = new Set([...ids].filter((v): v is string => typeof v === 'string' && v.length > 0));
   if (!wanted.size) return [];
   const suffixes = [...new Set([...wanted].map(id => id.slice(0, 8)))];
-  const rows = await storage.listInboxRows(ghii, NOTIF_PREFIX, { keySuffixes: suffixes });
-  return rows.filter(r => wanted.has((r.value as StoredNotif).id));
+  const rows: MemoryRecord[] = [];
+  for (let i = 0; i < suffixes.length; i += IDS_PER_READ) {
+    rows.push(...await storage.listInboxRows(ghii, NOTIF_PREFIX, { keySuffixes: suffixes.slice(i, i + IDS_PER_READ) }));
+  }
+  const found = rows.filter(r => wanted.has((r.value as StoredNotif).id));
+  return suffixes.length > IDS_PER_READ ? found.sort((a, b) => b.key.localeCompare(a.key)) : found;
 }
+
+/** The ids one read of findOwnerNotificationsByIds matches: the largest page the list answers. */
+const IDS_PER_READ = 200;
 
 /** One owner's stored notifications with their keys and versions, newest first. */
 export async function listOwnerNotifications(storage: Storage, ghii: string): Promise<Array<{ key: string; version: number; createdAt: string; value: StoredNotif }>> {
@@ -169,8 +182,7 @@ export async function listOwnerNotifications(storage: Storage, ghii: string): Pr
 export async function sweepHeldPushes(storage: Storage, _config: AimeatConfig, push: PushService | null, windowMinutes = 6): Promise<{ owners: number; pushed: number }> {
   if (!push?.enabled) return { owners: 0, pushed: 0 };
   let owners = 0, pushed = 0;
-  for (const { ghii, settings } of await ownersWithSettings(storage)) {
-    if (!quietJustEnded(settings, windowMinutes)) continue;
+  for (const { ghii, settings } of await ownersWithSettings(storage, s => quietJustEnded(s, windowMinutes))) {
     owners++;
     try {
       const marked = (await listOwnerNotifications(storage, ghii)).filter(n => n.value.held);
@@ -188,7 +200,10 @@ export async function sweepHeldPushes(storage: Storage, _config: AimeatConfig, p
           ttlHours: 24 * 90, version: n.version + 1, createdAt: n.createdAt, updatedAt: now,
         };
         const won = await storage.setMemoryIfVersion(record, n.version);
-        if (won) held.push(n);
+        // Pushed only when it still waits for the person: a notice they have read or answered, and one
+        // from a sender they have muted or left to the bell since, loses the mark and is not sent.
+        const prefs = prefsFor(settings, sourceOf(n.value), n.value.type);
+        if (won && !n.value.read && !n.value.answered && prefs.push && !prefs.muted) held.push(n);
       }
       if (!held.length) continue;
       // Said in the recipient's language, as the bell says it, and naming who a single one is from.
@@ -230,8 +245,7 @@ export async function sweepNotificationDigests(storage: Storage, config: AimeatC
   if (!email?.enabled) return { owners: 0, sent: 0 };
   let owners = 0, sent = 0;
   const now = nowMs;
-  for (const { ghii, settings } of await ownersWithSettings(storage)) {
-    if (!settings.emailDigest.enabled) continue;
+  for (const { ghii, settings } of await ownersWithSettings(storage, s => s.emailDigest.enabled)) {
     owners++;
     try {
       const g = await storage.getGHII(ghii);

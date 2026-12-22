@@ -11,6 +11,9 @@
  *   - nodeInfraMethods: push-subscription upsert+CRUD, trusted-issuer create/list, nonce CRUD + expiry
  *     sweep, realtime-room create/get/update/delete, site-change-log append + cursor-paginated list
  * @version-history
+ *   v1.6.0 — 2026-12-22 — A push device's failure count, its registrant, and one endpoint for one account
+ *     (markPushSubscriptionFailed, releasePushEndpoint); deletePushSubscriptionsForApp takes an owner
+ *     (migration 0171; security review portion 32, F-bdb03560f2, F-4b7742f766).
  *   v1.5.0 — 2026-11-19 — deletePushSubscriptionsForApp: one DELETE for the devices of one app.
  *   v1.4.0 — 2026-11-19 — pseudonymiseSiteChangeLog: an erased account's lines name the erasure's pseudonym.
  *   v1.3.1 — 2026-10-23 — The freshest push subscription read takes LIMIT 1 (check:unbounded-lists).
@@ -39,6 +42,8 @@ function toPushSub(r: Selectable<PushSubscription>): PushSubscriptionRecord {
     createdAt: iso(r.createdAt),
     lastUsedAt: r.lastUsedAt ? iso(r.lastUsedAt) : null,
     appId: r.appId ?? null,
+    failureCount: r.failureCount, failingSince: r.failingSince ? iso(r.failingSince) : null,
+    registeredBy: r.registeredBy ?? null,
   };
 }
 function toTrustedIssuer(r: Selectable<TrustedIssuer>): TrustedIssuerRecord {
@@ -75,6 +80,8 @@ export const nodeInfraMethods = {
       endpoint: record.endpoint, keys: jsonb(record.keys),
       lastUsedAt: record.lastUsedAt ? new Date(record.lastUsedAt) : null,
       appId: record.appId ?? null,
+      // A device that registers again starts its failure count over, and belongs to whoever registered it now.
+      failureCount: 0, failingSince: null, registeredBy: record.registeredBy ?? null,
     };
     await this.db.insertInto('PushSubscription')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -83,14 +90,27 @@ export const nodeInfraMethods = {
       // so it leaves lastUsedAt where the last successful send put it. Writing it here is what made
       // the column mean two things (migration 0074).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .onConflict(oc => oc.columns(['ownerName', 'endpoint']).doUpdateSet({ keys: shared.keys, appId: shared.appId } as any)).execute();
+      .onConflict(oc => oc.columns(['ownerName', 'endpoint']).doUpdateSet({ keys: shared.keys, appId: shared.appId, failureCount: 0, failingSince: null, registeredBy: shared.registeredBy } as any)).execute();
     return record;
   },
   async markPushSubscriptionDelivered(this: PostgresKyselyStorage, ownerName: string, endpoint: string, at: string): Promise<void> {
     await this.db.updateTable('PushSubscription')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .set({ lastUsedAt: new Date(at) } as any)
+      .set({ lastUsedAt: new Date(at), failureCount: 0, failingSince: null } as any)
       .where('ownerName', '=', ownerName).where('endpoint', '=', endpoint).execute();
+  },
+  async markPushSubscriptionFailed(this: PostgresKyselyStorage, ownerName: string, endpoint: string, at: string): Promise<{ failures: number; since: string | null }> {
+    const r = await this.db.updateTable('PushSubscription')
+      .set(eb => ({ failureCount: eb('failureCount', '+', 1), failingSince: eb.fn.coalesce('failingSince', eb.val(new Date(at))) }))
+      .where('ownerName', '=', ownerName).where('endpoint', '=', endpoint)
+      .returning(['failureCount', 'failingSince']).executeTakeFirst();
+    return { failures: r?.failureCount ?? 0, since: r?.failingSince ? iso(r.failingSince) : null };
+  },
+  async releasePushEndpoint(this: PostgresKyselyStorage, endpoint: string, p256dh: string, keepOwner: string): Promise<number> {
+    const r = await this.db.deleteFrom('PushSubscription')
+      .where('endpoint', '=', endpoint).where('ownerName', '<>', keepOwner)
+      .where(sql<boolean>`"keys"->>'p256dh' = ${p256dh}`).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
   },
   async getPushSubscription(this: PostgresKyselyStorage, ownerName: string): Promise<PushSubscriptionRecord | null> {
     // NULLS LAST, because null now means "never delivered" and Postgres sorts nulls FIRST on a
@@ -111,10 +131,11 @@ export const nodeInfraMethods = {
     const r = await q.executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
   },
-  async deletePushSubscriptionsForApp(this: PostgresKyselyStorage, appId: string): Promise<number> {
-    const r = await this.db.deleteFrom('PushSubscription')
-      .where('appId', 'is not', null).where(appIdIs('appId', appId))
-      .executeTakeFirst();
+  async deletePushSubscriptionsForApp(this: PostgresKyselyStorage, appId: string, ownerName?: string): Promise<number> {
+    let q = this.db.deleteFrom('PushSubscription')
+      .where('appId', 'is not', null).where(appIdIs('appId', appId));
+    if (ownerName !== undefined) q = q.where('ownerName', '=', ownerName);
+    const r = await q.executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
   async listPushSubscriptions(this: PostgresKyselyStorage): Promise<PushSubscriptionRecord[]> {

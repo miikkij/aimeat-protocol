@@ -12,6 +12,8 @@
  *   - extension and cortex-extension/lib-file CRUD
  *
  * @version-history
+ *   2026-12-22 — markPushSubscriptionFailed and releasePushEndpoint; deletePushSubscriptionsForApp takes
+ *     an owner (security review portion 32, F-bdb03560f2, F-37dd88f612, F-4b7742f766).
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, so finding the account
  *     that keeps a short name reads the matching rows and not every record of the kind (security
  *     review portion 29, F-d5728f246f).
@@ -73,6 +75,18 @@ export interface NodeRepository {
    * succeeded is what matters, and the endpoint may have been pruned in between.
    */
   markPushSubscriptionDelivered(ownerName: string, endpoint: string, at: string): Promise<void>;
+  /**
+   * One more send in a row that this device's push service did not accept. Answers the count it makes
+   * and when the first of them failed (0 and null when the row is gone). A delivery and a new
+   * registration start both over.
+   */
+  markPushSubscriptionFailed(ownerName: string, endpoint: string, at: string): Promise<{ failures: number; since: string | null }>;
+  /**
+   * One browser registration belongs to one account at a time: remove the rows other accounts hold for
+   * this endpoint with this public key. The key is part of the test because only the browser that made
+   * the registration has both. Answers how many rows it removed.
+   */
+  releasePushEndpoint(endpoint: string, p256dh: string, keepOwner: string): Promise<number>;
   /** ONE of the owner's devices, the most recently used. Use listPushSubscriptionsByOwner to reach them all. */
   getPushSubscription(ownerName: string): Promise<PushSubscriptionRecord | null>;
   /** Every device this owner has registered, oldest first. This is what a notification fans out to. */
@@ -80,11 +94,12 @@ export interface NodeRepository {
   /** With `endpoint`, unregister that one device; without it, every device of the owner. */
   deletePushSubscription(ownerName: string, endpoint?: string): Promise<boolean>;
   /**
-   * Unregister every device, of any owner, that subscribed from the app `appId` ("owner/filename").
+   * Unregister every device, of any owner, that subscribed from the app `appId` ("owner/filename"),
+   * or with `ownerName` only that person's devices of the app.
    * The owner part compares without case, the filename with case, as equalAppId
    * (services/app/record-keys.ts) does. Answers how many rows it removed.
    */
-  deletePushSubscriptionsForApp(appId: string): Promise<number>;
+  deletePushSubscriptionsForApp(appId: string, ownerName?: string): Promise<number>;
   listPushSubscriptions(): Promise<PushSubscriptionRecord[]>;
   createTrustedIssuer(record: TrustedIssuerRecord): Promise<TrustedIssuerRecord>;
   listTrustedIssuers(opts?: { type?: string }): Promise<TrustedIssuerRecord[]>;

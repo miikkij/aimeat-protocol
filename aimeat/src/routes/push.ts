@@ -12,6 +12,9 @@
  *   - GET    /v1/push/vapid-key  — public VAPID key (no auth)
  * @usage app.use(pushRouter(config, storage, pushService));
  * @version-history
+ *   2026-12-22 — A registration has bounded sizes (services/notifications/push-devices.ts), names the agent that made
+ *     it, and push:receive opens only a hosted app's own device (security review portion 32,
+ *     F-63b2dd0aa4, F-4b7742f766, F-5c2785fe3a).
  *   2026-11-10 — The test push reads 'AIMEAT: test notification' / 'Notifications reach this device.' in
  *     the owner's language; 'Push notifications are working!' was the kind of text Chrome on Android flags.
  *   2026-10-15 — The requestedEndpoint comment says what the clients send now (feature-list audit #132).
@@ -26,7 +29,7 @@
  *     /v1/portal/human/dashboard target never existed as a route).
  */
 import { Router } from 'express';
-import type { Request } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { PushService } from '../services/push.js';
@@ -34,6 +37,8 @@ import { requireAuth, requireScope, requireAnyScope } from '../auth/middleware.j
 import { validateOutboundUrl } from '../utils/url-validator.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
+import { pushSubscriptionProblem } from '../services/notifications/push-devices.js';
+import { ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
 
 /**
  * SECURITY (audit H-8), and the reason this word is new rather than an existing one.
@@ -87,6 +92,16 @@ function callerApp(req: Request): string | null {
 }
 
 /**
+ * `push:receive` is about ONE APP's own device, and only a hosted app's session names an app. A caller
+ * with no app acts on the node's own devices, which is what `push:manage` stands for, so it is asked
+ * for that word (security review portion 32, F-5c2785fe3a).
+ */
+const manageUnlessApp = (req: Request, res: Response, next: NextFunction): void => {
+  if (callerApp(req)) { next(); return; }
+  requireScope(PUSH_SCOPE)(req, res, next);
+};
+
+/**
  * Which device the caller means. A client that knows which one it is names the endpoint, in the body
  * or the query: the profile page's Turn-off button and the admin Push tab's Unsubscribe both send
  * this browser's endpoint. A call that names nothing clears every device of the account, which is
@@ -104,7 +119,7 @@ export function pushRouter(config: AimeatConfig, storage: Storage, pushService: 
   const router = Router();
 
   // POST /v1/push/subscribe — Register push subscription
-  router.post('/v1/push/subscribe', requireAuth(), requireAnyScope(PUSH_SCOPE, APP_PUSH_SCOPE), async (req, res) => {
+  router.post('/v1/push/subscribe', requireAuth(), requireAnyScope(PUSH_SCOPE, APP_PUSH_SCOPE), manageUnlessApp, async (req, res) => {
     try {
       // The owner claim of the caller's own token. Push rows are owner-scoped (one person, many
       // devices) rather than GHII-scoped, so this is the account layer on purpose; it is never read
@@ -113,6 +128,11 @@ export function pushRouter(config: AimeatConfig, storage: Storage, pushService: 
       const { endpoint, keys } = req.body;
       if (!endpoint || !keys?.p256dh || !keys?.auth) {
         res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'Missing endpoint or keys (p256dh, auth)'));
+        return;
+      }
+      const problem = pushSubscriptionProblem(endpoint, keys);
+      if (problem) {
+        res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', problem));
         return;
       }
       // SECURITY (audit H-8): the endpoint is a URL this node will POST to, repeatedly, unattended,
@@ -125,7 +145,12 @@ export function pushRouter(config: AimeatConfig, storage: Storage, pushService: 
           `That push endpoint is not a valid destination: ${endpointCheck.reason}`));
         return;
       }
-      const record = await pushService.subscribe(ownerName, { endpoint, keys }, callerApp(req));
+      const app = callerApp(req);
+      const principal = resolveIdentity(req.auth!, config.nodeId);
+      // An agent or an outside app is written on the device it registers, so the device ends with it.
+      const registeredBy = !app && principal !== ownerGhiiOf(principal) ? principal : null;
+      const record = await pushService.subscribe(
+        ownerName, { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, app, registeredBy);
       res.status(201).json(success(config.nodeId, {
         subscription: {
           ownerName: record.ownerName, endpoint: record.endpoint, createdAt: record.createdAt,
@@ -164,7 +189,7 @@ export function pushRouter(config: AimeatConfig, storage: Storage, pushService: 
     }));
   });
 
-  router.delete('/v1/push/subscribe', requireAuth(), requireAnyScope(PUSH_SCOPE, APP_PUSH_SCOPE), async (req, res) => {
+  router.delete('/v1/push/subscribe', requireAuth(), requireAnyScope(PUSH_SCOPE, APP_PUSH_SCOPE), manageUnlessApp, async (req, res) => {
     try {
       const ownerName = req.auth!.owner;
       const endpoint = requestedEndpoint(req);

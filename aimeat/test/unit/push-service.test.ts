@@ -10,6 +10,8 @@
  *   - describes: disabled state · subscribe · unsubscribe · sendNotification · broadcastToOrganism
  * @usage cd aimeat && pnpm exec vitest run test/unit/push-service.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-22 — Delivery is observed through services/notifications/push-send.ts, the node's one web push
+ *     sender (security review portion 32). No assertion changed.
  *   v1.2.0 — 2026-11-10 — What the push says: the recipient's language from `i18n`, the sender's name
  *     from `from`, both taken off the wire, and the buttons translated.
  *   v1.1.0 — 2026-08-11 — Per-device subscriptions (audit H-8): fan-out, per-endpoint pruning on
@@ -65,6 +67,11 @@ function makeMockStorage() {
             return doomed.length > 0;
         }),
         listPushSubscriptions: vi.fn(async () => [...subscriptions.values()]),
+        // Added with security review portion 32: the account is active, a refused device counts, and no
+        // other account holds the endpoint.
+        getOwner: vi.fn(async (name: string) => ({ name })),
+        markPushSubscriptionFailed: vi.fn(async () => ({ failures: 1, since: new Date().toISOString() })),
+        releasePushEndpoint: vi.fn(async () => 0),
         getOrganism: vi.fn(async (id: string) => organisms.get(id) ?? null),
         // The account's language, which display-prefs.ts reads: alice reads Finnish, bob has none.
         getGHIIByOwner: vi.fn(async (owner: string) => (owner === 'alice' ? { locale: 'fi' } : null)),
@@ -98,6 +105,13 @@ const webpush = createRequire(import.meta.url)('web-push') as {
     setVapidDetails: (subject: string, pub: string, priv: string) => void;
     sendNotification: (sub: unknown, payload: string, opts: unknown) => Promise<unknown>;
 };
+
+// One send is services/notifications/push-send.ts since security review portion 32. Here it hands over to the library
+// function the tests spy on; the real request is proven in push-delivery.test.ts.
+vi.mock('../../src/services/notifications/push-send.js', async (orig) => ({
+    ...await orig<typeof import('../../src/services/notifications/push-send.js')>(),
+    sendWebPush: async (_library: unknown, target: unknown, wire: string, ttl: number) => { await webpush.sendNotification(target, wire, { TTL: ttl }); },
+}));
 
 /** A config whose VAPID keys are accepted because setVapidDetails is stubbed for the test. */
 const ENABLED_CONFIG = makeConfig({ vapidPublicKey: 'test-public', vapidPrivateKey: 'test-private' });

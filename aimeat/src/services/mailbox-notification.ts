@@ -21,6 +21,9 @@
  *     limits (codebase analysis 2026-11-03, HA stage 1).
  *   v1.5.0 -- 2026-12-09 -- The email transport is the node's own from email/node-transport.ts, so a node
  *     sending through Microsoft Graph (email.transport = graph) mails this notice the same way.
+ *   v1.6.0 -- 2026-12-22 -- The web push goes through push-send.ts, the sender services/push.ts uses: the
+ *     address is checked at connect, with a deadline and a bounded reply (security review portion 32,
+ *     F-bdb03560f2).
  */
 
 import { createRequire } from 'node:module';
@@ -29,6 +32,7 @@ import type { Storage, MailboxItemRecord, PersonalPushSubscriptionRecord, Notifi
 import { logger } from '../utils/logger.js';
 import { resolveTemplate } from './notifications/templates.js';
 import { getStats } from './stats.js';
+import { sendWebPush, settlePushFailure } from './notifications/push-send.js';
 import { createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
 
 const require = createRequire(import.meta.url);
@@ -217,8 +221,7 @@ export class MailboxNotificationService {
         count: payload.pending_count,
         type: payload.highest_priority_type,
       });
-      await this.webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: sub.keys },
+      await sendWebPush(this.webpush, sub,
         JSON.stringify({
           title: tpl.title ?? 'AIMEAT: Pending messages',
           body: tpl.body,
@@ -228,7 +231,7 @@ export class MailboxNotificationService {
           url: '/v1/profile?tab=nodes',
           data: payload,
         }),
-        { TTL: 3600 },
+        3600,
       );
       await this.storage.updatePersonalPushSubscription(sub.id, {
         lastUsedAt: new Date().toISOString(),
@@ -237,19 +240,22 @@ export class MailboxNotificationService {
       logger.info('Web push notification sent', { nodeId: sub.personalNodeId, subId: sub.id });
       return true;
     } catch (err: unknown) {
-      const statusCode = (err as { statusCode?: number }).statusCode;
-      if (statusCode === 404 || statusCode === 410) {
-        await this.storage.deletePersonalPushSubscription(sub.id);
+      const { statusCode, body } = err as { statusCode?: number; body?: string };
+      const after = await settlePushFailure(err, this.config.pushMaxFailures, {
+        remove: () => this.storage.deletePersonalPushSubscription(sub.id),
+        count: async () => {
+          await this.storage.updatePersonalPushSubscription(sub.id, { failureCount: sub.failureCount + 1 });
+          return { failures: sub.failureCount + 1, since: null };
+        },
+      });
+      if (after.outcome === 'gone') {
         logger.info('Push subscription expired, removed', { subId: sub.id, nodeId: sub.personalNodeId });
+      } else if (after.outcome === 'worn-out') {
+        logger.warn('Push subscription removed after max failures', { subId: sub.id, failures: after.failures });
       } else {
-        const newCount = sub.failureCount + 1;
-        if (newCount >= this.config.pushMaxFailures) {
-          await this.storage.deletePersonalPushSubscription(sub.id);
-          logger.warn('Push subscription removed after max failures', { subId: sub.id, failures: newCount });
-        } else {
-          await this.storage.updatePersonalPushSubscription(sub.id, { failureCount: newCount });
-          logger.warn('Push notification failed', { subId: sub.id, failureCount: newCount, error: String(err) });
-        }
+        logger.warn('Push notification failed', {
+          subId: sub.id, failureCount: after.failures, statusCode, body: body?.slice(0, 500), error: String(err),
+        });
       }
       getStats()?.incrementTyped('mailbox_notif_failed', 'push');
       return false;

@@ -193,6 +193,15 @@ await test('C1. The stopped agent\'s own inbox keeps the earlier message, leaves
     assert(!t.isError && t.text.includes(BEFORE) && !t.text.includes(DURING) && t.data.agent_stopped === true, `aimeat_dm_inbox: ${t.text.slice(0, 300)}`);
 });
 
+await test('C1b. The stopped agent\'s read of the thread itself ends at the stop too, on REST and MCP', async () => {
+    const r = await get(`/v1/messages/agent-thread/${encodeURIComponent(inboxConv)}`, inboxer.token);
+    assert(r.status === 200 && r.body.data.agent_stopped === true, `thread: ${show(r)}`);
+    const said = bodies(r.body.data.messages);
+    assert(said.includes(BEFORE) && !said.includes(DURING) && r.body.data.total === 1, `the thread handed what arrived while stopped: ${show(r)}`);
+    const t = await callTool(inboxerMcp, 'aimeat_dm_thread', { conversation_id: inboxConv });
+    assert(!t.isError && t.text.includes(BEFORE) && !t.text.includes(DURING) && t.data.agent_stopped === true, `aimeat_dm_thread: ${t.text.slice(0, 300)}`);
+});
+
 await test('C2. Kept: alice reads the new message in her agent\'s conversation while the agent is stopped', async () => {
     // The message lands in alice's mailbox, addressed to her agent; she reads the conversation by its id.
     const r = await get(`/v1/messages/conversations/${encodeURIComponent(inboxConv)}`, alice.token);
@@ -207,6 +216,8 @@ await test('C3. After a start the agent reads the message that waited', async ()
     assert(r.status === 200 && said.includes(DURING) && said.includes(BEFORE) && r.body.data.agent_stopped === undefined, `inbox after start: ${show(r)}`);
     const t = await callTool(inboxerMcp, 'aimeat_dm_inbox', {});
     assert(!t.isError && t.text.includes(DURING), `aimeat_dm_inbox after start: ${t.text.slice(0, 300)}`);
+    const thread = await get(`/v1/messages/agent-thread/${encodeURIComponent(inboxConv)}`, inboxer.token);
+    assert(thread.status === 200 && bodies(thread.body.data.messages).includes(DURING) && thread.body.data.agent_stopped === undefined, `thread after start: ${show(thread)}`);
 });
 
 finish();

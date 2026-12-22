@@ -26,6 +26,11 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-22 — A sender's notices are limited per person and the kept number is bounded
+ *     (notifications/retention.ts; F-a68aeef88b, F-fff3296da0). The push for the notices of a window reads
+ *     the settings and the notices again and the window's entry goes when it ends (F-01a0b70562,
+ *     F-90282529fa). A sender that writes its own type gets its key in the push tag (F-0038786625)
+ *     (security review portion 32).
  *   2026-12-17 — notify() cuts the title to 200 and the body to 10 000 characters, the bounds of
  *     aimeat_notify, before it stores or pushes: an extension's ctx.notify stored any length
  *     (coherence review C5).
@@ -76,6 +81,9 @@ import { isSameOriginPath } from '../utils/same-origin-path.js';
 import { localAccountName } from '../utils/gaii.js';
 import { readNotificationSettings, prefsFor, quietState, senderKey, type NotifSource } from './notifications/settings.js';
 import { notifWords } from './notifications/recipient-words.js';
+import { takeSenderTurn, trimNotices } from './notifications/retention.js';
+import type { AccountLimitRefusal } from './account/limits.js';
+import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
 
 export const NOTIF_PREFIX = 'notif.';
 const NOTIF_TTL_HOURS = 24 * 90;   // 90 days
@@ -216,12 +224,94 @@ export interface NotifyInput {
    * the flow that decides it marks every notice with this ref answered (services/notifications/answers.ts).
    */
   ref?: string;
+  /**
+   * The recipient's name came from another person's input: write nothing when this node has no such
+   * account, so that no notice waits for whoever registers the name later (F-ccac36c162).
+   */
+  existingAccountOnly?: boolean;
 }
 
-export interface NotifyResult { stored: boolean; pushed: boolean; held: boolean; muted: boolean }
+export interface NotifyResult {
+  stored: boolean; pushed: boolean; held: boolean; muted: boolean;
+  /** The sender is past its limit for this person (notifications/retention.ts): nothing was stored. */
+  limited?: AccountLimitRefusal;
+}
 
-/** One push per sender per window, in-process: the last push time and how many were folded since. */
-const throttle = new Map<string, { at: number; folded: number; timer: NodeJS.Timeout | null; sample: { title: string; link: string; i18n?: NotifText } }>();
+/** The notices of one window whose keys are kept; the ones before them count in the number only. */
+const FOLDED_KEYS_KEPT = 50;
+
+interface PushWindow { at: number; folded: number; keys: string[]; timer: NodeJS.Timeout }
+
+/**
+ * One push per sender per window, in-process: when the last push went and which notices were folded
+ * since. An entry lives as long as its window: the timer removes it when nothing was folded.
+ */
+const throttle = new Map<string, PushWindow>();
+/** How many windows are open, for the test that they close. */
+export const openPushWindows = (): number => throttle.size;
+
+function openWindow(storage: Storage, recipientGhii: string, source: NotifSource, tkey: string, windowMs: number): void {
+  const timer = setTimeout(() => {
+    const w = throttle.get(tkey);
+    throttle.delete(tkey);
+    if (!w || w.folded <= 0) return;
+    openWindow(storage, recipientGhii, source, tkey, windowMs);
+    void pushFolded(storage, recipientGhii, source, w)
+      .then(pushed => {
+        const next = throttle.get(tkey);
+        if (!pushed && next && !next.folded) { clearTimeout(next.timer); throttle.delete(tkey); }
+      })
+      .catch(err => { logger.warn('notify: summary push is best-effort', { error: String(err) }); });
+  }, windowMs);
+  timer.unref?.();
+  throttle.set(tkey, { at: Date.now(), folded: 0, keys: [], timer });
+}
+
+interface StoredNotice { title: string; type: string; link?: string; read?: boolean; answered?: unknown; held?: boolean; i18n?: NotifText }
+
+/**
+ * The push for what one sender sent inside a window. The settings and the notices are read NOW: a
+ * sender muted or switched to the bell since, and a notice read, answered or removed since, does not
+ * reach the lock screen, and inside quiet hours the notices are marked `held` for the morning push.
+ * Answers whether anything was left to push.
+ */
+async function pushFolded(storage: Storage, recipientGhii: string, source: NotifSource, w: PushWindow): Promise<boolean> {
+  if (!pushService?.enabled) return false;
+  const settings = await readNotificationSettings(storage, recipientGhii);
+  const waiting = (n: StoredNotice | null | undefined): n is StoredNotice => !!n && !n.read && !n.answered;
+  const due: StoredNotice[] = [];
+  for (const key of w.keys) {
+    const n = (await storage.getMemory(recipientGhii, key))?.value as StoredNotice | undefined;
+    if (!waiting(n)) continue;
+    const prefs = prefsFor(settings, source, n.type);
+    if (prefs.muted || !prefs.push) continue;
+    if (!quietState(settings, n.type, source).quiet) { due.push(n); continue; }
+    await updateMemoryRecord(storage, recipientGhii, key, rec => {
+      const v = rec?.value as StoredNotice | undefined;
+      return waiting(v) ? { value: { ...v, held: true } } : UNCHANGED;
+    });
+  }
+  const last = due.at(-1);
+  if (!last) return false;
+  const n = due.length + (w.folded - w.keys.length);
+  const said = last.i18n ? { key: `${last.i18n.key}.title`, vars: last.i18n.vars } : undefined;
+  await pushService.sendNotification(localAccountName(recipientGhii), n === 1 ? {
+    title: last.title,
+    body: '',
+    url: notifLinkToUrl(last.link),
+    tag: `notif:${senderKey(source)}`,
+    ...(said ? { i18n: { title: said } } : {}),
+    from: pushSenderName(source),
+  } : {
+    // The summary names its sender in its own words, so it takes no `from` in front.
+    title: `${n} more from ${source.name}`,
+    body: last.title,
+    url: '/v1/profile?tab=notifications',
+    tag: `notif:${senderKey(source)}`,
+    i18n: { title: { key: 'push_more.title', vars: { count: n, sender: source.name } }, body: said },
+  });
+  return true;
+}
 
 /** A record's words as the push carries them: `notiftext.<key>.title` and `.body`, as the bell reads them. */
 export function notifPushText(i18n: NotifText | undefined): PushPayload['i18n'] {
@@ -258,6 +348,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
   let input: NotifyInput = given;
   const result: NotifyResult = { stored: false, pushed: false, held: false, muted: false };
   try {
+    if (input.existingAccountOnly && !await storage.getGHII(recipientGhii)) return result;
     const source: NotifSource = input.source ?? { kind: 'aimeat', name: 'AIMEAT' };
     const settings = await readNotificationSettings(storage, recipientGhii);
     const prefs = prefsFor(settings, source, input.type);
@@ -265,6 +356,11 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       // The owner said "nothing from this one". Refuse before you write: a muted notification is
       // not stored and not pushed, and the sender is told nothing beyond `muted: true`.
       result.muted = true;
+      return result;
+    }
+    const turn = await takeSenderTurn(recipientGhii, source);
+    if (!turn.ok) {
+      result.limited = turn;
       return result;
     }
     // The words in the recipient's own language, decided now (services/notifications/recipient-words.ts): what is stored,
@@ -282,11 +378,12 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
     // page would refuse to run is never written, and never rides a push to the lock screen.
     const actions = servableNotifActions(input.actions, { recipient: recipientGhii, notif: id }).slice(0, MAX_NOTIF_ACTIONS);
     const wantPush = !!pushService?.enabled && prefs.push;
-    const quiet = wantPush && quietState(settings, input.type).quiet;
+    const quiet = wantPush && quietState(settings, input.type, source).quiet;
     result.held = quiet;
     // Key sorts lexically by time; the route sorts newest-first explicitly anyway.
+    const key = `${NOTIF_PREFIX}${now}.${id.slice(0, 8)}`;
     await storage.setMemory({
-      key: `${NOTIF_PREFIX}${now}.${id.slice(0, 8)}`,
+      key,
       ownerGaii: recipientGhii,
       value: {
         id, type: input.type, title: input.title, body: input.body ?? '', link: input.link ?? '', actions, read: false, createdAt: now,
@@ -300,6 +397,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       updatedAt: now,
     });
     result.stored = true;
+    await trimNotices(storage, recipientGhii, NOTIF_PREFIX);
     if (!wantPush || quiet) return result;
 
     // One push per sender per window. The first goes at once; the ones that follow inside the
@@ -307,41 +405,18 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
     const windowMs = settings.throttleMinutes * 60_000;
     const tkey = `${recipientGhii}|${senderKey(source)}`;
     const slot = throttle.get(tkey);
-    if (windowMs > 0 && slot && Date.now() - slot.at < windowMs) {
+    if (slot && Date.now() - slot.at < windowMs) {
       slot.folded++;
-      slot.sample = { title: input.title, link: input.link ?? '', ...(input.i18n ? { i18n: input.i18n } : {}) };
-      if (!slot.timer) {
-        slot.timer = setTimeout(() => {
-          const s = throttle.get(tkey);
-          if (!s) return;
-          s.timer = null;
-          const n = s.folded; s.folded = 0; s.at = Date.now();
-          if (n <= 0 || !pushService?.enabled) return;
-          const sampleTitle = s.sample.i18n ? { key: `${s.sample.i18n.key}.title`, vars: s.sample.i18n.vars } : undefined;
-          void pushService.sendNotification(localAccountName(recipientGhii), n === 1 ? {
-            title: s.sample.title,
-            body: '',
-            url: notifLinkToUrl(s.sample.link),
-            tag: `notif:${senderKey(source)}`,
-            ...(sampleTitle ? { i18n: { title: sampleTitle } } : {}),
-            from: pushSenderName(source),
-          } : {
-            // The summary names its sender in its own words, so it takes no `from` in front.
-            title: `${n} more from ${source.name}`,
-            body: s.sample.title,
-            url: '/v1/profile?tab=notifications',
-            tag: `notif:${senderKey(source)}`,
-            i18n: { title: { key: 'push_more.title', vars: { count: n, sender: source.name } }, body: sampleTitle },
-          }).catch(err => { logger.warn('notify: summary push is best-effort', { error: String(err) }); });
-        }, windowMs - (Date.now() - slot.at));
-        slot.timer.unref?.();
-      }
+      slot.keys = [...slot.keys, key].slice(-FOLDED_KEYS_KEPT);
       result.held = true;
       return result;
     }
-    throttle.set(tkey, { at: Date.now(), folded: 0, timer: null, sample: { title: input.title, link: input.link ?? '', ...(input.i18n ? { i18n: input.i18n } : {}) } });
+    // A window that is still open here is longer than the owner's setting now: it keeps its timer.
+    if (slot) slot.at = Date.now();
+    else if (windowMs > 0) openWindow(storage, recipientGhii, source, tkey, windowMs);
     // Same tag per type ⇒ a newer notification of the same kind replaces the shown one instead
-    // of stacking. A recipient without a push subscription is a silent no-op inside the service.
+    // of stacking. A sender that writes its own type gets its key in the tag, so it never replaces
+    // another sender's. A recipient without a push subscription is a silent no-op inside the service.
     // Mirror up to two actions into the OS-level push (Notification.actions caps low, and a lock
     // screen can't take free text) — the SW turns a button click into a focus + postMessage so the
     // open SPA runs it with the owner's session; data.actions carries the full descriptors.
@@ -350,7 +425,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       title: input.title,
       body: input.body ?? '',
       url: notifLinkToUrl(input.link),
-      tag: `notif:${input.type}`,
+      tag: pushSenderName(source) === undefined ? `notif:${input.type}` : `notif:${senderKey(source)}:${input.type}`,
       actions: actions.slice(0, 2).map(a => ({ action: a.id, title: a.label, ...('i18n' in a && a.i18n ? { i18n: a.i18n } : {}) })),
       data: { notifId: id, actions },
       // The bell's words in the reader's language, and who it is from (push.ts resolves both).

@@ -15,10 +15,13 @@
  *
  *   RUN ON EVERY START, after initializeSchema. When the three triggers are all there it does nothing.
  *   When any is missing, which is a first start or a rebuild of the memory table (dropping a table drops
- *   its triggers), it creates them and counts the totals again from the rows, in one transaction.
+ *   its triggers), or was made with another list of excluded prefixes, it creates them and counts the
+ *   totals again from the rows, in one transaction.
  * @structure applyMemoryTotals(db)
  * @usage applyMemoryTotals(db);   // SqliteStorage constructor, after initializeSchema
  * @version-history
+ *   2026-12-22 — A trigger made with an older list of excluded prefixes is made again (security review
+ *     portion 32, F-a68aeef88b; the twin of migration 0172).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C3).
  */
 import type Database from 'better-sqlite3';
@@ -45,9 +48,13 @@ function add(owner: string, keys: string, bytes: string): string {
 
 export function applyMemoryTotals(db: Database.Database): void {
   db.exec('CREATE TABLE IF NOT EXISTS memory_totals (ownerGaii TEXT PRIMARY KEY, keys INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0)');
-  const present = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN (${TRIGGERS.map(() => '?').join(',')})`)
-    .all(...TRIGGERS) as Array<{ name: string }>;
-  if (present.length === TRIGGERS.length) return;
+  const present = db.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name IN (${TRIGGERS.map(() => '?').join(',')})`)
+    .all(...TRIGGERS) as Array<{ name: string; sql: string }>;
+  // The key share each trigger was made with is in its stored text. A trigger from before a change of
+  // the excluded prefixes counts by the old list, so it is made again like a missing one.
+  const current = present.filter(t => (t.name === 'memory_totals_ad' || t.sql.includes(keyShare('new')))
+    && (t.name === 'memory_totals_ai' || t.sql.includes(keyShare('old'))));
+  if (current.length === TRIGGERS.length) return;
   const rowKeyShare = keyShare('new').replace(/\bnew\./g, '');
   db.transaction(() => {
     db.exec(`

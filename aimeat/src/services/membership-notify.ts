@@ -23,6 +23,9 @@
  * @structure notifyGrantIssued() · notifyGrantsRevoked() · coalesceKey()
  * @usage await notifyGrantIssued(storage, config, { provider, consumer, appId, capability, existing });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A grant notice goes only to an account that exists and has not blocked the
+ *     provider, at most GRANT_NOTICE_LIMIT per provider and person; the grant itself is unchanged
+ *     (security review portion 32, F-beb709c3d3, F-ccac36c162).
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2): membership decisions reach the member.
  *   v1.0.1 — 2026-09-26 — ownerOfPrincipal takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.0.2 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
@@ -35,6 +38,8 @@ import type { MeteredEntitlement } from './metered/entitlements.js';
 import { notify } from './notify.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
+import { accountLimiter } from './account/limits.js';
+import { blockedSenderAccount } from './contact/same-account.js';
 
 /** The owner behind any principal string (`alice`, `alice@node`, `bot#alice@node`). */
 export function ownerOfPrincipal(principal: string): string {
@@ -50,6 +55,24 @@ export function ownerOfPrincipal(principal: string): string {
  */
 export function coalesceKey(appId: string | null | undefined): string {
   return appId && appId.trim() ? appId.trim() : '(direct)';
+}
+
+/** Grant notices one provider may cause one person: as many as the emailed invitations of an account. */
+export const GRANT_NOTICE_LIMIT = { windowMs: 10 * 60_000, max: 20 };
+
+const grantNoticeLimiter = accountLimiter('limit:grant-notice', GRANT_NOTICE_LIMIT, (max, s) =>
+  `This provider has caused ${max} notices to this person in the last 10 minutes; the next goes in ${s} seconds.`, key => key);
+
+/**
+ * Whether the provider's grant may ring this person: one who has not blocked the provider, and within
+ * GRANT_NOTICE_LIMIT. The notice only: the grant is made either way. That the account exists is asked by
+ * notify() (`existingAccountOnly`).
+ */
+async function mayNotify(storage: Storage, providerGhii: string, recipientGhii: string): Promise<boolean> {
+  if (await blockedSenderAccount(storage, recipientGhii, providerGhii)) return false;
+  const turn = await grantNoticeLimiter(`${providerGhii} ${recipientGhii}`);
+  if (!turn.ok) logger.warn('membership-notify: the notice was left out at the limit, the grant itself stands', { provider: providerGhii, recipient: recipientGhii });
+  return turn.ok;
 }
 
 /** A deep link to the app when the grant names one, else the consumer's Wallet page, which lists what they hold. */
@@ -85,7 +108,10 @@ export async function notifyGrantIssued(
   if (consumerOwner === String(input.providerOwner).toLowerCase()) return false;
 
   try {
-    await notify(storage, `${consumerOwner}@${config.nodeId}`, {
+    const recipient = `${consumerOwner}@${config.nodeId}`;
+    if (!await mayNotify(storage, `${ownerOfPrincipal(input.providerOwner)}@${config.nodeId}`, recipient)) return false;
+    const told = await notify(storage, recipient, {
+      existingAccountOnly: true,
       type: 'app_member_approved',
       title: input.appId ? `You were approved for ${input.appId.split('/').pop()}` : `${input.providerOwner} is paying for your calls`,
       body: `${input.providerOwner} approved you, so ${input.capabilityLabel} is free for you. They pay the cost.`,
@@ -95,7 +121,7 @@ export async function notifyGrantIssued(
         vars: { app: input.appId?.split('/').pop() ?? '', provider: input.providerOwner, capability: input.capabilityLabel },
       },
     });
-    return true;
+    return told.stored;
   } catch (err) {
     // A membership decision must not fail because a bell could not be rung.
     logger.warn('membership-notify: approval notification failed, the grant itself stands', { error: String(err) });
@@ -136,7 +162,10 @@ export async function notifyGrantsRevoked(
     if (stillCarried) continue;
     if (m.consumerOwner === String(input.providerOwner).toLowerCase()) continue;
     try {
-      await notify(storage, `${m.consumerOwner}@${config.nodeId}`, {
+      const recipient = `${m.consumerOwner}@${config.nodeId}`;
+      if (!await mayNotify(storage, `${ownerOfPrincipal(input.providerOwner)}@${config.nodeId}`, recipient)) continue;
+      const told = await notify(storage, recipient, {
+        existingAccountOnly: true,
         type: 'app_member_revoked',
         title: m.appId ? `Your free access to ${m.appId.split('/').pop()} ended` : `${input.providerOwner} stopped paying for your calls`,
         body: `${input.providerOwner} withdrew the free access they were paying for${m.count > 1 ? ` (${m.count} capabilities)` : ''}. You can still call, at list price.`,
@@ -146,7 +175,7 @@ export async function notifyGrantsRevoked(
           vars: { app: m.appId?.split('/').pop() ?? '', provider: input.providerOwner, count: m.count },
         },
       });
-      sent += 1;
+      if (told.stored) sent += 1;
     } catch (err) {
       logger.warn('membership-notify: withdrawal notification failed, the revoke itself stands', { error: String(err) });
     }

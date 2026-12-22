@@ -16,6 +16,8 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-22 — A notice that quotes a direct message is a hit only for a reader who may read the owner's
+ *     messages (presentHits; security review portion 32, F-70a23f8c4b).
  *   v1.0.0 — 2026-06-19 — Initial: fan-across-organisms full-text librarian over searchText().
  *   v1.1.0 — 2026-07-05 — `isOwnerSession` → `fanOutOwner`: the fan-across set is now chosen by the
  *     route from (owner session OR memory:read grant), so app/agent grants with memory:read reach the
@@ -47,7 +49,7 @@
  */
 import type { Storage } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import { presentMemories } from './classification/present-memory.js';
+import { presentHits } from './classification/present-memory.js';
 import type { ContentReader } from './classification/reader.js';
 import { ownDoorRefusal } from '../utils/own-door-keys.js';
 import { organismKeysCarried } from './group-shares-classification.js';
@@ -241,7 +243,7 @@ export async function librarianSearch(
   }
   // The one presentation of memory values (classification reader + credential mask, TARGET-082).
   const scoreOf = new Map(candidates.map(h => [`${h.record.ownerGaii}\u0000${h.record.key}`, h.score]));
-  const presented = await presentMemories(opts.reader, candidates.map(h => h.record));
+  const presented = await presentHits(opts.reader, candidates.map(h => h.record));
   const hits: LibrarianHit[] = presented.map(record => ({ record, score: scoreOf.get(`${record.ownerGaii}\u0000${record.key}`) ?? 0 })).map(({ record, score }) => {
     const m = ORG_KEY.exec(record.key);
     const pkg = PKG_KEY.exec(record.key);

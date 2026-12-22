@@ -15,10 +15,13 @@
  *   answers on the same provider (PostgreSQL: rows not archived; SQLite: every row).
  *
  *   The PostgreSQL migration names these prefixes as literals, because a migration file never changes
- *   once it is on main; test/unit/memory-totals.test.ts holds the two lists equal.
+ *   once it is on main; test/unit/memory-totals.test.ts holds the two lists equal. A new prefix is a new
+ *   migration that replaces the key share function and counts again (0172 is the current one).
  * @structure MEMORY_COUNT_EXCLUDED_PREFIXES
  * @usage import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../storage/memory-totals.js';
  * @version-history
+ *   2026-12-22 — `notif.` is left out of the key count (security review portion 32, F-a68aeef88b,
+ *     F-fff3296da0, F-cb455e921e).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C3).
  */
 
@@ -27,5 +30,9 @@
  * own expiry (commerce/ucp-guest-checkout.ts, routes/ucp-checkout.ts). They are left out of the
  * owner's key count: an unsigned platform request must not fill the owner's own limit
  * (secaudit2026oct22).
+ *
+ * `notif.` is the same case: the node writes a notice under its recipient for events other accounts
+ * cause, so a message from a stranger must not use up the recipient's keys. How many notices one
+ * recipient keeps is bounded in services/notifications/retention.ts.
  */
-export const MEMORY_COUNT_EXCLUDED_PREFIXES: readonly string[] = ['commerce.ucp.idem.', 'commerce.ucp.session.'];
+export const MEMORY_COUNT_EXCLUDED_PREFIXES: readonly string[] = ['commerce.ucp.idem.', 'commerce.ucp.session.', 'notif.'];

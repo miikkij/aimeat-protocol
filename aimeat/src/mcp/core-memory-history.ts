@@ -10,6 +10,8 @@
  * @structure registerMemoryHistoryTool(mcp, deps, caller, agentGaii) -> aimeat_memory_history, aimeat_context_check
  * @usage registerMemoryHistoryTool(mcp, { storage, config }, caller, agentGaii);
  * @version-history
+ *   v1.0.1 — 2026-12-22 — aimeat_memory_history reads with the session's permissions (security review
+ *     portion 32, F-70a23f8c4b).
  *   v1.0.0 — 2026-11-09 — Initial (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -39,7 +41,7 @@ export function registerMemoryHistoryTool(
             annotations: annotationsFor('aimeat_memory_history'),
         },
         async ({ key, owner_scope, version, limit }) => {
-            const out = await readMemoryHistory(deps, caller(), readerForAgent(deps, agentGaii), {
+            const out = await readMemoryHistory(deps, caller(), readerForAgent(deps, agentGaii, caller().scopes), {
                 key, ownerScope: owner_scope === true,
                 ...(version !== undefined ? { version } : {}),
                 ...(limit !== undefined ? { limit } : {}),

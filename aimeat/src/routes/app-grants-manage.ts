@@ -27,6 +27,8 @@
  *   DELETE /v1/app-grants/:grantId
  * @usage app.use(appGrantsManageRouter(config, storage));
  * @version-history
+ *   2026-12-22 — Revoking a grant removes the push devices the person registered for that app
+ *     (security review portion 32, F-4b7742f766).
  *   v1.4.0 — 2026-12-14 — Narrowing a grant and taking read-through away apply to the app's live token
  *     at once (auth/effective-scopes.ts), so both answer applies_within_seconds: 0 (F-eae7806891).
  *     Adding read-through still waits for the app's next token.
@@ -225,6 +227,8 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
       return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Grant not found'));
     }
     await storage.updateAppGrant(grant.grantId, { revoked: true, refreshTokenHash: null });
+    // The devices this person let the app notify end with the grant (security review portion 32, F-4b7742f766).
+    await storage.deletePushSubscriptionsForApp(grant.app, owner);
     res.json(success(config.nodeId, { revoked: true, grant_id: grant.grantId }));
   });
 

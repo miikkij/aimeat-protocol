@@ -15,13 +15,15 @@
  *     ceiling and the byte budget.
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/memory-totals.test.ts
  * @version-history
+ *   2026-12-22 — The prefix list is held against the newest migration that defines the key share, since
+ *     0172 replaced the one in 0125 (security review portion 32). The assertion is unchanged.
  *   2026-11-04 — The full-count storage answers getMemoryTotals by a full count instead of lacking
  *     it, since the method is required (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C3).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { createStorage } from '../../src/storage/storage-factory.js';
@@ -178,7 +180,10 @@ describe('the kept memory totals equal a full count after every step', () => {
 
 describe('one list of excluded prefixes', () => {
   it('the PostgreSQL migration names exactly MEMORY_COUNT_EXCLUDED_PREFIXES', () => {
-    const sql = readFileSync(path.join(process.cwd(), 'src/storage/providers/postgres-kysely/migrations/0125_memory_totals.sql'), 'utf8');
+    // The migration that defines the key share now: the last one that names the function (0125, then 0172).
+    const dir = path.join(process.cwd(), 'src/storage/providers/postgres-kysely/migrations');
+    const sql = readdirSync(dir).sort().map(f => readFileSync(path.join(dir, f), 'utf8'))
+      .filter(s => s.includes('FUNCTION memory_totals_key_share')).at(-1)!;
     const named = [...sql.matchAll(/NOT LIKE '([^']+)%'/g)].map(m => m[1]);
     expect(named).toEqual([...MEMORY_COUNT_EXCLUDED_PREFIXES]);
   });

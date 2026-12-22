@@ -12,6 +12,8 @@
  *   ownerMailLimitReached
  * @usage const r = await createPrincipalNotification(storage, config, req.auth!, body);
  * @version-history
+ *   v1.8.0 — 2026-12-22 — A sender past its limit for this person is refused with 429 RATE_LIMITED and
+ *     nothing is stored or mailed (security review portion 32, F-fff3296da0).
  *   v1.7.0 — 2026-11-10 — An agent's notice without a link opens that agent (`?tab=agents&agent=<name>`),
  *     not the list of agents (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.6.0 — 2026-11-08 — An outside app (role `ecosystem`) is its own sender: source kind `ecosystem`
@@ -59,7 +61,7 @@ import { sendMail, senderLimitReached } from '../mail-gate.js';
 import { logger } from '../../utils/logger.js';
 
 export class NotificationCreateError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message); this.name = 'NotificationCreateError'; }
+  constructor(public status: number, public code: string, message: string, public retryAfterSec?: number) { super(message); this.name = 'NotificationCreateError'; }
 }
 
 /** The slice of req.auth this needs. */
@@ -163,6 +165,7 @@ export async function createPrincipalNotification(
 
   const ghii = `${auth.owner}@${config.nodeId}`;
   const result = await notify(storage, ghii, { type: finalType, title: finalTitle, body: body as string | undefined, link: finalLink, source });
+  if (result.limited) throw new NotificationCreateError(429, result.limited.code, result.limited.message, result.limited.retryAfterSec);
   // `created` SAYS WHETHER IT WAS CREATED. It was the literal `true`, and `notify()`'s answer was
   // taken apart for `muted` alone, so the one field that could have carried the failure was dropped
   // here and every caller above was told the notification had landed. `notify()` is best-effort BY
