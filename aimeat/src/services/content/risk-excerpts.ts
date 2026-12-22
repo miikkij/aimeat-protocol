@@ -21,6 +21,7 @@
  * @structure subjectFromEntry · wordsOf · marksWithWords
  * @usage const s = subjectFromEntry(home, id, source); const w = s && await wordsOf(deps, s);
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   v1.0.0 — 2026-11-22 — Initial (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  */
 import { createHash } from 'node:crypto';
@@ -76,12 +77,11 @@ const joinMessage = (a: string | null | undefined, b: string | null | undefined)
 /** An item's words: the text, its hash, and the address its classification label is read at (none for a message or a post). */
 export interface ItemWords { text: string; hash: string; target?: ContentLabelTarget }
 
-/** The name of a row space, from its namespace (the label of a row is kept under the space's name). */
-async function rowSpaceName(deps: Deps, org: string, ws: string, namespace: string): Promise<string | null> {
+/** Does the workspace's manifest declare a space with this namespace? */
+async function hasRowSpace(deps: Deps, org: string, ws: string, namespace: string): Promise<boolean> {
   const manifest = await readWorkspaceManifest(deps.storage, org, ws, deps.config.nodeId);
   const types = (manifest?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown }>;
-  const hit = types.find((t) => t.namespace === namespace && typeof t.name === 'string');
-  return hit ? String(hit.name) : null;
+  return types.some((t) => (t.namespace ?? t.name) === namespace);
 }
 
 /** The item's current words and their hash, read the way its point read them; null when they cannot be read. */
@@ -113,9 +113,8 @@ export async function wordsOf(deps: Deps, s: RiskSubject): Promise<ItemWords | n
     case 'row': {
       const row = await deps.storage.getWorkspaceRow(s.org, s.ws, s.space, s.id);
       if (!row) return null;
-      const name = await rowSpaceName(deps, s.org, s.ws, s.space);
-      // A row whose space cannot be named has no label address: its words are not shown.
-      return name ? asText(riskTextOf(row.body), rowTarget(s.org, s.ws, name, s.id)) : null;
+      // A row whose space the manifest no longer names is not read by anybody: its words are not shown.
+      return await hasRowSpace(deps, s.org, s.ws, s.space) ? asText(riskTextOf(row.body), rowTarget(s.org, s.ws, s.space, s.id)) : null;
     }
     case 'dm': {
       const m = await deps.storage.getDirectMessage(s.id, s.owner);

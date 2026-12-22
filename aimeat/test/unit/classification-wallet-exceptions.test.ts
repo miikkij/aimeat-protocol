@@ -12,6 +12,7 @@
  *   force has "Peru poikkeus".
  * @usage cd aimeat && pnpm exec vitest run test/unit/classification-wallet-exceptions.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-22 — A row is named by its key; the page cut the key at its slashes before.
  *   v1.1.0 — 2026-09-30 — A withdrawn row is not faded: a grey "peruttu" status mark, the act in grey
  *     words, and "peruttu {pvm}, perui {name}"; each filter's own empty line.
  *   v1.0.0 — 2026-09-30 — Initial (Jouni's decisions of 2026-09-30).
@@ -60,9 +61,10 @@ describe("the exceptions list's client (decided 2026-09-30)", () => {
     await cls.makeException({ kind: 'memory', key: 'clsa.hidden', owner: 'bot#alice@n' }, { action: 'ai-send', reason: '  For IT support.  ', until: '2026-10-01T20:59:59.000Z' });
     expect(apiPost).toHaveBeenLastCalledWith('/v1/classification/exceptions',
       { kind: 'memory', key: 'clsa.hidden', owner: 'bot#alice@n', action: 'ai-send', reason: 'For IT support.', until: '2026-10-01T20:59:59.000Z' });
-    await cls.makeException({ kind: 'row', key: 'ws1/deals/r1', organismId: 'o1' }, { action: 'leave', reason: 'Approved.', until: null });
+    // The key as the list gave it: a row id holds a slash as well as any other character.
+    await cls.makeException({ kind: 'row', key: 'ws1/deals%2F2026/a/r1', organismId: 'o1' }, { action: 'leave', reason: 'Approved.', until: null });
     expect(apiPost).toHaveBeenLastCalledWith('/v1/classification/exceptions',
-      { kind: 'row', organism_id: 'o1', ws: 'ws1', space: 'deals', row_id: 'r1', action: 'leave', reason: 'Approved.' });
+      { kind: 'row', organism_id: 'o1', key: 'ws1/deals%2F2026/a/r1', action: 'leave', reason: 'Approved.' });
   });
 
   it('readExceptions reads one level, and withdrawException names the exception', async () => {

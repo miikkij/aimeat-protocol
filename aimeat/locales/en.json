@@ -3593,6 +3593,7 @@
           "erased_group_members": "Group chat members whose place may be a deleted account's",
           "lost_workspaces": "Workspaces that nobody can open after an account was deleted",
           "workspace_write_role": "Restricted spaces that members have written in",
+          "row_label_address": "Row classifications whose row is not certain",
           "subdomain_site_origin": "Other people's apps at addresses on your own domain",
           "platform_fee_records": "Money fee records whose writer is not known",
           "federation_settlement": "Settlements a peer sent past the daily ceiling",
@@ -3607,6 +3608,7 @@
           "lost_workspaces": "These workspaces ({count}) still hold what their members wrote, but they have lost their settings, so nobody can open them. Nothing was changed.",
           "workflow_run_move_left": "These memory keys ({count}) stayed in their accounts' memory when the workflow runs moved to a table of their own. Nothing was changed.",
           "workspace_write_role": "These spaces ({count}) let only the workspace's creator and the organism's admins, or only the admins, write in them, but members have written there. They work as before until you choose.",
+          "row_label_address": "{count} classifications of workspace rows were set before their row space was renamed, and more than one row fits each of them. So they protect no row now. The classifications are kept. The organism's creator or an admin classifies the right rows again.",
           "federation_settlement": "{node} sent {count} settlements on {day} ({morsels} morsels in all) that would have passed the daily ceiling of {limit} morsels. Nothing was added. If you trust this server, raise its ceiling on the Federation page.",
           "federated_signin_closed": "Your people can no longer sign in on these peer servers ({count}) with their account here: {nodes}. This server now checks such a sign-in only for a peer you allowed it for, not for every peer whose tier permits it. To allow one again, turn on Allow Federated Login for it on the Federation page.",
           "organism_consent_giver_unknown": "These consents ({count}) were given to an organism by an account that is not a member of it now. A consent given as a member ends when the membership ends. But leaving an organism removes the membership record, so the server cannot tell a member who left from a person who never joined. So these consents stay open as before. The person who gave one can withdraw it in their Data Wallet."

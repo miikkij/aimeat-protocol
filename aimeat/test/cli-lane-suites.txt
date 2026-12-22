@@ -170,6 +170,7 @@ e2e-purpose-owner-reach
 e2e-quote-to-payment
 e2e-receivers
 e2e-regulated-ai-modes
+e2e-row-labels
 e2e-rows-schema
 e2e-schedule-ai-input-reach
 e2e-schedule-sibling-instruction

@@ -36,6 +36,8 @@
  *   const { label, from } = await effectiveLabel(deps, target);
  *   for (const l of decidingLabels(policy, row.label, eff.get(targetId(row))?.label)) ...
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A row finds its space's label whatever the space is called (row-address.ts),
+ *     and keeps it while a suggestion waits on the row.
  *   v1.1.0 — 2026-12-14 — decidingLabels(): the own label and the effective label, which the label
  *     access checks and the explorer ask, so a workspace's, organism's or app's label also decides
  *     who reads or moves the label of the content in it (secaudit 2026-12, F-b4b65367ba, F-45808bbcd1).
@@ -44,7 +46,8 @@
 import type { Storage, ContentLabelRow, ContentLabelTarget, ContentLabelKind } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { labelById, type ClassificationLabel, type ClassificationPolicy } from './defaults.js';
-import { labelsFor, targetId } from './label-rows.js';
+import { isSetLabel, labelsFor, targetId } from './label-rows.js';
+import { rowSpaceOf } from './row-address.js';
 import { containersOf, type ContainerFrom } from './containers.js';
 import { policyFor } from './policy.js';
 
@@ -83,8 +86,8 @@ async function storedContainerLabels(storage: Storage, targets: readonly Content
 /**
  * The effective label of each target under `policy` (the policy of the targets' scope; a target's
  * containers share it: the organism's for organism content, the owner's for personal content). A
- * row with no label of its own takes its row space's (decided 2026-09-29), addressed as the row key
- * without the row id, and that is its own label here.
+ * row with no label of its own takes its row space's (decided 2026-09-29; row-address.ts rowSpaceOf),
+ * and that is its own label here. A row where only a suggestion waits has none of its own.
  */
 export async function effectiveLabels(
   storage: Storage, policy: ClassificationPolicy, targets: readonly ContentLabelTarget[],
@@ -92,9 +95,13 @@ export async function effectiveLabels(
   const out = new Map<string, EffectiveRead>();
   if (!targets.length) return out;
   const own = await labelsFor(storage, policy, [...targets]);
-  const spaceOf = (t: ContentLabelTarget): ContentLabelTarget => ({ ...t, key: t.key.split('/').slice(0, 2).join('/') });
-  const orphanRows = targets.filter(t => t.kind === 'row' && !own.get(targetId(t))?.row);
-  const spaces = orphanRows.length ? await labelsFor(storage, policy, orphanRows.map(spaceOf)) : new Map<string, { label: string }>();
+  const unlabelled = (t: ContentLabelTarget) => t.kind === 'row' && !isSetLabel(own.get(targetId(t))?.row);
+  const orphanRows = targets.filter(unlabelled);
+  const spaces = orphanRows.length ? await labelsFor(storage, policy, orphanRows.map(rowSpaceOf)) : new Map<string, { label: string; row: ContentLabelRow | null }>();
+  const ofSpace = (t: ContentLabelTarget): string => {
+    const space = spaces.get(targetId(rowSpaceOf(t)));
+    return isSetLabel(space?.row) ? space!.label : policy.defaultLabel;
+  };
 
   const floors = targets.map(t => containersOf(t));
   const distinct = new Map<string, ContentLabelTarget>();
@@ -104,9 +111,7 @@ export async function effectiveLabels(
   const rank = (id: string) => labelById(policy, id)?.rank ?? -1;
   targets.forEach((t, i) => {
     const mine = own.get(targetId(t));
-    const ownId = mine?.row ? mine.label
-      : t.kind === 'row' ? (spaces.get(targetId(spaceOf(t)))?.label ?? policy.defaultLabel)
-        : (mine?.label ?? policy.defaultLabel);
+    const ownId = unlabelled(t) ? ofSpace(t) : (mine?.label ?? policy.defaultLabel);
     let best: EffectiveLabel = { label: ownId, from: 'own' };
     for (const c of floors[i]!) {
       const id = stored.get(targetId(c.target));

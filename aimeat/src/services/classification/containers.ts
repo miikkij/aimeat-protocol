@@ -49,6 +49,7 @@
  *   const t = workspaceTarget(orgId, ws);                       // a workspace's label address
  *   for (const c of containersOf(memoryTarget(owner, key))) …   // the floors a record sits under
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A row's workspace is read from its address by row-address.ts.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L1.1, L1.2, L1.4).
  */
 import type { Storage, ContentLabelTarget, ContentLabelKind, BoardRecord } from '../../storage/interface.js';
@@ -59,6 +60,7 @@ import { decideWorkspaceRead, isOrgManager } from '../workspace/access.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 import { ClassificationError, rolesOf, type ClassificationDeps, type LabelActor } from './label-core.js';
 import { ownerOfScope, scopeOrganism } from './policy.js';
+import { parseRowKey } from './row-address.js';
 
 /** The containers a label can be set on, in the order the surfaces list them. */
 export const CONTAINER_KINDS = ['organism', 'workspace', 'board', 'app'] as const;
@@ -99,7 +101,7 @@ export function appTarget(owner: string, name: string): ContentLabelTarget {
 
 /** The workspace a content target of an organism sits in, or null outside one. */
 function workspaceOfContent(t: ContentLabelTarget): string | null {
-  if (t.kind === 'row') return t.key.split('/')[0] || null;
+  if (t.kind === 'row') return parseRowKey(t.key)?.ws ?? null;
   const m = /^organism\.[^.]+\.w\.([^.]+)\./.exec(t.key);
   return m ? m[1]! : null;
 }

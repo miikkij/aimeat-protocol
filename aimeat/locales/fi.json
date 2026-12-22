@@ -3638,6 +3638,7 @@
           "erased_group_members": "Ryhmäkeskustelujen jäsenet, joiden paikka voi olla poistetun tilin",
           "lost_workspaces": "Työtilat, joita kukaan ei saa auki tilin poistamisen jälkeen",
           "workspace_write_role": "Rajatut tilat, joihin jäsenet ovat kirjoittaneet",
+          "row_label_address": "Rivien luokitukset, joiden rivi ei ole varma",
           "subdomain_site_origin": "Muiden sovelluksia oman verkkotunnuksesi osoitteissa",
           "platform_fee_records": "Rahamaksujen tietueet, joiden kirjoittajaa ei tiedetä",
           "federation_settlement": "Vertaisen selvitykset, jotka ylittivät päivärajan",
@@ -3652,6 +3653,7 @@
           "lost_workspaces": "Näissä työtiloissa ({count}) on yhä tallessa se, mitä jäsenet ovat kirjoittaneet. Työtilojen asetukset ovat kuitenkin kadonneet, joten kukaan ei saa työtiloja auki. Mitään ei ole muutettu.",
           "workflow_run_move_left": "Nämä muistiavaimet ({count}) jäivät tiliensä muistiin, kun työnkulkujen ajot siirtyivät omaan tauluunsa. Mitään ei ole muutettu.",
           "workspace_write_role": "Näihin tiloihin ({count}) saavat kirjoittaa vain työtilan luoja ja organismin ylläpitäjät tai pelkät ylläpitäjät, mutta jäsenet ovat kirjoittaneet niihin. Tilat toimivat kuten ennen, kunnes valitset.",
+          "row_label_address": "Rivitila sai uuden nimen sen jälkeen, kun sen rivejä oli luokiteltu. Näihin luokituksiin ({count}) sopii useampi kuin yksi rivi, joten ne eivät nyt suojaa mitään riviä. Luokitukset ovat tallessa. Organismin luoja tai ylläpitäjä luokittelee oikeat rivit uudelleen.",
           "federation_settlement": "{node} lähetti {day} selvityksiä, jotka olisivat ylittäneet päivärajan ({limit} murusta). Selvityksiä oli {count}, ja niissä oli yhteensä {morsels} murusta. Mitään ei lisätty. Jos luotat tähän palvelimeen, nosta sen rajaa Federaatio-sivulla.",
           "federated_signin_closed": "Ihmisesi eivät enää voi kirjautua näille vertaispalvelimille ({count}) täkäläisellä tilillään: {nodes}. Tämä palvelin tarkistaa nyt kirjautumisen vain vertaiselle, jolle olet sen sallinut. Pelkkä vertaisen taso ei enää riitä. Jos haluat sallia sen jollekin uudelleen, ota sille käyttöön Salli federaatiokirjautuminen Federaatio-sivulla.",
           "organism_consent_giver_unknown": "Nämä suostumukset ({count}) on annettu organismille tililtä, joka ei nyt ole organismin jäsen. Jäsenenä annettu suostumus päättyy, kun jäsenyys päättyy. Kun jäsen lähtee organismista, palvelin kuitenkin poistaa jäsenyyden tiedot. Siksi palvelin ei pysty erottamaan lähtenyttä jäsentä henkilöstä, joka ei ole koskaan liittynyt. Nämä suostumukset pysyvät siis voimassa kuten ennen. Suostumuksen antanut henkilö voi perua sen Tietolompakossaan."

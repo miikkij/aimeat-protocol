@@ -11,7 +11,8 @@
  *     memory — scope is the owner identity of a personal key, or `organism:<id>` for an organism
  *              workspace key (whoever wrote the record, the label belongs to the organism's key);
  *     file   — scope is the owner identity, key is the storage key;
- *     row    — scope is `organism:<id>`, key is `<ws>/<space>/<rowId>`.
+ *     row    — scope is `organism:<id>`, key is `<ws>/<namespace>/<rowId>`, or `<ws>/<namespace>` for
+ *              the row space itself (services/classification/row-address.ts builds and reads it).
  *   A CONTAINER carries a label of its own, the floor for everything in it (plan doc-mvdipuyqraas, L1):
  *     organism  — scope is `organism:<id>`, key is the organism id;
  *     workspace — scope is `organism:<id>`, key is the workspace id;

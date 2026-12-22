@@ -21,6 +21,8 @@
  *   import { readPolicy, reviewPolicy, labelName } from '/js/services/classification.js';
  *   const view = await readPolicy('owner');
  * @version-history
+ *   v1.7.1 — 2026-12-22 — A row's review and exception name it by the item's own key, so a row whose id
+ *     or space holds a slash is the row that is meant.
  *   v1.7.0 — 2026-10-18 — exceptionActWord says the owner's 'audience' exception ("may be shown more
  *     widely"; plan doc-mvdipuyqraas, L3.3).
  *   v1.6.0 — 2026-09-30 — The exceptions list (Jouni's decisions of 2026-09-30): readExceptions,
@@ -118,16 +120,14 @@ export async function reviewLabel(item, decision, opts = {}) {
 }
 
 /**
- * An explorer item's address as the label and exception endpoints read it: a row by its organism,
- * workspace, space and row id; anything else by kind, key and whose namespace holds it.
+ * An explorer item's address as the label and exception endpoints read it: a row by its organism and
+ * its key as the list gave it (never cut here: a row id and a space may hold a slash); anything else
+ * by kind, key and whose namespace holds it.
  * @param {{ kind: string, key: string, owner?: string|null, organismId?: string|null }} item
  * @returns {Record<string, string>}
  */
 function targetBody(item) {
-  if (item.kind === 'row') {
-    const [ws, space, rowId] = String(item.key).split('/');
-    return { kind: 'row', organism_id: item.organismId, ws, space, row_id: rowId };
-  }
+  if (item.kind === 'row') return { kind: 'row', organism_id: item.organismId, key: item.key };
   return { kind: item.kind, key: item.key, ...(item.owner ? { owner: item.owner } : {}) };
 }
 

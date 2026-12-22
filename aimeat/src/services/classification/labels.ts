@@ -44,14 +44,19 @@
  *
  *   The shared shapes (ClassificationError, LabelActor, …) live in label-core.ts and the label
  *   address and batch read (memoryTarget, labelsFor, …) in label-rows.ts; this file re-exports them.
- * @structure labelActorOf() · fileTarget() · fileAddressOf() · rowTarget() · setLabel() · reviewLabel() ·
+ * @structure labelActorOf() · fileTarget() · fileAddressOf() · setLabel() · reviewLabel() ·
  *   targetOf() · namedTargetOf() · readContentLabel() · labelForException(); re-exported: ClassificationError ·
  *   ClassificationDeps · LabelActor · isOwnerPerson() · isAppActor() · appNameOf() · documentKeyOf() ·
- *   memoryTarget() · labelAddressOf() · documentContentKeys() · labelsFor() · targetId()
+ *   memoryTarget() · labelAddressOf() · documentContentKeys() · labelsFor() · targetId() · rowTarget() · rowSpaceTarget()
  * @usage
  *   const actor = labelActorOf(req.auth!, config.nodeId);
  *   await setLabel({ storage, config }, actor, memoryTarget(owner, key), { label: 'luottamuksellinen' });
  * @version-history
+ *   v1.15.0 — 2026-12-22 — A row is labelled at its space's namespace, looked up in the workspace
+ *     (row-address.ts, row-target.ts), so its label holds whatever the space is called and an unknown
+ *     space is refused. With no `row_id` the target is the row space itself, set by the organism's
+ *     creator or an admin. A row with no label of its own has its space's when a change is compared,
+ *     so an AI does not lower it and a person gives the reason the space's label asks for.
  *   v1.14.0 — 2026-12-14 — A label row is written on the row the decision read
  *     (storage putContentLabel with `unchangedSince`); when another write landed in between, set and review decide
  *     again on the fresh row, so a rule's or an AI's write decided on the older row no longer
@@ -118,7 +123,7 @@ import type { Storage, ContentLabelRow, ContentLabelTarget } from '../../storage
 import type { AimeatConfig } from '../../config.js';
 import { isSameOwner, isForeignPrincipal, callerPrincipal, localAccountOf, isGEAI, ownerGhiiOf } from '../../utils/gaii.js';
 import { agentBarred } from '../organism/agent-access.js';
-import { decideWorkspaceRead } from '../workspace/access.js';
+import { decideWorkspaceRead, isOrgManager } from '../workspace/access.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { ecoMayReadKey, ecoMayWriteKey } from '../ecosystem/access.js';
 import { labelById, type ClassificationLabel, type ClassificationPolicy } from './defaults.js';
@@ -133,7 +138,9 @@ import { recordAutoException } from './exceptions.js';
 import {
   ClassificationError, isAppActor, isOwnerPerson, appNameOf, rolesOf, labelRaised, type ClassificationDeps, type LabelActor,
 } from './label-core.js';
-import { currentRow, labelAddressOf, memoryTarget, targetId } from './label-rows.js';
+import { carriedLabel, currentRow, labelAddressOf, memoryTarget, targetId } from './label-rows.js';
+import { isRowSpaceTarget, parseRowKey } from './row-address.js';
+import { namedRowTarget, NOT_A_READER, type NamedRow } from './row-target.js';
 import {
   assertMayLabelContainer, containerTargetOf, isContainerKind, resolveContainer, CONTAINER_KINDS,
 } from './containers.js';
@@ -143,6 +150,7 @@ import { resolveAppFilename } from '../app/app-ref.js';
 
 export { ClassificationError, isAppActor, isOwnerPerson, appNameOf, type ClassificationDeps, type LabelActor } from './label-core.js';
 export { documentKeyOf, memoryTarget, labelAddressOf, documentContentKeys, labelsFor, targetId } from './label-rows.js';
+export { rowTarget, rowSpaceTarget } from './row-address.js';
 
 /** How many changes a label row keeps; the oldest go first (TARGET-082 review finding 7). */
 const HISTORY_MAX = 50;
@@ -194,10 +202,6 @@ export async function fileAddressOf(storage: Pick<Storage, 'getStorageFile'>, t:
   return file?.workspaceRef ? fileTarget(t.scope, t.key, file.workspaceRef) : t;
 }
 
-export function rowTarget(organismId: string, ws: string, space: string, rowId: string): ContentLabelTarget {
-  return { kind: 'row', scope: `organism:${organismId}`, key: `${ws}/${space}/${rowId}` };
-}
-
 /**
  * The label address of what a caller named: a board gets its owner's scope (containers.ts), a file
  * shared into a workspace the organism's address (fileAddressOf), and a document's copy the
@@ -209,19 +213,21 @@ async function addressOf(storage: Storage, named: ContentLabelTarget): Promise<C
 
 /**
  * The memory key the organism namespace rule reads for a target, and its workspace. A row lives in
- * its workspace's row space (`ws/space/rowId`), so its key is the one a memory record there has.
+ * its workspace's row space (row-address.ts), so its key is the one a memory record in the space's
+ * namespace has. A key that is no row address names no content.
  */
 function organismKeyOf(target: ContentLabelTarget, orgId: string): { key: string; ws: string | null } {
   if (target.kind === 'row') {
-    const [ws, ...rest] = target.key.split('/');
-    return { key: [`organism.${orgId}.w.${ws}`, ...rest.filter(Boolean)].join('.'), ws: ws || null };
+    const at = parseRowKey(target.key);
+    if (!at) throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);
+    return { key: [`organism.${orgId}.w.${at.ws}`, at.namespace, ...(at.rowId === null ? [] : [at.rowId])].join('.'), ws: at.ws };
   }
   const m = /^organism\.[^.]+\.w\.([^.]+)\./.exec(target.key);
   return { key: target.key, ws: m ? m[1] : null };
 }
 
 const NOT_YOURS = 'No such content, or it is not yours to label.';
-const NOT_A_READER = 'No such content, or you may not read the workspace or the part of the organism it belongs to.';
+const NOT_A_SPACE_MANAGER = "Only the organism's creator or an admin sets the classification of a whole row space, in person or through their agent or app. A member who writes the space classifies one row by its row_id.";
 
 /**
  * May this actor read (`read`) or set and review (`write`) the label of this content?
@@ -260,16 +266,24 @@ async function assertMayLabel(deps: ClassificationDeps, actor: LabelActor, targe
     const read = await decideWorkspaceRead(deps.storage, config, organism, accessId, actor.ownerName, accessId, ws);
     if (!read.canRead && !read.manager) throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);
   }
+  // By the role, or by the principal whatever roles the caller built the actor with (the MCP tool
+  // names every caller an agent). A hosted app's grant is recorded as a GEAI too, but it is not an
+  // AI (reader-kind.ts) and holds no data-area grant.
+  const ecosystem = roles.includes('ecosystem') || (actor.kind === 'ai' && isGEAI(actor.principal));
+  // A row space's own label is the label of every row in it that has none, so it is set as a
+  // workspace's is (containers.ts assertOrganismContainer): by the organism's creator or an admin,
+  // never by an ecosystem app.
+  if (mode === 'write' && isRowSpaceTarget(target)) {
+    if (ecosystem) throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);
+    if (!(await isOrgManager(deps.storage, orgId, actor.ownerName))) throw new ClassificationError('NOT_ALLOWED', 403, NOT_A_SPACE_MANAGER);
+    return;
+  }
   // The credential's words ride along: the fenced-space rule reads them for a write-mode check on a
   // record of a space that names extensions (services/fenced-space.ts).
   const caller = { principal: accessId, owner: actor.ownerName, roles, scopes: actor.scopes };
   if ((!ws || mode === 'write') && await checkOrganismNamespaceAccess({ storage: deps.storage, config }, caller, key, mode)) {
     throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);
   }
-  // By the role, or by the principal whatever roles the caller built the actor with (the MCP tool
-  // names every caller an agent). A hosted app's grant is recorded as a GEAI too, but it is not an
-  // AI (reader-kind.ts) and holds no data-area grant.
-  const ecosystem = roles.includes('ecosystem') || (actor.kind === 'ai' && isGEAI(actor.principal));
   if (ecosystem && !(await (mode === 'write' ? ecoMayWriteKey : ecoMayReadKey)(deps.storage, actor.principal, key))) {
     throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);
   }
@@ -471,7 +485,9 @@ async function setLabelOnce(
   const policy = await policyFor(deps.storage, deps.config, target.scope);
   const next = activeLabel(policy, input.label);
   const { row: prev, stale, read } = await currentRow(deps.storage, policy, target);
-  const fromId = prev?.label ?? policy.defaultLabel;
+  // What the content has now: for a row with no label of its own that is its row space's, so a label
+  // weaker than the space's is a lowering here (label-rows.ts carriedLabel).
+  const fromId = await carriedLabel(deps.storage, policy, target, prev);
   const from = labelById(policy, fromId);
   await assertInsideCurrent(deps, actor, target, policy, fromId);
   // Lower is what content GETS, not the rank alone (TARGET-082 review finding 3): a label of a
@@ -628,7 +644,7 @@ async function reviewLabelOnce(
   // Rejecting a suggestion that would protect the content more gives that protection away, so an AI
   // does not do it with relayed words; the person rejects it signed in themselves (TARGET-082 second
   // review, S6). A suggestion to lower may be rejected through an AI: that gives nothing away.
-  const now = labelById(policy, prev.label);
+  const now = labelById(policy, await carriedLabel(deps.storage, policy, target, prev));
   const suggested = labelById(policy, prev.suggestion.label);
   const raises = !!now && !!suggested && (suggested.rank > now.rank || weakerFields(now, suggested).length > 0);
   if (raises && actor.kind !== 'human') {
@@ -680,27 +696,56 @@ function holderOf(actor: LabelActor, owner: unknown): string {
   throw new ClassificationError('NOT_FOUND', 404, NOT_YOURS);
 }
 
+/** A required name a caller gives: trimmed text of at most 512 characters. */
+function text512(v: unknown, field: string): string {
+  if (typeof v !== 'string' || !v.trim() || v.length > 512) throw new ClassificationError('INVALID_INPUT', 400, `${field} is required.`);
+  return v.trim();
+}
+
 /** The label address of what the caller named. Personal content is the caller's owner's, or one of theirs. */
 export function targetOf(actor: LabelActor, input: TargetInput): ContentLabelTarget {
-  const s = (v: unknown, f: string) => {
-    if (typeof v !== 'string' || !v.trim() || v.length > 512) throw new ClassificationError('INVALID_INPUT', 400, `${f} is required.`);
-    return v.trim();
-  };
   const kind = input.kind ?? 'memory';
-  if (kind === 'memory') return memoryTarget(holderOf(actor, input.owner), s(input.key, 'key'));
-  if (kind === 'file') return fileTarget(holderOf(actor, input.owner), s(input.key, 'key'));
-  if (kind === 'row') return rowTarget(s(input.organism_id, 'organism_id'), s(input.ws, 'ws'), s(input.space, 'space'), s(input.row_id, 'row_id'));
+  if (kind === 'memory') return memoryTarget(holderOf(actor, input.owner), text512(input.key, 'key'));
+  if (kind === 'file') return fileTarget(holderOf(actor, input.owner), text512(input.key, 'key'));
+  // A row's address needs the workspace manifest, which this function does not read (namedTargetOf).
+  if (kind === 'row') throw new ClassificationError('INVALID_INPUT', 400, 'A row is named through namedTargetOf.');
   if (isContainerKind(kind)) return containerTargetOf(actor, kind, input);
   throw new ClassificationError('INVALID_INPUT', 400, `kind is memory, file, row, ${CONTAINER_KINDS.join(', ')}.`);
 }
 
 /**
- * targetOf, with an app named without `.html` resolved first: `notes` labels the hosted app
+ * A row or a row space as the caller named it: by `ws`, `space` (its name or its namespace) and
+ * `row_id`, where no `row_id` is the space itself, or by the `key` of an explorer or exception item.
+ */
+function namedRow(input: TargetInput): NamedRow {
+  const organismId = text512(input.organism_id, 'organism_id');
+  const parts = [input.ws, input.space, input.row_id].some(v => v !== undefined && v !== null);
+  if (!parts && input.key !== undefined && input.key !== null) {
+    // Not trimmed: a stored key is taken as the list gave it. It holds three such texts.
+    if (typeof input.key !== 'string' || !input.key || input.key.length > 1600) throw new ClassificationError('INVALID_INPUT', 400, 'key is the key of a listed row.');
+    return { organismId, key: input.key };
+  }
+  return {
+    organismId, ws: text512(input.ws, 'ws'), space: text512(input.space, 'space'),
+    rowId: input.row_id === undefined || input.row_id === null ? null : text512(input.row_id, 'row_id'),
+  };
+}
+
+/**
+ * targetOf, with a row's space looked up in its workspace (row-target.ts), and an app named without
+ * `.html` resolved first: `notes` labels the hosted app
  * `notes.html` (services/app/app-ref.ts). An ecosystem app of exactly that name keeps it, because
  * `app` names either kind and an ecosystem app's name is never a filename. The REST route, the MCP
  * tool and the exception admin all ask this one.
  */
 export async function namedTargetOf(deps: ClassificationDeps, actor: LabelActor, input: TargetInput): Promise<ContentLabelTarget> {
+  if (input.kind === 'row') {
+    const target = await namedRowTarget(deps, namedRow(input));
+    // The lookup answers 404 for a space the workspace does not have, so somebody outside gets that
+    // same 404 here, before any other refusal could tell a space that exists from one that does not.
+    await assertMayLabel(deps, actor, target, 'read');
+    return target;
+  }
   const app = (input as { app?: unknown }).app;
   if (input.kind === 'app' && typeof app === 'string' && app.trim() && actor.ownerName) {
     const name = app.trim();
@@ -756,7 +801,8 @@ export async function readContentLabel(deps: ClassificationDeps, actor: LabelAct
   const eff = hidden ? undefined : (await effectiveLabels(deps.storage, policy, [target])).get(targetId(target));
   await assertInsideCurrent(deps, actor, target, policy, label, eff?.label ?? null);
   // currentRow folds a document's older copy rows in; the effective label takes the stricter of the two.
-  const effective: EffectiveLabel = !eff || (labelById(policy, label)?.rank ?? -1) >= (labelById(policy, eff.label)?.rank ?? -1)
+  // A row's own part there is its row space's label when it has none itself, so a row takes it as it is.
+  const effective: EffectiveLabel = eff && target.kind === 'row' ? { label: eff.label, from: eff.from } : !eff || (labelById(policy, label)?.rank ?? -1) >= (labelById(policy, eff.label)?.rank ?? -1)
     ? { label, from: 'own' } : { label: eff.label, from: eff.from };
   return {
     target, label, labelDetail: labelById(policy, label) ?? null,
@@ -780,11 +826,14 @@ export async function labelForException(
   if (isContainerKind(named.kind) && !opts.audience) {
     throw new ClassificationError('INVALID_INPUT', 400, `An exception is made for one item of content. The classification of a ${named.kind} is changed with set, by its owner or, for an organism, its creator or an admin.`);
   }
+  if (isRowSpaceTarget(named)) {
+    throw new ClassificationError('INVALID_INPUT', 400, "An exception is made for one row, named by its row_id. A row space's classification is changed with set, by the organism's creator or an admin.");
+  }
   const target = await addressOf(deps.storage, named);
   await assertMayLabel(deps, actor, target, 'write');
   const policy = await policyFor(deps.storage, deps.config, target.scope);
   const { row } = await currentRow(deps.storage, policy, target);
-  const own = row?.label ?? policy.defaultLabel;
+  const own = await carriedLabel(deps.storage, policy, target, row);
   let label = own;
   const eff = (await effectiveLabels(deps.storage, policy, [target])).get(targetId(target));
   // The cap is the EFFECTIVE label's, so an audience exception is made for that label: a later rise

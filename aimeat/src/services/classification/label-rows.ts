@@ -14,9 +14,11 @@
  *   carried under its own key before this reads into the document's label, the strictest one wins,
  *   and the next write folds those rows into the document's row (currentRow).
  * @structure documentKeyOf() · memoryTarget() · labelAddressOf() · documentContentKeys() · currentRow() ·
- *   labelsFor() · targetId()
+ *   strictestRow() · labelsFor() · isSetLabel() · carriedLabel() · targetId()
  * @usage const rows = await labelsFor(storage, policy, targets); rows.get(targetId(t))?.label
  * @version-history
+ *   v1.2.0 — 2026-12-22 — carriedLabel and isSetLabel: a workspace row with no label of its own has its
+ *     row space's, also while a suggestion waits on the row.
  *   v1.1.0 — 2026-12-14 — currentRow also answers `read`, the target's own stored row, which a label
  *     write is conditioned on (secaudit 2026-12, F-4c6e9c46a1).
  *   v1.0.0 — 2026-10-18 — Extracted unchanged from labels.ts (plan doc-mvdipuyqraas, L1).
@@ -25,6 +27,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage, ContentLabelRow, ContentLabelTarget, ContentLabelKind } from '../../storage/interface.js';
 import { labelById, type ClassificationPolicy } from './defaults.js';
 import { scopeOrganism } from './policy.js';
+import { rowSpaceOf } from './row-address.js';
 
 /** The suffixes a workspace document or an organism record is stored under besides its bare key. */
 const COPY_SUFFIX = /^(organism\.[^.]+\.(.+))\.(?:draft|latest|version\.\d+)$/;
@@ -88,7 +91,7 @@ function copyPrefixOf(t: ContentLabelTarget): string | null {
 const isCopyRow = (row: ContentLabelRow, prefix: string) => row.key.startsWith(prefix) && COPY_ROLE.test(row.key.slice(prefix.length));
 
 /** The strictest of a document's rows: the highest rank in the policy, a person's label on a tie. */
-function strictestRow(policy: ClassificationPolicy, rows: ContentLabelRow[]): ContentLabelRow | null {
+export function strictestRow(policy: ClassificationPolicy, rows: ContentLabelRow[]): ContentLabelRow | null {
   let best: ContentLabelRow | null = null;
   const rank = (r: ContentLabelRow) => labelById(policy, r.label)?.rank ?? -1;
   for (const r of rows) {
@@ -158,6 +161,28 @@ export async function labelsFor(
     }
   }
   return out;
+}
+
+/**
+ * Did someone or something set this label? A stored row that only carries a waiting suggestion holds
+ * the policy's default with source `default`: nobody set it, so it is no label of the content's own.
+ */
+export function isSetLabel(row: ContentLabelRow | null | undefined): row is ContentLabelRow {
+  return !!row && row.source !== 'default';
+}
+
+/**
+ * The label a target carries before its containers: its own, or for a workspace row with none the
+ * label of its row space (decided 2026-09-29), or the policy's default. `row` is the target's stored
+ * row (currentRow). A change of a label is compared with this one, so a weaker label on one row of a
+ * classified space is a lowering. effective.ts reads the same for a page of targets in one batch.
+ */
+export async function carriedLabel(
+  storage: Pick<Storage, 'getContentLabel'>, policy: ClassificationPolicy, target: ContentLabelTarget, row: ContentLabelRow | null | undefined,
+): Promise<string> {
+  if (target.kind !== 'row' || isSetLabel(row)) return row?.label ?? policy.defaultLabel;
+  const space = await storage.getContentLabel(rowSpaceOf(target));
+  return isSetLabel(space) ? space.label : policy.defaultLabel;
 }
 
 /** The map key labelsFor answers under. */

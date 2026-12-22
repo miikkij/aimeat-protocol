@@ -95,8 +95,9 @@ export interface LabelBrief {
 export interface ExplorerItem {
   kind: ContentLabelKind;
   /**
-   * A memory key, a stored file key, `<ws>/<space>/<rowId>` for a row; for a container the
-   * organism id, the workspace id, the board id or the app's slug.
+   * A memory key, a stored file key, `<ws>/<namespace>/<rowId>` for a row and `<ws>/<namespace>` for
+   * a row space (row-address.ts; the label, review and exception endpoints take this key as it is,
+   * with the organism); for a container the organism id, the workspace id, the board id or the app's slug.
    */
   key: string;
   /** The owner identity, or `organism:<id>`. */

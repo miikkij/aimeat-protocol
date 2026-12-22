@@ -1509,6 +1509,14 @@
       },
       "why": "The node's own read (TARGET-082 V1): the owner's classification switch record, never shown to anyone."
     },
+    "src/services/classification/row-address-move.ts": {
+      "reads": {
+        "getWorkspaceRow": 2,
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-22, the node's own reads: the start step that moves the labels of workspace rows to the address of their row asks whether a row exists and when it was made, and reads its own run-once markers and its own copy of the labels it is moving under the node's system identity, which it lists once to delete it. No content is shown to anyone."
+    },
     "src/services/classification/system-record.ts": {
       "reads": {
         "getMemory": 1

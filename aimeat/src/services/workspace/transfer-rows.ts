@@ -23,6 +23,7 @@
  *   const { rows, leftOut, truncated } = await collectRowSpaces(deps, { orgId, ws, manifest, reader });
  *   const plan = await prepareRowRestore(deps, { orgId, ws: newWs, manifest, rows, importerIdentity });
  * @version-history
+ *   2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   2026-12-13 — leaveHeld: an export leaves out a row (and, through export.ts, a record) held from its AI
  *     exporter for its content risk marks and names it in leftOut; the bundle has no field to carry the
  *     hold, and the organism export gave a plain member's agent the held body (portion 7).
@@ -108,8 +109,8 @@ export async function collectRowSpaces(
         organismId: orgId, wsId: ws, namespace: space.namespace, order: 'asc',
         limit: Math.min(PAGE, limit - rows.length), ...(cursor ? { cursor } : {}),
       });
-      // A row label is set at the caller-visible rowId (classification/labels.ts targetOf).
-      const target = (r: WorkspaceRowRecord) => rowTarget(orgId, ws, space.name, r.rowId);
+      // A row label is set at the space's namespace and the caller-visible rowId (classification/row-address.ts).
+      const target = (r: WorkspaceRowRecord) => rowTarget(orgId, ws, space.namespace, r.rowId);
       const shown = await reader.show(page.rows, target);
       const { kept: leaving, left } = await reader.leave(shown, target, { kind: 'export', organismId: orgId });
       leftOut.push(...leftOutOf(left, (r) => `${space.namespace}/${r.rowId}`));

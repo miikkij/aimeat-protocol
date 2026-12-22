@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
  *   2026-12-22 -- Add e2e-ext-time-limit.ts: an extension action ends at its time limit and never stops the node from answering.
  *   2026-12-22 -- e2e-federation-join.ts joins the list: an operator joins another node over MCP and REST, between two real nodes.
  *   2026-12-22 -- Add e2e-app-package-scope.ts: an app's permission for one data package opens that one only.
@@ -2405,6 +2406,8 @@ const ALL_SUITES = [
     'test/e2e-rows-schema.ts',
     // A row replaced by another writer family is kept as a revision the delete authority restores (secaudit 2026-10, v80).
     'test/e2e-workspace-row-revisions.ts',
+    // A row's label holds whatever its space is called: a slash, a rename, the space's own label (2026-12-22).
+    'test/e2e-row-labels.ts',
     'test/e2e-workspace-doc-edit.ts',
     'test/e2e-workspace-member-changes.ts',
     'test/e2e-workspace-public-sharing.ts',

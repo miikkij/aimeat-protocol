@@ -34,6 +34,8 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-22 — A row's label is looked up at the space's namespace, so a rename of the space or a slash
+ *     in its name no longer takes the label off its rows (classification/row-address.ts).
  *   2026-12-13 — Cleanup (review portion 7 remarks 18 and 19): the rowSpaceSchema comment no longer names
  *     the receivers as its callers, and the unused re-exports of retentionOf and ROW_SCHEMA_REFUSAL are gone.
  *   2026-12-13 — RowCaller.passesPlaceStop replaces companyBooking and names why a booking write passes a
@@ -691,7 +693,7 @@ export async function readRows(
   });
 
   // A row this reader may not see is not on the page. The cursor still names where the page ended.
-  const shown = await input.reader.show(page.rows, r => rowTarget(input.organismId, input.wsId, space.name, r.rowId));
+  const shown = await input.reader.show(page.rows, r => rowTarget(input.organismId, input.wsId, space.namespace, r.rowId));
   const risked = await rowsAsRead(deps, caller, input.organismId, input.wsId, space, shown);
   return {
     ...(risked.warning ? { content_risk_warning: risked.warning } : {}),
@@ -732,7 +734,7 @@ export async function readRow(
   await gate(deps, caller, organismId, wsId, space, 'read');
   const stored = await deps.storage.getWorkspaceRow(organismId, wsId, space.namespace, rowId);
   // A row this reader may not see answers as an absent one.
-  const [row] = stored ? await reader.show([stored], () => rowTarget(organismId, wsId, space.name, rowId)) : [];
+  const [row] = stored ? await reader.show([stored], () => rowTarget(organismId, wsId, space.namespace, rowId)) : [];
   if (!row) {
     throw new WorkspaceRowError('NOT_FOUND', 404, `No row "${rowId}" in ${space.name}.`);
   }
@@ -817,7 +819,7 @@ export async function listRowRevisions(
   const space = await loadSpace(deps, organismId, wsId, spaceName);
   await gate(deps, caller, organismId, wsId, space, 'write');
   const kept = await deps.storage.listWorkspaceRowRevisions(organismId, wsId, space.namespace, rowId);
-  const shown = await reader.show(kept, v => rowTarget(organismId, wsId, space.name, v.rowId));
+  const shown = await reader.show(kept, v => rowTarget(organismId, wsId, space.namespace, v.rowId));
   return { space: space.name, rowId, revisions: shown.map(publicRevision) };
 }
 
@@ -835,7 +837,7 @@ export async function restoreRowRevision(
   await gate(deps, caller, organismId, wsId, space, 'write');
   const stored = await storage.getWorkspaceRowRevision(organismId, wsId, space.namespace, revisionId);
   const [rev] = stored && stored.rowId === rowId
-    ? await reader.show([stored], v => rowTarget(organismId, wsId, space.name, v.rowId)) : [];
+    ? await reader.show([stored], v => rowTarget(organismId, wsId, space.namespace, v.rowId)) : [];
   if (!rev) {
     throw new WorkspaceRowError('NOT_FOUND', 404, `No kept revision "${revisionId}" of row "${rowId}" in ${space.name}.`);
   }

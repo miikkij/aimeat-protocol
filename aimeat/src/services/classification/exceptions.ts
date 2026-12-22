@@ -46,11 +46,13 @@
  *   NewException · ExceptionError · MAX_PER_MONTH · nodeScope() · levelOfScope() · levelScope() ·
  *   isActive() · addException() ·
  *   recordAutoException() · listExceptions() · getException() · findException() · activeExceptionsFor() ·
- *   recordExceptionUse() · withdrawException() · exceptionsOfOwner() · purgeExceptions() · pruneExceptions()
+ *   recordExceptionUse() · moveRowExceptions() · withdrawException() · exceptionsOfOwner() · purgeExceptions() · pruneExceptions()
  * @usage
  *   await recordAutoException(deps, { by, byKind: 'app', app, scope, target, label, action: 'lower', reason });
  *   const active = await activeExceptionsFor(deps, scope, targets);
  * @version-history
+ *   2026-12-22 — moveRowExceptions: the exceptions made for rows follow the row's label address
+ *     (row-address-move.ts).
  *   2026-12-14 — In an organism's or the node's record, one maker holds at most MAX_PER_MAKER (400) of
  *     the month's in-force exceptions, so one member no longer uses up the month for every member and
  *     admin; a full record lets its oldest withdrawn exception go to make room, so a withdrawn one no
@@ -103,6 +105,8 @@ export interface ClassificationException {
   organismId: string | null;
   /** The item, at its label address, or null for an act on a whole policy. */
   target: { kind: ContentLabelKind; key: string } | null;
+  /** The key a row was named by when the exception was made, when that was not its label address (row-address-move.ts). */
+  movedFrom?: string;
   /** The label the item carried (for a lowering, the label it was lowered to), or null for a policy. */
   label: string | null;
   action: ExceptionAction;
@@ -380,6 +384,32 @@ export function recordExceptionUse(e: ClassificationException, reader: string, r
     scope: e.scope, ownerGaii: e.ownerGaii, kind: e.target?.kind ?? 'memory', key: e.target?.key ?? `*policy:${e.action}`,
     label: e.label ?? '-', reader, readerKind, action: 'exception', purpose: `used ${e.id} (${e.action}) → ${where}: ${e.reason}`,
   });
+}
+
+/**
+ * Give the exceptions made for workspace rows the row's present label address (row-address-move.ts).
+ * `addressOf` answers the address for a stored key and the time the exception was made, or the same
+ * key. A moved entry keeps its former key in `movedFrom`, so a pass that runs again leaves it alone.
+ * Answers how many entries changed.
+ */
+export async function moveRowExceptions(
+  deps: Deps, addressOf: (organismId: string, key: string, at: string) => Promise<string>,
+): Promise<number> {
+  let changed = 0;
+  for (const key of await monthKeys(deps.storage, deps.config.nodeId, `${PREFIX}organism.`)) {
+    const moves = new Map<string, string>();
+    for (const e of parseMonth((await readSystem(deps.storage, deps.config.nodeId, key))?.value).exceptions) {
+      if (e.target?.kind !== 'row' || !e.organismId || e.movedFrom !== undefined) continue;
+      const to = await addressOf(e.organismId, e.target.key, e.at);
+      if (to !== e.target.key) moves.set(e.id, to);
+    }
+    if (!moves.size) continue;
+    await updateSystem(deps.storage, deps.config.nodeId, key, parseMonth, cur => ({
+      exceptions: cur.exceptions.map(e => (e.target && moves.has(e.id) ? { ...e, target: { ...e.target, key: moves.get(e.id)! }, movedFrom: e.target.key } : e)),
+    }), null, TAG);
+    changed += moves.size;
+  }
+  return changed;
 }
 
 /** Mark an exception withdrawn. It stays on the list, so the audit still shows it and why. */

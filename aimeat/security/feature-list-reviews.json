@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:b5d7dd221814b723d6fb17bb"
+      "digest": "sha256:d377b8687fc4506ea8b87b14"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-22",
@@ -425,7 +425,7 @@
       "digest": "sha256:e5e051b90b29888d43b64f05"
     },
     "24. Data classification": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -436,7 +436,7 @@
         "aimeat/src/tool-catalog/definitions/classification.ts",
         "aimeat/src/services/classify-on-write.ts"
       ],
-      "digest": "sha256:f7dcbe556ab28f26f71976ab"
+      "digest": "sha256:92d3bf73a93aa8077d143dd6"
     }
   },
   "promises": [
@@ -989,7 +989,7 @@
       "aimeat/src/services/workspace-rows/row-quota.ts": "82a2c74bebc0d262",
       "aimeat/src/services/workspace-rows/row-revisions.ts": "1a4b65426b012b66",
       "aimeat/src/services/workspace-rows/row-schema.ts": "c8a64f7c54e77b0d",
-      "aimeat/src/services/workspace-rows/row-service.ts": "a88d13fd357d9d5a",
+      "aimeat/src/services/workspace-rows/row-service.ts": "826f4334e84c7a10",
       "aimeat/src/services/workspace-rows/row-space.ts": "bbcfc29e1cc0a741",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",
@@ -1440,7 +1440,7 @@
       "aimeat/src/services/classification-run/scan.ts": "4a1961275529658a",
       "aimeat/src/services/classification-run/switch.ts": "a2b6b4c5d5c7ecfa",
       "aimeat/src/routes/classification.ts": "2eea7b2555cbcb2c",
-      "aimeat/src/tool-catalog/definitions/classification.ts": "f0b734ce708606a3",
+      "aimeat/src/tool-catalog/definitions/classification.ts": "cf0fcb803909bea4",
       "aimeat/src/services/classify-on-write.ts": "7de28fba83f7644f"
     }
   }

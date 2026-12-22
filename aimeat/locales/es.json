@@ -3637,6 +3637,7 @@
           "erased_group_members": "Miembros de grupos cuyo lugar puede ser de una cuenta eliminada",
           "lost_workspaces": "Espacios de trabajo que nadie puede abrir tras eliminarse una cuenta",
           "workspace_write_role": "Espacios restringidos en los que han escrito miembros",
+          "row_label_address": "Clasificaciones de filas cuya fila no es segura",
           "subdomain_site_origin": "Aplicaciones de otras personas en direcciones de tu dominio",
           "platform_fee_records": "Registros de comisiones en dinero sin autor conocido",
           "federation_settlement": "Liquidaciones de un par que pasaban el límite diario",
@@ -3651,6 +3652,7 @@
           "lost_workspaces": "Estos espacios de trabajo ({count}) conservan lo que escribieron sus miembros, pero han perdido su configuración, así que nadie puede abrirlos. No se ha cambiado nada.",
           "workflow_run_move_left": "Estas claves de memoria ({count}) quedaron en la memoria de sus cuentas cuando las ejecuciones de los flujos de trabajo pasaron a su propia tabla. No se ha cambiado nada.",
           "workspace_write_role": "En estos espacios ({count}) solo pueden escribir el creador del espacio de trabajo y los administradores del organismo, o solo los administradores, pero han escrito miembros. Funcionan como antes hasta que elijas.",
+          "row_label_address": "El espacio de filas cambió de nombre después de clasificarse sus filas. A cada una de estas clasificaciones ({count}) le corresponde más de una fila, así que ahora no protegen ninguna. Las clasificaciones se conservan. El creador del organismo o un administrador vuelve a clasificar las filas correctas.",
           "federation_settlement": "{node} mandó {count} liquidaciones el {day} ({morsels} morsels en total) que habrían pasado el límite diario de {limit} morsels. No se sumó nada. Si confías en este servidor, sube su límite en la página Federación.",
           "federated_signin_closed": "Tu gente ya no puede entrar en estos servidores pares ({count}) con su cuenta de aquí: {nodes}. Ahora este servidor comprueba esa entrada solo para un par al que se la hayas permitido, no para todo par cuyo nivel la permite. Para permitirla otra vez, activa Permitir entrar desde la federación para ese par en la página Federación.",
           "organism_consent_giver_unknown": "Estos consentimientos ({count}) se dieron a un organismo desde una cuenta que hoy no es miembro de él. Un consentimiento dado como miembro termina cuando termina la membresía. Pero cuando alguien sale de un organismo, el servidor borra el registro de su membresía, así que no puede distinguir a un miembro que salió de una persona que nunca entró. Por eso estos consentimientos siguen vigentes como antes. Quien dio uno puede retirarlo en su Billetera de datos."

@@ -21,6 +21,7 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-22 -- moveRowLabelsOnce: the labels of workspace rows move to the address of their row.
  *   2026-12-22 -- keepBoardReadersOnce: the apps, agents and ecosystem apps from before the board reads
  *     asked social:read keep reading (security review portion 32, F-6e6b042596).
  *   2026-12-22 -- clearErasedGroupMembersOnce, after the erased lock holders: an account erased before
@@ -137,6 +138,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
+import { moveRowLabelsOnce } from '../services/classification/row-address-move.js';
 import { migrateToolScopeWordsOnce } from '../services/tool-scope-words-migration.js';
 import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../services/rest-scope-gates-migration.js';
 import { migrateRestScopeKeepWorkingOnce } from '../services/rest-scope-keep-working-migration.js';
@@ -439,4 +441,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // playtest is gone, so no later run does it. A node that never ran one reads one key.
   await eraseRetiredPlaytestMembers(storage, config)
     .catch(err => logger.error('Failed to erase the accounts the retired playtest left; the next boot tries again', { error: String(err) }));
+  // The classification labels of workspace rows move from a key with the space's display name to the
+  // row's own address (services/classification/row-address-move.ts). Awaited, because the reads look
+  // only at the address: a labelled row must not be served before its label is there.
+  await moveRowLabelsOnce(storage, config)
+    .catch(err => logger.error('Failed to move the row labels to the address of their row; the next boot tries again', { error: String(err) }));
 }

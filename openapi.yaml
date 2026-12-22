@@ -24853,7 +24853,7 @@ paths:
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 200 } }
       responses:
-        '200': { description: '{ level, subject, exceptions, note? }. Each: id, at, by, byKind (human|app|ai), scope, ownerGaii, organismId, target { kind, key } or null, label, action, reason, auto, until, count, lastAt, destination, app, withdrawnAt, withdrawnBy.' }
+        '200': { description: '{ level, subject, exceptions, note? }. Each: id, at, by, byKind (human|app|ai), scope, ownerGaii, organismId, target { kind, key } or null, movedFrom (the key a row was named by before its label address changed), label, action, reason, auto, until, count, lastAt, destination, app, withdrawnAt, withdrawnBy.' }
         '400': { description: action or since is not valid. }
         '403': { description: Not an operator (node level). }
         '404': { description: "No such organism, or not its creator or an admin." }
@@ -24942,7 +24942,7 @@ paths:
         - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200':
-          description: '{ level, subject, items, next, scanned, note? }. Each item: kind, key, scope, organismId, owner, label, labelDetail, source, locked, suggestion (with its labelDetail), justification, humanSaid, setBy, updatedAt.'
+          description: '{ level, subject, items, next, scanned, note? }. The key of a row is `<ws>/<namespace>/<row_id>`, of a row space `<ws>/<namespace>`, with % and / of the namespace written %25 and %2F; the label, review and exceptions endpoints take it as `key` with organism_id. Each item: kind, key, scope, organismId, owner, label, labelDetail, source, locked, suggestion (with its labelDetail), justification, humanSaid, setBy, updatedAt.'
         '400': { description: "A field is not valid, or the cursor is not one this list gave out." }
         '401': { description: Not signed in. }
         '404': { description: "No such organism, or not its creator or an admin." }
@@ -24985,15 +24985,19 @@ paths:
         app (app). Any member reads an organism's or a workspace's; a board's and an app's owner reads
         theirs. A record of the owner that a caller without `memory:read-as-owner` may not read with
         owner_scope answers as one with no stored classification, with `note` naming the permission.
+        A row is named by organism_id, ws, space (the row space's name or its namespace) and row_id.
+        Without row_id the target is the row space itself: a row with no classification of its own
+        takes the space's, and `effective` reports it. A row the explorer listed may be named by
+        organism_id and its `key` instead.
       tags: [Memory]
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: kind, in: query, schema: { type: string, enum: [memory, file, row, organism, workspace, board, app], default: memory } }
-        - { name: key, in: query, schema: { type: string }, description: The memory key or stored file key. }
+        - { name: key, in: query, schema: { type: string }, description: "The memory key or stored file key. kind row: the key of a listed row, in place of ws, space and row_id." }
         - { name: organism_id, in: query, schema: { type: string } }
         - { name: ws, in: query, schema: { type: string } }
-        - { name: space, in: query, schema: { type: string } }
-        - { name: row_id, in: query, schema: { type: string } }
+        - { name: space, in: query, schema: { type: string }, description: "kind row: the row space, by its name or its namespace." }
+        - { name: row_id, in: query, schema: { type: string }, description: "kind row: the row. Absent: the row space itself." }
         - { name: owner, in: query, schema: { type: string }, description: "A memory key or a stored file held by one of the caller's owner's agents or apps: that identity. Absent: the owner's own." }
         - { name: board_id, in: query, schema: { type: string }, description: 'kind board: the board id.' }
         - { name: app, in: query, schema: { type: string }, description: "kind app: the filename of the caller's hosted app or the name of their ecosystem app." }
@@ -25017,6 +25021,10 @@ paths:
         organism's creator or an admin (a member gets 403 NOT_ALLOWED), a board's or an app's by its
         owner (another owner gets 403 on a board everyone can read, 404 otherwise). Its label is the
         floor for everything in it.
+        A row is named as in the read above. Without row_id the label is the row space's own, set by the
+        organism's creator or an admin (a member gets 403 NOT_ALLOWED), and every row with none of its
+        own takes it. A weaker label on one row of a classified space is a lowering. A space the
+        workspace does not have answers 404.
       tags: [Memory]
       security: [{ bearerAuth: [] }]
       requestBody:

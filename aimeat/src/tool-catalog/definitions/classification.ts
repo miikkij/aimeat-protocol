@@ -11,6 +11,7 @@
  *   CLASSIFICATION_ACTIONS · checkClassificationInput()
  * @usage imported by catalog/definitions.ts and src/tool-dispatch/classification-call.ts
  * @version-history
+ *   2026-12-22 — kind row takes no `row_id` (the row space itself) and an explorer item's `key`.
  *   2026-12-03 — pack_set takes `eu`: the EU classes (RESTREINT UE to TRÈS SECRET UE).
  *   2026-11-21 — AUDIT_ACTIONS takes `regulated`: regulated data domain content sent to an outside model.
  *   2026-11-15 — exception_set names a board (board_id) or an app (app) for an audience exception,
@@ -140,13 +141,13 @@ export const classificationTools = [
             cursor: { type: 'string', description: 'explorer: the `next` value of the previous page.' },
             mode: { type: 'string', enum: ['off', 'owner', 'all'], description: "switch_set: the node's switch. off: nothing is classified; owner: each owner decides for their own content; all: on for every owner." },
             kind: { type: 'string', enum: [...CLASSIFICATION_KINDS], description: 'get, set, review: what is classified. Default memory. Content: memory, file, row. A container: organism (organism_id), workspace (organism_id and ws), board (board_id), app (app). explorer: only this kind. exception_set: memory, file or row; a container only with exception_action audience.' },
-            key: { type: 'string', description: 'get, set, review: the memory key (an organism workspace key included) or the stored file key.' },
+            key: { type: 'string', description: 'get, set, review: the memory key (an organism workspace key included) or the stored file key. A row from explorer: its `key` with organism_id, in place of ws, space and row_id.' },
             organism_id: { type: 'string', description: 'A row, an organism or a workspace: the organism. policy_get, policy_set, audit, explorer, exception_list at level organism: the organism.' },
             ws: { type: 'string', description: 'A row or a workspace: the workspace id.' },
             board_id: { type: 'string', description: 'get, set, review, exception_set with kind board: the board id.' },
             app: { type: 'string', description: 'get, set, review, exception_set with kind app: the filename of your hosted app or the name of your ecosystem app.' },
-            space: { type: 'string', description: 'A row: its row space.' },
-            row_id: { type: 'string', description: 'A row: its id.' },
+            space: { type: 'string', description: 'A row: its row space, by name or namespace.' },
+            row_id: { type: 'string', description: 'A row: its id. get, set, review without it: the whole row space, whose classification every row takes that has none of its own; the organism\'s creator or an admin sets it.' },
             owner: { type: 'string', description: 'get, set, review: the identity that holds the key when it is one of your agents or apps (a memory key or a stored file). Absent: your own.' },
             label: { type: 'string', description: 'set: the label id, from policy_get. explorer: only items with this label.' },
             justification: { type: 'string', description: 'set: why the content is less sensitive, when lowering from a label that needs a reason.' },
