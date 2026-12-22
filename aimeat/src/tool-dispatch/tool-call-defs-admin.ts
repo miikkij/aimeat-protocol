@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-22 — aimeat_admin_federation_join (POST /v1/admin/federation/join with url, tier and role).
  *   2026-12-21 — aimeat_admin_app_errors (GET /v1/admin/app-errors, limit forwarded).
  *   2026-12-16 — aimeat_federation_network "own_nodes": PUT /v1/federation/networks/{id}/own-nodes-rule (federation phase C.1).
  *   2026-12-15 — aimeat_federation_network: the anchor actions (federation phase 5.5).
@@ -97,6 +98,15 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
             emergency: optionalBoolean(input, 'emergency') === true ? 'true' : undefined,
             reason: optionalString(input, 'reason'),
         })}`),
+    },
+    {
+        // Ask another node to become this node's peer; the route checks and answers every refusal.
+        name: 'aimeat_admin_federation_join',
+        handler: ({ client }, input) => client.post('/v1/admin/federation/join', {
+            url: requiredString(input, 'url'),
+            tier: optionalString(input, 'tier'),
+            role: optionalString(input, 'role'),
+        }),
     },
     {
         // Networks of nodes: each action is one route of routes/federation-peer/network.ts, with its

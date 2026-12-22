@@ -9,9 +9,9 @@
       "count": 1,
       "why": "linkPeer writes a member's peer row only after the member's hub-signed credential verified against the hub key this node pinned at join (readSignedDocument), the credential is live (checkMembership) and the request was signed with the node key the credential names (checkNodeRequest); the key written is the one the credential names, a node id held under another key is refused (409 PEER_KEY_MISMATCH), and an operator's parked link is not brought back (409 PEER_PARKED). joinNetwork writes the hub's row with the key the hub's card named, after every document the hub answered verified against that key; behind requireOperator on REST and the MCP tool's operator check (federation phase 1, 2026-12-13). 2026-12-14 (federation phase 4, L4): the active-row branch now gives the row the networks' sum through relations.ts applyNetworkRelations, which writes through links.ts applyRelation; one direct write is left, the new row."
     },
-    "src/routes/admin/monitoring.ts": {
+    "src/services/federation/join.ts": {
       "count": 1,
-      "why": "completeJoin, behind requireRole('operator') on POST /v1/admin/federation/join: the operator named the target url. The key comes from a key exchange that must answer as the node id the target's card named, and the peer is saved only with that key and only when no peer of that id exists (2026-10-01)."
+      "why": "completeJoin, behind requireOperator on POST /v1/admin/federation/join and the operator check of the MCP tool aimeat_admin_federation_join: the operator named the target url. The key comes from a key exchange that must answer as the node id the target's card named, and the peer is saved only with that key, at the tier the operator chose, and only when no peer of that id exists (moved from routes/admin/monitoring.ts, 2026-12-22)."
     },
     "src/routes/federation-peer/introduce.ts": {
       "count": 1,

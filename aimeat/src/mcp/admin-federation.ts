@@ -26,6 +26,8 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-22 — aimeat_admin_federation_join: ask another node to become this node's peer, through the same
+ *     service POST /v1/admin/federation/join calls (services/federation/join.ts).
  *   2026-12-16 — aimeat_federation_network "own_nodes" sets what this hub's own people may attach (federation phase C.1).
  *   2026-12-16 — The sync action runs what the hub kept for this node (federation phase B.4).
  *   2026-12-15 — aimeat_federation_network: anchors, anchor_trust, anchor_untrust, anchor_sync, vouch and vouch_revoke (federation phase 5.5).
@@ -62,6 +64,7 @@ import { buildFederationOverview } from '../services/federation/overview.js';
 import { setPeerRelayClaim, peerRelayClaimView } from '../services/relay-claim-policy.js';
 import { emitChange } from '../services/event-bus.js';
 import { removePeer } from '../services/federation/peer-remove.js';
+import { joinNode } from '../services/federation/join.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {
@@ -123,6 +126,16 @@ export function registerAdminFederationTools(
     async ({ node_id, emergency, reason }) => {
       if (!(await resolveOperatorAgentName(storage, agentGaii, scopes))) return refuse(OPERATOR_AGENT_REFUSAL);
       const out = await removePeer({ config, storage, peers }, node_id, { emergency: emergency === true, ...(reason ? { reason } : {}) });
+      if (!out.ok) return toolError(out.code, out.message);
+      return text(out.body);
+    });
+
+  mcp.registerTool('aimeat_admin_federation_join', { description: descriptionFor('aimeat_admin_federation_join'),
+    inputSchema: zodShapeFor('aimeat_admin_federation_join'),
+    annotations: annotationsFor('aimeat_admin_federation_join') },
+    async ({ url, tier, role }) => {
+      if (!(await resolveOperatorAgentName(storage, agentGaii, scopes))) return refuse(OPERATOR_AGENT_REFUSAL);
+      const out = await joinNode({ config, storage, peers }, { url, tier, role });
       if (!out.ok) return toolError(out.code, out.message);
       return text(out.body);
     });

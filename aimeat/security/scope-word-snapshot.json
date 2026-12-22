@@ -50,6 +50,7 @@
     "aimeat_admin_event_target_test": ["operator:admin"],
     "aimeat_admin_event_targets": ["operator:admin"],
     "aimeat_admin_federation": ["operator:admin"],
+    "aimeat_admin_federation_join": ["operator:admin"],
     "aimeat_admin_federation_peer_remove": ["operator:admin"],
     "aimeat_admin_federation_relay_claim_set": ["operator:admin"],
     "aimeat_admin_federation_settlement_ceiling_set": ["operator:admin"],

@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-22 — aimeat_admin_federation_join: ask another AIMEAT node to become this node's peer, from chat.
  *   2026-12-15 — aimeat_storage_upload's `federate` says the file list shows the mark too.
  *   2026-12-15 — aimeat_admin_incident_resolve names the incident of usernames an erasure keeps reserved
  *     and its action "retry" (F-2eeac82ed3).
@@ -757,6 +758,21 @@ export const discoveryWorkBoardsTools = [
             node_id: { type: 'string', required: true, description: 'The peer, by its node id as aimeat_admin_federation lists it.' },
             emergency: { type: 'boolean', description: 'true: remove it now and free the node id. Omitted or false: start its de-peering grace.' },
             reason: { type: 'string', description: 'Why, in a few words: kept with the removal and sent with an emergency notice. Defaults to emergency_depeer or operator_decision.', zod: z.string().max(500) },
+        },
+    },
+    {
+        name: 'aimeat_admin_federation_join',
+        description: 'Operator-only. Ask another AIMEAT node to become this node\'s peer: this node reads the other node\'s card at `url`, introduces itself signed with its own key, and waits for the other operator to approve on their Federation page (or is accepted at once when the other node admits peers automatically). When it is accepted, the keys are exchanged and the other node appears on this node\'s Federation page as an active peer at `tier`: contact (messages only), visiting (a trial: reads, no work), or member (full work together, the default). Say to the operator which node you join and at which tier before you call this, and after it tell them what `next` says: usually that the other node\'s operator must approve, and that they should tell that operator this node\'s id. Read the result later with aimeat_admin_federation (the peer appears in its roster). Refusals: INVALID_URL, DISCOVERY_FAILED and NOT_AIMEAT (the address is not an AIMEAT node), ALREADY_PEER, NODE_KEY_MISSING, INTRODUCTION_FAILED (no answer), and INTRODUCTION_REFUSED with the other node\'s own code and what to do about it. The same as POST /v1/admin/federation/join. Returns an operator-role error for non-operators.',
+        caller: 'operator',
+        visibility: agentEverywhere,
+        // Sends a signed introduction to another node and keeps a request; a second call meets ALREADY_PEER once accepted.
+        annotations: { title: 'Admin: Join Another Node', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        scope: 'operator:admin',
+        surfaces: ['admin'],
+        input: {
+            url: { type: 'string', required: true, description: 'The other node\'s public address, such as https://aimeat.io.', zod: z.string().min(8).max(500) },
+            tier: { type: 'string', enum: ['contact', 'visiting', 'member'], description: 'The tier this node gives the other node once it accepts: contact (messages only), visiting (a trial), member (full work together, the default).', zod: z.enum(['contact', 'visiting', 'member']) },
+            role: { type: 'string', enum: ['contributor', 'operator'], description: 'What this node asks to be on the other node: contributor (the default) or operator. The other operator decides.', zod: z.enum(['contributor', 'operator']) },
         },
     },
     {

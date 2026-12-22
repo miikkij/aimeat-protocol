@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-22 -- Federation: aimeat_admin_federation_join, joining another node at a chosen tier.
  *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links.
  *   2026-12-21 -- Typical uses: where apps break (aimeat_admin_app_errors).
  *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
@@ -254,7 +255,10 @@ operator, and say that the name is not verified: such a relay is named by its se
 is a sign and not proof (\`not_ready_note\`, and \`last_unclaimed_note\` on the peer's row). \`aimeat_admin_federation_relay_claim_set\` keeps one such peer on optional until it
 updates, or holds one to required while the node is on optional. Each row of the peer list says how the peer
 arrived (\`origin\`): a peer a package grant or an install set added without the operator is
-\`recorded\` with who asked. \`aimeat_admin_federation_peer_remove\` with \`emergency: true\` removes a peer
+\`recorded\` with who asked. To join another node, ask the operator for its address and the tier this
+node gives it (contact: messages only; visiting: a trial; member: full work together) and call
+\`aimeat_admin_federation_join\`; tell them what the answer's \`next\` says, usually that the other
+operator approves the request and needs this node's id. \`aimeat_admin_federation_peer_remove\` with \`emergency: true\` removes a peer
 at once and frees its node id, which is what to do when the Security page says a node id is held
 under another key and the operator confirms the held peer is not the real node. A peer's signed
 settlements add morsels nobody here paid, so they fit in what is left of the node's daily ceiling

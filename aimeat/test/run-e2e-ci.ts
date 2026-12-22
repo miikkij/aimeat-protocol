@@ -13,6 +13,7 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-22 -- Add e2e-ext-time-limit.ts: an extension action ends at its time limit and never stops the node from answering.
+ *   2026-12-22 -- e2e-federation-join.ts joins the list: an operator joins another node over MCP and REST, between two real nodes.
  *   2026-12-22 -- Add e2e-app-package-scope.ts: an app's permission for one data package opens that one only.
  *   2026-12-22 -- Add e2e-dataproduct-figures.ts: a data product of figures gives its readers no rows.
  *   2026-12-22 -- Add e2e-dataproduct-contract.ts: a data product's shape changes only when somebody accepts it.
@@ -1553,6 +1554,8 @@ const ALL_SUITES = [
     'test/e2e-federation-outsiders.ts',
     'test/e2e-federation-calls-only-relay.ts',
     'test/e2e-federation-publications.ts',
+    // An operator joins another node: signed with the node key, naming its target, at the tier chosen.
+    'test/e2e-federation-join.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

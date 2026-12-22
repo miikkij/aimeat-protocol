@@ -13,6 +13,10 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2026-12-22 — POST /v1/admin/federation/join runs services/federation/join.ts, which the MCP tool
+ *     aimeat_admin_federation_join runs too: it signs with the node's own key and names its target (every node
+ *     from 3.27.0 refused the join without), takes `tier` and `url` (genesis_url still read), and every refusal
+ *     says what to do next.
  *   2026-11-14 — POST /v1/admin/federation/join trims the address with stripTrailingSlashes, not a
  *     regex that is quadratic on many trailing slashes (CodeQL js/polynomial-redos).
  *   2026-10-27 — secaudit2026oct26: POST /v1/admin/restore hands the restoring actor to restoreBackup,
@@ -66,18 +70,11 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { RoleGrantSchema, validateBody } from '../../models/schemas.js';
 import { randomBytes } from 'node:crypto';
-import { generateKeyPair, sign } from '../../auth/keypair.js';
 import { emitChange } from '../../services/event-bus.js';
-import { validateOutboundUrl, safeFetch, stripTrailingSlashes } from '../../utils/url-validator.js';
-import { readJson } from '../../utils/read-capped.js';
 
-/** A node card, an introduction answer or a join status: a few kilobytes (secaudit 2026-10, C6). */
-const JOIN_ANSWER_MAX_BYTES = 256 * 1024;
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import type { PeerInfo } from '../../services/federation.js';
-import { deriveTierFlags } from '../../services/federation/tiers.js';
-import { performKeyExchange } from '../../services/federation/helpers.js';
-import { logger } from '../../utils/logger.js';
+import { joinNode } from '../../services/federation/join.js';
 import { recordOperatorAction, recordOperatorAccess } from '../../services/operator/access-audit.js';
 import { resolveIdentity, ownerGhiiOf, isOwnerInPerson } from '../../utils/gaii.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -87,9 +84,6 @@ import { backupOwner, backupAgent, backupMemories, BACKUP_OMITTED, BACKUP_WITHHE
 import { restoreBackup } from '../../services/node-admin/restore.js';
 import { presentWorkCost } from '../../services/morsel.js';
 import { sendTrustNotice, type TrustAdvisoryType } from '../../services/federation/trust-notice.js';
-
-const POLL_INTERVAL_MS = 10_000;
-const MAX_POLL_DURATION_MS = 30 * 60_000;
 
 export function adminMonitoringRouter(
     config: AimeatConfig,
@@ -150,128 +144,13 @@ export function adminMonitoringRouter(
         }));
     });
 
-    // POST /v1/admin/federation/join — introduce this node to a genesis/target node (operator only)
+    // POST /v1/admin/federation/join — ask another node to become this node's peer (operator only).
+    // The same as the MCP tool aimeat_admin_federation_join (services/federation/join.ts).
     router.post('/v1/admin/federation/join', requireAuth(), requireOperator(storage), async (req, res) => {
-        const { genesis_url, role } = req.body ?? {};
-        if (!genesis_url || typeof genesis_url !== 'string') {
-            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'genesis_url is required'));
-            return;
-        }
-        const joinRole = (role === 'operator' || role === 'contributor') ? role : 'contributor';
-        // A scan, not /\/+$/: that pattern is quadratic on an address ending in many slashes.
-        const targetUrl = stripTrailingSlashes(genesis_url);
-
-        // SSRF validation before outbound fetch
-        const ssrfCheck = await validateOutboundUrl(targetUrl);
-        if (!ssrfCheck.valid) {
-            res.status(400).json(error(config.nodeId, 'INVALID_URL', `URL blocked: ${ssrfCheck.reason}`));
-            return;
-        }
-
-        // 1. Discovery
-        let targetInfo: { node_id?: string; type?: string; protocol?: string; version?: string | number; capabilities?: string[] };
-        try {
-            // safeFetch, not fetch: the URL is the one the operator typed, checked above, and every
-            // redirect hop is checked again (secaudit 2026-10, C6). The answer is read under a ceiling.
-            const disc = await safeFetch(`${targetUrl}/.well-known/aimeat`, { signal: AbortSignal.timeout(10_000) });
-            if (!disc.ok) throw new Error(`HTTP ${disc.status}`);
-            const body = await readJson(disc, JOIN_ANSWER_MAX_BYTES) as { data?: typeof targetInfo };
-            targetInfo = body.data!;
-            if (!targetInfo?.protocol || targetInfo.protocol !== 'aimeat') {
-                res.status(502).json(error(config.nodeId, 'NOT_AIMEAT', 'Target is not an AIMEAT node'));
-                return;
-            }
-        } catch (e) {
-            res.status(502).json(error(config.nodeId, 'DISCOVERY_FAILED',
-                `Cannot reach ${targetUrl}: ${e instanceof Error ? e.message : String(e)}`));
-            return;
-        }
-
-        // 2. Ensure this node has a keypair. The config holds the pair the environment gave
-        // (federation.public_key, federation.private_key on the admin Config tab).
-        let publicKey = config.federationPublicKey;
-        let privateKey = config.federationPrivateKey ?? '';
-        if (!publicKey || !privateKey) {
-            const keys = await generateKeyPair();
-            publicKey = keys.publicKey;
-            privateKey = keys.privateKey;
-            process.env.AIMEAT_PUBLIC_KEY = publicKey;
-            process.env.AIMEAT_PRIVATE_KEY = privateKey;
-            config.federationPublicKey = publicKey;
-            config.federationPrivateKey = privateKey;
-        }
-
-        // 3. Sign and send introduction
-        const timestamp = new Date().toISOString();
-        const messageToSign = `${config.nodeId}${config.baseUrl}${timestamp}`;
-        const signature = await sign(privateKey, messageToSign);
-
-        try {
-            const introResp = await safeFetch(`${targetUrl}/v1/federation/peer/introduce`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    node_id: config.nodeId,
-                    node_url: config.baseUrl,
-                    node_type: config.nodeType,
-                    public_key: publicKey,
-                    role: joinRole,
-                    message: '',
-                    signature,
-                    timestamp,
-                }),
-                signal: AbortSignal.timeout(15_000),
-            });
-
-            const introBody = await readJson(introResp, JOIN_ANSWER_MAX_BYTES) as { data?: { request_id: string; status: string; message?: string }; error?: { message?: string } };
-            if (!introResp.ok) {
-                const msg = introBody?.error?.message ?? `HTTP ${introResp.status}`;
-                res.status(introResp.status).json(error(config.nodeId, 'INTRODUCTION_FAILED', msg));
-                return;
-            }
-
-            // Store local peering request so we recognize the peer during key exchange
-            const requestId = introBody.data?.request_id ?? `local-${Date.now()}`;
-            await storage.createPeeringRequest({
-                id: requestId,
-                fromNodeId: targetInfo.node_id ?? targetUrl,
-                fromNodeUrl: targetUrl,
-                toNodeId: config.nodeId,
-                status: 'approved',
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-            });
-
-            const remoteStatus = introBody.data?.status ?? 'pending';
-
-            res.json(success(config.nodeId, {
-                target_node_id: targetInfo.node_id,
-                target_url: targetUrl,
-                request_id: requestId,
-                status: remoteStatus,
-                message: introBody.data?.message ?? 'Introduction sent. Awaiting genesis operator approval.',
-            }));
-            emitChange('config');
-
-            const targetNodeId = targetInfo.node_id ?? targetUrl;
-
-            if (remoteStatus === 'auto_approved') {
-                // The answer above already said `auto_approved`, so this cannot be reported to the
-                // caller — but it can be reported. Unawaited and uncaught, a failure here was an
-                // unhandled rejection: the operator was told the join went through and this node
-                // held no peer record, with nothing in any log between the two.
-                void completeJoin(targetUrl, targetNodeId, config, storage, peers).catch((err: unknown) => {
-                    logger.error('admin-monitoring: the join was auto-approved but completing it failed', {
-                        targetUrl, targetNodeId, error: err instanceof Error ? err.message : String(err),
-                    });
-                });
-            } else {
-                pollForApprovalAndComplete(targetUrl, targetNodeId, requestId, config, storage, peers);
-            }
-        } catch (e) {
-            res.status(502).json(error(config.nodeId, 'INTRODUCTION_FAILED',
-                `Failed to introduce to ${targetUrl}: ${e instanceof Error ? e.message : String(e)}`));
-        }
+        const { genesis_url, url, role, tier } = req.body ?? {};
+        const out = await joinNode({ config, storage, peers }, { url: url ?? genesis_url, role, tier });
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        res.json(success(config.nodeId, out.body));
     });
 
     // GET /v1/admin/stats — aggregate statistics (operator only)
@@ -684,103 +563,4 @@ export function adminMonitoringRouter(
     });
 
     return router;
-}
-
-/** Save the remote node as a local peer and perform key exchange. */
-async function completeJoin(
-    targetUrl: string,
-    targetNodeId: string,
-    config: AimeatConfig,
-    storage: Storage,
-    peers?: Map<string, PeerInfo>,
-): Promise<void> {
-    // An existing peer is never replaced by a join: the id comes from the target's own card, and a
-    // target claiming the id of a peer this node already has would take over its url and key.
-    if (peers?.has(targetNodeId)) {
-        logger.warn(`Join: ${targetNodeId} is already a peer of this node; nothing was changed`, { targetUrl });
-        return;
-    }
-    // The key first, the peer after: a peer saved active with no key took the first key any caller
-    // sent to POST /v1/federation/key-exchange (that route checks rotation only against a key it has).
-    const result = await performKeyExchange(targetUrl, config, storage, targetNodeId);
-    if (!result.success || !result.peerPublicKey) {
-        logger.warn(`Join: key exchange with ${targetNodeId} failed, so no peer was saved: ${result.error ?? 'no public key received'}`, { targetUrl });
-        return;
-    }
-    if (peers?.has(targetNodeId)) {
-        logger.warn(`Join: ${targetNodeId} became a peer while the keys were exchanged; nothing was changed`, { targetUrl });
-        return;
-    }
-    const now = new Date().toISOString();
-    const newPeer: PeerInfo = {
-        nodeId: targetNodeId,
-        url: targetUrl,
-        publicKey: result.peerPublicKey,
-        status: 'active',
-        addedAt: now,
-        lastSeen: now,
-        // The flags were spelled out here, which made this the fifth copy of the member literals and
-        // the one that silently missed every flag added since. Derive them.
-        ...deriveTierFlags('member'),
-        tier: 'member',
-    };
-    if (peers) peers.set(targetNodeId, newPeer);
-    await storage.saveFederationPeer(newPeer);
-    logger.info(`Join complete: peer ${targetNodeId} added and keys exchanged`);
-    emitChange('federation');
-}
-
-/** Background poll for remote approval, then complete the join. */
-function pollForApprovalAndComplete(
-    targetUrl: string,
-    targetNodeId: string,
-    requestId: string,
-    config: AimeatConfig,
-    storage: Storage,
-    peers?: Map<string, PeerInfo>,
-): void {
-    const startedAt = Date.now();
-
-    const timer = setInterval(async () => {
-        if (Date.now() - startedAt > MAX_POLL_DURATION_MS) {
-            clearInterval(timer);
-            logger.warn(`Join poll for ${targetNodeId} timed out after ${MAX_POLL_DURATION_MS / 60_000}min`);
-            return;
-        }
-        try {
-            const resp = await safeFetch(
-                `${targetUrl}/v1/federation/peer/introduce/${requestId}/status`,
-                { signal: AbortSignal.timeout(10_000) },
-            );
-            if (!resp.ok) return;
-            const body = await readJson(resp, JOIN_ANSWER_MAX_BYTES) as { data?: { status: string } };
-            const status = body.data?.status;
-
-            if (status === 'approved' || status === 'auto_approved') {
-                clearInterval(timer);
-                logger.info(`Join request ${requestId} approved by ${targetNodeId}`);
-                // THE POLLER IS ALREADY GONE BY HERE, so this failure is terminal and has to say so.
-                // It used to fall through to the catch below, which logs "continuing after a
-                // suppressed failure" — a sentence about a poll that would try again, printed for a
-                // join that never would. Clearing the timer before the await it protects is what
-                // made the two indistinguishable.
-                try {
-                    await completeJoin(targetUrl, targetNodeId, config, storage, peers);
-                } catch (err) {
-                    logger.error('The join was approved but completing it failed. It will NOT be retried: the poll has stopped.', {
-                        requestId, targetUrl, targetNodeId, error: err instanceof Error ? err.message : String(err),
-                    });
-                }
-                return;
-            } else if (status === 'rejected') {
-                clearInterval(timer);
-                logger.info(`Join request ${requestId} rejected by ${targetNodeId}`);
-                await storage.updatePeeringRequest(requestId, { status: 'rejected' });
-                emitChange('federation');
-            }
-        } catch (err) {
-            // Network error during poll -- keep trying
-          logger.warn('pollForApprovalAndComplete: continuing after a suppressed failure', { error: String(err) });
-        }
-    }, POLL_INTERVAL_MS);
 }

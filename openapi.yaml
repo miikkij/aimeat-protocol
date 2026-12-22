@@ -103063,15 +103063,18 @@ paths:
     post:
       operationId: postAdminFederationJoin
       tags: [Federation, Admin]
-      summary: Introduce this node to a genesis/target node
+      summary: Ask another node to become this node's peer
       description: |
-        Operator-only (requireRole('operator')). Discovers the target AIMEAT node, signs an
-        Ed25519 introduction and posts it to the target's `/v1/federation/peer/introduce`,
-        then stores a local peering request and begins polling for approval. Outbound URL is
-        SSRF-validated. When the target approves, this node exchanges keys first and saves the
-        peer only with the key the target returned for the node id its card named; it saves
-        nothing when the exchange fails or answers as another node, and never replaces a peer
-        it already has.
+        Operator-only (requireRole('operator')). Reads the target node's card, signs an
+        introduction with this node's own key (the key this node's card publishes) naming the
+        target (audience, which a node from 3.27.0 requires), posts it to the target's
+        `/v1/federation/peer/introduce`, then stores a local approved request with `tier` and
+        waits for the target's operator to approve. Outbound URL is SSRF-validated. When the
+        target approves, this node exchanges keys first and saves the peer at `tier` only with
+        the key the target returned for the node id its card named; it saves nothing when the
+        exchange fails or answers as another node, and never replaces a peer it already has.
+        The answer's `next` says what happens now, and every refusal says what to do. The same
+        as the MCP tool aimeat_admin_federation_join.
       security:
         - BearerAuth: []
       requestBody:
@@ -103080,9 +103083,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [genesis_url]
               properties:
-                genesis_url: { type: string, description: Base URL of the target/genesis node }
+                url: { type: string, description: "The other node's public address, such as https://aimeat.io" }
+                genesis_url: { type: string, description: "The same as url, its older name; url wins when both are sent" }
+                tier:
+                  type: string
+                  enum: [contact, visiting, member]
+                  description: The tier this node gives the target once it accepts; member when left out
                 role:
                   type: string
                   enum: [operator, contributor]
@@ -103104,15 +103111,32 @@ paths:
                           target_url: { type: string }
                           request_id: { type: string }
                           status: { type: string }
+                          tier: { type: string, enum: [contact, visiting, member] }
                           message: { type: string }
+                          next: { type: string, description: "What happens now, in a sentence for the operator" }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: ALREADY_PEER, the target is a peer already
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '429':
+          description: INTRODUCTION_REFUSED with the target's own rate-limit code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '503':
+          description: NODE_KEY_MISSING, this node has no key yet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '502':
-          description: Discovery or introduction to the target node failed
+          description: DISCOVERY_FAILED, NOT_AIMEAT, INTRODUCTION_FAILED, or INTRODUCTION_REFUSED with the target's own code and what to do
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

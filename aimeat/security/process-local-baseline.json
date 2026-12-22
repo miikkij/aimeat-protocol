@@ -445,9 +445,9 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/routes/admin/monitoring.ts :: interval :: pollForApprovalAndComplete": {
+    "src/services/federation/join.ts :: interval :: pollForApproval": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "A join's approval poll lives in the process that sent the introduction; a restart or a second process loses it, and the target's own key exchange on approval still completes the join (routes/federation-peer/lifecycle.ts), so nothing is lost but the earlier completion. Moved from routes/admin/monitoring.ts, 2026-12-22."
     },
     "src/services/seo/seo-status.ts :: let :: keyCheck": {
       "count": 1,
