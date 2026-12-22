@@ -1,6 +1,6 @@
 # Template: regulated-sector addendum
 
-> Checked against AIMEAT node 4.7.0 (commit 08568b70c) on 2026-12-17. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 4a7ff5a36) on 2026-12-22. Maintained with the code: see the README for how.
 
 ## How to use
 

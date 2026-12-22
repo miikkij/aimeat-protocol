@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-22 — Which provider answers: a held key and aimeat_ai_provider_key_allow (security review portion 31).
  *   2026-12-23 — Shared matters: aimeat_matter, what it tells and asks, and the two permissions.
  *   2026-12-23 — The Extensions page section for one key for everyone is quoted by its new name.
  *   2026-12-23 — Discover: agents are found too, and a sentence of what should get done is a query.
@@ -966,7 +967,10 @@ proposes the model one capability of an owner's own provider uses, with the curr
 model's price; the owner confirms, and the node refuses a model their model policy or the operator's
 list allows nobody. Find the models first with \`aimeat_ai_models { capability, type, allowed: true }\`.
 A key is set only by the owner on
-the web page: never ask for one in chat. A refusal \`AI_CAPABILITY_UNAVAILABLE\` lists each provider
+the web page: never ask for one in chat. A saved key goes only to the address it was saved for: when
+the list shows \`auth.key_held\`, tell your owner both addresses, and after their yes allow the new one
+with \`aimeat_ai_provider_key_allow\` (needs account:security), or they press the button on their AI models
+page. A refusal \`AI_CAPABILITY_UNAVAILABLE\` lists each provider
 with the reason it was left out; tell your owner its \`fix\` (their sentence) and give them its
 \`settingsUrl\`, which opens their AI settings where it is fixed; \`agentFix\` is for you. When the
 reason is UNTESTED, offer to run the test yourself: with your owner's yes, \`aimeat_ai_provider_test\`

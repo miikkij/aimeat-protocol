@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-22 -- diagnose-a-workflow: `key-held` among the reasons a provider was left out of an ai step;
+ *     a refused key of the node is tried again after a wait (security review portion 31).
  *   2026-12-23 -- +aimeat-learned-rules (builtin-skills.learned-rules.ts).
  *   2026-12-23 -- +aimeat-past-conversations (builtin-skills.past-conversations.ts).
  *   2026-12-23 -- +aimeat-shared-matter (builtin-skills.shared-matter.ts).
@@ -902,11 +904,12 @@ metadata:
    that did not start. The owner is told once and has the same three choices.
 7. **An ai step that failed on its provider:** the error names the refusal. 400
    \`AI_CAPABILITY_UNAVAILABLE\` lists each provider with the reason it was left out (\`untested\`,
-   \`failing\`, \`no-key\`, \`no-model\`, \`capability-off\`, \`leaves-machine\`, and \`too-costly\` when the
+   \`failing\`, \`no-key\`, \`key-held\` (its address changed after the key was saved), \`no-model\`, \`capability-off\`, \`leaves-machine\`, and \`too-costly\` when the
    owner's routing sets a ceiling per call that the model's catalogue price exceeds); \`aimeat_ai_providers\`
    shows each provider's health, and \`aimeat_ai_provider_test\` checks one again. A provider that
    failed three times in a row is skipped for five minutes while another can answer, and one
-   whose key was refused waits for the owner's test or a new key. The refusal's details contain
+   whose key was refused waits for the owner's test or a new key (a provider of the node is tried
+   again after five minutes, then after longer waits up to an hour). The refusal's details contain
    \`fix\`, the sentence to tell the owner, and \`settingsUrl\`, the link that opens their AI settings
    at the provider to fix. An answer that did come contains \`route\`: when \`fellBack\` is true, the
    first provider failed and the attempts say why. A 402 \`QUOTA_EXHAUSTED\` on the node's key means

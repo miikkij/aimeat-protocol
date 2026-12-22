@@ -733,7 +733,7 @@
     },
     "src/services/agent/ai-keys.ts": {
       "reads": {
-        "getMemory": 8
+        "getMemory": 7
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Per-agent encrypted AI keys, usage counters and settings."
     },
@@ -742,6 +742,31 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-19: an agent's own picture at agent.avatar, public by design like its description (the agent's face on every listing), so it is profile metadata rather than classified content. The value is read only as one emoji or one SVG and served as an image; no other key is read."
+    },
+    "src/services/agent/clear-removed-agent-grants-once.ts": {
+      "reads": {
+        "listAllMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-22 (portion 31), the node's own read: the records that give something to an agent or name the one who asked or ran (proposals, publish requests, the connector list among them), read once at the start of the node only to find the GAIIs of agents that no longer exist. No value is shown or sent; the log names the GAII."
+    },
+    "src/services/agent/removal-entries.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-22 (portion 31), the node's own read: its own list of removed agents that are not all cleared, which holds GAIIs, times and step names and nothing a person wrote. Nothing of it is shown; the log names the GAII and the step."
+    },
+    "src/services/agent/clearing.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-22 (portion 31), the node's own read: when a record about a removed agent was last written, so that a later start does not delete one written since. Only its updatedAt is read, never its value."
+    },
+    "src/services/agent/forget-ai-settings.ts": {
+      "reads": {
+        "listMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-22 (portion 31), the node's own read: the key names of a removed agent's stored AI keys, listed only to delete them. No value is read."
     },
     "src/services/agent/message-listening.ts": {
       "reads": {
@@ -876,15 +901,21 @@
     },
     "src/services/ai/allowance.ts": {
       "reads": {
-        "getMemory": 2
+        "listAllMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The AI allowance counter. The third read (2026-10-25, secaudit2026oct22) is the same counter, read once outside the per-account queue so a read that needs no starter grant does not wait in it."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The AI allowance counter. 2026-12-22 (portion 31): the counter is a service record read through services/service-records.ts; the one read left here lists the counters once, in the step that moved them, to log the accounts with a larger grant than the starter."
+    },
+    "src/services/ai/bind-stored-keys-once.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-22 (portion 31), the node's own read: the encrypted AI and decision provider keys that have no hosts yet and the provider records they are for, read once at the start of the node to write on each key where it goes. No key and no record is shown or sent."
     },
     "src/services/ai/call-files.ts": {
       "reads": {
-        "getStorageFile": 1
+        "getStorageFileMeta": 2
       },
-      "why": "Reviewed 2026-10-18 (Comicland v3 A-1), the node's own read: readOwnPictureInPayerStorage looks up a file in the agent's owner's storage only to read its aiProvenanceId and compare that record's principal with the calling agent. Nothing is shown or sent from that lookup; the picture's content is then loaded through readAiFile, which passes the classification reader."
+      "why": "Reviewed 2026-10-18 (Comicland v3 A-1), the node's own read: readOwnPictureInPayerStorage looks up a file in the agent's owner's storage only to read its aiProvenanceId and compare that record's principal with the calling agent. Nothing is shown or sent from that lookup; the picture's content is then loaded through readAiFile, which passes the classification reader. 2026-12-22 (portion 31): that lookup reads the row and not the bytes, and storedSize reads a file's stored size so that a file over the ceiling is refused before its bytes are read."
     },
     "src/services/ai/capabilities.ts": {
       "reads": {
@@ -924,6 +955,13 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Since 2026-10-22 (secaudit 2026-10, r49) a record hidden from the viewer is replaced by the viewer's own record at the same key, which goes on through the same reader. 2026-11-08 (secaudit2026nov08b round 15b): readAiFile asks through storedFileShownTo, which adds the labels a data package version keeps for a package file, when its caller passes the config (every caller in src/ does)."
     },
+    "src/services/ai/key-binding.ts": {
+      "reads": {
+        "getMemory": 4,
+        "listMemory": 4
+      },
+      "why": "Reviewed 2026-12-22 (portion 31), the node's own read: the one function that opens a stored AI key for a request (openStoredKey), the owner's AI provider records and the encrypted provider keys of the owner and their agents, read to compare the hosts each key was saved for with the hosts its provider sends to, and to read from the copies of an older key where it was given. The hosts are shown to the owner; a key never is."
+    },
     "src/services/ai/operator-ai-config.ts": {
       "reads": {
         "getMemory": 1
@@ -932,17 +970,17 @@
     },
     "src/services/ai/policy-store.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner's AI policy record."
     },
     "src/services/ai/provider-store.ts": {
       "reads": {
-        "getMemory": 15,
         "listMemoryMeta": 3,
-        "listMemory": 1
+        "getMemory": 21,
+        "listMemory": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: AI provider records, encrypted keys and the settings migration."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: AI provider records, encrypted keys and the settings migration. 2026-12-22 (portion 31): the reads added are the same records, read to hold a key to the hosts it was saved for, to write on the version read, to count the providers after a save, to name the provider's title in the event of a removed key and to say that an agent's key is held."
     },
     "src/services/ai/providers.ts": {
       "reads": {
@@ -958,7 +996,7 @@
     },
     "src/services/ai/roles.ts": {
       "reads": {
-        "getMemory": 6
+        "getMemory": 3
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: AI roles, roles-used and roles-requests configuration."
     },
@@ -1228,9 +1266,10 @@
     },
     "src/services/app/msc-roles/records.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 1,
+        "listMemory": 1
       },
-      "why": "Written 2026-12-20 (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j). An app's linked Central services and its role grants, held under the platform namespace app-msc-roles: records about an app's people, not content, read for the signed caller claim and answered by service.ts only to the app's owner and its organism's managers."
+      "why": "Written 2026-12-20 (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j). An app's linked Central services and its role grants, held under the platform namespace app-msc-roles: records about an app's people, not content, read for the signed caller claim and answered by service.ts only to the app's owner and its organism's managers. 2026-12-22 (portion 31): the list read finds the apps that gave a removed agent a role, to take it out."
     },
     "src/services/app/organism-binding/records.ts": {
       "reads": {
@@ -2191,11 +2230,11 @@
     },
     "src/services/decide/providers.ts": {
       "reads": {
-        "listMemory": 1,
+        "listMemory": 2,
         "getMemory": 7,
-        "listMemoryMeta": 2
+        "listMemoryMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Decision-provider configuration and encrypted keys (never returned)."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Decision-provider configuration and encrypted keys (never returned). 2026-12-22 (portion 31): the reads added are the same records, read to hold a key to the host it was saved for and to say in the list that a key is held."
     },
     "src/services/decide/rules.ts": {
       "reads": {
@@ -2221,7 +2260,7 @@
     },
     "src/services/decide/settings.ts": {
       "reads": {
-        "getMemory": 5
+        "getMemory": 4
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The decide policy record and the encrypted own-key record."
     },
@@ -3085,9 +3124,11 @@
     },
     "src/services/living/pulse-spend.ts": {
       "reads": {
-        "getMemory": 2
+        "listMemory": 1,
+        "listAllMemoryPages": 1,
+        "getMemory": 1
       },
-      "why": "Written 2026-10-31 (secaudit2026oct31w2 round 10), the node's own read: the service-owned record living-spend-hold.<config key> that holds the owner's answer, and whether the living config named by an approved request still exists. Nothing of either is shown to anyone or sent to a model."
+      "why": "Written 2026-10-31 (secaudit2026oct31w2 round 10), the node's own read: the service-owned records living-spend-hold.<config key> that hold the owner's answers (listed since 2026-12-22, so that a removed agent goes out of each, and over every account when an erased account's agents do), and whether the living config named by an approved request still exists. Nothing of either is shown to anyone or sent to a model."
     },
     "src/services/living/pulse.ts": {
       "reads": {
@@ -3120,11 +3161,11 @@
     },
     "src/services/mcp-client/grants.ts": {
       "reads": {
-        "listMemory": 3,
+        "listMemory": 4,
         "getMemory": 4,
-        "listDeletedMemory": 1
+        "listDeletedMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records. Reviewed again 2026-12-16 (security review portion 21, coherence C3 and C4): the reads that move a grant written under a server's slug to the server's id (splitSlugGrant), remove the grants of a detached server (removeMcpGrantsOfServer) and remove an erased person's grants, the revoked ones in the bin included (removeMcpGrantsOfOwner). Every read is of the grant records in the mcp-grant namespace, which hold tool names, locked arguments and limits the owner set, and no content anybody classified; none is shown to a caller."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records. 2026-12-22 (portion 31): one live and one bin read more, to remove the grants of a removed agent (removeMcpGrantsOfGrantee). Reviewed again 2026-12-16 (security review portion 21, coherence C3 and C4): the reads that move a grant written under a server's slug to the server's id (splitSlugGrant), remove the grants of a detached server (removeMcpGrantsOfServer) and remove an erased person's grants, the revoked ones in the bin included (removeMcpGrantsOfOwner). Every read is of the grant records in the mcp-grant namespace, which hold tool names, locked arguments and limits the owner set, and no content anybody classified; none is shown to a caller."
     },
     "src/services/mcp/tasks.ts": {
       "reads": {
@@ -3247,9 +3288,10 @@
     },
     "src/services/notebook/ai.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 3,
+        "listMemoryMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: API key presence and AI settings."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: API key presence and AI settings. 2026-12-22 (portion 31): the reads added ask only whether a provider key is saved, so that the refusal can say it is held."
     },
     "src/services/notebook/classify.ts": {
       "reads": {
@@ -3862,23 +3904,15 @@
     },
     "src/services/publish-requests/public-update-content.ts": {
       "reads": {
-        "listMemory": 4,
-        "getMemory": 1
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: the held changes of a grouped public-update request (records under the node's system identity) and the owner's publish request records are listed and read to remove held content when a request is settled, expires or its owner is erased; nothing is returned to anyone. 2026-12-13 (decision 4 of the M4 security review): heldContentOfOwner lists the same held changes of one owner's requests and returns them only for that owner's own data export: the new content their own agents and apps wrote."
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: the held changes of a grouped public-update request (records under the node's system identity) are listed, and the owner's publish request records are read through publish-requests/records.ts, to remove held content when a request is settled, expires or its owner is erased; nothing is returned to anyone. 2026-12-13 (decision 4 of the M4 security review): heldContentOfOwner lists the same held changes of one owner's requests and returns them only for that owner's own data export: the new content their own agents and apps wrote."
     },
     "src/services/publish-requests/public-update.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace, change-prover run 19), the node's own read: heldMemoryChangeFor reads the requester's own held change (under the node's system identity) so that a merge patch applies to it; the value goes back into the same held change and is returned only to the agent that wrote it, as its own pending change."
-    },
-    "src/services/publish-requests/store.ts": {
-      "reads": {
-        "getMemory": 2,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4.3), the node's own read: publish request records under the reserved prefix publish.requests., which only the filing path writes. They hold ids, a title and the change asked for, never the content being published."
     },
     "src/services/quota.ts": {
       "reads": {
@@ -4487,9 +4521,10 @@
     },
     "src/services/workspace/engagements.ts": {
       "reads": {
-        "listAllMemory": 3
+        "listAllMemory": 3,
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Agent engagement records."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Agent engagement records. 2026-12-22 (portion 31): the list read finds a removed agent's engagements, to delete them."
     },
     "src/services/workspace/export.ts": {
       "reads": {

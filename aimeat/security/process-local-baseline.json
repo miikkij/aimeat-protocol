@@ -609,6 +609,26 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/ai/budget-hold.ts :: interval :: roomFor": {
+      "count": 1,
+      "reason": "One timer for each AI call that waits in this process for its budget. It asks the store whether the work and its account are still there, so an end in another process is seen, and it ends with the wait."
+    },
+    "src/services/ai/budget-hold.ts :: let :: serial": {
+      "count": 1,
+      "reason": "Orders the waits and the wakes of this process's waiting calls (waiting in the same file) among themselves; it means nothing in another process."
+    },
+    "src/services/ai/budget-hold.ts :: map :: besideHolds": {
+      "count": 1,
+      "reason": "The holds in heldUsd (same file) that the calls which cannot wait for ordinary calls took: a workflow's check, Run now, the answer test. As heldUsd, a second process holds its own calls only, so such calls started in two processes at the same moment are counted per process, and a wait for them ends only with the calls of its own process or its time limit."
+    },
+    "src/services/ai/budget-hold.ts :: map :: heldUsd": {
+      "count": 1,
+      "reason": "The estimates of an account's AI calls in flight, held against its daily budget and an app's cap as the node-key holds are (node-key-hold.ts). A second process holds its own calls only, so calls split across two processes are counted per process; the spend each one records is shared."
+    },
+    "src/services/ai/budget-hold.ts :: map :: waiting": {
+      "count": 1,
+      "reason": "The unattended AI calls that wait for a hold of this process to end (heldUsd in the same file). A hold is this process's own, so only this process can wake them; a call in a second process neither holds nor waits here."
+    },
     "src/services/ai/client-families.ts :: map :: VARIANT_BY_ID": {
       "count": 1,
       "reason": "DEBT"

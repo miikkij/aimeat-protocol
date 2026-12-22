@@ -9,6 +9,13 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-22 — configure-routing: what to do about a held key, aimeat_ai_provider_key_allow (security
+ *     review portion 31).
+ *   2026-12-22 — aimeat-ai-model-policy: a list for single apps or agents that a change leaves out stays, and
+ *     `{}` clears it (security review portion 31).
+ *   2026-12-22 — configure-routing: a saved key goes only to the address it was saved for (auth.key_held),
+ *     and aimeat_operator_ai_config leaves an account event too. configure-routing, aimeat-ai-model-policy,
+ *     aimeat-gen-rules: what CHANGED_SINCE_PROPOSAL means (security review portion 31).
  *   2026-12-21 — gen-rules: the directive counts against the image model's prompt limit.
  *   2026-12-13 — ai-transparency: a refused declaration carries the address where the person allows
  *     provenance:write with one press; hand it over and repeat the call.
@@ -223,6 +230,14 @@ Three separate "routing" layers — identify which one the owner means:
    follow the owner's again. The built-in chat's model is agent \`chat\`, and the chat page sets it
    the same way; \`routing.agent_model\` on the read says which one is set. While the operator locks
    the models, setting one is refused with 403 \`AI_MODELS_LOCKED\`.
+   **A held key.** A saved key goes only to the address it was saved for. After a provider's address
+   changes, the read shows \`auth.key_held\` with \`given_for\` and \`sends_to\`, and the calls that
+   needed the key are refused or go to the next provider. A key an agent has for one of the node's
+   providers is held the same way when the operator changes its address, and that agent's calls run on
+   the node's key until then. Tell the owner both addresses; when they say yes, call
+   \`aimeat_ai_provider_key_allow { provider, hosts }\` with the \`sends_to\` you showed them (needs
+   account:security), or they press the button on the AI models page. When they do not know why the
+   address changed, allow nothing: find out who changed it first.
    **A provider's own model** (the model every call on one of the owner's providers gets when it
    names none, per capability) is \`aimeat_ai_provider_model_set { provider, capability, model }\`
    (\`PUT /v1/ai/providers/{id}/model\`), propose-then-confirm like the routing: the proposal shows the
@@ -254,7 +269,9 @@ Three separate "routing" layers — identify which one the owner means:
    key is the provider \`node-openrouter\` and answers only an owner whose list is empty. A service the
    node has no type for is a provider of type \`extension\`: an extension of the owner's own whose
    manifest declares \`provides.ai_provider\` and \`ai.<op>\` actions; the node adds the key to its
-   requests, only for the hosts the manifest lists.
+   requests, only for the hosts the manifest lists. A saved key goes only to the address it was saved
+   for: after the provider's address changes, \`auth.key_held\` on the read says the key is not sent,
+   and the owner sets it again or allows the new address on the AI models page.
    **Which models exist**, what each serves and what it costs: \`GET /v1/ai/models\` (the model
    catalogue; \`?capability=image&allowed=true\` gives what this caller can use). A retiring or
    retired model shows on its provider in \`aimeat_ai_providers\`: propose another. The operator
@@ -284,9 +301,11 @@ chooses the model and nobody else does); \`operator\` on \`GET /v1/ai/policy\` s
 - Model routing and the daily budget go through \`aimeat_operator_ai_config\`: call it without
   \`confirm_token\` to get current/proposed/diff, show the owner the diff, then call again with
   the token. The API key can never be read or changed through it. The model policy works the same
-  way through \`aimeat_ai_policy_set\`. A change you apply to the model policy, or to the routing
-  through \`PUT /v1/ai/routing\`, leaves a line on the person's account events (\`ai_settings_changed\`,
-  \`GET /v1/account/events\`) that names the setting and your agent.
+  way through \`aimeat_ai_policy_set\`. When a confirmed change answers \`refused\`
+  (\`CHANGED_SINCE_PROPOSAL\`), the owner changed that setting after your proposal and nothing was
+  applied: show them the new proposal in the same answer. A change you apply to the models, the
+  budget, the model policy, the routing or a role leaves a line on the person's account events
+  (\`ai_settings_changed\`, \`GET /v1/account/events\`) that names the setting and your agent.
 - When spend looks wrong, correlate \`/v1/ai/usage/history\` with schedules (\`aimeat_schedule_list\`)
   before blaming a model. An ecosystem app the owner approved with ai:use spends from the owner's
   budget and shows there under \`eco:<name>\`.
@@ -355,7 +374,11 @@ model serves the capability; a model the catalogue does not know counts as a tex
 \`aimeat_ai_policy_set\` without a policy reads the current one and the recommended list. With a
 policy it changes nothing: it returns the proposal and a token. Show the owner what changes, in
 their words ("only the recommended models, for your apps and agents too"), then call again with
-the same policy and \`confirm_token\` (valid ten minutes, one use). The owner in person changes it
+the same policy and \`confirm_token\` (valid ten minutes, one use). The lists for single apps and agents
+(\`apps\`, \`agents\`) stay as they are when you leave the field out; a field you send replaces all of its
+lists, so send every one you want kept, and \`{}\` clears them. When the answer has \`refused\`
+(\`CHANGED_SINCE_PROPOSAL\`), the owner changed the policy after your proposal and nothing was applied:
+show them the new proposal in the same answer. The owner in person changes it
 at once (\`PUT /v1/ai/policy\` in their own session). Each applied change leaves a line on the
 owner's account events (\`ai_settings_changed\`) that names who applied it.
 
@@ -422,6 +445,8 @@ directive you put into the prompt.
 \`aimeat_ai_gen_rules_set { gen_rules }\` changes nothing at first: it returns the proposal and a
 token. Tell the owner what changes in their words ("people in pictures only as drawings, for all
 your apps"), then call again with the same \`gen_rules\` and \`confirm_token\` (ten minutes, one use).
+\`refused\` in the answer (\`CHANGED_SINCE_PROPOSAL\`) means the owner changed the rules after your
+proposal: nothing was applied, and the answer has a new proposal to show them.
 The applied change leaves a line on the owner's account events (\`ai_settings_changed\`) that names
 who applied it.
 \`gen_rules\` is \`{ rules?: { "people-artistic": true | false | null }, exceptions?: [{ rule, app:

@@ -262,6 +262,7 @@ def capabilities(
       ``NO_PROVIDER_SUPPORTS``  none of the owner's providers can do it (``providersThatCan`` lists
                                 the kinds that could).
       ``NO_KEY``                no key is set for a provider that could.
+      ``KEY_HELD``              a key is saved but not sent, because the provider's address changed.
       ``POLICY_EMPTY``          the owner's model policy allows no model for it.
       ``BUDGET_EXHAUSTED``      today's budget is used up.
       ``RETIRED_MODEL``         the chosen model is retired.

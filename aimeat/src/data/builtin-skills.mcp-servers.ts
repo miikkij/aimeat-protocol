@@ -23,6 +23,7 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2026-12-22 — Section 3: removing an agent removes the grants written for it.
  *   2026-12-16 — Section 3: a grant is for the one server it is written on, its call cap counts the calls on
  *     that server, and removing a server removes its grants (security review portion 21, coherence C3 and
  *     C4). Added words only.
@@ -165,7 +166,8 @@ answers \`GRANT_NOT_APPLICABLE\`. \`aimeat_mcp_grant_set\` with:
 
 A new grant for the same agent on the same server replaces the old one. A grant is for the one
 server it is written on: when the person's own server and the operator's server have the same name,
-each keeps its own grants, so name the server by its id. Removing a server removes its grants.
+each keeps its own grants, so name the server by its id. Removing a server removes its grants, and
+removing an agent removes the grants written for that agent: write them again for a new agent of the same name.
 \`aimeat_mcp_grant_list\` shows them, each with its server's name and id. **\`aimeat_mcp_grant_revoke\` widens access back to what the permission allows; it does
 not take access away.** To take a server away from one agent, set its grant with \`tools: []\` (an
 empty list allows no tool) or remove \`mcp:use\` from the agent; to take it away from everyone, switch

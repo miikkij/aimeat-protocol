@@ -24,6 +24,8 @@
  * @structure DECIDE_SKILL_ENTRY
  * @usage import { DECIDE_SKILL_ENTRY } from './builtin-skills.decide.js';
  * @version-history
+ *   v1.4.3 — 2026-12-22 — When the model is unavailable: the key of the owner's own provider counts, and
+ *     one saved for another address waits (security review portion 31, F-e3659c17ab).
  *   v1.4.2 — 2026-11-15 — The rule's `use` is enforced on every route and MCP tool, not "every door".
  *   v1.4.1 — 2026-10-05 — A decision counts against the account's AI call limit, and a run counts once
  *     at its start (secaudit 2026-10, C5).
@@ -85,8 +87,9 @@ options where Jev takes 240, and a question over the limit is refused before sen
 
 \`aimeat_appdev_overview\` answers \`decision_model.available\`; so do \`aimeat_decide_settings\` and
 \`GET /v1/ai/decide/settings\` (\`available\`, \`unavailable_reason\`). It is false when the operator
-turned it off, or no TypeSafe key is set (the owner's own, or the server's) and the provider this
-owner gets is not one that needs no key (a local decision model). **When it is false, do not
+turned it off, or when the provider this owner gets has no key to use: for TypeSafe no key is set (the
+owner's own, or the server's), and for the owner's own provider none is saved, or the saved one waits
+because the provider's address changed. A local decision model needs no key. **When it is false, do not
 build a feature on it.** Tell the owner the reason, or design the feature without it. In the app, gate
 the feature on \`await AIMEAT.decide.isAvailable()\` and show \`AIMEAT.decide.unavailableReason()\`
 when it is false, with a link to \`AIMEAT.decide.settingsUrl()\` (the owner's AI settings at the

@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-22 -- aimeat-paying-for-the-ai: calls still running count against the daily budget, a call cancelled after it was sent is counted at an estimate, and an unpriced model's estimate never refuses by itself (security review portion 31).
  *   2026-12-23 -- aimeat-first-conversation: one offer more after the profile, what they left unfinished in earlier AI conversations.
  *   2026-12-14 -- aimeat-welcome-pages: the answer's stored, served and published, and never "public" while published is false.
  *   2026-12-08 -- aimeat-paying-for-the-ai: an app in operator custody makes no AI call (APP_IN_CUSTODY).
@@ -557,9 +558,19 @@ together. A call that would cost more than is left is treated like a spent allow
 that named no model gets the free model, and any other is refused (\`QUOTA_EXHAUSTED\`) with the
 price and what is left. The fix is in the refusal: ask for a shorter answer (\`max_tokens\`), name a
 cheaper model, or wait for a call still running to finish. A model with no price in the catalogue
-(\`openrouter/auto\`, for one) runs one call at a time on what is left: a second call beside it gets
-the same answer as a spent allowance until the first is settled. An answer that came back empty and
-was asked again was still a call the provider billed, so it is counted against the allowance too.
+(\`openrouter/auto\`, for one) holds the node's estimate, at most what is left, and that estimate
+alone never refuses it: with nothing left beside the calls still running, it gets the same answer as
+a spent allowance until one of them is settled. An answer that came back empty and was asked again was
+still a call the provider billed, so it is counted against the allowance too. So is a call that was
+cancelled or ran out of time after it was sent: the provider does not say what it cost, so the node
+counts an estimate and the usage row says \`estimated\`. A provider the operator set up with a key of
+the node's own draws on the same allowance.
+
+**The person's own daily budget counts calls still running too**, whoever's key pays. Several calls
+started at once stop when what is spent and what the running ones are estimated to cost reach the
+budget, or an app's own cap; the refusal says how much is held, and waiting for them is enough. The
+last call may pass the budget by its own price. A workflow's check and a schedule the person starts by
+hand do not count the ordinary calls still running, so a day can end a little over the budget.
 
 **One step can come before all three: a key for a single agent.** The owner may give one agent a key
 of its own on that agent's page (AI keys, cap and gate). That key then pays for that agent's calls

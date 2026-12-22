@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-22 — Section 6: erasure clears what other people gave the person's agents by name
+ *     (services/owner/erasure-shared-records.ts; security review portion 31).
  *   2026-12-23 — Section 6: erasure takes the person out of the Security page's entries and the operator's
  *     notices, and deletes their kept upload (services/incident/erasure.ts; security review portion 45).
  *   2026-12-23 — Section 6: erasure removes the person's shared matters (services/owner/erasure.ts step matters).
@@ -621,7 +623,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   copy, and expires within 90 days. When a group's access key made the account and that key is still open, the erasure closes it, so it can never act on someone who takes the name later. It also takes their name out of every group's list of owners, admins and members, out of the named sets of members inside those groups and out of every directory group an identity provider sent to the node, so the next holder of the name is in none of them, and takes
   back what other people granted to them and to their agents, an accountant role a client gave them,
   the use of other people's AI functions shared with them by name and their run counts on those
-  functions, and the operator's check that they may be paid as a beneficiary included. What stays, under a
+  functions, another person's OK for their agent to run AI in a living document, the grants other people
+  wrote for them on MCP servers, and the operator's check that they may be paid as a beneficiary included.
+  They and their agents leave every group conversation in Messages, and one they managed gets another
+  member as its manager. What stays, under a
   pseudonym: finished work and disputes (the other party has a right to them), other people's ledger
   lines and receipts, and AI provenance records. Work with a person or agent of another server is
   treated the same way, and that server is told that the open items ended; the signed record of each

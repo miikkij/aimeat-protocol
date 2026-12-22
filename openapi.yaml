@@ -1449,6 +1449,14 @@ components:
         agent: { type: string }
         decide: { $ref: '#/components/schemas/AgentAiKeyState' }
         openrouter: { $ref: '#/components/schemas/AgentAiKeyState' }
+        providers:
+          type: object
+          description: The providers the agent has a key of its own for, by provider id. Never a key.
+          additionalProperties:
+            type: object
+            properties:
+              set_at: { type: string, format: date-time, nullable: true }
+              held: { type: boolean, description: 'True when the address of the provider changed after the key was given, so the key is not sent until the owner allows it. Absent otherwise.' }
         daily_usd: { type: number, nullable: true, description: "The agent's daily AI cap in USD, or null when it has none of its own." }
         spent_today_usd: { type: number }
         gate: { type: string, enum: ['on', 'off', 'rule'], description: "`rule` means each rule's own `gate` default applies." }
@@ -10984,6 +10992,16 @@ components:
                   ok:
                     const: false
 
+    AgentNameHeld:
+      description: >-
+        RETRY: an agent of this name was removed, and the node could not yet clear everything that agent
+        had been given by name. The new agent would have it, so nothing was made. The node clears the
+        rest on the next try; another name is free at once.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AimeatEnvelope'
+
     Unauthorized:
       description: Missing or invalid authentication
       content:
@@ -14871,6 +14889,8 @@ paths:
         already existed (`reused`) are never deleted.
 
         Safe to press twice: an agent that already exists and is enrolled is reported under `skipped`.
+        So is a name whose removed agent is not all cleared yet, with the reason
+        `removed_agent_not_cleared`; the next press makes it.
 
         WHICH MACHINE, when there are two. Each connector presents an install id when it connects, so
         two `connect serve` processes on two machines are two daemons rather than one ambiguous set
@@ -15394,6 +15414,7 @@ paths:
         '404': { description: No such proposal on this account }
         '409': { description: 'Already settled, the name has been taken since, a connector the account does not have (UNKNOWN_CONNECTOR), or SCOPES_CHANGED: the proposal asks for a word `seen_scopes` does not cover. Nothing was created.' }
         '502': { description: "The definition could not be seeded, so nothing was created" }
+        '503': { $ref: '#/components/responses/AgentNameHeld' }
 
   /v1/agents/v2/connectors:
     get:
@@ -15850,6 +15871,7 @@ paths:
         '400': { description: 'INVALID_INPUT: a name or a public key that is not well formed. Nothing is made.' }
         '403': { description: 'Not the account holder in person, or OPERATOR_SERVICE_KEY: the name is an operator service entry''s id.' }
         '409': { description: 'NAME_TAKEN: an agent or an anchor of that name already exists on this account.' }
+        '503': { $ref: '#/components/responses/AgentNameHeld' }
   /v1/agents/v2/enrol:
     post:
       x-aimeat-scope: { word: 'agent:write', enforcedIn: '4.0.0', orScope: 'agent:enrol' }
@@ -18082,7 +18104,9 @@ paths:
         display name, description, mode, tags, scopes and clearance of an agent of the caller's owner.
         Without `confirm_token` nothing is applied: the answer is `mode: proposal` with the current and
         the proposed state, the field-level `diff` and a single-use `confirm_token` (10 minutes) bound to
-        exactly this change. The same body with the token applies it (`mode: applied`). Scope changes
+        exactly this change. The same body with the token applies it (`mode: applied`). When one of these
+        fields changed after the proposal, nothing is applied: the answer is a new proposal with `refused`
+        { code: CHANGED_SINCE_PROPOSAL, message }. Scope changes
         only narrow, unless the caller holds `agent:permissions-add` (then only words it holds itself,
         never to itself); clearance is only lowered by an agent. A scope list takes the rules of PATCH
         /v1/agents/{name}/scopes, at the proposal and at the write: at most 200 scopes of at most 64
@@ -18868,6 +18892,8 @@ paths:
           description: Request already processed
         '410':
           description: Request expired
+        '503':
+          $ref: '#/components/responses/AgentNameHeld'
 
   /v1/agents:
     get:
@@ -19168,6 +19194,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: "OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists"
+        '503':
+          $ref: '#/components/responses/AgentNameHeld'
 
   /v1/agents/{gaii}:
     get:
@@ -19314,8 +19342,15 @@ paths:
         role follows; the response says which model actually ran. Honouring the caller's name would
         also disable the free-model fallback, which is deliberately left alone for an explicit model.
 
-        `tools`, `tool_choice` and `response_format` pass through untouched — the node has no opinion
-        about which tools a caller offers its own model. `parallel_tool_calls` (a boolean) is passed
+        `max_tokens` is honoured. On a key the operator pays, an answer is at most
+        `ai.node_key_max_output_tokens` tokens and the call is held against the allowance while it
+        runs, as for `POST /v1/ai/complete` (THE SERVER'S KEY).
+
+        `tools`, `tool_choice` and `response_format` pass through untouched: the node has no opinion
+        about which tools a caller offers its own model. One case is checked: while a model rule is in
+        force, a tool the provider runs itself with another model (`openrouter:image_generation`,
+        `openrouter:fusion`, `openrouter:advisor`, `openrouter:subagent`) must name that model, and the
+        rule must allow it; otherwise 403 `AI_MODEL_NOT_ALLOWED`. `parallel_tool_calls` (a boolean) is passed
         beside `tools` and left out without them; for an Anthropic provider `false` becomes its
         `disable_parallel_tool_use`. Another type is refused 400 INVALID_BODY. With `stream: true` the provider's own
         `text/event-stream` frames are forwarded byte for byte, so any client that understands
@@ -19377,9 +19412,13 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '402':
-          description: The allowance is spent and this node has no free-model fallback configured (QUOTA_EXHAUSTED), or the provider says the key that pays has no credit left (PROVIDER_NO_CREDIT)
+          description: >-
+            The allowance is spent and this node has no free-model fallback configured, or the daily budget
+            is reached, counting the calls still running (QUOTA_EXHAUSTED; APP_QUOTA_EXHAUSTED for an app's
+            own cap, AGENT_QUOTA_EXHAUSTED for an agent's), or the provider says the key that pays has no
+            credit left (PROVIDER_NO_CREDIT)
         '403':
-          description: Not an owner session and no ai:use scope
+          description: Not an owner session and no ai:use scope, or a model rule leaves out the model or a model a provider's tool runs (AI_MODEL_NOT_ALLOWED, AI_MODEL_POLICY_EMPTY)
         '422':
           $ref: '#/components/responses/ProviderRefused'
         '424':
@@ -19481,6 +19520,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/AgentNameHeld'
   /v1/chat/threads:
     get:
       operationId: listChatThreads
@@ -19521,6 +19562,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/AgentNameHeld'
   /v1/chat/threads/{id}:
     parameters:
       - name: id
@@ -19982,6 +20025,8 @@ paths:
           description: "Not your own owner identity, or OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists"
         '409':
           description: Agent name already taken on this node
+        '503':
+          $ref: '#/components/responses/AgentNameHeld'
 
   /v1/agents/{gaii}/rekey:
     post:
@@ -26572,7 +26617,18 @@ paths:
         the call is priced from the prompt's size and that length with the model catalogue and held
         against what is left of the allowance (or the daily limits) while it runs; a call that would
         cost more answers 402 `QUOTA_EXHAUSTED` with the price, except that a text call that named no
-        model gets the free model. A call on the owner's or an agent's own key is not affected.
+        model gets the free model. A call on the owner's or an agent's own key is not affected. A
+        provider the operator set up with a key in an environment variable is paid from the allowance
+        in the same way; on a node that gives an account no allowance at all, that provider stays open.
+
+
+        THE DAILY BUDGET. The owner's daily budget and an app's cap count the calls still running: each
+        call's estimated price is held against them until the call is recorded, so several calls started
+        at once stop at the limit (402 `QUOTA_EXHAUSTED` or `APP_QUOTA_EXHAUSTED`, with the amount held).
+        A call is never refused for its own estimate, only when the limit is already reached, so the
+        last call can pass the limit by its own price. Work of the node that cannot wait (a workflow's
+        check, a schedule started by hand, the visibility answer test) counts what is spent and the
+        other calls of its kind, not the ordinary calls still running, so the two together can pass the limit.
 
 
         MODEL POLICY. The owner may limit which models their calls use (`GET/PUT /v1/ai/policy`), and
@@ -26587,7 +26643,8 @@ paths:
         PROVIDERS AND ROUTING. The call names at least the capability; `model` or `provider` narrow
         it. With neither, the node tries the agent's list, the owner's list and the owner's providers
         marked for the pool (`/v1/ai/routing`), and the node's own provider only when the owner has
-        none; a provider that fails with a timeout, a rate limit, a server error, an unavailable
+        none, or when each of them takes an API key and has none saved while the owner lets other
+        providers be tried and a call fall back; a provider that fails with a timeout, a rate limit, a server error, an unavailable
         provider or a refused key moves the call to the next one, by the owner's rules. A named
         `model` falls back only to the same model; a named `provider` never falls back. `data.route`
         says who chose, who answered and every attempt. When no provider can answer, 400
@@ -26623,7 +26680,7 @@ paths:
                   description: The user prompt (max 200k characters).
                 systemPrompt:
                   type: string
-                  description: Optional system prompt.
+                  description: Optional system prompt (max 200k characters; longer is 400 PROMPT_TOO_LONG).
                 model:
                   type: string
                   description: Optional explicit model id (overrides the owner's configured model).
@@ -26752,7 +26809,9 @@ paths:
       description: >
         Which models this owner's AI calls may use, the node's recommended models per capability, and
         whether the policy covers the caller (`applies_to_caller`). Never a key, so an owner, an agent
-        or an app holding `ai:use` may read what binds it.
+        or an app holding `ai:use` may read what binds it. An app or an ecosystem app reads only what
+        applies to itself: the mode, the owner's list when it covers apps, `appliesTo.apps` and its own
+        entry of `apps`, never the owner's other apps or agents.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -26778,9 +26837,16 @@ paths:
         the owner's own, the node's chat, the owner's agents, apps. All are on unless set off.
 
 
+        `mode`, `allow` and `appliesTo` are set as sent. `apps` and `agents` left out keep the stored
+        lists; sent, each replaces all of its lists, so `{}` clears them. An entry without an `allow`
+        list is refused, and `{ allow: [] }` removes that name's list.
+
+
         The owner in person applies the change at once. An agent of the owner holding
         `memory:write-reserved` gets `mode: proposal` with a `confirm_token` bound to the exact
-        policy; the same call with `confirm_token` applies it within ten minutes. An app is refused.
+        policy; the same call with `confirm_token` applies it within ten minutes. When the owner changed
+        the policy after the proposal, nothing is applied: the answer is a new proposal with `refused`
+        { code: CHANGED_SINCE_PROPOSAL, message }. An app is refused.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -26823,6 +26889,13 @@ paths:
                 confirm_token:
                   type: string
                   description: An agent's token from the proposal step.
+                if_updated_at:
+                  type: string
+                  nullable: true
+                  description: >
+                    For the owner in person: the `updatedAt` of the policy this save was made from (GET
+                    /v1/ai/policy), null when it had none. When another save came between, the answer is
+                    409 VERSION_CONFLICT and nothing is saved. Left out, the save applies.
       responses:
         '200':
           description: data.mode applied (data.policy) or proposal (data.current, data.proposed, data.confirm_token).
@@ -26840,6 +26913,12 @@ paths:
           $ref: '#/components/responses/AimeatError'
         '403':
           description: OWNER_ONLY (an app, or a visitor), SCOPE_DENIED (an agent without memory:write-reserved), or a confirm token that does not match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '409':
+          description: VERSION_CONFLICT, the policy changed after `if_updated_at`. Nothing was saved.
           content:
             application/json:
               schema:
@@ -26883,7 +26962,9 @@ paths:
 
         The owner in person applies the change at once. An agent of the owner holding
         `memory:write-reserved` gets `mode: proposal` with a `confirm_token` bound to the exact change;
-        the same call with `confirm_token` applies it within ten minutes. An app is refused.
+        the same call with `confirm_token` applies it within ten minutes. When the owner changed their
+        rules after the proposal, nothing is applied: the answer is a new proposal with `refused`
+        { code: CHANGED_SINCE_PROPOSAL, message }. An app is refused.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -27029,6 +27110,7 @@ paths:
         machine, `chosenBy`, `keySource`, how many `fallbacks` a call has, and the catalogue `price`;
         for image, `promptChars`, the longest prompt in characters that model takes; always a one-line
         `howTo`. When off: `reason` (NO_MODEL, NO_PROVIDER_SUPPORTS, NO_KEY,
+        KEY_HELD (a saved key is not sent, because the provider's address changed after it was saved),
         POLICY_EMPTY, BUDGET_EXHAUSTED, RETIRED_MODEL, UNTESTED, APP_NOT_ALLOWED,
         UNAVAILABLE), the refusal's `code` and `message`; `fix`, the sentence for the person in their
         language (the aimeat-lang cookie, then their account's language, then Accept-Language) with
@@ -27192,7 +27274,13 @@ paths:
         openai-compatible) and the node's (`node-openrouter` holds the node's own key, at OpenRouter's
         fixed address). For each: its type, source, address, which capabilities it serves with which
         model and whether the node may pick it by capability alone (`pool`), the health of each
-        capability, where the data goes, and whether a key is set (never the key). A provider migrated
+        capability, where the data goes, and whether a key is set (never the key). `auth.key_held`
+        { given_for, sends_to, own, agents, message } is there while a saved key is not sent, because the
+        provider's address changed after the key was saved: the owner sets the key again or confirms the
+        new address (PUT /v1/ai/providers/{id}/key). `given_for` is empty when nothing says for which
+        address the key was saved. On a provider of the node it is about the keys the owner's agents have
+        for it. An app gets it for the owner's own key only, with `agents` empty: it never learns the
+        names of the owner's agents. A provider migrated
         from the settings of before says `migrated_from`; one that cannot be used as it is says
         `problem`. Also the routing: ordered provider ids per capability and the rules. An owner, an
         agent or an app holding `ai:use` may read it.
@@ -27218,7 +27306,10 @@ paths:
       description: >
         The five fixed types are reached only at their official address; any other address is type
         `openai-compatible`. `local` is accepted only at a loopback address, and never on a public
-        node. The key is set separately (`PUT /v1/ai/providers/{id}/key`). At most 20 providers. An id
+        node. The key is set separately (`PUT /v1/ai/providers/{id}/key`), and it is bound to the host it
+        was set for: after a change to another host the saved keys stay but are not sent, `warnings` says
+        so, and the owner sets a key or confirms the new host. A changed path on the same host keeps the
+        key. At most 20 providers. An id
         the node uses is refused. Writing takes over a provider migrated from the settings of before.
         Type `extension` names one of the owner's own installed extensions whose manifest declares
         `provides.ai_provider`: its `ai.<op>` actions serve the calls in the sandbox, and the key is added
@@ -27252,7 +27343,7 @@ paths:
                   additionalProperties: true
       responses:
         '200':
-          description: data.provider.
+          description: data.provider as the list shows it (`auth.has_key`, and `auth.key_held` for saved keys that are not sent), and data.warnings when there is something to say (saved keys that are not sent to the new address, a model the catalogue does not know, a model the model rules leave out).
           content:
             application/json:
               schema:
@@ -27294,10 +27385,14 @@ paths:
   /v1/ai/providers/{id}/key:
     put:
       operationId: setAiProviderKey
-      summary: Set a provider's key (the owner in person, on the web page)
+      summary: Set a provider's key, or allow the saved keys at its new address (the owner in person, on the web page)
       description: >
         Stored encrypted under the reserved `ai.apikey.` prefix and never shown again by any endpoint.
-        There is no MCP tool for this on purpose: a key typed into a chat stays in that chat's history.
+        No MCP tool sets a key, on purpose: a key typed into a chat stays in that chat's history.
+        Send `api_key` to set a key, or `confirm_hosts` to let the keys already saved for this provider
+        (the owner's and the agents') go to the hosts it sends to now, as `auth.key_held.sends_to` lists
+        them. `confirm_hosts` works for a provider of the node too, for the keys the owner's agents have
+        for it, and over MCP it is `aimeat_ai_provider_key_allow`.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -27309,12 +27404,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [api_key]
+              description: One of the two.
               properties:
                 api_key: { type: string }
+                confirm_hosts: { type: array, items: { type: string }, description: 'The hosts the provider sends to now, from auth.key_held.sends_to.' }
       responses:
         '200':
-          description: data.saved.
+          description: data.saved for a key; data.confirmed for confirm_hosts, true when a saved key was allowed at the hosts and false when none was waiting.
           content:
             application/json:
               schema:
@@ -27325,6 +27421,12 @@ paths:
           $ref: '#/components/responses/AimeatError'
         '404':
           $ref: '#/components/responses/AimeatError'
+        '409':
+          description: KEY_HOSTS_CHANGED, the provider sends to other hosts than the ones in confirm_hosts; nothing was allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
     delete:
       operationId: deleteAiProviderKey
       summary: Remove a provider's key
@@ -27357,8 +27459,11 @@ paths:
         AI_MODEL_NOT_ALLOWED; allowed for some, saved with a warning naming the others). The owner in
         person applies at once. An agent of theirs holding `memory:write-reserved` proposes first: the
         answer is the current and the proposed model with their prices and a confirm token bound to
-        exactly that change for ten minutes; the same body plus `confirm_token` applies it. An app
-        never. A model whose capability was tested before is untested again.
+        exactly that change for ten minutes; the same body plus `confirm_token` applies it, unless the
+        owner changed that capability after the proposal: then the answer is a new proposal with
+        `refused` { code: CHANGED_SINCE_PROPOSAL, message }. An app never. A capability the owner
+        switched off gets the model and stays off. A model whose capability was tested before is
+        untested again.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -27378,9 +27483,10 @@ paths:
       responses:
         '200':
           description: >
-            data { mode: applied, provider, capability, previous, model, warnings }, or for an agent's first
-            call data { mode: proposal, provider, capability, current, proposed, warnings, confirm_token,
-            expires_in_seconds, instructions }. A model is { model, name?, status?, price?: { in_per_mtok, out_per_mtok } }.
+            data { mode: applied, provider, capability, previous, model, capability_state, warnings }, or for
+            an agent's first call data { mode: proposal, refused?, provider, capability, current, proposed,
+            capability_state, warnings, confirm_token, expires_in_seconds, instructions }.
+            capability_state is { current, after }, each on, off or "not set up". A model is { model, name?, status?, price?: { in_per_mtok, out_per_mtok } }.
           content:
             application/json:
               schema:
@@ -27492,8 +27598,9 @@ paths:
         region) and openrouterRegionFallback (off, us, any, or null for the node's default: what
         happens to a model the region does not offer; off refuses with AI_MODEL_NOT_IN_REGION). `agent`
         sets that agent's own defaults instead. The owner applies at once; an agent holding
-        `memory:write-reserved` gets a proposal with a `confirm_token` bound to the exact change; an
-        app is refused.
+        `memory:write-reserved` gets a proposal with a `confirm_token` bound to the exact change, and a
+        new proposal with `refused` { code: CHANGED_SINCE_PROPOSAL, message } when the owner changed the
+        routing after the first; an app is refused.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -27588,7 +27695,9 @@ paths:
         binding is the owner's approval of what that app may run. Every problem is answered at once.
         The owner applies at once. An agent holding `memory:write-reserved` gets a proposal
         (`mode: proposal`, `current`, `proposed`, `confirm_token`, `expires_in_seconds`) and applies
-        exactly that change by sending it again with the token within ten minutes. An app, and a
+        exactly that change by sending it again with the token within ten minutes; when the owner changed
+        those roles or bindings after the proposal, the answer is a new proposal with `refused`
+        { code: CHANGED_SINCE_PROPOSAL, message }. An app, and a
         session from another node, is refused.
       tags: [Memory]
       security:
@@ -27970,6 +28079,11 @@ paths:
         `ext:invoke` the agent no longer holds.
 
 
+        A job whose model call has no room in the daily AI budget only because of the account's calls
+        still running is not refused: it stays `queued` with `waiting` (a sentence that names the calls)
+        and runs when one of them ends, for at most ten minutes. A budget really spent ends it `failed`.
+
+
         Requires an owner session or a token with `ai:use`.
       tags: [Memory]
       security:
@@ -28161,9 +28275,13 @@ paths:
         Every provider the operator made available (the configured one, the operator's own, the
         built-in local examples they switched on) and the owner's own. Each is `{ id, title, kind
         (hosted | local), source (node | builtin | owner), url, model, auth: { type, env?, optional?,
-        has_key? }, limits: { context_tokens, max_choice_options, score_levels }, capabilities,
+        has_key?, key_held? }, limits: { context_tokens, max_choice_options, score_levels }, capabilities,
         price_per_mtok, leaves, data_statement }`. Never a key. `auth.optional` marks a variable
         whose absence sends no key rather than refusing the call (the built-in laya and von).
+        `auth.key_held` is present when the owner's saved key is not sent because the provider's address
+        changed: `{ given_for, sends_to, own, agents, message }`, the hosts it was saved for and the ones
+        the provider sends to now; `has_key` is then false. The owner allows the key at the new address
+        or saves one again (`PUT /v1/ai/decide/providers/{id}/key`).
         `default` is the owner's choice (or the node's),
         `agents` the owner's choice per agent, and for an agent caller `this_agent` the one it gets.
 
@@ -28191,7 +28309,9 @@ paths:
         max_choice_options, score_levels: { min, max } }, capabilities?: { confidence, languages },
         price_per_mtok? (0 for local), adapter? }`. An id the node already uses is refused
         (`PROVIDER_ID_TAKEN`). The owner in person only: an agent or an app that could write a
-        provider could send the owner's states anywhere.
+        provider could send the owner's states anywhere. A saved key is bound to the host of the address
+        it was saved for: without a new `api_key`, a change of host keeps the key and does not send it
+        (`auth.key_held` in the answer) until the owner allows it; a change of path alone changes nothing.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -28242,6 +28362,52 @@ paths:
           $ref: '#/components/responses/AimeatError'
         '404':
           $ref: '#/components/responses/AimeatError'
+
+  /v1/ai/decide/providers/{id}/key:
+    put:
+      operationId: setDecideProviderKey
+      summary: Set the key of the owner's own decision provider, or allow the saved key at its new address (the owner in person)
+      description: >
+        Stored encrypted and never shown again by any endpoint. There is no MCP tool for this on
+        purpose: a key typed into a chat stays in that chat's history. Send `api_key` to set a key, or
+        `confirm_hosts` to let the key already saved for this provider go to the host it sends to now,
+        as `auth.key_held.sends_to` of `GET /v1/ai/decide/providers` lists it.
+      tags: [Memory]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of the two.
+              properties:
+                api_key: { type: string, maxLength: 512 }
+                confirm_hosts: { type: array, maxItems: 20, items: { type: string }, description: 'The host the provider sends to now, from auth.key_held.sends_to.' }
+      responses:
+        '200':
+          description: data.saved for a key; data.confirmed for confirm_hosts, true when the saved key was allowed at the host and false when none was waiting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400':
+          $ref: '#/components/responses/AimeatError'
+        '401':
+          $ref: '#/components/responses/AimeatError'
+        '403':
+          $ref: '#/components/responses/AimeatError'
+        '404':
+          $ref: '#/components/responses/AimeatError'
+        '409':
+          description: KEY_HOSTS_CHANGED, the provider sends to another host than the one in confirm_hosts; nothing was allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
 
   /v1/ai/decisions:
     get:
@@ -28644,7 +28810,10 @@ paths:
     post:
       operationId: testAgentAiKey
       summary: One tiny real call on the key that would pay for this agent (the owner in person)
-      description: '`data` is `{ ok, key_source, model?, code?, message? }`. `key_source` says which key in the order answered.'
+      description: >
+        `data` is `{ ok, key_source, model?, code?, message? }`. `key_source` says which key in the order
+        answered. A test the node's key pays is debited from the owner's allowance. For `decide`, a spent
+        allowance on the node's key is 402 `QUOTA_EXHAUSTED`; for `openrouter` it is `ok: false` with that code.
       tags: [Agents]
       security:
         - BearerAuth: []
@@ -28655,6 +28824,8 @@ paths:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '401':
+          $ref: '#/components/responses/AimeatError'
+        '402':
           $ref: '#/components/responses/AimeatError'
         '403':
           $ref: '#/components/responses/AimeatError'
@@ -28906,15 +29077,20 @@ paths:
       summary: Test the TypeSafe key that would pay for this owner
       description: >
         One tiny real call on fixed text, on the owner's own key when set and the node's otherwise.
-        Metered on the owner's budget; leaves no decision record. The owner in person only.
+        Metered on the owner's budget, and debited from their allowance when the node's key paid;
+        leaves no decision record. The owner in person only.
         `data` is `{ ok, key_source, model?, request_id?, code?, message? }`; a refused key is
-        `ok: false` with `code: INVALID_API_KEY`, not an HTTP error.
+        `ok: false` with `code: INVALID_API_KEY`, not an HTTP error. When the node's key would pay and
+        the allowance is spent, the answer is 402 `QUOTA_EXHAUSTED`, as for a decision. An account that was
+        never given an allowance, on a node that gives none, can still test: nothing is debited.
       tags: [Memory]
       security:
         - BearerAuth: []
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '402':
+          $ref: '#/components/responses/AimeatError'
         '403':
           $ref: '#/components/responses/AimeatError'
         '503':
@@ -28985,7 +29161,9 @@ paths:
         stays the same from picture to picture. `mask` redraws part of the first reference: a PNG
         whose transparent pixels mark the area to redraw. OpenRouter and xAI have no mask
         parameter, so there the mask goes to the model as one more picture with a sentence that
-        says what it is, and `mask_mode` answers `guided`; elsewhere it is `native`. A key is read
+        says what it is, and `mask_mode` answers `guided`; elsewhere it is `native`. The pictures are
+        read after the call is counted against the account's AI call limit (429 RATE_LIMITED), so a
+        call that names a missing file counts too. A key is read
         in the caller's own storage; an agent also reaches a picture it made itself, which this
         route stored in its owner's storage. The model needs to take pictures as input, or the
         provider refuses (422).
@@ -29344,7 +29522,9 @@ paths:
         Audio comes from `storage_key` — resolved against the CALLER's own namespace, never an owner
         supplied in the body, so the endpoint cannot be pointed at another account's files (a key
         belonging to someone else answers 404, not 403: whether it exists is not information this
-        route gives away). `audio_base64` is a bounded fallback for a browser recording that has not
+        route gives away). The stored file is read after the call is counted against the account's AI
+        call limit (429 RATE_LIMITED), so a call that names a missing file counts too.
+        `audio_base64` is a bounded fallback for a browser recording that has not
         been stored yet; anything of real size goes through storage.
 
 
@@ -35451,7 +35631,9 @@ paths:
         caller's own OpenRouter model to suggest where the note belongs (organism → workspace →
         document space) and to draft a clean document title + markdown. Returns the suggestion,
         alternatives, an optional create-new hint, and the structure context (for override UI). The
-        materialize step runs client-side over the generic memory/organism APIs.
+        materialize step runs client-side over the generic memory/organism APIs. When the only key is
+        saved but held (the provider's address changed after it was saved), the 400 NO_OPENROUTER_KEY has
+        `reason: KEY_HELD`, `fix`, `agentFix` and `settingsUrl` in `error.details`.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -35484,7 +35666,7 @@ paths:
         librarian), and `delegate` (pass the work to one of the owner's AI-agent offers, grounded by the
         optional `catalogue`). Returns the plan plus the structure context. The steps are executed
         client-side over the generic AI (/v1/ai/complete), librarian (/v1/librarian/search) and agent
-        task/offer APIs; nothing is written here.
+        task/offer APIs; nothing is written here. A held key is refused as on `/v1/librarian/classify`.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -35528,7 +35710,8 @@ paths:
         Owner-scoped. Splits a (typically already enriched) note into 1–6 self-contained chunks and
         suggests a home (organism → workspace → document space) for each, drafting a clean title +
         markdown per chunk. Returns the chunks plus the structure context. The per-chunk materialize
-        runs client-side over the generic memory/organism APIs; nothing is written here.
+        runs client-side over the generic memory/organism APIs; nothing is written here. A held key is
+        refused as on `/v1/librarian/classify`.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -35561,7 +35744,8 @@ paths:
         grounding), the owner's model designs a reusable living-document template
         (title, description, charter, and 2–6 scoped sections, each with a suggested agent). Returns
         `{ template, model }`; nothing is written — the client saves/edits the template. Template
-        storage, deploy, and rendering are client-orchestrated over the generic memory/organism APIs.
+        storage, deploy, and rendering are client-orchestrated over the generic memory/organism APIs. A
+        held key is refused as on `/v1/librarian/classify`.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -35698,7 +35882,8 @@ paths:
         chooses which organism → workspace → RECORD TYPE best fits (generically, from what each
         workspace offers), drafts a title + content, and infers the completion condition + the field to
         quote back. Returns `{ suggestion, context:{organisms:[{id,name,workspaces:[{id,name,recordTypes}]}]} }`.
-        No model key → 4xx (the feature is gated on AI).
+        No model key → 4xx (the feature is gated on AI). A held key is refused as on
+        `/v1/librarian/classify`.
       tags: [Tracked Responses]
       security:
         - BearerAuth: []
@@ -35725,6 +35910,7 @@ paths:
         caller's AI produces a record value that conforms to that record type's ACTUAL (AI-authored,
         any-shape) JSON Schema, plus the schema-correct completion condition and the field to quote back.
         Validated against the schema server-side (one repair retry). Returns `{ value, condition, inject }`.
+        A held key is refused as on `/v1/librarian/classify`.
       tags: [Tracked Responses]
       security:
         - BearerAuth: []
@@ -43468,7 +43654,9 @@ paths:
         node's recommended models. With fields and no confirm_token: nothing changes; the answer is the
         current values, the proposal, the diff and a single-use confirm_token (10 minutes) bound to exactly
         this change, to show the owner. With the same fields and the token: the change is applied to the
-        owner's AI settings. The API key is never read or changed here. The same function as the MCP tool
+        owner's AI settings; when the owner changed one of these fields after an agent's proposal, nothing
+        is applied and the answer is a new proposal with `refused` { code: CHANGED_SINCE_PROPOSAL,
+        message }. The API key is never read or changed here. The same function as the MCP tool
         `aimeat_operator_ai_config`; the CLI and connector tool call this route. The owner, or an agent
         holding memory:write-reserved and memory:write-as-owner.
       tags: [AI]
@@ -43476,7 +43664,7 @@ paths:
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, additionalProperties: false, properties: {
-          daily_budget_usd: { type: number },
+          daily_budget_usd: { type: number, minimum: 0, maximum: 1000 },
           model: { type: string },
           reasoning_model: { type: string },
           execution_model: { type: string },
@@ -61842,6 +62030,8 @@ paths:
                             example: VALIDATION_ERROR
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          description: 'RETRY: the account''s own `app` agent was removed and is not all cleared yet. The code is not spent; send it again in a moment.'
 
   /v1/ghii/login/attach-email:
     post:
@@ -62240,6 +62430,8 @@ paths:
           description: >-
             TOO_MANY_ATTEMPTS — five codes were sent with this link, so it has ended; ask for a new link.
             RATE_LIMITED — too many requests from this network address (rate_limits.sign_in).
+        '503':
+          description: 'RETRY: the account''s own `app` agent was removed and is not all cleared yet. The link is not spent; open it again in a moment.'
 
   /v1/ghii/login/{provider}:
     get:
@@ -85830,7 +86022,9 @@ paths:
         explains), `stopped` (skipped — the schedule's agent is stopped, POST
         /v1/agents/{name}/stop; the run is not made up later, and the next run
         happens at its time), `limited` (skipped — a run limit such as daily/max was
-        reached), or `error` (the job ran but failed; `data.reason` has the
+        reached, or the owner's other calls of this kind (runs started this way, workflow
+        checks) still held the rest of today's AI budget after a wait of up to 15 seconds;
+        `data.reason` says which, and nothing was sent to the model), or `error` (the job ran but failed; `data.reason` has the
         message). A manual run only defers to a genuinely running (active/stalled)
         occurrence — a paused/queued/archived one no longer blocks it.
         A caller that is not the owner in person also holds the scope for what the
@@ -97595,8 +97789,9 @@ paths:
         `whose_money.house` is the operator's own bill (people spending the node's key because they
         had not brought their own), `whose_money.own` is other people's own provider accounts and
         costs the operator nothing, and `whose_money.ledger` is a third count off a different table
-        and the larger set. `ceiling_usd` is the free grant times the number of accounts: the most
-        the server's key can cost before somebody is refused.
+        and the larger set. A call an agent reports through its telemetry is in `own`, never in
+        `house`. `ceiling_usd` is the free grant times the number of accounts: the most the server's
+        key can cost before somebody is refused.
         THE LIMIT WORTH STATING: `keys.chat.metered_here` is false, because every chat turn is spent
         from a key passed to a child process, so no figure here contains any of it. GET
         /v1/admin/usage/keys asks the provider what that key actually spent.
@@ -103248,9 +103443,11 @@ paths:
       tags: [Agents]
       summary: Delete an agent
       description: |
-        Ends an agent: revokes its live sessions, deletes the record, and evicts its telemetry. The
-        sessions go first, so a deleted agent's tokens stop working immediately rather than staying
-        valid for the rest of their 90 days.
+        Ends an agent: deletes the record, ends its credentials, clears what it had been given by name
+        and evicts its telemetry. The record goes first, and no token or key of an agent without a
+        record works, so a deleted agent stops immediately rather than when its tokens expire. When the
+        record cannot be deleted, the call fails and the agent keeps everything it had. When a later
+        step fails, the node finishes it at its next start, or when an agent of the same name is made.
 
         The agent's tasks go with it: its classic tasks, the Agent v2 tasks assigned to it, the
         Agent v2 turns sent to it and its Agent v2 push targets (with any target bound to one of
@@ -106171,6 +106368,26 @@ paths:
                               stt_max_mb:
                                 type: integer
                                 description: The largest audio file transcription takes, in megabytes (AIMEAT_STT_MAX_MB).
+                          version:
+                            type: string
+                            description: |
+                              The version of the daily budget, the app limits and the allowlist as stored. A save
+                              made from this answer sends it back as `if_version`. Other parts of the AI settings,
+                              such as the model choices, do not change it.
+                          problems:
+                            type: array
+                            description: |
+                              Only when `daily_budget_usd`, `app_quotas` or `app_allowlist` holds a value
+                              stored before the write checked it, which the call checks do not read (a
+                              budget that is not a number is the default budget; a cap that is not a
+                              number caps nothing; an allowlist that is not a list limits no app). Save the
+                              field again to correct it, or name it in `repair` of the POST, which takes out
+                              only what is not valid.
+                            items:
+                              type: object
+                              properties:
+                                field: { type: string, enum: [daily_budget_usd, app_quotas, app_allowlist] }
+                                message: { type: string }
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -106182,7 +106399,25 @@ paths:
         agent holding `memory:write-reserved` (outside every wildcard) and `memory:write-as-owner`, the
         scopes aimeat_operator_ai_config asks; the agent writes the OWNER's settings. An agent without
         either scope is refused with 403 SCOPE_DENIED; an app grant and an ecosystem app with 403.
-        `daily_budget_usd` must be between 0 and 1000.
+        `daily_budget_usd` is a number between 0 and 1000; left out or null leaves the budget as it is, and
+        any other value (a number written as text included) is refused with 400 INVALID_BUDGET.
+        `app_quotas` holds at most 1000 apps, each with a
+        `daily_usd` of 0 or more (left out or null: no cap of its own) and no other field; `app_allowlist`
+        is null or at most 1000 app names; a name has at most 300 characters. Any other value is refused
+        with 400 INVALID_BODY naming the entry. A field this route does not know, such as `model` (use
+        POST /v1/ai/config), is refused with 400 INVALID_BODY naming it. The other fields GET answers
+        (`defaults`, `limits`, `problems`, `version`) and `owner_scope` are accepted and set nothing. A
+        refused body saves nothing.
+        `if_version` is the `version` of the GET this save was made from. When the budget, the app limits or
+        the allowlist changed after that, the answer is 409 VERSION_CONFLICT and nothing is saved. Left out,
+        the save applies whatever is stored.
+        `repair` names the settings that GET answered in `problems` and that the node corrects itself, on
+        the value stored at that moment: an allowlist that is not a list and caps that are not an object
+        become null, a list keeps its valid names (with none left it still blocks every app), and the caps
+        keep every cap that is valid (a negative one becomes 0). A valid value stays as it is, so a client
+        that read an older one replaces nothing. `repaired` in the answer names what changed. A setting
+        that the same body also sets is refused with 400 INVALID_BODY. A cap saved for one author's app
+        (`bob/notes.html`) wins over the cap of the bare file name (`notes`).
       security:
         - BearerAuth: []
       requestBody:
@@ -106192,17 +106427,31 @@ paths:
             schema:
               type: object
               properties:
-                daily_budget_usd: { type: number, minimum: 0, maximum: 1000 }
+                daily_budget_usd: { type: number, minimum: 0, maximum: 1000, nullable: true }
                 app_quotas:
                   type: object
+                  nullable: true
+                  maxProperties: 1000
                   additionalProperties:
                     type: object
+                    nullable: true
+                    additionalProperties: false
                     properties:
-                      daily_usd: { type: number }
+                      daily_usd: { type: number, minimum: 0, nullable: true }
                 app_allowlist:
                   type: array
                   nullable: true
-                  items: { type: string }
+                  maxItems: 1000
+                  items: { type: string, minLength: 1, maxLength: 300 }
+                repair:
+                  type: array
+                  minItems: 1
+                  description: The settings whose stored value the node corrects, leaving a valid one as it is.
+                  items: { type: string, enum: [app_quotas, app_allowlist] }
+                if_version:
+                  type: string
+                  minLength: 1
+                  description: The `version` GET answered. The save applies only while it is still the version stored.
       responses:
         '200':
           description: Settings saved
@@ -106217,12 +106466,22 @@ paths:
                         type: object
                         properties:
                           saved: { type: boolean }
+                          repaired:
+                            type: array
+                            description: Only with `repair`. The settings the node corrected; empty when what is stored is valid.
+                            items: { type: string, enum: [app_quotas, app_allowlist] }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: VERSION_CONFLICT, the settings changed after `if_version`. Nothing was saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
   /v1/build:
     get:
       operationId: getBuildInfo
@@ -115568,6 +115827,8 @@ paths:
         What the node's own key has cost, against what people paid for with their own. The split is
         the same field the monthly billing rollup uses: `own` is the person's own account and costs
         the operator nothing, `node` is the server's key. The ten biggest spenders of the server's key are named.
+        A call an agent reports through its telemetry counts under `own`, whatever key the report names,
+        because the server did not make it.
         The built-in chat agent is reported beside these figures and deliberately not summed with
         them: its turns run on one process-wide provider key, never reach the ledger, and are
         invisible to every total here. Operator only.
