@@ -15,6 +15,7 @@
  * @structure dataTable(ctx, g) · functionFlow(g, detail)
  * @usage import { dataTable, functionFlow } from './how-it-works.js';
  * @version-history
+ *   v1.4.1 — 2026-12-22 — The AI lane names who really pays (`function.paid_by`), not what `payers` declares.
  *   v1.4.1 — 2026-12-23 — A shipped AI function's data map and input fields are described in the page's
  *     language (js/services/seeded-text.js).
  *   v1.4.0 — 2026-12-13 — A sold function's AI lane says it runs on the author's AI account and the buyer pays per run.
@@ -157,7 +158,7 @@ export function functionFlow(g, detail) {
   if (!def) return null;
   const body = def.body;
   const prompt = !body || body.kind === 'prompt';
-  const payer = def.payers?.default || 'caller';
+  const payer = detail.function.paid_by || def.payers?.default || 'caller';
   const payerWord = payer === 'buyer' ? x('flow.paysBuyer') : payer === 'owner' ? x('flow.paysOwner') : payer === 'node' ? x('flow.paysNode') : x('flow.paysCaller');
   // A workflow the owner's side may read is drawn step by step; anyone else sees one step.
   const wf = body?.kind === 'workflow' && detail.workflow?.steps?.length ? stepGraph(detail.workflow) : null;

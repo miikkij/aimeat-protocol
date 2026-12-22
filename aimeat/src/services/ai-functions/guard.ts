@@ -18,6 +18,8 @@
  *   structural rule stands either way: a function that handles outside content writes nothing past a mark.
  * @structure HELD_KINDS · contentVerdict(input) · holdForContent(deps, …)
  * @version-history
+ *   v1.2.0 — 2026-12-22 — One open item per function, which counts its held runs, and one notice a day
+ *     (security review portion 33, F-f9bc0d132a).
  *   v1.1.1 — 2026-12-23 — The open item and the notification are written in the person's language.
  *   v1.1.0 — 2026-12-12 — Every key and string of the input is read, at every depth, and an input the check cannot read to its end is held (security review of phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
@@ -26,7 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { detectRiskRules } from '../content/risk-rules.js';
 import type { RiskKind } from '../content/risk-types.js';
-import { addItem } from '../open-items.js';
+import { addItemOnce } from '../open-items.js';
 import { emitChange } from '../event-bus.js';
 import type { Locale } from '../../i18n.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
@@ -102,14 +104,20 @@ export async function holdForContent(
 ): Promise<never> {
   const found = verdict.kinds.join(', ');
   try {
+    // One item per function while it stands, with the number of held runs in it, and one notice a day:
+    // the held text is somebody else's, who can send it again and again.
     const lang = await recipientLocale(storage, personGhii);
     const vars = { title, found: verdict.kinds.map(k => KIND_WORDS[k]?.[lang] ?? k).join(', ') };
-    const item = await addItem(storage, personGhii, {
-      title: fillNotifTemplate(HELD_ITEM[lang], vars).slice(0, 200),
-      kind: 'capability', origin: ref, object: { type: 'ai-function', id: ref }, by: 'ai',
+    const held = (n: number) => ({
+      title: fillNotifTemplate((n > 1 ? HELD_ITEM_AGAIN : HELD_ITEM)[lang], { ...vars, n: String(n) }).slice(0, 200),
+      prompt_args: { held_runs: n },
     });
-    if (item) emitChange('open-items', personGhii);
-    await sendLocalizedNotice(storage, personGhii, { type: 'ai_function_content_held', link: '/v1/home' }, HELD_NOTICE, vars);
+    const kept = await addItemOnce(storage, personGhii, {
+      ...held(1), kind: 'capability', origin: ref, object: { type: 'ai-function', id: ref }, by: 'ai',
+    }, standing => held(1 + (Number(standing.prompt_args?.held_runs) || 1)));
+    if (kept) emitChange('open-items', personGhii);
+    const toldToday = !!kept?.before && kept.before.updatedAt.slice(0, 10) === kept.item.updatedAt.slice(0, 10);
+    if (!toldToday) await sendLocalizedNotice(storage, personGhii, { type: 'ai_function_content_held', link: '/v1/home' }, HELD_NOTICE, vars);
   } catch (err) {
     logger.warn('ai-function guard: the person was not told of a held run', { ref, error: String(err) });
   }

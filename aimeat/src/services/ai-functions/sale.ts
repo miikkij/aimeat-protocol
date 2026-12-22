@@ -13,9 +13,11 @@
  *   The price model and the fee are the priced app tool's, the same path the spec names for selling
  *   (doc-mxjp18xajruw section 20).
  * @structure functionCoordinate(ownerName, name) · assertMayBuy(ref, spend, freeRun) · chargeSoldRun(deps, args) ·
- *   endSoldContracts(storage, ownerGhii, ownerName, name)
+ *   holdsContract(storage, reader, ownerName, name) · endSoldContracts(storage, ownerGhii, ownerName, name)
  * @usage import { chargeSoldRun } from './sale.js';
  * @version-history
+ *   v1.2.0 — 2026-12-22 — holdsContract: a sold function's card shows its instructions to a buyer only
+ *     (security review portion 33, F-05e40bc1fa).
  *   v1.1.0 — 2026-12-13 — The caller's session goes to the chokepoint, so a hosted app is asked contract:spend
  *     and its spending cap as on every other metered path (change-prover run on 61de2c1b70, defect 2).
  *     assertMayBuy: a dry run and a version comparison of a sold function are its author's only (defect 1
@@ -27,7 +29,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { authoriseMeteredCall } from '../metered/access.js';
-import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../metered/entitlements.js';
+import { listEntitlementsByProvider, listGrantsByProvider, readEntitlementForCall, revokeEntitlement, revokeGrant } from '../metered/entitlements.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { FunctionRunError } from './run-error.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -69,6 +71,12 @@ export function assertMayBuy(ref: string, spend: (SpendSession & { kind: CallerK
       `${ref} is sold per run, and a run spends your owner's contract, which needs the permission ${SPEND_WORD}. The owner gives it on this agent's page in Settings & Controls.`,
       { required: SPEND_WORD });
   }
+}
+
+/** Whether `reader` holds a contract or a grant for the function that is in force now. */
+export async function holdsContract(storage: Storage, reader: string, ownerName: string, name: string): Promise<boolean> {
+  const coord = functionCoordinate(ownerName, name);
+  return (await readEntitlementForCall(storage, reader, coord.ext, coord.action))?.state === 'active';
 }
 
 /** What a settled run calls once it knows how it ended: `accrue` when it delivered, `refund` when it did not. */

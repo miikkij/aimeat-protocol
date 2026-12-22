@@ -20,6 +20,8 @@
  * @usage
  *   const rec = await readFunction(storage, ownerGhii, 'rate-offer');
  * @version-history
+ *   v1.2.1 — 2026-12-22 — publishFunctionVersion() takes when the grants were given (an update plan), and the
+ *     row names the payer that really pays (security review portion 33, F-9036d5c202, F-be45e47a3d).
  *   v1.2.0 — 2026-12-13 — The row's usage says who pays as the function's payer is: the caller, its author (with its
  *     quota), this AIMEAT, or a buyer under a contract. It said "your key pays" for every function.
  *   v1.1.0 — 2026-12-12 — loadFunctionForRow moved here from ops.ts unchanged, so the run, the job and the plan read it without an import cycle (phase 2).
@@ -28,6 +30,7 @@
 import { createHash } from 'node:crypto';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { serviceRecords } from '../service-records.js';
+import { payerOf } from './contract.js';
 import { compareSemver, functionRef, parseFunctionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 
 /** The record prefix in the account's service namespace. */
@@ -75,7 +78,7 @@ export class FunctionRecordRefusal extends Error {
  * publishes at the same moment never lose one another's version, and an older one is refused.
  */
 export async function publishFunctionVersion(
-  storage: Storage, ownerGhii: string, def: AiFunctionDefinition, publishedBy: string,
+  storage: Storage, ownerGhii: string, def: AiFunctionDefinition, publishedBy: string, grantedAt?: string,
 ): Promise<AiFunctionRecord> {
   return functionRecords(storage).update(ownerGhii, def.name, live => {
     if (!live) throw new FunctionRecordRefusal(404, 'NOT_FOUND', 'The function was removed while the new version was published.');
@@ -85,7 +88,7 @@ export async function publishFunctionVersion(
     const now = new Date().toISOString();
     return {
       ...live, current: def.version, updatedAt: now,
-      versions: [{ version: def.version, def, publishedAt: now, publishedBy }, ...live.versions].slice(0, LIMITS.versionsKept),
+      versions: [{ version: def.version, def, publishedAt: now, publishedBy, ...(grantedAt ? { grantedAt } : {}) }, ...live.versions].slice(0, LIMITS.versionsKept),
     };
   });
 }
@@ -97,7 +100,7 @@ export async function removeFunction(storage: Storage, ownerGhii: string, name: 
 /** The words the row's usage gives an agent: how to call it, and who pays as its payer is. */
 function usageOf(ref: string, def: AiFunctionDefinition): string {
   const call = `aimeat_capabilities_invoke { id: '${ref}', input: {...}, version?: 'x.y.z' } or POST /v1/capabilities/${encodeURIComponent(ref)}/invoke { input, version? }.`;
-  const payer = def.payers?.default ?? 'caller';
+  const payer = payerOf(def);
   const pays = payer === 'buyer' && def.sale
     ? `It is sold per run at ${def.sale.price} ${def.sale.currency}: accept its offering first (aimeat_exchange_offerings, then aimeat_exchange_accept); each run takes the price from your contract, runs on its author's AI, and a run that fails costs nothing.`
     : payer === 'owner'

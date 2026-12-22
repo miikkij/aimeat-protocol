@@ -30,13 +30,15 @@
  *     like the home's `initialized`. A satisfied suggestion stops being offered rather than being
  *     written done, so it comes back if the situation unwinds — right for a suggestion, wrong for
  *     something a person switched on themselves.
- * @structure OPEN_ITEMS_KEY · OpenItem · readList · listItems · showItems · addItem · patchItem ·
+ * @structure OPEN_ITEMS_KEY · OpenItem · readList · listItems · showItems · addItem · addItemOnce · patchItem ·
  *   closeItem · itemStats · evaluateCloses · closeItemsForTask
  * @usage
  *   import { listItems, addItem } from '../services/open-items.js';
  *   const open = await listItems(storage, config, ownerGhii, owner);
  *   const shown = await showItems(storage, config, readerFor({ storage, config }, req.auth), owner);
  * @version-history
+ *   2026-12-22 — addItemOnce: one item per origin and object, changed when the origin asks again
+ *     (security review portion 33, F-f9bc0d132a).
  *   v1.3.0 — 2026-12-23 — `detail`: where the thing was left and what comes next, in at most
  *     MAX_DETAIL characters, so an item found in a past conversation can be picked up without the
  *     conversation (skill aimeat-past-conversations).
@@ -418,12 +420,9 @@ export async function getItem(
     return list.items.find(i => i.id === id) ?? null;
 }
 
-/** Switch something on. Returns the item, or null when the list is full. */
-export async function addItem(
-    storage: Storage, ownerGhii: string, input: ItemInput,
-): Promise<OpenItem | null> {
+function newItem(input: ItemInput): OpenItem {
     const now = new Date().toISOString();
-    const item: OpenItem = {
+    return {
         id: randomUUID(),
         title: input.title,
         detail: input.detail ?? null,
@@ -440,9 +439,36 @@ export async function addItem(
         createdAt: now,
         updatedAt: now,
     };
+}
+
+/** Switch something on. Returns the item, or null when the list is full. */
+export async function addItem(
+    storage: Storage, ownerGhii: string, input: ItemInput,
+): Promise<OpenItem | null> {
+    const item = newItem(input);
     return mutateList(storage, ownerGhii, (list) => {
         if (list.items.length >= MAX_ITEMS) return { list, result: null };
         return { list: { ...list, items: [...list.items, item] }, result: item };
+    });
+}
+
+/**
+ * Switch something on that one origin may ask for again and again: while an item of the same origin and
+ * object is on the list, `again` changes that one instead of adding another. `before` is the item as it
+ * stood, absent for a new one. Null when the list is full.
+ */
+export async function addItemOnce(
+    storage: Storage, ownerGhii: string, input: ItemInput, again: (standing: OpenItem) => ItemPatch,
+): Promise<{ item: OpenItem; before?: OpenItem } | null> {
+    const fresh = newItem(input);
+    return mutateList<{ item: OpenItem; before?: OpenItem } | null>(storage, ownerGhii, (list) => {
+        const before = list.items.find(i => i.origin === fresh.origin && i.object?.type === fresh.object?.type && i.object?.id === fresh.object?.id);
+        if (before) {
+            const item = { ...before, ...again(before), updatedAt: fresh.updatedAt };
+            return { list: { ...list, items: list.items.map(i => (i.id === before.id ? item : i)) }, result: { item, before } };
+        }
+        if (list.items.length >= MAX_ITEMS) return { list, result: null };
+        return { list: { ...list, items: [...list.items, fresh] }, result: { item: fresh } };
     });
 }
 

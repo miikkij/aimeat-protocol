@@ -32,6 +32,8 @@
  *   const actors = [invokingActor(storage, config.nodeId, caller)];
  *   const ask = askActors({ storage, config }, actors);   // allowed | refused | ask (requester)
  * @version-history
+ *   2026-12-22 — principalActor answers a session with the named words for a run in the owner's name that
+ *     holds a list of words (an AI function's), and not the owner in person (security review portion 33, C2).
  *   v1.0.1 — 2026-10-27 — installerActor passes the extension's installedAt to the keep check
  *     (secaudit2026oct26, keep-matched-by-reusable-identifier).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v68 and v69).
@@ -39,7 +41,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage, ExtensionRecord } from '../storage/interface.js';
 import type { WorkflowRun, WorkflowSaver } from '../models/workflow-schemas.js';
-import { callerFromAuth, type CallerContext, type CallerKind } from './caller-context.js';
+import { agentSessionCaller, callerFromAuth, type CallerContext, type CallerKind } from './caller-context.js';
 import { publishAskOf, type PublishAsk } from './publish-requests/ask.js';
 import type { PublishStoreCtx } from './publish-requests/store.js';
 import { saverAuthority } from './workflow/trigger-authority.js';
@@ -82,6 +84,8 @@ export function invokingActor(
  * that is gone holds none, so the gate asks the owner about it.
  */
 export async function principalActor(storage: Storage, nodeId: string, ownerName: string, who: WorkflowSaver): Promise<PublishActor> {
+    // An AI function in its owner's name: the account with only the words the owner gave the function.
+    if (who.kind === 'owner' && who.scopes) return { caller: agentSessionCaller(`${ownerName}@${nodeId}`, ownerName, who.scopes, nodeId, storage) };
     if (who.kind === 'owner') return ownerActor(storage, nodeId, ownerName);
     const now = await saverAuthority(storage, who);
     const scopes = now.gone ? [] : now.scopes;

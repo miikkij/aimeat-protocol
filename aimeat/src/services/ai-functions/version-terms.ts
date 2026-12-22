@@ -1,0 +1,42 @@
+/**
+ * @file src/services/ai-functions/version-terms.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What a pinned older version of an AI function runs with for a caller outside its owner's
+ *   side: the body and the schemas are the pinned version's, and the terms are the current version's.
+ *
+ *   The terms are who pays, the quota, the price, how open it is, in whose name it runs and its limits.
+ *   A function's record keeps earlier versions so that a caller can stay on the body it was built with.
+ *   They do not keep the earlier offer alive: an author who starts to sell a function, sets a quota or
+ *   closes it does so for every version (security review portion 33, F-f080c77c4a).
+ *
+ *   In the owner's name a version never holds more than its own author gave it: the current words are cut
+ *   to the ones the pinned version was published with, and a version that was never published to run as
+ *   its owner does not start to.
+ * @structure versionForOutsider(pinned, current)
+ * @usage const def = ownersSide ? pinned : versionForOutsider(pinned, current);
+ * @version-history
+ *   v1.0.0 — 2026-12-22 — Initial (security review portion 33).
+ */
+import type { AiFunctionDefinition } from './definition.js';
+import type { FunctionRunAs } from './contract.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+
+/** The words both lists give: `memory:*` beside `memory:read` gives `memory:read`. */
+function wordsInBoth(a: string[], b: string[]): string[] {
+  return [...new Set([...a.filter(w => scopeIsCovered(b, w)), ...b.filter(w => scopeIsCovered(a, w))])];
+}
+
+function runAsOf(pinned: FunctionRunAs, current: FunctionRunAs): FunctionRunAs {
+  if (current.default !== 'owner') return current;
+  if (pinned.default !== 'owner') return pinned;
+  return { ...current, ownerScopes: wordsInBoth(current.ownerScopes, pinned.ownerScopes) };
+}
+
+export function versionForOutsider(pinned: AiFunctionDefinition, current: AiFunctionDefinition): AiFunctionDefinition {
+  if (pinned.version === current.version) return pinned;
+  const out = { ...pinned, payers: current.payers, openness: current.openness, limits: current.limits, runAs: runAsOf(pinned.runAs, current.runAs) };
+  if (current.quota) out.quota = current.quota; else delete out.quota;
+  if (current.sale) out.sale = current.sale; else delete out.sale;
+  return out;
+}

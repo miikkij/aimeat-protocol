@@ -27,6 +27,8 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-22 — ctx.ai.fn is given what the caller may do, so an AI function in its owner's name with only
+ *     some words keeps them in the functions its extension body calls (security review portion 33, C2).
  *   2026-12-22 — ctx.ai watches the installer's account from the start of the run: no job and no
  *     function for an account erased meanwhile (ai/account-watch.ts; security review portion 31).
  *   2026-12-20 — ctx.caller.app: the hosted app of an app grant's call, read from the grant record by
@@ -268,7 +270,7 @@ export interface ExtensionInvokeArgs {
 /** ctx.ai with ctx.ai.fn beside start and result, when the AI function service registered its builder. */
 function withFunctionCall(
   ai: ExtensionCtx['ai'],
-  args: { extName: string; installerGhii: string; asPrincipal?: string; chain?: unknown; caller?: { gaii: string; kind: string }; account?: AccountWatch },
+  args: { extName: string; installerGhii: string; asPrincipal?: string; chain?: unknown; caller?: { gaii: string; kind: string; scopes?: string[] }; account?: AccountWatch },
 ): ExtensionCtx['ai'] {
   const build = extensionFnBuilder();
   return ai && build ? { ...ai, fn: build(args) } : ai;
@@ -564,7 +566,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         extName: ext.name, installerGhii: `${ext.installedBy}@${config.nodeId}`,
         ...(ext.installedByPrincipal?.includes('#') && ext.installedByPrincipal === caller.gaii ? { asPrincipal: caller.gaii } : {}),
         ...(args.functionChain !== undefined ? { chain: args.functionChain } : {}),
-        caller: { gaii: caller.gaii, kind: caller.kind }, account: installer,
+        caller: { gaii: caller.gaii, kind: caller.kind, scopes: caller.scopes }, account: installer,
       }),
       buy: async (appRef: string, tool: string, buyInput?: Record<string, unknown>) => {
         const { buyForExtension } = await import('./purchase.js');

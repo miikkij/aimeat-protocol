@@ -12,6 +12,7 @@
  * @structure eraseFromFunctions(storage, nodeId, name) · takeAgentOffFunctions(storage, gaii)
  * @usage const n = await eraseFromFunctions(storage, nodeId, name);   // name-bound-grants-erasure.ts
  * @version-history
+ *   v1.2.2 — 2026-12-22 — `before` reads when a version's grants were given (grantedAtOf; security review portion 33, F-9036d5c202).
  *   v1.2.1 — 2026-12-22 — takeAgentOffFunctions() takes `before`, for a retry (security review portion 31, round 10).
  *   v1.2.0 — 2026-12-22 — takeAgentOffFunctions(): a grant to a removed agent goes with it, so a new agent
  *     of the same name does not have it (security review portion 31).
@@ -24,7 +25,7 @@ import { logger } from '../../utils/logger.js';
 import { functionRecords } from './store.js';
 import { clearQuotaCountsOf } from './quota.js';
 import { forgetCaller } from './trace.js';
-import type { AiFunctionRecord } from './definition.js';
+import { grantedAtOf, type AiFunctionRecord } from './definition.js';
 
 const PAGE = 200;
 
@@ -45,7 +46,7 @@ async function* everyFunction(storage: Storage): AsyncGenerator<{ owner: string;
  * up to `before`. Answers whether it had one.
  */
 async function takeGrantsOff(storage: Storage, owner: string, fn: string, isTheirs: (grant: string) => boolean, before?: string): Promise<boolean> {
-  const has = (v: AiFunctionRecord['versions'][number]) => !(before !== undefined && v.publishedAt > before) && (v.def.visibility?.grants ?? []).some(isTheirs);
+  const has = (v: AiFunctionRecord['versions'][number]) => !(before !== undefined && grantedAtOf(v) > before) && (v.def.visibility?.grants ?? []).some(isTheirs);
   const named = (r: AiFunctionRecord | null) => !!r && r.versions.some(has);
   if (!named(await functionRecords(storage).get(owner, fn))) return false;
   // The update writes on the version it read, so an owner's publish in between is never lost.

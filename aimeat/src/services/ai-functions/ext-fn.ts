@@ -21,6 +21,8 @@
  *   A WORKFLOW OR EXTENSION BODY runs only for a caller on the owner's side, as that caller; a call
  *   another account, a visitor or a party started runs a prompt body only (secreview phase 2, finding 2).
  * @version-history
+ *   2026-12-22 — A function in its owner's name with only some words keeps them in the functions its
+ *     extension body calls (security review portion 33, C2).
  *   2026-12-22 — A run whose installer's account was erased meanwhile runs no further function
  *     (security review portion 31).
  *   2026-12-15 — The call counts in the extension's bucket for the calling account, not in the
@@ -59,7 +61,10 @@ export function buildExtensionFnCall(deps: { storage: Storage; config: AimeatCon
       if (typeof ref !== 'string' || !ref) return { ok: false, code: 'INVALID_INPUT', message: 'ctx.ai.fn takes the function\'s id, aifn:<owner>/<name>.' };
       const rec = await reachableFunction(deps.storage, principal, ref);
       const session = { principal, ownerGhii: ownerGhiiOf(principal), payer: principalCaller(principal).payer, visitor: false, anonymous: false };
-      const run = await runAiFunction(deps, { session, ai: aiCallerOfPrincipal(principal), aiAllowed: true, appId: `ext:${extName}`, bodiesAllowed: onOwnersSide || !!asPrincipal }, rec, input, {
+      // An agent-kind caller under the account's own name is an AI function in its owner's name
+      // (body-extension.ts): the functions its action calls keep the words that function was given.
+      const narrow = onOwnersSide && caller?.kind === 'agent' && !caller.gaii.includes('#') ? { narrow: caller.scopes ?? [] } : {};
+      const run = await runAiFunction(deps, { session, ai: aiCallerOfPrincipal(principal), aiAllowed: true, appId: `ext:${extName}`, bodiesAllowed: onOwnersSide || !!asPrincipal, ...narrow }, rec, input, {
         ...(typeof opts?.version === 'string' ? { version: opts.version } : {}),
         ...(isChain(chain) ? { chain } : {}),
         // The turn is the extension's, for the calling account, paid by the installer (limits.ts).

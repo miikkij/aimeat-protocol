@@ -26,6 +26,8 @@
  *   const version = enterCall(chain, ref, opts.version);        // throws a FunctionRunError
  *   const inner = bodyChainOf(chain, ref, def);                 // what the body's own calls see
  * @version-history
+ *   v1.0.2 — 2026-12-22 — Each body's chain has its own id, so an inner workflow body no longer resets the
+ *     cost ceiling of the outer one (security review portion 33, F-aefb3bf138).
  *   v1.0.1 — 2026-12-22 — `ended`: whether the work the chain was started for has ended (security review portion 31, round 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
@@ -125,6 +127,10 @@ export function bodyChainOf(chain: RunChain, ref: string, def: AiFunctionDefinit
   const ceilings = [chain.ceilingUsd, def.limits.maxCostUsdPerRun].filter((x): x is number => typeof x === 'number');
   return {
     ...chain,
+    // A handle of its own: an inner body that ended would otherwise take the outer body's live chain
+    // away with it, and the outer run's later steps would count their spend from its start again. The
+    // spend and the trace stay the shared objects.
+    id: randomUUID(),
     depth: chain.depth + 1,
     path: [...chain.path, ref],
     locks,

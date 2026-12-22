@@ -12,17 +12,19 @@
  *   keeps one key and a quiet one ends with its last run (the record's TTL). It is the owner's: the
  *   owner sees who, when, how many and what it cost, never the caller's input or result (section 14).
  *   The computed half of the data map reads it (functionFacts), and so do the findings.
- * @structure TraceRun · recordRun · readRuns · placesOf · placeOfAnswer · forgetCaller · removeRunsOf
+ * @structure TraceRun · recordRun · readRuns · placesOf · findingFacts · placeOfAnswer · forgetCaller · removeRunsOf
  * @version-history
+ *   2026-12-22 — findingFacts: the card and the register ask the findings of the same facts (security review portion 33, C5).
+ *   2026-12-22 — `dryRun`: a dry run the owner paid for leaves its line (security review portion 33, F-f7910e3471).
  *   2026-12-22 — ERASED_CALLER, which a run whose caller was erased while it ran also writes.
  *   v1.1.0 — 2026-12-12 — Runs that end at the same moment each land (jittered rounds); an erased caller is forgotten (change-prover, phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { serviceRecords } from '../service-records.js';
-import { regionOfCall } from './compliance.js';
+import { regionOfCall, sharedOutside } from './compliance.js';
 
 export const TRACE_MAX = 200;
 export const TRACE_DAYS = 30;
@@ -46,6 +48,8 @@ export interface TraceRun {
   cached?: boolean;
   /** The content check held the run before any model call. */
   held?: boolean;
+  /** A development run that somebody outside the owner's side made and the owner paid for. */
+  dryRun?: boolean;
 }
 
 interface TraceRecord { runs: TraceRun[] }
@@ -91,6 +95,21 @@ export function placesOf(runs: TraceRun[]): Array<{ place: string; at: string }>
   const seen = new Map<string, string>();
   for (const r of runs) if (!r.held && !r.cached && !seen.has(r.place)) seen.set(r.place, r.at);
   return [...seen].map(([place, at]) => ({ place, at }));
+}
+
+/**
+ * What functionFindings (compliance.ts) reads beside the definition: the places the runs went, whether the
+ * function reaches anyone but its owner, and when it was last called. The newest run says that first: the
+ * row's own count is written by a direct call only, never by a workflow, a job or a schedule.
+ */
+export function findingFacts(
+  def: { visibility: { grants: string[]; bindings: unknown[] } },
+  cap: Pick<CapabilityRecord, 'visibility' | 'stats'>, rec: { createdAt: string }, runs: TraceRun[],
+): { places: Array<{ place: string; at: string }>; shared: boolean; lastCalledAt: string } {
+  return {
+    places: placesOf(runs), shared: sharedOutside(cap.visibility, def),
+    lastCalledAt: runs[0]?.at ?? cap.stats?.lastInvokedAt ?? rec.createdAt,
+  };
 }
 
 /**

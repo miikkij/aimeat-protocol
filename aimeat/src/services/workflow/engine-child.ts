@@ -27,6 +27,7 @@
  * @structure ChildDeps · startChild · settleChildren · openChildren · orphanChildren · afterPersist
  * @usage await startChild(deps, ownerGhii, run, step);   // engine-steps.ts dispatchStep, engine-fanout.ts per branch
  * @version-history
+ *   v1.2.1 -- 2026-12-22 -- A run of an AI function in its owner's name keeps its words in a child run (security review portion 33, C2).
  *   v1.2.0 -- 2026-12-12 -- afterPersist also wakes whoever waits in this process for the run to end (run-end.ts): an
  *     AI function whose body is a workflow (AI functions phase 2).
  *   v1.1.0 -- 2026-12-09 -- Security review of L5: no child below SUBFLOW_MAX_DEPTH at the start (finding 1); the tree's
@@ -111,7 +112,9 @@ export async function startChild(deps: ChildDeps, ownerGhii: string, run: Workfl
     const vars = Object.fromEntries(Object.entries(a.vars ?? {}).map(([k, v]) => [k, template(v, run.vars ?? {})]));
     const started = await deps.startRun(t.holderGhii, localAccountName(t.holderGhii), t.workflowId, {
       mode: run.mode === 'full-sandbox' ? 'full-sandbox' : 'full-live', vars,
-      caller: { roles: [...who.roles], scopes: [...who.scopes], principal: who.principal, ...(principal.kind === 'app' ? { appGrant: principal.id } : {}) },
+      caller: { roles: [...who.roles], scopes: [...who.scopes], principal: who.principal, ...(principal.kind === 'app' ? { appGrant: principal.id } : {}),
+        // An AI function in its owner's name keeps its words in the child, and the child records them.
+        ...(principal.kind === 'owner' && principal.scopes ? { narrowedOwner: true } : {}) },
       ...(t.ws ? { startedBy: starterName } : {}),
       child: { def, version, parent },
     });

@@ -20,6 +20,9 @@
  *   would choose cannot be checked before the call.
  * @structure PayContext · PayChoice · payContextFor · assertDataOwnerPolicy · refsOfRun
  * @version-history
+ *   v1.3.0 — 2026-12-22 — A workflow or extension in the owner's name is paid by the owner, whatever
+ *     `payers` says; a refusal of a closed function names no model (security review portion 33,
+ *     F-be45e47a3d and F-21358b9461).
  *   v1.2.0 — 2026-12-22 — The data owner's policy judges the type of the payer's provider that answers.
  *     It read the provider's id as a type and also accepted the model's name as OpenRouter's, so data
  *     went to an address the policy does not allow (security review portion 31, C4).
@@ -36,9 +39,9 @@ import { providersForOwner } from '../ai/provider-store.js';
 import { prepareAiCall } from '../ai/completion.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { FunctionRunError } from './run-error.js';
+import { closedError, FunctionRunError } from './run-error.js';
 import type { AiFunctionDefinition } from './definition.js';
-import type { Payer } from './contract.js';
+import { ownerRunsBody, type Payer } from './contract.js';
 
 /** Whose AI a prompt runs on, and what the trace may keep of it. */
 export interface PayContext {
@@ -79,10 +82,14 @@ export function payContextFor(
   if (choice.payMyself && def.payers.default === 'buyer' && !ownersSide) {
     throw new FunctionRunError('FUNCTION_SOLD', 403, `${ref} is sold per run: it runs on its author's AI under your contract, and pay "me" is not offered for it.`);
   }
-  const payerKind: Payer = choice.payMyself ? 'caller' : def.payers.default;
+  const asked: Payer = choice.payMyself ? 'caller' : def.payers.default;
+  // A workflow or an extension that runs in the owner's name makes its model calls on the owner's AI,
+  // so the owner pays whatever `payers` or the caller says: the caller's model policy, the quota and
+  // the trace follow who really pays.
+  const payerKind: Payer = asked === 'caller' && ownerRunsBody(def) ? 'owner' : asked;
   // On someone else's AI a caller picks only a model its author offered (adjustable, above); at Open
   // the free pick is on the caller's own AI, so it takes pay "me" (secreview phase 3, finding 3).
-  if (choice.model && payerKind !== 'caller' && !ownersSide && level === 'open') {
+  if (choice.model && asked !== 'caller' && !ownersSide && level === 'open') {
     throw new FunctionRunError('MODEL_NOT_OFFERED', 400, `${ref} runs on its owner's AI, where a caller does not pick the model. Send pay: "me" with the model to run it on your own AI.`);
   }
   const pinned = def.ai.provider && def.ai.model ? { provider: def.ai.provider, model: def.ai.model } : {};
@@ -116,8 +123,11 @@ export async function assertDataOwnerPolicy(
     throw new FunctionRunError('DATA_OWNER_POLICY', 409,
       `${ref} runs on its payer's AI, and your AI settings allow only the models on your list. The function does not name its model, so the node cannot tell before the call whether your data would go to a model you allow.`);
   }
-  if (!(await refsOfRun(deps, pay, model)).every(r => isAllowed(loaded.decision, r))) {
-    throw new FunctionRunError('DATA_OWNER_POLICY', 409, `${ref} runs on ${model}, which your AI settings do not allow for your data.`);
+  if (!(await refsOfRun(deps, ref, pay, model)).every(r => isAllowed(loaded.decision, r))) {
+    // A closed function does not name its model to a caller outside its owner's side, in a refusal either.
+    throw new FunctionRunError('DATA_OWNER_POLICY', 409, pay.reveal
+      ? `${ref} runs on ${model}, which your AI settings do not allow for your data.`
+      : `${ref} runs on a model that your AI settings do not allow for your data. It is a closed function, so the model is not named here.`);
   }
 }
 
@@ -129,7 +139,7 @@ export async function assertDataOwnerPolicy(
  * reference; a model with no provider is planned as the payer's call, and every provider that may answer
  * counts. A pinned provider the payer does not have answers nothing: the run refuses it by its own code.
  */
-async function refsOfRun(deps: { storage: Storage; config: AimeatConfig }, pay: PayContext, model: string): Promise<string[]> {
+async function refsOfRun(deps: { storage: Storage; config: AimeatConfig }, ref: string, pay: PayContext, model: string): Promise<string[]> {
   if (pay.provider) {
     const { owner, node } = await providersForOwner(deps.storage, deps.config, pay.payer);
     // By id, then by type, the payer's own first: the order the planner reads a named provider in.
@@ -142,6 +152,7 @@ async function refsOfRun(deps: { storage: Storage; config: AimeatConfig }, pay: 
     });
     return plan.candidates.map(c => refOf(c.provider.type, parseModelRef(c.model).id));
   } catch (err) {
+    if (err instanceof AiCompletionError && !pay.reveal) throw closedError(ref, err);
     if (err instanceof AiCompletionError) throw new FunctionRunError(err.code, err.status, err.message, err.details);
     throw err;
   }

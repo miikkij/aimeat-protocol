@@ -12,6 +12,9 @@
  *   before the function runs, so a key the maker may not write costs no model call.
  * @structure runFunctionScheduleJob(storage, config, job, fire)
  * @version-history
+ *   v1.0.5 — 2026-12-23 — The output replaces a record no AI wrote only when the maker may write it itself, on
+ *     the version that was asked about (schedule/ai-job.ts writeScheduleAnswer; security review portion 33, F-2ab1206f01).
+ *   v1.0.4 — 2026-12-22 — A schedule made in an app reaches a function bound to that app (security review portion 33, C4).
  *   v1.0.3 — 2026-12-22 — "Run now" that finds no room beside the other calls of its kind after a short wait
  *     is skipped with its reason, not failed (schedule/fire-work.ts RUN_HELD; security review portion 31, round 7).
  *   v1.0.2 — 2026-12-22 — A fire that waited is sent only while its schedule still runs, and a run a
@@ -28,10 +31,10 @@ import type { KindRun } from '../schedule/types.js';
 import { fireWork, FIRE_ENDED, RUN_HELD } from '../schedule/fire-work.js';
 import { BudgetHeldError, WORK_ENDED } from '../ai/budget-hold.js';
 import { scheduleActor } from '../schedule/actor.js';
-import { answerWriteRefusal } from '../schedule/ai-job.js';
+import { answerWriteRefusal, writeScheduleAnswer } from '../schedule/ai-job.js';
+import { aiScheduleAnswerRefusal } from '../schedule/ai-read.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
 import { watchAccount } from '../ai/account-watch.js';
-import { writeMemoryRecord } from '../memory/write.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { principalCaller } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -55,10 +58,11 @@ export async function runFunctionScheduleJob(storage: Storage, config: AimeatCon
   }
   const writer = { principal: actor.principal, targetGaii: owner, scopes: [...actor.scopes], roles: [...actor.roles], ...(actor.appRef ? { app: actor.appRef } : {}) };
   const visibility = cfg.outputVisibility || 'private';
-  const unwritable = await answerWriteRefusal(storage, config, writer, outputKey, visibility);
+  const unwritable = await answerWriteRefusal(storage, config, writer, outputKey, visibility)
+    ?? await aiScheduleAnswerRefusal(storage, config, job, actor, owner, outputKey, await storage.getMemory(owner, outputKey));
   if (unwritable) throw new Error(`function schedule "${job.id}": ${unwritable} The function did not run. Change where this schedule stores its output, or delete it.`);
 
-  const rec = await reachableFunction(storage, actor.principal, cfg.function);
+  const rec = await reachableFunction(storage, actor.principal, cfg.function, { app: actor.appRef ?? null });
   const session = { principal: actor.principal, ownerGhii: owner, payer: principalCaller(actor.principal).payer, visitor: false, anonymous: false };
   let run: FunctionRunResult;
   try {
@@ -71,7 +75,7 @@ export async function runFunctionScheduleJob(storage: Storage, config: AimeatCon
   }
 
   await account.mustBeThere();
-  const written = await writeMemoryRecord({ storage, config }, writer, {
+  const written = await writeScheduleAnswer({ storage, config }, { job, actor, writer }, {
     key: outputKey, value: run.output, visibility, tags: ['scheduler', 'ai-function-output'], ttlHours: null,
     // The word the schedule kind's gate asks (schedule/gate.ts SCHEDULE_KIND_SCOPE function), checked above.
     authorisingScope: 'ai:use', gatePublic: true, ownerScoped: true, pipeline: `schedule:${job.id}`,

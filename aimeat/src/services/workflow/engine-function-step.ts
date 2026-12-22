@@ -17,6 +17,7 @@
  *   Its cost goes onto the step for the run's cost cap, as an ai step's does (run-cost.ts spendsAi).
  * @structure dispatchFunctionStep
  * @version-history
+ *   v1.1.3 — 2026-12-22 — A run in the owner's name with only some words calls the function with those words (security review portion 33, C2).
  *   v1.1.2 — 2026-12-22 — A call that waited is sent only while the run still waits for it (step-work.ts; security review portion 31, round 5).
  *   v1.1.1 — 2026-12-22 — The function's model call waits for the payer's calls in flight when only they hold the daily budget (`unattended`; security review portion 31).
  *   v1.1.0 — 2026-12-12 — A workspace workflow's function step: the named member's AI, the binding to this workspace workflow, a workspace record (phase 3).
@@ -117,7 +118,9 @@ export function dispatchFunctionStep(
       team ? { workflow: { organism: team.organism, ws: team.ws, id: team.id } } : {});
     const chain = run.fnChain ? chainFromRef(run.fnChain) : undefined;
     const session = { principal, ownerGhii: memberGhii ?? ownerGhii, payer: principalCaller(principal).payer, visitor: false, anonymous: false };
-    const out = await runAiFunction(deps, { session, ai, aiAllowed: true, appId: `workflow:${workflowId}` }, rec, await inputOf(), {
+    // A run in the owner's name with only some words (a function that runs as its owner) keeps them here.
+    const narrow = !team && run.principal?.kind === 'owner' && run.principal.scopes ? { narrow: run.principal.scopes } : {};
+    const out = await runAiFunction(deps, { session, ai, aiAllowed: true, appId: `workflow:${workflowId}`, ...narrow }, rec, await inputOf(), {
       ...(action.version ? { version: action.version } : {}),
       ...(chain ? { chain } : run.mode === 'full-sandbox' ? { dryRun: true } : {}),
       // The run's cost cap holds its paid steps; the account's AI call limit is not taken per step.

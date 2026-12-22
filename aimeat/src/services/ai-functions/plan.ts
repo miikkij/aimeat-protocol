@@ -21,6 +21,8 @@
  *   before, so the plans of an account are bounded by its functions and their calls.
  * @structure UpdatePlan · startUpdatePlans · plansFor
  * @version-history
+ *   v1.0.2 — 2026-12-22 — A plan's version keeps the writer of the version it copies and the time its grants
+ *     were given (security review portion 33, F-9036d5c202).
  *   v1.0.1 — 2026-12-22 — A plan whose account is erased while its tests run asks for no further case,
  *     publishes nothing and is not written (ai/account-watch.ts; security review portion 31).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
@@ -36,7 +38,7 @@ import { serviceRecords } from '../service-records.js';
 import { readEvalSet } from '../evals/eval-sets.js';
 // grade.ts, not eval-run.ts: the eval runner runs functions, and importing it closed a cycle back here.
 import { gradeAnswer } from '../evals/grade.js';
-import { functionRef, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
+import { functionRef, grantedAtOf, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 import { publishFunctionVersion, rowFor, upsertRow } from './store.js';
 import { dependentsOf } from './references.js';
 import { runAiFunction, FunctionRunError } from './run.js';
@@ -191,7 +193,11 @@ async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: A
   const next: AiFunctionDefinition = { ...def, version: nextPatch(def.version), calls: def.calls.map(c => (c.function === plan.dependency ? { ...c, version: plan.to } : c)) };
   try {
     await account.mustBeThere();
-    const rec = await publishFunctionVersion(deps.storage, a.ownerGhii, next, actor.principal);
+    // The version is the one it copies with a lock moved, so its writer and the time its grants were given
+    // stay: a run in the owner's name asks what that writer holds now (run.ts ownerWordsNow), and a name in
+    // the grants holds for the account that held it then (reach.ts).
+    const copied = a.versions.find(v => v.version === def.version);
+    const rec = await publishFunctionVersion(deps.storage, a.ownerGhii, next, copied?.publishedBy ?? actor.principal, copied ? grantedAtOf(copied) : undefined);
     const cap = await deps.storage.getCapability(plan.function);
     const current = rec.versions.find(v => v.version === rec.current)?.def ?? next;
     if (cap) await upsertRow(deps.storage, rowFor(localAccountOf(a.ownerGhii) ?? a.ownerGhii, a.ownerGhii, current, { visibility: cap.visibility, status: cap.status, now: new Date().toISOString(), createdAt: cap.createdAt }));

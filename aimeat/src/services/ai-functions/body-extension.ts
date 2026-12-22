@@ -15,6 +15,7 @@
  *   function's declared calls and locks.
  * @structure runExtensionBody
  * @version-history
+ *   v1.1.1 — 2026-12-22 — A dry run does not run the action: NO_DRY_RUN (security review portion 33, F-b59585aabe).
  *   v1.1.0 — 2026-12-12 — `who.narrow`: in the owner's name, an agent-kind caller with only the words the owner gave (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
@@ -42,6 +43,11 @@ export async function runExtensionBody(
   chain: RunChain,
 ): Promise<{ output: Record<string, unknown> }> {
   const { storage, config } = deps;
+  // An action has no sandbox run, and nothing in its declaration says that it changes nothing.
+  if (chain.dryRun) {
+    throw new FunctionRunError('NO_DRY_RUN', 409,
+      `${ref} runs an extension action, and an action has no dry run: it could write data, send something or take a payment. Nothing was run. Run it without dry_run to see its answer.`);
+  }
   const ownerName = localAccountName(who.ownerGhii);
   const pk = principalKindOf(who.principal);
   // In the owner's name (runAs owner): an agent-kind caller of the owner's account holding only the

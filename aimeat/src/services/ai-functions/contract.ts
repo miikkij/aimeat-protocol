@@ -16,8 +16,11 @@
  *   categories of personal data the input may hold. "Made by AI" is never a field: every answer says
  *   it. Without the floor a closed function would break data ownership.
  * @structure Payer · FunctionPayers · FunctionSale · FunctionRunAs · FunctionOpenness · FunctionFloor ·
- *   FunctionVisibility · FunctionQuota · FunctionContract · checkContract(raw) · contractDefaults
+ *   FunctionVisibility · FunctionQuota · FunctionContract · checkContract(raw) · contractDefaults ·
+ *   ownerRunsBody(def) · payerOf(def)
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A workflow or extension that runs in its owner's name is paid by the owner,
+ *     whatever `payers` says, so it may have a quota (security review portion 33, F-be45e47a3d).
  *   v1.1.0 — 2026-12-13 — The payer buyer and `sale` { price, currency }: a sold function, paid per run
  *     through a contract, on the author's AI; alone among payers, Adjustable or Closed, no quota (phase 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
@@ -80,6 +83,20 @@ const APP_RE = /^(?:[a-z0-9][a-z0-9-]{0,63}\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,120}$
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,120}$/;
 const GRANT_RE = /^(?:organism:[A-Za-z0-9-]{1,80}|[A-Za-z0-9:_.#-]{1,120}@[A-Za-z0-9._-]{1,120})$/;
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;
+
+/**
+ * Whether a run of the body acts in the owner's name, for whoever calls it: a workflow or an extension
+ * with runAs owner. Its model calls are the owner's too, whatever `payers` says; a prompt body's one
+ * model call is paid by the payer.
+ */
+export const ownerRunsBody = (def: { runAs?: FunctionRunAs; body?: { kind?: unknown } }): boolean =>
+  def.runAs?.default === 'owner' && !!def.body && def.body.kind !== 'prompt';
+
+/** Who pays for a run whose caller asked for nothing else. */
+export const payerOf = (def: { payers?: FunctionPayers; runAs?: FunctionRunAs; body?: { kind?: unknown } }): Payer => {
+  const said = def.payers?.default ?? 'caller';
+  return said === 'caller' && ownerRunsBody(def) ? 'owner' : said;
+};
 
 /** The phase-1 contract: the caller runs it and pays, level Open, nothing shared. */
 export function contractDefaults(): FunctionContract {
@@ -173,7 +190,7 @@ function checkOpenness(v: unknown, bindings: FunctionBinding[]): Checked<Functio
   return { ok: true, value: { level, ...(level === 'adjustable' && models.value.length ? { models: models.value } : {}), directCall } };
 }
 
-function checkQuota(v: unknown, payers: FunctionPayers): Checked<FunctionQuota | undefined> {
+function checkQuota(v: unknown, payers: FunctionPayers, ownerRuns: boolean): Checked<FunctionQuota | undefined> {
   if (v === undefined) return { ok: true, value: undefined };
   if (!isObj(v)) return bad('function.quota is { perCaller, period: day | month, overflow: refuse | caller-pays }.');
   const n = v.perCaller;
@@ -182,7 +199,7 @@ function checkQuota(v: unknown, payers: FunctionPayers): Checked<FunctionQuota |
   if (period !== 'day' && period !== 'month') return bad('function.quota.period is day or month.');
   const overflow = v.overflow ?? 'refuse';
   if (overflow !== 'refuse' && overflow !== 'caller-pays') return bad('function.quota.overflow is refuse or caller-pays.');
-  if (payers.allowed.every(p => p === 'caller')) return bad('function.quota counts calls someone else pays for; with only the caller paying there is nothing to count.');
+  if (!ownerRuns && payers.allowed.every(p => p === 'caller')) return bad('function.quota counts calls someone else pays for; with only the caller paying there is nothing to count.');
   if (payers.default === 'buyer') return bad('function.quota: a sold function is paid per run by its buyer, whose contract caps the spend; it takes no quota.');
   return { ok: true, value: { perCaller: n, period, overflow } };
 }
@@ -222,7 +239,7 @@ export function checkContract(raw: Record<string, unknown>): Checked<FunctionCon
   if (openness.value.level === 'closed' && !floor.value) {
     return bad('A closed function states its floor: function.floor { recipients, countries, training, retention, personalData }. It never hides these six facts.');
   }
-  const quota = checkQuota(raw.quota, payers.value);
+  const quota = checkQuota(raw.quota, payers.value, ownerRunsBody({ runAs: runAs.value, body: isObj(raw.body) ? raw.body : {} }));
   if (!quota.ok) return quota;
   const sale = checkSale(raw.sale, payers.value, openness.value.level);
   if (!sale.ok) return sale;

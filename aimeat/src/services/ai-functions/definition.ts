@@ -28,6 +28,7 @@
  *   const checked = checkDefinition(body.function, { name: body.name, summary: body.summary, ... });
  *   if (!checked.ok) return refuse(400, checked.code, checked.message);
  * @version-history
+ *   2026-12-22 — A version keeps when its grants were given (`grantedAt`, grantedAtOf), for one an update plan published (security review portion 33, F-9036d5c202).
  *   v1.4.0 — 2026-12-13 — Phase 5: `sale`, the price of a sold function (payers buyer; contract.ts).
  *   v1.3.0 — 2026-12-12 — Phase 4: dataMap, aiAct and externalContent (compliance.ts); no field waits for a later phase but a buyer payer.
  *   v1.2.0 — 2026-12-12 — Phase 3: payers, runAs, openness levels, floor, grants, bindings and quota
@@ -159,9 +160,14 @@ export interface AiFunctionVersion {
   version: string;
   def: AiFunctionDefinition;
   publishedAt: string;
-  /** The principal that wrote this version. */
+  /** The principal that wrote this version. An update plan's version keeps the writer of the one it copies. */
   publishedBy: string;
+  /** An update plan's version: when its grants were given, which is when the version it copies was published. */
+  grantedAt?: string;
 }
+
+/** When a version's grants were given: a name in them holds only for the account that held it then. */
+export const grantedAtOf = (v: Pick<AiFunctionVersion, 'publishedAt' | 'grantedAt'>): string => v.grantedAt ?? v.publishedAt;
 
 /** The one record per function, in the owner's service namespace under `aifn.<name>`. */
 export interface AiFunctionRecord {

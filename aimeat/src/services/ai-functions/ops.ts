@@ -12,11 +12,14 @@
  *   record is in the owner's service namespace and its row's ownerGhii is the owner's GHII. Only the
  *   owner's side (the owner and the owner's agents) and the operator change or remove it.
  *
- *   WHO SEES THE PROMPT. The owner's side always. Anyone the row is open to, when the function is at
- *   the level Open, which is the only level phase 1 takes (decision-ai-functions-three-openness-levels-...).
+ *   WHO SEES THE PROMPT. The owner's side always. Anyone the row is open to, when the function is Open or
+ *   Adjustable (decision-ai-functions-three-openness-levels-...), except that a sold function shows its
+ *   instructions to a buyer with a contract only.
  * @structure FunctionCapabilityInput · createFunctionCapability · updateFunctionCapability ·
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
+ *   v1.6.0 — 2026-12-22 — A sold function's instructions show to a buyer with a contract, not to every reader
+ *     of its card; the card says who really pays (paid_by) (security review portion 33, F-05e40bc1fa, F-be45e47a3d).
  *   v1.5.0 — 2026-12-13 — A removed sold function's contracts end with it (endSoldContracts); `sale` shows in the detail view.
  *   v1.4.0 — 2026-12-13 — Phase 5: a sold function's exchange listing is made again after it is made, changed, shown, hidden or removed (relist).
  *   v1.3.0 — 2026-12-12 — Phase 4: a breaking version needs a new major, a high-risk purpose is marked before sharing, the card shows the
@@ -37,8 +40,9 @@ import { logger } from '../../utils/logger.js';
 import { checkReferences, dependentsOf } from './references.js';
 import { plansFor, removePlansNaming, startUpdatePlans } from './plan.js';
 import { removeQuotaOf } from './quota.js';
-import { functionFindings, sharedOutside, sharingRefusal, versionRefusal } from './compliance.js';
-import { placesOf, readRuns, removeRunsOf } from './trace.js';
+import { payerOf } from './contract.js';
+import { functionFindings, sharingRefusal, versionRefusal } from './compliance.js';
+import { findingFacts, placesOf, readRuns, removeRunsOf } from './trace.js';
 import { promptTextOf } from './run.js';
 import { withDefaults } from './definition.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -220,10 +224,12 @@ export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: 
 
 /**
  * What a reader is shown of the function behind a row it may already read: the kept versions, and
- * the current definition with its prompt when the reader is on the owner's side or the function is
- * Open. Null when the row is not a function's.
+ * the current definition with its prompt when the reader is on the owner's side or the function shows it.
+ * `reader` is who reads (null for nobody signed in): the instructions of a sold function are what its
+ * buyer pays for, so outside the owner's side only a holder of a contract reads them. Null when the row
+ * is not a function's.
  */
-export async function functionDetailFor(storage: Storage, cap: CapabilityRecord, ownersSide: boolean): Promise<Record<string, unknown> | null> {
+export async function functionDetailFor(storage: Storage, cap: CapabilityRecord, ownersSide: boolean, reader: string | null): Promise<Record<string, unknown> | null> {
   const rec = await loadFunctionForRow(storage, cap);
   if (!rec) return null;
   const current = rec.versions.find(v => v.version === rec.current);
@@ -232,7 +238,8 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
   // exported and run elsewhere. The owner's side sees everything. At Closed the model, the calls and
   // who it is shared with stay the owner's; the floor (section 13) shows to everyone who sees the card.
   const level = def?.openness.level ?? 'open';
-  const showsPrompt = ownersSide || level !== 'closed';
+  const forBuyers = !!def?.sale && !ownersSide && level !== 'closed' && !(reader && await (await import('./sale.js')).holdsContract(storage, reader, localAccountOf(rec.ownerGhii) ?? rec.ownerGhii, rec.name));
+  const showsPrompt = ownersSide || (level !== 'closed' && !forBuyers);
   const closedToReader = !ownersSide && level === 'closed';
   const prompt = def && (ownersSide || level === 'open') ? promptTextOf(def) : null;
   return {
@@ -240,6 +247,9 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
     current: rec.current,
     versions: rec.versions.map(v => ({ version: v.version, published_at: v.publishedAt })),
     ...(def ? {
+      // Who really pays for a run (contract.ts payerOf), which the declared `payers` alone does not say.
+      paid_by: payerOf(def),
+      ...(forBuyers ? { instructions: 'Part of the purchase: the instructions show here to a buyer with a contract.' } : {}),
       definition: {
         name: def.name, title: def.title, summary: def.summary, version: def.version,
         ...(def.situation ? { situation: def.situation } : {}), ...(def.license ? { license: def.license } : {}),
@@ -281,7 +291,6 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
 async function computedMap(storage: Storage, cap: CapabilityRecord, rec: AiFunctionRecord, def: AiFunctionDefinition): Promise<Record<string, unknown>> {
   const runs = await readRuns(storage, rec.ownerGhii, rec.name);
   const places = placesOf(runs);
-  const lastCalledAt = runs[0]?.at ?? cap.stats?.lastInvokedAt ?? rec.createdAt;
   return {
     places: places.map(p => p.place),
     providers: [...new Set(runs.map(r => r.providerType).filter((p): p is string => !!p))],
@@ -290,8 +299,8 @@ async function computedMap(storage: Storage, cap: CapabilityRecord, rec: AiFunct
     runs: runs.length, held: runs.filter(r => r.held).length, cached: runs.filter(r => r.cached).length,
     cost_usd: Number(runs.reduce((s, r) => s + r.costUsd, 0).toFixed(6)),
     callers: new Set(runs.map(r => r.caller)).size,
-    findings: functionFindings(def, { places, shared: sharedOutside(cap.visibility, def), ...(lastCalledAt ? { lastCalledAt } : {}) }),
-    recent: runs.slice(0, 20).map(r => ({ at: r.at, caller: r.caller, payer: r.payer, version: r.version, place: r.place, model: r.model, cost_usd: r.costUsd, ...(r.held ? { held: true } : {}), ...(r.cached ? { cached: true } : {}) })),
+    findings: functionFindings(def, findingFacts(def, cap, rec, runs)),
+    recent: runs.slice(0, 20).map(r => ({ at: r.at, caller: r.caller, payer: r.payer, version: r.version, place: r.place, model: r.model, cost_usd: r.costUsd, ...(r.held ? { held: true } : {}), ...(r.cached ? { cached: true } : {}), ...(r.dryRun ? { dry_run: true } : {}) })),
   };
 }
 

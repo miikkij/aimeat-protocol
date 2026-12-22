@@ -29,6 +29,11 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   v3.4.0 — 2026-12-22 — Security review portion 33: outside the owner's side a pinned version runs on the
+ *     current version's terms (version-terms.ts); a closed function's failure keeps its inside
+ *     (run-error.ts closedError); the function's own cost and time limits hold its own model calls; the
+ *     cache knows the model a caller picked; a held run takes a turn of the AI call limit; a dry run on the
+ *     owner's AI leaves its trace line; `narrow` keeps a limited caller limited.
  *   2026-12-22 — A run that waits shortly may say what ends it (`ended`; security review portion 31, round 12).
  *   2026-12-22 — `whenHeld` replaces `unattended`: what the run does when only calls in flight hold the
  *     budget, and what ends its wait (security review portion 31, round 5). A second question is never
@@ -58,10 +63,13 @@ import { AiCompletionError } from '../ai/errors.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { functionRef, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
+import { functionRef, LIMITS, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './cache.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
-import { FunctionRunError } from './run-error.js';
+import { ownerRunsBody } from './contract.js';
+import { inputFieldNames } from './log-input.js';
+import { versionForOutsider } from './version-terms.js';
+import { closedError, FunctionRunError } from './run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
 import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js';
 import { giveBackQuotaTurn, takeQuotaTurn } from './quota.js';
@@ -100,6 +108,11 @@ export interface FunctionCaller {
    * the owner's workflows and actions in the owner's name on input it chooses (ext-fn.ts).
    */
   bodiesAllowed?: boolean;
+  /**
+   * The caller is an AI function that runs in the account's name with only these words, and calls this one
+   * from its body: a workflow or extension body here gets no more than they allow. Absent: the caller's own.
+   */
+  narrow?: string[];
   /**
    * The session's kind, roles, scopes and app grant, which a sold function's charge reads: an agent or an
    * ecosystem app needs exchange:invoke to spend its owner's contract, and an app grant contract:spend
@@ -223,16 +236,21 @@ const localName = (ghii: string) => localAccountOf(ghii) ?? ghii;
  * the version, only those the agent still holds now. A version whose writing agent is gone runs
  * nothing in the owner's name (secreview phase 3, finding 1; references.ts checks the same at save).
  */
-async function ownerWordsNow(storage: Storage, rec: AiFunctionRecord, def: AiFunctionDefinition, ref: string): Promise<string[]> {
-  const by = rec.versions.find(v => v.version === def.version)?.publishedBy ?? '';
-  if (principalKindOf(by) === 'person') return def.runAs.ownerScopes;
-  // Loaded here, with the workflow bodies, for the reason the bodies are (the comment at runWorkflowBody).
-  const { saverAuthority } = await import('../workflow/trigger-authority.js');
-  const now = await saverAuthority(storage, { kind: principalKindOf(by) === 'eco' ? 'ecosystem' : 'agent', id: by });
-  if (now.gone) {
-    throw new FunctionRunError('SCOPE_DENIED', 403, `${ref} runs in its owner's name with the words its writer held, and ${now.name} is no longer connected to the account. Its owner publishes the version again.`);
+async function ownerWordsNow(storage: Storage, rec: AiFunctionRecord, def: AiFunctionDefinition, ref: string, terms: string): Promise<string[]> {
+  // The writer of the body, and of the version the terms are from when that is another one (version-terms.ts).
+  const writers = new Set([def.version, terms].map(version => rec.versions.find(v => v.version === version)?.publishedBy ?? ''));
+  let words = def.runAs.ownerScopes;
+  for (const by of writers) {
+    if (principalKindOf(by) === 'person') continue;
+    // Loaded here, with the workflow bodies, for the reason the bodies are (the comment at runWorkflowBody).
+    const { saverAuthority } = await import('../workflow/trigger-authority.js');
+    const now = await saverAuthority(storage, { kind: principalKindOf(by) === 'eco' ? 'ecosystem' : 'agent', id: by });
+    if (now.gone) {
+      throw new FunctionRunError('SCOPE_DENIED', 403, `${ref} runs in its owner's name with the words its writer held, and ${now.name} is no longer connected to the account. Its owner publishes the version again.`);
+    }
+    words = words.filter(w => scopeIsCovered(now.scopes, w));
   }
-  return def.runAs.ownerScopes.filter(w => scopeIsCovered(now.scopes, w));
+  return words;
 }
 
 /** The prompt a function sends as its system message, for the prompt export and a dry run's trace. */
@@ -313,10 +331,21 @@ async function runPromptBody(
   let tokens = 0;
   let modelCalls = 0;
   let answered = false;
+  // The function's own limits hold its own model calls too. The time limit counts from when the first
+  // question goes out, not from a wait for the daily budget. A definition whose author named no limit
+  // carries the default, which is a limit for what a body calls: a slow local model may answer after it.
+  const ownCeiling = def.limits.maxCostUsdPerRun;
+  const ownTimeMs = def.limits.timeoutMs === LIMITS.timeoutDefaultMs ? null : def.limits.timeoutMs;
+  let endsAt = 0;
+  const timedOut = () => new FunctionRunError('FUNCTION_TIMEOUT', 504, `${ref} passed its time limit of ${ownTimeMs} ms (limits.timeoutMs) before the model answered.`);
   const ask = async (problem?: string) => {
     if (chain.ceilingUsd !== undefined && chain.spent.usd >= chain.ceilingUsd) {
       throw new FunctionRunError('COST_CEILING', 409, `The chain reached its cost ceiling of ${chain.ceilingUsd} USD before ${ref} asked the model again.`);
     }
+    if (ownCeiling !== undefined && costUsd >= ownCeiling) {
+      throw new FunctionRunError('COST_CEILING', 409, `${ref} reached its cost ceiling of ${ownCeiling} USD (limits.maxCostUsdPerRun) with an answer that did not match its output schema, so the model is not asked again.`);
+    }
+    if (ownTimeMs !== null && answered && Date.now() >= endsAt) throw timedOut();
     modelCalls++;
     const userPrompt = userPromptOf(input, problem);
     // A run that does not wait is refused only before its first question, when nothing is paid. A second
@@ -325,18 +354,27 @@ async function runPromptBody(
     const beside = held?.how === 'beside' ? { refuse: problem === undefined, ...(held.ended ? { ended: held.ended } : {}) }
       : held?.how === 'throw' && problem !== undefined ? { ended: held.ended } : null;
     if (chain.dryRun && pay.reveal) entry.sent = { system: systemPrompt, user: userPrompt };
-    const call = () => completeForOwner(deps.storage, deps.config, payer, {
-      prompt: userPrompt, systemPrompt,
-      ...(def.ai.role && !pay.model ? { role: def.ai.role } : {}),
-      ...(def.ai.maxOutputTokens ? { maxTokens: def.ai.maxOutputTokens } : {}),
-      ...(pay.provider ? { provider: pay.provider } : {}),
-      ...(pay.model ? { model: pay.model } : {}),
-      ...(agent ? { agent } : {}),
-      ...(pay.appId ? { appId: pay.appId } : {}),
-      ...(beside ? { besideRunning: beside } : {}),
-      ...pay.ai,
-    });
-    const r = await (work && held?.how === 'wait' ? inBudgetTurn(work, call) : call());
+    let limit: AbortSignal | undefined;
+    const call = () => {
+      if (ownTimeMs !== null) {
+        if (!answered) endsAt = Date.now() + ownTimeMs;
+        limit = AbortSignal.timeout(Math.max(1, endsAt - Date.now()));
+      }
+      return completeForOwner(deps.storage, deps.config, payer, {
+        prompt: userPrompt, systemPrompt,
+        ...(limit ? { signal: limit } : {}),
+        ...(def.ai.role && !pay.model ? { role: def.ai.role } : {}),
+        ...(def.ai.maxOutputTokens ? { maxTokens: def.ai.maxOutputTokens } : {}),
+        ...(pay.provider ? { provider: pay.provider } : {}),
+        ...(pay.model ? { model: pay.model } : {}),
+        ...(agent ? { agent } : {}),
+        ...(pay.appId ? { appId: pay.appId } : {}),
+        ...(beside ? { besideRunning: beside } : {}),
+        ...pay.ai,
+      });
+    };
+    const r = await (work && held?.how === 'wait' ? inBudgetTurn(work, call) : call())
+      .catch((err: unknown) => { throw limit?.aborted && !(err instanceof BudgetHeldError) ? timedOut() : err; });
     answered = true;
     const cost = r.usage?.costUsd ?? 0;
     costUsd += cost;
@@ -388,8 +426,8 @@ export async function runAiFunction(
   }
   const ref = functionRef(localName(rec.ownerGhii), rec.name);
   const chain = opts.chain ?? topChain({ ...(opts.dryRun ? { dryRun: true } : {}), ...(opts.override ? { override: opts.override } : {}) });
-  const def = pickVersion(rec, enterCall(chain, ref, opts.version));
-  const inputObj = assertFunctionInput(def, ref, input);
+  const pinned = pickVersion(rec, enterCall(chain, ref, opts.version));
+  const inputObj = assertFunctionInput(pinned, ref, input);
 
   if (!caller.aiAllowed) {
     throw new FunctionRunError('SCOPE_DENIED', 403,
@@ -401,6 +439,9 @@ export async function runAiFunction(
   // finding 3). Extension code that may not run the owner's workflows says so with bodiesAllowed.
   const principalAccount = ownerGhiiOf(session.principal);
   const ownersSide = principalAccount === rec.ownerGhii && session.ownerGhii === rec.ownerGhii && caller.ai.caller !== 'app';
+  // Outside the owner's side a pinned version gives its body and schemas, and the current version says who
+  // pays, how much, how open it is and in whose name it runs (version-terms.ts).
+  const def = ownersSide ? pinned : versionForOutsider(pinned, pickVersion(rec));
   // A function that runs in its owner's name (runAs owner, phase 3) runs its body as the owner narrowed
   // to the permission words the owner gave it, for whoever may reach it; otherwise the body runs as the
   // caller, which only the owner's own side may do.
@@ -423,14 +464,29 @@ export async function runAiFunction(
   const hides = !pay.reveal;
   const shownModel = (model: string) => (hides ? 'hidden' : model);
   const traceAt = chain.trace.length;
-  const entry: TraceEntry = { function: ref, version: def.version, depth: chain.depth, body: hides ? 'hidden' : def.body.kind, modelCalls: 0, costUsd: 0, ms: 0, fieldsSent: Object.keys(inputObj).slice(0, 50) };
+  const entry: TraceEntry = { function: ref, version: def.version, depth: chain.depth, body: hides ? 'hidden' : def.body.kind, modelCalls: 0, costUsd: 0, ms: 0, fieldsSent: inputFieldNames(inputObj, def.input) };
   chain.trace.push(entry);
   const started = Date.now();
   const spentBefore = chain.spent.usd;
   // The run's trace for the function's owner (trace.ts): who, who paid, where the data went, the field
-  // names, the cost. A dry run and an update plan's test are no runs of the function and leave none.
-  const traceRun = (part: Partial<TraceRun> & { body: string; place: string }) => (chain.dryRun || chain.override ? Promise.resolve()
-    : recordRun(storage, rec.ownerGhii, rec.name, { at: new Date().toISOString(), caller: session.principal, payer: payerKind, version: def.version, fields: entry.fieldsSent ?? [], costUsd: 0, ...part }));
+  // names, the cost. A dry run and an update plan's test are no runs of the function and leave none, but a
+  // dry run somebody else makes on the owner's AI leaves its line: the owner sees who spent it.
+  const traced = !chain.override && (!chain.dryRun || (!ownersSide && payerKind !== 'caller'));
+  const traceRun = (part: Partial<TraceRun> & { body: string; place: string }) => (!traced ? Promise.resolve()
+    : recordRun(storage, rec.ownerGhii, rec.name, {
+      at: new Date().toISOString(), caller: session.principal, payer: payerKind, version: def.version, fields: entry.fieldsSent ?? [], costUsd: 0,
+      ...(chain.dryRun ? { dryRun: true } : {}), ...part,
+    }));
+  // One turn of the account's AI call limit per call from outside a function (services/account/limits.ts),
+  // as POST /v1/ai/complete takes one; the functions it calls are part of the same call. An AI job's run
+  // was counted when the job started.
+  const takeTurn = async (): Promise<void> => {
+    if (opts.limit === 'exempt' || chain.depth > 0) return;
+    const turn = opts.extension
+      ? await takeExtensionAiCallOnNode(opts.extension.installerGhii, opts.extension.name, opts.extension.caller)
+      : await takeAiCallOnNode(config, session.principal);
+    if (!turn.ok) throw new FunctionRunError(turn.code, 429, turn.message, { retry_after_seconds: turn.retryAfterSec });
+  };
   // The payer's account is watched by the call itself; the caller's and the function owner's are not
   // when somebody else pays. The body can take minutes, and either can be erased meanwhile: their
   // cache and their trace are then not written again (ai/account-watch.ts).
@@ -440,12 +496,18 @@ export async function runAiFunction(
   let sold: SoldRun | null = null;
   // The quota turn this run took, by its period.
   let quotaPeriod: string | null = null;
+  // The body runs now: what goes wrong in it may name what a closed function keeps to its owner.
+  let inBody = false;
+  // Whose AI the body runs on, once the quota has decided it.
+  let payNow = pay;
   try {
     // Outside content goes through the content check before the cache and before any model (guard.ts):
     // a marked input runs nothing and writes nothing, and the person whose content it is gets an item.
     if (def.externalContent) {
       const verdict = contentVerdict(inputObj);
       if (verdict.decision !== 'act') {
+        // A held run writes a trace line and an open item, so it takes a turn like a run that asks a model.
+        await takeTurn();
         await traceRun({ body: def.body.kind, place: 'node', held: true });
         await holdForContent(storage, principalAccount, ref, def.title, verdict);
       }
@@ -459,7 +521,8 @@ export async function runAiFunction(
     const cacheKey = cacheKeyOf(session.principal, ref);
     let fingerprint = '';
     if (useCache) {
-      fingerprint = await settingsFingerprint(storage, pay.payer);
+      // Whose AI and which model are part of it: a caller who picks another model asks for another answer.
+      fingerprint = [await settingsFingerprint(storage, pay.payer), pay.payer, pay.provider ?? '', pay.model ?? ''].join('|');
       const hit = await readCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint })
         .catch(err => { logger.warn('ai-function cache read failed; the run asks the model', { ref, error: String(err) }); return null; });
       if (hit) {
@@ -469,21 +532,14 @@ export async function runAiFunction(
       }
     }
 
-    // One turn of the account's AI call limit per call from outside a function (services/account/limits.ts),
-    // as POST /v1/ai/complete takes one; the functions it calls are part of the same call. A cache hit
-    // asks nothing and takes none, and an AI job's run was counted when the job started.
-    if (opts.limit !== 'exempt' && chain.depth === 0) {
-      const turn = opts.extension
-        ? await takeExtensionAiCallOnNode(opts.extension.installerGhii, opts.extension.name, opts.extension.caller)
-        : await takeAiCallOnNode(config, session.principal);
-      if (!turn.ok) throw new FunctionRunError(turn.code, 429, turn.message, { retry_after_seconds: turn.retryAfterSec });
-    }
+    // A cache hit asked nothing and took no turn.
+    await takeTurn();
     // The quota per caller of a function someone else pays for (quota.ts); the owner's own side is not counted.
-    let payNow = pay;
     if (payerKind !== 'caller' && def.quota && !ownersSide) {
       const turn = await takeQuotaTurn(storage, rec.ownerGhii, rec.name, def.quota, principalAccount);
       if (turn.ok) quotaPeriod = turn.period;
-      if (!turn.ok && def.quota.overflow === 'refuse') {
+      // A body in the owner's name runs on the owner's AI alone, so its caller cannot take over the payment.
+      if (!turn.ok && (def.quota.overflow === 'refuse' || ownerRunsBody(def))) {
         throw new FunctionRunError('FUNCTION_QUOTA', 429, `${ref} has used its ${turn.limit} runs this ${def.quota.period === 'day' ? 'day' : 'month'} for you, paid by its owner. It is open again in the next ${def.quota.period}.`,
           { limit: turn.limit, used: turn.used, period: turn.period });
       }
@@ -496,10 +552,12 @@ export async function runAiFunction(
       sold = await chargeSoldRun(deps, { ref, ownerName: localName(rec.ownerGhii), name: rec.name, title: def.title, caller: session.principal, session: caller.spend! });
     }
     const inner = { ...bodyChainOf(chain, ref, def), ...(opts.whenHeld?.ended ? { ended: opts.whenHeld.ended } : {}) };
-    // In the owner's name: the owner's account, narrowed to the words the owner gave the function.
+    inBody = true;
+    // In the owner's name: the owner's account, narrowed to the words the owner gave the function. A caller
+    // that is such a function itself keeps its own words here.
     const who = asOwner
-      ? { principal: rec.ownerGhii, ownerGhii: rec.ownerGhii, narrow: await ownerWordsNow(storage, rec, def, ref) }
-      : { principal: session.principal, ownerGhii: session.ownerGhii };
+      ? { principal: rec.ownerGhii, ownerGhii: rec.ownerGhii, narrow: await ownerWordsNow(storage, rec, def, ref, ownersSide ? def.version : rec.current) }
+      : { principal: session.principal, ownerGhii: session.ownerGhii, ...(caller.narrow ? { narrow: caller.narrow } : {}) };
     let out: PromptOutcome | { output: Record<string, unknown>; model: string; modelCalls: 0; costUsd: number; tokens: 0; runId?: string };
     if (def.body.kind === 'prompt') {
       out = await runPromptBody(deps, payNow, def, ref, def.body.prompt, inputObj, chain, entry, opts.whenHeld);
@@ -516,6 +574,7 @@ export async function runAiFunction(
       const x = await runExtensionBody(deps, who, ref, def.body, inputObj, inner);
       out = { output: checkedOutput(def, ref, x.output), model: 'extension', modelCalls: 0, costUsd: 0, tokens: 0 };
     }
+    inBody = false;
     const costUsd = chain.spent.usd - spentBefore;
     Object.assign(entry, { model: shownModel(out.model), modelCalls: out.modelCalls, costUsd });
     // Where the data went: a prompt's model call by its provider, a workflow or extension body on this node.
@@ -547,6 +606,16 @@ export async function runAiFunction(
     // A sold run that did not deliver gives its charge back; money never leaves without the work.
     if (sold) {
       await sold.refund().catch(e => logger.error('ai-function sale refund failed', { ref, error: String(e) }));
+    }
+    // A prompt on the caller's own AI answers with that AI's own reason: the caller's key, budget or
+    // provider is what the caller can act on, and its own usage names the model already.
+    const callersOwnAi = def.body.kind === 'prompt' && payNow.payer === session.payer.payer;
+    const mayHold = opts.whenHeld && opts.whenHeld.how !== 'wait' && err instanceof BudgetHeldError;
+    if (hides && inBody && !mayHold && (!callersOwnAi || (err instanceof FunctionRunError && err.code === 'OUTPUT_SHAPE'))) {
+      if (err instanceof FunctionRunError) throw closedError(ref, { code: err.code, status: err.statusCode, details: err.details });
+      if (err instanceof AiCompletionError) throw closedError(ref, err);
+      logger.error('ai-function: the body of a closed function failed', { ref, error: String(err) });
+      throw closedError(ref, { code: 'AI_FUNCTION_FAILED', status: 500 });
     }
     if (err instanceof FunctionRunError) throw err;
     // Nothing was asked. The job service makes this run again when there is room, and "Run now" says why it

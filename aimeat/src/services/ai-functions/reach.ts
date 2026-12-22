@@ -18,6 +18,7 @@
  *   as BOUND_USE_ONLY, while the card stays readable to them.
  * @structure FunctionVia · FunctionAdmit · functionAdmits
  * @version-history
+ *   v1.1.1 — 2026-12-22 — The time a grant was given is the copied version's when an update plan published (security review portion 33, F-9036d5c202).
  *   v1.1.0 — 2026-12-12 — A grant by name holds only for the account that held the name at publish (change-prover, phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
@@ -27,7 +28,7 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { organismMemberGate } from '../organism-read/member.js';
 import { heldSince } from '../account/instance.js';
 import { loadFunctionForRow } from './store.js';
-import { withDefaults, type AiFunctionRecord } from './definition.js';
+import { grantedAtOf, withDefaults, type AiFunctionRecord } from './definition.js';
 
 /** How the call reaches the function: who calls, and the app or workspace workflow it comes through. */
 export interface FunctionVia {
@@ -57,7 +58,8 @@ export async function functionAdmits(
       || ('workflow' in b && !!via.workflow && b.workflow.organism === via.workflow.organism && b.workflow.ws === via.workflow.ws && b.workflow.id === via.workflow.id));
     if (bound) return 'binding';
   }
-  const grantedAt = record?.versions.find(v => v.version === record.current)?.publishedAt;
+  const current = record?.versions.find(v => v.version === record.current);
+  const grantedAt = current ? grantedAtOf(current) : undefined;
   const seen = capabilityOpenToOthers(cap) ? 'open' as const : (await granted(storage, def.visibility.grants, via.identity, grantedAt)) ? 'grant' as const : null;
   if (!seen) return null;
   if (action === 'invoke' && def.openness.level === 'closed' && !def.openness.directCall) return 'bound-only';

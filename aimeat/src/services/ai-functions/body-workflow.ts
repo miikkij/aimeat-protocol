@@ -21,9 +21,12 @@
  *   its cost as it runs, and the run's total is counted without it twice (spentUsd counts steps).
  * @structure runWorkflowBody
  * @version-history
+ *   v1.1.1 — 2026-12-22 — The input never gives the value of `run`, which names the output key (security
+ *     review portion 33, F-49c2090a6c).
  *   v1.1.0 — 2026-12-12 — `who.narrow`: in the owner's name, the run starts with only the words the owner gave the function (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
+import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -42,11 +45,16 @@ import type { AiFunctionDefinition } from './definition.js';
 
 type WorkflowBody = Extract<AiFunctionDefinition['body'], { kind: 'workflow' }>;
 
-/** The input's fields as run variables: strings as they are, anything else as JSON, and `input` as the whole input. */
+/**
+ * The input's fields as run variables: strings as they are, anything else as JSON, and `input` as the
+ * whole input. `run` is never the caller's: the output key is made from it, so a workflow that declares a
+ * variable of that name gets a value of the node's own, and no caller names the key of another run.
+ */
 function varsOf(input: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(input)) out[k] = typeof v === 'string' ? v : JSON.stringify(v);
   out.input = JSON.stringify(input);
+  out.run = randomUUID();
   return out;
 }
 

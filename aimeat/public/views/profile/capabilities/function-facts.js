@@ -11,6 +11,7 @@
  * @structure functionFacts(g, detail)
  * @usage import { functionFacts } from './function-facts.js';
  * @version-history
+ *   v1.4.1 — 2026-12-22 — The cost row names who really pays (`function.paid_by`), not what `payers` declares.
  *   v1.4.0 — 2026-12-13 — A sold function's cost row says its price per run and who pays it (phase 5).
  *   v1.3.0 — 2026-12-12 — Cost is said to the reader ("You pay for your runs"); the access row says
  *     what the function can reach of the user's data (a prompt function: nothing but its input); the
@@ -28,8 +29,10 @@ import { x, ownerName } from './frame.js';
 const list = (xs) => (Array.isArray(xs) && xs.length ? xs.join(', ') : '');
 
 /** Who pays, in the page's words, and the runs per person when someone else pays. */
-function payerFacts(def, g) {
-  const payer = def.payers?.default || 'caller';
+function payerFacts(def, g, paidBy) {
+  const said = def.payers?.default || 'caller';
+  // The node says who really pays: work that runs in the owner's name is paid by the owner.
+  const payer = paidBy || said;
   // A sold function: its price per run, taken from the buyer's contract; the runs use its author's AI.
   if (payer === 'buyer' && def.sale) {
     const price = money(def.sale.price, def.sale.currency || 'EUR');
@@ -41,7 +44,7 @@ function payerFacts(def, g) {
   const q = def.quota;
   const month = q?.period === 'month';
   const quota = q ? x(month ? 'fn.quota.month' : 'fn.quota.day', { n: q.perCaller }) + ' · ' + x(q.overflow === 'caller-pays' ? 'fn.quota.thenCaller' : month ? 'fn.quota.thenStopMonth' : 'fn.quota.thenStopDay') : '';
-  const own = (def.payers?.allowed || []).includes('caller') && payer !== 'caller' ? x('fn.payer.mayPayMyself') : '';
+  const own = (def.payers?.allowed || []).includes('caller') && said !== 'caller' ? x('fn.payer.mayPayMyself') : '';
   return { k: x('fn.payer.k'), v, sub: [quota, own].filter(Boolean).join(' · ') || undefined };
 }
 
@@ -84,7 +87,7 @@ export function functionFacts(g, detail) {
       : { k: x('fn.runAs.k'), v: x('fn.runAs.caller'), sub: x('fn.runAs.callerSub') };
   return [
     { k: x('fn.level.k'), v: x('fn.level.' + level), sub: levelSub },
-    payerFacts(def, g),
+    payerFacts(def, g, detail.function.paid_by),
     def.floor ? floorFacts(def.floor) : null,
     runAs,
     ...(def.visibility ? sharedFacts(def.visibility) : []),

@@ -11,6 +11,7 @@
  *   function service reads.
  * @structure ExtensionFnBuilder · registerExtensionFnBuilder · extensionFnBuilder
  * @version-history
+ *   v1.0.2 — 2026-12-22 — `caller.scopes`: what the caller may do, so a limited caller stays limited (security review portion 33, C2).
  *   v1.0.1 — 2026-12-22 — `account`: the watch on the installer's account (security review portion 31).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
@@ -28,7 +29,7 @@ export type ExtensionFnBuilder = (args: {
   /** The chain of functions this run is the body of, when it is one. */
   chain?: unknown;
   /** Who invoked the action: a caller on the owner's side runs a workflow or extension body as itself, anyone else a prompt only. */
-  caller?: { gaii: string; kind: string };
+  caller?: { gaii: string; kind: string; scopes?: string[] };
   /** The installer's account, watched from when the run started: no call for one erased meanwhile. */
   account?: AccountWatch;
 }) => ExtensionFnCall;
