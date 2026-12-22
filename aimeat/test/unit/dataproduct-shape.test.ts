@@ -112,7 +112,7 @@ describe('the readers a change reaches', () => {
 
 describe('a run after a source change that fails', () => {
     it('tells the owner on the first failure and not on the next, also when the maker has no rights left', async () => {
-        const config = loadConfig();
+        const { config } = loadConfig();
         setThisNodeId(config.nodeId);
         const storage = new SqliteStorage(':memory:');
         const owner = `alice@${config.nodeId}`;
