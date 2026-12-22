@@ -7,6 +7,7 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
  *   2026-12-22 — activateInvitedMembership: an invitation becomes a membership only while it is one.
  *     deleteInvitedMembershipsOf: the named invitations an erased account sent. updateMembership
  *     writes joinedAt and invitedBy, as the SQLite twin does (security review portion 37).
@@ -354,9 +355,10 @@ export const organismMethods = {
     if (rows[0]) membershipChanged(this, rows[0].ghii);
     return rows[0] ? toMember(rows[0]) : null;
   },
-  async deleteInvitedMembershipsOf(this: PostgresKyselyStorage, inviters: string[]): Promise<OrganismMembershipRecord[]> {
+  async deleteInvitedMembershipsOf(this: PostgresKyselyStorage, inviters: string[], sentUpTo?: string): Promise<OrganismMembershipRecord[]> {
     if (inviters.length === 0) return [];
-    const rows = await this.db.deleteFrom('OrganismMembership').where('status', '=', 'invited').where('invitedBy', 'in', inviters).returningAll().execute();
+    const rows = await this.db.deleteFrom('OrganismMembership').where('status', '=', 'invited').where('invitedBy', 'in', inviters)
+      .$if(!!sentUpTo, q => q.where('joinedAt', '<=', new Date(sentUpTo!))).returningAll().execute();
     for (const row of rows) membershipChanged(this, row.ghii);
     return rows.map(toMember);
   },

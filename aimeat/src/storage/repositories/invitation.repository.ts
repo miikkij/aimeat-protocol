@@ -30,6 +30,7 @@
  *     holds, so one accept uses an invitation (services/invitation/use.ts); endInvitationsOf,
  *     releaseInvitationClaims and deleteUnusedRegistrationInvitations; countInvitationsByInviter
  *     takes organismId null for the invitations of no organism (security review portion 37).
+ *   v1.6.1 — 2026-12-23 — endInvitationsOf ends one an accept holds too, and takes sentUpTo.
  */
 
 /** One selected workspace + the role the invitee should receive there. */
@@ -127,10 +128,12 @@ export interface InvitationRepository {
   /**
    * End what one of `inviters` sent and nobody accepted, for the erasure of the account: an organism's
    * pending invitation is cancelled (the organism keeps its list), and an invitation of the person's own
-   * (no organism) is deleted with the address and the message it held. A code key (type 'code') is left
-   * out: its account exists already, and it has a cancel of its own. Returns how many ended.
+   * (no organism) is deleted with the address and the message it held. One an accept holds at this moment
+   * (accepted, with nobody named yet) ends too, so an accept that fails does not open it again. A code
+   * key (type 'code') is left out: its account exists already, and it has a cancel of its own.
+   * `sentUpTo`: only the invitations created up to that time. Returns how many ended.
    */
-  endInvitationsOf(inviters: string[]): Promise<number>;
+  endInvitationsOf(inviters: string[], sentUpTo?: string): Promise<number>;
   /** Give back to 'pending' every claim older than `claimedBeforeIso` (see InvitationCondition). Returns count. */
   releaseInvitationClaims(claimedBeforeIso: string): Promise<number>;
   /** Delete every registration invitation nobody accepted whose expiry is before `expiredBeforeIso`. Returns count. */

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A person becomes an active member of an organism: the one write of it for an accepted
- *   invitation (by address or by name), a direct add and an approved join request. Each had its own
+ *   invitation (by address or by name), a direct add, an approved join request and an open join. Each had its own
  *   copy, and the copies differed where it counts (security review portion 37):
  *     - a blocked member was made active again by an emailed invitation sent before the block
  *       (F-eb0ff0ad33);
@@ -30,6 +30,7 @@
  *     () => storage.transaction(() => seatMember(storage, { organismId, member, role: 'member', invitedBy, now })));
  *   if (seat.ok) await applyWaitingTerms(storage, config, { organismId, member, waiting: seat.waiting });
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The lead mark is applied with the invitation's sender and role (services/team/leads.ts).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37).
  */
 import { v4 as uuidv4 } from 'uuid';
@@ -119,6 +120,6 @@ export async function applyWaitingTerms(
   const granted = await applyInvitationWorkspaceGrants(storage, config, {
     orgId: organismId, grants: waiting.invitedWorkspaces ?? [], grantee: member, invitedBy: waiting.invitedBy ?? member,
   });
-  await promotePendingLead(storage, config, organismId, member, `name:${waiting.id}`);
+  await promotePendingLead(storage, config, organismId, member, { key: `name:${waiting.id}`, sender: waiting.invitedBy, role: waiting.role });
   return granted;
 }

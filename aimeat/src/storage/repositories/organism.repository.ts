@@ -11,6 +11,7 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
  *   2026-12-22 — activateInvitedMembership: a named invitation becomes a membership only while it is
  *     still an invitation. deleteInvitedMembershipsOf: the named invitations an account sent, for its
  *     erasure (security review portion 37).
@@ -88,9 +89,10 @@ export interface OrganismRepository {
   activateInvitedMembership(id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string }): Promise<OrganismMembershipRecord | null>;
   /**
    * Delete every named invitation (status 'invited') that one of `inviters` sent, in every organism.
-   * Answers the deleted rows. An erased account's invitations end with it.
+   * Answers the deleted rows. An erased account's invitations end with it. `sentUpTo`: only those sent
+   * up to that time.
    */
-  deleteInvitedMembershipsOf(inviters: string[]): Promise<OrganismMembershipRecord[]>;
+  deleteInvitedMembershipsOf(inviters: string[], sentUpTo?: string): Promise<OrganismMembershipRecord[]>;
   deleteMembership(id: string): Promise<boolean>;
   createJoinRequest(record: JoinRequestRecord): Promise<JoinRequestRecord>;
   getJoinRequest(id: string): Promise<JoinRequestRecord | null>;

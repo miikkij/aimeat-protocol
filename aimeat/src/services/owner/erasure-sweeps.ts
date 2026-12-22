@@ -3,7 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The deletes an account erasure runs once more after its transaction has committed: the
- *   counters, the memory, the mandate book, the workflow runs, the places in group threads and the home log. A write that was in
+ *   counters, the memory, the mandate book, the workflow runs, the places in group threads, the invitations
+ *   it sent and the home log. A write that was in
  *   flight beside the storage cascade can land after it and before the commit, and would then stay under
  *   a GHII the next holder of the name receives. Moved out of services/owner/erasure.ts, which calls it
  *   right after the commit, when that file passed the 800-line limit (code-files.md); the move changed
@@ -11,6 +12,8 @@
  * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog });
  * @version-history
+ *   2026-12-23 — The invitations the account sent, and the full days of its signal streams this process
+ *     remembers (security review portion 37, change-prover).
  *   2026-12-22 — The places in group threads and the acceptances of the account (security review portion 32).
  *   2026-12-22 — Moved from erasure.ts.
  */
@@ -20,6 +23,8 @@ import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { forgetEarlierHomeLog } from '../identity/person-store.js';
+import { endInvitationsSentBy } from '../invitation/erasure.js';
+import { forgetFullDaysOf } from '../signals/full-days.js';
 import { isErasureReservation } from './erasure-pending.js';
 
 /** The account that was erased: its freed name, the GHII the name gives, and its agents. */
@@ -62,6 +67,9 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    the commit too. Deleted again here, after the commit; a merge that writes later reads the owner
   //    gone and takes its own record back (visibility-counter.ts, behaviour-counter.ts; F-6ead598f33).
   // An app's error record is written by a public report the same way (services/app/error-reports.ts).
+  //    The streams whose day this process knows to be full are named by the GHII too: kept, they refused
+  //    the first hits of the next holder's stream (signals/full-days.ts).
+  forgetFullDaysOf(ghii);
   for (const base of ['signals.visibility.month', 'signals.behaviour.app', 'signals.errors.app']) {
     const line = await sweepLine();
     if (!line) { failed.push('counters_after_commit'); continue; }
@@ -110,6 +118,13 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
     return holder && !isErasureReservation(holder) ? holder.createdAt : null;
   }).catch(err => { failed.push('named_places_after_commit'); logger.warn('owner-erasure: the group threads and acceptances were not swept after the commit', { name, error: String(err) }); return 0; });
   if (places) deletionLog.push(`named_places_after_commit:${places}`);
+  //    The invitations it sent: a request of the account that was writing one beside the cascade. The next
+  //    holder's own invitations are sent after the line and stay.
+  const sentLine = await sweepLine();
+  if (!sentLine) failed.push('sent_invitations_after_commit');
+  const sent = sentLine ? await endInvitationsSentBy(storage, nodeId, name, sentLine)
+    .catch(err => { failed.push('sent_invitations_after_commit'); logger.warn('owner-erasure: the sent invitations were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
+  if (sent) deletionLog.push(`sent_invitations_after_commit:${sent}`);
   //    The home log the same way: a first homeLogOf that read "no log" before step person_log writes it
   //    after, and still finds the account until the commit, so it keeps the log. It is forgotten here
   //    unless it belongs to the account that holds the name now (made here after that account was

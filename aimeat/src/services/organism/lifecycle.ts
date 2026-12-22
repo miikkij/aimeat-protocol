@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-23 — An open join is seated by seatMember in the member-list order, so two joins at once cannot
+ *     take the last place together (security review portion 37, change-prover).
  *   2026-12-16 — An outsider's account makes no organism, EXTERNAL_ACCOUNT (federation phase D.1).
  *   2026-12-14 — Joining an open organism and leaving one change its member list by that one name, as
  *     the list is now (storage addOrganismMemberName, removeOrganismMemberName), so a member change
@@ -111,6 +113,8 @@ import { MEMBER_VISIBILITY_VALUES, memberVisibilityOf } from './privacy.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isOrganismOwner } from './ownership.js';
+import { inMemberListOrder } from './member-list-lock.js';
+import { seatMember } from './seat-member.js';
 import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from './agent-access.js';
 import { ACCESS_REQUESTS_VALUES, membershipRefusal, fileJoinRequest, type AccessRequests } from '../organism-join-requests/requests.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
@@ -606,15 +610,18 @@ export async function joinOrganism(
   const now = new Date().toISOString();
 
   if (organism.joinPolicy === 'open') {
-    const membership = await storage.createMembership({
-      id: uuidv4(),
-      organismId: id,
-      ghii: joinerOwner,
-      role: 'member',
-      status: 'active',
-      joinedAt: now,
+    // Seated in the member-list order, where the block, the invitation and the member limit are asked
+    // again: two joins at once took the last place together (organism/seat-member.ts).
+    const seated = await inMemberListOrder(storage, config, id, async () => {
+      const late = await membershipRefusal(storage, organism, joinerOwner);
+      if (late) return late;
+      const seat = await storage.transaction(() => seatMember(storage, { organismId: id, member: joinerOwner, role: 'member', now }));
+      if (seat.ok) return seat;
+      return seat.code === 'NOT_FOUND' ? refuse(404, 'NOT_FOUND', 'Organism not found')
+        : await membershipRefusal(storage, organism, joinerOwner) ?? refuse(409, 'CAPACITY_FULL', 'Organism has reached maximum members');
     });
-    await storage.addOrganismMemberName(id, joinerOwner);
+    if (!seated.ok) return seated;
+    const { membership } = seated;
     emitChange('organisms');
     // Two feeds, because two people had something happen. The joiner joined; the creator gained a
     // member, which is news on THEIR account and would otherwise reach them only if they went and

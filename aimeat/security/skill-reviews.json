@@ -24,7 +24,7 @@
       "digest": "sha256:57ec63ddedeb50dd1f3f40a4"
     },
     "node:aimeat-ai-onboarding": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/ai-literacy/personal.ts",
         "aimeat/src/services/team/onboarding.ts",
@@ -32,7 +32,7 @@
         "aimeat/src/tool-catalog/definitions/teams.ts",
         "aimeat/src/routes/organisms/teams.ts"
       ],
-      "digest": "sha256:44fa2f2970a38096a4ca6da7"
+      "digest": "sha256:2d8c533a75c671639e3f377a"
     },
     "node:aimeat-quote-to-payment": {
       "reviewedOn": "2026-12-23",
@@ -1115,7 +1115,7 @@
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
       "aimeat/src/services/owner/erasure.ts": "b48965f32f9e086f",
       "aimeat/src/services/owner/erasure-organisms.ts": "2d9214a4d94807c6",
-      "aimeat/src/services/owner/erasure-sweeps.ts": "402968ec046fb3d0",
+      "aimeat/src/services/owner/erasure-sweeps.ts": "dac5d705ad7a289c",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
       "aimeat/src/mcp/organisms.ts": "8f0f4aa6dac06773"
     },
@@ -1294,7 +1294,7 @@
     "node:aimeat-ai-onboarding": {
       "aimeat/src/services/ai-literacy/personal.ts": "0722c57cc4b07559",
       "aimeat/src/services/team/onboarding.ts": "6da146ff39860b19",
-      "aimeat/src/services/team/status.ts": "973f8981f1f21227",
+      "aimeat/src/services/team/status.ts": "b61f9b25b21f1756",
       "aimeat/src/tool-catalog/definitions/teams.ts": "a502f4e6d0cae4c3",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },

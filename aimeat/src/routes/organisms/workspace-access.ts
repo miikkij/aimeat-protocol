@@ -6,6 +6,9 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A code key makes its account and its membership in the organism's member-list order, where
+ *     the member limit is asked again, so two keys at once cannot take the last place together
+ *     (security review portion 37, change-prover).
  *   2026-12-22 — PATCH /:id/invitations/email/:invId runs updateEmailInvitation: the admin who edits
  *     becomes the invitation's sender, and an edit at the moment of an accept is refused rather than
  *     written over the used invitation (security review portion 37, F-c09f9d3c51).
@@ -147,6 +150,7 @@ import { provisionOwner, ProvisionEmailTakenError, RegistrationClosedError, emai
 import { nodeContext } from '../../services/node/context.js';
 import { isOrganismOwner } from '../../services/organism/ownership.js';
 import { memberLimitReached, organismFullSentence } from '../../services/organism/member-limit.js';
+import { inMemberListOrder } from '../../services/organism/member-list-lock.js';
 import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/enrichment.js';
 import { isOrgManager } from '../../services/workspace/access.js';
 import { workspaceMetaReader } from '../../services/workspace/meta.js';
@@ -691,18 +695,37 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // somebody else's address (secaudit 2026-10 follow-up, A1, as APP-2 decided for the invitation
     // link). It is the account's notification address, and the recipient confirms it at first sign-in.
     const passwordHash = await hashPassword(code);
+    // Read after the account is made: the key's entry acts on an account registered at or before the
+    // invitation's time (services/key-credentials.ts accountMadeBy).
+    let nowIso = '';
     try {
-      await provisionOwner(storage, config, {
-        // An owner-minted code key is the 'invitation' road: open in 'invite' mode, refused only
-        // when the node is fully closed (the backstop below turns that into a clean 403).
-        via: 'invitation',
-        fromLoopback: fromNodeMachine(req),
-        username: uname,
-        displayName: (typeof display_name === 'string' && display_name.trim()) ? display_name.trim() : uname,
-        passwordHash,
-        locale: typeof locale === 'string' ? locale : undefined,
-        enableMagicLink: false,
+      // The account and its membership in the member-list order, where the limit is asked once more: two
+      // keys at once would both see the last place free. A refused one makes no account.
+      const late = await inMemberListOrder(storage, config, id, async () => {
+        const current = await storage.getOrganism(id);
+        const nowFull = current && await memberLimitReached(storage, current);
+        if (!current) return { status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+        if (nowFull) return { status: 409, code: 'CAPACITY_FULL', message: organismFullSentence(current.name, nowFull) };
+        await provisionOwner(storage, config, {
+          // An owner-minted code key is the 'invitation' road: open in 'invite' mode, refused only
+          // when the node is fully closed (the backstop below turns that into a clean 403).
+          via: 'invitation',
+          fromLoopback: fromNodeMachine(req),
+          username: uname,
+          displayName: (typeof display_name === 'string' && display_name.trim()) ? display_name.trim() : uname,
+          passwordHash,
+          locale: typeof locale === 'string' ? locale : undefined,
+          enableMagicLink: false,
+        });
+        nowIso = new Date().toISOString();
+        // Join the organism: the membership row and the organism's lists together.
+        await storage.transaction(async () => {
+          await storage.createMembership({ id: uuidv4(), organismId: id, ghii: uname, role: orgRole, status: 'active', invitedBy: inviter, joinedAt: nowIso });
+          await storage.addOrganismMemberName(id, uname, { admin: orgRole === 'admin' });
+        });
+        return null;
       });
+      if (late) { res.status(late.status).json(error(config.nodeId, late.code, late.message)); return; }
     } catch (e) {
       if (e instanceof RegistrationClosedError) {
         res.status(403).json(error(config.nodeId, e.code, e.message));
@@ -721,11 +744,6 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // taking the key as the password (e2e-login-attach-email). Elsewhere the person verifies it from
     // their own account (POST /v1/ghii/email/verify).
     await storage.updateGHII(`${uname}@${config.nodeId}`, { notificationEmail: cleanEmail });
-
-    // Join the organism (mirrors the accept handler: membership row + roster arrays in sync).
-    const nowIso = new Date().toISOString();
-    await storage.createMembership({ id: uuidv4(), organismId: id, ghii: uname, role: orgRole, status: 'active', invitedBy: inviter, joinedAt: nowIso });
-    await storage.addOrganismMemberName(id, uname, { admin: orgRole === 'admin' });
 
     // Grant the selected workspaces (creator-owned viewer/contributor consents — shared core). The
     // grants were authorized against the minter at the top of this handler.

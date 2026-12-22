@@ -8,6 +8,7 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
  *   2026-12-22 — activateInvitedMembership: an invitation becomes a membership only while it is one
  *     deleteInvitedMembershipsOf: the named invitations an erased account sent
  *     (security review portion 37).
@@ -437,11 +438,11 @@ export const organismMethods = {
     return active;
   },
 
-  async deleteInvitedMembershipsOf(this: SqliteStorage, inviters: string[]): Promise<OrganismMembershipRecord[]> {
+  async deleteInvitedMembershipsOf(this: SqliteStorage, inviters: string[], sentUpTo?: string): Promise<OrganismMembershipRecord[]> {
     if (inviters.length === 0) return [];
     const rows = (this.db.prepare(
-      `DELETE FROM organism_memberships WHERE status = 'invited' AND invitedBy IN (${inviters.map(() => '?').join(', ')}) RETURNING *`
-    ).all(...inviters) as Record<string, unknown>[]).map(r => this.deserializeMembership(r));
+      `DELETE FROM organism_memberships WHERE status = 'invited' AND invitedBy IN (${inviters.map(() => '?').join(', ')})${sentUpTo ? ' AND julianday(joinedAt) <= julianday(?)' : ''} RETURNING *`
+    ).all(...inviters, ...(sentUpTo ? [sentUpTo] : [])) as Record<string, unknown>[]).map(r => this.deserializeMembership(r));
     for (const row of rows) membershipChanged(this, row.ghii);
     return rows;
   },

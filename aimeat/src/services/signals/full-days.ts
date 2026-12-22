@@ -14,9 +14,11 @@
  *   What a restart costs: the refusals of at most the last minute of a flood. The counted hits are
  *   never here.
  * @structure FULL_DAY_WRITE_EVERY_MS · MAX_FULL_DAYS · noteRefused · markFull · waitingFor · written ·
- *   forgetFull · resetFullDays (tests)
+ *   forgetFull · forgetFullDaysOf · resetFullDays (tests)
  * @usage if (noteRefused(id, day) === 'waits') return { counted: false, reason: 'daily-cap' };
  * @version-history
+ *   v1.0.1 — 2026-12-23 — forgetFullDaysOf: an erased account's full days do not stay for the next holder
+ *     of its name (security review portion 37, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37, F-e428e3fea3).
  */
 
@@ -71,6 +73,11 @@ export function written(id: string, count: number): void {
 /** The stream is gone or off, or the record says the day has room: ask the record again. */
 export function forgetFull(id: string): void {
   fullDays.delete(id);
+}
+
+/** Every stream of one owner: the account is erased, and its GHII is free for the next person. */
+export function forgetFullDaysOf(ownerGhii: string): void {
+  for (const id of fullDays.keys()) if (id.startsWith(`${ownerGhii}|`)) fullDays.delete(id);
 }
 
 /** Test seam: the map is process-local and would otherwise leak between cases. */

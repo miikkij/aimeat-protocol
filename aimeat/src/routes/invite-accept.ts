@@ -25,6 +25,8 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-23 — An account made for an outsider gets its last day at once, also when the join is then refused; a
+ *     lead's invitation makes an owner only while its sender is one (security review portion 37, change-prover).
  *   2026-12-22 — Security review portion 37. A blocked person's invitation answers 403 BANNED before anything is
  *     made and opens when the block is lifted (F-eb0ff0ad33). An invitation opens while its sender may still send
  *     it (INVITE_NOT_VALID, INVITE_WAITS; F-c09f9d3c51, coherence C1), an app invitation's sender too, and the GET is never kept by a browser. One accept takes the invitation before an
@@ -541,6 +543,9 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       }
       ownerName = owner.name;
       createdAccount = true;
+      // An outsider from the moment the account exists: the join below can still be refused (the last
+      // place went to somebody else), and the account must have its last day then too.
+      if (typeof outsider.external_days === 'number') await markExternal(storage, ownerName, { days: outsider.external_days, organismId });
       emitChange('ghii');
       await storage.updateGHII(`${ownerName}@${config.nodeId}`, { notificationEmail: inv.email.toLowerCase().trim() });
       // The invited address, unverified until its code comes back (POST /v1/ghii/email/verify). An
@@ -650,7 +655,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     }
     const grantedWs = join.workspaces;
     // A team lead's invitation makes its accepter an owner of the team (services/team/leads.ts).
-    await promotePendingLead(storage, config, organismId, ownerName, `email:${inv.id}`);
+    await promotePendingLead(storage, config, organismId, ownerName, { key: `email:${inv.id}`, sender: inv.invitedBy, role: inv.orgRole });
 
     // An outsider for some days (federation phase D.1): sees only the organisms they are in, and their
     // account closes after the last day (services/account/external.ts). Only an account this invitation

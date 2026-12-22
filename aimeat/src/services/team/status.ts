@@ -16,6 +16,8 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.6.2 — 2026-12-23 — An open invitation is shown as a lead's only while it still makes one (leads.ts
+ *     leadInvitationHolds; security review portion 37).
  *   v1.6.1 — 2026-12-11 — The team context is the freshest copy the reader may see, as a workspace read
  *     shows a document, not the first copy the store returned.
  *   v1.6.0 — 2026-12-05 — `ai_onboarding.tool_names_kept` and `tools_answered`; a lead sees each member's named AI tools when the team keeps them.
@@ -29,6 +31,7 @@
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
+import { leadInvitationHolds } from './leads.js';
 import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from './record.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -155,9 +158,9 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
         status.member_until = Object.fromEntries(Object.entries(team.until ?? {}).map(([k, v]) => [k.replace(/^account:/, ''), v]));
         const pendingLead = new Set(team.leadsPending.map(p => p.invitation));
         const byEmail = (await storage.listInvitationsByOrganism(organism.id, { status: 'pending' }))
-            .map(i => ({ who: i.email, lead: pendingLead.has(`email:${i.id}`), sent_at: i.createdAt }));
+            .map(i => ({ who: i.email, lead: pendingLead.has(`email:${i.id}`) && leadInvitationHolds(organism, { sender: i.invitedBy, role: i.orgRole }), sent_at: i.createdAt }));
         const byName = (await storage.listMembers(organism.id, { status: 'invited' }))
-            .map(m => ({ who: m.ghii, lead: pendingLead.has(`name:${m.id}`), sent_at: m.joinedAt }));
+            .map(m => ({ who: m.ghii, lead: pendingLead.has(`name:${m.id}`) && leadInvitationHolds(organism, { sender: m.invitedBy, role: m.role }), sent_at: m.joinedAt }));
         status.invitations = [...byEmail, ...byName];
     }
     return status;

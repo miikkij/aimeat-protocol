@@ -9,6 +9,7 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo.
  *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
  *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
  *     (security review portion 37).
@@ -298,15 +299,16 @@ export const invitationMethods = {
     return row ? this.mapInvitationRow(row) : null;
   },
 
-  async endInvitationsOf(this: SqliteStorage, inviters: string[]): Promise<number> {
+  async endInvitationsOf(this: SqliteStorage, inviters: string[], sentUpTo?: string): Promise<number> {
     if (inviters.length === 0) return 0;
-    const sent = `type != 'code' AND invitedBy IN (${inviters.map(() => '?').join(', ')})`;
+    const sent = `type != 'code' AND invitedBy IN (${inviters.map(() => '?').join(', ')})${sentUpTo ? ' AND julianday(createdAt) <= julianday(?)' : ''}`;
+    const params = sentUpTo ? [...inviters, sentUpTo] : inviters;
     const cancelled = this.db.prepare(
-      `UPDATE invitations SET status = 'cancelled' WHERE status = 'pending' AND organismId IS NOT NULL AND ${sent}`
-    ).run(...inviters).changes;
+      `UPDATE invitations SET status = 'cancelled', acceptedAt = NULL WHERE (status = 'pending' OR (status = 'accepted' AND acceptedBy IS NULL)) AND organismId IS NOT NULL AND ${sent}`
+    ).run(...params).changes;
     const deleted = this.db.prepare(
-      `DELETE FROM invitations WHERE status != 'accepted' AND organismId IS NULL AND ${sent}`
-    ).run(...inviters).changes;
+      `DELETE FROM invitations WHERE (status != 'accepted' OR acceptedBy IS NULL) AND organismId IS NULL AND ${sent}`
+    ).run(...params).changes;
     return cancelled + deleted;
   },
 

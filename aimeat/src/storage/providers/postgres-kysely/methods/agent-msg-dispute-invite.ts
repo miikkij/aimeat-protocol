@@ -8,6 +8,7 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
+ *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo.
  *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
  *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
  *     (security review portion 37).
@@ -298,14 +299,17 @@ export const invitationMethods = {
     const rows = await q.returningAll().execute();
     return rows[0] ? toInvitation(rows[0]) : null;
   },
-  async endInvitationsOf(this: PostgresKyselyStorage, inviters: string[]): Promise<number> {
+  async endInvitationsOf(this: PostgresKyselyStorage, inviters: string[], sentUpTo?: string): Promise<number> {
     if (inviters.length === 0) return 0;
-    const cancelled = await this.db.updateTable('Invitation').set({ status: 'cancelled' })
-      .where('status', '=', 'pending').where('type', '!=', 'code').where('organismId', 'is not', null)
-      .where('invitedBy', 'in', inviters).executeTakeFirst();
+    const upTo = sentUpTo ? new Date(sentUpTo) : null;
+    const cancelled = await this.db.updateTable('Invitation').set({ status: 'cancelled', acceptedAt: null })
+      .where(eb => eb.or([eb('status', '=', 'pending'), eb.and([eb('status', '=', 'accepted'), eb('acceptedBy', 'is', null)])]))
+      .where('type', '!=', 'code').where('organismId', 'is not', null)
+      .where('invitedBy', 'in', inviters).$if(!!upTo, q => q.where('createdAt', '<=', upTo!)).executeTakeFirst();
     const deleted = await this.db.deleteFrom('Invitation')
-      .where('status', '!=', 'accepted').where('type', '!=', 'code').where('organismId', 'is', null)
-      .where('invitedBy', 'in', inviters).executeTakeFirst();
+      .where(eb => eb.or([eb('status', '!=', 'accepted'), eb('acceptedBy', 'is', null)]))
+      .where('type', '!=', 'code').where('organismId', 'is', null)
+      .where('invitedBy', 'in', inviters).$if(!!upTo, q => q.where('createdAt', '<=', upTo!)).executeTakeFirst();
     return Number(cancelled.numUpdatedRows ?? 0) + Number(deleted.numDeletedRows ?? 0);
   },
   async releaseInvitationClaims(this: PostgresKyselyStorage, claimedBeforeIso: string): Promise<number> {

@@ -13,9 +13,13 @@
  *
  *   The accept asks the same thing on its own (services/invitation/standing.ts), so an invitation this
  *   step missed does not open either.
- * @structure endInvitationsSentBy(storage, nodeId, name)
+ *   The erasure runs it twice: in its transaction, and once more after the commit with `sentUpTo`
+ *   (services/owner/erasure-sweeps.ts), for an invitation that was being written beside it.
+ * @structure endInvitationsSentBy(storage, nodeId, name, sentUpTo?)
  * @usage const ended = await endInvitationsSentBy(storage, nodeId, name);   // the count, in the account erasure
  * @version-history
+ *   v1.1.0 — 2026-12-23 — sentUpTo: only what was sent up to that time, for the sweep after the commit.
+ *     An invitation an accept holds at this moment ends too (security review portion 37, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -24,11 +28,14 @@ import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 
-/** End what the account `name` had sent and nobody answered. Answers how many invitations that was. */
-export async function endInvitationsSentBy(storage: Storage, nodeId: string, name: string): Promise<number> {
+/**
+ * End what the account `name` had sent and nobody answered, all of it or only what was sent up to
+ * `sentUpTo`. Answers how many invitations that was.
+ */
+export async function endInvitationsSentBy(storage: Storage, nodeId: string, name: string, sentUpTo?: string): Promise<number> {
   const inviters = [name, `${name}@${nodeId}`];
-  const emailed = await storage.endInvitationsOf(inviters);
-  const named = await storage.deleteInvitedMembershipsOf(inviters);
+  const emailed = await storage.endInvitationsOf(inviters, sentUpTo);
+  const named = await storage.deleteInvitedMembershipsOf(inviters, sentUpTo);
   for (const row of named) {
     const organism = await storage.getOrganism(row.organismId);
     if (!organism) continue;
