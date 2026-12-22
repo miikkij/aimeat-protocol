@@ -38,9 +38,9 @@
  *   connections and to `listen(0)`; a fixed number in such a range was taken by a database
  *   connection twice (docs/pitfalls.md section 105). 20000-27999 is handed out by nothing.
  * @structure LANES_PER_SESSION · sessionSlot(basePort) · lanePortFor(basePort, lane) ·
- *   sessionLanePorts(basePort) · suiteOwnPorts(source, lanePort) · acquirePortLocks(ports, owner, opts) ·
- *   releasePortLocks(held) · portsListenedOn(ports) · holdBasePort(port, owner) · basePortHolder(port) ·
- *   portLockRoot()
+ *   sessionLanePorts(basePort) · fixedSuitePorts(source) · suiteOwnPorts(source, lanePort) ·
+ *   acquirePortLocks(ports, owner, opts) · releasePortLocks(held) · portsListenedOn(ports) ·
+ *   holdBasePort(port, owner) · basePortHolder(port) · portLockRoot()
  *   WHY HERE. test/run-e2e-ci.ts uses it, and so does scripts/kill-test-servers.ts, which clears a
  *   session's own lane ports before a run; a script cannot import from test/ without that folder
  *   landing in the build.
@@ -49,6 +49,8 @@
  *   const held = await acquirePortLocks(suiteOwnPorts(src, lanePort), { suite, session });
  *   try { await run(); } finally { releasePortLocks(held); }
  * @version-history
+ *   v1.3.0 — 2026-12-22 — fixedSuitePorts: a port declared as another plus a number is locked too. The
+ *     fourth port of e2e-chat-agent was e2e-email-graph's node, and the nightly ran both at once.
  *   v1.2.0 — 2026-11-28 — portsListenedOn(ports): which of a suite's own ports something already
  *     listens on while this run holds their locks, so a program outside the tests is named before the
  *     suite runs. A print client on 30000 and 30001 had read as a node that never answered, 180 s
@@ -100,20 +102,35 @@ export function sessionLanePorts(basePort: number): number[] {
 }
 
 /**
- * The ports a suite binds for itself, read from its source: every port number it writes down in
- * the suites' band, 28000-29999 (scripts/check-suite-ports.ts refuses one anywhere else), and every
- * `suitePort(<block>, …)` call resolved for the lane it will run in (test/helpers/free-port.ts adds
- * the lane port's last two digits to the block).
+ * The fixed ports a source names in the suites' band, 28000-29999: each number written down, and each
+ * constant declared as another one plus a number (`const SMTP_PORT = PORT + 1`). The lock below and
+ * scripts/check-suite-ports.ts both read them here, so neither misses a port the other sees.
+ */
+export function fixedSuitePorts(source: string): number[] {
+    const ports = new Set<number>();
+    for (const m of source.matchAll(/\b(2[89][0-9]{3})\b/g)) ports.add(Number(m[1]));
+    const named = new Map<string, number>();
+    for (const m of source.matchAll(/\bconst\s+(\w+)[^=\n]*=[^;\n]*?\b(2[89][0-9]{3})\b/g)) named.set(m[1]!, Number(m[2]));
+    for (const m of source.matchAll(/\bconst\s+(\w+)[^=\n]*=\s*(?:String\(|Number\()?(\w+)\)?\s*\+\s*(\d{1,3})\b/g)) {
+        const base = named.get(m[2]!);
+        if (base === undefined) continue;
+        named.set(m[1]!, base + Number(m[3]));
+        ports.add(base + Number(m[3]));
+    }
+    return [...ports].sort((a, b) => a - b);
+}
+
+/**
+ * The ports a suite binds for itself, read from its source: its fixed ports (fixedSuitePorts;
+ * scripts/check-suite-ports.ts refuses one outside the band), and every `suitePort(<block>, …)` call
+ * resolved for the lane it will run in (test/helpers/free-port.ts adds the lane port's last two
+ * digits to the block).
  *
  * It over-counts on purpose: a number in a comment is locked as well. A lock nobody needed costs
  * nothing; a port nobody locked is the failure this file exists for.
  */
 export function suiteOwnPorts(source: string, lanePort: number): number[] {
-    const ports = new Set<number>();
-    for (const m of source.matchAll(/\b(2[89][0-9]{3})\b/g)) {
-        const p = Number(m[1]);
-        if (p !== lanePort) ports.add(p);
-    }
+    const ports = new Set<number>(fixedSuitePorts(source).filter(p => p !== lanePort));
     for (const m of source.matchAll(/\bsuitePort\(\s*(\d{5})\s*,/g)) {
         ports.add(Number(m[1]) + (lanePort % 100));
     }

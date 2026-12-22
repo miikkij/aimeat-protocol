@@ -23,7 +23,7 @@
  *   itself and NODE_OPTIONS carries the peer, which claims the process when the entry point is
  *   called `acp`. One mechanism, both platforms, nothing to mark executable.
  *
- *   E2E_CHAT_AGENT_PORT moves the set (default 28300, the broken node one port above, the node-route
+ *   E2E_CHAT_AGENT_PORT moves the set (default 28020, the broken node one port above, the node-route
  *   node two above and its stub AI provider three above).
  * @structure
  *   - the node lifecycle: startNode(), stopNode()
@@ -36,6 +36,7 @@
  *   cd aimeat && node --import tsx test/e2e-chat-agent.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=chat-agent
  * @version-history
+ *   2026-12-22 -- The set starts at 28020: its fourth port was 28303, the node of e2e-email-graph.
  *   2026-11-07 -- An agent that dies mid-turn ends it with CHAT_AGENT_STOPPED in the person's words. The broken-binary turn asserts CHAT_AGENT_DOWN in the person's words and the reason under the status's `technical`; it asserted the process's English line, which the change takes out of the conversation (Jouni, 2026-11-07: the setup matched the old behaviour, not a defect).
  *   2026-11-02 -- A SILENT turn (no words, no tool call) is told and saved as chatTurn.noAnswer (crew60).
  *     The streamed and saved answer of the app turn carries the node's "Your app is ready" line: the
@@ -72,7 +73,7 @@ import { startFakeAiProvider, type FakeAiProvider } from './helpers/fake-ai-prov
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 
-const PORT = Number(process.env.E2E_CHAT_AGENT_PORT ?? 28300);
+const PORT = Number(process.env.E2E_CHAT_AGENT_PORT ?? 28020);
 const BROKEN_PORT = PORT + 1;
 const NODE_ID = 'aimeat-local-001-dev';
 const PEER = pathToFileURL(resolvePath(process.cwd(), 'test/helpers/fake-goose-acp.ts')).href;

@@ -1684,7 +1684,7 @@ const ALL_SUITES = [
     // own node with a real SMTP sink, because the secret these paths turn on arrives only by mail.
     'test/e2e-magic-link-refusal.ts',
     // The emailed link returns to the place it was asked from: a path, or one of the node's own app
-    // origins, and a foreign address lands on the front page. Own node on 28454 with a real SMTP
+    // origins, and a foreign address lands on the front page. Own node on 28030 with a real SMTP
     // sink and app origins on.
     'test/e2e-magic-link-return.ts',
     // The email service, which no other suite executes: every .env.test.* leaves AIMEAT_SMTP_HOST
@@ -2725,8 +2725,8 @@ const ALL_SUITES = [
     // A record's disclosure decided for the item as it is served, and its words by medium.
     'test/e2e-ai-provenance-served.ts',
     'test/e2e-chat.ts',
-    // The other half of e2e-chat: a node that HAS an agent. Runs two nodes of its own (28300 and
-    // 28301) with a fake ACP peer as goose, because AIMEAT_GOOSE_BIN is process-wide configuration.
+    // The other half of e2e-chat: a node that HAS an agent. Runs its own nodes (from 28020)
+    // with a fake ACP peer as goose, because AIMEAT_GOOSE_BIN is process-wide configuration.
     'test/e2e-chat-agent.ts',
     // Which key paid, road by road (the chat, a node AI call, an agent through /v1/llm, an agent's
     // own key, the shared chat key), read from the Authorization header a stand-in provider got.

@@ -24,9 +24,10 @@
  *   It runs its own node, with email on (a real SMTP sink) and app origins on, because the shared
  *   E2E server has neither. That node follows the run's backend (test/helpers/own-node-db.ts).
  *   `E2E_MAGIC_RETURN_PORT` moves
- *   it (default 28454, with the SMTP sink one port above).
+ *   it (default 28030, with the SMTP sink one port above).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=magic-link-return
  * @version-history
+ *   2026-12-22 — The pair is 28030 and 28031: its SMTP sink was on 28455, the node of e2e-sign-in-policy.
  *   2026-12-01 — A link is opened by its GET and the person's press: a fetch (a mail scanner) spends
  *     nothing, and a press from another site is refused.
  *   2026-10-31 — A link asked for from the consent page returns to it, and the mail is in the language
@@ -51,7 +52,7 @@ import { seedPassword } from './helpers/seed-password.js';
 import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 
-const PORT = Number(process.env.E2E_MAGIC_RETURN_PORT ?? 28454);
+const PORT = Number(process.env.E2E_MAGIC_RETURN_PORT ?? 28030);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
 const APP_HOST = 'apps.aimeat.test';

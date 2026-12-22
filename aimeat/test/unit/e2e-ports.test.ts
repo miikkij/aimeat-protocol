@@ -9,6 +9,7 @@
  *   group here is that case as arithmetic, and the last group is the wait that replaces a collision.
  * @usage pnpm exec vitest run test/unit/e2e-ports.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-22 — A port declared as another one plus a number is the suite's own as well.
  *   v1.2.1 — 2026-12-14 — The dead-lock case asserts no millisecond bound; waiting out the lock would pass
  *     the test's own time limit.
  *   v1.2.0 — 2026-11-28 — portsListenedOn names a suite's own port another program holds; the
@@ -79,6 +80,13 @@ describe('the ports a suite binds for itself, read from its source', () => {
     it('finds each port written in the suites\' band once, sorted, and nothing in the board\'s range', () => {
         const src = `const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';\nconst STUB = 28313; // dev is 40050\nlisten(28313); listen(28297);`;
         expect(suiteOwnPorts(src, 40356)).toEqual([28297, 28313]);
+    });
+
+    it('finds a port declared as another one plus a number, and not a sum in an address', () => {
+        const src = 'const PORT = Number(process.env.E2E_X_PORT ?? 28100);\nconst SMTP_PORT = PORT + 1;\nconst STUB = SMTP_PORT + 2;\n'
+            + 'const other = `http://host:${PORT + 7}/`;\nconst LATER = started + 5;';
+        expect(suiteOwnPorts(src, 40356)).toEqual([28100, 28101, 28103]);
+        expect(suiteOwnPorts("const PORT = process.env.E2E_X_PORT ?? '28100';\nconst STUB_PORT = Number(PORT) + 1;", 40356)).toEqual([28100, 28101]);
     });
 
     it('the suites\' band, 28000-29999, meets neither the lane ports nor the suitePort blocks', () => {

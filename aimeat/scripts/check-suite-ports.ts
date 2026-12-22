@@ -43,12 +43,14 @@
  *   - `outside-band`: a number in 40000-41999 in code, other than the runner's default base port
  *     (40251) and the dev server's (40050), which a suite names without claiming. That is the range
  *     the board hands out; a suite's port belongs in 28000-29999.
- *   - `shared`: a number in 28000-29999 that more than one suite writes down, unless SHARED names it
- *     with the reason. There is exactly one: the fake connection provider several suites point at,
- *     which IS one service.
+ *   - `shared`: a port in 28000-29999 that more than one suite writes down or declares as another
+ *     constant plus a number (`const SMTP_PORT = PORT + 1`), unless SHARED names it with the reason.
+ *     There is exactly one: the fake connection provider several suites point at, which IS one service.
  * @structure portsPerSuite() · outsideBand() · clashes()
  * @usage cd aimeat && pnpm check:suite-ports
  * @version-history
+ *   v2.1.0 — 2026-12-22 — A port declared as another plus a number counts. Two clashes stood unseen:
+ *     28303 (e2e-chat-agent, e2e-email-graph) and 28455 (e2e-magic-link-return, e2e-sign-in-policy).
  *   v2.0.0 — 2026-10-27 — The band moves to 28000-29999 and a fixed port in 40000-41999 is refused:
  *     every suite's ports moved down 12000, out of the range the claims board hands out.
  *   v1.0.0 — 2026-09-09 — Initial, with the nine clashes it found separated onto their own ports.
@@ -58,6 +60,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fixedSuitePorts } from './lib/e2e-ports.js';
 
 const TEST_DIR = join(process.cwd(), 'test');
 
@@ -83,10 +86,7 @@ const SUITES = readdirSync(TEST_DIR).filter(f => f.endsWith('.ts'));
 function portsPerSuite(): Map<string, Set<number>> {
     const out = new Map<string, Set<number>>();
     for (const file of SUITES) {
-        const ports = new Set<number>();
-        for (const line of codeLines(file)) {
-            for (const m of line.matchAll(/\b(2[89][0-9]{3})\b/g)) ports.add(Number(m[1]));
-        }
+        const ports = new Set(fixedSuitePorts(codeLines(file).join('\n')));
         if (ports.size > 0) out.set(file, ports);
     }
     return out;
