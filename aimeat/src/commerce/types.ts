@@ -14,8 +14,8 @@
  * @version-history
  *   2026-12-22 — PendingPayment names its seller and account, and a session keeps every one of them
  *     (pendingPayments), a payment the seller holds too (`taken`); collect takes `repeat`, `keyTerms` and
- *     `chargeKey`, a handler can say whether it still `holds` a payment, and a session is marked
- *     `chargeTerms` (security review portion 34, change-prover).
+ *     `chargeKey` and `whole`, a handler can say what the seller still `holds` of a payment (PaymentHeld),
+ *     and a session is marked `chargeTerms` (security review portion 34, change-prover).
  *   2026-12-22 — CheckoutSessionRecord: pendingPayments, returnedPayments, undelivered, closing and
  *     stoppedAt; PendingPayment and UndeliveredLines; chargeSaved takes `again` and refund takes
  *     `refundKey` (security review portion 34).
@@ -185,7 +185,12 @@ export interface PacingReceipt {
 export interface PendingPayment {
   handler: string;
   /** Set on a payment the seller holds. Its `chargeKey` is then the tracking code, and `instrument` is empty. */
-  taken?: { trackingCode: string; saved?: SavedPayment };
+  taken?: {
+    trackingCode: string;
+    saved?: SavedPayment;
+    /** A part of it went back to the buyer already. `amount` is then what is left. */
+    partly?: boolean;
+  };
   /**
    * The seller the charge was made for, and a digest of the payment key it was made with: the key names
    * the seller's account at the provider and its test or live mode. The cart can move to another seller,
@@ -201,6 +206,16 @@ export interface PendingPayment {
   /** The charge's idempotency key, which the possible-payment record is stored under. */
   chargeKey: string;
   at: string;
+}
+
+/** What a seller still holds of one payment, as the provider says it now (PaymentHandler.holds). */
+export interface PaymentHeld {
+  /** False when all of it went back to the buyer: refunds and disputes the seller lost. */
+  held: boolean;
+  /** What is left of it, in micros. Set only when a part went back. */
+  left?: number;
+  /** The buyer's bank asks for the money back and has not decided. */
+  disputed?: boolean;
 }
 
 /** The part of an order that was paid and not delivered, and what happened to its money. */
@@ -421,6 +436,11 @@ export interface PaymentHandler {
      */
     repeat?: boolean;
     /**
+     * A repeated charge of which a part went back is refused too, as a ReturnedPaymentError with
+     * `partly`. Set by a caller that returns the rest (commerce/collect-payment.ts).
+     */
+    whole?: boolean;
+    /**
      * Put the amount, the currency and `saveForLater` into the charge's idempotency key
      * (CheckoutSessionRecord.chargeTerms). Left out, the key is the reference, the attempt and the card.
      */
@@ -449,11 +469,11 @@ export interface PaymentHandler {
     saveForLater?: boolean;
   }): Promise<{ trackingCode: string; saved?: SavedPayment }>;
   /**
-   * OPTIONAL: whether the seller still holds a payment this handler took, as the provider says it now:
-   * false when all of it went back to the buyer. Throws when the provider does not answer. A handler
-   * without it (a stablecoin transfer) cannot see money the seller sent back by hand.
+   * OPTIONAL: what the seller still holds of a payment this handler took, as the provider says it now.
+   * Throws when the provider does not answer. A handler without it (a stablecoin transfer) cannot see
+   * money the seller sent back by hand; the seller's record says it then (commerce/collect-payment.ts).
    */
-  holds?(ctx: PaymentContext, args: { trackingCode: string; seller: { ghii: string; owner: string; psp?: unknown } }): Promise<boolean>;
+  holds?(ctx: PaymentContext, args: { trackingCode: string; seller: { ghii: string; owner: string; psp?: unknown } }): Promise<PaymentHeld>;
   /**
    * OPTIONAL: charge a payment method saved at an earlier collect, with the buyer not present (an
    * automatic renewal). Throws when the charge fails or the bank asks the buyer to confirm it.

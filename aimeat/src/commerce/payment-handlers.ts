@@ -54,10 +54,11 @@ export class PaymentError extends Error {
 /**
  * The provider answered a repeated charge with the first one, whose money went back to the buyer since:
  * a refund the node made and got no answer about, or one the seller made by hand. It is no payment. A
- * caller whose buyer asked to pay charges again under a new key (commerce/collect-payment.ts).
+ * caller whose buyer asked to pay charges again under a new key (commerce/collect-payment.ts). `partly`:
+ * the seller still has a part of it, or the buyer's bank has not decided about it, so that comes first.
  */
 export class ReturnedPaymentError extends PaymentError {
-  constructor(public trackingCode: string) {
+  constructor(public trackingCode: string, public partly = false) {
     super('PAYMENT_REFUNDED', 402, 'That payment went back to the card, so it does not pay for this. Pay again.');
   }
 }

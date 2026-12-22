@@ -21,12 +21,13 @@
  *   HOW MANY MESSAGES. The operator gets at most PAYMENT_TELLS_PER_DAY messages a day about one
  *   seller, and after that one message which says that the rest are in the records and the log. No
  *   record and no log line is left out.
- * @structure plainText · quoted · paymentRecordKeys · keepPaymentRecord · changePaymentRecord ·
+ * @structure plainText · quoted · paymentRecordKeys · keepPaymentRecord · readPaymentRecord · changePaymentRecord ·
  *   tellOperatorOfPayment · PAYMENT_TELLS_PER_DAY
  * @usage
  *   const { key, first } = await keepPaymentRecord(storage, sellerGhii, 'commerce.undelivered.', sessionId, trackingCode, r => r.trackingCode, record);
  *   await tellOperatorOfPayment(ctx, { sellerGhii, reference, subject, body });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — readPaymentRecord (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34, F-435ef76d41, F-1da4aa5557; coherence remarks 9 and 10).
  */
 import { createHash } from 'node:crypto';
@@ -82,6 +83,18 @@ export async function keepPaymentRecord(
     if (mine) return { key, first };
   }
   throw new Error(`The payment record of ${reference} could not be stored: both of its keys hold another payment`);
+}
+
+/** The stored record of one payment, or null when there is none. */
+export async function readPaymentRecord(
+  storage: Storage, sellerGhii: string, prefix: string, reference: string, paymentId: string, idOf: (r: PaymentRecord) => unknown,
+): Promise<PaymentRecord | null> {
+  const keys = paymentRecordKeys(prefix, reference, paymentId);
+  for (const key of [keys.first, keys.other]) {
+    const record = parse((await storage.getMemory(sellerGhii, key))?.value);
+    if (record && idOf(record) === paymentId) return record;
+  }
+  return null;
 }
 
 /** Change the stored record of one payment, or do nothing when there is none. Answers whether it changed. */

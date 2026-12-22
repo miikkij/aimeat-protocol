@@ -16525,7 +16525,7 @@
   "notiftext.package_renewed.title": "Paketin {name} päivityspalvelu uusittiin",
   "notiftext.package_renewed.body": "Korttiasi veloitettiin {amount}, ja uusia versioita tulee vielä {days} päivän ajan.",
   "notiftext.payment_not_delivered.title": "Ostaja maksoi {amount}, mutta tilausta ei toimitettu",
-  "notiftext.payment_not_delivered.body": "Tilausta ei voitu toimittaa, eikä maksu palannut ostajalle, joten raha on sinulla. Palauta maksu ostajalle tai toimita tilaus. Tilauksen tunniste: {session}.",
+  "notiftext.payment_not_delivered.body": "Tilausta ei voitu toimittaa, eikä maksu palannut ostajalle, joten raha on sinulla. Palauta maksu ostajalle tai toimita tilaus. Kun olet palauttanut rahan, avaa Muisti-sivulla merkintä commerce.undelivered.{session} ja muuta sen status-kentän arvoksi returned. Sen jälkeen ostaja voi maksaa uudelleen. Tilauksen tunniste: {session}.",
   "notiftext.payment_not_returned_buyer.title": "Osto ei onnistunut korttimaksullasi",
   "notiftext.payment_not_returned_buyer.body": "Ostoa ei voitu viedä loppuun, eikä maksu ole vielä palannut sinulle. Myyjällä on tieto maksusta. Ota yhteyttä myyjään ja kerro tilauksen tunniste {session}.",
   "notiftext.payment_returned_buyer.title": "Korttimaksusi palautettiin",

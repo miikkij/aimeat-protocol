@@ -26,6 +26,8 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   v1.1.1 — 2026-12-22 — A card page whose payment went back in part, or by the seller's word, is refused by
+ *     collectPayment, which has dealt with its money (security review portion 34, change-prover).
  *   v1.1.0 — 2026-12-22 — A payment the seller holds for nothing stays on the open session and pays for it, or
  *     goes back, before a new charge (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Moved from session-service.ts, whose history has the earlier changes. New: the
@@ -43,7 +45,7 @@ import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeli
 import { PossiblePaymentError } from './possible-payment.js';
 import { sellerAccountMark } from './stripe-handler.js';
 import { collectPayment, EarlierPaymentHeldError, heldPayment, settleHeldPayments, type Collected } from './collect-payment.js';
-import { getPaymentHandler, listPaymentHandlers, LEGACY_MORSEL_HANDLER_ID } from './payment-handlers.js';
+import { getPaymentHandler, listPaymentHandlers, LEGACY_MORSEL_HANDLER_ID, ReturnedPaymentError } from './payment-handlers.js';
 import { chargePacing, pacingReceipt, type PacingCharge } from '../services/metered/settlement.js';
 import { insufficientMorselsMessage } from './pacing-pack.js';
 import { CommerceError } from './errors.js';
@@ -304,6 +306,8 @@ async function completeSessionInner(
     await paced.reverse();
     await releaseAgentPurchase(storage, session, caller);
     await releaseSessionClaim(storage, { ...session, ...asking }, key);
+    // The page's own payment was looked at and dealt with there already: it went back, or it stays with the seller.
+    if (err instanceof ReturnedPaymentError || err instanceof EarlierPaymentHeldError) throw err;
     if (page && expiredAfterCollect(late, err)) return refuse(expired());
     return refuse(err);
   }

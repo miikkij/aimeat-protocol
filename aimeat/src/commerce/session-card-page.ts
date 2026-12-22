@@ -41,6 +41,8 @@
  *   if (page) return refusePaidPage(ctx, session, key, page, refusal);   // always throws
  *   const ready = await settleBeforeCardPage(ctx, session, returnUrl);   // before a page is opened
  * @version-history
+ *   v1.1.1 — 2026-12-22 — What goes back is what is left of the page's payment after a refund the seller made
+ *     by hand (security review portion 34, change-prover).
  *   v1.1.0 — 2026-12-22 — A page's payment that did not go back stays on the checkout, and no new page is
  *     opened before it is used or returned: settleBeforeCardPage (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34, F-4a8f4b62e6, F-46fb32636b).
@@ -116,7 +118,7 @@ export async function refusePaidPage(ctx: PaymentContext, session: CheckoutSessi
   const payment = facts.payment;
   const held = heldPayment(ctx, {
     handler: STRIPE_CHECKOUT_HANDLER_ID, seller: { ghii: sellerGhii, owner: localAccountName(sellerGhii), psp },
-    amount: facts.amount, currency: facts.currency || session.currency, trackingCode: payment,
+    amount: facts.left, currency: facts.currency || session.currency, trackingCode: payment,
   });
   type Turn = 'mine' | 'busy' | RefundOutcome['outcome'];
   let turn: Turn = 'busy';
@@ -196,7 +198,7 @@ export async function settleBeforeCardPage(ctx: PaymentContext, asked: CheckoutS
   return code ? { session, paid: { url: paidReturnUrl(returnUrl, session.id, code), stripeSession: code } } : { session };
 }
 
-/** Return the payment of one card page, or keep it as undelivered for the seller and the operator. */
+/** Return what is left of the payment of one card page, or keep it as undelivered for the seller and the operator. */
 async function giveBack(ctx: PaymentContext, a: {
   sellerGhii: string; psp: unknown; facts: CardPageFacts; session: CheckoutSessionRecord; reason: string;
 }): Promise<RefundOutcome['outcome']> {
@@ -204,13 +206,13 @@ async function giveBack(ctx: PaymentContext, a: {
   const handler = getPaymentHandler(STRIPE_CHECKOUT_HANDLER_ID);
   const refund: RefundOutcome = handler
     ? await refundCollected(ctx, handler, {
-      buyerGhii: a.session.buyerGhii, amount: a.facts.amount, trackingCode: payment, refundKey: `${payment}-page`,
+      buyerGhii: a.session.buyerGhii, amount: a.facts.left, trackingCode: payment, refundKey: `${payment}-page`,
       seller: { ghii: a.sellerGhii, owner: localAccountName(a.sellerGhii), psp: a.psp },
     })
     : { outcome: 'failed', detail: 'This server has no card page handler now.' };
   if (refund.outcome === 'failed' || refund.outcome === 'not_possible') {
     await recordUndeliveredPayment(ctx, {
-      session: { ...a.session, currency: a.facts.currency || a.session.currency }, amount: a.facts.amount,
+      session: { ...a.session, currency: a.facts.currency || a.session.currency }, amount: a.facts.left,
       trackingCode: payment, rail: STRIPE_CHECKOUT_HANDLER_ID, refund, reason: a.reason,
     });
   }

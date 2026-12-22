@@ -29,7 +29,7 @@
  *   v1.1.0 — 2026-12-22 — A page whose payment was refunded in full is not payment (PAYMENT_REFUNDED); an
  *     error of Stripe or of the seller's key on the read is a 502, never "not paid"; readCardPage; the
  *     page's metadata names the node (security review portion 34, F-7c6074e12b, F-4a8f4b62e6).
- *     paidReturnUrl, which a checkout paid already answers too (session-card-page.ts).
+ *     paidReturnUrl, which a checkout paid already answers too (session-card-page.ts); CardPageFacts.left.
  *   v1.0.4 — 2026-11-28 — The card page's expiry stays under 24 hours (stripeExpiresAt): a session
  *     lifetime of a day or more made Stripe refuse every card page, as it refused the membership
  *     bought without an account on real Stripe test mode.
@@ -141,6 +141,8 @@ export interface CardPageFacts {
   refunded: boolean;
   /** What was paid, in micros of `currency`. */
   amount: number;
+  /** What is left of it, in micros, after what the seller refunded by hand. */
+  left: number;
   currency: string;
   /** The payment's id at Stripe, which a refund names. Null when Stripe did not give one. */
   payment: string | null;
@@ -176,6 +178,7 @@ export async function readCardPage(config: EncryptionConfig, psp: unknown, strip
     paid: cs.payment_status === 'paid',
     refunded: charge?.refunded === true || (took !== null && took > 0 && back >= took),
     amount: typeof cs.amount_total === 'number' ? stripeMinorToMicros(cs.amount_total) : 0,
+    left: typeof cs.amount_total === 'number' ? stripeMinorToMicros(Math.max(0, cs.amount_total - back)) : 0,
     currency: String(cs.currency ?? '').toUpperCase(),
     payment: intent ? String(intent.id) : (typeof cs.payment_intent === 'string' ? cs.payment_intent : null),
     intent, raw: cs,

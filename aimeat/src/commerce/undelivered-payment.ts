@@ -14,18 +14,22 @@
  *   The record lives under the SELLER's account, because the seller holds the money and is the one
  *   who can send it back: `commerce.undelivered.{sessionId}`, one record for each payment that failed
  *   (a rare event, so the key budget is not at risk). A second payment of the same checkout is stored
- *   beside the first (payment-record.ts). `commerce.` is a service-owned prefix
- *   (utils/reserved-keys.ts), so no memory route can rewrite it. The operator gets a node message of
- *   kind `system-fault`, and the seller a notification. The record carries `status: 'open'`; settling
- *   it is the seller's out-of-band act, and the record says so in `about`. When a later try delivers
- *   the order with the same payment, settleUndeliveredPayment closes the record.
+ *   beside the first (payment-record.ts). `commerce.` is a reserved prefix (utils/reserved-keys.ts): the
+ *   seller in person can change the record, and an app or an agent only with the permissions for the
+ *   owner's reserved records. The operator gets a node message of kind `system-fault`, and the seller a
+ *   notification. The record carries `status: 'open'`. The seller sets it to `returned` when they sent
+ *   the money back, and the payment then pays for nothing (recordSaysReturned, commerce/collect-payment.ts).
+ *   When a later try delivers the order with the same payment, settleUndeliveredPayment closes the record.
  * @structure RefundOutcome (re-export) · UNDELIVERED_PREFIX · refundCollected · refundSentence ·
- *   recordUndeliveredPayment · settleUndeliveredPayment
+ *   recordUndeliveredPayment · recordSaysReturned · noteWhatIsLeft · settleUndeliveredPayment
  * @usage
  *   const refund = await refundCollected(ctx, handler, { buyerGhii, amount, trackingCode, seller });
  *   if (refund.outcome === 'failed' || refund.outcome === 'not_possible') await recordUndeliveredPayment(ctx, {...});
  *   throw new CommerceError('FULFILLMENT_FAILED', 502, `... ${refundSentence(refund, session.id)}`);
  * @version-history
+ *   2026-12-22 — The seller's word: a record they set to `returned` is read before its payment is used
+ *     (recordSaysReturned), the record says how, and it holds what is left after a part went back
+ *     (noteWhatIsLeft) (security review portion 34, change-prover).
  *   2026-12-22 — settleUndeliveredPayment says how it ended: `delivered` or `returned`; refundSentence says
  *     when the held payment still pays for the open checkout (security review portion 34, change-prover).
  *   2026-12-22 — One record for each payment, not for each checkout; the reason is stored as one plain line
@@ -37,7 +41,7 @@
  */
 import type { CheckoutSessionRecord, PaymentContext, PaymentHandler, RefundOutcome } from './types.js';
 import type { Storage } from '../storage/interface.js';
-import { keepPaymentRecord, changePaymentRecord, tellOperatorOfPayment, plainText, quoted } from './payment-record.js';
+import { keepPaymentRecord, readPaymentRecord, changePaymentRecord, tellOperatorOfPayment, plainText, quoted } from './payment-record.js';
 import { logger } from '../utils/logger.js';
 import { notify } from '../services/notify.js';
 
@@ -129,7 +133,9 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
       ? 'A checkout collected this payment and the server stopped before the sale was written, so it is not known whether the buyer received the order. '
         + 'The seller holds the money. Ask the buyer; deliver what is missing, or return the payment.'
       : 'A checkout collected this payment and could not deliver the order, and the payment was not returned. '
-        + 'The seller holds the money. Return it to the buyer, or deliver the order, then mark this record settled.',
+        + 'The seller holds the money. Return it to the buyer, or deliver the order. When the money is back with the buyer, '
+        + 'the seller sets status of this record to "returned", signed in as themselves (the Memory page, or POST /v1/memory with this key): '
+        + 'the payment then no longer pays for the checkout, and the buyer can pay again. The node writes it by itself when the payment provider says so.',
     sessionId: session.id,
     trackingCode,
     buyer,
@@ -190,11 +196,39 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
   } : {
     type: 'payment_not_delivered',
     title: `A payment of ${money} was taken and the order was not delivered`,
-    body: `The order could not be delivered and the payment did not go back to the buyer, so you hold it. Return the payment to the buyer or deliver the order. Checkout reference: ${session.id}.`,
+    body: `The order could not be delivered and the payment did not go back to the buyer, so you hold it. Return the payment to the buyer or deliver the order. When you have returned the money, open the entry ${key} on the Memory page and change its status to returned. The buyer can then pay again. Checkout reference: ${session.id}.`,
     i18n: { key: 'payment_not_delivered', vars: { amount: money, session: session.id } },
     // The wallet lists the purchases and sales; without a link a press did nothing.
     link: '/v1/profile?tab=wallet',
   });
+}
+
+/**
+ * Whether the seller's record of a payment says that its money is back with the buyer: the node wrote so
+ * after a refund, or the seller set `status` to `returned` themselves, which is the only way to say it for
+ * a payment the node cannot look up (a stablecoin transfer). Never throws: a record that cannot be read
+ * says nothing, and that is logged.
+ */
+export async function recordSaysReturned(storage: Storage, sellerGhii: string, sessionId: string, trackingCode: string): Promise<boolean> {
+  try {
+    return (await readPaymentRecord(storage, sellerGhii, UNDELIVERED_PREFIX, sessionId, trackingCode, paymentOf))?.status === 'returned';
+  } catch (err) {
+    logger.warn('[commerce] the record of an undelivered payment could not be read', { session: sessionId, trackingCode, error: String(err) });
+    return false;
+  }
+}
+
+/**
+ * Write on a payment's record how much of it the seller still has to return. Answers false when there is
+ * no such record, or it could not be written, which is logged.
+ */
+export async function noteWhatIsLeft(storage: Storage, sellerGhii: string, sessionId: string, trackingCode: string, left: number): Promise<boolean> {
+  try {
+    return await changePaymentRecord(storage, sellerGhii, UNDELIVERED_PREFIX, sessionId, trackingCode, paymentOf, cur => ({ ...cur, amount: left }));
+  } catch (err) {
+    logger.warn('[commerce] the record of an undelivered payment could not be changed', { session: sessionId, trackingCode, left, error: String(err) });
+    return false;
+  }
 }
 
 /**

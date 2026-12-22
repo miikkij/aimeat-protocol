@@ -16,13 +16,14 @@
  *   const stripe = fakeStripe();
  *   vi.mock('../../src/utils/url-validator.js', async orig => ({ ...(await orig<object>()), safeFetch: (u: string, i: RequestInit) => stripe.fetch(u, i) }));
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A dispute of a payment, its state, and the refund Stripe refuses for one.
  *   v1.1.0 — 2026-12-22 — A known key with other parameters is refused 400 idempotency_error, as Stripe does.
  *   v1.0.1 — 2026-12-22 — A repeated key answers with the header Idempotent-Replayed, as Stripe does.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
 type Obj = Record<string, unknown>;
 
-export interface Charge { id: string; amount: number; amount_refunded: number; refunded: boolean }
+export interface Charge { id: string; amount: number; amount_refunded: number; refunded: boolean; disputed?: boolean }
 export interface Intent { id: string; status: string; amount: number; currency: string; metadata: Record<string, string>; description: string; charge: Charge }
 export interface Page { id: string; amount: number; currency: string; metadata: Record<string, string>; paid: boolean; intent: Intent | null }
 /** One call the fake answers in another way: `lost` does the work and never answers, `down` is a 503. */
@@ -39,7 +40,9 @@ export interface FakeStripe {
   payPage(id: string): Page;
   /** Refund a payment in the seller's own Stripe. */
   refundByHand(intent: string, amount?: number): void;
-  /** What the cards paid and did not get back, in minor units. */
+  /** The buyer's bank asks for the whole payment back; `status` is what it says of it now. */
+  dispute(intent: string, status: 'needs_response' | 'won' | 'lost'): void;
+  /** What the cards paid and did not get back by a refund or a lost dispute, in minor units. */
   held(): number;
   reset(): void;
 }
@@ -48,6 +51,7 @@ export function fakeStripe(): FakeStripe {
   let n = 0;
   const intents = new Map<string, Intent>();
   const pages = new Map<string, Page>();
+  const disputes = new Map<string, string>();
   const answered = new Map<string, { status: number; body: unknown; params: string }>();
   const calls: FakeStripe['calls'] = [];
   const failures: Failure[] = [];
@@ -89,6 +93,11 @@ export function fakeStripe(): FakeStripe {
       const intent = intents.get(decodeURIComponent(one[1]!));
       return intent ? { status: 200, body: shown(intent) } : { status: 404, body: { error: { type: 'invalid_request_error' } } };
     }
+    if (method === 'GET' && path.startsWith('disputes?')) {
+      const id = new URLSearchParams(path.split('?')[1]).get('payment_intent') ?? '';
+      const status = disputes.get(id);
+      return { status: 200, body: { data: status ? [{ id: `dp_${id}`, payment_intent: id, status, amount: intents.get(id)!.charge.amount }] : [] } };
+    }
     if (method === 'POST' && path === 'customers') { n++; return { status: 200, body: { id: `cus_${n}` } }; }
     if (method === 'POST' && path === 'payment_intents') {
       if (form.payment_method === 'pm_declined') return { status: 402, body: { error: { type: 'card_error', code: 'card_declined', message: 'Your card was declined.' } } };
@@ -97,6 +106,7 @@ export function fakeStripe(): FakeStripe {
     if (method === 'POST' && path === 'refunds') {
       const intent = intents.get(form.payment_intent!);
       const amount = Number(form.amount);
+      if (intent?.charge.disputed && disputes.get(intent.id) !== 'won') return { status: 400, body: { error: { type: 'invalid_request_error', code: 'charge_disputed', message: 'Charge has been charged back.' } } };
       if (!intent || intent.charge.amount_refunded + amount > intent.charge.amount) return { status: 400, body: { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'Charge has already been refunded.' } } };
       giveBack(intent, amount);
       return { status: 200, body: { id: `re_${++n}`, status: 'succeeded' } };
@@ -137,7 +147,13 @@ export function fakeStripe(): FakeStripe {
       if (!intent) throw new Error(`no payment ${id}`);
       giveBack(intent, amount ?? intent.charge.amount - intent.charge.amount_refunded);
     },
-    held: () => [...intents.values()].reduce((sum, i) => sum + i.charge.amount - i.charge.amount_refunded, 0),
-    reset() { intents.clear(); pages.clear(); answered.clear(); calls.length = 0; failures.length = 0; },
+    dispute(id, status) {
+      const intent = intents.get(id);
+      if (!intent) throw new Error(`no payment ${id}`);
+      intent.charge.disputed = true;
+      disputes.set(id, status);
+    },
+    held: () => [...intents.values()].reduce((sum, i) => sum + (disputes.get(i.id) === 'lost' ? 0 : i.charge.amount - i.charge.amount_refunded), 0),
+    reset() { intents.clear(); pages.clear(); disputes.clear(); answered.clear(); calls.length = 0; failures.length = 0; },
   };
 }

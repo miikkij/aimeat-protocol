@@ -28,7 +28,8 @@
  *   2026-12-22 — The amount, the currency and whether the card is kept are in the key of a checkout's
  *     charge: Stripe refuses a known key with other parameters, so the same card could not pay for a changed
  *     cart. Only where the caller says so (`keyTerms`), so a charge an earlier version made keeps its key;
- *     `holds` says whether a payment is still with the seller (security review portion 34, change-prover).
+ *     `holds` says what the seller still has of a payment, less partial refunds and lost disputes
+ *     (security review portion 34, change-prover).
  *   2026-12-22 — A repeated charge whose money went back is no payment (chargeOnce, ReturnedPaymentError), for a
  *     checkout and a renewal; a pending charge names its seller and account (security review portion 34,
  *     change-prover).
@@ -73,7 +74,7 @@
  *     platform path: every seller charges on their own credentials (single edition, no fork).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import type { PaymentHandler, PaymentContext, PendingPayment } from './types.js';
+import type { PaymentHandler, PaymentContext, PaymentHeld, PendingPayment } from './types.js';
 import { sellerIsOperator, askBuyerCardAdult, type CardPaymentFacts } from './card-adult-ask.js';
 import { openPspSecret } from './psp-secrets.js';
 import { PaymentError, ReturnedPaymentError } from './payment-handlers.js';
@@ -82,7 +83,7 @@ import { bookPayable } from './payable-book.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { redactKeyShaped } from '../utils/redact-credentials.js';
-import { MONEY_CURRENCIES, microsToStripeMinor } from './money.js';
+import { MONEY_CURRENCIES, microsToStripeMinor, stripeMinorToMicros } from './money.js';
 import { recordAdult } from '../services/adult-assurance.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 
@@ -220,29 +221,48 @@ async function stripeRequest(
  * repeated key with the first request's result as it was then: `succeeded`, also when the money went
  * back since. So a repeated answer, or a charge the caller says may be one (`repeat`), is read again as it
  * is now, and one whose money went back is a ReturnedPaymentError. A read Stripe does not answer leaves the
- * outcome unknown, as the charge itself does.
+ * outcome unknown, as the charge itself does. With `whole`, one of which a part went back is one too.
  */
 async function chargeOnce(
-  key: string, params: Record<string, string>, version: string | undefined, chargeKey: string, repeat: boolean,
+  key: string, params: Record<string, string>, version: string | undefined, chargeKey: string, repeat: boolean, whole = false,
 ): Promise<Record<string, unknown>> {
   return askTwice(async () => {
     const { body: intent, replayed } = await stripeRequest(key, 'POST', 'payment_intents', params, version, chargeKey);
     if (intent.status !== 'succeeded' || !(replayed || repeat)) return intent;
-    const held = await stillHeld(key, String(intent.id)).catch((err: unknown) => {
+    const now = await stillHeld(key, String(intent.id)).catch((err: unknown) => {
       // Stripe took the charge and does not say whether it still has it: not known, never "not made".
       if (err instanceof StripeAnswerError) throw new StripeAnswerError(502, STRIPE_NO_ANSWER, err.httpStatus, true);
       throw err;
     });
-    if (!held) throw new ReturnedPaymentError(String(intent.id));
+    if (!now.held) throw new ReturnedPaymentError(String(intent.id));
+    if (whole && (now.left !== undefined || now.disputed)) throw new ReturnedPaymentError(String(intent.id), true);
     return intent;
   });
 }
 
-/** Whether the seller still has a payment, as Stripe says it now: it succeeded, and not all of it went back. */
-async function stillHeld(key: string, intentId: string): Promise<boolean> {
+/** The states of a dispute in which the seller has the money. In any other the bank has not decided. */
+const DISPUTE_KEPT = new Set(['won', 'warning_closed']);
+
+/**
+ * What the seller still has of a payment, as Stripe says it now. What went back is the refunds, also the
+ * ones the seller made by hand, and the disputes they lost: the bank took that money back.
+ */
+async function stillHeld(key: string, intentId: string): Promise<PaymentHeld> {
   const now = await stripeApi(key, 'GET', `payment_intents/${encodeURIComponent(intentId)}?expand[]=latest_charge`);
-  const charge = now.latest_charge as { refunded?: unknown } | string | null | undefined;
-  return now.status === 'succeeded' && !(typeof charge === 'object' && !!charge && charge.refunded === true);
+  const charge = (typeof now.latest_charge === 'object' ? now.latest_charge : null) as { amount?: unknown; amount_refunded?: unknown; refunded?: unknown; disputed?: unknown } | null;
+  if (now.status !== 'succeeded' || charge?.refunded === true) return { held: false };
+  let back = typeof charge?.amount_refunded === 'number' ? charge.amount_refunded : 0;
+  let disputed = false;
+  if (charge?.disputed === true) {
+    const answer = await stripeApi(key, 'GET', `disputes?limit=100&payment_intent=${encodeURIComponent(intentId)}`);
+    for (const d of (Array.isArray(answer.data) ? answer.data : []) as Array<{ status?: unknown; amount?: unknown }>) {
+      if (d.status === 'lost') back += typeof d.amount === 'number' ? d.amount : 0;
+      else if (!DISPUTE_KEPT.has(String(d.status))) disputed = true;
+    }
+  }
+  const took = typeof charge?.amount === 'number' ? charge.amount : 0;
+  if (back > 0 && back >= took) return { held: false };
+  return { held: true, ...(back > 0 ? { left: stripeMinorToMicros(took - back) } : {}), ...(disputed ? { disputed } : {}) };
 }
 
 /** How long the second request of askTwice waits after the first. */
@@ -378,7 +398,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
     title: 'Card payment on the seller\'s own Stripe account',
     currencies: [...MONEY_CURRENCIES],
 
-    async collect(ctx, { buyerGhii, amount, currency, reference, instrument, seller, saveForLater, attempt, repeat, keyTerms, chargeKey: askedKey }) {
+    async collect(ctx, { buyerGhii, amount, currency, reference, instrument, seller, saveForLater, attempt, repeat, whole, keyTerms, chargeKey: askedKey }) {
       if (typeof instrument !== 'string' || !instrument) {
         throw new PaymentError(
           'PAYMENT_INSTRUMENT_REQUIRED', 402,
@@ -421,7 +441,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         ...(customer ? { customer, setup_future_usage: 'off_session' } : {}),
         // The charge comes back with the card's funding type, which a credit card's adult check reads.
         'expand[]': 'latest_charge',
-      }, isSpt ? SPT_STRIPE_VERSION : undefined, chargeKey, repeat === true).catch((err: unknown) => {
+      }, isSpt ? SPT_STRIPE_VERSION : undefined, chargeKey, repeat === true, whole === true).catch((err: unknown) => {
         // Not answered twice: the charge may exist. The error carries what to send again to learn it.
         throw chargeError(err, {
           reference, description, chargeKey, amount, currency,
