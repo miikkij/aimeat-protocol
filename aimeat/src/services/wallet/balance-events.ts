@@ -28,6 +28,8 @@
  * @structure BALANCE_WRITES · installBalanceEvents(storage)
  * @usage installBalanceEvents(database)   // server-bootstrap/config-init.ts, once
  * @version-history
+ *   v1.1.1 — 2026-12-22 — The transaction's options reach the storage, and a run that is repeated tells
+ *     only what its last run moved (security review portion 32).
  *   v1.1.0 — 2026-12-19 — A write inside a transaction is told after the outermost commit, and a
  *     failed transaction tells nothing.
  *   v1.0.0 — 2026-12-19 — Initial.
@@ -66,14 +68,17 @@ export function installBalanceEvents(storage: Storage): void {
       });
     };
   }
-  const transaction = target.transaction as (<T>(this: unknown, fn: () => Promise<T>) => Promise<T>) | undefined;
+  type Options = Parameters<Storage['transaction']>[1];
+  const transaction = target.transaction as (<T>(this: unknown, fn: () => Promise<T>, opts?: Options) => Promise<T>) | undefined;
   if (typeof transaction === 'function') {
-    target.transaction = function heldTransaction<T>(this: unknown, fn: () => Promise<T>): Promise<T> {
+    target.transaction = function heldTransaction<T>(this: unknown, fn: () => Promise<T>, opts?: Options): Promise<T> {
       // A transaction inside an open one joins it (storage/interface.ts), so its writes are told
       // with the outermost one.
-      if (held.getStore()) return transaction.call(this, fn) as Promise<T>;
+      if (held.getStore()) return transaction.call(this, fn, opts) as Promise<T>;
       const moved = new Set<string>();
-      return held.run(moved, () => transaction.call(this, fn) as Promise<T>).then((out) => {
+      // A run after a lost deadlock (`againOnDeadlock`) starts from nothing: the first moved nothing.
+      const run = (): Promise<T> => { moved.clear(); return fn(); };
+      return held.run(moved, () => transaction.call(this, run, opts) as Promise<T>).then((out) => {
         for (const gaii of moved) emitChange('wallet', gaii);
         return out;
       });

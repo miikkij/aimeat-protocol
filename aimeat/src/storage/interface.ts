@@ -289,6 +289,10 @@ export interface Storage extends
    * NESTING joins rather than nests: calling `transaction()` inside an open one runs `fn` in the
    * transaction already open, so a service function is safe to call from another one.
    *
+   * `againOnDeadlock`: when PostgreSQL ends the transaction to break a deadlock with another one, run
+   * `fn` again, at most four times. Only for a `fn` whose effects outside the database a second run
+   * repeats without harm; without it the caller gets the error. An inner call leaves it to the outer.
+   *
    * @example
    * await storage.transaction(async () => {
    *   await storage.debitBalance(buyer, price);
@@ -296,7 +300,7 @@ export interface Storage extends
    *   await storage.setMemory(provenanceRecord);
    * });
    */
-  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  transaction<T>(fn: () => Promise<T>, opts?: { againOnDeadlock?: boolean }): Promise<T>;
 
   /**
    * Run `fn` as a TOLERANT STEP inside the open transaction: when `fn` throws, its own writes are

@@ -7,7 +7,7 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
- *   2026-12-22 — deleteOrganism deletes the board before its posts, the order every board delete has
+ *   2026-12-22 — deleteOrganism locks the board first and deletes it before its posts, the order every board delete has
  *     (board-threads.ts) (security review portion 32).
  *   2026-12-14 — addOrganismMemberName and removeOrganismMemberName: one name onto or off the member
  *     list (and the admins list) in one statement, so two membership changes at once both stay.
@@ -46,6 +46,7 @@ import type {
 import type { JoinRequest, Organism, OrganismMembership, PendingApproval } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
+import { lockBoardDb } from './board-threads.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 import { membershipChanged } from '../../../membership-change.js';
 
@@ -277,6 +278,8 @@ export const organismMethods = {
     const members = (await this.db.selectFrom('OrganismMembership').select('ghii').where('organismId', '=', id).execute()).map(m => m.ghii);
     const deleted = await this.transaction(async () => {
       const org = await this.db.selectFrom('Organism').select('boardId').where('id', '=', id).executeTakeFirst();
+      // The board first: an account erasure holds its boards before it changes a membership.
+      if (org?.boardId) await lockBoardDb(this.db, org.boardId);
       await this.db.deleteFrom('OrganismMembership').where('organismId', '=', id).execute();
       await this.db.deleteFrom('JoinRequest').where('organismId', '=', id).execute();
       await this.db.deleteFrom('OrganismReputation').where('organismId', '=', id).execute();
@@ -306,7 +309,7 @@ export const organismMethods = {
       await this.db.deleteFrom('PendingApproval').where('organismId', '=', id).execute();
       const res = await this.db.deleteFrom('Organism').where('id', '=', id).executeTakeFirst();
       return Number(res.numDeletedRows ?? 0) > 0;
-    });
+    }, { againOnDeadlock: true });
     for (const ghii of members) membershipChanged(this, ghii);
     return deleted;
   },

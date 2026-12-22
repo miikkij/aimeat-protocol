@@ -7,7 +7,7 @@
  *   the erasure's pseudonym. deleteOwnerCascade (owner-cascade.ts) calls it inside its transaction,
  *   with the pseudonym the work and the receipts took. The SQLite twin is
  *   sqlite/repos/account-records-erasure.ts.
- * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym)
+ * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseNamedPlacesDb(db, name, ghiis, holderSince)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
  *   v1.3.0 — 2026-12-22 — The person leaves the member lists and invitations of every group thread
@@ -37,20 +37,25 @@ async function receiverPrincipalsDb(db: Kysely<DB>, name: string, ghiis: string[
   return [...found].sort();
 }
 
+/** When the account that has the name now was made; null when nobody has it. */
+type HolderSince = () => Promise<string | null>;
+
 /**
  * Take the person and their agents out of the member lists and invitations of every group thread. The
  * rows are locked, so a change of a member list at the same moment (changeConversation) follows it.
  */
-async function eraseThreadMembershipDb(db: Kysely<DB>, name: string, ghiis: string[]): Promise<number> {
+async function eraseThreadMembershipDb(db: Kysely<DB>, name: string, ghiis: string[], holderSince?: HolderSince): Promise<number> {
   let touched = 0;
   for (const ghii of ghiis) {
     const suffix = `#${ghii}`;
-    const { rows } = await sql<{ id: string; participants: string[]; invited: string[] | null; createdBy: string; alias: string | null }>`
-      SELECT "id", "participants", "invited", "createdBy", "alias" FROM "Conversation" AS c
+    const { rows } = await sql<{ id: string; participants: string[]; invited: string[] | null; createdBy: string; alias: string | null; updatedAt: Date }>`
+      SELECT "id", "participants", "invited", "createdBy", "alias", "updatedAt" FROM "Conversation" AS c
       WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(c."participants" || COALESCE(c."invited", '[]'::jsonb)) AS e(v)
         WHERE e.v = ${ghii} OR right(e.v, ${suffix.length}) = ${suffix})
       ORDER BY "id" FOR UPDATE`.execute(db);
+    const since = rows.length && holderSince ? await holderSince() : null;
     for (const r of rows) {
+      if (since && new Date(r.updatedAt) > new Date(since)) continue;
       const left = threadWithoutAccount({ participants: r.participants, invited: r.invited ?? [], createdBy: r.createdBy, alias: r.alias ?? undefined }, name, ghiis);
       if (!left) continue;
       await sql`UPDATE "Conversation" SET "participants" = ${JSON.stringify(left.participants)}::jsonb,
@@ -66,11 +71,23 @@ async function eraseThreadMembershipDb(db: Kysely<DB>, name: string, ghiis: stri
  * without a request, and the next holder of the name was not accepted by anybody. A waiting request and
  * a block stay as they are, because both hold the name's messages back.
  */
-async function eraseAcceptancesDb(db: Kysely<DB>, name: string, ghiis: string[]): Promise<number> {
+async function eraseAcceptancesDb(db: Kysely<DB>, name: string, ghiis: string[], holderSince?: HolderSince): Promise<number> {
   const { exact, suffixPatterns } = partyIdentities(name, ghiis);
-  const r = await db.deleteFrom('ContactConsent').where('state', '=', 'accepted')
-    .where(eb => eb.or([eb('contactId', 'in', exact), ...suffixPatterns.map(p => eb('contactId', 'like', p))])).executeTakeFirst();
-  return Number(r.numDeletedRows ?? 0);
+  const rows = await db.selectFrom('ContactConsent').select(['id', 'updatedAt']).where('state', '=', 'accepted')
+    .where(eb => eb.or([eb('contactId', 'in', exact), ...suffixPatterns.map(p => eb('contactId', 'like', p))])).orderBy('id').forUpdate().execute();
+  const since = rows.length && holderSince ? await holderSince() : null;
+  const gone = rows.filter(r => !since || new Date(r.updatedAt) <= new Date(since)).map(r => r.id);
+  if (gone.length) await db.deleteFrom('ContactConsent').where(sql<boolean>`"id" = ANY(${gone}::text[])`).execute();
+  return gone.length;
+}
+
+/**
+ * The two above once more, after the erasure's commit, inside the caller's transaction. Each locks its
+ * rows and only then asks since when a new holder has the name: a row that names the account while
+ * nobody has the name is the erased one's, and a later change of the row waits for this one.
+ */
+export async function eraseNamedPlacesDb(db: Kysely<DB>, name: string, ghiis: string[], holderSince: HolderSince): Promise<number> {
+  return await eraseThreadMembershipDb(db, name, ghiis, holderSince) + await eraseAcceptancesDb(db, name, ghiis, holderSince);
 }
 
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */

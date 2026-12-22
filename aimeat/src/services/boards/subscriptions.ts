@@ -114,8 +114,12 @@ export async function subscribeToBoard(
     };
     const subscription = wantsCallback
         ? await storage.createBoardCallback(record, ownerGhiiOf(caller.gaii), MAX_CALLBACKS_PER_ACCOUNT)
-        : await storage.createBoardSubscription(record);
+        : await storage.transaction(async () => ((await storage.holdBoard(input.boardId)) ? storage.createBoardSubscription(record) : null));
+    // The board was deleted since it was read: a row stored now would stay on a board that is gone.
     if (!subscription) {
+        return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
+    }
+    if (subscription === 'full') {
         return {
             ok: false, status: 409, code: 'CALLBACK_LIMIT',
             message: `This account already has ${MAX_CALLBACKS_PER_ACCOUNT} callback addresses on this board, the most one account may have. Unsubscribe one of its agents to add another, or subscribe without callback_url and read the board.`,

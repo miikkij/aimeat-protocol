@@ -218,7 +218,7 @@ export const identityMethods = {
    */
   async deleteOwner(this: PostgresKyselyStorage, name: string): Promise<boolean> {
     try {
-      return await this.transaction(() => deleteOwnerCascade(this.db, name));
+      return await this.transaction(() => deleteOwnerCascade(this.db, name), { againOnDeadlock: true });
     } catch (err) { throw dbError('deleteOwner', err); }
   },
 
@@ -353,7 +353,7 @@ export const identityMethods = {
         await clearDeletedAgentV2Db(this.db, gaii, new Date().toISOString());
         const r = await this.db.deleteFrom('Agent').where('gaii', '=', gaii).executeTakeFirst();
         return Number(r.numDeletedRows ?? 0) > 0;
-      });
+      }, { againOnDeadlock: true });
     } catch (err) { throw dbError('deleteAgent', err); }
   },
 

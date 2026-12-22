@@ -8,6 +8,7 @@
  *   balance learned of an allowance and never of a spend.
  * @usage pnpm exec vitest run test/unit/wallet-balance-events.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-22 - The options of a transaction and a run that is repeated.
  *   v1.0.0 - 2026-12-19 - Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -72,6 +73,20 @@ describe('a balance write tells the live stream', () => {
     expect(await s.creditBalanceCapped('alice@node-a', 5, 15)).toBe(2);
     expect(seen.length).toBe(2);
     expect(seen.every((e) => e.ownerGaii === 'alice@node-a')).toBe(true);
+  });
+
+  it('a transaction gets its options, and a run that is repeated tells only what its last run moved', async () => {
+    const s = fakeStorage();
+    const got: unknown[] = [];
+    // As the PostgreSQL provider does after a lost deadlock: the first run is rolled back, and fn runs again.
+    const storage = Object.assign(s, { async transaction(fn: () => Promise<unknown>, opts?: unknown) { got.push(opts); await fn(); s.balance = 10; return fn(); } });
+    installBalanceEvents(storage as unknown as Storage);
+    let runs = 0;
+    await (storage as unknown as Storage).transaction(async () => {
+      await s.debitBalance(++runs === 1 ? 'alice@node-a' : 'bob@node-a', 1);
+    }, { againOnDeadlock: true });
+    expect(got).toEqual([{ againOnDeadlock: true }]);
+    expect(seen.map((e) => e.ownerGaii)).toEqual(['bob@node-a']);
   });
 
   it('a second install adds no second event', async () => {

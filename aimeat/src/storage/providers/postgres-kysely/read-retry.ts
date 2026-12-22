@@ -24,12 +24,16 @@
  *   before the socket's end marks the client broken, so a client given back at once went back to
  *   the pool and the next caller met the same dead socket. dropLostConnections() marks a client
  *   whose query failed that way, and its release destroys it.
- * @structure lostConnection(err) · retryableRead(err) · isIdempotentRead(query) ·
+ *
+ *   A TRANSACTION THAT LOST A DEADLOCK is run again only when its caller asked for it
+ *   (Storage.transaction, `againOnDeadlock`): PostgreSQL rolled it back, so nothing of it stayed.
+ * @structure lostConnection(err) · retryableRead(err) · isIdempotentRead(query) · lostDeadlock(err) ·
  *   dropLostConnections(pool) · withReadRetry(dialect, onRetry)
  * @usage
  *   dropLostConnections(pool);
  *   new Kysely({ dialect: withReadRetry(new PostgresDialect({ pool }), info => logger.warn(...)) });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — lostDeadlock, for a transaction that may run again (security review portion 32).
  *   v1.0.1 — 2026-11-07 — release(false) destroys a lost client too. Kysely 0.29.8 gives every
  *            connection back with release(false), and `??` passed that `false` on, so a client lost
  *            to 57P01 went back to the pool and the retry met the same dead socket.
@@ -58,6 +62,14 @@ export function lostConnection(err: unknown): boolean {
 export function retryableRead(err: unknown): 'connection' | 'serialization' | null {
   if ((err as { code?: unknown } | null)?.code === '40001') return 'serialization';
   return lostConnection(err) ? 'connection' : null;
+}
+
+/** True when PostgreSQL ended the transaction to break a deadlock (40P01), also under a wrapped error. */
+export function lostDeadlock(err: unknown): boolean {
+  for (let e = err as { code?: unknown; cause?: unknown } | null | undefined, depth = 0; e && depth < 5; e = e.cause as typeof e, depth++) {
+    if (e.code === '40P01') return true;
+  }
+  return false;
 }
 
 interface Node { readonly kind: string }

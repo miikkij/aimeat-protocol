@@ -58,6 +58,12 @@ export interface BoardRepository {
    * first in the transaction, so a post written in it never stays behind on a deleted board.
    */
   holdBoard(id: string): Promise<boolean>;
+  /**
+   * Hold every board the erasure of this account changes, and those of the identities in `also`, until
+   * the open transaction ends. The first call of that transaction, so an erasure that waits for another
+   * delete holds nothing that delete needs.
+   */
+  holdBoardsOfAccount(name: string, also?: readonly string[]): Promise<void>;
   createPost(post: BoardPostRecord): Promise<BoardPostRecord>;
   /** Store a reply while the post it answers is there. Null when that post is gone, also when its delete runs now. */
   createReply(reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null>;
@@ -109,10 +115,11 @@ export interface BoardRepository {
   removeReaction(boardId: string, postId: string, emoji: string, gaii: string): Promise<boolean>;
   createBoardSubscription(sub: BoardSubscriptionRecord): Promise<BoardSubscriptionRecord>;
   /**
-   * Store a subscription with a callback address, counted in the same step: null when the account
-   * (the person and their agents and apps) already has `max` others with an address on this board.
+   * Store a subscription with a callback address, counted in the same step: 'full' when the account
+   * (the person and their agents and apps) already has `max` others with an address on this board,
+   * null when the board is gone.
    */
-  createBoardCallback(sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | null>;
+  createBoardCallback(sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | 'full' | null>;
   getBoardSubscription(boardId: string, gaii: string): Promise<BoardSubscriptionRecord | null>;
   listBoardSubscriptions(boardId: string): Promise<BoardSubscriptionRecord[]>;
   listSubscriptionsByAgent(gaii: string): Promise<BoardSubscriptionRecord[]>;

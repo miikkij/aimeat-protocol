@@ -43,6 +43,7 @@ import type { ConversationSummary, ConversationUpdate } from '../../../repositor
 import type { DirectMessage, ContactConsent, Conversation as ConversationRow, JsonValue, MessageDeliveryLog as MessageDeliveryLogRow } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
+import { eraseNamedPlacesDb } from './account-records-erasure.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -566,6 +567,9 @@ export const directMessageMethods = {
     return (await q.orderBy('id', 'asc').limit(Math.min(Math.max(1, opts.limit ?? 200), 1000)).execute()).map(toConversationRecord);
   },
 
+  async eraseNamedPlaces(this: PostgresKyselyStorage, name: string, ghii: string, holderSince: () => Promise<string | null>): Promise<number> {
+    return this.transaction(() => eraseNamedPlacesDb(this.db, name, [ghii], holderSince), { againOnDeadlock: true });
+  },
   async listConversationsForParticipant(this: PostgresKyselyStorage, identity: string): Promise<ConversationRecord[]> {
     // Membership is a JSONB array, so this is a containment test rather than a string match: it
     // cannot confuse `alice@node` with `alice@node-2` the way a LIKE would.

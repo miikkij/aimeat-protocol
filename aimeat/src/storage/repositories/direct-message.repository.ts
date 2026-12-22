@@ -208,6 +208,14 @@ export interface DirectMessageRepository {
   conversationIdInUse(conversationId: string): Promise<boolean>;
   /** Group threads in id order, at most `limit` (default 200, at most 1000), after the id `after`. */
   listConversationRecords(opts?: { after?: string; limit?: number }): Promise<ConversationRecord[]>;
+  /**
+   * Take an erased account, its agents and its apps out of the members and invitations of the group
+   * threads, and delete the acceptances of them. The erasure does this in its transaction; this call
+   * after the commit takes what was written beside it. `holderSince` answers when the account that has
+   * the name now was made, or null when nobody has it. It is asked once the rows are held, and a row
+   * changed after that time stays as it is, because it may name the new holder.
+   */
+  eraseNamedPlaces(name: string, ghii: string, holderSince: () => Promise<string | null>): Promise<number>;
   /** Every group thread `identity` is a participant of, newest first. */
   listConversationsForParticipant(identity: string): Promise<ConversationRecord[]>;
   /** listConversationsForParticipant for many identities: keyed by identity (every input present,

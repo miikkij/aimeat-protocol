@@ -16,7 +16,8 @@
  *   more than one row in a board locks the board before it, an erasure all of its boards in the order
  *   of their ids, and a new post or reply holds its board in share mode: it waits for a delete that
  *   runs, and then finds the board or the post gone.
- * @structure lockBoardDb(db, boardId) · lockBoardsOfDb(db, identities) · deleteRepliesUnderDb(db, posts)
+ * @structure lockBoardDb(db, boardId) · lockBoardsOfDb(db, identities) · lockBoardsOfAccountDb(db, name, also) ·
+ *   deleteRepliesUnderDb(db, posts)
  * @usage await deleteRepliesUnderDb(this.db, deletedPosts);   // inside a transaction
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32).
@@ -43,6 +44,16 @@ export async function lockBoardsOfDb(db: Kysely<DB>, identities: readonly string
         OR b."boardId" IN (SELECT "boardId" FROM "BoardPost" WHERE "authorGaii" = ANY(${identities}::text[]))
         OR b."boardId" IN (SELECT "boardId" FROM "BoardSubscription" WHERE "gaii" = ANY(${identities}::text[]))
      ORDER BY b."boardId" FOR UPDATE OF b`.execute(db);
+}
+
+/** The same for a whole account: its GHIIs, with the `ghii:` form of a grant, its agents and its ecosystem apps. */
+export async function lockBoardsOfAccountDb(db: Kysely<DB>, name: string, also: readonly string[]): Promise<void> {
+  const { rows } = await sql<{ identity: string }>`
+    SELECT "ghii" AS identity FROM "Ghii" WHERE "ownerName" = ${name}
+    UNION SELECT 'ghii:' || "ghii" FROM "Ghii" WHERE "ownerName" = ${name}
+    UNION SELECT "gaii" FROM "Agent" WHERE "owner" = ${name}
+    UNION SELECT "geai" FROM "EcosystemApp" WHERE "owner" = ${name}`.execute(db);
+  await lockBoardsOfDb(db, [...new Set([...rows.map(r => r.identity), ...also])]);
 }
 
 export async function deleteRepliesUnderDb(db: Kysely<DB>, posts: readonly PostRef[]): Promise<PostRef[]> {

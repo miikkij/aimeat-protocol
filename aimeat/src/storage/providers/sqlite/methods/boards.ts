@@ -117,6 +117,10 @@ export const boardMethods = {
     return !!this.db.prepare('SELECT 1 FROM boards WHERE id = ?').get(id);
   },
 
+  async holdBoardsOfAccount(this: SqliteStorage, _name: string, _also?: readonly string[]): Promise<void> {
+    // Nothing to lock: a transaction here holds every other write back.
+  },
+
   async createReply(this: SqliteStorage, reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null> {
     // In one transaction: a write that calls another write waits its turn, so a delete could land in between.
     return this.transaction(async () => {
@@ -364,11 +368,12 @@ export const boardMethods = {
     return rows.map(r => this.deserializeBoardSubscription(r));
   },
 
-  async createBoardCallback(this: SqliteStorage, sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | null> {
+  async createBoardCallback(this: SqliteStorage, sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | 'full' | null> {
     // In one transaction, so a second subscription waits and counts this one.
     return this.transaction(async () => {
+      if (!(await this.holdBoard(sub.boardId))) return null;
       const rows = this.db.prepare('SELECT gaii FROM board_subscriptions WHERE boardId = ? AND callbackUrl IS NOT NULL AND gaii <> ?').all(sub.boardId, sub.gaii) as Array<{ gaii: string }>;
-      return rows.filter(r => ownerGhiiOf(r.gaii) === account).length < max ? this.createBoardSubscription(sub) : null;
+      return rows.filter(r => ownerGhiiOf(r.gaii) === account).length < max ? this.createBoardSubscription(sub) : 'full';
     });
   },
 

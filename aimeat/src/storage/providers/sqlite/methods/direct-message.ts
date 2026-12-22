@@ -28,6 +28,7 @@ import type {
 import type { ConversationUpdate } from '../../../repositories/direct-message.repository.js';
 import type { SqliteStorage } from '../index.js';
 import * as directMessageRepo from '../repos/direct-message.js';
+import { eraseNamedPlaces } from '../repos/account-records-erasure.js';
 
 export const directMessageMethods = {
 
@@ -171,6 +172,11 @@ export const directMessageMethods = {
 
   async listConversationRecords(this: SqliteStorage, opts?: { after?: string; limit?: number }): Promise<ConversationRecord[]> {
     return directMessageRepo.listConversationRecords(this.db, opts);
+  },
+
+  async eraseNamedPlaces(this: SqliteStorage, name: string, ghii: string, holderSince: () => Promise<string | null>): Promise<number> {
+    // In one transaction, which holds every other write back between the read of the holder and the change.
+    return this.transaction(async () => eraseNamedPlaces(this.db, name, [ghii], await holderSince()));
   },
 
   async listConversationsForParticipant(this: SqliteStorage, identity: string): Promise<ConversationRecord[]> {

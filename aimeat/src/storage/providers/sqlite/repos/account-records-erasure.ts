@@ -7,7 +7,7 @@
  *   the erasure's pseudonym. deleteOwner (methods/identity.ts) calls it inside its own transaction,
  *   with the pseudonym the work and the receipts took. The SQLite twin is
  *   postgres-kysely/methods/account-records-erasure.ts.
- * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym)
+ * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseNamedPlaces(db, name, ghiis, upTo)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
  *   v1.3.0 — 2026-12-22 — The person leaves the member lists and invitations of every group thread
@@ -39,12 +39,12 @@ function receiverPrincipals(db: Database.Database, name: string, ghiis: string[]
  * Take the person and their agents out of the member lists and invitations of every group thread. The
  * LIKE narrows the rows (it may admit a near namesake); threadWithoutAccount decides on the parsed lists.
  */
-function eraseThreadMembership(db: Database.Database, name: string, ghiis: string[]): number {
+function eraseThreadMembership(db: Database.Database, name: string, ghiis: string[], upTo: string | null = null): number {
   const seen = new Set<string>();
   for (const ghii of ghiis) {
     const like = `%${ghii}"%`;
-    const rows = db.prepare('SELECT id, participants, invited, createdBy, alias FROM conversations WHERE participants LIKE ? OR invited LIKE ?')
-      .all(like, like) as Array<{ id: string; participants: string; invited: string | null; createdBy: string; alias: string | null }>;
+    const rows = db.prepare('SELECT id, participants, invited, createdBy, alias FROM conversations WHERE (participants LIKE ? OR invited LIKE ?) AND updatedAt <= COALESCE(?, updatedAt)')
+      .all(like, like, upTo) as Array<{ id: string; participants: string; invited: string | null; createdBy: string; alias: string | null }>;
     for (const r of rows) {
       const left = threadWithoutAccount({
         participants: JSON.parse(r.participants) as string[], invited: r.invited ? JSON.parse(r.invited) as string[] : [],
@@ -64,10 +64,15 @@ function eraseThreadMembership(db: Database.Database, name: string, ghiis: strin
  * without a request, and the next holder of the name was not accepted by anybody. A waiting request and
  * a block stay as they are, because both hold the name's messages back.
  */
-function eraseAcceptances(db: Database.Database, name: string, ghiis: string[]): number {
+function eraseAcceptances(db: Database.Database, name: string, ghiis: string[], upTo: string | null = null): number {
   const { exact, suffixPatterns } = partyIdentities(name, ghiis);
-  const del = (test: string, value: string) => db.prepare(`DELETE FROM contact_consents WHERE state = 'accepted' AND contactId ${test}`).run(value).changes;
+  const del = (test: string, value: string) => db.prepare(`DELETE FROM contact_consents WHERE state = 'accepted' AND updatedAt <= COALESCE(?, updatedAt) AND contactId ${test}`).run(upTo, value).changes;
   return exact.reduce((n, v) => n + del('= ?', v), 0) + suffixPatterns.reduce((n, p) => n + del("LIKE ? ESCAPE '\\'", p), 0);
+}
+
+/** The two above once more, after the erasure's commit: rows last changed up to `upTo`, or every row when it is null. */
+export function eraseNamedPlaces(db: Database.Database, name: string, ghiis: string[], upTo: string | null): number {
+  return eraseThreadMembership(db, name, ghiis, upTo) + eraseAcceptances(db, name, ghiis, upTo);
 }
 
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */

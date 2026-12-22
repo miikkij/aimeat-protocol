@@ -15,6 +15,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-22 — transaction() runs again after a lost deadlock when its caller asks (security review portion 32).
  *   2026-12-08 — appSpaceStatsMethods bound (what an app's own space holds; migration 0159).
  *   2026-12-08 — appOrganismMethods bound (an organism's app; migration 0158).
  *   2026-12-08 — appMoveMethods bound (moving an app; migration 0157).
@@ -80,7 +81,7 @@ import { ChunkedUploadStore } from '../../chunked-upload-store.js';
 import type { DB } from './db-types.js';
 import { runMigrationsLocked, takeBootLock } from './migrate.js';
 import { createPgBusWire } from './bus-wire.js';
-import { dropLostConnections, withReadRetry } from './read-retry.js';
+import { dropLostConnections, lostDeadlock, withReadRetry } from './read-retry.js';
 import type { BusWire } from '../../bus-wire.js';
 import { checkServerVersion } from './server-version.js';
 import { logger } from '../../../utils/logger.js';
@@ -271,9 +272,18 @@ export class PostgresKyselyStorage {
    * transaction rather than opening a second one, so a service function stays safe to call from
    * another. See the contract on `Storage.transaction`.
    */
-  async transaction<T>(fn: () => Promise<T>): Promise<T> {
+  async transaction<T>(fn: () => Promise<T>, opts?: { againOnDeadlock?: boolean }): Promise<T> {
     if (trxStore.getStore()) return fn();
-    return this.rootDb.transaction().execute(trx => trxStore.run(trx, fn));
+    for (let left = opts?.againOnDeadlock ? 4 : 0; ; left--) {
+      try {
+        return await this.rootDb.transaction().execute(trx => trxStore.run(trx, fn));
+      } catch (err) {
+        if (!left || !lostDeadlock(err)) throw err;
+        logger.info('postgres: a transaction lost a deadlock and runs again', { left });
+        // The other transaction goes on now; a short uneven wait keeps the two from meeting again.
+        await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 80));
+      }
+    }
   }
 
   /**

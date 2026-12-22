@@ -29,7 +29,7 @@ import type { BoardPostRecord, BoardRecord, BoardSubscriptionRecord, BoardRules,
 import type { Board, BoardPost, BoardSubscription } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
-import { deleteRepliesUnderDb, lockBoardDb } from './board-threads.js';
+import { deleteRepliesUnderDb, lockBoardDb, lockBoardsOfAccountDb } from './board-threads.js';
 import { ownerGhiiOf } from '../../../../utils/gaii.js';
 import { changedMembers, withReaction, withoutReaction, type Reactions } from '../../../board-changes.js';
 
@@ -132,6 +132,10 @@ export const boardMethods = {
 
   async holdBoard(this: PostgresKyselyStorage, id: string): Promise<boolean> {
     return !!(await this.db.selectFrom('Board').select('boardId').where('boardId', '=', id).forKeyShare().executeTakeFirst());
+  },
+
+  async holdBoardsOfAccount(this: PostgresKyselyStorage, name: string, also: readonly string[] = []): Promise<void> {
+    await lockBoardsOfAccountDb(this.db, name, also);
   },
 
   async createReply(this: PostgresKyselyStorage, reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null> {
@@ -309,12 +313,13 @@ export const boardMethods = {
   async listSubscriptionsByAgent(this: PostgresKyselyStorage, gaii: string): Promise<BoardSubscriptionRecord[]> {
     return (await this.db.selectFrom('BoardSubscription').selectAll().where('gaii', '=', gaii).execute()).map(toSub);
   },
-  async createBoardCallback(this: PostgresKyselyStorage, sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | null> {
+  async createBoardCallback(this: PostgresKyselyStorage, sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | 'full' | null> {
     // The board's row is locked for the count, so a second subscription waits and counts this one.
     return this.transaction(async () => {
-      await this.db.selectFrom('Board').select('boardId').where('boardId', '=', sub.boardId).forUpdate().executeTakeFirst();
+      const board = await this.db.selectFrom('Board').select('boardId').where('boardId', '=', sub.boardId).forUpdate().executeTakeFirst();
+      if (!board) return null;
       const rows = await this.db.selectFrom('BoardSubscription').select('gaii').where('boardId', '=', sub.boardId).where('callbackUrl', 'is not', null).where('gaii', '<>', sub.gaii).execute();
-      return rows.filter(r => ownerGhiiOf(r.gaii) === account).length < max ? this.createBoardSubscription(sub) : null;
+      return rows.filter(r => ownerGhiiOf(r.gaii) === account).length < max ? this.createBoardSubscription(sub) : 'full';
     });
   },
   async deleteBoardSubscription(this: PostgresKyselyStorage, boardId: string, gaii: string, id?: string): Promise<boolean> {

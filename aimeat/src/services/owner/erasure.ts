@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-22 — The boards the erasure changes are held first in the transaction, and a sweep after the
+ *     commit takes the places in group threads and the acceptances written beside it (portion 32).
  *   2026-12-21 — The install_reservations step frees the install places the account reserved
  *     (install/quotas.ts releaseOwnerReservations), which the storage cascade's cortex delete skipped.
  *   2026-12-21 — A sweep after the commit of the workflow runs and their logs, up to its line
@@ -350,6 +352,13 @@ export async function eraseOwner(
   // after the commit (federation phase 5.3).
   const acrossOpen = await openAcrossOf(storage, [ghii, ...agents.map(a => a.gaii)]);
   const cascade = (): Promise<void> => storage.transaction(async () => {
+    // A second run after a lost deadlock starts from nothing: the first was rolled back whole.
+    deletionLog.length = 0;
+    failed.length = 0;
+    // 0. Every board a step below changes, held in one order before anything else is written: a removed
+    // agent or another erasure that shares a board waits, or is waited for, and neither ends with an error.
+    await storage.holdBoardsOfAccount(name, [ghii, `ghii:${ghii}`, ...agents.map(a => a.gaii)]);
+
     // 1. The agents' cached telemetry. Their work is settled inside storage.deleteOwner(), on every
     // door that deletes an account: open work is cancelled and the requester's held morsels go back
     // with a ledger line, for the person's own identity as well as their agents', and finished work
@@ -898,7 +907,7 @@ export async function eraseOwner(
     } else if (pending) {
       await forgetPendingErasure(storage, nodeId, name);
     }
-  });
+  }, { againOnDeadlock: true });
   // The write buffers that take a row on a request and write it later hold the account for the length
   // of the erasure: its waiting rows are dropped, a write in progress answers first so the cascade
   // reaches it, and no new row of the account is kept until the cascade has run. A row that waited

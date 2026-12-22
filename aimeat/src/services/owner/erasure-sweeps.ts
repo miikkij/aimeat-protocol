@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The deletes an account erasure runs once more after its transaction has committed: the
- *   counters, the memory, the mandate book, the workflow runs and the home log. A write that was in
+ *   counters, the memory, the mandate book, the workflow runs, the places in group threads and the home log. A write that was in
  *   flight beside the storage cascade can land after it and before the commit, and would then stay under
  *   a GHII the next holder of the name receives. Moved out of services/owner/erasure.ts, which calls it
  *   right after the commit, when that file passed the 800-line limit (code-files.md); the move changed
@@ -11,6 +11,7 @@
  * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog });
  * @version-history
+ *   2026-12-22 — The places in group threads and the acceptances of the account (security review portion 32).
  *   2026-12-22 — Moved from erasure.ts.
  */
 import type { Storage } from '../../storage/interface.js';
@@ -98,6 +99,17 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const runs = runsLine ? await storage.deleteWorkflowRunsByOwner(ghii, runsLine)
     .catch(err => { failed.push('workflow_runs_after_commit'); logger.warn('owner-erasure: the workflow runs were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
   if (runs) deletionLog.push(`workflow_runs_after_commit:${runs}`);
+  //    The members of group threads and the accepted contacts the same way: another person who adds,
+  //    invites or accepts this account during the erasure still finds it until the commit. One who
+  //    writes after this sweep asks for the account once more after the write, and takes it out again
+  //    (conversation/group-manage.ts withoutErasedSince, message/alias.ts refreshSupportParticipants).
+  //    No line is read before it: a message in a thread changes the thread's time, so a line made the
+  //    sweep pass over a thread in use. The storage asks for the holder while it holds the rows.
+  const places = await storage.eraseNamedPlaces(name, ghii, async () => {
+    const holder = await storage.getOwner(name);
+    return holder && !isErasureReservation(holder) ? holder.createdAt : null;
+  }).catch(err => { failed.push('named_places_after_commit'); logger.warn('owner-erasure: the group threads and acceptances were not swept after the commit', { name, error: String(err) }); return 0; });
+  if (places) deletionLog.push(`named_places_after_commit:${places}`);
   //    The home log the same way: a first homeLogOf that read "no log" before step person_log writes it
   //    after, and still finds the account until the commit, so it keeps the log. It is forgotten here
   //    unless it belongs to the account that holds the name now (made here after that account was
