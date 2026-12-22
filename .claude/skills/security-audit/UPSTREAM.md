@@ -1,16 +1,17 @@
 # Upstream
 
-This skill is Cloudflare's `security-audit` skill, copied unchanged except for two edits and two added files (this one and `AIMEAT-PURPOSE.md`).
+This skill is Cloudflare's `security-audit` skill, copied unchanged except for three edits and two added files (this one and `AIMEAT-PURPOSE.md`).
 
 - Source: https://github.com/cloudflare/security-audit-skill, folder `skills/security-audit/`, and `LICENSE` from the repository root
 - Pinned commit: `b76cf16` (2026-12-09, "Tests: use an empty git config file instead of os.devNull"), on top of `0af7d42` (2026-11-27, "Rebuild the skill around a scripted unit review")
 - Licence: MIT, Copyright (c) 2025-2026 Cloudflare, Inc. The licence text is in `LICENSE` beside this file.
 - First copied on 2026-10-20 by session `cc-jouni-secaudit-oct` (commit `c1c8a8c`); updated on 2026-12-10 by session `cc-jouni-secaudit-purpose`.
 
-## The two local edits
+## The three local edits
 
 1. `SKILL.md` had 16 em-dashes, and `pnpm check:instructions` refuses an em-dash in a project skill. Each ` — ` after a bold term became `: `; the dash before "never as `covered`" and the two dashes that bracket "or the parent proposes one for a large target" became commas. No word changed.
 2. `SKILL.md` has one added paragraph under its title, telling the parent to read `AIMEAT-PURPOSE.md` first and to name it in every delegated agent's brief. Until then the guard reached an audit only when the run's brief named it, and a session that loaded the skill alone never saw it (Jouni, 2026-10-22).
+3. `advise.test.cjs` and `deps/scan-deps.test.cjs` set an empty global git config, as the other tests of the skill do. On a machine with `core.fsmonitor=true` each test repository left a git monitor process running: 167 of them held 8 GB on 2026-12-22.
 
 Every other upstream file is byte-identical to the pinned commit.
 
@@ -29,7 +30,7 @@ The rest of the new scripts are not fully Windows-ready. On this Windows machine
 
 ## Updating
 
-Copy the folder again from a newer commit (`gh api repos/cloudflare/security-audit-skill/tarball/<commit>`), copy the root `LICENSE`, repeat both edits, change the commit lines above, run `node --test` over every `*.test.cjs` in the folder and compare with the counts above, and read the diff before committing: the skill is instructions an agent follows, so a change upstream is a change in what our audits do. Then check that `AIMEAT-PURPOSE.md` still names every role the new version delegates to.
+Copy the folder again from a newer commit (`gh api repos/cloudflare/security-audit-skill/tarball/<commit>`), copy the root `LICENSE`, repeat the three edits, change the commit lines above, run `node --test` over every `*.test.cjs` in the folder and compare with the counts above, and read the diff before committing: the skill is instructions an agent follows, so a change upstream is a change in what our audits do. Then check that `AIMEAT-PURPOSE.md` still names every role the new version delegates to.
 
 ## The purpose guard
 

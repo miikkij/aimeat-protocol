@@ -6,6 +6,12 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { advise, parseArgs, render } = require("./advise.cjs");
 
+// AIMEAT edit (UPSTREAM.md, edit 3): with core.fsmonitor=true in the user's git config, every repository a
+// test makes here leaves a monitor process running for good. An empty global config, as the other tests do.
+process.env.GIT_CONFIG_GLOBAL = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gitconfig-")), "config");
+fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, "");
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 function repoWith(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "advise-"));
   for (const [name, content] of Object.entries(files)) {

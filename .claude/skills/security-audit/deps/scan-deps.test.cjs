@@ -7,6 +7,12 @@ const test = require("node:test");
 const { EXIT, archiveUrl, bunLock, collect, composerLock, gemfileLock, goMod, gradleLock, latest, mixLock, nugetLock, packageResolved, parseArgs, pnpmLock, pomXml, pubspecLock, render, requirements, run,
   tomlPackages, yarnLock } = require("./scan-deps.cjs");
 
+// AIMEAT edit (UPSTREAM.md, edit 3): with core.fsmonitor=true in the user's git config, every repository a
+// test makes here leaves a monitor process running for good. An empty global config, as the other tests do.
+process.env.GIT_CONFIG_GLOBAL = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gitconfig-")), "config");
+fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, "");
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 function repoWith(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scan-deps-"));
   for (const [name, content] of Object.entries(files)) {

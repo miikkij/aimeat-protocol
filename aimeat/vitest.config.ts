@@ -5,6 +5,7 @@
  * @description The unit test runner's configuration: one project for the unit, integration and
  *   in-source tests, run in parallel, with the browser modules' absolute paths mapped to public/.
  * @version-history
+ *   v1.3.0 — 2026-12-23 — No git monitor process for a repository a test makes (GIT_FSMONITOR_OFF).
  *   v1.2.0 — 2026-12-20 — maxWorkers 12 at most (AIMEAT_VITEST_WORKERS), and a run of many files takes
  *     the machine lock `vitest` (test/vitest-machine-lock.ts): several sessions froze the machine.
  *   v1.1.0 — 2026-12-02 — The serial tree-mutating project is gone: no test writes into the tree.
@@ -29,6 +30,13 @@ const publicDir = fileURLToPath(new URL('./public', import.meta.url));
  * their own; `check:locales`, outside vitest, still read the placeholder (2026-12-02). A test that
  * needs a broken file hands the code its text (that test's overlay) or writes under tmpdir().
  */
+/**
+ * With core.fsmonitor=true in the user's git config, git starts a monitor process for every repository
+ * a test makes and never ends it: a machine held 220 of them (10 GB of commit) on 2026-12-22. The three
+ * variables turn it off for every git a test starts, and leave the user's own config as it is.
+ */
+const GIT_FSMONITOR_OFF = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: 'false' };
+
 export default defineConfig({
     // Vite treats ./public as a copy-as-is asset directory and refuses to IMPORT modules from it.
     // These are tests, nothing is served or built, and the frontend modules under public/ are
@@ -100,7 +108,7 @@ export default defineConfig({
                     include: ['test/unit/**/*.test.ts', 'test/integration/**/*.test.ts', 'src/**/__tests__/**/*.test.ts'],
                     // The connector's record of trusted commands lives in the user's home
                     // (cli/connect/command-trust.ts); a unit run keeps its own, in the temp folder.
-                    env: { AIMEAT_COMMAND_TRUST_FILE: join(tmpdir(), `aimeat-unit-trusted-commands-${process.pid}.json`) },
+                    env: { ...GIT_FSMONITOR_OFF, AIMEAT_COMMAND_TRUST_FILE: join(tmpdir(), `aimeat-unit-trusted-commands-${process.pid}.json`) },
                 },
             },
         ],
