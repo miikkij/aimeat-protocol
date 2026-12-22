@@ -22,6 +22,11 @@
  *   const service = new AiJobService(config, storage);
  *   await service.startJob({ prompt, result_key }, { ownerGhii, createdBy });
  * @version-history
+ *   2026-12-22 -- A start marks its job `asks_data_words`, so its reads and its answer ask the starter's
+ *     own permission beside ai:use, and holds its queue place while it reads its input
+ *     (start-places.ts; security review portion 33, F-c06a8d99f2, F-2ab1206f01, F-241bd2ef03).
+ *   2026-12-22 -- A function job is started as its starter, through the app of the starter's grant, and a
+ *     function's refusal keeps its details (security review portion 33, C1 and C4).
  *   2026-12-22 -- A job that waits for the payer's calls in flight holds no slot: it is queued again and
  *     says so in `waiting`, and each attempt is asked its gate again (security review portion 31, round 5).
  *     The start's own checks moved to start-checks.ts and the account wait to run-gate.ts, unchanged.
@@ -136,8 +141,9 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { assembleJobPrompt } from './prompt.js';
 import { jobReader, jobReadViewer, starterMayInvokeExtensions, onDoneScopeRefusal } from './starter.js';
-import { writeJobResult } from './write-result.js';
+import { isJobAnswer, writeJobResult } from './write-result.js';
 import { resultWriteRefusal } from './result-precheck.js';
+import { StartPlaces } from './start-places.js';
 import { warningsNote } from '../classification/reader.js';
 import { withAiContentRank, aiContentRank } from '../classification/ai-use-rank.js';
 import { presentMemory } from '../classification/present-memory.js';
@@ -145,7 +151,7 @@ import { fireOnDone } from './on-done.js';
 import { aiOpOf } from './op.js';
 import { assertCallbackAllowed, assertKeysInReach, assertOpFields, assertResultKey } from './start-checks.js';
 import { runJobOp, assertAudioInReach, type JobOpOutcome } from './run-op.js';
-import { startFunctionJob } from '../ai-functions/job.js';
+import { functionJobPrincipal, startFunctionJob } from '../ai-functions/job.js';
 import { FunctionRunError } from '../ai-functions/run.js';
 import { fileJobPictureRequest } from './picture-request.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
@@ -199,6 +205,7 @@ export class AiJobService implements AiJobStarter {
     private readonly emailService?: EmailService;
     private readonly pool: SlotPool;
     private readonly live = new Map<string, LiveEntry>();
+    private readonly places = new StartPlaces();
     /** Set by markStoppingJobs: the process is ending, so no job starts a model call. */
     private stopping = false;
     /** The adoption pass (reclaim.ts), started by reconcileAfterRestart. */
@@ -228,10 +235,11 @@ export class AiJobService implements AiJobStarter {
         assertKeysInReach(input);
         assertOpFields(input);
         const op = aiOpOf(input.op);
-        // An AI function in place of a prompt: callable by this principal, its version pinned now, its
-        // input accepted by that version's schema (services/ai-functions/job.ts).
-        const fn = input.function ? await startFunctionJob(this.storage, ownerGhii, input.function).catch(err => {
-            if (err instanceof FunctionRunError) throw new AiJobError(err.code, err.statusCode, err.message);
+        // An AI function in place of a prompt: callable by the starter, through the app its grant names,
+        // its version pinned now, its input accepted by that version's schema (services/ai-functions/job.ts).
+        const starter = functionJobPrincipal({ owner: ownerGhii, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}) });
+        const fn = input.function ? await startFunctionJob(this.storage, starter, input.function, { app: ctx.startedBy?.app ?? null }).catch(err => {
+            if (err instanceof FunctionRunError) throw new AiJobError(err.code, err.statusCode, err.message, undefined, err.details);
             throw err;
         }) : undefined;
 
@@ -249,7 +257,7 @@ export class AiJobService implements AiJobStarter {
             ownerGhii, key: input.result_key, op, ...(input.json ? { json: true } : {}),
             ...(ctx.startedBy ? { startedBy: ctx.startedBy } : {}),
         });
-        if (resultRefusal) throw new AiJobError(resultRefusal.code, resultRefusal.status, resultRefusal.message);
+        if (resultRefusal) throw new AiJobError(resultRefusal.code, resultRefusal.status, resultRefusal.message, undefined, resultRefusal.details);
 
         if (input.on_done) {
             // Who may bind a callback at all. The action runs unattended in the owner's name, which
@@ -280,24 +288,32 @@ export class AiJobService implements AiJobStarter {
         // INVALID_BODY when there is no prompt at all and AI_JOB_PROMPT_TOO_LARGE when the assembly is
         // over the cap. A transcription has no prompt: its read is the audio file's metadata, which
         // answers 404 for a key that is not in the owner's own storage.
-        const { prompt, warnings, labelRank } = await this.prepareInput(ownerGhii, {
-            ...input, function: fn, op, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
-        });
+        // The place counted above is held until the job is in the live map, where countQueued finds it.
+        const giveBackPlace = this.places.take(ownerGhiiOf(ownerGhii));
+        let prepared: Awaited<ReturnType<AiJobService['prepareInput']>>;
+        try {
+            prepared = await this.prepareInput(ownerGhii, {
+                ...input, function: fn, op, asks_data_words: true, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
+            });
 
-        // The account's AI call limit (services/account/limits.ts): POST /v1/ai/jobs and
-        // aimeat_ai_job_start both arrive here and draw on one count per account, and so does
-        // ctx.ai.start in an extension. Only a chain's continuation is 'exempt' (its first start was
-        // counted); the run itself is not counted again (run-op.ts).
-        if (ctx.limit !== 'exempt') {
-            // An extension's start is paid by the installer and counted in the bucket of the extension and
-            // the calling account, never in the installer's own allowance (takeExtensionAiCallOnNode).
-            const turn = ctx.extension
-                ? await takeExtensionAiCallOnNode(ownerGhii, ctx.extension, ctx.createdBy)
-                : await takeAiCallOnNode(this.config, ownerGhii);
-            if (!turn.ok) throw new AiJobError(turn.code, 429, turn.message, turn.retryAfterSec);
+            // The account's AI call limit (services/account/limits.ts): POST /v1/ai/jobs and
+            // aimeat_ai_job_start both arrive here and draw on one count per account, and so does
+            // ctx.ai.start in an extension. Only a chain's continuation is 'exempt' (its first start was
+            // counted); the run itself is not counted again (run-op.ts).
+            if (ctx.limit !== 'exempt') {
+                // An extension's start is paid by the installer and counted in the bucket of the extension and
+                // the calling account, never in the installer's own allowance (takeExtensionAiCallOnNode).
+                const turn = ctx.extension
+                    ? await takeExtensionAiCallOnNode(ownerGhii, ctx.extension, ctx.createdBy)
+                    : await takeAiCallOnNode(this.config, ownerGhii);
+                if (!turn.ok) throw new AiJobError(turn.code, 429, turn.message, turn.retryAfterSec);
+            }
+        } finally {
+            giveBackPlace();
         }
+        const { prompt, warnings, labelRank } = prepared;
 
-        // ── nothing above this line has written anything ──
+        // ── nothing above this line has written anything, and nothing from here to the live map waits ──
 
         const now = new Date().toISOString();
         const job: AiJobRecord = {
@@ -328,6 +344,7 @@ export class AiJobService implements AiJobStarter {
             created_by: ctx.createdBy,
             ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}),
             ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
+            asks_data_words: true,
             ...(warnings ? { classification_warnings: warnings } : {}),
         };
 
@@ -391,7 +408,7 @@ export class AiJobService implements AiJobStarter {
         // Through the job's own classification reader, the one its inputs were read with
         // (starter.ts): a label the owner put on the answer since applies, and what it hides reads
         // as absent, as it does to ctx.memory.getPublic.
-        const shown = record && record.version === job.result_version
+        const shown = record && isJobAnswer(job, record)
             ? await presentMemory(jobReader({ storage: this.storage, config: this.config }, job), record)
             : null;
         if (!shown) {
@@ -528,7 +545,7 @@ export class AiJobService implements AiJobStarter {
         // The status and details a REST call would have answered (a provider's 422 with its
         // provider_status and provider_message), so a reader of the job can tell a refusal that
         // repeats from one worth retrying (aiprov plan, A11).
-        const details = err instanceof AiCompletionError ? err.details : undefined;
+        const details = typed?.details;
         await this.finish(entry.job.id, {
             state: 'failed',
             error: {
@@ -652,7 +669,7 @@ export class AiJobService implements AiJobStarter {
             // Stored too, not only kept in this process: a restart during on_done folds the stored
             // record into the log, and ctx.ai.result reads the answer from there. The visibility is
             // the one STORED, so a raise to public that waits for the owner reads as what it is.
-            entry.job = { ...entry.job, result_version: written.version, result_visibility: written.visibility };
+            entry.job = { ...entry.job, result_version: written.version, result_at: new Date().toISOString(), result_visibility: written.visibility };
             await writeJob(this.storage, entry.job);
 
             // The callback, and the reason a green job can still be a failure. See on-done.ts.
@@ -783,7 +800,7 @@ export class AiJobService implements AiJobStarter {
      */
     private async prepareInput(
         ownerGhii: string,
-        spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as' | 'function'>,
+        spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as' | 'asks_data_words' | 'function'>,
     ): Promise<{ prompt: string; warnings?: AiJobClassificationWarnings; labelRank?: number | null }> {
         const deps = { storage: this.storage, config: this.config };
         // An AI function's job reads nothing here: its input is on the record, and its run reads the function.
@@ -807,10 +824,11 @@ export class AiJobService implements AiJobStarter {
     }
 
     /** Queued jobs, node-wide or for one account (an agent's or access token's job counts under its owner).
-     *  Counted from this process's own live map, the only place that knows what was accepted but not started. */
+     *  Counted from this process's own live map, the only place that knows what was accepted but not started,
+     *  and the places of the starts on their way into it (start-places.ts). */
     private countQueued(ownerGhii?: string): number {
         const account = ownerGhii ? ownerGhiiOf(ownerGhii) : undefined;
-        let n = 0;
+        let n = this.places.count(account);
         for (const entry of this.live.values()) {
             if (entry.job.state !== 'queued') continue;
             if (account && ownerGhiiOf(entry.job.owner) !== account) continue;

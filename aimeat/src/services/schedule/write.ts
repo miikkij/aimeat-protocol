@@ -40,6 +40,10 @@
  *   const out = await createScheduleRecord({ storage, config, scheduler }, caller, body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — A `function` schedule's output key asks the same as an `ai` schedule's (the line below).
+ *   2026-12-22 — An `ai` schedule whose output key holds a record no AI wrote needs the saver's own write
+ *     permission (ai-read.ts aiScheduleInputRefusal; security review portion 33, F-2ab1206f01).
+ *   2026-12-22 — A `function` schedule an app starts by hand runs through that app's binding (security review portion 33, C1).
  *   2026-12-12 — Kind `function`: an AI function on a clock, its input checked against the version it runs
  *     (services/ai-functions/schedule-job.ts; AI functions phase 2).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
@@ -528,7 +532,9 @@ export async function createScheduleRecord(
         if (badVisibility) return badVisibility;
         // The schedule reads for its maker (services/schedule/ai-read.ts): no record of the owner or a
         // sibling that the maker may not read itself. The fire asks again, for records written later.
-        const hidden = await aiScheduleInputRefusal(storage, caller, owner, { inputKeys: body.input_keys, inputNamespaces: body.input_namespaces });
+        // Nor an answer over a record no AI wrote, which the maker may not replace itself.
+        const hidden = await aiScheduleInputRefusal(storage, caller, owner,
+            { inputKeys: body.input_keys, inputNamespaces: body.input_namespaces, outputKey: body.output_key }, config);
         if (hidden) return { ok: false, ...hidden };
         base.input = {
             inputKeys: Array.isArray(body.input_keys) ? body.input_keys : [],
@@ -578,11 +584,15 @@ export async function createScheduleRecord(
         if (!id) return { ok: false, status: 400, code: 'INVALID_FUNCTION_JOB', message: 'function is the AI function\'s id, aifn:<owner>/<name>, for a function schedule' };
         const version = typeof body.function_version === 'string' ? body.function_version : undefined;
         try {
-            const started = await startFunctionJob(storage, caller.identity, { id, version, input: body.input ?? {} });
+            // The app the maker's grant names, as the fire reads it (schedule/actor.ts), so a function bound to it is reached.
+            const app = caller.appGrant ? (await storage.getAppGrant(caller.appGrant))?.app ?? null : null;
+            const started = await startFunctionJob(storage, caller.identity, { id, version, input: body.input ?? {} }, { app });
             const kept = aiJobKeyRefusal({ outputKey: body.output_key });
             if (kept) return { ok: false, ...kept };
             const badVisibility = await aiOutputVisibilityRefusal(storage, body.output_visibility, caller.identity, owner, body.output_key);
             if (badVisibility) return badVisibility;
+            const taken = await aiScheduleInputRefusal(storage, caller, owner, { outputKey: body.output_key }, config);
+            if (taken) return { ok: false, ...taken };
             base.input = {
                 function: started.id, ...(version ? { version: started.version } : {}), input: started.input,
                 outputKey: typeof body.output_key === 'string' ? body.output_key : undefined,
@@ -680,6 +690,11 @@ export async function updateScheduleRecord(
             if (bad) return { ok: false, ...bad };
             patch = { ...patch, input: { name: String((patch.input as { name: string }).name).trim() } };
         }
+        if (job.type === 'function') {
+            const p = patch.input as { outputKey?: unknown; output_key?: unknown };
+            const taken = await aiScheduleInputRefusal(storage, caller, job.ownerScope ?? ownerScope, { outputKey: p.outputKey ?? p.output_key }, config);
+            if (taken) return { ok: false, ...taken };
+        }
         // Same rule as create for an `ai` job's input namespaces, and for the same reason: a gate that
         // only runs on create is walked around by editing the schedule afterwards.
         if (job.type === 'ai') {
@@ -709,7 +724,7 @@ export async function updateScheduleRecord(
             );
             if (badVisibility) return badVisibility;
             // And the create's rule about whose records it reads, asked of whoever gives the new input.
-            const hidden = await aiScheduleInputRefusal(storage, caller, job.ownerScope ?? ownerScope, p as Record<string, unknown>);
+            const hidden = await aiScheduleInputRefusal(storage, caller, job.ownerScope ?? ownerScope, p as Record<string, unknown>, config);
             if (hidden) return { ok: false, ...hidden };
         }
         updates.input = patch.input as Record<string, unknown>;

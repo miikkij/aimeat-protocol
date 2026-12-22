@@ -18,6 +18,9 @@
  * @structure AI_CAPABILITIES_SKILL_ENTRY
  * @usage import { AI_CAPABILITIES_SKILL_ENTRY } from './builtin-skills.ai-capabilities.js';
  * @version-history
+ *   v1.7.1 — 2026-12-22 — Section 0: what ai:use alone covers, and the scope an app declares beside it to
+ *     read a stored file or to store over existing content (services/ai/use-reach.ts; security review
+ *     portion 33). Not measured with the eval suite.
  *   v1.7.0 — 2026-12-13 — Section 2c: `fn(id, input)` runs an AI function from an app; section 3: `ctx.ai.fn` in an extension. Measured with the eval suite.
  *   v1.6.2 — 2026-11-25 — The page where the owner sets a key and connects a role is named the AI
  *     models page, its name since 2026-11-25, in four places. Measured with the eval suite.
@@ -92,6 +95,13 @@ node does not exist: \`aimeat-auth\` gets the app its own grant with the scopes 
 and every \`AIMEAT.ai\` call goes out under it. Never call \`/v1/auth/refresh\` or send cookies from an
 app. \`GET /v1/app-grants/scopes\` lists every scope an app can ask for; ask for the fewest you need.
 No provider key ever reaches the app: it gets the answer, the usage and the cost.
+
+\`ai:use\` alone covers the call, a prompt or a \`data:\` URL you send, a new \`storage_key\` or
+\`result_key\`, and the pictures and answers the app made itself. Content the person already has asks
+its own scope as well: \`storage:read\` to give a stored file to a model (\`files\`, \`reference_images\`,
+\`transcribe\`, a job's \`audio_key\`), \`storage:write\` to store a picture over another file, and
+\`memory:write\` to store a job's answer over another record. Without it the call is refused with
+SCOPE_DENIED, which names the scope in \`details.required_scopes\`.
 
 ## 1. Check first
 

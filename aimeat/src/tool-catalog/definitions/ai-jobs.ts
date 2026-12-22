@@ -14,6 +14,7 @@
  * @structure aiJobTools -- AimeatToolDefinition[]
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-22 — aimeat_ai_job_start: result_key says when replacing a record needs memory:write-as-owner (security review portion 33).
  *   2026-12-12 — aimeat_ai_job_start takes `function` (AI functions phase 1).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-20 — aimeat_ai_job_start: on_done needs ext:invoke, and a public result_visibility is
@@ -54,7 +55,7 @@ export const aiJobTools = [
             prompt: { type: 'string', description: 'The prompt. Required unless prompt_key names a record holding it.' },
             prompt_key: { type: 'string', description: 'An owner memory key holding the prompt text (a string, or an object with a `prompt` field), so changing the prompt is a memory write rather than a code change.' },
             input_keys: { type: 'array', description: 'Memory keys read and appended to the prompt, labelled by key. This is the ONLY way the model sees stored data — it has no tools. A key naming a record this node keeps for itself (an AI key, a payout setting, a spend limit) is refused with RESERVED_KEY, because everything read goes to the model provider.', zod: z.array(z.string().max(INPUT_LIMITS.key)) },
-            result_key: { type: 'string', required: true, description: 'Where the answer is written, in the owner\'s own namespace. A key naming another namespace is refused, and so is a record this node keeps for itself (RESERVED_KEY).' },
+            result_key: { type: 'string', required: true, description: 'Where the answer is written, in the owner\'s own namespace. A key naming another namespace is refused, and so is a record this node keeps for itself (RESERVED_KEY). A record there already that no AI job or AI schedule wrote is replaced only when you hold memory:write-as-owner; without it, name a new key.' },
             result_visibility: { type: 'string', description: 'Visibility of the record written at result_key. Default private. "public" is held to the same rule as a memory write: when your owner must approve making something public, the answer is stored private and a request waits for them; the job record then says private.', enum: ['private', 'owner', 'public'] },
             model: { type: 'string', description: 'Explicit model id. Omit to use the owner\'s configured model.' },
             system_prompt: { type: 'string', description: 'Optional system prompt.' },

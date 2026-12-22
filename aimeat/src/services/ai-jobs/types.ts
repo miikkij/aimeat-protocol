@@ -14,6 +14,10 @@
  *   StartAiJobInput · AiJobError · AiJobResultRead · AiJobStarter
  * @usage import type { AiJobRecord } from './types.js';
  * @version-history
+ *   2026-12-22 -- `asks_data_words`: a job started since the start asks the permission for the stored
+ *     file and the replaced record the job names (security review portion 33, F-c06a8d99f2, F-2ab1206f01).
+ *     `result_at`: when the answer was written, so a record made again later is not taken for it.
+ *   2026-12-22 -- AiJobError carries `details`, the ones a function's refusal answers on a direct call (security review portion 33, C1).
  *   2026-12-22 -- `waiting` also says that a queued job waits for the account's calls in flight (security review portion 31, round 5).
  *   2026-12-15 -- StartAiJobContext.limit says an extension's start counts in the extension's own bucket (u005 lead).
  *   v1.15.0 -- 2026-12-12 -- `function` on the record and the start input: an AI function run as the job (AI functions phase 1).
@@ -116,6 +120,10 @@ export interface AiJobRecord {
      *  written, which is before `on_done` runs. `readResult` hands the answer out only while the
      *  record is still this version: a later write to the same key is somebody else's data. */
     result_version?: number;
+    /** When the answer was written. A record deleted and made again starts at version 1, so the version
+     *  alone cannot tell the answer from it: a record created after this time is somebody else's data
+     *  (write-result.ts isJobAnswer). Absent on a job finished before 2026-12-22. */
+    result_at?: string;
     /** Parse the answer as JSON before storing it, so a malformed answer fails HERE rather than
      *  becoming a string every downstream reader has to re-parse and none of them validates. For a
      *  transcription it stores `{ text, language, seconds, model }` in place of the bare text. */
@@ -155,6 +163,10 @@ export interface AiJobRecord {
      *  records and files the job may read (starter.ts jobReadViewer); who pays, who writes the answer
      *  and who may bind on_done still read `owner` and `started_by`. */
     read_as?: AiJobStartedBy;
+    /** The start asked the permissions the job's reads and its result key need beside ai:use
+     *  (services/ai/use-reach.ts), and the run asks them again. Absent on a job stored before
+     *  2026-12-22, which runs as it was started. */
+    asks_data_words?: true;
     /** The warning-classified items the job gave its model: the prompt's records when the job was
      *  started, the audio when it ran. Absent when there were none. */
     classification_warnings?: AiJobClassificationWarnings;
@@ -269,13 +281,16 @@ export class AiJobError extends Error {
     status: number;
     /** Seconds, for the one refusal that means "try again" — sent as Retry-After. */
     retryAfterSeconds?: number;
+    /** What an AI function's refusal answers beside its message on a direct call (the missing permissions, for one). */
+    details?: Record<string, unknown>;
 
-    constructor(code: string, status: number, message: string, retryAfterSeconds?: number) {
+    constructor(code: string, status: number, message: string, retryAfterSeconds?: number, details?: Record<string, unknown>) {
         super(message);
         this.name = 'AiJobError';
         this.code = code;
         this.status = status;
         if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
+        if (details) this.details = details;
     }
 }
 

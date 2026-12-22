@@ -21,6 +21,10 @@
  * @structure runJobOp(deps, job, prompt, signal) → JobOpOutcome · assertAudioInReach(deps, owner, key, viewer?)
  * @usage const outcome = await runJobOp({ storage, config }, entry.job, entry.prompt, signal);
  * @version-history
+ *   v1.12.0 -- 2026-12-22 -- A job an agent started in its owner's space runs under that agent's cap, model
+ *     rules and key, and its usage names the agent; an app without storage:read names only audio it made
+ *     itself (security review portion 33, F-ced6cc1a44, F-c06a8d99f2).
+ *   v1.11.4 -- 2026-12-22 -- A function's refusal keeps its details on the failed job (security review portion 33, C1).
  *   v1.11.3 -- 2026-12-22 -- The wait for the calls in flight moved to service.ts, outside the job's slot: a call
  *     that must wait throws BudgetHeldError here (security review portion 31, round 5).
  *   v1.11.2 -- 2026-12-22 -- A job waits for the payer's calls in flight when only they hold the daily budget
@@ -68,7 +72,7 @@ import type { Storage } from '../../storage/interface.js';
 import { completeForOwner } from '../ai/completion.js';
 import { readAiFile } from '../ai/inputs.js';
 import { assertStoredAudioSize } from '../ai/call-files.js';
-import { aiFileRefusal, AiInputHiddenError, type AiReadViewer } from '../ai/read-viewer.js';
+import { aiFileRefusal, AiInputHiddenError, fileWordError, type AiReadViewer } from '../ai/read-viewer.js';
 import { jobReader, jobCaller, jobWriter, jobReadViewer } from './starter.js';
 import { memoryWriterAsk } from '../memory/publish-gate.js';
 import { warningsNote } from '../classification/reader.js';
@@ -120,6 +124,10 @@ export async function assertAudioInReach(
     deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, audioKey: string, viewer?: AiReadViewer,
 ): Promise<void> {
     const meta = await deps.storage.getStorageFileMeta(ownerGhii, audioKey);
+    // An app without storage:read names only files it made itself (services/ai/use-reach.ts), asked
+    // before the not-found answer, so it does not learn which keys exist.
+    const missing = await fileWordError(deps.storage, viewer, audioKey, meta);
+    if (missing) throw new AiJobError(missing.code, missing.status, missing.message, undefined, missing.details);
     if (!meta) throw new AiJobError('NOT_FOUND', 404, `No such file in your storage: audio_key "${audioKey}".`);
     // A file the job's viewer may not read (the owner's private audio, for an agent that does not
     // read as the owner) is refused at the start, before anything queues (services/ai/read-viewer.ts).
@@ -163,7 +171,11 @@ async function runJobOpNow(
     ended: (() => Promise<boolean>) | undefined,
 ): Promise<JobOpOutcome> {
     const { storage, config } = deps;
-    const { payer, agent, ecoApp } = principalCaller(job.owner).payer;
+    const { payer, agent: ownerAgent, ecoApp } = principalCaller(job.owner).payer;
+    // An agent may start a job in its owner's space (aimeat_ai_job_start, `owner_scope`): the job is the
+    // owner's, and the agent that started it still pays with its own key first, under its own cap, and is
+    // named in the usage, as its job in its own space and its direct call are.
+    const agent = ownerAgent ?? (job.started_by ? principalCaller(job.started_by.principal).payer.agent : undefined);
     // Who the call runs as: the app or agent that started the job, under the owner's rules for it.
     const who = jobCaller(job);
     const common = {
@@ -185,7 +197,7 @@ async function runJobOpNow(
             const run = await runFunctionJob(deps, { owner: job.owner, function: job.function, ...(job.started_by ? { started_by: job.started_by } : {}) }, who, ended);
             return { value: run.output, parseJson: false, spend: { cost_usd: run.costUsd, tokens: run.tokens, ...(run.provenanceId ? { provenance_id: run.provenanceId } : {}) } };
         } catch (err) {
-            if (err instanceof FunctionRunError) throw new AiJobError(err.code, err.statusCode, err.message);
+            if (err instanceof FunctionRunError) throw new AiJobError(err.code, err.statusCode, err.message, undefined, err.details);
             throw err;
         }
     }
@@ -233,10 +245,11 @@ async function runJobOpNow(
         let file: Awaited<ReturnType<typeof readAiFile>>;
         try {
             // Its stored size first: a recording over the node's limit is refused before it is loaded.
-            await assertStoredAudioSize({ storage, config }, job.owner, key);
-            file = await readAiFile({ storage, config }, reader, job.owner, key, { capability: 'transcription' }, { config, viewer: jobReadViewer(job) });
+            const viewer = jobReadViewer(job);
+            await assertStoredAudioSize({ storage, config }, job.owner, key, viewer);
+            file = await readAiFile({ storage, config }, reader, job.owner, key, { capability: 'transcription' }, { config, viewer });
         } catch (err) {
-            if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message);
+            if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message, undefined, err.details);
             throw err;
         }
         if (!file) throw new AiJobError('NOT_FOUND', 404, `No such file in your storage: audio_key "${key}".`);

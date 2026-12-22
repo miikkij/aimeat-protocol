@@ -5,9 +5,13 @@
  * @description Where an AI job's answer lands: the shared memory write, as the job's starter, on the
  *   version it read. Moved out of service.ts unchanged (AiJobService.writeResult), so the service
  *   stays under the 800-line limit.
- * @structure writeJobResult
+ * @structure isJobAnswer · writeJobResult
  * @usage const written = await writeJobResult({ storage, config }, job, answer, parseJson, provenanceId);
  * @version-history
+ *   v1.2.0 -- 2026-12-22 -- isJobAnswer: a record deleted and made again under the same version number is
+ *     not the job's answer (security review portion 33, u008 lead).
+ *   v1.1.0 -- 2026-12-22 -- The record the answer replaces is asked as the start asked it, on the version
+ *     the write replaces (services/ai/use-reach.ts; security review portion 33, F-2ab1206f01).
  *   v1.0.1 -- 2026-12-22 -- The JSON of an answer is found by llm-strip.ts jsonIn, in linear time.
  *   v1.0.0 -- 2026-11-04 -- Pure extraction from service.ts (codebase analysis 2026-11-03, item HA 1.4).
  */
@@ -16,8 +20,24 @@ import type { Storage } from '../../storage/interface.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { jsonIn } from '../llm-strip.js';
 import { writeMemoryRecord } from '../memory/write.js';
+import { aiRecordReplaceRefusal } from '../ai/use-reach.js';
 import { jobWriter } from './starter.js';
-import { AiJobError, type AiJobRecord } from './types.js';
+import { AiJobError, type AiJobLogEntry, type AiJobRecord } from './types.js';
+
+/**
+ * Whether the record at a job's result key still is the answer the job wrote: the same version, and not
+ * a record made after the answer. A deleted key starts again at version 1 with a new creation time, so
+ * the version alone would name the owner's own later record. A job finished before 2026-12-22 has no
+ * `result_at`, and its finish time stands in for it.
+ */
+export function isJobAnswer(
+    job: Pick<AiJobRecord | AiJobLogEntry, 'result_version' | 'result_at' | 'finished_at'>,
+    record: { version: number; createdAt: string },
+): boolean {
+    if (record.version !== job.result_version) return false;
+    const written = Date.parse(job.result_at ?? job.finished_at ?? '');
+    return Number.isNaN(written) || Date.parse(record.createdAt) <= written;
+}
 
 /** Land the answer where the caller said it should go. `parseJson` is set for a text answer
  *  the job asked JSON of; an image record and a transcription arrive in their final shape.
@@ -50,6 +70,10 @@ export async function writeJobResult(
     const writer = jobWriter(job);
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
         const existing = await deps.storage.getMemory(job.owner, job.result_key);
+        // Asked at the start too (result-precheck.ts); the key may have been written since.
+        const replaces = job.asks_data_words
+            ? await aiRecordReplaceRefusal(deps, job.started_by, job.owner, job.result_key, existing) : null;
+        if (replaces) throw new AiJobError(replaces.code, replaces.status, `result_key: ${replaces.message}`, undefined, replaces.details);
         const written = await writeMemoryRecord(deps, writer, {
             key: job.result_key,
             value,

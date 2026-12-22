@@ -22,6 +22,8 @@
  *   import { aiRouter } from './routes/ai.js';
  *   app.use(aiRouter(config, storage));
  * @version-history
+ *   2026-12-22 — /complete, /transcribe and /image refuse an app grant without storage:read a stored file it
+ *     did not make itself, with 403 SCOPE_DENIED (services/ai/use-reach.ts; security review portion 33).
  *   2026-12-22 — GET /v1/ai/settings answers `version`, and POST takes it back as `if_version`: a save made
  *     from settings that changed meanwhile is 409 VERSION_CONFLICT (security review portion 31, round 6).
  *   2026-12-22 — POST /v1/ai/settings takes `repair`: what is not valid is taken out of the settings as
@@ -153,6 +155,8 @@ import { transcribeForOwner } from '../services/ai/transcription.js';
 import { registerVoiceRoutes, voiceAppId } from './ai-voice.js';
 import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
 import { assertStoredAudioSize, countCallBeforeFiles, readCallFiles, readCallerAudio, readImageInputs } from '../services/ai/call-files.js';
+import { aiReadViewerOf } from '../services/ai/read-viewer.js';
+import { startedByOf } from '../services/ai-jobs/starter.js';
 import { readCallRole } from '../services/ai/call-guards.js';
 import { generateDownloadToken } from '../services/download-token.js';
 
@@ -217,6 +221,10 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
   const gateOwnerOrAiUseAgent = (req: Request, res: Response): boolean =>
     assertAiUseAllowed(req, res, config.nodeId);
 
+  // Whom a stored file is read for: an app grant without storage:read names only files it made itself
+  // (services/ai/use-reach.ts), and every other caller reads as before.
+  const viewerOf = (req: Request) => aiReadViewerOf(startedByOf(req.auth!, resolve(req)));
+
   // ── POST /v1/ai/complete ──
   router.post('/v1/ai/complete',
     requireAuth(), completeLimit,
@@ -255,7 +263,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         // Files for a model that reads them itself (the files capability), from the caller's own
         // storage or a data: URL (services/ai/call-files.ts).
         const reader = readerFor({ storage, config }, req.auth);
-        const fileList = files !== undefined ? await readCallFiles({ storage, config }, reader, resolve(req), files) : undefined;
+        const fileList = files !== undefined ? await readCallFiles({ storage, config }, reader, resolve(req), files, viewerOf(req)) : undefined;
         const r = await completeForOwner(storage, config, gaii, {
           prompt: prompt as string, systemPrompt, model: modelOverride, modelRole,
           temperature, topP: top_p, maxTokens: max_tokens, appId: app_id, images: imageList,
@@ -359,7 +367,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         let found: Awaited<ReturnType<typeof readCallerAudio>>;
         try {
           // Its size and the account's AI call limit first: a refused call loads no bytes.
-          await assertStoredAudioSize({ storage, config }, gaii, storage_key);
+          await assertStoredAudioSize({ storage, config }, gaii, storage_key, viewerOf(req));
           limit = await countCallBeforeFiles(config, payer);
           found = await readCallerAudio({ storage, config }, reader, gaii, storage_key, { mime, filename });
         } catch (e) {
@@ -466,7 +474,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         if (hasInputs) readImagePrompt(prompt);
         const limit = hasInputs ? await countCallBeforeFiles(config, gaii) : undefined;
         const inputs = hasInputs
-          ? await readImageInputs({ storage, config }, readerFor({ storage, config }, req.auth), resolve(req), { references: reference_images, mask }, gaii)
+          ? await readImageInputs({ storage, config }, readerFor({ storage, config }, req.auth), resolve(req), { references: reference_images, mask }, gaii, viewerOf(req))
           : undefined;
         // No cancel on a client disconnect: the picture is stored and billed when it arrives, as it
         // always has been, because a provider may charge for a generation the node stopped reading.
@@ -489,7 +497,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         // A private picture's `url` needs a sign-in with storage:read, which an <img> sends no header
         // for and an app holding only ai:use does not have. A signed address that loads without a
         // sign-in for an hour lets the caller show what it just paid for (System 2, V5).
-        const download = r.visibility === 'private'
+        const download = r.visibility !== 'public'
           ? await generateDownloadToken({ sub: holder, key: r.storageKey, mimeType: r.mime, size: r.sizeBytes, version: r.createdAt }, IMAGE_DOWNLOAD_TTL_SECONDS)
           : null;
         // 202 when the picture was stored private and making it public waits for the owner, as the

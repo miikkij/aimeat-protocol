@@ -24,6 +24,8 @@
  *   const recs = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer);
  *   const file = await readAiFile({ storage, config }, reader, ownerGhii, key, { capability: 'text' });
  * @version-history
+ *   v1.5.0 -- 2026-12-22 -- A viewer that lacks storage:read (an app grant) is refused the file it names, unless
+ *     the same app made it (security review portion 33, F-c06a8d99f2).
  *   v1.4.0 -- 2026-11-21 -- readAiRecords sends each value through the reader's protect(): a regulated
  *     data domain in protect mode reaches the model with its identifying details replaced (feature
  *     audit item 1.3). A file is not protected, so readAiFile refuses such a file instead.
@@ -48,7 +50,7 @@ import { presentMemories } from '../classification/present-memory.js';
 import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { visibleToSameOwnerReader } from '../owner/scope-read.js';
-import { aiFileRefusal, hiddenRecordError, AiInputHiddenError, type AiReadViewer } from './read-viewer.js';
+import { aiFileRefusal, fileWordError, hiddenRecordError, AiInputHiddenError, type AiReadViewer } from './read-viewer.js';
 import { storedFileShownTo } from '../datapackage/source-labels.js';
 
 /** One named input: its key, and the value a model may read, or undefined when there is none. */
@@ -135,6 +137,9 @@ export async function readAiFile(
 ): Promise<StorageFileRecord | null> {
   const { storage, config } = aiFileDeps(source);
   const file = await storage.getStorageFile(ownerGaii, storageKey);
+  // The permission the storage route asks (services/ai/use-reach.ts), whether or not the file is there.
+  const missing = await fileWordError(storage, fence?.viewer, storageKey, file);
+  if (missing) throw missing;
   if (!file) return null;
   if (fence?.viewer) {
     const refusal = await aiFileRefusal(storage, fence.config, fence.viewer, file);

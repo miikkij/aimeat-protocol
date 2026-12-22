@@ -8,6 +8,7 @@
  *   A refusal there comes after the provider was paid, so every part of it that does not depend on
  *   the answer itself is asked here first, at the start, and refused with the same code:
  *
+ *   - a result key that holds a record no AI job wrote, for a starter without the permission to write it;
  *   - an `organism.*` result key the starter may not write (services/organism/namespace-access.ts);
  *   - a result key whose record, workspace or organism is archived (services/archive.ts);
  *   - a schema lock on the key whose JSON type cannot take the answer the op produces (a text
@@ -23,6 +24,8 @@
  *   const refusal = await resultWriteRefusal({ storage, config }, { ownerGhii, key, startedBy, op, json });
  *   if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message);
  * @version-history
+ *   2026-12-22 — A result key that holds a record no AI job wrote needs memory:write of an app, and
+ *     memory:write-as-owner of an agent in its owner's space (security review portion 33, F-2ab1206f01).
  *   2026-12-22 — The byte quota is asked for a new key only: a write that adds past the quota is refused
  *     (services/quota.ts), and a replaced value may add nothing.
  *   2026-11-08 — The schema-type check skips the lock a CSM owns when the job's writer may not read that
@@ -37,12 +40,13 @@ import { localAccountName } from '../../utils/gaii.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { isKeyArchived } from '../archive.js';
 import { checkMemoryQuota } from '../quota.js';
+import { aiRecordReplaceRefusal } from '../ai/use-reach.js';
 import { jobWriter } from './starter.js';
 import { csmLockHiddenFromWriter, writerAudienceAuth } from '../csm/readers.js';
 import type { AiJobStartedBy } from './types.js';
 import type { AiOp } from './op.js';
 
-export interface ResultRefusal { status: number; code: string; message: string }
+export interface ResultRefusal { status: number; code: string; message: string; details?: Record<string, unknown> }
 
 /** The JSON type of the answer an op writes, or null when it is not known before the model answers. */
 function answerType(op: AiOp, json: boolean): 'string' | 'object' | null {
@@ -69,6 +73,11 @@ export async function resultWriteRefusal(
     }
 
     const existing = await storage.getMemory(ownerGhii, key);
+    // ai:use covers a new key and an earlier job's answer; replacing any other record of the owner
+    // needs the permission a memory write needs (services/ai/use-reach.ts). Before the archive check,
+    // so a caller without the permission is told nothing more about the record.
+    const replaces = await aiRecordReplaceRefusal(deps, spec.startedBy, ownerGhii, key, existing);
+    if (replaces) return { ...replaces, message: `${where}: ${replaces.message}` };
     const archived = existing?.archived ? { archived: true, level: 'record' } : await isKeyArchived(storage, key);
     if (archived.archived) {
         return { status: 409, code: 'ARCHIVED', message: `${where}: this ${archived.level ?? 'record'} is archived (read-only). Unarchive it, or name another key.` };

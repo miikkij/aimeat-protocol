@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-22 — An AI job's record (`ai.jobs.`) is refused to an agent, an app and a visitor in every
+ *     namespace, their own included (security review portion 33, F-c71e16ab30).
  *   2026-12-22 — Near the quota the write and its question are one step, so writes at the same moment do not
  *     each take the last room (services/quota/room.ts; security review portion 34).
  *   2026-12-22 — An EXCHANGE listing, need or bid is refused to an agent and an app (writtenKeyRefusal;
@@ -224,9 +226,9 @@ import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
-import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isAiJobRecordKey, reservedKeyMessage, writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
-import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
 import { canonicalAppToolsKey } from '../app/tools-key.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 import { organismVisibilityRefusal } from '../organism/visibility.js';
@@ -321,6 +323,13 @@ export async function writeMemoryRecord(
     // EXCHANGE listing, need or bid is refused to an agent and an app, in its own namespace too.
     const written = writtenKeyRefusal(input.key, caller);
     if (written) return { ok: false, status: 403, code: written.code, message: written.message };
+    // An AI job's record, which the node runs the job from: refused to an agent, an app and a visitor in
+    // every namespace. The surfaces that resolve a target ask it too; a write into the caller's own
+    // namespace over MCP meets it here.
+    if (isAiJobRecordKey(input.key) && !appMayWriteKey(isForeignPrincipal(caller) ? ['agent'] : [...caller.roles], input.key,
+        caller.targetGaii !== caller.principal, caller.scopes.includes(WRITE_RESERVED_SCOPE))) {
+        return { ok: false, status: 403, code: 'RESERVED_KEY', message: reservedKeyMessage(input.key) };
+    }
     // A key under `agents.` names the agent by its name. One that carries the identity there is
     // stored where nothing reads it (utils/agent-key-address.ts), so it is refused before it lands.
     const misaddressed = agentKeyRefusal(input.key);

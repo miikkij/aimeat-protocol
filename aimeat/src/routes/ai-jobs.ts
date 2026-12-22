@@ -50,6 +50,7 @@
  * @structure aiJobsRouter(config, storage, service)
  * @usage app.use(aiJobsRouter(config, storage, aiJobService));
  * @version-history
+ *   v1.7.1 — 2026-12-22 — A refusal of an AI function carries its details, as the invoke route answers them (security review portion 33, C1).
  *   v1.7.0 — 2026-12-15 — POST /v1/ai/jobs takes `owner_scope`: an agent's job is stored under the
  *     account's GHII as the node MCP tools store it. List, get and cancel read through
  *     services/ai-jobs/reach.ts: the account's GHII with the MCP tools' viewer, the caller's own
@@ -103,7 +104,7 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
     const fail = (res: Response, e: unknown): Response => {
         if (e instanceof AiJobError) {
             if (e.retryAfterSeconds !== undefined) res.set('Retry-After', String(e.retryAfterSeconds));
-            return res.status(e.status).json(error(config.nodeId, e.code, e.message));
+            return res.status(e.status).json(error(config.nodeId, e.code, e.message, undefined, e.details));
         }
         return res.status(500).json(error(config.nodeId, 'AI_JOB_FAILED', (e as Error).message));
     };

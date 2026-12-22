@@ -12,9 +12,12 @@
  *   imports cannot import it back without a cycle. The `refinery` kind solved the same problem the
  *   same way: boot registers the executor (server-bootstrap/service-init.ts
  *   `scheduler.registerKindExecutor`), and the Scheduler never names this file.
- * @structure runAiJob(storage, config, job, run)
+ * @structure answerWriteRefusal() · writeScheduleAnswer(deps, by, answer) · runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.4.7 -- 2026-12-22 -- The answer replaces a record no AI wrote only when the maker may write it itself,
+ *     asked before the model call and before the write (ai-read.ts aiScheduleAnswerRefusal), and the write
+ *     is on the version that was asked about (writeScheduleAnswer; security review portion 33, F-2ab1206f01).
  *   v1.4.6 -- 2026-12-22 -- "Run now" that waited sends nothing when its schedule was deleted meanwhile
  *     (schedule/fire-work.ts; security review portion 31, round 12).
  *   v1.4.5 -- 2026-12-22 -- "Run now" that finds no room beside the other calls of its kind after a short wait
@@ -63,11 +66,11 @@ import { withAiContentRank } from '../classification/ai-use-rank.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
 import { readAiRecords } from '../ai/inputs.js';
 import { unattendedReader } from '../ai-jobs/starter.js';
-import { scheduleActor } from './actor.js';
-import { writeMemoryRecord } from '../memory/write.js';
+import { scheduleActor, type ScheduleActor } from './actor.js';
+import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteInput } from '../memory/write.js';
 import { scopeIsCovered, READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { AiInputHiddenError } from '../ai/read-viewer.js';
-import { aiScheduleFireViewer } from './ai-read.js';
+import { aiScheduleAnswerRefusal, aiScheduleFireViewer } from './ai-read.js';
 import { instructionHoldAtFire } from './instruction-hold.js';
 import { noteAgentRefusal } from '../agent/refusals.js';
 import { agentSessionCaller, callerFromAuth } from '../caller-context.js';
@@ -102,6 +105,33 @@ export async function answerWriteRefusal(
     if (refusal) return refusal.message;
   }
   return null;
+}
+
+/** How many times an answer is written again when another write to the same key lands in between. */
+const ANSWER_ATTEMPTS = 5;
+
+/**
+ * Store a fired schedule's answer at its key, on the version of the record the permission was asked
+ * about: a record somebody wrote after that is read and asked about again, never replaced unasked.
+ * An answer that may replace the record is written again on the new version, as an unconditional write
+ * would have replaced it.
+ */
+export async function writeScheduleAnswer(
+  deps: { storage: Storage; config: AimeatConfig },
+  by: { job: ScheduledJobRecord; actor: Extract<ScheduleActor, { ok: true }>; writer: MemoryWriteCaller },
+  answer: Omit<MemoryWriteInput, 'expectedVersion'>,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { storage, config } = deps;
+  const owner = by.writer.targetGaii;
+  for (let attempt = 0; attempt < ANSWER_ATTEMPTS; attempt++) {
+    const existing = await storage.getMemory(owner, answer.key);
+    const taken = await aiScheduleAnswerRefusal(storage, config, by.job, by.actor, owner, answer.key, existing);
+    if (taken) return { ok: false, message: taken };
+    const written = await writeMemoryRecord(deps, by.writer, { ...answer, expectedVersion: existing?.version ?? 0 });
+    if (written.ok) return { ok: true };
+    if (written.code !== 'VERSION_CONFLICT') return { ok: false, message: written.message };
+  }
+  return { ok: false, message: `The record at "${answer.key}" changed under every one of ${ANSWER_ATTEMPTS} attempts to write the answer.` };
 }
 
 /**
@@ -176,7 +206,8 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
     roles: [...actor.roles],
     ...(actor.appRef ? { app: actor.appRef } : {}),
   };
-  const unwritable = await answerWriteRefusal(storage, config, writer, outputKey, cfg.outputVisibility || 'private');
+  const unwritable = await answerWriteRefusal(storage, config, writer, outputKey, cfg.outputVisibility || 'private')
+    ?? await aiScheduleAnswerRefusal(storage, config, job, actor, owner, outputKey, await storage.getMemory(owner, outputKey));
   if (unwritable) {
     throw new Error(`AI job "${job.id}": ${unwritable} The model was not called. Change where this schedule stores its answer, or delete the schedule.`);
   }
@@ -259,7 +290,8 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
   // reject it upgrades humanInvolvement. Clicking publish is not that step. A workflow human-input
   // step that reviews substance MAY upgrade it. Nothing else may. There is no such step anywhere on
   // this path, which is why nothing here touches the record's `humanInvolvement: 'none'`.
-  const written = await writeMemoryRecord({ storage, config }, writer, {
+  // The record there may have been written while the model worked, so it is asked about again.
+  const written = await writeScheduleAnswer({ storage, config }, { job, actor, writer }, {
     key: outputKey,
     value: result.content,
     visibility: cfg.outputVisibility || 'private',

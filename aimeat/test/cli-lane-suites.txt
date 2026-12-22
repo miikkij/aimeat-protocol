@@ -19,6 +19,7 @@ e2e-ai-image-references
 e2e-ai-input-reach
 e2e-ai-jobs
 e2e-ai-standing
+e2e-ai-use-reach
 e2e-allow-as-you-words
 e2e-app-ai-path
 e2e-app-audience-gates
@@ -65,6 +66,7 @@ e2e-calendar-feed
 e2e-calendar-write-connection
 e2e-capabilities
 e2e-capability-reach
+e2e-capability-reader-view
 e2e-chat-connector-scopes
 e2e-chat-library-calls
 e2e-checkout-money

@@ -21,6 +21,9 @@
  *   findInLogs · pruneLogs · readActiveIndex · addToActiveIndex · removeFromActiveIndex · claimActiveEntry
  * @usage import { writeJob, foldIntoLog } from './store.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-22 -- A job in an agent's or ecosystem app's namespace is started by that principal,
+ *     whatever its record says, and a finished job read from a day log belongs to the namespace that
+ *     holds the log (security review portion 33, F-c71e16ab30).
  *   v1.3.0 -- 2026-12-22 -- A live job read from storage belongs to the account whose namespace holds it,
  *     whatever its `owner` field says (security review portion 31, u004 lead).
  *   v1.2.0 -- 2026-11-04 -- The node-wide index is changed on its version (two concurrent starts lost an
@@ -34,7 +37,8 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { sameProcess, type ProcessRef } from '../process-lease.js';
-import type { AiJobRecord, AiJobLogEntry } from './types.js';
+import { localAccountName } from '../../utils/gaii.js';
+import type { AiJobRecord, AiJobLogEntry, AiJobStartedBy } from './types.js';
 
 export const AI_JOB_KEY_PREFIX = 'ai.jobs.';
 export const AI_JOB_LOG_PREFIX = 'ai.jobs.log.';
@@ -66,12 +70,42 @@ async function upsert(
 
 // ── the live record ───────────────────────────────────────────────────────────
 
+/** The roles that read, write or pay as the owner. No agent or ecosystem app holds one. */
+const OWNER_ROLES: readonly string[] = ['owner', 'app', 'operator'];
+
+/**
+ * Who started a job that is kept in an agent's or an ecosystem app's own namespace: that principal, and
+ * nobody else, because POST /v1/ai/jobs stores a job there only for it. The stored starter keeps its
+ * scopes (run-gate.ts cuts an agent's to what it holds now); a starter that names anyone else, or none,
+ * becomes the principal with ai:use alone.
+ */
+function starterOfNamespace(stored: AiJobStartedBy | undefined, principal: string): AiJobStartedBy {
+    const role = principal.startsWith('eco:') ? 'ecosystem' : 'agent';
+    const own = stored && typeof stored === 'object' && stored.principal === principal && Array.isArray(stored.scopes) ? stored : null;
+    const roles = own && Array.isArray(own.roles) ? own.roles.filter(r => !OWNER_ROLES.includes(r)) : [];
+    return {
+        principal, owner: localAccountName(principal),
+        roles: roles.includes(role) ? roles : [...roles, role],
+        scopes: own ? [...own.scopes] : ['ai:use'],
+        ...(own?.via ? { via: own.via } : {}), ...(own?.federated ? { federated: true } : {}),
+    };
+}
+
 /**
  * The job as the namespace that holds it says: its owner is that account and its id the one in the
  * key. The account holder may write the record through a memory route, and a restart runs the job from
- * it, so an `owner` naming another account would spend that account's key and write its records.
+ * it, so an `owner` naming another account would spend that account's key and write its records. In an
+ * agent's or ecosystem app's namespace the starter is that principal and nothing wider (starterOfNamespace),
+ * and `read_as`, which only an extension's job in the owner's namespace has, is left out: until 2026-12-22
+ * the principal could write the record itself (utils/reserved-keys.ts isAiJobRecordKey refuses it now).
  */
-const ofNamespace = (value: AiJobRecord, ownerGhii: string, jobId: string): AiJobRecord => ({ ...value, owner: ownerGhii, id: jobId });
+function ofNamespace<T extends AiJobRecord | AiJobLogEntry>(value: T, namespace: string, jobId: string): T {
+    const job = { ...value, owner: namespace, id: jobId };
+    if (!namespace.includes('#')) return job;
+    delete job.read_as;
+    job.started_by = starterOfNamespace(value.started_by, namespace);
+    return job;
+}
 
 export async function readJob(storage: Storage, ownerGhii: string, jobId: string): Promise<AiJobRecord | null> {
     const value = (await storage.getMemory(ownerGhii, liveKey(jobId)))?.value as AiJobRecord | undefined;
@@ -155,7 +189,7 @@ export async function findInLogs(storage: Storage, ownerGhii: string, jobId: str
     for (const rec of days) {
         const entries = Array.isArray(rec.value) ? (rec.value as AiJobLogEntry[]) : [];
         const hit = entries.find(e => e && e.id === jobId);
-        if (hit) return hit;
+        if (hit) return ofNamespace(hit, ownerGhii, jobId);
     }
     return null;
 }
@@ -166,7 +200,7 @@ export async function listLogged(storage: Storage, ownerGhii: string): Promise<A
     const out: AiJobLogEntry[] = [];
     for (const rec of records.sort((a, b) => b.key.localeCompare(a.key))) {
         const entries = Array.isArray(rec.value) ? (rec.value as AiJobLogEntry[]) : [];
-        for (let i = entries.length - 1; i >= 0; i--) if (entries[i]) out.push(entries[i]);
+        for (let i = entries.length - 1; i >= 0; i--) if (entries[i]) out.push(ofNamespace(entries[i], ownerGhii, entries[i].id));
     }
     return out;
 }

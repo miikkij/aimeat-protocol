@@ -31,6 +31,7 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-23 — Section 5: `ai` and `function` need memory:write-as-owner when `output_key` holds a record no AI wrote (security review portion 33).
  *   2026-12-20 — Section 4: a connected crew runtime counts what each tool of the crew_def needs.
  *   2026-12-13 — The agent approval page's model field is named "Model" (it was "Which model it uses").
  *   2026-12-12 — Section 3 offers `kind: "function"` too; `daily_limit` caps an `ai` schedule only.
@@ -259,12 +260,12 @@ sees every schedule and can pause or delete any of them.
 
 | kind | Fields | The caller needs |
 |---|---|---|
-| \`ai\` | \`prompt\`, \`input_keys\` (the owner's memory keys given to the model), \`output_key\` (where the result is written, private) | \`ai:use\`; an owner's or another agent's private record also needs \`memory:read-as-owner\` |
+| \`ai\` | \`prompt\`, \`input_keys\` (the owner's memory keys given to the model), \`output_key\` (where the result is written, private) | \`ai:use\`; an owner's or another agent's private record also needs \`memory:read-as-owner\`; an \`output_key\` that already holds a record no AI wrote needs \`memory:write-as-owner\`, a new key does not |
 | \`agent_task\` | \`target_agent\` (an agent of the same owner; yourself when left out), \`task_title\`, \`task_description\`, \`deliver: "owner"\` when the person was promised the result | \`task:write\` |
 | \`extension\` | \`extension_name\`, \`action_id\`, \`input\` (the action's parameters on every fire), \`instance_id\` | \`ext:invoke\` |
 | \`refinery\` | \`input: { prefix }\` | \`connections:read-through\`, \`ai:use\`, \`organism:rows\`, \`memory:write\` |
 | \`dataproduct\` | \`input: { name }\` (a data product you defined; better made with the definition's \`schedule\`) | \`storage:write\`, \`memory:write\` |
-| \`function\` | \`function\` (the AI function's id, \`aifn:<owner>/<name>\`), \`function_version\` (left out, each fire runs its current version), \`input\` (checked against its input schema when the schedule is made), \`output_key\` (where its output object is written, private unless \`output_visibility\` says otherwise) | \`ai:use\`, \`memory:write\` |
+| \`function\` | \`function\` (the AI function's id, \`aifn:<owner>/<name>\`), \`function_version\` (left out, each fire runs its current version), \`input\` (checked against its input schema when the schedule is made), \`output_key\` (where its output object is written, private unless \`output_visibility\` says otherwise) | \`ai:use\`, \`memory:write\`; \`memory:write-as-owner\` as for \`ai\` |
 
 **When the person was promised the result** ("it comes to your email every morning"), give the
 \`agent_task\` schedule \`deliver: "owner"\`. The node then sends each finished task's result to the

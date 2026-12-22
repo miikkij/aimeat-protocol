@@ -15,6 +15,9 @@
  *   import { registerAiImageTool } from './ai-image.js';
  *   registerAiImageTool(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-22 — A picture for a key that holds a public file, by an agent the publish gate asks the owner
+ *     about, waits in the owner's queue and the public file stays (services/ai/image-store.ts; security
+ *     review portion 33, F-3b733d9785).
  *   2026-12-22 — A call with input pictures is counted before they are read (countCallBeforeFiles;
  *     security review portion 31, F-6e0370d5a2).
  *   2026-11-08 — The input pictures are read with { storage, config }, so a package file asks the labels its version keeps (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
@@ -135,7 +138,9 @@ export function registerAiImageTool(
                             // Asked public by a caller the owner is asked about: stored private, with the request.
                             ...(r.publishRequest ? { publish_request: r.publishRequest } : {}),
                             ...(r.warnings?.length ? { warnings: r.warnings } : {}),
-                            note: r.visibility === 'public'
+                            note: r.held
+                                ? 'The key holds a public file, which stays as it is until your owner approves the new picture. publish_request.next_step says what to tell them.'
+                                : r.visibility === 'public'
                                 ? 'Stored and publicly readable, so the URL can be passed to a vision model or used in an app.'
                                 : r.publishRequest
                                     ? 'Stored privately until your owner approves making it public; the URL loads for anyone once they do. publish_request.next_step says what to tell them.'

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyMessage).
  *   2026-12-22 — The listing and the search show a notice of a direct message without the message to a
  *     caller who may not read the owner's messages (security review portion 32, F-70a23f8c4b).
  *   2026-12-22 — POST's rule on `agent` is namedAgentTarget (services/write-target.ts), which PUT and DELETE

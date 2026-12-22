@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-22 -- keepAiScheduleWordsOnce and keepAiDataForAppsOnce: the ai schedules and the published apps
+ *     from before an AI call asked the permission of the content it names (services/ai/use-reach.ts).
  *   2026-12-22 -- clearRemovedAgentGrantsOnce, after the AI keys: what agents removed earlier had been
  *     given by name is cleared (services/agent/clear-removed-agent-grants-once.ts).
  *   2026-12-22 -- bindStoredAiKeysOnce, after the publish requests: every AI key stored before a key
@@ -155,7 +157,8 @@ import { keepStorageReadForAppsOnce } from '../services/app/storage-read-keep-mi
 import { keepOnDoneForAppsOnce } from '../services/app/on-done-keep-migration.js';
 import { keepDatapackageReadForAppsOnce } from '../services/app/datapackage-read-keep-migration.js';
 import { keepAppExtensionSchedulesOnce } from '../services/schedule/extension-keep.js';
-import { keepAiScheduleReadsOnce } from '../services/schedule/ai-read.js';
+import { keepAiScheduleReadsOnce, keepAiScheduleWordsOnce } from '../services/schedule/ai-read.js';
+import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
 import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js';
 import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.js';
@@ -213,6 +216,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // input changes (services/schedule/ai-read.ts). Awaited, so the list exists before scheduler.start().
   await keepAiScheduleReadsOnce(storage, config)
     .catch(err => logger.error('Failed to keep the reads of the older agent ai schedules; the next boot tries again', { error: String(err) }));
+  // An app's or an agent's ai or function schedule made before a fire asked the permission for the record
+  // its answer replaces keeps working as before until its input changes (the same file). Awaited too.
+  await keepAiScheduleWordsOnce(storage, config)
+    .catch(err => logger.error('Failed to keep the reach of the older app and agent ai schedules; the next boot tries again', { error: String(err) }));
   // Every data package that has a version gets the service-owned record of its audience, as its pointer
   // and descriptor files have it at the update, so it keeps its readers (services/datapackage/
   // audience-record.ts). Awaited, so no read meets a package without its record.
@@ -297,6 +304,8 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .then(() => keepStorageReadForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // ext:invoke for the published apps whose AI jobs bind on_done (services/app/on-done-keep-migration.ts).
     .then(() => keepOnDoneForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
+    // The data permissions for the published apps whose AI calls name stored content (services/app/ai-data-keep-migration.ts).
+    .then(() => keepAiDataForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     .catch(err => logger.error('Failed to give the scopes of the REST scope gates to existing principals; the next boot tries again', { error: String(err) }));
   // The agents and ecosystem apps that called app tools over HTTP before that route asked exchange:write
   // keep calling them (services/app/tool-invoke-keep.ts). After the chain, which it reads and does not

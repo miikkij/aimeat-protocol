@@ -25,12 +25,14 @@
  *   nothing (services/protected-resource.ts appScopesOf). Every rule names a word an app grant can
  *   hold (routes/app-grant-vocabulary.ts): a gate that also takes a word no app is granted names the
  *   app's word, as checkout completion names contract:spend with commerce:buy as its alternative.
- * @structure ScopeNeed · PUBLISH_RULES · SCOPE_NEED_WORDS · AI_JOB_ON_DONE_RULE · DATAPACKAGE_READ_RULE · scanScopeNeeds(sources, opts) · cortexLibRefs(html) · undeclaredScopeNeeds(html, libs, opts) ·
+ * @structure ScopeNeed · PUBLISH_RULES · SCOPE_NEED_WORDS · AI_JOB_ON_DONE_RULE · AI_USE_DATA_RULE · DATAPACKAGE_READ_RULE · scanScopeNeeds(sources, opts) · cortexLibRefs(html) · undeclaredScopeNeeds(html, libs, opts) ·
  *   undeclaredScopeFindings(html, loadLib)
  * @usage
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-22 — An AI call that names stored content (aiDataNeeds, rule 'ai-use-data') needs the
+ *     permission of that content beside ai:use (services/ai/use-reach.ts; security review portion 33).
  *   2026-12-22 — A read of a named data package is met by datapackage:read:<name> too, and the publish
  *     answer offers that word before storage:read. Listing every package keeps asking storage:read.
  *   2026-12-17 — cortexLibRefs skips an address whose name or file is not well-formed percent-encoding
@@ -275,6 +277,47 @@ function onDoneNeeds(text: string, source: string): ScopeNeed[] {
 }
 
 /**
+ * An AI call that names stored content of the person: a file the model reads, a key its picture or its
+ * answer is stored at. Beside ai:use each asks the permission of the content's own
+ * route (services/ai/use-reach.ts, 2026-12-22).
+ *
+ * THE KEEP STEP (services/app/ai-data-keep-migration.ts) reads widely: the options are often built apart
+ * from the call, so a property name counts anywhere in a text that makes the call, a bare string in
+ * `files` or `reference_images` counts as a stored key, and a key an answer is stored at counts as one
+ * that holds something. The app could reach all of it with ai:use alone, so the step widens nothing.
+ * THE PUBLISH ANSWER reads narrowly: only a stored key written in the call itself, and never the key an
+ * answer or a picture is stored at, because a new key needs no other permission.
+ */
+export const AI_USE_DATA_RULE = 'ai-use-data';
+/** How far after a call the publish answer looks for the call's own options. */
+const CALL_OPTIONS_CHARS = 600;
+const AI_READS_FILE = new RegExp(`\\bai\\.(?:complete|completeJson|stream|image|transcribe)\\s*\\(|${LIT}/v1/ai/(?:complete|stream|image|transcribe)\\b`, 'g');
+const AI_PICTURE = new RegExp(`\\bai\\.image\\s*\\(|${LIT}/v1/ai/image\\b`, 'g');
+const AI_JOB = new RegExp(`\\bai\\.job\\.start\\s*\\(|${LIT}/v1/ai/jobs['"\\x60]`, 'g');
+function aiDataNeeds(text: string, source: string, publish: boolean): ScopeNeed[] {
+  const out: ScopeNeed[] = [];
+  const add = (call: RegExp, word: string, names: string): void => {
+    const prop = new RegExp(`\\b(?:${names})\\b['"\\x60]?\\s*${publish ? ':' : '[:,}]'}`);
+    for (const m of text.matchAll(call)) {
+      const from = publish ? m.index : 0;
+      const found = prop.exec(publish ? text.slice(from, from + CALL_OPTIONS_CHARS) : text);
+      if (found) out.push({ word, rule: AI_USE_DATA_RULE, evidence: excerpt(text, from + found.index, found[0].length), source });
+      // The keep step read the whole text at the first call; the publish answer looks on to the next call.
+      if (found || !publish) return;
+    }
+  };
+  add(AI_JOB, 'storage:read', 'audio_key');
+  if (publish) {
+    add(new RegExp(`\\bai\\.transcribe\\s*\\(|${LIT}/v1/ai/transcribe\\b`, 'g'), 'storage:read', 'storage_key');
+    return out;
+  }
+  add(AI_READS_FILE, 'storage:read', 'storage_key|storageKey|files|reference_images');
+  add(AI_PICTURE, 'storage:write', 'storage_key|storageKey');
+  add(AI_JOB, 'memory:write', 'result_key');
+  return out;
+}
+
+/**
  * Every need the texts show. One entry per word and source; the first evidence is kept. `publish`
  * also reads PUBLISH_RULES, the calls the publish answer names and no keep-working step gives.
  */
@@ -294,6 +337,7 @@ export function scanScopeNeeds(sources: ReadonlyArray<{ source: string; text: st
     found.push(...scheduleNeeds(text, source));
     found.push(...exchangeNeeds(text, source));
     found.push(...onDoneNeeds(text, source));
+    found.push(...aiDataNeeds(text, source, !!opts.publish));
     for (const need of found) {
       // The rule is part of the key, so an on_done need is kept beside another call that needs the same word.
       const key = `${need.word}|${need.rule ?? ''}|${need.source}`;

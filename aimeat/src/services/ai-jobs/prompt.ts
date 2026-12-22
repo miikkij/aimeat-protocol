@@ -24,6 +24,8 @@
  * @structure assembleJobPrompt(deps, reader, ownerGhii, spec, viewer?) → string (throws RESERVED_KEY, SCOPE_DENIED, AI_JOB_PROMPT_TOO_LARGE)
  * @usage const prompt = await assembleJobPrompt({ storage, config }, reader, ownerGhii, job, jobReadViewer(job));
  * @version-history
+ *   v1.4.0 -- 2026-12-22 -- The size cap is asked while the records are read, and a key named twice is read
+ *     and given once (security review portion 33, F-588f132b4b).
  *   v1.3.0 -- 2026-10-22 -- `viewer`: a prompt_key or input key naming a record the owner or a
  *     sibling agent keeps private is refused 403 SCOPE_DENIED with READ_AS_OWNER_NOTE for a starter
  *     that does not read as the owner (secaudit 2026-10, r49).
@@ -81,7 +83,7 @@ export async function assembleJobPrompt(
         try {
             return (await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer))[0]?.value;
         } catch (err) {
-            if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message);
+            if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message, undefined, err.details);
             throw err;
         }
     };
@@ -105,9 +107,21 @@ export async function assembleJobPrompt(
         throw new AiJobError('INVALID_BODY', 400, 'A job needs prompt or prompt_key.');
     }
 
+    // Refused as soon as the parts read so far are over the cap, so a long list of large records is
+    // never held in memory whole. `readAll`: false while records are still unread.
+    const refuseOverCap = (bytes: number, readAll: boolean): void => {
+        if (bytes <= config.aiJobMaxPromptBytes) return;
+        const mb = (n: number) => `${(n / 1_048_576).toFixed(2)} MB`;
+        throw new AiJobError('AI_JOB_PROMPT_TOO_LARGE', 413,
+            `The prompt and its inputs came to ${readAll ? '' : 'at least '}${mb(bytes)}; the limit on this node is ${mb(config.aiJobMaxPromptBytes)}. Read fewer records, or read a smaller one.`);
+    };
+
     if (spec.input_keys?.length) {
         const parts: string[] = [];
-        for (const key of spec.input_keys) {
+        let read = Buffer.byteLength(prompt, 'utf8');
+        // A key named twice is one record: read once and given to the model once.
+        for (const key of new Set(spec.input_keys)) {
+            refuseOverCap(read, false);
             const value = await readOwnerRecord(key);
             // The missing case, stated. Copied deliberately, wording and all, from the workflow ai
             // step: a model asked to use a record it cannot see will make one up, and every field of
@@ -115,16 +129,11 @@ export async function assembleJobPrompt(
             parts.push(value === undefined
                 ? `### ${key}\n(no such record — do not invent its contents)`
                 : `### ${key}\n${asText(value)}`);
+            read += Buffer.byteLength(parts[parts.length - 1], 'utf8');
         }
         prompt += `\n\n---\nINPUT DATA. This is the whole of what you have been given; anything not\nstated here is unknown, and unknown is reported, never filled in.\n\n${parts.join('\n\n')}\n`;
     }
 
-    const bytes = Buffer.byteLength(prompt, 'utf8');
-    if (bytes > config.aiJobMaxPromptBytes) {
-        const mb = (n: number) => `${(n / 1_048_576).toFixed(2)} MB`;
-        throw new AiJobError('AI_JOB_PROMPT_TOO_LARGE', 413,
-            `The prompt and its inputs came to ${mb(bytes)}; the limit on this node is ${mb(config.aiJobMaxPromptBytes)}. Read fewer records, or read a smaller one.`);
-    }
-
+    refuseOverCap(Buffer.byteLength(prompt, 'utf8'), true);
     return prompt;
 }

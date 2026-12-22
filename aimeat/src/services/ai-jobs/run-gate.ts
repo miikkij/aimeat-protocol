@@ -37,6 +37,8 @@
  *   if (gate.action === 'wait') ...; if (gate.action === 'end') ...; if (gate.action === 'drop') ...; entry.job = gate.job;
  *   if (!await stillHeld(deps, entry.job)) ...stop without paying...
  * @version-history
+ *   v1.2.0 -- 2026-12-22 -- A stored job with an on_done its starter could not bind ends before anything is
+ *     paid, whether or not the starter's permissions changed (security review portion 33, F-c71e16ab30).
  *   v1.1.1 -- 2026-12-22 -- waitForAccount moved here from service.ts, unchanged (max-file-lines).
  *   v1.1.0 -- 2026-11-08 -- `drop` for an erased account's job, ai:use asked again of the starter, and the
  *     liveness of an app-grant and an ecosystem-app starter (secaudit2026nov08b round 15:
@@ -167,6 +169,11 @@ export async function runGate(deps: GateDeps, job: AiJobRecord): Promise<RunGate
     if (gone) return { action: 'drop', reason: gone };
 
     const s = job.started_by;
+    // Every start asks this (service.ts startJob). Asked again on the stored job, whichever starter it
+    // names, so a stored record never binds an action its starter could not bind.
+    if (job.on_done && !starterMayInvokeExtensions(s)) {
+        return { action: 'end', error: { code: 'SCOPE_DENIED', status: 403, message: onDoneScopeRefusal(s) } };
+    }
     const kind = s ? starterKind(s) : null;
     if (!s || !kind) return { action: 'run', job, narrowed: false };
     const now = await starterNow(deps, s, kind).catch((err: unknown) => {

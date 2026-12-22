@@ -18,9 +18,11 @@
  *   SERVER_WRITTEN_KEYS · SERVER_WRITTEN_KEY_PREFIXES · SERVICE_OWNED_KEY_PREFIXES · SERVICE_OWNED_KEYS ·
  *   MARKET_KEY_PREFIXES · isMarketKey(key) · writtenKeyRefusal(key, caller) · reservedKeyRefusalText(key) ·
  *   isServiceOwnedKey(key) · isServerWrittenKey(key) · serverWrittenKeyRefusal(key) ·
- *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
+ *   isAiJobRecordKey(key) · reservedKeyMessage(key) · appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-22 -- An AI job's record is refused to an agent, an ecosystem app and a visitor in their own
+ *     namespace too (isAiJobRecordKey; security review portion 33, F-c71e16ab30). The lists are unchanged.
  *   2026-12-22 -- The comment of `publish.requests.` says where the records are now; the list is unchanged.
  *   2026-12-22 -- `exchange.offering.`, `exchange.need.` and `exchange.bid.` are reserved, in an agent's own
  *     namespace too (MARKET_KEY_PREFIXES, writtenKeyRefusal, reservedKeyRefusalText): a listing written
@@ -700,6 +702,25 @@ export function writtenKeyRefusal(
 }
 
 /**
+ * An AI job's record (`ai.jobs.<id>`) or a day log of finished ones (`ai.jobs.log.<day>`). A job an agent
+ * or an ecosystem app starts is kept in its OWN namespace, and the record says who started it, what it
+ * may read and which action runs when it is done. So no agent, app or visitor writes one anywhere: the
+ * job service writes it straight to storage (services/ai-jobs/store.ts). The account holder in person
+ * and an agent given `memory:write-reserved` for the owner's space write one as before.
+ */
+export function isAiJobRecordKey(key: unknown): boolean {
+  return typeof key === 'string' && key.startsWith('ai.jobs.');
+}
+
+/** What a memory route answers beside RESERVED_KEY when appMayWriteKey says no. */
+export function reservedKeyMessage(key: string): string {
+  return isAiJobRecordKey(key)
+    ? `"${key}" is the record of an AI job, and the node runs the job from it, so no app or agent writes it. `
+      + 'Start, read and stop a job with /v1/ai/jobs or the aimeat_ai_job_* tools.'
+    : `The key "${key}" is managed by the account owner and cannot be written by an app.`;
+}
+
+/**
  * May a principal with these `roles` write `key`?
  *
  * The real question is NOT "which role is this" but **"does this write land in the owner's GHII
@@ -728,6 +749,8 @@ export function appMayWriteKey(
 ): boolean {
   if (isServiceOwnedKey(key)) return false;
   if (isOwnerInPerson({ roles })) return true;
+  // The node runs a job from its record wherever it is kept, an agent's own namespace included.
+  if (isAiJobRecordKey(key)) return delegatedOwnerWrite && reservedAllowed;
   if (!roles.includes('app') && !delegatedOwnerWrite && !isMarketKey(key)) return true;
   // The owner can hand even these over, deliberately and per agent — see WRITE_RESERVED_SCOPE in
   // services/write-target.ts for why that grant is NOT part of the '*' bundle.

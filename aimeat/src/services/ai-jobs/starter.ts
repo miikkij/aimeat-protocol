@@ -22,6 +22,9 @@
  *   const reader = jobReader({ storage, config }, job);
  *   const written = await writeMemoryRecord(deps, jobWriter(job), { ... });
  * @version-history
+ *   v1.5.0 -- 2026-12-22 -- jobReadViewer(): a job an app grant started also asks the permission for the
+ *     stored file it names (storage:read), for a job started since then (`asks_data_words`; security
+ *     review portion 33, F-c06a8d99f2).
  *   v1.4.0 -- 2026-10-22 -- jobReadViewer(): the job hands its model only the same-owner records and
  *     files its starter, or the principal an extension's code reads as (`read_as`), may read; the
  *     owner in person, an app grant and memory:read-as-owner read all (secaudit 2026-10, r49, v75).
@@ -46,7 +49,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { readerForCaller, type ContentReader } from '../classification/reader.js';
 import { aiCallerFromCredential, aiCallerOfPrincipal, type AiCallerContext } from '../ai/caller-context.js';
 import type { MemoryWriteCaller } from '../memory/write.js';
-import { aiReadViewerOf, type AiReadViewer } from '../ai/read-viewer.js';
+import { aiReadViewerOf, withoutWordRule, type AiReadViewer } from '../ai/read-viewer.js';
 import type { AiJobRecord, AiJobStartedBy } from './types.js';
 
 type ReaderDeps = { storage: Storage; config: AimeatConfig };
@@ -151,13 +154,16 @@ export function unattendedReader(deps: ReaderDeps, ownerGaii: string): ContentRe
  * starter and no `read_as` (ctx.ai.start on the owner's reach, a chain, a job stored before
  * starters) is no viewer, which reads the owner scope as before.
  */
-export function jobReadViewer(job: Pick<AiJobRecord, 'started_by' | 'read_as'>): AiReadViewer | undefined {
+export function jobReadViewer(job: Pick<AiJobRecord, 'started_by' | 'read_as' | 'asks_data_words'>): AiReadViewer | undefined {
     const r = job.read_as;
     if (r) {
-        return aiReadViewerOf(r, `This job was started by extension code that ${r.principal} wrote, so it reads what ${r.principal} may read. `
-            + 'When the extension runs on its own, you choose what it reads on its page at /profile?tab=extensions.');
+        // An extension's ctx.ai is asked who its code reads as, never a permission of an app that called it.
+        return withoutWordRule(aiReadViewerOf(r, `This job was started by extension code that ${r.principal} wrote, so it reads what ${r.principal} may read. `
+            + 'When the extension runs on its own, you choose what it reads on its page at /profile?tab=extensions.'));
     }
-    return aiReadViewerOf(job.started_by);
+    const viewer = aiReadViewerOf(job.started_by);
+    // A job stored before the start asked the permission runs as it was started.
+    return job.asks_data_words ? viewer : withoutWordRule(viewer);
 }
 
 /** The reader an AI job reads its prompt record, its input records and its audio file with. */

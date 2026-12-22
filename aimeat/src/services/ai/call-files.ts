@@ -14,6 +14,9 @@
  *   · countCallBeforeFiles(config, payer) · assertAudioSize · assertStoredAudioSize
  *   · IMAGE_INPUT_LIMITS · readImageInputs(deps, reader, callerGaii, { references, mask }, payerGaii?)
  * @version-history
+ *   v1.5.0 — 2026-12-22 — A `viewer` without storage:read (an app grant) is refused a storage key it names,
+ *     before the size or the existence of the file is answered, unless the same app made the file with
+ *     an AI call (security review portion 33, F-c06a8d99f2).
  *   v1.4.0 — 2026-12-22 — A call is counted before its stored files are read (countCallBeforeFiles), and
  *     a file that does not fit the ceiling of the call is refused by its stored size, before its bytes
  *     are loaded (security review portion 31, F-6e0370d5a2).
@@ -32,6 +35,7 @@ import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError } from './errors.js';
 import type { TextFile } from './gateway.js';
 import { readAiFile, aiFileDeps, type AiFileSource } from './inputs.js';
+import { fileWordError, type AiReadViewer } from './read-viewer.js';
 import type { ContentReader } from '../classification/reader.js';
 import { requireAiCallTurnOnNode, type AiCallLimitConfig, type AiCallLimitMark } from '../account/limits.js';
 import { sniffImage } from '../openrouter.js';
@@ -76,10 +80,17 @@ export async function countCallBeforeFiles(config: AiCallLimitConfig, payer: str
   return 'exempt';
 }
 
-/** The size of a stored file, read without its bytes, or null when it is not there. A store that
- *  answers no metadata (a unit test's) says null, and the size is then checked after the read. */
-async function storedSize(storage: Storage, owner: string, key: string): Promise<number | null> {
-  return (await storage.getStorageFileMeta?.(owner, key))?.size ?? null;
+/**
+ * The size of a stored file, read without its bytes, or null when it is not there. A store that
+ * answers no metadata (a unit test's) says null, and the size is then checked after the read.
+ * A `viewer` that lacks storage:read (an app grant, services/ai/use-reach.ts) is refused first, so
+ * neither the size nor the existence of a file it may not read is answered.
+ */
+async function storedSize(storage: Storage, owner: string, key: string, viewer?: AiReadViewer): Promise<number | null> {
+  const meta = await storage.getStorageFileMeta?.(owner, key);
+  const missing = await fileWordError(storage, viewer, key, meta);
+  if (missing) throw new AiCompletionError(missing.code, missing.status, missing.message, missing.details);
+  return meta?.size ?? null;
 }
 
 /** Refuse a recording over the node's limit (AIMEAT_STT_MAX_MB), with the one sentence for it. */
@@ -89,11 +100,11 @@ export function assertAudioSize(config: { sttMaxMb: number }, bytes: number): vo
     `Audio is ${(bytes / 1048576).toFixed(1)} MB; this node accepts up to ${config.sttMaxMb} MB for transcription.`);
 }
 
-/** assertAudioSize on a stored recording, before its bytes are loaded. */
+/** assertAudioSize on a stored recording, before its bytes are loaded; a `viewer` without storage:read is refused before. */
 export async function assertStoredAudioSize(
-  deps: { storage: Storage; config: { sttMaxMb: number } }, owner: string, key: string,
+  deps: { storage: Storage; config: { sttMaxMb: number } }, owner: string, key: string, viewer?: AiReadViewer,
 ): Promise<void> {
-  const size = await storedSize(deps.storage, owner, key);
+  const size = await storedSize(deps.storage, owner, key, viewer);
   if (size !== null) assertAudioSize(deps.config, size);
 }
 
@@ -130,8 +141,14 @@ function byteRoom(maxBytes: number, what: string): ByteRoom {
   return { check, take: (bytes) => { check(bytes); left -= bytes; } };
 }
 
-/** The files of one text call, read in the order given and counted against CALL_FILE_LIMITS together. */
-export async function readCallFiles(deps: AiFileSource, reader: ContentReader, callerGaii: string, files: unknown): Promise<TextFile[]> {
+/**
+ * The files of one text call, read in the order given and counted against CALL_FILE_LIMITS together.
+ * `viewer`: who the caller is (read-viewer.ts aiReadViewerOf); an app grant without storage:read names
+ * only files it made itself.
+ */
+export async function readCallFiles(
+  deps: AiFileSource, reader: ContentReader, callerGaii: string, files: unknown, viewer?: AiReadViewer,
+): Promise<TextFile[]> {
   if (!Array.isArray(files) || files.length === 0) {
     throw new AiCompletionError('INVALID_BODY', 400, 'files must be a list of { storage_key } or { data_url } objects.');
   }
@@ -146,7 +163,7 @@ export async function readCallFiles(deps: AiFileSource, reader: ContentReader, c
     let mediaType: string;
     let filename = typeof raw.filename === 'string' && raw.filename ? raw.filename.slice(0, 200) : undefined;
     if (typeof raw.storage_key === 'string' && raw.storage_key) {
-      room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, raw.storage_key));
+      room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, raw.storage_key, viewer));
       const file = await readAiFile(deps, reader, callerGaii, raw.storage_key, { capability: 'text' });
       if (!file) throw new AiCompletionError('NOT_FOUND', 404, `No such file in your storage: ${raw.storage_key}.`);
       data = file.data;
@@ -190,12 +207,13 @@ const IMAGE_INPUT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'ima
  */
 async function readImageInput(
   deps: AiFileSource, reader: ContentReader, callerGaii: string, raw: unknown, field: string, payerGaii: string | undefined, room: ByteRoom,
+  viewer: AiReadViewer | undefined,
 ): Promise<ImageInput> {
   if (!raw || typeof raw !== 'object') throw new AiCompletionError('INVALID_BODY', 400, `${field}: each entry is an object with storage_key or data_url.`);
   const input = raw as CallFileInput;
   let data: Buffer;
   if (typeof input.storage_key === 'string' && input.storage_key) {
-    room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, input.storage_key));
+    room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, input.storage_key, viewer));
     const file = await readAiFile(deps, reader, callerGaii, input.storage_key, { capability: 'image' })
       ?? await readOwnPictureInPayerStorage(deps, reader, callerGaii, payerGaii, input.storage_key, room);
     if (!file) throw new AiCompletionError('NOT_FOUND', 404, `${field}: no such file in your storage: ${input.storage_key}.`);
@@ -245,6 +263,7 @@ export async function readImageInputs(
   deps: AiFileSource, reader: ContentReader, callerGaii: string,
   input: { references?: unknown; mask?: unknown },
   payerGaii?: string,
+  viewer?: AiReadViewer,
 ): Promise<{ references: ImageInput[]; mask?: ImageInput }> {
   const refs = input.references === undefined ? [] : input.references;
   if (!Array.isArray(refs)) throw new AiCompletionError('INVALID_BODY', 400, 'reference_images must be a list of { storage_key } or { data_url } objects.');
@@ -253,10 +272,10 @@ export async function readImageInputs(
   }
   const references: ImageInput[] = [];
   const room = byteRoom(IMAGE_INPUT_LIMITS.maxTotalBytes, 'reference_images and mask');
-  for (const r of refs) references.push(await readImageInput(deps, reader, callerGaii, r, 'reference_images', payerGaii, room));
+  for (const r of refs) references.push(await readImageInput(deps, reader, callerGaii, r, 'reference_images', payerGaii, room, viewer));
   const mask = input.mask === undefined || input.mask === null
     ? undefined
-    : await readImageInput(deps, reader, callerGaii, input.mask, 'mask', payerGaii, room);
+    : await readImageInput(deps, reader, callerGaii, input.mask, 'mask', payerGaii, room, viewer);
   if (mask && references.length === 0) {
     throw new AiCompletionError('INVALID_BODY', 400, 'mask edits the first reference image, so it needs reference_images with the picture to edit first.');
   }

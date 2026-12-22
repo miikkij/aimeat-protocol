@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-22 -- Add e2e-ai-use-reach.ts: what ai:use alone lets an app and an agent read and replace.
+ *   2026-12-22 -- Add e2e-capability-reader-view.ts: what the capability registry answers somebody who does not own an entry.
  *   2026-12-24 -- Add e2e-workspace-published-over-bare.ts: a publish wins over a record from before versions, in every reader and in a workflow's question.
  *   2026-12-23 -- Add e2e-admin-acts-recorded.ts: an operator's acts on the admin routes are in the trail, on REST, MCP and the CLI (security review portion 45).
  *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
@@ -1760,6 +1762,9 @@ const ALL_SUITES = [
     'test/e2e-single-process-lease.ts',
     // What a model may be handed of the owner's data, by whom (secaudit 2026-10, r49, v74, v75). Own node on 28963.
     'test/e2e-ai-input-reach.ts',
+    // What ai:use alone lets an app and an agent read and replace: stored files, a picture's key, a job's
+    // result key, a stored job, the agent's cap (security review portion 33). Own node on block 30100.
+    'test/e2e-ai-use-reach.ts',
     // A scheduled AI job reads what its maker may read, and a schedule stored before that rule keeps
     // reading as before until it is changed (secaudit 2026-10 wave 3, r49). In-process node on block 31700.
     'test/e2e-schedule-ai-input-reach.ts',
@@ -2770,6 +2775,8 @@ const ALL_SUITES = [
     'test/e2e-generic-approval-publish.ts',
     // A draft is reached by id only by its owner, the owner's agents and the operator (secaudit2026oct22).
     'test/e2e-capability-reach.ts',
+    // What the registry answers somebody who does not own an entry, and the entry's life with its account.
+    'test/e2e-capability-reader-view.ts',
     // Round 8, group memory-b: the side routes answer what the main route answers (secaudit2026oct26).
     'test/e2e-own-reach-oct26.ts',
     // A capability write stores only a visibility word the node knows (secaudit2026oct22).

@@ -8,6 +8,8 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-22 — A copy never writes an AI job's record (utils/reserved-keys.ts isAiJobRecordKey;
+ *     security review portion 33, F-c71e16ab30).
  *   2026-12-22 — Near the quota the write and its question are one step (services/quota/room.ts).
  *   2026-12-22 — A copy asks writtenKeyRefusal: an agent or an app copies no EXCHANGE listing, need or
  *     bid into its own namespace (security review portion 36, F-7e38adabc2).
@@ -64,7 +66,7 @@ import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitRecordChange } from '../../services/event-bus.js';
-import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isAiJobRecordKey, reservedKeyMessage, writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -124,6 +126,11 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     const refusal = writtenKeyRefusal(key, req.auth!);
     if (refusal) {
       res.status(403).json(error(config.nodeId, refusal.code, refusal.message));
+      return;
+    }
+    // Nor may a copy make an AI job's record, which the node runs, in the caller's own namespace.
+    if (isAiJobRecordKey(key) && !appMayWriteKey(req.auth!.roles, key)) {
+      res.status(403).json(error(config.nodeId, 'RESERVED_KEY', reservedKeyMessage(key)));
       return;
     }
     // An `agents.` key names the agent by its name, never by its identity (utils/agent-key-address.ts).

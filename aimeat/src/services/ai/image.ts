@@ -22,6 +22,10 @@
  *   import { generateForOwner } from './image.js';
  *   const out = await generateForOwner(storage, config, gaii, { prompt: 'a red bicycle' });
  * @version-history
+ *   2026-12-22 — A picture is stored through writeStorageFile (image-store.ts): the key rules, the
+ *     account's storage size, the closed node and the hold on a public file apply to it, and the key is
+ *     asked before anything is spent. The call is settled before the store (security review portion 33,
+ *     F-3b733d9785).
  *   2026-12-22 — A picture for an account erased while the model drew is not stored (ai/account-watch.ts;
  *     security review portion 31).
  *   2026-12-22 — readImagePrompt: the prompt checks, which a caller with reference pictures asks before it
@@ -100,9 +104,9 @@ import type { CallerClass } from './policy.js';
 import type { RequestLanguage } from './ai-fix-words.js';
 import { logger } from '../../utils/logger.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
-import {
-  fileRaiseAsk, fileFilePublishRequest, type StoragePublishGate, type FilePublishFiled,
-} from '../stored-files/publish.js';
+import { fileFilePublishRequest, type StoragePublishGate } from '../stored-files/publish.js';
+import type { StoragePublishOutcome } from '../stored-files/write.js';
+import { assertPictureMayBeStored, picturePlace, storePicture, type PictureTarget } from './image-store.js';
 import { publishAskOf } from '../publish-requests/ask.js';
 import { directiveText, type GenRuleBypass, type GenRuleMark } from './gen-rules.js';
 import { genRulesForCall } from './gen-rules-store.js';
@@ -185,7 +189,11 @@ export interface GenerateForOwnerResult {
   width: number | null;
   height: number | null;
   model: string;
-  visibility: 'public' | 'private';
+  /** 'public' or 'private'; 'members' for a picture asked public on a closed node; a file that waits
+   *  for the owner keeps the level it had. */
+  visibility: StorageFileRecord['visibility'];
+  /** The key holds a public file and this picture waits for the owner (`publishRequest`): the public file is unchanged. */
+  held?: true;
   usage: { costUsd: number; costExact: boolean };
   budget: { dailyBudgetUsd: number; spentTodayUsd: number; remainingUsd: number };
   /** The provenance record minted for this picture; its content hash is the SHA-256 of the bytes.
@@ -202,9 +210,10 @@ export interface GenerateForOwnerResult {
   maskMode?: MaskMode;
   /** The picture was asked to be public and waits for the owner: it is stored private, and this is the
    *  request the owner answers (publishRequestedBody). A door answers 202 with it. */
-  publishRequest?: Extract<FilePublishFiled, { ok: true }>['publishRequest'];
-  /** Why no request was filed for a picture stored private instead of public (PUBLISH_NOT_ASKED). */
-  warnings?: Array<Extract<FilePublishFiled, { ok: false }>['warning']>;
+  publishRequest?: StoragePublishOutcome['publishRequest'];
+  /** Why no request was filed for a picture stored private instead of public (PUBLISH_NOT_ASKED), or
+   *  that a closed node stored it for signed-in accounts (PUBLIC_IS_SIGNED_IN_HERE). */
+  warnings?: StoragePublishOutcome['warnings'];
   /** With `deferRequest`: the picture waits for a request the caller files (fileFilePublishRequest). */
   pendingPublish?: { requester: PublishRequester; file: Pick<StorageFileRecord, 'ownerGaii' | 'key' | 'createdAt' | 'size' | 'visibility'> };
   /** The generation rules in force for this picture and what each did: `applied` rules' directives
@@ -287,6 +296,13 @@ export async function generateForOwner(
   // spend. With reference pictures the caller has counted already, before it read them
   // (countCallBeforeFiles, services/ai/call-files.ts), and says 'exempt'.
   await requireAiCallTurnOnNode(config, gaii, opts.limit);
+  // Where the picture lives: the payer's storage, or the caller's own namespace when that differs. A key
+  // the caller may not write and a full account are refused now, with nothing spent.
+  const target: PictureTarget = {
+    holder: opts.storeIn ?? gaii, ...(opts.storageKey ? { key: opts.storageKey } : {}),
+    wantsPublic: opts.publicVisibility === true, ...(opts.publishGate ? { gate: opts.publishGate } : {}), requester,
+  };
+  await assertPictureMayBeStored({ storage, config }, target);
   // The generation rules, decided after the call is counted and before anything is spent: a bypass
   // that is not the caller's to ask is refused here. The directives of the rules in force go after
   // the caller's prompt, and the model's limit counts them with it. An owner's exception for
@@ -332,29 +348,6 @@ export async function generateForOwner(
 
   const key = opts.storageKey
     || `ai-images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensionFor(result.mime)}`;
-  // Where the picture lives: the payer's storage, or the caller's own namespace when that differs.
-  const holder = opts.storeIn ?? gaii;
-  // The publish gate, as an upload of these bytes meets it (services/stored-files/write.ts): a raise to
-  // public by a caller the owner is asked about stores the picture private and files a request once it
-  // exists. Keeping a public file at this key public asks nothing (fileRaiseAsk).
-  const store = async () => {
-    const raise = requester
-      ? await fileRaiseAsk({ storage, config }, holder, key, 'public', { requester })
-      : { kind: 'none' as const };
-    const asked = raise.kind === 'ask' ? raise.requester : null;
-    const visibility = opts.publicVisibility && !asked ? 'public' as const : 'private' as const;
-    const createdAt = new Date().toISOString();
-    const file = await storage.createStorageFile({
-      key,
-      ownerGaii: holder,
-      visibility,
-      mimeType: result.mime,
-      size: result.data.length,
-      data: result.data,
-      createdAt,
-    });
-    return { asked, visibility, createdAt, file };
-  };
   const paid = {
     model: result.model,
     // Image models are priced per image rather than per token, so the authoritative number is the
@@ -363,33 +356,35 @@ export async function generateForOwner(
     costUsd, content: '',
     units: { images: 1 }, costSource: price.costSource, priceRef: price.priceRef,
   };
-  // An account erased while the model drew gets no file: settle counts the cost for the node and
-  // refuses with ACCOUNT_GONE (account-watch.ts).
-  if (await call.accountGone()) await call.settle(paid);
-  // The picture is paid for whether or not it could be stored (a full storage quota, a locked key):
-  // the charge is recorded either way, and the refusal is the storage's own.
-  const { asked, visibility, createdAt, file } = await store().catch(async (e: unknown) => {
+  // The level it is stored at: a raise to public by a caller the owner is asked about keeps the file's
+  // level (a new one: private), and a public file at this key stays public (image-store.ts).
+  const place = await picturePlace({ storage, config }, target, key).catch(async (e: unknown) => {
     await call.settle(paid);
     throw e;
   });
-
+  // Settled before it is stored, because the stored bytes name the provenance record the settlement
+  // mints, the ones that wait for the owner too. The picture is paid for whether or not it could be
+  // stored (a full account, a key another write took meanwhile): the charge is recorded either way, and
+  // the refusal is the storage's own. An account erased while the model drew gets no file: settle counts
+  // the cost for the node and refuses with ACCOUNT_GONE (account-watch.ts).
   const settled = await call.settle({
     ...paid,
     // The provenance record names the picture by its bytes, the way a voice reply names its audio.
     contentHash: contentHashOf(result.data),
-    // A picture, of the type the provider sent, decided against the visibility it was stored with.
-    media: { mediaKind: 'image', mediaType: result.mime, surface: { visibility, humanAudience: true }, genRules: rules.marks },
+    // A picture, of the type the provider sent, decided against the visibility it is stored with.
+    media: { mediaKind: 'image', mediaType: result.mime, surface: { visibility: place.level.visibility, humanAudience: true }, genRules: rules.marks },
   });
-  // The stored picture names its record, which is minted only at settlement, after the store. A
-  // public picture then makes its record resolvable by anyone (the PUBLICLY_LINKED storage clause).
-  if (settled.provenance) {
-    await storage.setStorageFileProvenance(holder, key, settled.provenance.id).catch((err: unknown) =>
-      logger.warn(`[image] the picture was stored without its provenance link: ${String(err)}`, { key }));
-  }
+  const stored = await storePicture({ storage, config }, target, key, place, {
+    data: result.data, mime: result.mime, ...(settled.provenance ? { provenanceId: settled.provenance.id } : {}),
+  });
+  const { file } = stored;
+  const { asked } = place;
   // The request the publish gate asked for, now that the picture it names exists. It names the bytes
-  // by the stored createdAt and size, which the provenance link above does not change (apply-file.ts).
+  // by the stored createdAt and size (apply-file.ts).
   const filed = asked && !opts.deferRequest ? await fileFilePublishRequest({ storage, config }, asked, file) : null;
   const pending = asked && opts.deferRequest ? { requester: asked, file } : null;
+  const publishRequest = filed?.ok ? filed.publishRequest : stored.publishRequest;
+  const warnings = [...(filed && !filed.ok ? [filed.warning] : []), ...(stored.warnings ?? [])];
 
   logger.info(`[image] gaii=${gaii} app=${opts.appId || '_unknown'} model=${result.model} `
     + `bytes=${result.data.length} cost=$${costUsd.toFixed(6)} day_total=$${settled.usage.total_cost_usd.toFixed(4)}`);
@@ -401,14 +396,15 @@ export async function generateForOwner(
     // A picture that waits for the owner's approval answers the public address the approval opens,
     // so a record or a page that keeps it loads it once approved; until then it answers only those
     // who may read the owner's private files.
-    fetchUrl: imageFetchUrl(filed?.ok || pending ? 'public' : visibility, holder, key),
+    fetchUrl: imageFetchUrl(filed?.ok || pending || file.visibility === 'public' ? 'public' : 'private', target.holder, key),
     mime: result.mime,
     sizeBytes: result.data.length,
-    createdAt,
+    createdAt: file.createdAt,
     width: result.width ?? null,
     height: result.height ?? null,
     model: result.model,
-    visibility,
+    visibility: file.visibility,
+    ...(stored.held ? { held: true as const } : {}),
     usage: { costUsd, costExact },
     budget: {
       dailyBudgetUsd: dailyBudget,
@@ -420,8 +416,8 @@ export async function generateForOwner(
     route,
     referenceCount: opts.references?.length ?? 0,
     ...(result.maskMode ? { maskMode: result.maskMode } : {}),
-    ...(filed?.ok ? { publishRequest: filed.publishRequest } : {}),
-    ...(filed && !filed.ok ? { warnings: [filed.warning] } : {}),
+    ...(publishRequest ? { publishRequest } : {}),
+    ...(warnings.length ? { warnings } : {}),
     ...(pending ? { pendingPublish: pending } : {}),
     genRules: rules.marks,
   };
