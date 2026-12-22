@@ -6,7 +6,9 @@
  *   same bytes goes through, so the key rules (an app's icon and screenshot keys, a company's page key),
  *   the account's storage size, the label's audience cap, the closed node's level and the hold on a file
  *   that is public already apply to a picture as they apply to an upload. The picture had its own direct
- *   storage write, which asked only the publish gate (security review portion 33, F-3b733d9785).
+ *   storage write, which asked only the publish gate (security review portion 33, F-3b733d9785). One
+ *   difference: the picture is paid for when it is stored, so it may be larger than one uploaded file and
+ *   may pass the account's size once; the next picture is refused before the payment.
  *
  *   Asked twice. Before the provider is paid (assertPictureMayBeStored): a key the caller may not write
  *   and a full account are refused with nothing spent. After it (storePicture), because the file at the
@@ -25,6 +27,8 @@
  *   const place = await picturePlace({ storage, config }, target, key);
  *   const stored = await storePicture({ storage, config }, target, key, place, { data, mime, provenanceId });
  * @version-history
+ *   v1.0.1 -- 2026-12-23 -- A paid picture is stored whatever its size, and a node that keeps no
+ *     provenance records marks the picture with its maker (change prover, portion 33).
  *   v1.0.0 -- 2026-12-22 -- Initial (security review portion 33, F-3b733d9785).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -38,7 +42,7 @@ import { appOwnedKeyRefusal, writeStorageFile, type StoragePublishOutcome } from
 import type { PublishRequester } from '../publish-requests/store.js';
 import type { ClosedNodeWarning } from '../closed-node-level.js';
 import { AiCompletionError } from './errors.js';
-import { aiFileReplaceRefusal, type AiUseActor } from './use-reach.js';
+import { aiFileReplaceRefusal, aiMakerTag, type AiUseActor } from './use-reach.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -128,8 +132,11 @@ export async function storePicture(
   picture: { data: Buffer; mime: string; provenanceId?: string },
 ): Promise<StoredPicture> {
   if (target.key) await assertKeyMayBeWritten(deps, target, key);
+  const actor = actorOf(target.gate);
+  const maker = picture.provenanceId || !actor ? null : aiMakerTag(actor);
   const written = await writeStorageFile(deps, target.holder, {
-    key, data: picture.data, mimeType: picture.mime,
+    key, data: picture.data, mimeType: picture.mime, alreadyPaid: true,
+    ...(maker ? { tags: [maker] } : {}),
     visibility: place.level.visibility,
     ...(place.level.groupId ? { groupId: place.level.groupId } : {}),
     ...(place.level.workspaceRef ? { workspaceRef: place.level.workspaceRef } : {}),

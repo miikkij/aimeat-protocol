@@ -12,14 +12,16 @@
  *
  *   In the owner's name a version never holds more than its own author gave it: the current words are cut
  *   to the ones the pinned version was published with, and a version that was never published to run as
- *   its owner does not start to.
+ *   its owner does not start to. Nor does a new version open an older one: a version published closed
+ *   keeps its instructions and its model from the caller, whatever the current one shows.
  * @structure versionForOutsider(pinned, current)
  * @usage const def = ownersSide ? pinned : versionForOutsider(pinned, current);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The stricter openness of the two versions counts (change prover, portion 33).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33).
  */
 import type { AiFunctionDefinition } from './definition.js';
-import type { FunctionRunAs } from './contract.js';
+import type { FunctionOpenness, FunctionRunAs } from './contract.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 
 /** The words both lists give: `memory:*` beside `memory:read` gives `memory:read`. */
@@ -33,9 +35,16 @@ function runAsOf(pinned: FunctionRunAs, current: FunctionRunAs): FunctionRunAs {
   return { ...current, ownerScopes: wordsInBoth(current.ownerScopes, pinned.ownerScopes) };
 }
 
+const STRICTNESS: Record<FunctionOpenness['level'], number> = { open: 0, adjustable: 1, closed: 2 };
+
+/** The stricter level of the two. Whether a direct call is allowed is the current version's answer. */
+function opennessOf(pinned: FunctionOpenness, current: FunctionOpenness): FunctionOpenness {
+  return STRICTNESS[pinned.level] > STRICTNESS[current.level] ? { ...pinned, directCall: current.directCall } : current;
+}
+
 export function versionForOutsider(pinned: AiFunctionDefinition, current: AiFunctionDefinition): AiFunctionDefinition {
   if (pinned.version === current.version) return pinned;
-  const out = { ...pinned, payers: current.payers, openness: current.openness, limits: current.limits, runAs: runAsOf(pinned.runAs, current.runAs) };
+  const out = { ...pinned, payers: current.payers, openness: opennessOf(pinned.openness, current.openness), limits: current.limits, runAs: runAsOf(pinned.runAs, current.runAs) };
   if (current.quota) out.quota = current.quota; else delete out.quota;
   if (current.sale) out.sale = current.sale; else delete out.sale;
   return out;

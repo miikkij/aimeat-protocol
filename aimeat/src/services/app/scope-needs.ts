@@ -31,6 +31,8 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-23 — aiDataNeeds: the keep step also reads an option set on an object after it was made
+ *     (`opts.storage_key = key`; change prover, security review portion 33).
  *   2026-12-22 — An AI call that names stored content (aiDataNeeds, rule 'ai-use-data') needs the
  *     permission of that content beside ai:use (services/ai/use-reach.ts; security review portion 33).
  *   2026-12-22 — A read of a named data package is met by datapackage:read:<name> too, and the publish
@@ -282,7 +284,8 @@ function onDoneNeeds(text: string, source: string): ScopeNeed[] {
  * route (services/ai/use-reach.ts, 2026-12-22).
  *
  * THE KEEP STEP (services/app/ai-data-keep-migration.ts) reads widely: the options are often built apart
- * from the call, so a property name counts anywhere in a text that makes the call, a bare string in
+ * from the call, so a property name counts anywhere in a text that makes the call, written in an object
+ * or set on one (`opts.storage_key = key`, `opts['storage_key'] = key`), a bare string in
  * `files` or `reference_images` counts as a stored key, and a key an answer is stored at counts as one
  * that holds something. The app could reach all of it with ai:use alone, so the step widens nothing.
  * THE PUBLISH ANSWER reads narrowly: only a stored key written in the call itself, and never the key an
@@ -297,7 +300,7 @@ const AI_JOB = new RegExp(`\\bai\\.job\\.start\\s*\\(|${LIT}/v1/ai/jobs['"\\x60]
 function aiDataNeeds(text: string, source: string, publish: boolean): ScopeNeed[] {
   const out: ScopeNeed[] = [];
   const add = (call: RegExp, word: string, names: string): void => {
-    const prop = new RegExp(`\\b(?:${names})\\b['"\\x60]?\\s*${publish ? ':' : '[:,}]'}`);
+    const prop = new RegExp(`\\b(?:${names})\\b['"\\x60]?\\s*${publish ? ':' : '(?:[:,}]|\\]?\\s*=(?!=))'}`);
     for (const m of text.matchAll(call)) {
       const from = publish ? m.index : 0;
       const found = prop.exec(publish ? text.slice(from, from + CALL_OPTIONS_CHARS) : text);

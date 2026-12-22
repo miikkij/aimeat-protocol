@@ -37,6 +37,8 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.23.0 — 2026-12-23 — `alreadyPaid`: a generated picture is not lost to the ceiling for one uploaded
+ *     file, nor to an account with less room than the picture (change prover, security review portion 33).
  *   2026-12-22 — Files stored at the same moment do not each take the last room (services/quota/room.ts).
  *   v1.22.0 — 2026-12-22 — The quota counts a replaced file's bytes as leaving (C1), and a file of an app
  *     space is counted and written as one step (app-space/file-write.ts; security review portion 30).
@@ -294,6 +296,12 @@ export interface StorageFileInput {
      * together. The account quota counts them, so writes started at once cannot pass it one by one.
      */
     inFlightBytes?: number;
+    /**
+     * The bytes are an answer the account has paid for (a generated picture), so refusing them loses the
+     * money: the ceiling for one uploaded file does not apply, and the account's size only asks whether
+     * there is any room, as the caller asked before the payment (services/ai/image-store.ts).
+     */
+    alreadyPaid?: boolean;
 }
 
 /** A refusal when the named store cannot take a file of `ownerGaii`; null when it can, or none was named. */
@@ -492,7 +500,7 @@ export async function writeStorageFile(
     }
     const size = input.object ? input.object.size : input.data!.length;
     // A file kept in an object store has the larger ceiling: its bytes never pass through the node.
-    if (input.object ? size > directFileMaxBytes(config) : size > config.storageMaxFileSizeMb * 1024 * 1024) {
+    if (input.object ? size > directFileMaxBytes(config) : !input.alreadyPaid && size > config.storageMaxFileSizeMb * 1024 * 1024) {
         return {
             ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'per_file',
             message: input.object
@@ -508,7 +516,7 @@ export async function writeStorageFile(
     // M-2 (§8.4): the account-wide ceiling, which is a different gate from the per-file one above.
     // A file under the key is replaced, so its bytes leave with it and only the difference counts.
     const measuredAt = performance.now();
-    const quota = await checkStorageQuota(config, storage, ownerGaii, size, input.store?.id, input.mimeType, input.inFlightBytes ?? 0, input.key);
+    const quota = await checkStorageQuota(config, storage, ownerGaii, input.alreadyPaid ? 1 : size, input.store?.id, input.mimeType, input.inFlightBytes ?? 0, input.key);
     if (!quota.allowed) {
         return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: quota.reason! };
     }
