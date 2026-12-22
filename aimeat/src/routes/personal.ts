@@ -13,6 +13,7 @@
  *   - notifications: GET/PATCH preferences with channel/cooldown/quiet-hours/type validation
  *
  * @version-history
+ *   2026-12-22 — The notification address is checked by the shared isValidEmail; it only had to hold an @.
  *   2026-10-27 — POST /v1/personal/anchor checks the slots and inserts one anchor at a time in the
  *     process, and checks again after the insert in an order every process agrees on, taking out an
  *     anchor past a limit: anchors sent together passed one count and one owner held more than
@@ -43,6 +44,7 @@ import { emitChange } from '../services/event-bus.js';
 import { AnchorRequestSchema, VisibilityUpdateSchema, validateBody } from '../models/schemas.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
+import { isValidEmail } from '../utils/email-validator.js';
 import { operatorOverride } from '../services/operator/override.js';
 
 /**
@@ -730,7 +732,7 @@ export function personalRouter(
 
       // Validate email
       if (body.email !== undefined && body.email !== null) {
-        if (typeof body.email !== 'string' || !body.email.includes('@')) {
+        if (!isValidEmail(body.email)) {
           res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'email must be a valid email address'));
           return;
         }

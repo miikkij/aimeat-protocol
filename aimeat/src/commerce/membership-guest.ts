@@ -32,6 +32,7 @@
  * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · openGuestPurchase ·
  *   completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-22 — The buyer's address is checked by the shared isValidEmail (utils/email-validator.ts).
  *   2026-12-17 — A card page paid while it was open and brought back after the purchase's day is delivered
  *     (commerce/late-card-page.ts, the party purchase's rule); it was refused as expired with the money kept.
  *     An open purchase with a card page is swept three days after its day (secaudit portion 28, coherence C1).
@@ -61,6 +62,7 @@ import { inviteEmailHash } from '../services/invitations.js';
 import { registrationRefusal } from '../services/owner/provisioning.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { equalAppId } from '../services/app/record-keys.js';
+import { isValidEmail } from '../utils/email-validator.js';
 import { logger } from '../utils/logger.js';
 
 export const NS_PURCHASE = 'app-member-purchase';
@@ -70,7 +72,6 @@ const OPEN_MS = 23 * 3_600_000;
 const KEEP_DELIVERED_MS = 30 * 86_400_000;
 const expired = (): CommerceError => new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
 const DAY_MS = 86_400_000;
-const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
 export interface GuestPurchase {
   id: string;
@@ -121,7 +122,7 @@ export async function openGuestPurchase(
   const refusal = registrationRefusal(config, 'invitation');
   if (refusal) throw new CommerceError('REGISTRATION_CLOSED', 403, `${refusal} Sign in to buy a membership.`);
   const email = String(a.email ?? '').trim();
-  if (!EMAIL_RE.test(email) || email.length > 254) throw new CommerceError('INVALID_INPUT', 400, 'Give the email address the membership is for.');
+  if (!isValidEmail(email)) throw new CommerceError('INVALID_INPUT', 400, 'Give the email address the membership is for.');
   const sold = await readSoldRole(storage, config, a.appRef, a.role);
   const now = new Date();
   const p: GuestPurchase = {

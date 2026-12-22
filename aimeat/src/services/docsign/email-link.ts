@@ -29,9 +29,12 @@
  *   signByLink · linkCard · OpenedLink · LinkCard
  * @usage const { request, token } = await createAcceptanceRequest(ctx, ownerGhii, { title, document, email, expiresAt, subject });
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A party's address is checked by the shared isValidEmail, so a comma no longer
+ *     sends the signing link to another address.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { isValidEmail } from '../../utils/email-validator.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { sha256Hex, type Assurance } from './statement.js';
 import {
@@ -47,12 +50,10 @@ const DEFAULT_LINK_DAYS = 30;
 /** The one refusal of a link that opens nothing. */
 export const LINK_REFUSAL = { status: 404, code: 'LINK_NOT_VALID', message: 'This link opens nothing: it is not right, it was already used, or its time has passed.' } as const;
 
-const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
-
 /** An address a link can be mailed to, in its stored form; refused otherwise. */
 export function checkedEmail(email: string): string {
   const e = String(email ?? '').trim().toLowerCase();
-  if (e.length > 200 || !EMAIL_RE.test(e)) throw new DocsignError('INVALID_INPUT', 400, `"${String(email).slice(0, 80)}" is not an email address.`);
+  if (e.length > 200 || !isValidEmail(e)) throw new DocsignError('INVALID_INPUT', 400, `"${String(email).slice(0, 80)}" is not an email address.`);
   return e;
 }
 

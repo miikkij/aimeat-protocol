@@ -39,6 +39,7 @@
  *   deliverOrderWebhook · runUcpUpkeep
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-22 — The buyer's address is checked by the shared isValidEmail (utils/email-validator.ts).
  *   2026-12-05 — A checkout is in euros or dollars (UcpGuestSession.currency), chosen at the create
  *     and kept to the charge and the booking; a feed id resolves whatever currency its feed showed.
  *   2026-11-04 — runUcpUpkeep no longer skips a storage without listMemoryKeysByPrefix: it is
@@ -78,6 +79,7 @@ import { PaymentError } from './payment-handlers.js';
 import { openPspSecret } from './psp-secrets.js';
 import { localAccountOf } from '../utils/gaii.js';
 import { safeFetch } from '../utils/url-validator.js';
+import { isValidEmail } from '../utils/email-validator.js';
 import { logger } from '../utils/logger.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { recordPurchase, recordCheckoutStage, resolvePlaceOwner } from '../services/visibility/visibility-counter.js';
@@ -308,7 +310,7 @@ function cleanBuyer(raw: unknown): UcpBuyer | null {
   const out: UcpBuyer = {
     ...(s(b.first_name, 100) ? { first_name: s(b.first_name, 100) } : {}),
     ...(s(b.last_name, 100) ? { last_name: s(b.last_name, 100) } : {}),
-    ...(email && /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,}$/.test(email) ? { email } : {}),
+    ...(isValidEmail(email) ? { email } : {}),
     ...(s(b.phone_number, 40) ? { phone_number: s(b.phone_number, 40) } : {}),
   };
   return Object.keys(out).length ? out : null;

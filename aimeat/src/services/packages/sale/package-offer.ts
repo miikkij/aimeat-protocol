@@ -31,6 +31,7 @@
  *   const offer = await readOffer(storage, groupId);
  *   const out = await setOffer(storage, { owner, isOperator }, groupId, { terms, state });
  * @version-history
+ *   2026-12-22 — A support address is checked by the shared isValidEmail (utils/email-validator.ts).
  *   2026-12-17 — setOffer writes on the record's version and counts the terms id inside the write
  *     (F-7bf701ec34); isOfferAuthor asks the package's author column too, so an offer an earlier erasure
  *     left under a released name is nobody's (F-88fbe66a7a) (secaudit portion 28).
@@ -47,6 +48,7 @@ import { packageCapabilities } from '../install/package-capabilities.js';
 import { bundleOfComponents } from '../../install/set-spec.js';
 import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { isValidEmail } from '../../../utils/email-validator.js';
 
 export type OfferGrant = 'payment' | 'approval' | 'automatic';
 export type OfferState = 'on_sale' | 'paused' | 'ended';
@@ -78,7 +80,6 @@ type Fail = { ok: false; status: number; code: string; message: string };
 const fail = (status: number, code: string, message: string): Fail => ({ ok: false, status, code, message });
 
 const key = (groupId: string): string => `offer.${groupId}`;
-const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 
 const parseOffer = (raw: unknown): PackageOffer | null => {
     const v = raw as PackageOffer | undefined;
@@ -170,7 +171,7 @@ export function validateTerms(raw: unknown, now: string, id: string): OfferTerms
     const support: OfferTerms['support'] = {};
     for (const f of ['email', 'security_email'] as const) {
         const v = str(s[f], 254);
-        if (v && !EMAIL_RE.test(v)) return fail(400, 'INVALID_INPUT', `support.${f} is an email address.`);
+        if (v && !isValidEmail(v)) return fail(400, 'INVALID_INPUT', `support.${f} is an email address.`);
         if (v) support[f] = v;
     }
     // The one field a buyer who finds a problem needs, and it costs the author nothing.

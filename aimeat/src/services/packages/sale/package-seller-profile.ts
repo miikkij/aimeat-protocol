@@ -12,10 +12,12 @@
  *   by the sale. The node writes no terms of its own; the seller's company supplies them.
  * @structure SellerProfile · readSellerProfile() · setSellerProfile() · sellerProfileReady()
  * @version-history
+ *   2026-12-22 — The contact address is checked by the shared isValidEmail (utils/email-validator.ts).
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import type { Storage } from '../../../storage/interface.js';
 import { NS_PACKAGE_SALES } from './package-sale-catalogue.js';
+import { isValidEmail } from '../../../utils/email-validator.js';
 
 export interface SellerProfile {
     legal_name: string;
@@ -62,7 +64,7 @@ export async function setSellerProfile(storage: Storage, account: string, input:
     const terms = httpsUrl(input.terms_url, 'terms_url');
     if (!legal || !terms) throw Object.assign(new Error('legal_name and terms_url are required: a buyer sees who sells and on what terms before paying.'), { code: 'INVALID_INPUT' });
     const email = text(input.contact_email, 'contact_email');
-    if (email && !/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)) throw Object.assign(new Error('contact_email is not an email address.'), { code: 'INVALID_INPUT' });
+    if (email && !isValidEmail(email)) throw Object.assign(new Error('contact_email is not an email address.'), { code: 'INVALID_INPUT' });
     const profile: SellerProfile = {
         legal_name: legal, business_id: text(input.business_id, 'business_id'), address: text(input.address, 'address'),
         contact_email: email, terms_url: terms, refund_terms_url: httpsUrl(input.refund_terms_url, 'refund_terms_url'),

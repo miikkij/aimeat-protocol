@@ -12,6 +12,8 @@
  * @structure isValidEmail(value) — trims, length-caps, then shape-checks. EMAIL_MAX_LENGTH.
  * @usage import { isValidEmail } from '../utils/email-validator.js';
  * @version-history
+ *   v1.1.0 — 2026-12-22 — Refuses address header syntax (comma, semicolon, brackets, quotes, control
+ *     characters), which nodemailer reads as another recipient. Five more files use this check.
  *   v1.0.0 — 2026-08-23 — Consolidated from six inline copies (CodeQL js/polynomial-redos, AI-triage).
  */
 
@@ -21,13 +23,20 @@ export const EMAIL_MAX_LENGTH = 254;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * A light structural check that a string looks like an email. NOT a deliverability guarantee — the
- * only authority on that is a verification round-trip. The length cap runs first so the regex can
- * never backtrack over an unbounded input.
+ * What an address header gives a meaning of its own: a list or group separator, a comment, a quoted
+ * string, an angle address, an escape, and invisible control and format characters.
+ */
+const HEADER_SYNTAX_RE = /[\p{Cc}\p{Cf}<>()[\]",;:\\]/u;
+
+/**
+ * A light structural check that a string is one bare email address. NOT a deliverability guarantee —
+ * the only authority on that is a verification round-trip. The length cap runs first so the regex can
+ * never backtrack over an unbounded input. Header syntax is refused because the mail library parses
+ * the string again: it sends `a@evil.example,b.company.com` to `a@evil.example`.
  */
 export function isValidEmail(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
   if (trimmed.length === 0 || trimmed.length > EMAIL_MAX_LENGTH) return false;
-  return EMAIL_RE.test(trimmed);
+  return !HEADER_SYNTAX_RE.test(trimmed) && EMAIL_RE.test(trimmed);
 }

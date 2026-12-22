@@ -410,7 +410,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [negotiator](https://github.com/jshttp/negotiator#readme) | 0.6.4 | MIT |
 | [negotiator](https://github.com/jshttp/negotiator#readme) | 1.1.0 | MIT |
 | [node-addon-api](https://github.com/nodejs/node-addon-api) | 8.9.2 | MIT |
-| [nodemailer](https://nodemailer.com/) | 10.6.4 | MIT-0 |
+| [nodemailer](https://nodemailer.com/) | 10.6.10 | MIT-0 |
 | [normalize-path](https://github.com/jonschlinkert/normalize-path) | 3.0.0 | MIT |
 | [npm-run-path](https://github.com/sindresorhus/npm-run-path#readme) | 4.0.1 | MIT |
 | [oauth4webapi](https://github.com/panva/oauth4webapi) | 3.8.9 | MIT |
@@ -555,7 +555,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [word-wrap](https://github.com/jonschlinkert/word-wrap) | 1.2.5 | MIT |
 | [wrap-ansi](https://github.com/chalk/wrap-ansi#readme) | 6.2.0 | MIT |
 | [wrappy](https://github.com/npm/wrappy) | 1.0.2 | ISC |
-| [ws](https://github.com/websockets/ws) | 8.23.1 | MIT |
+| [ws](https://github.com/websockets/ws) | 8.23.4 | MIT |
 | [xdg-app-paths](https://github.com/rivy/js.xdg-app-paths#readme) | 5.5.1 | MIT |
 | [xdg-portable](https://github.com/rivy/js.xdg-portable#readme) | 7.3.0 | MIT |
 | [xml-crypto](https://github.com/node-saml/xml-crypto#readme) | 6.4.0 | MIT |
@@ -9774,7 +9774,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### nodemailer 10.6.4
+### nodemailer 10.6.10
 
 ```text
 Copyright (c) 2011-2023 Andris Reinman
@@ -13181,7 +13181,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### ws 8.23.1
+### ws 8.23.4
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
