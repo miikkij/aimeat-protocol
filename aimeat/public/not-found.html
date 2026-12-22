@@ -11,6 +11,7 @@
     and this page is also served on an app origin); the links go to the node's front page.
     The same page for every failure, so it says nothing about which addresses exist.
   @version-history
+    v1.1.0 — 2026-12-22 — The foot names the answer's status: a draft link that does not hold is a 403.
     v1.0.0 — 2026-11-09 — Initial, in the house face of the maintenance page.
 -->
 <html lang="{{LANG}}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
@@ -49,5 +50,5 @@ footer{display:flex;justify-content:center;padding:14px 20px 22px;font-family:va
   <a class="go" href="{{BASE_URL}}/">{{HOME}}</a>
   <div class="rule"></div>
 </main>
-<footer><span>404</span></footer>
+<footer><span>{{STATUS}}</span></footer>
 </body></html>

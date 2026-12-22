@@ -6,9 +6,11 @@
  *   Pure functions, no imports, so a unit test reads them as they ship. The server decides `own` again
  *   at consent time (routes/app-grants.ts authorize-consent), so these choose what the person sees;
  *   they are not the gate on what the grant holds.
- * @structure isOwnApp(request, myOwner) · ownAppAsks(request, grant) · autoApproves(request, myOwner, grant)
+ * @structure isOwnApp(request, myOwner) · ownAppAsks(request, grant) · autoApproves(request, myOwner, grant) ·
+ *   onlyContinues(request, grant)
  * @usage if (autoApproves(res.data, myOwner, grant)) setState({ status: 'autoapprove', request: res.data });
  * @version-history
+ *   2026-12-22 — onlyContinues: a sign-in whose grant already covers the request asks for one press.
  *   2026-10-25 — ownAppAsks: the owner's own app shows the screen for scopes the grant lacks when
  *     another account published the live version or the owner narrowed the grant (secaudit2026oct22).
  *   2026-10-24 — Extracted from app-grant.js for a unit test. A covering grant approves with no screen
@@ -55,6 +57,22 @@ export function ownAppAsks(request, grant) {
 export function autoApproves(request, myOwner, grant) {
   if (request.manage || !request.origin_bound) return false;
   if (isOwnApp(request, myOwner)) return !ownAppAsks(request, grant);
-  const reqScopes = (request.scopes || []).map((s) => s.scope);
-  return !!grant && reqScopes.every((s) => grant.scopes.includes(s));
+  return grantCovers(request, grant);
+}
+
+/** The live grant already holds every scope the request asks for. */
+function grantCovers(request, grant) {
+  return !!grant && (request.scopes || []).every((s) => grant.scopes.includes(s.scope));
+}
+
+/**
+ * The window was opened to sign in, and the live grant already covers what the app asks: there is nothing
+ * to decide but whether to go on, so the page asks that alone. Never in manage mode. Nothing is approved
+ * here: the person presses, as they do on the full screen (an unbound request always waits for a press).
+ * @param {{ manage?: boolean, scopes?: Array<{ scope: string }> }} request
+ * @param {{ scopes: string[] }|null} grant - the live grant this person holds for the app, or null
+ * @returns {boolean}
+ */
+export function onlyContinues(request, grant) {
+  return !request.manage && grantCovers(request, grant);
 }

@@ -18,6 +18,8 @@
  *   - labelFromHost(req) — leftmost label under app/portfolio/co/apex host
  * @usage app.use(subdomainMiddleware(config)); // before route mounting
  * @version-history
+ *   2026-12-22 — A request on the bare app host is held to one rule for every route: no document but the
+ *     node's frame page has that host's own origin (shared-app-host.ts; security review portion 30).
  *   v1.8.0 — 2026-12-01 — An app's own address (services/app-domains/): a Host the node verified for an
  *     app is that app's origin, `req.appDomain` names it (wish-appille-oma-domain-fqdn). An own domain the
  *     node knows and does not serve answers 404 here.
@@ -53,6 +55,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { logger } from '../utils/logger.js';
 import { servedDomain, isUnservedDomain, type ServedDomain } from '../services/app-domains/registry.js';
+import { holdSharedAppHost } from './shared-app-host.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -266,7 +269,7 @@ export function subdomainMiddleware(config: AimeatConfig) {
       // The Host header carries what nginx already routed on, so it answers the same question, and
       // an X-Subdomain that counted names the same label.
       req.subdomain = hostLabel;
-      return next();
+      return isApp && !hostLabel && holdSharedAppHost(req, res) ? undefined : next();
     }
 
     // Hostname fallback (dev / no proxy). App + portfolio hosts checked before
@@ -277,7 +280,7 @@ export function subdomainMiddleware(config: AimeatConfig) {
     if (appHost) {
       if (host === appHost) {
         req.appOrigin = true; // bare apps.<apex> — path-form app serving
-        return next();
+        return holdSharedAppHost(req, res) ? undefined : next();
       }
       if (host.endsWith('.' + appHost)) {
         req.appOrigin = true;

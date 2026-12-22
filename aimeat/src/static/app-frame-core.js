@@ -19,8 +19,8 @@
  *   silentGrant(app, scope, opts) · consentWindow(app, scope, manage, redirectUri, onBlocked)
  * @usage import { silentGrant, consentWindow, frameSecret, bootName, fromFrame, FRAME_BOOT } from './app-frame-core.js';
  * @version-history
- *   v1.4.0 — 2026-12-22 — consentWindow takes { node, unpublished, keep }, for the page that holds an app on
- *     the shared app host and for a draft in the frame.
+ *   v1.4.0 — 2026-12-22 — consentWindow takes { node, unpublished, keep, lang }, for the page that holds an app
+ *     on the shared app host and for a draft in the frame, and says when the node gave no grant.
  *   v1.3.0 — 2026-12-21 — consentWindow passes `prompt` 'key' (the code key field) as it passes 'create'.
  *   v1.2.1 — 2026-11-22 — Comment only: the preview that uses this is appcat's viewer.js; the old
  *     catalogue's preview-host.js is removed.
@@ -130,8 +130,10 @@ function openWindow(url) {
  * the window opens there and the code comes from there. `opts.unpublished` says the frame holds code that
  * is not the app's published version, as in silentGrant: the person always sees the consent page, and the
  * grant's app space work is on the draft side. `opts.keep(data)` gets the whole answer, refresh token
- * included, for this page alone.
- * @param {{ node?: string, unpublished?: boolean, keep?: (data: any) => void }} [opts]
+ * included, for this page alone. `opts.lang` is the app's language, which the consent page speaks.
+ * Resolves to null when the person closed the window or said no, and to { ok: false, error: 'failed' }
+ * when they agreed and the node gave no grant for the code.
+ * @param {{ node?: string, unpublished?: boolean, keep?: (data: any) => void, lang?: string }} [opts]
  */
 export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt, opts) {
   var node = (opts && opts.node) || '';
@@ -140,6 +142,7 @@ export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt
     var url = node + '/v1/app-grants/authorize?response_type=code&response_mode=web_message'
       + (manage ? '&manage=1' : '')
       + (opts && opts.unpublished ? '&bytes=unpublished' : '')
+      + (opts && opts.lang ? '&lang=' + encodeURIComponent(opts.lang) : '')
       + (prompt === 'create' || prompt === 'key' ? '&prompt=' + prompt : '')
       + '&app=' + encodeURIComponent(app)
       + '&scope=' + encodeURIComponent(scope || '')
@@ -172,9 +175,9 @@ export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt
             .then(function (j) {
               var data = j && j.ok && j.data && j.data.access_token ? j.data : null;
               if (data && opts && opts.keep) opts.keep(data);
-              finish(data ? forFrame(data) : null);
+              finish(data ? forFrame(data) : { ok: false, error: 'failed' });
             })
-            .catch(function () { finish(null); });
+            .catch(function () { finish({ ok: false, error: 'failed' }); });
         }
         window.addEventListener('message', onGrant);
         timer = setInterval(function () { if (!done && win.closed) finish(null); }, 500);

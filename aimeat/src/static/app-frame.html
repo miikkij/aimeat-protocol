@@ -7,6 +7,7 @@
     It carries none of the app's bytes: app-frame.js builds the frame, whose origin is opaque, and gets
     the app its own grant. The node's session stays on this page.
   @version-history
+    v1.2.0 — 2026-12-22 — The bar's buttons are 40px high, and the loud one's red gives white letters 4.8:1.
     v1.0.0 — 2026-09-25 — Initial (audit A7-1: apps on shared nodes without an app origin).
     v1.1.0 — 2026-09-26 — app-frame.js loads as a module (it imports app-frame-core.js).
 -->
@@ -29,10 +30,10 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, .28);
   }
   #aimeat-frame-bar button {
-    font: inherit; padding: 6px 14px; border-radius: 9999px; cursor: pointer;
+    font: inherit; min-height: 40px; padding: 6px 16px; border-radius: 9999px; cursor: pointer;
     border: 1px solid #ffffff66; background: transparent; color: #fff;
   }
-  #aimeat-frame-bar button.primary { background: #E8564A; border-color: #E8564A; }
+  #aimeat-frame-bar button.primary { background: #CC4034; border-color: #CC4034; }
   #aimeat-frame-bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 </style>
 <script type="module" src="/app-frame.js"></script>

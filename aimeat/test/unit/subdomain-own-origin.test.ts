@@ -264,6 +264,26 @@ describe('an app with no free label, or none at all (F-5f8a57e5fb)', () => {
         }
     });
 
+    it('a draft link that does not hold shows a person a page in their words, and an API caller the code', async () => {
+        await switchOff('alice', 'quiet.html');
+        await publish('alice', 'loud.html');
+        await saveDraft('loud.html', '<p>next');
+        const own = `${await label('alice', 'loud.html')}--draft.${APPS}`;
+        const words = { en: 'No app or page answers at this address.', fi: 'Tässä osoitteessa ei ole sovellusta eikä sivua.', es: 'Ninguna aplicación ni página responde en esta dirección.' };
+        for (const [host, path] of [[APPS, '/alice/quiet.html'], [own, '/']] as const) {
+            for (const [lang, text] of Object.entries(words)) {
+                const page = await hostRequest(base, `${path}?preview=wrong&lang=${lang}`, host, { headers: OPENS });
+                expect(page.status, `${host} ${lang}`).toBe(403);
+                expect(page.header('content-type')).toContain('text/html');
+                expect(page.body).toContain(text);
+                expect(page.body).not.toMatch(/JWS|TOKEN_INVALID|<span>404/);
+            }
+            const api = await hostRequest(base, `${path}?preview=wrong`, host, { headers: { accept: 'application/json' } });
+            expect(api.status).toBe(403);
+            expect(JSON.parse(api.body).error.code).toBe('TOKEN_INVALID');
+        }
+    });
+
     it('USE: an app that has its address is still sent to it, its draft link included', async () => {
         await publish('alice', 'loud.html');
         const own = await label('alice', 'loud.html');

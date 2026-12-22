@@ -16,9 +16,10 @@
  *   The node's session never leaves this page. The frame gets the app's grant and the app's own data.
  *
  *   A node with an app host serves the same page for an app whose own address the operator switched off,
- *   on the address such apps share (routes/subdomains.ts). No app's code has that origin, so the consent
- *   page can hand the code to this page there, as it cannot to an opaque document. The session cookie
- *   does not reach that address: the person signs in at their press, never silently.
+ *   on the address such apps share (routes/subdomains.ts). No app's code has that origin, on any route
+ *   (middleware/shared-app-host.ts holds it), so the consent page can hand the code to this page there,
+ *   as it cannot to an opaque document. The session cookie does not reach that address: the person
+ *   signs in at their press, never silently.
  *
  *   The page acts on a message only when it carries the frame's secret (app-frame-core.js fromFrame):
  *   every document the sandboxed frame loads has the origin 'null', a foreign page a link opened in
@@ -35,7 +36,9 @@
  * @version-history
  *   v1.5.0 — 2026-12-22 — Holds an app on the shared app host too (security review portion 30): the node names
  *     the app and its origin, the consent window opens on the node, and the grant given there is renewed
- *     here. A draft's consent window says the code is unpublished, as the silent sign-in does.
+ *     here. A draft's consent window says the code is unpublished, as the silent sign-in does. A draft has
+ *     its own storage and its own grant, on the node's address too, and the library's stored session is
+ *     not written to the browser on the shared app host.
  *   v1.4.0 — 2026-12-21 — The consent request's `prompt` 'key' reaches the consent window as 'create' does.
  *   v1.3.1 — 2026-10-07 — The storage area is picked by a constant, not by the message's value (code
  *     scanning alert 1699). The areas were null-prototype objects already, so nothing changes in use.
@@ -88,7 +91,10 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   var FOLLOW = ['aimeat-lang', 'aimeat-theme', 'aimeat-palette'];
   // On the shared app host the key carries the account behind the name too (inline-frame.ts, `holder`).
   var kept = app + (named.aimeatHolder ? '|' + named.aimeatHolder : '');
-  var KEYS = { ls: 'aimeat_frame_ls:' + kept, ss: 'aimeat_frame_ss:' + kept };
+  // The library's stored session, access token included (sdk-libs/auth/session.js persistSession). On the
+  // shared app host it is not written to the browser: the library asks this page again on every load and
+  // drops what it stored, so the copy has no use there, and that origin keeps every such app's data.
+  var NOT_KEPT = node ? 'aimeat_session' : '';
 
   document.title = file;
 
@@ -98,7 +104,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     try {
       var v = JSON.parse(store.getItem(key) || '{}');
       if (v && typeof v === 'object' && !Array.isArray(v)) {
-        Object.keys(v).forEach(function (k) { if (typeof v[k] === 'string') out[k] = v[k]; });
+        Object.keys(v).forEach(function (k) { if (typeof v[k] === 'string' && k !== NOT_KEPT) out[k] = v[k]; });
       }
     } catch (e) { /* no storage, or not ours: start empty */ }
     return out;
@@ -110,29 +116,50 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   }
   function local() { try { return window.localStorage; } catch (e) { return null; } }
   function session() { try { return window.sessionStorage; } catch (e) { return null; } }
-  var areas = { ls: local() ? readArea(local(), KEYS.ls) : Object.create(null), ss: session() ? readArea(session(), KEYS.ss) : Object.create(null) };
-  var sizes = { ls: sizeOf(areas.ls), ss: sizeOf(areas.ss) };
+  /** What an area is written as: all of it but the library's session on the shared app host. */
+  function written(map) {
+    return JSON.stringify(map, function (k, v) { return NOT_KEPT && k === NOT_KEPT ? undefined : v; });
+  }
+
+  // The published app and its draft are two sides, and neither gets what the other holds: somebody else may
+  // have written the draft. A side is its storage keys, the app's data and the grant given in the window.
+  // Which side a frame is on is decided from the address it is built with, never by a message of its code.
+  var sides = {};
+  function sideOf(draft) {
+    var name = draft ? 'draft' : 'live';
+    if (!sides[name]) {
+      var at = kept + (draft ? '|draft' : '');
+      var ls = local() ? readArea(local(), 'aimeat_frame_ls:' + at) : Object.create(null);
+      var ss = session() ? readArea(session(), 'aimeat_frame_ss:' + at) : Object.create(null);
+      sides[name] = {
+        unpublished: draft, keys: { ls: 'aimeat_frame_ls:' + at, ss: 'aimeat_frame_ss:' + at },
+        areas: { ls: ls, ss: ss }, sizes: { ls: sizeOf(ls), ss: sizeOf(ss) },
+        // The grant the person gave in the window, on the shared app host (renewed below).
+        given: null, changed: false,
+      };
+    }
+    return sides[name];
+  }
+  // The side of the frame on the page now.
+  var side = null;
 
   /** What the frame reads before its first byte: its own storage, the node's choices it follows, its secret. */
   function bootName(secret) {
     var ls = Object.create(null);
-    Object.keys(areas.ls).forEach(function (k) { ls[k] = areas.ls[k]; });
+    Object.keys(side.areas.ls).forEach(function (k) { ls[k] = side.areas.ls[k]; });
     var store = local();
     FOLLOW.forEach(function (k) {
       if (k in ls || !store) return;
       try { var v = store.getItem(k); if (typeof v === 'string') ls[k] = v; } catch (e) { /* nothing to follow */ }
     });
-    return nameFor({ origin: location.origin, secret: secret, ls: ls, ss: areas.ss });
+    return nameFor({ origin: location.origin, secret: secret, ls: ls, ss: side.areas.ss });
   }
 
   // ── The frame ──
   var frame = null;
   var secret = '';
-  // Whether the frame holds code that is not the app's published version: a draft opened with its
-  // preview token. Decided from the address each frame is built with.
-  var unpublished = false;
 
-  /** The frame's address: this page's own path, its query with mode=frame, and a hash. */
+  /** The frame's address: this page's own path, its query with mode=frame, and a hash. A draft is opened with its preview token. */
   function frameSrc(search, hash) {
     var query = new URLSearchParams(search);
     query.set('mode', 'frame');
@@ -142,7 +169,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   /** A new frame at `target`, with a new secret. The old frame, and whatever document it holds, goes. */
   function build(target) {
     secret = frameSecret();
-    unpublished = target.unpublished;
+    side = sideOf(target.unpublished);
     var next = document.createElement('iframe');
     next.id = 'aimeat-app-frame';
     next.setAttribute('sandbox', SANDBOX);
@@ -176,10 +203,15 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   function flush() {
     flushTimer = null;
     var ls = local(), ss = session();
-    try { if (ls) ls.setItem(KEYS.ls, JSON.stringify(areas.ls)); } catch (e) {
-      try { console.warn('[aimeat] this browser has no room left for the app\'s data; it is kept until the page closes.'); } catch (e2) { /* no console */ }
-    }
-    try { if (ss) ss.setItem(KEYS.ss, JSON.stringify(areas.ss)); } catch (e) { /* the same, for this tab */ }
+    Object.keys(sides).forEach(function (name) {
+      var s = sides[name];
+      if (!s.changed) return;
+      s.changed = false;
+      try { if (ls) ls.setItem(s.keys.ls, written(s.areas.ls)); } catch (e) {
+        try { console.warn('[aimeat] this browser has no room left for the app\'s data; it is kept until the page closes.'); } catch (e2) { /* no console */ }
+      }
+      try { if (ss) ss.setItem(s.keys.ss, written(s.areas.ss)); } catch (e) { /* the same, for this tab */ }
+    });
     // The frame's name is never written here: a later document of the frame could read it. A reload
     // inside the frame asks for a new frame instead (rebuild), which starts from what the app wrote.
   }
@@ -190,7 +222,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     // The constant, never the message's own value, indexes `areas`.
     var area = d.area === 'ls' ? 'ls' : d.area === 'ss' ? 'ss' : null;
     if (!area) return;
-    var map = areas[area];
+    var areas = side.areas, sizes = side.sizes, map = areas[area];
     if (d.action === 'clear') {
       areas[area] = Object.create(null);
       sizes[area] = 0;
@@ -207,6 +239,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     } else {
       return;
     }
+    side.changed = true;
     schedule();
   }
 
@@ -228,43 +261,44 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
    * address, which the node binds to this app. When the browser stops the window, a click on the bar
    * opens it.
    */
-  function consent(scope, manage, prompt) {
+  function consent(scope, manage, prompt, lang) {
     var redirect = node ? location.origin + '/' + encodeURIComponent(owner) + '/' + encodeURIComponent(file) : location.origin + location.pathname;
-    return consentWindow(app, scope, manage, redirect, showBar, prompt,
-      { node: node, unpublished: unpublished, keep: node ? function (data) { given = data; } : undefined });
+    // The side that asked keeps the grant, whichever one the frame is on when the person has decided.
+    var asker = side;
+    return consentWindow(app, scope, manage, redirect, function (onOpen, onLater) { showBar(onOpen, onLater, lang); }, prompt,
+      { node: node, unpublished: asker.unpublished, lang: lang, keep: node ? function (data) { asker.given = data; } : undefined });
   }
 
   /**
    * The grant the person gave in the window, on the shared app host. The node's session cookie does not
    * reach this address, so no grant comes without the person here; the one they gave is renewed with its
-   * refresh token, which stays on this page and is gone when the page closes.
+   * refresh token, which stays on this page and is gone when the page closes. Each side has its own.
    */
-  var given = null;
-  function renewed() {
-    var was = given;
+  function renewed(asker) {
+    var was = asker.given;
     return fetch('/v1/app-grants/token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({ grant_type: 'refresh_token', refresh_token: was.refresh_token }, unpublished ? { bytes: 'unpublished' } : {})),
+      body: JSON.stringify(Object.assign({ grant_type: 'refresh_token', refresh_token: was.refresh_token }, asker.unpublished ? { bytes: 'unpublished' } : {})),
     })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (!j || !j.ok || !j.data || !j.data.access_token) { given = null; return null; }
-        given = Object.assign({}, was, j.data);
-        return Object.assign({ ok: true }, forFrame(given));
+        if (!j || !j.ok || !j.data || !j.data.access_token) { asker.given = null; return null; }
+        asker.given = Object.assign({}, was, j.data);
+        return Object.assign({ ok: true }, forFrame(asker.given));
       })
       .catch(function () { return { ok: false, error: 'failed' }; });
   }
 
   /** The app's own grant with no window: renewed on the shared app host, asked of the node elsewhere. */
   function grant(scope) {
-    var opts = { unpublished: unpublished };
-    if (!given) return silentGrant(app, scope, opts);
-    return renewed().then(function (r) { return r || silentGrant(app, scope, opts); });
+    var opts = { unpublished: side.unpublished };
+    if (!side.given) return silentGrant(app, scope, opts);
+    return renewed(side).then(function (r) { return r || silentGrant(app, scope, opts); });
   }
 
   function signOut() {
     // The node's session is on the node's own address, which this page cannot sign out of.
-    given = null;
+    side.given = null;
     if (node) return Promise.resolve({ ok: false, error: 'other_address' });
     // A person ends the node's session from an app with a click, and a click in the frame activates
     // this page too. An app that asks with no click just before is refused, which is what stops an app
@@ -283,16 +317,18 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     fi: { text: 'Selaimesi esti kirjautumisikkunan.', open: 'Avaa ikkuna', later: 'Ei nyt' },
     es: { text: 'Tu navegador bloqueó la ventana de inicio de sesión.', open: 'Abrirla', later: 'Ahora no' },
   };
-  function words() {
-    var lang = '';
-    try { lang = (local() && local().getItem('aimeat-lang')) || ''; } catch (e) { /* none */ }
-    if (!WORDS[lang]) lang = String(navigator.language || 'en').slice(0, 2).toLowerCase();
-    return WORDS[lang] || WORDS.en;
+  /** The app's own language as its library told it, else the address, the stored choice, the browser. */
+  function words(appLang) {
+    var stored = '';
+    try { stored = (local() && local().getItem('aimeat-lang')) || ''; } catch (e) { /* none */ }
+    var asked = [appLang, new URLSearchParams(location.search).get('lang'), stored, String(navigator.language || '').slice(0, 2).toLowerCase()];
+    for (var i = 0; i < asked.length; i++) if (asked[i] && Object.prototype.hasOwnProperty.call(WORDS, asked[i])) return WORDS[asked[i]];
+    return WORDS.en;
   }
-  function showBar(onOpen, onLater) {
+  function showBar(onOpen, onLater, appLang) {
     var old = document.getElementById('aimeat-frame-bar');
     if (old) old.remove();
-    var w = words();
+    var w = words(appLang);
     var bar = document.createElement('div');
     bar.id = 'aimeat-frame-bar';
     bar.setAttribute('role', 'alert');
@@ -336,7 +372,8 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     }
     if (d.type !== 'aimeat_frame_req' || typeof d.id !== 'string') return;
     if (d.op === 'login') grant(String(d.scope || '')).then(function (r) { reply(e, d.id, d.op, r); });
-    else if (d.op === 'consent') consent(String(d.scope || ''), !!d.manage, d.prompt === 'create' || d.prompt === 'key' ? d.prompt : '').then(function (r) { reply(e, d.id, d.op, r); });
+    else if (d.op === 'consent') consent(String(d.scope || ''), !!d.manage, d.prompt === 'create' || d.prompt === 'key' ? d.prompt : '',
+      typeof d.lang === 'string' && Object.prototype.hasOwnProperty.call(WORDS, d.lang) ? d.lang : '').then(function (r) { reply(e, d.id, d.op, r); });
     else if (d.op === 'logout') signOut().then(function (r) { reply(e, d.id, d.op, r); });
     else reply(e, d.id, d.op, null);
   });

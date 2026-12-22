@@ -84,6 +84,9 @@
  *     node, so on aimeat.io a person with a password went through Create account and back.
  *   v1.12.0 — 2026-12-21 — An app that asked for the code key field (prompt=key, signIn({ key: true }))
  *     gets the dialog open on it: the holder types the key here, never in the app.
+ *   v1.13.0 — 2026-12-22 — A window opened to sign in, whose app already holds the permissions it asks for,
+ *     asks for one press (Continue) instead of the management screen with Save changes; the management
+ *     screen is one step behind it, and the gear in the app opens it as before.
  */
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -94,7 +97,7 @@ import { swallowed } from '/js/swallowed.js';
 import { showLoginModal, getStoredGhii, getNodeUrl, restoreSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { scopeSentence, areaLine, boundaryLines } from '/js/consent-vocab.js';
-import { isOwnApp, autoApproves, ownAppAsks } from './app-grant-auto.js';
+import { isOwnApp, autoApproves, ownAppAsks, onlyContinues } from './app-grant-auto.js';
 import { AskPage } from '/components/AskPage.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
@@ -120,6 +123,7 @@ export default function AppGrant() {
   const [details, setDetails] = useState(false); // exact per-scope list + checkboxes, collapsed by default
   const [selected, setSelected] = useState(() => new Set());
   const [existingGrant, setExistingGrant] = useState(null); // the grant this app already holds (manage mode)
+  const [managing, setManaging] = useState(false); // the person opened the management screen from the one-press sign-in
   const [ownApp, setOwnApp] = useState(false); // server-verified: origin-bound request for the signed-in owner's own app
 
   const requestId = new URLSearchParams(window.location.search).get('req') || '';
@@ -347,16 +351,30 @@ export default function AppGrant() {
     !existingGrant && req.origin_bound && tr('appGrant.assureNext', 'Next time it signs you in without this screen.'),
   ].filter(Boolean);
 
+  const who = {
+    // The app's own icon (an address or one sign), or the first letter of its name.
+    picture: icon && iconIsUrl ? html`<img src=${icon} alt="" />` : null,
+    text: icon || monogram,
+    name: req.app_name,
+    meta: req.app_origin,
+    mark: html`<${Mark} kind="status" tone=${ownApp ? 'fine' : 'attention'}>${ownApp ? tr('appGrant.ownBadge', 'Your app') : tr('appGrant.externalBadge', 'External app')}<//>`,
+  };
+
+  // Opened to sign in, and the grant already covers what the app asks: one press, and the management
+  // screen one step behind it (v1.13.0).
+  if (!managing && onlyContinues(req, existingGrant)) {
+    return html`
+      <${AskPage} who=${who} title=${tr('appGrant.continueTitle', 'Continue to {app}', { app: req.app_name })}
+        doors=${html`
+          <${Action} onClick=${() => { setDetails(true); setManaging(true); }} disabled=${submitting}>${tr('appGrant.manageTitle', 'Manage this app’s access')}<//>
+          <${Loud} onClick=${approve} disabled=${submitting}>${submitting ? tr('appGrant.signingIn', 'Signing you in…') : tr('appGrant.continueCta', 'Continue')}<//>`}>
+        <${Note} kind="lead">${tr('appGrant.continueBody', 'You have already given this app the permissions it asks for. When you continue, you are signed in to the app.')}<//>
+      <//>`;
+  }
+
   return html`
     <${AskPage}
-      who=${{
-        // The app's own icon (an address or one sign), or the first letter of its name.
-        picture: icon && iconIsUrl ? html`<img src=${icon} alt="" />` : null,
-        text: icon || monogram,
-        name: req.app_name,
-        meta: req.app_origin,
-        mark: html`<${Mark} kind="status" tone=${ownApp ? 'fine' : 'attention'}>${ownApp ? tr('appGrant.ownBadge', 'Your app') : tr('appGrant.externalBadge', 'External app')}<//>`,
-      }}
+      who=${who}
       title=${existingGrant
         ? tr('appGrant.manageTitle', 'Manage this app’s access')
         : tr('appGrant.connectTitle', 'Connect {app} to your account', { app: req.app_name })}

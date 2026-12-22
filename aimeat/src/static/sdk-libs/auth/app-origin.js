@@ -40,6 +40,7 @@ import { emit } from './events.js';
 import { b64url, pkce } from './pkce.js';
 import { inIsolatedFrame, withoutFramePage, askFrameHost } from './app-frame.js';
 import { readLang } from '../_core/lang.js';
+import { appLang } from './i18n.js';
 
 // ── App-origin seamless SSO (H-2) ──
 // When this SDK runs on an APP ORIGIN (a *.apps.<domain> host, different from the node/apex), the
@@ -146,7 +147,10 @@ export async function requestConsentPopup(app, scopeStr, manage, prompt, tell) {
   // window this frame opened could not hand the code back to an opaque origin. The page may take as
   // long as the person reads; it answers null when they close the window or say no.
   if (inIsolatedFrame()) {
-    return askFrameHost('consent', { scope: scopeStr || appDeclaredScopes(), manage: !!manage, prompt: hint }, 15 * 60 * 1000);
+    var given = await askFrameHost('consent', { scope: scopeStr || appDeclaredScopes(), manage: !!manage, prompt: hint, lang: appLang() }, 15 * 60 * 1000);
+    if (!given || given.error !== 'failed') return given;
+    if (tell) tell('failed');
+    return null;
   }
   var apexOrigin;
   try { apexOrigin = new URL(APEX_URL).origin; } catch { return null; }

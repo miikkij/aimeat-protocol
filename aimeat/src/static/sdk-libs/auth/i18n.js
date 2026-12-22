@@ -6,9 +6,10 @@
  *   'aimeat-lang' localStorage key + cookie the header uses so the choice stays in sync with the SPA.
  *   loadModalI18n fetches en.json (base) + <lang>.json (overrides) from the node and returns just the
  *   modal.* strings with the 'modal.' prefix stripped. Extracted from auth-lib-part2.ts.
- * @structure MODAL_LANG_KEY · MODAL_LANGS · currentModalLang() · flattenModalI18n() · loadModalI18n(lang).
+ * @structure MODAL_LANG_KEY · MODAL_LANGS · currentModalLang() · appLang() · flattenModalI18n() · loadModalI18n(lang).
  * @usage import { currentModalLang, loadModalI18n } from './i18n.js';
  * @version-history
+ *   v1.2.0 — 2026-12-22 — appLang(): the language the app's page speaks now, for the sign-in bar.
  *   v1.1.1 — 2026-10-05 — The language comes from _core/lang.js, the one resolver (secaudit 2026-10, M7).
  *   v1.1.0 — 2026-08-12 — Spanish added; the language list is one array rather than four comparisons.
  *   v1.0.0 — 2026-07-19 — Extracted from src/routes/libs/auth-lib-part2.ts (SDK-libs migration Phase 3).
@@ -24,6 +25,28 @@ export var MODAL_LANGS = ['en', 'fi', 'es'];
 /** The modal's language: ?lang=, stored choice, cookie, browser, English (_core/lang.js). */
 export function currentModalLang() {
   return /** @type {string} */ (readLang(MODAL_LANGS));
+}
+
+/** What <html lang> says, as one of the modal's languages, or ''. */
+function pageLangAttr() {
+  if (typeof document === 'undefined' || !document.documentElement) return '';
+  var v = String(document.documentElement.lang || '').slice(0, 2).toLowerCase();
+  return MODAL_LANGS.indexOf(v) >= 0 ? v : '';
+}
+// The page's own words before any script changed them: many pages carry a language in <html lang> that
+// the app then replaces, and one that never touches it may still answer ?lang=.
+var servedLangAttr = pageLangAttr();
+
+/**
+ * The language the app speaks now, for what this library puts on the app's page: the one the app set on
+ * <html lang>, else ?lang=, else the one the page was served in, else the reader's (currentModalLang).
+ * @returns {string}
+ */
+export function appLang() {
+  var now = pageLangAttr();
+  if (now && now !== servedLangAttr) return now;
+  var asked = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lang') || '';
+  return MODAL_LANGS.indexOf(asked) >= 0 ? asked : now || currentModalLang();
 }
 
 export function flattenModalI18n(obj, prefix, out) {

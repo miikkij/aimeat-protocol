@@ -38,6 +38,7 @@ import { appIsolationMode } from '../../services/app/isolation.js';
 import { isPackageApp } from '../../services/packages/install/package-approvals.js';
 import { appCsp } from '../../utils/app-csp.js';
 import { escapeHtml } from '../../utils/html-escape.js';
+import { markFramePage } from '../../middleware/shared-app-host.js';
 import { appFrameHostHtml, withFrameShim } from '../../utils/app-frame-assets.js';
 
 /** host: the page that holds the frame · sandboxed: the bytes in an opaque origin · plain: as before. */
@@ -117,6 +118,7 @@ export function opensSharedFrame(req: Request): boolean {
 export function sendSharedFrameHost(res: Response, app: string, nodeOrigin: string, holder: string): void {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Content-Security-Policy', FRAME_HOST_CSP.replace("frame-ancestors 'self'", `frame-ancestors 'self' ${nodeOrigin}`));
+  markFramePage(res);
   // One address answers with this page or with the bytes, by who asks.
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');

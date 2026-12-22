@@ -22,9 +22,11 @@
  *
  *   A static file with tokens, filled here and escaped, as the privacy and connect pages are
  *   (routes/portal.ts serveStaticPage): no HTML is built in a handler (.claude/rules/backend.md).
- * @structure sendNotFound(req, res, config, body) · notFoundPageHtml(locale, baseUrl) (exported for the test)
+ * @structure sendNotFound(req, res, config, body, status) · notFoundPageHtml(locale, baseUrl) (exported for the test)
  * @usage sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'Unknown subdomain'));
  * @version-history
+ *   v1.1.0 — 2026-12-22 — sendNotFound takes a status: a draft link that does not hold (403) shows a browser
+ *     this page, and an API caller the same JSON and code as before.
  *   v1.0.1 — 2026-11-15 — A path ending in a static asset's extension (.js, .css, .map, an image, a
  *     font) gets the JSON 404 even when the caller ranks text/html first: a missing script or source
  *     map is not a page (e2e-search-visibility, nightly 43705345234). An app's .html address still
@@ -65,7 +67,7 @@ function pageTemplate(): string | null {
 }
 
 /** The filled page in one language. Every token is escaped; a token the template names and this does not fill stays visible, which a test reads. */
-export function notFoundPageHtml(locale: Locale, baseUrl: string): string | null {
+export function notFoundPageHtml(locale: Locale, baseUrl: string, status: 403 | 404 = 404): string | null {
   const tpl = pageTemplate();
   if (tpl === null) return null;
   const t = createT(locale);
@@ -77,6 +79,7 @@ export function notFoundPageHtml(locale: Locale, baseUrl: string): string | null
     LEAD: t('notFoundPage.lead'),
     HINT: t('notFoundPage.hint'),
     HOME: t('notFoundPage.home'),
+    STATUS: String(status),
   };
   // The header comment carries the token syntax in its prose; only the document after it is filled.
   const body = tpl.replace(/^[\s\S]*?(?=<html)/, '<!DOCTYPE html>\n');
@@ -86,17 +89,19 @@ export function notFoundPageHtml(locale: Locale, baseUrl: string): string | null
 /**
  * Answer 404: the page for a browser's navigation, the JSON `body` for everyone else. `Vary: Accept`
  * on both, so a cache between the node and the caller never hands one caller the other's answer.
+ * `status` is another refusal of an address a person opened: a draft link that is wrong or too old is
+ * 403, and to its reader it is the same page as a link whose draft is gone.
  */
-export function sendNotFound(req: Request, res: Response, config: AimeatConfig, body: AimeatResponse): void {
+export function sendNotFound(req: Request, res: Response, config: AimeatConfig, body: AimeatResponse, status: 403 | 404 = 404): void {
   res.vary('Accept');
   if ((req.method === 'GET' || req.method === 'HEAD') && !STATIC_ASSET.test(req.path) && prefersHtmlPage(req)) {
-    const html = notFoundPageHtml(servedPageLocale(req, config.siteLinks?.defaultLocale), config.baseUrl);
+    const html = notFoundPageHtml(servedPageLocale(req, config.siteLinks?.defaultLocale), config.baseUrl, status);
     if (html !== null) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex');
-      res.status(404).type('text/html; charset=utf-8').send(html);
+      res.status(status).type('text/html; charset=utf-8').send(html);
       return;
     }
   }
-  res.status(404).json(body);
+  res.status(status).json(body);
 }

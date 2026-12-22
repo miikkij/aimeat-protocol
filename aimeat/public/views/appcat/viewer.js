@@ -32,6 +32,8 @@
  * @usage import { openViewer, previewTarget } from '/views/appcat/viewer.js';
  *        openViewer({ title: name + ' — ' + x('wc.previewTitle'), html, target: previewTarget(owner, file) });
  * @version-history
+ *   v1.3.0 — 2026-12-22 — The consent window is asked as unpublished code, as the silent grant is: it gave
+ *     previewed code a token of the published app, with no screen for the app's owner (review portion 30).
  *   v1.2.0 — 2026-10-05 — Secaudit 2026-10, WEB-1 and WEB-2: each preview frame gets a secret in its
  *     boot data (app-frame-core.js bootName) and the page answers only a message that carries it
  *     (fromFrame), on the request's MessagePort; a frame document without boot data gets the preview
@@ -136,7 +138,9 @@ async function consentForPreview(app, scope, manage) {
     // The browser stopped the window; the preview's own button is the click to try again from.
     notice(x('preview.popupBlocked'), 'error');
     cancel();
-  });
+  // The code here is never the published version, and the window says so as the silent grant below does:
+  // the person sees what it asks for, and the token's app space work is on the draft side.
+  }, '', { unpublished: true });
 }
 
 const deps = {

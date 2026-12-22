@@ -22,6 +22,7 @@
  *   const spaPath = resolvePublicFile('spa.html');
  *   if (spaPath) serveSpa(res, spaPath, config, '/v1/glossary');
  * @version-history
+ *   v1.20.0 — 2026-12-22 — On the shared app host the shell answers with a redirect to the same page on the node.
  *   v1.19.0 — 2026-12-02 — The shell's stylesheet links are joined, run by run, into one file each
  *     (utils/stylesheet-bundle.ts): a first visit made 273 stylesheet requests. The modules the shell
  *     imports at run time point at the build's bundles (utils/module-bundle.ts): 152-441 modules.
@@ -194,6 +195,13 @@ export function serveSpa(
    */
   liveMarkdown?: string,
 ): void {
+  // The shared app host holds no session and gives no document of its own an origin there
+  // (middleware/shared-app-host.ts): a page of the node opens on the node, where a person can use it.
+  if (res.req?.appOrigin && !res.req.subdomain) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, config.baseUrl.replace(/\/$/, '') + res.req.originalUrl);
+    return;
+  }
   // A session from before the hint cookie gets it on this page load, so the shell restores it at boot.
   if (res.req) restoreSessionHint(res.req, res, config);
   // A node that shows its content to its own accounts only: the shell is served to everybody (a page

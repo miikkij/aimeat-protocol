@@ -10,6 +10,9 @@
  *   the draft's token works on the draft side of the app's space.
  *   It also covers an authorize request with no app name, which the sign-in library sends when the silent
  *   sign-in gave no answer: the node takes the app served at the redirect's own address.
+ *   Two walks hold the rule the page there stands on (src/middleware/shared-app-host.ts): what another
+ *   account wrote, on every route that serves it, and every GET path of the contract, give the browser no
+ *   document with the shared host's own origin; the first also on another app's own address.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-shared-host
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
@@ -17,6 +20,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 import { hostRequest } from './helpers/host-request.js';
 import { nodeEntryArgs } from './helpers/node-entry.js';
@@ -53,6 +57,10 @@ const OPENS = { Accept: 'text/html', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mo
 const IN_FRAME = { ...OPENS, 'Sec-Fetch-Dest': 'iframe' };
 const onShared = (path: string, headers: Record<string, string> = { Accept: 'text/html' }) =>
     hostRequest(BASE, path, `${APP_HOST}:${PORT}`, { headers: { 'x-app-origin': '1', ...headers } });
+
+/** One of the policies the browser enforces gives the document an opaque origin. */
+const opaque = (r: { header(n: string): string | null }) => (r.header('content-security-policy') ?? '').split(', ')
+    .some(p => /(^|; *)sandbox( |;|$)/.test(p) && !p.includes('allow-same-origin'));
 
 /** Start the sign-in window's request as the page on the shared host does. suite-hygiene: tests the oauth round of an app grant. */
 async function authorize(app: string, redirectUri: string, extra: Record<string, string> = {}) {
@@ -187,6 +195,67 @@ async function run(): Promise<void> {
         const grant = await approve(started, b.token);
         assert(grant.app === `${a.name}/loud.html`, `the grant's app: ${grant.app}`);
         for (const nowhere of [`${SHARED}/`, `http://nosuch.${APP_HOST}:${PORT}/`]) expectRefusal((await authorize('', nowhere)).res, 400, 'INVALID_APP');
+    });
+
+    await test('what B wrote runs neither with the shared host\'s own origin nor on A\'s app address, on every route that serves it', async () => {
+        const MARK = 'BOBS-CODE';
+        const html = `<!doctype html><title>x</title><script>window.x="${MARK}"</script>`;
+        const enc = (s: string) => Buffer.from(s, 'utf8').toString('base64');
+        const mine = (path: string, body: unknown, method = 'POST') => call(path, { token: b.token, method, body });
+        const done = (r: Answer, what: string) => assert([200, 201].includes(r.status), `${what}: ${show(r)}`);
+        for (const v of ['1', '2']) done(await mine('/v1/apps', { filename: 'theirs.html', name: 'Theirs', description: 'd', content: enc(html + v) }), `version ${v}`);
+        done(await mine('/v1/apps/theirs.html', { forkable: true, legal: { terms: { format: 'html', content: html } } }, 'PATCH'), 'terms');
+        done(await call(`/v1/apps/${b.name}/theirs.html/fork`, { token: b.token, body: { new_filename: 'copy.html' } }), 'fork');
+        const links: string[] = [];
+        for (const f of ['theirs.html', 'only-draft.html']) {
+            done(await mine(`/v1/apps/${b.name}/${f}/draft`, { content: enc(html) }, 'PUT'), `draft of ${f}`);
+            const token = (await call(`/v1/apps/${b.name}/${f}/draft/preview-token`, { token: b.token, body: {} })).body.data.token as string;
+            for (const at of [`/v1/apps/${b.name}/${f}`, `/${b.name}/${f}`]) links.push(...['', '&mode=inline', '&mode=frame'].map(m => `${at}?preview=${encodeURIComponent(token)}${m}`));
+        }
+        const files: Array<[string, string, string]> = [['x.html', 'text/html', html], ['x.xhtml', 'application/xhtml+xml', html],
+            ['x.svg', 'image/svg+xml', `<svg xmlns="http://www.w3.org/2000/svg"><script>/*${MARK}*/</script></svg>`], ['x.xml', 'application/xml', `<a>${MARK}</a>`], ['x.js', 'text/javascript', `/*${MARK}*/`]];
+        for (const [key, mime_type, data] of files) done(await mine('/v1/storage', { key, mime_type, data: enc(data), visibility: 'public' }), key);
+        done(await mine('/v1/portfolio/upload', { html }, 'PUT'), 'welcome page');
+        const app = `/v1/apps/${b.name}`;
+        const paths = [
+            ...links, ...['theirs.html', 'copy.html'].flatMap(f => ['', '?mode=inline', '?mode=frame', '?version=1', '?version=1&mode=inline', '?download=1', '?mode=other'].map(q => `${app}/${f}${q}`)),
+            `/${b.name}/theirs.html`, `/${b.name}/theirs`, `/${b.name}/theirs.html?mode=frame`, `${app}/theirs.html/legal/terms`, `${app}/theirs.html/screenshot`, `${app}/theirs.html/icon`,
+            ...files.map(([key]) => `/v1/pub/${b.name}@aimeat-local-001-dev/${key}`), ...files.map(([key]) => `/v1/pub/${b.name}/${key}`),
+            `/v1/portfolio/${b.name}`, `/v1/portfolio/data/${b.name}`, `/v1/designbook/genre-ledger/preview`,
+        ];
+        let served = 0;
+        for (const host of [APP_HOST, `${await labelOf('loud.html')}.${APP_HOST}`]) {
+            for (const path of paths) {
+                for (const headers of [OPENS, IN_FRAME, { Accept: '*/*' }]) {
+                    const r = await hostRequest(BASE, path, `${host}:${PORT}`, { headers });
+                    if (!r.body.includes(MARK) || r.status >= 300) continue;
+                    served++;
+                    const type = r.header('content-type') ?? '';
+                    assert(opaque(r) || (host !== APP_HOST && !/html|xml|svg/.test(type)) || /attachment/.test(r.header('content-disposition') ?? ''), `${host}${path}: ${type} ${r.header('content-security-policy')?.slice(0, 120)}`);
+                    if (host === APP_HOST) assert(opaque(r) && r.header('x-content-type-options') === 'nosniff', `${path}: ${type} runs with the shared host's own origin: ${r.header('content-security-policy')?.slice(0, 120)}`);
+                }
+            }
+        }
+        assert(served > 20, `the walk met B's code ${served} times`);
+    });
+
+    await test('no path of the node\'s own contract answers the shared host with a document of its own origin', async () => {
+        const yaml = readFileSync(new URL('../../openapi.yaml', import.meta.url), 'utf8').split('\n');
+        const paths = yaml.flatMap((line, i) => (/^ {2}\/[^{}]*:$/.test(line) && /^ {4}get:/m.test(yaml.slice(i + 1, i + 200).join('\n').split(/^ {2}\//m)[0]!) ? [line.trim().slice(0, -1)] : []));
+        assert(paths.length > 200, `the contract's GET paths: ${paths.length}`);
+        const pages = ['/', '/spa.html', '/v1/profile', '/v1/admin', '/v1/admin/setup', '/v1/portal', '/app-silent.html', '/not-found.html', '/nothing-here', '/v1/libs/aimeat-auth.js', '/llms.txt', '/robots.txt', '/favicon.svg'];
+        let seen = 0;
+        for (const path of [...new Set([...pages, ...paths])]) {
+            // A stream does not end by itself; its headers are what this test reads, and it is no document.
+            const r = await Promise.race([onShared(path, OPENS), new Promise<null>(ok => setTimeout(ok, 3000, null))]);
+            if (!r || (r.status >= 300 && r.status < 400)) continue;
+            seen++;
+            const type = r.header('content-type') ?? '';
+            assert(opaque(r) || /^(image\/(?!svg)|audio\/|video\/|application\/pdf|text\/plain)/.test(type), `${path}: ${r.status} ${type} ${r.header('content-security-policy')?.slice(0, 120)}`);
+        }
+        assert(seen > 150, `the walk read ${seen} answers`);
+        const profile = await onShared('/v1/profile', OPENS);
+        assert(profile.status === 302 && profile.header('location') === `${BASE}/v1/profile`, `a page of the node opens on the node: ${profile.status} ${profile.header('location')}`);
     });
 
     await test('USE: an app that has its address still opens at it, from the shared host too', async () => {

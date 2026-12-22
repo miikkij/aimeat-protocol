@@ -472,13 +472,13 @@ async function serveDraftPreview(
     claim = await verifyDraftToken(token);
   } catch (err) {
     const code = err instanceof DraftTokenError ? err.code : 'TOKEN_INVALID';
-    res.status(403).json(error(config.nodeId, code, err instanceof Error ? err.message : 'Invalid draft preview token'));
+    sendNotFound(req, res, config, error(config.nodeId, code, err instanceof Error ? err.message : 'Invalid draft preview token'), 403);
     return;
   }
   // Bind the token to THIS subdomain's app: same filename, same owner.
   const claimBareOwner = localAccountName(claim.sub);
   if (claim.filename !== filename || claimBareOwner !== bareOwner) {
-    res.status(403).json(error(config.nodeId, 'TOKEN_INVALID', 'Draft preview token does not match this app'));
+    sendNotFound(req, res, config, error(config.nodeId, 'TOKEN_INVALID', 'Draft preview token does not match this app'), 403);
     return;
   }
   const draft = await storage.getAppDraft(claim.sub, filename);

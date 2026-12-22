@@ -142,6 +142,70 @@ describe('the page around an app on the shared app host', () => {
         expect(calls.find(c => c.body?.grant_type === 'refresh_token')?.body.bytes).toBe('unpublished');
     });
 
+    it('says when the person agreed and the node gave no grant, which a closed window does not', async () => {
+        await open('/alice/quiet.html', SHARED);
+        for (const answer of [() => ({ ok: false, error: { code: 'INVALID_GRANT' } }), () => { throw new Error('the node is down'); }]) {
+            tokenAnswer = answer;
+            opened.length = 0;
+            expect(await signIn()).toEqual({ ok: false, error: 'failed' });
+        }
+        expect(await ask('login')).toMatchObject({ error: 'login_required' });
+        opened.length = 0;
+        const closed = ask('consent');
+        await vi.waitFor(() => expect(opened).toHaveLength(1));
+        popup.closed = true;
+        expect(await closed).toBeNull();
+    });
+
+    it('the bar over a blocked window speaks the app\'s language, then the address\'s, and its button opens the window', async () => {
+        for (const [path, lang, text] of [
+            ['/alice/quiet.html', 'fi', 'Selaimesi esti kirjautumisikkunan.'],
+            ['/alice/quiet.html?lang=fi', undefined, 'Selaimesi esti kirjautumisikkunan.'],
+            ['/alice/quiet.html?lang=fi', 'es', 'Tu navegador bloqueó la ventana de inicio de sesión.'],
+            ['/alice/quiet.html', 'sv', 'Your browser blocked the sign-in window.'],
+        ] as const) {
+            await open(path, SHARED);
+            const parts: any[] = [];
+            const made = g.document.createElement;
+            g.document.createElement = () => { const e: any = { ...made(), style: {}, listeners: {}, appendChild() {}, remove() {}, focus() {}, addEventListener(_t: string, fn: any) { this.press = fn; } }; parts.push(e); return e; };
+            popup = null;
+            opened.length = 0;
+            const answer = ask('consent', lang ? { lang } : {});
+            await vi.waitFor(() => expect(parts.length).toBe(4));
+            expect(parts[1].textContent, `${path} ${lang}`).toBe(text);
+            expect(new URL(opened[0]!).searchParams.get('lang'), 'the consent page speaks it too').toBe(lang && lang !== 'sv' ? lang : null);
+            popup = { closed: false };
+            parts[2].press();
+            await vi.waitFor(() => expect(opened).toHaveLength(2));
+            popup.closed = true;
+            await answer;
+        }
+    });
+
+    it('a draft and the published app keep their data and their grant apart, on this host and on the node\'s address', async () => {
+        const boot = () => JSON.parse(frame.name.slice('aimeat-frame:'.length));
+        const write = (value: string) => tell({ source: frame.contentWindow, origin: 'null', data: { type: 'aimeat_frame_store', area: 'ls', action: 'set', key: 'note', value, secret: secret() } });
+        const reload = (path: string) => tell({ source: frame.contentWindow, origin: 'null', data: { type: 'aimeat_frame_boot', path } });
+        for (const [path, dataset] of [['/alice/quiet.html', SHARED], ['/v1/apps/alice/quiet.html', {}]] as const) {
+            await open(path, dataset);
+            write('live');
+            reload(`${path}?preview=tok`);
+            expect(boot().ls, `${path}: the draft`).toEqual({});
+            write('draft');
+            reload(path);
+            expect(boot().ls.note, `${path}: USE, the published app`).toBe('live');
+            reload(`${path}?preview=tok`);
+            expect(boot().ls.note, `${path}: USE, the draft keeps its own`).toBe('draft');
+        }
+        // The grant given to the published app is not renewed for the draft in the same page.
+        await open('/alice/quiet.html', SHARED);
+        await signIn();
+        reload('/alice/quiet.html?preview=tok');
+        expect(await ask('login')).toMatchObject({ error: 'login_required' });
+        reload('/alice/quiet.html');
+        expect(await ask('login')).toMatchObject({ ok: true, access_token: 'token-2' });
+    });
+
     it('keeps the app\'s data under the account behind the name', async () => {
         store.set('aimeat_frame_ls:alice/quiet.html|mark1', '{"note":"mine"}');
         await open('/alice/quiet.html', SHARED);

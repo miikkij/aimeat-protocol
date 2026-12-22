@@ -9,6 +9,8 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-22 — A draft link on the shared app host goes to the draft's own address, as on the node's
+ *     address (security review portion 30).
  *   2026-12-16 — The grant the redirect mints names the app's access code, and a grant is checked
  *     against the code the app has now, so a changed or removed code ends it at once (security review
  *     portion 23, F-a87dd6fd14).
@@ -432,14 +434,14 @@ export function registerReadRoutes(
                 claim = await verifyDraftToken(previewToken);
             } catch (err) {
                 const code = err instanceof DraftTokenError ? err.code : 'TOKEN_INVALID';
-                res.status(403).json(error(config.nodeId, code, err instanceof Error ? err.message : 'Invalid draft preview token'));
+                sendNotFound(req, res, config, error(config.nodeId, code, err instanceof Error ? err.message : 'Invalid draft preview token'), 403);
                 return;
             }
             // The token is scoped to one filename and one owner; the URL must name both. Without per-app
             // origins the URL decides the app address the draft runs at, and every preview_url names the
             // draft owner (services/app/draft-preview.ts; secaudit2026oct22).
             if (claim.filename !== filename || !isSameAccount(claim.sub, owner)) {
-                res.status(403).json(error(config.nodeId, 'TOKEN_INVALID', 'Draft preview token does not match this app'));
+                sendNotFound(req, res, config, error(config.nodeId, 'TOKEN_INVALID', 'Draft preview token does not match this app'), 403);
                 return;
             }
             const draftOwnerGhii = claim.sub;
@@ -452,8 +454,10 @@ export function registerReadRoutes(
             }
             // H-2: never execute runnable draft HTML on the authenticated apex origin.
             // When the app origin is provisioned and this request is on the apex, 301 to
-            // the isolated origin, preserving the preview token so the draft is served there.
-            if (config.appOriginEnabled && config.appHost && !req.appOrigin) {
+            // the isolated origin, preserving the preview token so the draft is served there. The shared
+            // app host (no label) is sent on too, as a runnable request is below: it served the draft
+            // with that host's own origin, where the page around other apps keeps their sign-in.
+            if (config.appOriginEnabled && config.appHost && (!req.appOrigin || !req.subdomain)) {
                 const base = await appOriginUrl(config, storage, draftOwnerGhii, filename);
                 const sep = base.includes('?') ? '&' : '?';
                 res.redirect(301, `${base}${sep}preview=${encodeURIComponent(previewToken)}`);

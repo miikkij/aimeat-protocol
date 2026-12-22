@@ -19,8 +19,9 @@
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { APEX_URL } from './config.js';
-import { currentModalLang } from './i18n.js';
+import { appLang } from './i18n.js';
 import { requestConsentPopup } from './app-origin.js';
+import { nodeUnreachable } from './last-identity.js';
 
 export var NOTICE_WORDS = {
   en: {
@@ -59,8 +60,9 @@ function button(text, loud, onPress) {
   var b = document.createElement('button');
   b.setAttribute('type', 'button');
   b.textContent = text;
-  b.style.cssText = 'font:inherit;padding:6px 14px;border-radius:9999px;cursor:pointer;color:#fff;border:1px solid '
-    + (loud ? '#E8564A;background:#E8564A' : '#ffffff66;background:transparent');
+  // The same button as the frame page's bar (src/static/app-frame.html): 40px, white on this red is 4.8:1.
+  b.style.cssText = 'font:inherit;min-height:40px;padding:6px 16px;border-radius:9999px;cursor:pointer;color:#fff;border:1px solid '
+    + (loud ? '#CC4034;background:#CC4034' : '#ffffff66;background:transparent');
   b.addEventListener('click', onPress);
   return b;
 }
@@ -73,7 +75,7 @@ function button(text, loud, onPress) {
  */
 export function showNotice(kind, onOpen) {
   hideNotice();
-  var words = NOTICE_WORDS[currentModalLang()] || NOTICE_WORDS.en;
+  var words = NOTICE_WORDS[appLang()] || NOTICE_WORDS.en;
   // Empty in a build with no node address: the sentence stays readable.
   var node = String(APEX_URL || '').replace(/^https?:\/\//, '').split('/')[0];
   var next = document.createElement('div');
@@ -113,9 +115,16 @@ export async function visibleGrant(answer, prompt, install) {
     return grant && grant.access_token ? Object.assign({}, grant, { app: grant.app || r.app || null, own: !!grant.own }) : null;
   }
   function ask() {
-    return requestConsentPopup(r.app || '', r.scope, false, prompt, function (kind) {
+    var said = false;
+    function tell(kind) {
+      said = true;
       showNotice(kind, function () { ask().then(function (late) { if (late) install(late); }); });
-    }).then(named);
+    }
+    return requestConsentPopup(r.app || '', r.scope, false, prompt, tell).then(function (grant) {
+      // A closed window is the person's answer, unless there was no node to show them anything in it.
+      if (!grant && !said) nodeUnreachable().then(function (down) { if (down && !bar) tell('failed'); });
+      return named(grant);
+    });
   }
   return ask();
 }

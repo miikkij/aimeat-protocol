@@ -38,6 +38,8 @@ function el(tag: string): any {
         tagName: tag.toUpperCase(), style: {}, attrs: {} as Record<string, string>, children: [] as any[], parentNode: null, textContent: '',
         setAttribute(k: string, v: string) { this.attrs[k] = v; },
         getAttribute(k: string) { return this.attrs[k] ?? null; },
+        // As in a browser, the property and the attribute are one value.
+        get lang() { return this.attrs.lang ?? ''; },
         addEventListener(t: string, fn: () => void) { (listeners[t] ??= []).push(fn); },
         removeEventListener() {},
         click() { (listeners.click ?? []).forEach(fn => fn()); },
@@ -85,6 +87,9 @@ async function approve(): Promise<void> {
     await new Promise(r => setTimeout(r, 5));
     post({ type: 'aimeat_app_grant', code: 'agc-1', state });
 }
+
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+const sign = async (): Promise<any> => await import('../../src/static/sdk-libs/auth/sign-in-notice.js');
 
 let auth: any;
 beforeAll(async () => {
@@ -219,6 +224,63 @@ describe('the bar that says why there is no sign-in', () => {
         bar()!.press('Try again');
         await vi.waitFor(() => expect(opened).toHaveLength(2));
     });
+    it('an app in the node\'s frame says the same when its page got no grant', async () => {
+        g.window.__AIMEAT_FRAME__ = { v: 1, host: true, origin: APP_ORIGIN, secret: 's' };
+        const asked: any[] = [];
+        g.window.parent = { postMessage: (m: any, _to: string, ports: any[]) => {
+            asked.push(m);
+            const result = m.op === 'login' ? { ok: false, error: 'login_required', app: 'bob/x.html' } : { ok: false, error: 'failed' };
+            ports[0].postMessage({ type: 'aimeat_frame_res', id: m.id, op: m.op, result });
+        } };
+        g.document.documentElement.attrs.lang = 'fi';
+        try {
+            expect(await auth.signIn()).toBeNull();
+            expect(bar()).toMatchObject({ kind: 'failed', text: 'Kirjautuminen jäi kesken.' });
+            expect(asked.at(-1)).toMatchObject({ op: 'consent', lang: 'fi' });
+            bar()!.press('Yritä uudelleen');
+            await vi.waitFor(() => expect(asked.filter(m => m.op === 'consent')).toHaveLength(2));
+            await vi.waitFor(() => expect(bar()?.kind).toBe('failed'));
+        } finally { g.window.parent = g.window; delete g.document.documentElement.attrs.lang; }
+    });
+    it('a window that closed because there was no node to fill it', async () => {
+        bridge = refusedFrame;
+        const reach = g.fetch;
+        g.fetch = async () => { throw new Error('no answer'); };
+        try {
+            const pending = auth.signIn();
+            await vi.waitFor(() => expect(opened).toHaveLength(1), { timeout: 15_000 });
+            popup.closed = true;
+            expect(await pending).toBeNull();
+            await vi.waitFor(() => expect(bar()?.kind).toBe('failed'));
+        } finally { g.fetch = reach; }
+    });
+    it('speaks the language of the app\'s page first, then the address, then the stored choice', async () => {
+        const { showNotice } = await sign();
+        const html = g.document.documentElement;
+        const said = () => { showNotice('failed'); return bar()!.text; };
+        store.set('aimeat-lang', 'es');
+        try {
+            expect(said()).toBe('El inicio de sesión no terminó.');
+            g.location.search = '?lang=fi';
+            expect(said()).toBe('Kirjautuminen jäi kesken.');
+            html.attrs.lang = 'en-GB';
+            expect(said(), 'the app set its page to English').toBe('The sign-in did not finish.');
+            html.attrs.lang = 'sv';
+            expect(said(), 'a language the bar does not have').toBe('Kirjautuminen jäi kesken.');
+        } finally { store.delete('aimeat-lang'); g.location.search = ''; delete html.attrs.lang; }
+    });
+    it('both bars: buttons a finger can press, and letters that can be read on the red', async () => {
+        const { showNotice } = await sign();
+        showNotice('blocked', () => {});
+        const loud = g.document.body.children.find((c: any) => c.attrs['data-aimeat-sign-in-notice']).children[1].style.cssText as string;
+        const { readFileSync } = await import('node:fs');
+        const page = readFileSync('src/static/app-frame.html', 'utf-8');
+        const channel = (h: string, i: number) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        const contrastWithWhite = (h: string) => 1.05 / (0.2126 * channel(h, 1) + 0.7152 * channel(h, 3) + 0.0722 * channel(h, 5) + 0.05);
+        const reds = [/background:(#[0-9A-F]{6})/i.exec(loud)?.[1], /button\.primary \{ background: (#[0-9A-F]{6})/i.exec(page)?.[1]];
+        for (const red of reds) expect(contrastWithWhite(red!), String(red)).toBeGreaterThanOrEqual(4.5);
+        for (const css of [loud.replaceAll(' ', ''), page.replaceAll(' ', '')]) expect(css).toContain('min-height:40px');
+    });
     it('a window the person closed is their answer: no bar', async () => {
         bridge = answers({ ok: false, error: 'login_required', app: 'bob/x.html' });
         const pending = auth.signIn();
@@ -246,8 +308,7 @@ describe('the bar that says why there is no sign-in', () => {
         expect(bar()?.kind).toBe('scope');
     });
     it('every language has every word', async () => {
-        // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
-        const { NOTICE_WORDS } = await import('../../src/static/sdk-libs/auth/sign-in-notice.js') as any;
+        const { NOTICE_WORDS } = await sign();
         const keys = Object.keys(NOTICE_WORDS.en).sort();
         for (const lang of ['fi', 'es']) {
             expect(Object.keys(NOTICE_WORDS[lang]).sort()).toEqual(keys);

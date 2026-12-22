@@ -7,14 +7,28 @@
  *   request with a covering grant, and the owner's own bound app, still approve with no screen.
  * @usage pnpm exec vitest run test/unit/app-grant-auto.test.ts
  * @version-history
+ *   2026-12-22 — A sign-in whose grant covers the request asks for one press (onlyContinues).
  *   2026-10-25 — The owner's own app asks for words its grant lacks after a delegate's publish or a hand narrowing.
  *   2026-10-24 — Initial (secaudit2026oct22).
  */
 import { describe, expect, it } from 'vitest';
-import { isOwnApp, autoApproves } from '../../public/views/app-grant-auto.js';
+import { isOwnApp, autoApproves, onlyContinues } from '../../public/views/app-grant-auto.js';
 
 const scopes = (...names: string[]) => names.map((scope) => ({ scope }));
 const grant = { scopes: ['memory:read', 'memory:write'] };
+
+describe('a window opened to sign in', () => {
+  const request = { app: 'alice/x.html', app_owner: 'alice', origin_bound: false, manage: false, scopes: scopes('memory:read') };
+  it('asks for one press when the grant covers what the app asks, and never approves by itself', () => {
+    expect(onlyContinues(request, grant)).toBe(true);
+    expect(autoApproves(request, 'alice', grant)).toBe(false);
+  });
+  it('shows the full screen for a first consent, for a scope the grant lacks, and to manage', () => {
+    expect(onlyContinues(request, null)).toBe(false);
+    expect(onlyContinues({ ...request, scopes: scopes('memory:read', 'ai:use') }, grant)).toBe(false);
+    expect(onlyContinues({ ...request, manage: true }, grant)).toBe(false);
+  });
+});
 
 describe('the consent page approves with no screen', () => {
   it('an unbound request with a covering grant shows the screen', () => {
