@@ -8,6 +8,8 @@
  *   queue (with best-effort mailboxUsedBytes accounting), and the genesis-peer registry. Translated
  *   1:1 from the Prisma (Mongo) provider against the same tables.
  * @version-history
+ *   v1.6.0 — 2026-12-22 — updatePeeringRequest writes every field it is given, as the SQLite provider does;
+ *     it wrote only status, so a join asked again at another tier kept the first tier on PostgreSQL.
  *   v1.5.0 — 2026-12-03 — countPeerPqPins(): active federation and genesis peers, and the pinned ones.
  *   v1.4.0 — 2026-12-03 — pqPublicKey and pqPinnedAt on a federation peer; a save without them keeps
  *     the stored pin while the peer's Ed25519 key is unchanged (migration 0141).
@@ -183,7 +185,15 @@ export const federationMethods = {
   async updatePeeringRequest(this: PostgresKyselyStorage, id: string, updates: Partial<PeeringRequestRecord>): Promise<PeeringRequestRecord | null> {
     try {
       const data: Record<string, unknown> = { updatedAt: updates.updatedAt ? new Date(updates.updatedAt) : new Date() };
+      // Every field given, as the SQLite provider merges them; the id and createdAt stay.
       if (updates.status !== undefined) data.status = updates.status;
+      if (updates.tier !== undefined) data.tier = updates.tier;
+      if (updates.fromNodeUrl !== undefined) data.fromNodeUrl = updates.fromNodeUrl;
+      if (updates.fromNodeId !== undefined) data.fromNodeId = updates.fromNodeId;
+      if (updates.toNodeId !== undefined) data.toNodeId = updates.toNodeId;
+      if (updates.targetUrl !== undefined) data.targetUrl = updates.targetUrl;
+      if (updates.publicKey !== undefined) data.publicKey = updates.publicKey;
+      if (updates.message !== undefined) data.message = updates.message;
       const rows = await this.db.updateTable('PeeringRequest').set(data as never).where('requestId', '=', id).returningAll().execute();
       return rows[0] ? toPeeringRequest(rows[0]) : null;
     } catch (err) { throw dbError('updatePeeringRequest', err); }

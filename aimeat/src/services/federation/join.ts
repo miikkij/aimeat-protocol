@@ -21,7 +21,10 @@
  *   v1.1.0 — 2026-12-22 — The command aimeat join calls joinNode too: `background: false` leaves the
  *     wait and the key exchange to the caller, readApprovalStatus is one round of the wait, and
  *     completeJoin answers whether the peer was saved. A peer already in storage counts as a peer,
- *     also when this process's list does not have it (the command runs beside the node).
+ *     also when this process's list does not have it (the command runs beside the node). A request id
+ *     the target answers with updates a row here only when that row is the same node's request: a target
+ *     answering with another node's waiting request id is refused, and that request stays waiting
+ *     (change-prover run 2026-12-22, test/unit/federation-join-request-prover.test.ts).
  *   v1.0.0 — 2026-12-22 — Moved out of routes/admin/monitoring.ts, with three fixes: the node's own key
  *     signs the introduction (it was the environment's key, or a key made in memory and lost at a
  *     restart), the introduction names its target (every node from 3.27.0 refused it without), and the
@@ -128,8 +131,15 @@ export async function joinNode(
   const requestId = answer.data?.request_id ?? `local-${Date.now()}`;
   const now = new Date().toISOString();
   // A join asked again while the first waits: the target answers with the same request, and this node keeps
-  // one request for it, at the tier asked last.
-  if (await storage.getPeeringRequest(requestId)) {
+  // one request for it, at the tier asked last. The id is the target's choice, so a row under it is updated
+  // only when it is a request of that same node; a target answering with the id of another node's waiting
+  // request would otherwise approve it, and the key exchange would admit that node with no operator's yes.
+  const existing = await storage.getPeeringRequest(requestId);
+  if (existing && existing.fromNodeId !== targetNodeId) {
+    logger.warn('join: the target answered with the id of a request another node holds here; nothing was written', { targetUrl, targetNodeId, requestId, holder: existing.fromNodeId });
+    return refuse(502, 'INTRODUCTION_REFUSED', `${targetNodeId} answered with a request id that another node's request holds on this node, so nothing was saved. Tell ${targetNodeId}'s operator; an AIMEAT node gives every request an id of its own.`);
+  }
+  if (existing) {
     await storage.updatePeeringRequest(requestId, { status: 'approved', tier, fromNodeUrl: targetUrl });
   } else {
     await storage.createPeeringRequest({
