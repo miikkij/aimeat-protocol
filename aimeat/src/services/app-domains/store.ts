@@ -22,6 +22,8 @@
  *   forgetRetired
  * @usage const next = await updateDomain(ctx, 'calendar.example.com', r => ({ ...r, primary: true }));
  * @version-history
+ *   v1.1.1 — 2026-12-22 — insertDomain writes what outlives the row it replaces only when it replaced it
+ *     (change-prover, portion 30).
  *   v1.1.0 — 2026-12-22 — The record's owner and file name come from the row; removeRow is the one removal;
  *     only a name with a certificate of the task's is retired, and the list has no cap; every page of the
  *     table is read; the limits are counted with the insert (security review portion 30, F-a7bee05be2,
@@ -95,14 +97,18 @@ export async function listAllDomains(ctx: DomainCtx): Promise<AppDomainRecord[]>
 /**
  * Insert a new address under the node's limits per app and per owner, counted with the insert. With
  * `replaces`, it takes the place of the name's present row in the same transaction, on the version
- * named, and the present row's marks are written as in removeRow (claim.ts decides when).
+ * named (claim.ts decides when). What outlives that row is written in the same transaction and only
+ * when the insert took its place: on a refusal the row was read before somebody changed it, and a mark
+ * from it could bring back a suspension an operator had just lifted.
  */
 export async function insertDomain(ctx: DomainCtx, r: AppDomainRecord, replaces?: AppDomainRow): Promise<AppDomainInsertOutcome> {
+  const limits = { perApp: ctx.config.appDomainsMaxPerApp, perOwner: ctx.config.appDomainsMaxPerOwner };
   const former = replaces ? recordOf(replaces) : null;
-  if (former) await outlive(ctx, former);
-  return ctx.storage.insertAppDomainCapped(rowOf(ctx, r), {
-    perApp: ctx.config.appDomainsMaxPerApp, perOwner: ctx.config.appDomainsMaxPerOwner,
-    ...(replaces ? { replaces: replaces.version } : {}),
+  if (!replaces || !former) return ctx.storage.insertAppDomainCapped(rowOf(ctx, r), limits);
+  return ctx.storage.transaction(async () => {
+    const outcome = await ctx.storage.insertAppDomainCapped(rowOf(ctx, r), { ...limits, replaces: replaces.version });
+    if (outcome === 'created') await outlive(ctx, former);
+    return outcome;
   });
 }
 

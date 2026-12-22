@@ -9,6 +9,8 @@
  * @structure appMoveMethods · toIdentity · toFormer
  * @usage Object.assign(SqliteStorage.prototype, appMoveMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — moveAppDomains raises each row's version, so a write or removal decided on the row before
+ *     the move does not land on the new owner's.
  *   v1.1.0 — 2026-12-08 — Custody 'organism'; listAppsInCustody reads one kind; a row reads its organism.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
@@ -62,7 +64,7 @@ export const appMoveMethods = {
   },
 
   async moveAppDomains(this: Db, fromApp: string, toApp: string, toOwnerGhii: string): Promise<number> {
-    return this.db.prepare('UPDATE app_domains SET appId = ?, ownerGhii = ? WHERE appId = ?').run(toApp, toOwnerGhii, fromApp).changes;
+    return this.db.prepare('UPDATE app_domains SET appId = ?, ownerGhii = ?, version = version + 1 WHERE appId = ?').run(toApp, toOwnerGhii, fromApp).changes;
   },
 
   async setAppCustody(this: Db, appId: string, custody: 'operator' | 'organism' | null): Promise<boolean> {

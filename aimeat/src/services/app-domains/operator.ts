@@ -18,7 +18,7 @@ import { recordOperatorAction } from '../operator/access-audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeDomain } from './names.js';
-import { dropSuspension } from './suspensions.js';
+import { dropSuspension, KEPT_BY } from './suspensions.js';
 import { readDomain, updateDomain, UNCHANGED, type DomainCtx } from './store.js';
 import { stateOf, isServed, withEvent, cleared, requestIdOf, type AppDomainRecord } from './contract.js';
 import { tellOwner } from './notify.js';
@@ -101,23 +101,25 @@ export async function suspendDomain(ctx: DomainCtx, actor: DomainActor, input: {
  */
 export async function resumeDomain(ctx: DomainCtx, actor: DomainActor, input: { domain: unknown }): Promise<DomainResult<AppDomainRecord | { released: string }>> {
   const name = normalizeDomain(ctx.config, input.domain, true);
-  const before = await target(ctx, input.domain);
-  if (!before) {
-    if (!name.ok || !(await dropSuspension(ctx, name.ascii))) return fail(404, 'NOT_FOUND', 'Domain not found');
+  if (!name.ok) return fail(404, 'NOT_FOUND', 'Domain not found');
+  const before = await readDomain(ctx, name.ascii);
+  const at = new Date().toISOString();
+  const after = before?.suspended ? await updateDomain(ctx, name.ascii, cur => {
+    if (!cur.suspended) return UNCHANGED;
+    // Resumed by a person, the DNS clock starts again: a failing address is checked anew.
+    return withEvent({ ...cleared(cur, true), nextCheckAt: at }, { at, kind: 'resumed', by: actor.principal });
+  }) : before;
+  const dropped = await dropSuspension(ctx, name.ascii);
+  if (!after) {
+    if (!dropped) return fail(404, 'NOT_FOUND', 'Domain not found');
+    // Added again from the kept suspension while it was lifted: that row is resumed as any other.
+    if ((await readDomain(ctx, name.ascii))?.suspended?.by === KEPT_BY) return resumeDomain(ctx, actor, input);
     // No account holds the name now, so there is no account to record the act on.
     logger.info('app-domains: an operator lifted a suspension kept for a name without an address', { domain: name.ascii, by: actor.principal });
     emitChange('app-domains');
     return { ok: true, data: { released: name.ascii } };
   }
-  if (!before.suspended) return (await dropSuspension(ctx, before.domain)) ? { ok: true, data: before } : fail(409, 'NOT_SUSPENDED', 'This domain is not suspended.');
-  const at = new Date().toISOString();
-  const after = await updateDomain(ctx, before.domain, cur => {
-    if (!cur.suspended) return UNCHANGED;
-    // Resumed by a person, the DNS clock starts again: a failing address is checked anew.
-    return withEvent({ ...cleared(cur, true), nextCheckAt: at }, { at, kind: 'resumed', by: actor.principal });
-  });
-  await dropSuspension(ctx, before.domain);
-  if (!after) return fail(404, 'NOT_FOUND', 'Domain not found');
+  if (!before?.suspended) return dropped ? { ok: true, data: after } : fail(409, 'NOT_SUSPENDED', 'This domain is not suspended.');
   audit(ctx, after, actor.principal, 'domain.resumed');
   operatorAudit(ctx, actor, after, 'resume');
   await tellOwner(ctx, after, 'app_domain_resumed', { by: actor.owner });

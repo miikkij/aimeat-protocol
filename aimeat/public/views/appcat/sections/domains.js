@@ -15,11 +15,12 @@
  * @version-history
  *   v1.0.1 — 2026-12-22 — A taken domain shows the TXT record that proves it is the person's, with its copy
  *     button; a step is ticked only when it happened (domain-steps.js); an add that comes back suspended
- *     says so; the Remove question has a title and its own button word.
+ *     says so; the Remove question has a title and its own button word; after an act whose button is
+ *     gone the focus is on the domain's row or the add field.
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { h } from 'preact';
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { tOr } from '/js/i18n.js';
 import { date, dateTime } from '/js/format.js';
@@ -53,6 +54,20 @@ export function refusalText(err) {
   if (proofOf(err)) return X('refused.takenProof');
   return code ? tOr('appcat.domains.refused.' + code, err.message) : ((err && err.message) || X('failed'));
 }
+
+const ADD_FIELD = 'own-domain-add';
+const rowId = (domain) => `own-domain-${domain}`;
+/**
+ * After an act whose own button is gone (Remove, Make primary, Check now of a domain that went live) the
+ * focus is on nothing: it goes to that domain's first control, else to the add field, else to the
+ * section's own. A focus the person has moved meanwhile stays where it is.
+ */
+const focusAfter = (domain) => {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const el = document.getElementById(rowId(domain))?.querySelector('a, button') || document.getElementById(ADD_FIELD)
+    || document.querySelector('#appcat-sec-domains :is(button, summary, a)');
+  if (el instanceof HTMLElement) el.focus();
+};
 
 const TONE = { live: 'fine', failing: 'attention', waiting_dns: 'attention', waiting_approval: 'attention', waiting_certificate: 'attention', suspended: 'danger', declined: 'danger', ended: 'off' };
 
@@ -89,7 +104,7 @@ function stateWords(dom) {
 /** One address: its name, whether it is primary, its state; the records and the steps while it waits. */
 function DomainRow({ dom, onCheck, onPrimary, onRemove }) {
   return html`
-    <${Box} tone=${dom.turn.whose === 'owner' ? 'waiting' : undefined} name=${dom.display}
+    <${Box} id=${rowId(dom.domain)} tone=${dom.turn.whose === 'owner' ? 'waiting' : undefined} name=${dom.display}
       marks=${dom.primary ? html` <${Mark} kind="status">${X('primary')}<//>` : null}
       end=${html`<${Mark} kind="status" tone=${TONE[dom.state] || 'off'}>${stateWords(dom)}<//>`}
       doors=${html`
@@ -125,7 +140,7 @@ function AddForm({ view, onAdd }) {
   };
   return html`
     <${Fields} plain chapter>
-      <${TextField} label=${X('add.domain')} hint=${X('add.domainHint')} code value=${domain} placeholder="calendar.example.com"
+      <${TextField} id=${ADD_FIELD} label=${X('add.domain')} hint=${X('add.domainHint')} code value=${domain} placeholder="calendar.example.com"
         onInput=${setDomain} onEnter=${send} />
       ${view.domains.length ? html`<${Choice} label=${X('add.role')} value=${primary} onChange=${setPrimary}
         options=${[['extra', X('add.extra')], ['primary', X('add.primary')]]} />` : null}
@@ -154,6 +169,12 @@ export default function DomainsSection({ d }) {
   const [error, setError] = useState('');
   // Why the last change was refused, and the record that answers it: { text, proof } or null.
   const [refused, setRefused] = useState(null);
+  // The domain an act was on, until the list after it is on the page (focusAfter).
+  const acted = useRef(null);
+  useEffect(() => {
+    if (acted.current) focusAfter(acted.current);
+    acted.current = null;
+  }, [view]);
   const load = useCallback(async () => {
     try {
       const r = await getAppDomains(d.owner, d.filename);
@@ -161,18 +182,20 @@ export default function DomainsSection({ d }) {
       setError('');
     } catch (err) {
       console.warn('[appcat] the app addresses could not be read', err);
+      acted.current = null;
       setError(refusalText(err));
     }
   }, [d.owner, d.filename]);
   useEffect(() => { setView(null); setRefused(null); load(); }, [load]);
   useEffect(() => onLiveUpdate(['app-domains'], () => load()), [load]);
 
-  /** Run one change; the refusal stands under the section in words. True when it went through. */
-  const act = async (fn, word) => {
+  /** Run one change, on `domain` when it is one's; the refusal stands under the section in words. True when it went through. */
+  const act = async (fn, word, domain) => {
     setRefused(null);
     try {
       const r = await fn();
       if (word) d.notice(typeof word === 'function' ? word(r) : word, 'success');
+      acted.current = domain || null;
       await load();
       return true;
     } catch (err) {
@@ -187,12 +210,12 @@ export default function DomainsSection({ d }) {
     return domain && domain.state === 'suspended' ? X('done.addedSuspended') : X('done.' + (outcome || 'added'));
   };
   const add = (body) => act(() => addAppDomain(d.owner, d.filename, body), addedWords);
-  const check = (dom) => act(() => checkAppDomain(d.owner, d.filename, dom.domain), X('done.checked'));
-  const primary = (dom) => act(() => setAppDomains(d.owner, d.filename, { primary: dom.domain }), X('done.primary'));
+  const check = (dom) => act(() => checkAppDomain(d.owner, d.filename, dom.domain), X('done.checked'), dom.domain);
+  const primary = (dom) => act(() => setAppDomains(d.owner, d.filename, { primary: dom.domain }), X('done.primary'), dom.domain);
   const others = (value) => act(() => setAppDomains(d.owner, d.filename, { others: value }), X('done.others'));
   const remove = async (dom) => {
     if (!(await confirmAsk(X('removeAsk', { domain: dom.display }), { danger: true, title: X('removeTitle'), confirmLabel: X('remove') }))) return;
-    await act(() => removeAppDomain(d.owner, d.filename, dom.domain), X('done.removed'));
+    await act(() => removeAppDomain(d.owner, d.filename, dom.domain), X('done.removed'), dom.domain);
   };
 
   if (error) return html`<${Note} kind="hint" chapter>${error}<//>`;

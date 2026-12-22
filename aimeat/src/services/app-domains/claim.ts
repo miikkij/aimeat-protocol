@@ -17,9 +17,16 @@
  *   never throws another account's claim out, and neither does a lookup that failed. This is the only
  *   time the TXT record is asked again after the first verification; a served address whose owner took
  *   the record away is served on (check.ts).
+ *
+ *   AFTER A TRANSFER. A domain that moved with its app keeps the former owner's value, because that is
+ *   what stands in DNS, and the new owner has the domain as long as it stands there. The former owner
+ *   is told another value: with their old one the steps of the refusal could never work, and whoever
+ *   controls the DNS decides who has the name.
  * @structure claimToken · holdsNameNow · proofRecord · takenMessage
  * @usage if (await holdsNameNow(ctx.config, existing, token)) await insertDomain(ctx, record, existingRow);
  * @version-history
+ *   v1.0.1 — 2026-12-22 — A former owner whose value the moved row carries gets another one (change-prover,
+ *     portion 30).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { createHash } from 'node:crypto';
@@ -27,11 +34,18 @@ import { ownershipTxt } from './dns.js';
 import type { DomainCtx } from './store.js';
 import type { AppDomainRecord } from './contract.js';
 
-/** The value this account's TXT record carries for this name, after `aimeat-verify=`. */
-export async function claimToken(ctx: DomainCtx, owner: string, domain: string): Promise<string> {
+/**
+ * The value this account's TXT record carries for this name, after `aimeat-verify=`. `held` is the
+ * value of the row another account has for the name: when it is this account's own (the row moved with
+ * an app transfer, and the TXT record in DNS did not change), this account gets a second value, the
+ * same at every ask while that row stands.
+ */
+export async function claimToken(ctx: DomainCtx, owner: string, domain: string, held?: string): Promise<string> {
   const ghii = `${owner}@${ctx.config.nodeId}`;
   const since = (await ctx.storage.getGHII(ghii))?.createdAt ?? '';
-  return createHash('sha256').update(['aimeat-app-domain', ghii, since, domain].join('\n')).digest('hex').slice(0, 20);
+  const value = (...more: string[]) => createHash('sha256').update(['aimeat-app-domain', ghii, since, domain, ...more].join('\n')).digest('hex').slice(0, 20);
+  const own = value();
+  return own === held ? value('after-transfer') : own;
 }
 
 /** The asking account proves the name now, and the account that has it does not. */

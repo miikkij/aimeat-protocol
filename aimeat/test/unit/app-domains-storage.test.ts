@@ -156,6 +156,17 @@ describe.each([['sqlite'], ['postgres-kysely']])('AppDomainRepository on %s', (n
     await st.deleteAppDomainsByOwner(DAVE);
   });
 
+  it('a move to another owner raises the version: a removal and a write decided before it do nothing', async () => {
+    const st = s(); if (!st) return;
+    const r = row(CAROL, `carol-${RUN}/m-${name}.html`, { version: 5 });
+    await st.insertAppDomain(r);
+    expect(await st.moveAppDomains(r.appId, `dave-${RUN}/m-${name}.html`, DAVE)).toBe(1);
+    expect(await st.deleteAppDomain(r.domain, 5)).toBe(false);
+    expect(await st.updateAppDomain({ ...r, state: 'live' }, 5)).toBe(false);
+    expect(await st.getAppDomain(r.domain)).toMatchObject({ ownerGhii: DAVE, version: 6, state: 'waiting_dns' });
+    await st.deleteAppDomainsByOwner(DAVE);
+  });
+
   it('deletes on a version, and pages by name without missing a row that others move', async () => {
     const st = s(); if (!st) return;
     const rows = Array.from({ length: 5 }, () => row(CAROL, `carol-${RUN}/d-${name}.html`));

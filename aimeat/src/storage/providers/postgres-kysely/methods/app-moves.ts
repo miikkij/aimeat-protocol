@@ -9,6 +9,8 @@
  * @structure appMoveMethods · toIdentity · toFormer
  * @usage Object.assign(PostgresKyselyStorage.prototype, appMoveMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — moveAppDomains raises each row's version, so a write or removal decided on the row before
+ *     the move does not land on the new owner's.
  *   2026-12-17 — moveAppOwnership takes the app's write lock first (../helpers.ts lockAppWrites), so a
  *     version a publish stores meanwhile moves too instead of staying under the former owner
  *     (F-34f87f51fd).
@@ -72,7 +74,7 @@ export const appMoveMethods = {
   },
 
   async moveAppDomains(this: Db, fromApp: string, toApp: string, toOwnerGhii: string): Promise<number> {
-    return n(await this.db.updateTable('AppDomain').set({ appId: toApp, ownerGhii: toOwnerGhii }).where('appId', '=', fromApp).executeTakeFirst());
+    return n(await this.db.updateTable('AppDomain').set(eb => ({ appId: toApp, ownerGhii: toOwnerGhii, version: eb('version', '+', 1) })).where('appId', '=', fromApp).executeTakeFirst());
   },
 
   async setAppCustody(this: Db, appId: string, custody: 'operator' | 'organism' | null): Promise<boolean> {

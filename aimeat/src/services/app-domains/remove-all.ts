@@ -11,6 +11,8 @@
  * @structure changed · removeDomainsOfApp · removeDomainsOfOwner
  * @usage await removeDomainsOfApp({ storage, config }, 'alice', 'calendar.html');
  * @version-history
+ *   v1.1.1 — 2026-12-22 — A row goes only while it is still that app's or owner's, and one written meanwhile
+ *     goes the same way (portion 30, the shapes the change-prover named).
  *   v1.1.0 — 2026-12-22 — Each row goes through removeRow: only a name with a certificate of the task's is
  *     handed to it, and an operator's suspension stays (security review portion 30, F-a7bee05be2, F-b9b1be5f52).
  *   v1.0.0 — 2026-12-02 — Moved unchanged from service.ts to break the import cycle through app/audit.ts.
@@ -19,7 +21,7 @@ import { emitChange } from '../event-bus.js';
 import type { AppDomainRow } from '../../storage/interface.js';
 import { removeRow, type DomainCtx } from './store.js';
 import { refreshAppDomains } from './registry.js';
-import { appIdOf } from './contract.js';
+import { appIdOf, type AppDomainRecord } from './contract.js';
 
 /** Read the served addresses again and tell the pages. */
 export async function changed(ctx: DomainCtx): Promise<void> {
@@ -28,18 +30,27 @@ export async function changed(ctx: DomainCtx): Promise<void> {
   emitChange('apps');
 }
 
-/** Each of these rows goes, one after another. How many went. */
-async function removeEach(ctx: DomainCtx, rows: AppDomainRow[]): Promise<number> {
+/**
+ * Each row `list` answers goes, while it is still `theirs`: a name that another account proved or added
+ * since the list was read is not touched. The list is read again until it names nothing that goes, so a
+ * row written meanwhile goes the same way, with its marks. How many went.
+ */
+async function removeEach(ctx: DomainCtx, list: () => Promise<AppDomainRow[]>, theirs: (cur: AppDomainRecord) => boolean): Promise<number> {
   let n = 0;
-  for (const row of rows) if (await removeRow(ctx, row.domain)) n++;
+  for (let gone = 1; gone > 0;) {
+    gone = 0;
+    for (const row of await list()) if (await removeRow(ctx, row.domain, theirs)) gone++;
+    n += gone;
+  }
   return n;
 }
 
 /** Every address of one app goes (the app is deleted, or given away without its addresses). */
 export async function removeDomainsOfApp(ctx: DomainCtx, owner: string, filename: string): Promise<number> {
   const appId = appIdOf(owner, filename);
+  const removed = await removeEach(ctx, () => ctx.storage.listAppDomainsOfApp(appId), cur => cur.owner === owner && cur.filename === filename);
   // The rows whose record does not read hold no mark to keep: the delete by app takes them.
-  const n = await removeEach(ctx, await ctx.storage.listAppDomainsOfApp(appId)) + (await ctx.storage.deleteAppDomainsByApp(appId)).length;
+  const n = removed + (await ctx.storage.deleteAppDomainsByApp(appId)).length;
   if (n) await changed(ctx);
   return n;
 }
@@ -47,7 +58,7 @@ export async function removeDomainsOfApp(ctx: DomainCtx, owner: string, filename
 /** Every address of one owner goes (account erasure). */
 export async function removeDomainsOfOwner(ctx: DomainCtx, owner: string): Promise<number> {
   const ghii = `${owner}@${ctx.config.nodeId}`;
-  const n = await removeEach(ctx, await ctx.storage.listAppDomainsOfOwner(ghii)) + await ctx.storage.deleteAppDomainsByOwner(ghii);
+  const n = await removeEach(ctx, () => ctx.storage.listAppDomainsOfOwner(ghii), cur => cur.owner === owner) + await ctx.storage.deleteAppDomainsByOwner(ghii);
   if (n) await changed(ctx);
   return n;
 }

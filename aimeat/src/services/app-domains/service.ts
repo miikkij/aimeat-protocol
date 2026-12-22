@@ -44,7 +44,7 @@ import { claimToken, holdsNameNow, proofRecord, takenMessage } from './claim.js'
 import { keptSuspension, KEPT_BY } from './suspensions.js';
 import { checkDomain, checkChanged } from './check.js';
 import { tellOperators, tellOwner } from './notify.js';
-import { APP_DOMAIN_SPEC, withEvent, suspendedByOperator, type AppDomainRecord, type AppDomainApproval } from './contract.js';
+import { APP_DOMAIN_SPEC, withEvent, cleared, suspendedByOperator, type AppDomainRecord, type AppDomainApproval } from './contract.js';
 
 /** Who acts: the principal, the account it acts for, and whether that account is an operator's. */
 export interface DomainActor {
@@ -124,7 +124,7 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
 
   const row = await ctx.storage.getAppDomain(name.ascii);
   const existing = row ? recordOf(row) : null;
-  const token = await claimToken(ctx, actor.owner, name.ascii);
+  const token = await claimToken(ctx, actor.owner, name.ascii, existing && existing.owner !== actor.owner ? existing.token : undefined);
   const taken: DomainFail = { ...fail(409, 'DOMAIN_TAKEN', takenMessage(name.display, name.ascii, token)), details: { proof: proofRecord(name.ascii, token) } };
   if (existing && existing.owner !== actor.owner) {
     // The name goes to the account that proves it (claim.ts); naming it takes nothing from anybody.
@@ -163,6 +163,11 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
     case 'taken': return taken;
     case 'app_full': return fail(409, 'TOO_MANY_DOMAINS', `An app may have ${ctx.config.appDomainsMaxPerApp} own domains on this server.`);
     case 'owner_full': return fail(409, 'TOO_MANY_DOMAINS', `One person may give their apps ${ctx.config.appDomainsMaxPerOwner} own domains on this server.`);
+  }
+  // An operator lifted the kept suspension between the read of it and the insert: it does not come back.
+  if (suspension && !(await keptSuspension(ctx, name.ascii))) {
+    await updateDomain(ctx, name.ascii, cur => (cur.addedAt === at && cur.suspended?.by === KEPT_BY
+      ? withEvent(cleared(cur, true), { at: new Date().toISOString(), kind: 'resumed', by: KEPT_BY }) : UNCHANGED));
   }
   if (existing) {
     await afterRemoval(ctx, existing, 'node');

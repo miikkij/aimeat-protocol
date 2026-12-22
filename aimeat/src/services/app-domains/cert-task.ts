@@ -21,6 +21,8 @@
  * @structure taskTokenOk · taskWork · taskReport · taskHealth · readTaskRun · noteTaskIncident
  * @usage if (!taskTokenOk(config, req.get('authorization'))) return 404; res.json(await taskWork(ctx));
  * @version-history
+ *   v1.1.1 — 2026-12-22 — An address removed while a report is applied leaves its certificate on the removal
+ *     list, just before the write and just after it (change-prover, portion 30).
  *   v1.1.0 — 2026-12-22 — A name goes to `remove` only with a certificate this task got; a report is applied
  *     only where it was asked for; one run's work fits one report (security review portion 30, F-a7bee05be2).
  *   v1.0.1 — 2026-12-03 — The Authorization pattern is linear in the header's length (CodeQL alert 1847).
@@ -114,19 +116,21 @@ export async function taskReport(ctx: DomainCtx, results: TaskResult[]): Promise
   const now = new Date();
   const at = now.toISOString();
   const retired = new Set(await readRetired(ctx));
-  /** Names to take off the removal list: their certificate is gone, or a new one took its place. */
-  const settled: string[] = [];
-  /** Names it got a certificate for that no proven address stands behind any more. */
+  const wanted = new Set((await readTaskRun(ctx)).asked ?? []);
+  /**
+   * Names whose certificate the task deleted: they leave the removal list. A name with a new certificate
+   * stays on it: the work leaves a name in use out (taskWork), and taking it off here could drop the
+   * entry a removal of the address wrote a moment ago.
+   */
+  const deleted: string[] = [];
+  /** Names it got a certificate for that no proven address stands behind: removed or gone while certbot ran or this report was applied. */
   const unclaimed: string[] = [];
   for (const res of results.slice(0, REPORT_MAX)) {
     if (!res || typeof res.domain !== 'string') continue;
-    if (res.outcome === 'removed') { if (retired.has(res.domain)) { settled.push(res.domain); counts.removed++; } continue; }
+    if (res.outcome === 'removed') { if (retired.has(res.domain)) { deleted.push(res.domain); counts.removed++; } continue; }
     const expires = res.expires_at && Number.isFinite(Date.parse(res.expires_at)) ? new Date(res.expires_at).toISOString() : undefined;
     const before = await readDomain(ctx, res.domain);
-    // The address was removed while certbot ran: the certificate goes at the next run.
-    if (res.outcome === 'issued' && !before?.verifiedAt) unclaimed.push(res.domain);
-    if (!before) continue;
-    const wasServed = isServed(stateOf(before, at));
+    const wasServed = !!before && isServed(stateOf(before, at));
     let applied = false;
     const after = await updateDomain(ctx, res.domain, cur => {
       applied = asked(res.outcome, cur);
@@ -148,16 +152,16 @@ export async function taskReport(ctx: DomainCtx, results: TaskResult[]): Promise
           return UNCHANGED;
       }
     });
-    if (!after || !applied) continue;
+    if (!after || !applied) {
+      if (res.outcome === 'issued' && wanted.has(res.domain)) unclaimed.push(res.domain);
+      continue;
+    }
     counts[res.outcome] = (counts[res.outcome] ?? 0) + 1;
-    if (res.outcome === 'issued') settled.push(res.domain);
-    await afterReport(ctx, before, after, wasServed, res, at);
+    await afterReport(ctx, after, wasServed, res, at);
   }
-  if (settled.length) await forgetRetired(ctx, settled);
-  if (unclaimed.length) {
-    const wanted = new Set((await readTaskRun(ctx)).asked ?? []);
-    await retireIssued(ctx, unclaimed.filter(d => wanted.has(d)));
-  }
+  if (deleted.length) await forgetRetired(ctx, deleted);
+  // The certificate goes at the next run, unless the name is in use by then.
+  if (unclaimed.length) await retireIssued(ctx, unclaimed);
   await updateTaskRun(ctx, cur => ({ ...cur, lastRunAt: at, last: counts }));
   // A certificate issued or gone changes which addresses are answered.
   if (counts.issued || counts.present || counts.absent || unclaimed.length) await changed(ctx);
@@ -165,18 +169,19 @@ export async function taskReport(ctx: DomainCtx, results: TaskResult[]): Promise
   return counts;
 }
 
-async function afterReport(ctx: DomainCtx, before: AppDomainRecord, after: AppDomainRecord, wasServed: boolean, res: TaskResult, at: string): Promise<void> {
+async function afterReport(ctx: DomainCtx, after: AppDomainRecord, wasServed: boolean, res: TaskResult, at: string): Promise<void> {
   try {
     if (!wasServed && isServed(stateOf(after, at))) {
-      await updateDomain(ctx, after.domain, cur => withEvent(cur, { at, kind: 'live', by: 'node' }));
-      await tellOwner(ctx, after, 'app_domain_live');
+      // Removed since: nothing is live, and nobody is told so.
+      const still = await updateDomain(ctx, after.domain, cur => (isServed(stateOf(cur, at)) ? withEvent(cur, { at, kind: 'live', by: 'node' }) : UNCHANGED));
+      if (still && isServed(stateOf(still, at))) await tellOwner(ctx, still, 'app_domain_live');
     }
     // The operators hear of the first failure and every fifth after it, not of each retry.
     if (res.outcome === 'failed' && (after.cert.attempts === 1 || after.cert.attempts % 5 === 0)) {
       await tellOperators(ctx, 'app_domain_certificate_failed', after, { error: cleanError(res.error).slice(0, 200) });
     }
   } catch (err) {
-    logger.warn('app-domains: a report was applied but not announced', { domain: before.domain, error: String(err) });
+    logger.warn('app-domains: a report was applied but not announced', { domain: after.domain, error: String(err) });
   }
 }
 

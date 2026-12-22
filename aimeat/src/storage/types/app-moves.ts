@@ -20,6 +20,7 @@
  * @structure AppFormerName · AppMoveRepository
  * @usage import type { AppFormerName } from '../storage/interface.js';
  * @version-history
+ *   v1.1.1 — 2026-12-22 — moveAppDomains raises the row's version.
  *   v1.1.0 — 2026-12-08 — Custody 'organism', and listAppsInCustody reads one kind (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
@@ -47,7 +48,7 @@ export interface AppMoveRepository {
   ): Promise<{ versions: number; drafts: number; downloads: number; identity: boolean }>;
   /** Re-key the people registered to an app and what they keep in it (appId is `owner/filename`). */
   moveAppParties(fromApp: string, toApp: string, toOwnerGhii: string): Promise<{ parties: number; data: number }>;
-  /** Re-key an app's own domains to the new owner and app reference. */
+  /** Re-key an app's own domains to the new owner and app reference; each row's version goes up by one. */
   moveAppDomains(fromApp: string, toApp: string, toOwnerGhii: string): Promise<number>;
   /**
    * Mark an app as in operator custody (`'operator'`), in its organism's custody (`'organism'`,
