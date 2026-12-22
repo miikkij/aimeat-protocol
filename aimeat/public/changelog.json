@@ -2,6 +2,28 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-22",
+      "kind": "feature",
+      "id": "2026-12-22-an-app-shows-another-apps-figures-with-permission-for-one-data-product",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "An app shows another app's figures with permission for one data product",
+        "fi": "Sovellus näyttää toisen sovelluksen lukuja yhden datatuotteen luvalla"
+      },
+      "body": {
+        "en": "An app can ask to read one named data product, and it sees none of your other packages or files. A data product can publish figures, such as counts and averages, in place of its rows. When a source loses a column that readers use, the update stops, the readers keep the version before it, and you are told what would change and which of your own apps and data products read it.",
+        "fi": "Sovellus voi pyytää lupaa lukea yhden nimetyn datatuotteen, eikä se näe muita pakettejasi tai tiedostojasi. Datatuote voi julkaista rivien sijasta lukuja, esimerkiksi määriä ja keskiarvoja. Jos lähteestä katoaa sarake, jota lukijat käyttävät, päivitys pysähtyy ja lukijat saavat yhä edellisen version. Näet, mikä muuttuisi ja mitkä omat sovelluksesi ja datatuotteesi lukevat tuotetta."
+      },
+      "summary": {
+        "en": "You let an app read one data product, not all your files.",
+        "fi": "Annat sovellukselle luvan yhteen datatuotteeseen, et kaikkiin tiedostoihisi."
+      }
+    },
+    {
       "date": "2026-12-21",
       "kind": "feature",
       "id": "2026-12-21-image-prompts-as-long-as-the-model-takes",
