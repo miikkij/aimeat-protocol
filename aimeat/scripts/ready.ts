@@ -91,6 +91,8 @@
  *   change of words (20 product files, or 100 removed texts) also runs the full sweep on SQLite, because
  *   the search misses a suite that quotes only a short part of a sentence (Jouni, 2026-11-23).
  * @version-history
+ *   v3.6.0 — 2026-12-22 — Only a refused run whose every stage ran is continued from its reds. One that
+ *     stopped at the checks counted its unit tests and suites as green, and the next run skipped them.
  *   v3.5.0 — 2026-12-20 — A stop on a computed file (the review stamps, the feature data) refuses no
  *     batch and does not keep the session's worktree off main after it landed: the rebase resolves it
  *     (scripts/lib/ready-derived.ts).
@@ -136,7 +138,7 @@ import { MAX_BATCH, runBatch } from './lib/ready-batch.js';
 import { postgresLaneNote, postgresLanes, postgresMaxConnections, sweepLanes } from './lib/ready-lanes.js';
 import { rebaseKeepingDerived, scriptRunners } from './lib/ready-derived.js';
 import { readyQueue, type QueueEntry, type ReadyQueue, type Verdict } from './lib/ready-queue.js';
-import { ensureTrain, trainDeps, type RedRecord, type TrainConfig } from './lib/ready-train.js';
+import { ensureTrain, everyStageRan, trainDeps, type RedRecord, type TrainConfig } from './lib/ready-train.js';
 
 const sh = (cmd: string, args: string[]): string =>
     execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }) ?? '';
@@ -184,10 +186,11 @@ async function driveBatch(queue: ReadyQueue, mine: QueueEntry, commonDir: string
         if (answered.has(entry.id)) return;
         answered.add(entry.id);
         // A session refused for something found red starts its next run from that; a refusal before
-        // anything ran (a conflict, a fault of the batch) and every other verdict clear it, so the
-        // next run tests the whole reach.
+        // anything ran (a conflict, a fault of the batch), one that stopped before every stage had run
+        // (what never ran is not green) and every other verdict clear it, so the next run tests the
+        // whole reach.
         const found = red.checks.length + red.unit.length + red.suites.length > 0;
-        writeLastRun(stateDir, entry.session, verdict.status === 'refused' && found ? { head: entry.sha, red } : null);
+        writeLastRun(stateDir, entry.session, verdict.status === 'refused' && found && everyStageRan(red) ? { head: entry.sha, red } : null);
         queue.settle(entry, verdict);
     };
     const started = Date.now();
@@ -216,7 +219,7 @@ function writeLastRun(stateDir: string, session: string, run: LastRun | null): v
     const file = lastRunFile(stateDir, session);
     if (!run) { rmSync(file, { force: true }); return; }
     mkdirSync(path.dirname(file), { recursive: true });
-    const red = { checks: [...new Set(run.red.checks)], unit: [...new Set(run.red.unit)], suites: [...new Set(run.red.suites)] };
+    const red = { checks: [...new Set(run.red.checks)], unit: [...new Set(run.red.unit)], suites: [...new Set(run.red.suites)], unrun: run.red.unrun };
     writeFileSync(file, `${JSON.stringify({ head: run.head, red }, null, 2)}\n`, 'utf-8');
 }
 
@@ -228,7 +231,8 @@ function writeLastRun(stateDir: string, session: string, run: LastRun | null): v
 function againAfterRed(stateDir: string, session: string, head: string): { onlyFiles: string[]; red: RedRecord } | null {
     let last: LastRun;
     try { last = JSON.parse(readFileSync(lastRunFile(stateDir, session), 'utf-8')) as LastRun; } catch { return null; } // no refused run on record
-    if (!last.head || last.head === head) return null;
+    // A record from before 2026-12-22 does not say whether every stage ran: a new start.
+    if (!last.head || last.head === head || !everyStageRan(last.red)) return null;
     try { git('merge-base', '--is-ancestor', last.head, head); } catch { return null; } // rebased or reset since: a new start
     const onlyFiles = git('diff', '--name-only', last.head, head).split('\n').filter(Boolean);
     return onlyFiles.length ? { onlyFiles, red: last.red } : null;

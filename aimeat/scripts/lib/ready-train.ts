@@ -38,6 +38,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.11.0 — 2026-12-22 — trackUnrun: the stages after a red one are recorded as not run, so the next
+ *     run tests them. Nine commits reached main with no unit test and no suite run on them.
  *   v1.10.0 — 2026-12-20 — A change to code or tests runs the unit files with a PostgreSQL half that it
  *     reaches on PostgreSQL too (scripts/lib/ready-pg-unit.ts), before the push instead of in CI after it.
  *   v1.9.0 — 2026-12-20 — The candidate and the rebase before the push go through a stop on a computed
@@ -149,7 +151,31 @@ export interface TrainConfig {
 }
 
 /** What was red: check scripts, unit files, and suites as `sqlite:<name>` or `postgres:<name>`. */
-export interface RedRecord { checks: string[]; unit: string[]; suites: string[] }
+export interface RedRecord {
+    checks: string[]; unit: string[]; suites: string[];
+    /** The planned stages that never ran, because an earlier one was red. A stage here is not green. */
+    unrun?: string[];
+}
+
+/**
+ * The same stages, each struck off `red.unrun` when it has run. A batch stops at its first red stage,
+ * and a run that starts from "what was red" may skip only what ran (2026-12-22).
+ */
+export function trackUnrun(stages: Stage[], red: RedRecord | undefined): Stage[] {
+    if (!red) return stages;
+    red.unrun = stages.map(s => s.name);
+    return stages.map(s => ({
+        ...s,
+        run: async () => {
+            const result = await s.run();
+            red.unrun = red.unrun!.filter(n => n !== s.name);
+            return result;
+        },
+    }));
+}
+
+/** Whether a refused run may be continued from its reds alone: every planned stage ran. */
+export const everyStageRan = (red: RedRecord | undefined): boolean => Array.isArray(red?.unrun) && red.unrun.length === 0;
 
 interface RunOptions { cwd: string; env?: Record<string, string> }
 
@@ -476,7 +502,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 stages.push(checksStage(false), unitStage(passed, true));
                 stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
                 stages.push(sweepStage(passed, 'the full E2E sweep on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, [], 'postgres:full'));
-                return stages;
+                return trackUnrun(stages, cfg.red);
             }
             // AGAIN AFTER A RED. Every session ran before, was refused, and only added commits since:
             // what its new commits reach plus what was red, and nothing that was green (Jouni, 2026-11-29).
@@ -523,7 +549,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 slowLeft.length ? `the slow ${slowLeft.join(', ')} wait for the nightly` : '',
                 'CI runs on main after the push; the nightly runs the full sweep.',
             ].filter(Boolean).join('. '));
-            return stages;
+            return trackUnrun(stages, cfg.red);
         },
         push: async (tip, base) => {
             if (cfg.noMerge) return { ok: true, main: null };
