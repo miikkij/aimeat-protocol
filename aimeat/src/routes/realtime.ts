@@ -13,6 +13,12 @@
  *   - additional room listing/lookup routes over realtimeManager
  *
  * @version-history
+ *   2026-12-22 — security review portion 32. POST /v1/realtime/rooms checks every field's type and length
+ *     (services/realtime/room-input.ts; F-8d91edb635, F-b82fcabb52). DELETE /v1/realtime/rooms/:roomId
+ *     asks social:write, as the create does (F-05b08e446a), and a person in person closes a room their
+ *     own agent opened. GET /v1/realtime/rooms/:roomId gives the peers to those the socket would admit
+ *     (F-a385eb190e). GET /v1/realtime/federated-rooms answers with this node's rooms alone when the
+ *     peers were asked too often in the last minute (F-b03235cb49).
  *   2026-12-04 — POST /v1/realtime/rooms takes open_to_visitors: the creator opens that one room to
  *     connections without a credential. 403 VISITOR_ROOMS_DISABLED while realtime.visitor_rooms is
  *     off or the node is signed-in only. Every room answer carries open_to_visitors, and the admin
@@ -38,16 +44,20 @@
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
+import { requireAuth, requireOperator, requireScope, isAnonymousMode } from '../auth/middleware.js';
+import { denyScope403 } from '../auth/deny.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { emitChange } from '../services/event-bus.js';
 import { OwnerRoomLimitError, type RealtimeManager } from '../services/realtime/manager.js';
+import { readRoomInput } from '../services/realtime/room-input.js';
+import { PeerRoomsBusyError } from '../services/realtime/relay.js';
+import { maySeePeers } from '../services/realtime/upgrade-guards.js';
 import type { PeerInfo } from '../services/federation.js';
 import { operatorOverride } from '../services/operator/override.js';
 import { turnEntryFor, type IceServer } from '../services/turn-credentials.js';
 import { callerOf } from '../middleware/caller.js';
-import { resolveIdentity } from '../utils/gaii.js';
+import { isOwnerInPerson, personOwnsPrincipal, resolveIdentity } from '../utils/gaii.js';
 import { signedInOnly } from '../config/visibility.js';
 
 export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeManager: RealtimeManager, peers?: Map<string, PeerInfo>): Router {
@@ -60,23 +70,15 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       return;
     }
 
-    const { app_type, name, max_peers, is_public, open_to_visitors, tags } = req.body ?? {};
-    if (!app_type || typeof app_type !== 'string') {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'app_type is required'));
-      return;
-    }
-    if (!name || typeof name !== 'string') {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'name is required'));
+    const asked = readRoomInput(req.body);
+    if (!asked.ok) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', asked.message));
       return;
     }
     // open_to_visitors: the creator lets connections without a credential join this one room. Refused
     // before the room is made when the node admits no visitor, so no caller holds a room it believes
     // is open while every visitor gets 401.
-    if (open_to_visitors !== undefined && typeof open_to_visitors !== 'boolean') {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'open_to_visitors is true or false'));
-      return;
-    }
-    if (open_to_visitors === true && (!config.realtimeVisitorRooms || signedInOnly(config))) {
+    if (asked.input.openToVisitors && (!config.realtimeVisitorRooms || signedInOnly(config))) {
       res.status(403).json(error(config.nodeId, 'VISITOR_ROOMS_DISABLED',
         signedInOnly(config)
           ? 'This node shows its content to its own signed-in accounts only, so a room cannot be opened to visitors who are not signed in. Create the room without open_to_visitors.'
@@ -87,15 +89,10 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
 
     try {
       const room = await realtimeManager.createRoom({
-        appType: app_type,
-        name,
+        ...asked.input,
         // The resolved caller: the room's Yjs snapshots are memory records filed under this identity
         // (realtime-manager saveAllYjsSnapshots), and an owner session's `sub` is the bare account name.
         createdBy: resolveIdentity(req.auth!, config.nodeId),
-        maxPeers: max_peers,
-        isPublic: is_public,
-        openToVisitors: open_to_visitors === true,
-        tags,
       });
 
       res.status(201).json(success(config.nodeId, {
@@ -179,7 +176,12 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       return;
     }
 
-    const peers = [...room.peers.values()].map(p => ({
+    // The peers and what their apps sent as presence go to those the room's socket would let in; the
+    // room's own facts and the number of its peers are public, as in the list.
+    const showPeers = maySeePeers(room, config, {
+      signedIn: !!req.auth && !isAnonymousPrincipal(req.auth), anonymousMode: isAnonymousMode(), signedInOnlyNode: signedInOnly(config),
+    });
+    const peers = (showPeers ? [...room.peers.values()] : []).map(p => ({
       peer_id: p.peerId,
       nick: p.nick,
       state: p.state,
@@ -198,6 +200,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       tags: room.tags,
       peer_count: room.peers.size,
       peers,
+      ...(showPeers ? {} : { peers_need_sign_in: true }),
       created_at: room.createdAt.toISOString(),
       ws_url: `/v1/realtime/ws?room=${room.id}`,
     }, [
@@ -206,7 +209,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     ]));
   });
 
-  // DELETE /v1/realtime/rooms/:roomId — close a room (creator or operator only)
+  // DELETE /v1/realtime/rooms/:roomId — close a room (its creator, the person whose agent opened it, or an operator)
   router.delete('/v1/realtime/rooms/:roomId', requireAuth(), async (req, res) => {
     if (!config.realtimeEnabled) {
       res.status(503).json(error(config.nodeId, 'FEATURE_DISABLED', 'Realtime is disabled on this node'));
@@ -220,12 +223,19 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       return;
     }
 
-    // Only room creator or operator can close; the operator closing another person's room writes
-    // the operator trail.
-    const isCreator = room.createdBy === resolveIdentity(req.auth!, config.nodeId);
-    if (!isCreator && !(await operatorOverride(storage, config, req.auth, {
+    // The creator closes the room with the permission that opened it, and a person in person closes a
+    // room their own agent opened: it counts against their share of rooms. The operator closing
+    // another person's room writes the operator trail.
+    const caller = resolveIdentity(req.auth!, config.nodeId);
+    const holdsRoom = room.createdBy === caller || (isOwnerInPerson(req.auth) && personOwnsPrincipal(caller, room.createdBy));
+    const mayClose = holdsRoom && callerOf(req, config.nodeId, storage).has('social:write');
+    if (!mayClose && !(await operatorOverride(storage, config, req.auth, {
       ownerOf: room.createdBy, area: 'realtime-room', action: 'close', subject: roomId,
     }))) {
+      if (holdsRoom) {
+        denyScope403(req, res, ['social:write'], 'Closing a room needs the permission "social:write", as opening one does.');
+        return;
+      }
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the room creator or an operator can close this room'));
       return;
     }
@@ -308,7 +318,12 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     }));
 
     // Fetch remote rooms from peers
-    const remoteRooms = await realtimeManager.discoverFederatedRooms(peers, { appType });
+    let peersAsked = true;
+    const remoteRooms = await realtimeManager.discoverFederatedRooms(peers, { appType }).catch((err: unknown) => {
+      if (!(err instanceof PeerRoomsBusyError)) throw err;
+      peersAsked = false;
+      return [];
+    });
 
     const allRooms = [...localRooms, ...remoteRooms];
     res.json(success(config.nodeId, {
@@ -316,6 +331,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       total: allRooms.length,
       local_count: localRooms.length,
       remote_count: remoteRooms.length,
+      ...(peersAsked ? {} : { note: 'The other nodes were asked too often in the last minute, so this list has the rooms of this node only. Ask again in a minute.' }),
     }, [
       { description: 'List local rooms', method: 'GET', url: '/v1/realtime/rooms' },
       { description: 'Create a room', method: 'POST', url: '/v1/realtime/rooms' },

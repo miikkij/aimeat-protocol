@@ -19,6 +19,9 @@
  * @structure createChangeJournal({ max, boot }) → { record(evt), position(), since(pos) }
  * @usage const journal = createChangeJournal(); onChangeEvent(journal.record);
  * @version-history
+ *   2026-12-22 — since() gives equal changes once, and null past MAX_CATCH_UP different ones, so a
+ *     reopened stream asks its owner, scope and membership tests a bounded number of times (security
+ *     review portion 32, F-739c1ec2f9). The stream seals the position it sends (./position-seal.ts).
  *   2026-12-11 — An entry keeps the event's `publishedKey`, so a catch-up tells a stream that follows a
  *     public workspace what a live frame would (services/live/public-workspace-hearing.ts).
  *   2026-12-08 — An entry keeps the event's `appSpace`, so a catch-up tells an app space's row change
@@ -43,24 +46,39 @@ export interface ChangeJournal {
   record(evt: { domain: string; ownerGaii?: string; organismId?: string; appSpace?: JournalEntry['appSpace']; publishedKey?: string }): void;
   /** Where the journal stands now, as `<boot>.<seq>`. */
   position(): string;
-  /** The entries after `pos`, oldest first; null when this journal cannot answer for `pos`. */
+  /**
+   * The changes after `pos`, oldest first, one entry for changes that name the same thing; null when
+   * this journal cannot answer for `pos`, or the gap holds more different changes than MAX_CATCH_UP.
+   */
   since(pos: string): JournalEntry[] | null;
 }
 
 const MAX_ENTRIES = 10_000;
 
+/** The most different changes one catch-up is told. Past it the page reloads everything. */
+export const MAX_CATCH_UP = 1_000;
+
+/** What a stream's tests read of an entry: two entries of one key get one answer. */
+function sameChangeKey(e: JournalEntry): string {
+  const space = e.appSpace;
+  return JSON.stringify([e.domain, e.ownerGaii ?? '', e.organismId ?? '', e.publishedKey ?? '', space ? [space.appId, space.side, space.audience] : 0]);
+}
+
 export function createChangeJournal(opts: { max?: number; boot?: string } = {}): ChangeJournal {
   const max = opts.max ?? MAX_ENTRIES;
   const boot = opts.boot ?? randomUUID().slice(0, 8);
   const entries: JournalEntry[] = [];
+  const keys: string[] = [];   // sameChangeKey of each entry, made once at the write
   let seq = 0;
   return {
     record(evt) {
-      entries.push({
+      const entry: JournalEntry = {
         seq: ++seq, domain: evt.domain, ownerGaii: evt.ownerGaii, organismId: evt.organismId,
         ...(evt.appSpace ? { appSpace: evt.appSpace } : {}), ...(evt.publishedKey ? { publishedKey: evt.publishedKey } : {}),
-      });
-      if (entries.length > max) entries.splice(0, entries.length - max);
+      };
+      entries.push(entry);
+      keys.push(sameChangeKey(entry));
+      if (entries.length > max) { keys.splice(0, entries.length - max); entries.splice(0, entries.length - max); }
     },
     position: () => `${boot}.${seq}`,
     since(pos) {
@@ -71,7 +89,14 @@ export function createChangeJournal(opts: { max?: number; boot?: string } = {}):
       // Entries before the oldest kept one are gone: the gap cannot be told, so null.
       const oldest = entries.length ? entries[0].seq : seq + 1;
       if (from < oldest - 1) return null;
-      return entries.filter(e => e.seq > from);
+      const told = new Map<string, JournalEntry>();
+      // The entries are numbered without a gap, so the first one after `from` is found by its number.
+      for (let i = Math.max(0, from + 1 - oldest); i < entries.length; i++) {
+        if (told.has(keys[i])) continue;
+        if (told.size >= MAX_CATCH_UP) return null;
+        told.set(keys[i], entries[i]);
+      }
+      return [...told.values()];
     },
   };
 }

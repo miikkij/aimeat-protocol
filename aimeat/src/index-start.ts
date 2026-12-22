@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — security review portion 32. An upgrade enters through server-bootstrap/upgrade-entry.ts:
+ *     a client that leaves while its credential is read no longer ends the process, and a Host header or
+ *     path that is no address is answered 400. A signed-in realtime upgrade is counted per account
+ *     (REALTIME_UPGRADES_PER_MINUTE), and one caller opens a share of the echat rooms (EchatDoor).
  *   2026-12-20 — The stop's drain is the operator's setting node.shutdown_drain_seconds (5 s by default),
  *     read when the stop begins, and the last resort is the drain plus 20 s (config/runtime.ts
  *     shutdownTimes); both were fixed at 5 s and 25 s.
@@ -120,7 +124,7 @@ import { createServer, type ConfigSources } from './server.js';
 import { securityPostureWarnings } from './config.js';
 import type { AimeatConfig } from './config-types.js';
 import { logger } from './utils/logger.js';
-import { runAsNode } from './utils/gaii.js';
+import { runAsNode, localAccountName, resolveIdentity } from './utils/gaii.js';
 import { turnDeprecationWarning } from './services/turn-credentials.js';
 import { adminSetupSecretDir, syncAdminSetupSecretFile } from './services/node-admin/setup-secret.js';
 import { setupCodeGateFor, setupCodeRequired } from './services/setup-code.js';
@@ -368,6 +372,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const { watchSocketCredential, SOCKET_REVOKED_CLOSE } = await import('./auth/socket-credential-watch.js');
     const { isAnonymousMode, isOwnerPrincipal } = await import('./auth/middleware.js');
     const { isNodeAccount } = await import('./services/audience.js');
+    const { isAnonymousPrincipal } = await import('./auth/anonymous-principal.js');
     const { CONNECT_TUNNEL_PATH } = await import('./services/connect-tunnel.js');
     const { tunnelHolderRefusal } = await import('./services/connect-tunnel/connection.js');
     const { realtimeMaxPayload, upgradeClientKey, visitorMayJoin, EchatDoor } = await import('./services/realtime/upgrade-guards.js');
@@ -396,10 +401,14 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const echatTake = rateBuckets(60_000);
     const echatRateCheck = (ip: string): boolean => echatTake(`echat:${ip}`, 10).ok;
     const visitorTake = rateBuckets(60_000);
+    // Signed-in realtime sockets one principal may open in a minute: a page that reconnects opens a few,
+    // a load of tabs some dozens. A socket opened with a header needs no ticket request, so the HTTP
+    // limits do not count it (security review portion 32).
+    const REALTIME_UPGRADES_PER_MINUTE = 300;
+    const accountTake = rateBuckets(60_000);
 
-    const onUpgrade = async (request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
-      const url = new URL(request.url ?? '', `http://${request.headers.host}`);
-
+    const { onServerUpgrade } = await import('./server-bootstrap/upgrade-entry.js');
+    const onUpgrade = async (request: IncomingMessage, url: URL, socket: Duplex, head: Buffer): Promise<void> => {
       // ── Personal tunnel upgrade ──
       if (url.pathname === '/v1/personal/tunnel' && tunnelManager && tunnelWss) {
         try {
@@ -536,7 +545,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           try {
             // The visitors' room limit, and a room nobody joined is closed once its handshake ends,
             // failed or not (services/realtime/upgrade-guards.ts EchatDoor; secaudit2026oct26).
-            const { room, settle } = await echatDoor.open(roomName);
+            const opener = account && auth.outcome === 'verified' ? `account:${localAccountName(resolveIdentity(auth.payload, config.nodeId))}` : `address:${clientKey}`;
+            const { room, settle } = await echatDoor.open(roomName, opener);
             socket.once('close', settle);
             if (socket.destroyed) settle();   // closed while the room was looked up
             const anonNick = 'anon-' + Math.random().toString(16).slice(2, 6);
@@ -610,6 +620,14 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
             return;
           }
 
+          // The node's shared anonymous agent is everybody without an account, so it is counted per address.
+          const holder = auth.outcome !== 'verified' ? '' : !isAnonymousPrincipal(auth.payload) ? `account:${localAccountName(resolveIdentity(auth.payload, config.nodeId))}`
+            : `address:${upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1])}`;
+          if (holder && !accountTake(holder, REALTIME_UPGRADES_PER_MINUTE).ok) {
+            refuseUpgrade(socket, 429, 'RATE_LIMITED', `At most ${REALTIME_UPGRADES_PER_MINUTE} realtime connections a minute for one account. Try again in a minute.`);
+            return;
+          }
+
           // Verify room exists
           const room = realtimeManager.getRoom(roomId);
           if (!room) {
@@ -648,7 +666,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     // changes. An event that arrives later on the open socket arrives as no node again, and the socket
     // managers (connect-tunnel.ts, personal-tunnel.ts, realtime-manager.ts) run each handler that
     // reaches storage or an identity as their node.
-    server.on('upgrade', (request, socket, head) => { void runAsNode(config.nodeId, () => onUpgrade(request, socket, head)); });
+    onServerUpgrade(server, (request, url, socket, head) => runAsNode(config.nodeId, () => onUpgrade(request, url, socket, head)));
 
     if (tunnelManager) logger.info('WebSocket upgrade handler registered for /v1/personal/tunnel');
     if (realtimeManager) logger.info('WebSocket upgrade handler registered for /v1/realtime/ws');

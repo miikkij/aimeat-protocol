@@ -15,6 +15,11 @@
  * @structure sseRouter(config, storage) -> Router
  * @usage app.use(sseRouter(config, storage)); client: EventSource('/v1/events?ticket=...')
  * @version-history
+ *   2026-12-22 -- security review portion 32. A client that left while its ticket was read opens no
+ *     stream (F-fb8b2f78f7); visitors are counted by ipRateKey, an IPv6 /64 as one address
+ *     (F-f10c5f5ebc), and one account holds at most ACCOUNT_STREAMS_MAX streams (F-8ffba4c4e7); the
+ *     followed app and an agent's memory:read are asked again while the stream is open (F-45dc2d827c);
+ *     the position goes out encrypted (services/live/position-seal.ts, F-f6156a53ce).
  *   2026-12-14 -- A signed-in stream also ends when its token passes its own expiry (`event: expired`),
  *     and its repeated check recomputes which domains a restricted principal hears from what it holds
  *     now, so a permission the owner takes away stops its domain at the next check (F-74bb309119, C-5).
@@ -107,9 +112,13 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { onChangeEvent, offChangeEvent, onAppChangeEvent, offAppChangeEvent, WORKSPACE_DOMAIN_PREFIX } from '../services/event-bus.js';
 import { hearsPublicWorkspaceChange } from '../services/live/public-workspace-hearing.js';
 import type { ChangeEvent, AppChangeEvent } from '../services/event-bus.js';
-import { appStreamTopic, type AppStreamTopic } from '../services/app/news.js';
+import { appStreamTopic, type AppStreamTopic, type AppViewerAuth } from '../services/app/news.js';
 import { equalAppId } from '../services/app/record-keys.js';
-import { rateLimit } from '../middleware/rate-limit.js';
+import { rateLimit, ipRateKey } from '../middleware/rate-limit.js';
+import { streamPlaces, streamClientLeft } from '../services/live/stream-places.js';
+import { createPositionSeal } from '../services/live/position-seal.js';
+import { cached } from '../services/cache.js';
+import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { BUILD_ID } from './portal-spa.js';
 import { resolveIdentity, localAccountName, runAsNode } from '../utils/gaii.js';
 import { presence } from '../services/presence.js';
@@ -144,6 +153,10 @@ interface Ticket {
    * like `allow`. A stream opened for an app carries that app's events and the build, nothing else.
    */
   app?: AppStreamTopic;
+  /** Who follows that app, as appStreamTopic asks it, so the answer can be asked again. Absent for a visitor. */
+  appViewer?: AppViewerAuth;
+  /** What a signed-in stream is counted under: the account, or the address behind the shared anonymous agent. */
+  holderKey?: string;
   /** Opened without an account: counted against the visitor caps, carries the public domains only. */
   visitorIp?: string;
   /**
@@ -201,6 +214,14 @@ function holderOf(req: Request, nodeId: string, storage: Storage): StreamHolder 
   return { kind: 'other', principal: '' };
 }
 
+/** What services/app/news.ts reads of who follows an app, kept in the ticket. */
+function appViewerOf(auth: NonNullable<Request['auth']>): AppViewerAuth {
+  return {
+    sub: auth.sub, owner: auth.owner, roles: auth.roles, anonymous: isAnonymousPrincipal(auth), federated: auth.federated,
+    ...(typeof auth.app === 'string' ? { app: auth.app } : {}),
+  };
+}
+
 /** A change frame waits for a fresh answer to "is the credential still honoured" when the last is this old. */
 const RECHECK_BEFORE_FRAME_MS = 5_000;
 /** An idle stream asks the same question this often, so a revoked stream also ends with no change to send. */
@@ -222,8 +243,16 @@ const tickets = createSingleUseTicketStore<Ticket>('sse-ticket', {
  */
 const VISITOR_STREAMS_MAX = 5000;
 const VISITOR_STREAMS_PER_IP = 24;
-let visitorStreams = 0;
-const visitorStreamsByIp = new Map<string, number>();
+// process-local: the streams this process holds open; a second process counts its own.
+const visitorPlaces = streamPlaces({ total: VISITOR_STREAMS_MAX, perHolder: VISITOR_STREAMS_PER_IP });
+
+/**
+ * Streams of one account together: its tabs on every device, its apps and its agents. A tab shares its
+ * browser's one stream (public/lib/live-updates.js), so this is some hundreds of programs at once.
+ */
+const ACCOUNT_STREAMS_MAX = 500;
+// process-local: as visitorPlaces.
+const accountPlaces = streamPlaces({ perHolder: ACCOUNT_STREAMS_MAX });
 
 /**
  * The domains a visitor's stream carries: data anyone may read, so its timing tells a visitor
@@ -242,6 +271,8 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
   // The numbered recent changes of this process, for a reopened stream's catch-up.
   const journal = createChangeJournal();
   onChangeEvent(evt => journal.record(evt));
+  const seal = createPositionSeal();
+  const positionNow = (): string => seal.seal(journal.position());
   const router = Router();
 
   // Ticket endpoint — exchange JWT for a single-use SSE connection ticket
@@ -272,7 +303,8 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       presenceEligible: owner && !app,
       audience: { sub: req.auth!.sub, owner: req.auth!.owner, anonymous: isAnonymousPrincipal(req.auth), federated: req.auth!.federated },
       holder: holderOf(req, config.nodeId, storage),
-      ...(app ? { app } : {}),
+      holderKey: isAnonymousPrincipal(req.auth) ? `address:${ipRateKey(req.ip)}` : `account:${localAccountName(resolveIdentity(req.auth!, config.nodeId))}`,
+      ...(app ? { app, appViewer: appViewerOf(req.auth!) } : {}),
       ...(followed.list.length ? { workspaces: followed.list } : {}),
     }, 30_000);
     res.json(success(config.nodeId, { ticket, expires: 30 }));
@@ -300,7 +332,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       // The public domains only: an event with an owner or an organism never matches a visitor.
       allow: new Set<string>(PUBLIC_STREAM_DOMAINS),
       presenceEligible: false,
-      visitorIp: req.ip || 'unknown',
+      visitorIp: ipRateKey(req.ip),
       holder: { kind: 'visitor', principal: '' },
       ...(app ? { app } : {}),
       // A public workspace's published records are anyone's to read, so the stream may follow them.
@@ -349,15 +381,15 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    const visitorIp = t.visitorIp;
-    if (visitorIp !== undefined) {
-      const fromIp = visitorStreamsByIp.get(visitorIp) ?? 0;
-      if (visitorStreams >= VISITOR_STREAMS_MAX || fromIp >= VISITOR_STREAMS_PER_IP) {
-        res.status(503).json(error(config.nodeId, 'TOO_MANY_STREAMS', 'Too many open live streams; the page keeps working without one.'));
-        return;
-      }
-      visitorStreams++;
-      visitorStreamsByIp.set(visitorIp, fromIp + 1);
+    // The client may have left while the ticket was read. Nothing is awaited from here to the cleanup's
+    // registration at the end, so a stream that takes a place gives it back.
+    if (streamClientLeft(res)) return;
+    const release = t.visitorIp !== undefined ? visitorPlaces.take(t.visitorIp) : accountPlaces.take(t.holderKey ?? `account:${localAccountName(t.presenceGhii)}`);
+    if (!release) {
+      res.status(503).json(error(config.nodeId, 'TOO_MANY_STREAMS', t.visitorIp !== undefined
+        ? 'Too many open live streams; the page keeps working without one.'
+        : `This account has ${ACCOUNT_STREAMS_MAX} live streams open, which is the most one account holds. Close some of them; the page keeps working without one.`));
+      return;
     }
 
     // Presence: an open PORTAL stream means this owner is reachable. An app-grant stream
@@ -392,7 +424,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     // Which build answers. A node restarted on new code drops every stream; the reconnect reads a
     // different build here, and an open SPA page reloads on it instead of asking /v1/build on a timer.
     // `at` is where the change journal stands: the page sends it back as `since` when it reopens.
-    res.write(`event: hello\ndata: ${JSON.stringify({ build: BUILD_ID, at: journal.position() })}\n\n`);
+    res.write(`event: hello\ndata: ${JSON.stringify({ build: BUILD_ID, at: positionNow() })}\n\n`);
     flush();
 
     // Keepalive. 15s keeps the connection under the read timeout of common proxies (which is where a
@@ -432,14 +464,27 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     //    request does: a word the owner took away stops its domain at the next check (F-74bb309119, C-5).
     const credential = t.credential;
     let allow = t.allow;
+    let holder: StreamHolder = t.holder ?? { kind: 'other', principal: '' };
     const restricted = !!credential?.verified && !isOwnerInPerson(credential.verified);
     let lastChecked = Date.now();
+    /** The last check an app space change started: the changes that come while it runs wait for its answer. */
+    let checking: Promise<StreamCredentialEnd | null> = Promise.resolve(null);
     let ended = false;
     const recheck = async (): Promise<StreamCredentialEnd | null> => {
       if (!credential) return null;
       lastChecked = Date.now();
       return streamCredentialEnd(storage, credential).then(async (end) => {
-        if (!end && restricted) allow = allowedDomains((await withCurrentScopes(storage, credential.verified!)).scopes);
+        if (!end && restricted) {
+          const { scopes } = await withCurrentScopes(storage, credential.verified!);
+          allow = allowedDomains(scopes);
+          // An agent reads an app's rows with memory:read; the hearing keeps its answers, so a changed
+          // word starts a new one.
+          const reads = scopeIsCovered(scopes, 'memory:read');
+          if (holder.kind === 'agent' && holder.memoryRead !== reads) {
+            holder = { ...holder, memoryRead: reads };
+            hearsAppSpace = appSpaceHearing(storage, holder);
+          }
+        }
         return end;
       }).catch((err: unknown) => {
         logger.warn('sse: credential check failed, the stream stays open until the next check', { error: String(err) });
@@ -466,7 +511,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
         if (!out.length) return;
         // `at` is the journal's position after the frame, which a reopened stream asks from. It rides in
         // the data, so the frame keeps its one `data:` line for every client that reads it by hand.
-        res.write(`data: ${JSON.stringify({ domains: out, at: journal.position() })}\n\n`);
+        res.write(`data: ${JSON.stringify({ domains: out, at: positionNow() })}\n\n`);
         flush();
       };
       if (credential && Date.now() - lastChecked >= RECHECK_BEFORE_FRAME_MS) {
@@ -509,7 +554,17 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     // 5. AN APP SPACE'S ROWS, KEYS AND FILES — a row space's, a key's or a file's domain goes only to
     //    the streams whose holder reads it (services/app-space/live.ts): its audience decides, not the
     //    scope map, which knows no app.
-    const hearsAppSpace = appSpaceHearing(storage, t.holder ?? { kind: 'other', principal: '' });
+    let hearsAppSpace = appSpaceHearing(storage, holder);
+    // The scope map does not drop such a domain at the flush, so a restricted holder's words are asked
+    // here, before the first change it would be told, when the last answer is old.
+    const hearsAppSpaceNow = async (space: NonNullable<ChangeEvent['appSpace']>): Promise<boolean> => {
+      if (!(await hearsAppSpace(space))) return false;
+      if (!restricted) return true;
+      if (Date.now() - lastChecked >= RECHECK_BEFORE_FRAME_MS) checking = recheck();
+      const end = await checking;
+      if (end) { runAsNode(config.nodeId, () => endStream(end)); return false; }
+      return hearsAppSpace(space);
+    };
     // 6. A PUBLIC WORKSPACE THE STREAM FOLLOWS — a published record or page of it that its share opens
     //    to anyone is heard as the workspace's domain, by a member and a visitor alike, past the scope
     //    map: anyone may read it already (services/live/public-workspace-hearing.ts).
@@ -528,7 +583,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     const handler = (evt: ChangeEvent): void => runAsNode(config.nodeId, () => {
       if (evt.appSpace) {
         const domain = evt.domain;
-        void hearsAppSpace(evt.appSpace).then(ok => { if (ok) runAsNode(config.nodeId, () => queue(domain)); });
+        void hearsAppSpaceNow(evt.appSpace).then(ok => { if (ok) runAsNode(config.nodeId, () => queue(domain)); });
         return;
       }
       // Owner-private events for a different owner are not this client's business.
@@ -560,7 +615,8 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     // which is what every reopen said before (services/live/change-journal.ts).
     const sincePos = typeof req.query.since === 'string' ? req.query.since : '';
     if (sincePos) {
-      const missed = domainFrames ? journal.since(sincePos) : null;
+      const heardTo = seal.open(sincePos);
+      const missed = domainFrames && heardTo ? journal.since(heardTo) : null;
       void (async (): Promise<void> => {
         let domains: string[] | null = null;
         if (missed) {
@@ -595,12 +651,33 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       res.write(`event: app\ndata: ${JSON.stringify(body)}\n\n`);
       flush();
     };
-    const appHandler = (evt: AppChangeEvent): void => {
-      if (!topic || !equalAppId(evt.appId, topic.id)) return;
-      if (evt.kind === 'version') { sendApp({ kind: 'version', version: evt.version ?? 0 }); return; }
-      if (!topic.builder || draftTimer) return;
-      draftTimer = setTimeout(() => { draftTimer = null; sendApp({ kind: 'draft' }); }, DRAFT_COALESCE_MS);
+    // Whether this stream may still follow the app, and still builds it, is asked before a frame goes
+    // out: an app may be hidden or narrowed, and a right to build it taken away, while the stream is
+    // open. A stream that may not hear the app stays open and is told nothing about it.
+    const standingNow = (): Promise<AppStreamTopic | null> => {
+      if (!topic) return Promise.resolve(null);
+      const ask = (): Promise<AppStreamTopic | null> => appStreamTopic(storage, config, t.appViewer ?? null, topic.id);
+      // Every visitor has the same standing, so the visitors of one app share one answer.
+      return t.visitorIp !== undefined ? cached(`sse:app-visitor:${config.nodeId}:${topic.id}`, RECHECK_BEFORE_FRAME_MS, ask) : ask();
     };
+    const sendAppIfHeard = (body: { kind: 'version' | 'draft'; version?: number }): void => {
+      standingNow().then(now => {
+        if (ended || !now || (body.kind === 'draft' && !now.builder)) return;
+        sendApp(body);
+      }).catch((err: unknown) => logger.warn('sse: the standing on a followed app was unread, its change is not sent', { app: topic?.id, error: String(err) }));
+    };
+    const appHandler = (evt: AppChangeEvent): void => runAsNode(config.nodeId, () => {
+      if (!topic || !equalAppId(evt.appId, topic.id)) return;
+      if (evt.kind === 'version') {
+        // Version 0 is an app whose last version was deleted (services/app/lifecycle.ts). It has no
+        // standing left to ask for, and the page that has it open reloads onto its absence, as before.
+        if (!evt.version) { sendApp({ kind: 'version', version: 0 }); return; }
+        sendAppIfHeard({ kind: 'version', version: evt.version });
+        return;
+      }
+      if (!topic.builder || draftTimer) return;
+      draftTimer = setTimeout(() => { draftTimer = null; runAsNode(config.nodeId, () => sendAppIfHeard({ kind: 'draft' })); }, DRAFT_COALESCE_MS);
+    });
     if (topic) onAppChangeEvent(appHandler);
 
     // Cleanup on disconnect, or when the stream ends itself on a revoked credential. Once only.
@@ -614,11 +691,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       if (domainFrames) offChangeEvent(handler);
       if (topic) offAppChangeEvent(appHandler);
       if (t.presenceEligible) presence.markOffline(t.presenceGhii);
-      if (visitorIp !== undefined) {
-        visitorStreams = Math.max(0, visitorStreams - 1);
-        const left = (visitorStreamsByIp.get(visitorIp) ?? 1) - 1;
-        if (left > 0) visitorStreamsByIp.set(visitorIp, left); else visitorStreamsByIp.delete(visitorIp);
-      }
+      release();
     };
     // The response's close: it fires when the client leaves and when the stream ends itself, while
     // the request's close on Express 5 belongs to its body (eslint.config.js refuses req.on('close')).

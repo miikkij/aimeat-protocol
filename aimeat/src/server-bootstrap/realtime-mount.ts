@@ -10,6 +10,8 @@
  * @usage called by mountRoutes() in routes-loader.ts; the manager it returns is what index-start.ts
  *   registers the /v1/realtime/ws upgrade handler on.
  * @version-history
+ *   2026-12-22 — The manager follows the node's accounts, so the rooms of an erased or deactivated
+ *     account close (security review portion 32, F-00685cecac).
  *   v1.0.0 — 2026-09-12 — Initial (pure extraction from routes-loader.ts v1.15.0).
  */
 import type { Express } from 'express';
@@ -43,6 +45,7 @@ export function mountRealtime(
   if (!config.realtimeEnabled) return null;
 
   manager.startCleanupJob();
+  manager.followAccounts();
   logger.info('Realtime P2P rooms enabled', { maxRooms: config.realtimeMaxRooms });
   return manager;
 }

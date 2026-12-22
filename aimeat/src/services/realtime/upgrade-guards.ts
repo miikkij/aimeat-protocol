@@ -20,13 +20,17 @@
  *   - visitorMayJoin: may an upgrade that carries no credential join this room? Only a room its
  *     creator opened to visitors, on a node whose operator allows visitor rooms and that does not
  *     keep its content to signed-in accounts. The setting is read at each upgrade.
- * @structure realtimeMaxPayload(limitChars) · upgradeClientKey(request, trust) · visitorMayJoin · EchatDoor
+ *   - maySeePeers: who is given a room's peers over HTTP: the callers the socket would admit.
+ * @structure realtimeMaxPayload(limitChars) · upgradeClientKey(request, trust) · visitorMayJoin · maySeePeers · EchatDoor
  * @usage
  *   realtimeWss.options.maxPayload = realtimeMaxPayload(config.realtimeMaxMessageSizeBytes);
  *   const key = upgradeClientKey(request, app.get('trust proxy fn'));
- *   const { room, settle } = await echatDoor.open(roomName);
+ *   const { room, settle } = await echatDoor.open(roomName, openerKey);
  *   if (!visitorMayJoin(realtimeManager.getRoom(roomId), config, signedInOnly(config))) refuse401();
  * @version-history
+ *   2026-12-22 — security review portion 32: maySeePeers (F-a385eb190e); one caller opens at most half
+ *     of the echat rooms and never fewer than ten (F-aecb1a79eb); realtimeMaxPayload moved to
+ *     ./peer-socket.ts, where the federation relay reads it too.
  *   2026-12-11 — EchatDoor serves the signed-in echat upgrade too (index-start.ts); its room limit
  *     counts every echat room. Comments only.
  *   2026-12-04 — visitorMayJoin: a room its creator opened to visitors admits a connection without a
@@ -41,10 +45,7 @@ import { logger } from '../../utils/logger.js';
 import type { RealtimeManager, RealtimeRoom } from './manager.js';
 import { ECHAT_ANONYMOUS_CREATOR } from './yjs.js';
 
-/** UTF-8 takes at most three bytes for one UTF-16 code unit, so this keeps every frame the size check passes. */
-export function realtimeMaxPayload(limitChars: number): number {
-  return limitChars * 3 + 1024;
-}
+export { realtimeMaxPayload } from './peer-socket.js';
 
 /** Express's compiled trust-proxy function (app.get('trust proxy fn')): is the address at hop `i` a trusted proxy? */
 export type TrustProxyFn = (address: string, hop: number) => boolean;
@@ -86,10 +87,31 @@ export function visitorMayJoin(
   return room !== null && room.openToVisitors === true && config.realtimeVisitorRooms === true && !signedInOnlyNode;
 }
 
+/**
+ * May this caller read who is in `room` and the state their apps sent there (GET
+ * /v1/realtime/rooms/:roomId)? Whoever the socket would let in: a caller with a credential, a
+ * connection of a node in anonymous mode, and a visitor of a room opened to visitors. The room's own
+ * facts and its number of peers stay public (security review portion 32, F-a385eb190e).
+ */
+export function maySeePeers(
+  room: Pick<RealtimeRoom, 'openToVisitors'>,
+  config: Pick<AimeatConfig, 'realtimeVisitorRooms'>,
+  caller: { signedIn: boolean; anonymousMode: boolean; signedInOnlyNode: boolean },
+): boolean {
+  if (caller.signedIn) return true;
+  if (caller.anonymousMode && !caller.signedInOnlyNode) return true;
+  return visitorMayJoin(room, config, caller.signedInOnlyNode);
+}
+
+/** The echat rooms one caller may always hold open, whatever the node's limit is. */
+const ECHAT_ROOMS_PER_OPENER_MIN = 10;
+
 /** The room an echat upgrade joins, signed in or anonymous, with the echat room limit and the unjoined-room cleanup. */
 export class EchatDoor {
   /** Upgrades between the room lookup and the end of their handshake, per room id. */
   private pending = new Map<string, number>();
+  /** Who opened each echat room that is open, per room name (an echat room is found by its name). */
+  private openers = new Map<string, string>();
 
   constructor(
     private manager: RealtimeManager,
@@ -101,12 +123,22 @@ export class EchatDoor {
    * realtime.echat_max_rooms echat rooms (and, from createRoom, when the node holds realtime.max_rooms),
    * and INVALID_ROOM_NAME as getOrCreateRoomByName does. `settle` is called once the handshake has
    * ended either way, and again harmlessly: a room nobody joined is then closed.
+   *
+   * `opener` is who the upgrade is counted as: the account, or the network address without one. One
+   * opener makes at most half of the node's echat rooms, and never fewer than ten, so one caller
+   * cannot take them all; joining a room that is open is not counted.
    */
-  async open(name: string): Promise<{ room: RealtimeRoom; settle: () => void }> {
+  async open(name: string, opener?: string): Promise<{ room: RealtimeRoom; settle: () => void }> {
     const echatRooms = this.manager.listAllRooms().filter(r => r.createdBy === ECHAT_ANONYMOUS_CREATOR);
     const cap = this.config.realtimeEchatMaxRooms;
     if (cap > 0 && !echatRooms.some(r => r.name === name) && echatRooms.length >= cap) {
       throw new Error('ROOM_LIMIT_REACHED');
+    }
+    for (const open of [...this.openers.keys()]) if (!echatRooms.some(r => r.name === open)) this.openers.delete(open);
+    if (cap > 0 && opener !== undefined && !echatRooms.some(r => r.name === name)) {
+      const held = [...this.openers.values()].filter(o => o === opener).length;
+      if (held >= Math.max(ECHAT_ROOMS_PER_OPENER_MIN, Math.floor(cap / 2))) throw new Error('ROOM_LIMIT_REACHED');
+      this.openers.set(name, opener);   // the manager holds the room before its first await, so the next upgrade counts it
     }
     const room = await this.manager.getOrCreateRoomByName(name, ECHAT_ANONYMOUS_CREATOR);
     this.pending.set(room.id, (this.pending.get(room.id) ?? 0) + 1);

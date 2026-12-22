@@ -25,6 +25,8 @@
  *   void recordPublicActivity(storage, config, { category, actor, summary, detail, link })
  *     .catch(err => logger.error('recordPublicActivity failed', { error: String(err) }));
  * @version-history
+ *   2026-12-22 — PUBLIC_ACTIVITY_CACHE_TAG: the feed keeps one answer per category, and an erasure drops it at
+ *     once (security review portion 32, F-6ac320e51a).
  *   v1.0.0 — 2026-06-16 — Initial: public landing activity feed (events + SSE).
  *   v1.0.2 — 2026-10-20 — The header states the test a caller applies before it emits, after two
  *     callers read the contract as a flag edge (secaudit 2026-10). No code change.
@@ -38,12 +40,15 @@ import type { AimeatConfig } from '../config.js';
 import { emitPublicActivity } from './event-bus.js';
 import type { PublicActivityEvent } from './event-bus.js';
 import { logger } from '../utils/logger.js';
+import { invalidateTag } from './cache.js';
 import { localAccountName } from '../utils/gaii.js';
 import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
 
 export type PublicActivityCategory = PublicActivityEvent['category'];
 
 const KEY_PREFIX = 'activity/';
+/** The kept answers of the feed (routes/public-events.ts); a new event and an erasure drop them. */
+export const PUBLIC_ACTIVITY_CACHE_TAG = 'public:activity-feed';
 const MAX_KEEP = 300;                       // hard cap on retained events
 const MAX_AGE_MS = 30 * 24 * 3600 * 1000;   // 30 days
 const TTL_HOURS = 30 * 24;                  // honest metadata (system@ isn't TTL-swept)
@@ -197,6 +202,8 @@ export async function erasePublicActivityOf(
     });
     if (written) renamed++;
   }
+  // The kept feed names the person for up to ten seconds more otherwise.
+  if (removed + renamed > 0) invalidateTag(PUBLIC_ACTIVITY_CACHE_TAG);
   return { removed, renamed };
 }
 

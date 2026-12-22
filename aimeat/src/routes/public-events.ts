@@ -13,6 +13,10 @@
  * @structure publicEventsRouter(config, storage) -> Router
  * @usage app.use(publicEventsRouter(config, storage)); client: EventSource('/v1/public/events')
  * @version-history
+ *   2026-12-22 — security review portion 32: one address holds at most PUBLIC_STREAMS_PER_ADDRESS of the
+ *     places (F-62dce4d9f0); a client that left before the stream began takes none (F-b96fa86125); the
+ *     activity feed keeps one answer per category in services/cache.ts, cut to the caller's limit, and
+ *     a new event or an erasure drops it at once (F-6ac320e51a).
  *   v1.1.1 — 2026-11-21 — The cleanup listens on the response's close, so a drain also lowers the stream count.
  *   v1.1.0 — 2026-11-04 — A stop ends the stream at once (services/node-lifecycle.ts endOnDrain), so the
  *     server closes and the process exits 0 (codebase analysis 2026-11-03, HA stage 1).
@@ -22,24 +26,28 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
-import { rateLimit } from '../middleware/rate-limit.js';
+import { rateLimit, ipRateKey } from '../middleware/rate-limit.js';
+import { streamPlaces, streamClientLeft } from '../services/live/stream-places.js';
 import { onPublicActivityEvent, offPublicActivityEvent } from '../services/event-bus.js';
 import type { PublicActivityEvent } from '../services/event-bus.js';
-import { readPublicActivity } from '../services/public-activity.js';
+import { cached, invalidateTag, TTL } from '../services/cache.js';
+import { readPublicActivity, PUBLIC_ACTIVITY_CACHE_TAG } from '../services/public-activity.js';
 import type { PublicActivityCategory } from '../services/public-activity.js';
 import { logger } from '../utils/logger.js';
 import { endOnDrain } from '../services/node/lifecycle.js';
 
 const VALID_CATEGORIES = new Set<PublicActivityCategory>(['apps', 'organisms', 'agents']);
 const MAX_SSE_CONNECTIONS = 200; // cap concurrent public streams
-
-interface CacheSlot { at: number; value: unknown | null; }
+/** Of those, what one network address holds: an office or a hall behind one address, and never all of them. */
+const PUBLIC_STREAMS_PER_ADDRESS = 50;
+/** The longest list the feed answers, which is what is kept. */
+const FEED_MAX = 200;
 
 export function publicEventsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
-  // One small cache slot per category (+ 'all'); 10s like the existing ticker.
-  const feedCache = new Map<string, CacheSlot>();
-  let openConnections = 0;
+  // The event also comes from the node's other processes, whose writes this one's cache does not see.
+  onPublicActivityEvent(() => invalidateTag(PUBLIC_ACTIVITY_CACHE_TAG));
+  const places = streamPlaces({ total: MAX_SSE_CONNECTIONS, perHolder: PUBLIC_STREAMS_PER_ADDRESS });
 
   // GET /v1/public/activity-feed — initial load for the landing feed.
   router.get('/v1/public/activity-feed', rateLimit({ windowMs: 60_000, max: 120 }), async (req, res) => {
@@ -47,32 +55,26 @@ export function publicEventsRouter(config: AimeatConfig, storage: Storage): Rout
     const category = VALID_CATEGORIES.has(rawCat as PublicActivityCategory)
       ? (rawCat as PublicActivityCategory)
       : undefined;
-    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 50, 1), FEED_MAX);
 
-    const cacheKey = `${category ?? 'all'}:${limit}`;
-    const slot = feedCache.get(cacheKey);
-    if (slot && Date.now() - slot.at < 10_000 && slot.value) {
-      res.json(success(config.nodeId, slot.value));
-      return;
-    }
-
+    // One kept list per category (and one for all), whatever length is asked.
     let items: PublicActivityEvent[] = [];
     try {
-      items = await readPublicActivity(storage, config, { category, limit });
+      items = await cached(`public:activity-feed:${config.nodeId}:${category ?? 'all'}`, TTL.public,
+        () => readPublicActivity(storage, config, { category, limit: FEED_MAX }), [PUBLIC_ACTIVITY_CACHE_TAG]);
     } catch (err) { logger.warn('GET /v1/public/activity-feed: fall through to empty — frontend has an empty-state', { error: String(err) }); }
 
-    const payload = { items };
-    feedCache.set(cacheKey, { at: Date.now(), value: payload });
-    res.json(success(config.nodeId, payload));
+    res.json(success(config.nodeId, { items: items.slice(0, limit) }));
   });
 
   // GET /v1/public/events — public SSE stream of full activity events.
   router.get('/v1/public/events', rateLimit({ windowMs: 60_000, max: 60 }), (req, res) => {
-    if (openConnections >= MAX_SSE_CONNECTIONS) {
+    if (streamClientLeft(res)) return;
+    const release = places.take(ipRateKey(req.ip));
+    if (!release) {
       res.status(503).json(error(config.nodeId, 'TOO_MANY_STREAMS', 'Too many open activity streams; retry shortly'));
       return;
     }
-    openConnections++;
 
     // Setting text/event-stream excludes this response from the compression
     // middleware (server.ts filters on that header), which would otherwise buffer it.
@@ -109,7 +111,7 @@ export function publicEventsRouter(config: AimeatConfig, storage: Storage): Rout
     res.on('close', () => {
       clearInterval(keepalive);
       offPublicActivityEvent(handler);
-      openConnections = Math.max(0, openConnections - 1);
+      release();
     });
   });
 

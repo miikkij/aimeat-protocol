@@ -10,10 +10,20 @@
  *   - RealtimeMessage / PeerConnection / RealtimeRoom / RealtimeStats: wire + internal types
  *   - RealtimeManager: room lifecycle (create/join/close, auto-delete empty), message routing, broadcast
  *   - Yjs snapshots: store latest update per doc, persist to memory, reload on demand
- *   - Federation relay: fetch/discover remote rooms, bridge a local room to a remote node's room
+ *   - Federation relay: the remote rooms and the links to them (./relay.ts)
+ *   - Accounts: followAccounts() closes the rooms of an account that is erased or deactivated
  *   - Cleanup + metrics: idle-room reaper, message/peer counters, getStats()
  *
  * @version-history
+ *   2026-12-22 — security review portion 32. A room whose storage write fails is not kept; two upgrades
+ *     with one new echat name share one room (F-607193faf4); a peer that does not read or keeps
+ *     flooding is ended (./peer-socket.ts, F-5d20294cbd, F-df1164abf0); a peer's count goes with the
+ *     peer (F-0b704475d3); the rooms of an erased or deactivated account close (F-00685cecac); a
+ *     chat message names its peer (F-712aa16731); the federation part moved to ./relay.ts, and a
+ *     room's links end with it (F-2cb503b8d1).
+ *   2026-12-22 — joinRoom listens for a socket's 'error' before anything else and closes the socket it
+ *     refuses (4403 room_full, 4404 room_gone); a refused socket stayed open with no listener, and one
+ *     malformed frame on it ended the process (security review portion 32, F-5b5d061e35).
  *   2026-12-04 — A room carries openToVisitors, and a peer that joined without a credential is marked
  *     visitor: its entry in joined and peer-joined says so, and a document update it sends is relayed
  *     and never kept, so nothing a visitor sent is filed under the room's creator at shutdown.
@@ -48,16 +58,22 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { runAsNode, isSameOwner } from '../../utils/gaii.js';
-import { emitChange } from '../event-bus.js';
+import {
+  emitChange, onAccountErasedEvent, offAccountErasedEvent, onAccountSessionsCloseEvent, offAccountSessionsCloseEvent,
+  type AccountErasedEvent, type AccountSessionsCloseEvent,
+} from '../event-bus.js';
 import { keepYjsSnapshot, saveYjsSnapshots } from './yjs.js';
 
 /** Live domain for "the room list moved": a room appeared or closed, or a player came or went. */
 const ROOMS_DOMAIN = 'realtime-rooms';
-import { peerFetch } from '../../utils/peer-fetch.js';
+import { allowBacklog, sendFrame, PeerRate, FLOOD_CLOSE } from './peer-socket.js';
+import { peerNameOf } from './room-input.js';
+import { discoverPeerRooms, FederationRelays, ROOM_HISTORY_MAX } from './relay.js';
 import type {
   RealtimeMessage,
   PeerConnection,
   RealtimeRoom,
+  RoomChatEntry,
   CreateRoomOpts,
   RealtimeStats,
 } from './types.js';
@@ -71,6 +87,12 @@ export type {
   RealtimeStats,
 } from './types.js';
 
+/** What a socket is closed with when joinRoom refuses it. */
+const JOIN_REFUSED_CLOSE = {
+  full: { code: 4403, reason: 'room_full' },
+  gone: { code: 4404, reason: 'room_gone' },
+} as const;
+
 /** createRoom refuses past realtime.rooms_per_owner: the rooms the caller's owner holds, and the limit. */
 export class OwnerRoomLimitError extends Error {
   constructor(public readonly roomIds: string[], public readonly limit: number) {
@@ -83,10 +105,9 @@ export class RealtimeManager {
   private peerToRoom = new Map<string, string>(); // peerId → roomId
   private wsToPerr = new Map<WebSocket, string>(); // ws → peerId
   private roomNameIndex = new Map<string, string>(); // room name → room UUID
-  private roomMessageCache = new Map<string, Array<{ sender: string; payload: unknown; ts: number }>>();
-  private static readonly ECHAT_MAX_CACHED_MESSAGES = 200;
+  private roomsBeingMade = new Map<string, Promise<RealtimeRoom>>(); // room name → the creation in progress
+  private roomMessageCache = new Map<string, RoomChatEntry[]>();
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
-  private static readonly RATE_LIMIT_WINDOW_MS = 1000;
 
   // ── Metrics counters ──
   private metricsMessagesIn = 0;
@@ -97,12 +118,14 @@ export class RealtimeManager {
   private metricsPeakPeers = 0;
 
   // ── Federation relay ──
-  private federatedRelays = new Map<string, WebSocket>(); // nodeId → WS to remote node
+  private relays: FederationRelays;
 
   constructor(
     private config: AimeatConfig,
     private storage: Storage,
-  ) { }
+  ) {
+    this.relays = new FederationRelays(config, (roomId, msg) => this.broadcastToRoom(roomId, '', msg));
+  }
 
   // ── Room lifecycle ──
 
@@ -131,26 +154,32 @@ export class RealtimeManager {
       tags: opts.tags ?? [],
       peers: new Map(),
       yjsSnapshots: new Map(),
-      peerMsgTimestamps: new Map(),
       createdAt: now,
       lastActivityAt: now,
     };
 
     this.rooms.set(room.id, room);
 
-    // Persist to storage
-    await this.storage.createRealtimeRoom({
-      id: room.id,
-      appType: room.appType,
-      name: room.name,
-      createdBy: room.createdBy,
-      maxPeers: room.maxPeers,
-      isPublic: room.isPublic,
-      tags: room.tags,
-      peerCount: 0,
-      createdAt: now.toISOString(),
-      lastActivityAt: now.toISOString(),
-    });
+    // Persist to storage. The room is in the map before the write, so the limits above count it; when
+    // the write fails the caller has no room, and neither has the map.
+    try {
+      await this.storage.createRealtimeRoom({
+        id: room.id,
+        appType: room.appType,
+        name: room.name,
+        createdBy: room.createdBy,
+        maxPeers: room.maxPeers,
+        isPublic: room.isPublic,
+        tags: room.tags,
+        peerCount: 0,
+        createdAt: now.toISOString(),
+        lastActivityAt: now.toISOString(),
+      });
+    } catch (err) {
+      this.disconnectPeers(room);
+      this.forgetRoom(room.id);
+      throw err;
+    }
 
     this.metricsRoomsCreated++;
     this.updatePeakPeers();
@@ -173,24 +202,39 @@ export class RealtimeManager {
       this.roomNameIndex.delete(name);
     }
 
-    const room = await this.createRoom({
+    // A second upgrade for the name while the room is being written gets the same room.
+    const inProgress = this.roomsBeingMade.get(name);
+    if (inProgress) return inProgress;
+
+    const making = this.createRoom({
       appType: 'echat',
       name,
       createdBy,
       isPublic: false,
       tags: ['echat'],
-    });
-    this.roomNameIndex.set(name, room.id);
-    return room;
+    }).then(room => {
+      this.roomNameIndex.set(name, room.id);
+      return room;
+    }).finally(() => { this.roomsBeingMade.delete(name); });
+    this.roomsBeingMade.set(name, making);
+    return making;
   }
 
   /** `visitor` is true for a socket the upgrade admitted without a credential (a room opened to visitors). */
   joinRoom(roomId: string, ws: WebSocket, nick: string, visitor = false): PeerConnection | null {
+    // First, before any return: the upgrade has accepted this socket, and an 'error' event with no
+    // listener is thrown, which ends the process. A frame that breaks the protocol is such an event.
+    ws.on('error', (err) => { logger.debug('Realtime socket error', { roomId, error: String(err) }); });
+
     const room = this.rooms.get(roomId);
-    if (!room) return null;
+    if (!room) {
+      ws.close(JOIN_REFUSED_CLOSE.gone.code, JOIN_REFUSED_CLOSE.gone.reason);
+      return null;
+    }
 
     if (room.peers.size >= room.maxPeers) {
       this.sendToWs(ws, { type: 'error', code: 'ROOM_FULL', message: 'Room is full' });
+      ws.close(JOIN_REFUSED_CLOSE.full.code, JOIN_REFUSED_CLOSE.full.reason);
       return null;
     }
 
@@ -202,6 +246,7 @@ export class RealtimeManager {
       roomId,
       state: {},
       joinedAt: new Date(),
+      rate: new PeerRate(),
       ...(visitor ? { visitor: true } : {}),
     };
 
@@ -260,26 +305,27 @@ export class RealtimeManager {
     // Send cached message history for echat rooms
     const cache = this.roomMessageCache.get(roomId);
     if (cache && cache.length > 0) {
-      this.sendToWs(ws, {
-        type: 'history',
-        room: room.name,
-        messages: cache,
-      });
+      const history = JSON.stringify({ type: 'history', room: room.name, messages: cache } satisfies RealtimeMessage);
+      // It may be larger than what may wait for a peer, and a slow reader takes it all the same.
+      allowBacklog(ws, Buffer.byteLength(history));
+      sendFrame(ws, history);
     }
 
     // Register WS handlers. A socket event arrives as no node, so each one runs as THIS node
     // (runAsNode). One node per process in production.
     ws.on('message', (data) => runAsNode(this.config.nodeId, () => {
+      // Counted before the message is read, so a refused one costs nothing more (./peer-socket.ts).
+      const verdict = peer.rate.take(this.config.realtimeRateLimitPerSecond);
+      if (verdict !== 'ok') {
+        this.metricsMessagesRejected++;
+        if (verdict === 'tell') this.sendToWs(ws, { type: 'error', code: 'RATE_LIMITED', message: 'Too many messages, slow down' });
+        if (verdict === 'close' && ws.readyState === 1) ws.close(FLOOD_CLOSE.code, FLOOD_CLOSE.reason);
+        return;
+      }
       try {
         const raw = typeof data === 'string' ? data : data.toString('utf-8');
         if (raw.length > this.config.realtimeMaxMessageSizeBytes) {
           this.sendToWs(ws, { type: 'error', code: 'MESSAGE_TOO_LARGE', message: 'Message exceeds size limit' });
-          return;
-        }
-        // Per-peer rate limiting
-        if (this.isRateLimited(room, peerId)) {
-          this.metricsMessagesRejected++;
-          this.sendToWs(ws, { type: 'error', code: 'RATE_LIMITED', message: 'Too many messages, slow down' });
           return;
         }
         this.metricsMessagesIn++;
@@ -337,13 +383,7 @@ export class RealtimeManager {
 
       // Auto-delete empty rooms
       if (room.peers.size === 0) {
-        // Clean up echat caches
-        this.roomMessageCache.delete(roomId);
-        // Remove name index entry
-        for (const [name, id] of this.roomNameIndex) {
-          if (id === roomId) { this.roomNameIndex.delete(name); break; }
-        }
-        this.rooms.delete(roomId);
+        this.forgetRoom(roomId);
         this.storage.deleteRealtimeRoom(roomId).catch(err => { logger.warn('joinRoom: continuing after a suppressed failure', { error: String(err) }); });
         logger.info('Realtime room auto-deleted (empty)', { roomId });
       }
@@ -353,31 +393,68 @@ export class RealtimeManager {
     this.peerToRoom.delete(peerId);
   }
 
-  async closeRoom(roomId: string): Promise<boolean> {
-    const room = this.rooms.get(roomId);
-    if (!room) return false;
+  /** Everything this process holds for a room beside its peers: the room, its chat history, its name, its relays. */
+  private forgetRoom(roomId: string): void {
+    this.rooms.delete(roomId);
+    this.roomMessageCache.delete(roomId);
+    for (const [name, id] of this.roomNameIndex) {
+      if (id === roomId) { this.roomNameIndex.delete(name); break; }
+    }
+    this.relays.closeForRoom(roomId);
+  }
 
-    // Disconnect all peers
+  private disconnectPeers(room: RealtimeRoom): void {
     for (const peer of room.peers.values()) {
       this.sendToWs(peer.ws, { type: 'error', code: 'ROOM_CLOSED', message: 'Room has been closed' });
       peer.ws.close();
       this.peerToRoom.delete(peer.peerId);
       this.wsToPerr.delete(peer.ws);
     }
+  }
 
-    // Clean up echat caches before room deletion
-    this.roomMessageCache.delete(roomId);
-    for (const [name, id] of this.roomNameIndex) {
-      if (id === roomId) { this.roomNameIndex.delete(name); break; }
-    }
+  async closeRoom(roomId: string): Promise<boolean> {
+    const room = this.rooms.get(roomId);
+    if (!room) return false;
 
-    this.rooms.delete(roomId);
+    this.disconnectPeers(room);
+    this.forgetRoom(roomId);
     this.metricsRoomsClosed++;
     await this.storage.deleteRealtimeRoom(roomId);
     logger.info('Realtime room closed', { roomId });
     emitChange(ROOMS_DOMAIN);
     return true;
   }
+
+  /**
+   * Close every room the account `ghii` or one of its agents opened. A room is held under its
+   * creator's name, and the name is released by an erasure.
+   */
+  closeRoomsOfAccount(ghii: string): number {
+    const held = [...this.rooms.values()].filter(r => r.createdBy === ghii || r.createdBy.endsWith(`#${ghii}`));
+    for (const room of held) {
+      this.closeRoom(room.id).catch(err => { logger.warn('realtime: the record of a closed room was not deleted', { roomId: room.id, error: String(err) }); });
+    }
+    if (held.length) logger.info('Realtime rooms of a closed account were closed', { account: ghii, closed: held.length });
+    return held.length;
+  }
+
+  /**
+   * Follow the accounts of this node: an erasure and a deactivation reach every process on the event
+   * bus, and each closes the rooms it holds, as it does the account's MCP sessions
+   * (mcp/session-registry.ts). Ends with shutdown().
+   */
+  followAccounts(): void {
+    onAccountErasedEvent(this.onErased);
+    onAccountSessionsCloseEvent(this.onSessionsClosed);
+  }
+
+  private onErased = (evt: AccountErasedEvent): void => {
+    if (evt.nodeId === this.config.nodeId) runAsNode(this.config.nodeId, () => { this.closeRoomsOfAccount(`${evt.owner}@${evt.nodeId}`); });
+  };
+
+  private onSessionsClosed = (evt: AccountSessionsCloseEvent): void => {
+    if (evt.ghii.endsWith(`@${this.config.nodeId}`)) runAsNode(this.config.nodeId, () => { this.closeRoomsOfAccount(evt.ghii); });
+  };
 
   // ── Message handling ──
 
@@ -469,10 +546,12 @@ export class RealtimeManager {
       case 'chat': {
         const peer = room.peers.get(peerId);
         if (!peer) break;
-        const chatMsg = {
+        const chatMsg: RoomChatEntry = {
           sender: peer.nick,
+          peerId,
           payload: msg.payload,
           ts: Date.now(),
+          ...(peer.visitor ? { visitor: true } : {}),
         };
         // Cache for late-joiners
         let cache = this.roomMessageCache.get(roomId);
@@ -481,39 +560,30 @@ export class RealtimeManager {
           this.roomMessageCache.set(roomId, cache);
         }
         cache.push(chatMsg);
-        if (cache.length > RealtimeManager.ECHAT_MAX_CACHED_MESSAGES) {
+        if (cache.length > ROOM_HISTORY_MAX) {
           cache.shift(); // FIFO eviction
         }
         // Broadcast to all peers in room (including sender for confirmation)
-        for (const p of room.peers.values()) {
-          if (p.ws.readyState === 1) {
-            p.ws.send(JSON.stringify({
-              type: 'chat',
-              room: room.name,
-              sender: peer.nick,
-              payload: msg.payload,
-              ts: chatMsg.ts,
-            }));
-            this.metricsMessagesOut++;
-          }
-        }
+        this.broadcastToRoom(roomId, '', { type: 'chat', room: room.name, ...chatMsg });
         break;
       }
 
       case 'set-name': {
         const peer = room.peers.get(peerId);
-        if (peer && msg.name) {
+        const name = peerNameOf(msg.name);
+        if (peer && name) {
           const oldNick = peer.nick;
-          peer.nick = msg.name;
+          peer.nick = name;
           // Notify room of name change
           this.broadcastToRoom(roomId, '', {
             type: 'participant',
             room: room.name,
             action: 'rename',
-            name: msg.name,
+            name,
             peerId,
             message: oldNick,  // old name for client display
             count: room.peers.size,
+            ...(peer.visitor ? { visitor: true } : {}),
           });
         }
         break;
@@ -540,29 +610,12 @@ export class RealtimeManager {
 
     const data = JSON.stringify(msg);
     for (const peer of room.peers.values()) {
-      if (peer.peerId !== excludePeerId && peer.ws.readyState === 1) {
-        peer.ws.send(data);
-        this.metricsMessagesOut++;
-      }
+      if (peer.peerId !== excludePeerId && sendFrame(peer.ws, data)) this.metricsMessagesOut++;
     }
   }
 
   private sendToWs(ws: WebSocket, msg: RealtimeMessage): void {
-    if (ws.readyState === 1) {
-      ws.send(JSON.stringify(msg));
-    }
-  }
-
-  // ── Rate limiting ──
-
-  private isRateLimited(room: RealtimeRoom, peerId: string): boolean {
-    const now = Date.now();
-    const timestamps = room.peerMsgTimestamps.get(peerId) ?? [];
-    const cutoff = now - RealtimeManager.RATE_LIMIT_WINDOW_MS;
-    const recent = timestamps.filter(t => t > cutoff);
-    recent.push(now);
-    room.peerMsgTimestamps.set(peerId, recent);
-    return recent.length > this.config.realtimeRateLimitPerSecond;
+    if (ws.readyState === 1) sendFrame(ws, JSON.stringify(msg));
   }
 
   // ── Discovery ──
@@ -602,7 +655,7 @@ export class RealtimeManager {
 
     for (const [roomId, room] of this.rooms) {
       if (room.peers.size === 0 && now - room.lastActivityAt.getTime() > maxIdle) {
-        this.rooms.delete(roomId);
+        this.forgetRoom(roomId);
         this.storage.deleteRealtimeRoom(roomId).catch(err => { logger.warn('cleanupInactiveRooms: continuing after a suppressed failure', { error: String(err) }); });
         cleaned++;
       }
@@ -618,7 +671,7 @@ export class RealtimeManager {
   // ── WS connection handler (called from index.ts upgrade) ──
 
   handleUpgrade(ws: WebSocket, roomId: string, nick: string, visitor = false): PeerConnection | null {
-    return this.joinRoom(roomId, ws, nick, visitor);
+    return this.joinRoom(roomId, ws, peerNameOf(nick) ?? 'anonymous', visitor);
   }
 
   // ── Metrics ──
@@ -652,111 +705,26 @@ export class RealtimeManager {
 
   // ── Federation relay ──
 
-  /**
-   * Fetch public rooms from a remote peer node for cross-node discovery.
-   */
-  async fetchRemoteRooms(peerUrl: string, filter?: { appType?: string }): Promise<Array<Record<string, unknown>>> {
-    const url = new URL('/v1/realtime/rooms', peerUrl);
-    if (filter?.appType) url.searchParams.set('app_type', filter.appType);
-
-    try {
-      const resp = await peerFetch(url.toString(), {}, { timeoutMs: 5_000 });
-      if (!resp.ok) throw new Error(resp.message);
-      if (resp.status < 200 || resp.status >= 300) return [];
-      const body = resp.json as { data?: { rooms?: Array<Record<string, unknown>> } } | undefined;
-      const rooms = body?.data?.rooms;
-      if (!Array.isArray(rooms)) return [];
-      // Tag each room with origin node
-      return rooms.map(r => ({ ...r, origin_node: peerUrl }));
-    } catch (err) {
-      logger.warn('realtime-manager: suppressed failure, continuing', { error: String(err) });
-      return [];
-    }
-  }
-
-  /**
-   * Discover rooms across all federated peer nodes.
-   */
+  /** The public rooms of the active peers (./relay.ts), from an answer everybody who asks shares for a short while. */
   async discoverFederatedRooms(
     peers: Map<string, { url: string; status: string }>,
     filter?: { appType?: string },
   ): Promise<Array<Record<string, unknown>>> {
-    const activePeers = [...peers.values()].filter(p => p.status === 'active');
-    const fetches = activePeers.map(p => this.fetchRemoteRooms(p.url, filter));
-    const results = await Promise.allSettled(fetches);
-
-    const remoteRooms: Array<Record<string, unknown>> = [];
-    for (const r of results) {
-      if (r.status === 'fulfilled') {
-        remoteRooms.push(...r.value);
-      }
-    }
-    return remoteRooms;
+    return discoverPeerRooms(this.config.nodeId, peers, filter);
   }
 
   /**
-   * Connect a federation relay WebSocket to a remote node's room.
-   * Messages from that room are re-broadcast to the local room.
+   * Bring the messages of a remote node's room into a local room (./relay.ts). False when there is no
+   * such local room; a pair that is linked already keeps its link.
    */
   connectFederationRelay(localRoomId: string, remoteNodeUrl: string, remoteRoomId: string, token: string): boolean {
-    const room = this.rooms.get(localRoomId);
-    if (!room) return false;
-
-    const relayKey = `${localRoomId}:${remoteRoomId}`;
-    if (this.federatedRelays.has(relayKey)) return true; // Already connected
-
-    // Connect to remote WS (dynamic import to avoid bundling issues). The token is one the REMOTE node
-    // issued, and it travels in the Authorization header: in the URL it was written to the remote
-    // reverse proxy's access log (secrets audit 2026-10-09, d3). A node-side client can set a header,
-    // so it needs no ticket, and every node version accepts the header on this upgrade.
-    const wsUrl = remoteNodeUrl.replace(/^http/, 'ws') + `/v1/realtime/ws?room=${encodeURIComponent(remoteRoomId)}&nick=${encodeURIComponent(`relay:${this.config.nodeId}`)}`;
-
-    import('ws').then(({ default: WsConstructor }) => {
-      const remoteWs = new WsConstructor(wsUrl, { headers: { Authorization: `Bearer ${token}` } });
-
-      remoteWs.on('open', () => {
-        this.federatedRelays.set(relayKey, remoteWs);
-        logger.info('Federation relay connected', { localRoomId, remoteRoomId, remoteNodeUrl });
-      });
-
-      remoteWs.on('message', (data) => {
-        try {
-          const raw = typeof data === 'string' ? data : data.toString('utf-8');
-          const msg: RealtimeMessage = JSON.parse(raw);
-          // Only relay broadcasts and yjs-sync from remote — skip join/leave/presence
-          if (msg.type === 'broadcast' || msg.type === 'yjs-sync') {
-            msg.from = `relay:${msg.from ?? 'unknown'}`;
-            this.broadcastToRoom(localRoomId, '', msg);
-          }
-        // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-        } catch {
-          // Skip unparseable messages
-        }
-      });
-
-      remoteWs.on('close', () => {
-        this.federatedRelays.delete(relayKey);
-        logger.info('Federation relay disconnected', { localRoomId, remoteRoomId });
-      });
-
-      remoteWs.on('error', (err) => {
-        logger.warn('Federation relay error', { localRoomId, remoteRoomId, error: (err as Error).message });
-        remoteWs.close();
-      });
-    }).catch(err => {
-      logger.warn('Failed to create federation relay', { error: (err as Error).message });
-    });
-
+    if (!this.rooms.has(localRoomId)) return false;
+    this.relays.connect(localRoomId, remoteNodeUrl, remoteRoomId, token);
     return true;
   }
 
   disconnectFederationRelay(localRoomId: string, remoteRoomId: string): void {
-    const relayKey = `${localRoomId}:${remoteRoomId}`;
-    const ws = this.federatedRelays.get(relayKey);
-    if (ws) {
-      ws.close();
-      this.federatedRelays.delete(relayKey);
-    }
+    this.relays.disconnect(localRoomId, remoteRoomId);
   }
 
   async shutdown(): Promise<void> {
@@ -765,14 +733,13 @@ export class RealtimeManager {
       this.cleanupInterval = null;
     }
 
-    // Persist Yjs snapshots before shutdown (./realtime-yjs.ts)
-    await saveYjsSnapshots(this.storage, this.rooms.values());
+    offAccountErasedEvent(this.onErased);
+    offAccountSessionsCloseEvent(this.onSessionsClosed);
 
-    // Close federation relays
-    for (const ws of this.federatedRelays.values()) {
-      ws.close();
-    }
-    this.federatedRelays.clear();
+    // Persist Yjs snapshots before shutdown (./yjs.ts)
+    await saveYjsSnapshots(this.storage, this.config, [...this.rooms.values()]);
+
+    this.relays.closeAll();
 
     for (const room of this.rooms.values()) {
       for (const peer of room.peers.values()) {

@@ -7,11 +7,15 @@
  *   Consumed by ./realtime-manager.ts (which re-exports them) and its callers.
  * @structure RealtimeMessage · PeerConnection · RealtimeRoom · CreateRoomOpts · RealtimeStats
  * @version-history
+ *   2026-12-22 — A chat message and its history entry name the sender's peer (peerId, visitor); a peer
+ *     holds its own message count (rate) in place of the room's list of times (security review
+ *     portion 32, F-712aa16731, F-df1164abf0, F-0b704475d3).
  *   2026-12-04 — A room its creator opened to visitors who are not signed in: openToVisitors on the
  *     room and its create options, visitor on a peer and on the peer entries of joined and peer-joined.
  *   v1.0.0 — 2026-07-13 — Extracted from src/services/realtime-manager.ts (max-file-lines)
  */
 import type { WebSocket } from 'ws';
+import type { PeerRate } from './peer-socket.js';
 
 // ── Message types ──
 
@@ -30,7 +34,7 @@ export interface RealtimeMessage {
   update?: string;  // base64 Yjs update
   requestState?: boolean; // Yjs: peer requesting full document state
   peers?: Array<{ peerId: string; nick: string; state: Record<string, unknown>; visitor?: boolean }>;
-  /** On peer-joined: true when the peer joined without a credential (a visitor room). Absent otherwise. */
+  /** On peer-joined, chat and a rename: true when the peer joined without a credential (a visitor room). Absent otherwise. */
   visitor?: boolean;
   code?: string;
   message?: string;
@@ -41,11 +45,17 @@ export interface RealtimeMessage {
   name?: string;       // display name for set-name (echat)
   action?: string;     // 'join' | 'leave' for participant events (echat)
   count?: number;      // participant count (echat)
-  messages?: Array<{ sender: string; payload: unknown; ts: number }>;  // history burst
+  messages?: RoomChatEntry[];  // history burst
   nodeId?: string;     // node ID for room-meta
   createdAt?: number;  // room creation timestamp for room-meta
   participants?: string[]; // current participant names for room-meta
 }
+
+/**
+ * One chat message as a room keeps and sends it. `sender` is the name the app gave its player;
+ * `peerId` is the connection that sent it, set by the node, so two peers of one name can be told apart.
+ */
+export interface RoomChatEntry { sender: string; peerId: string; payload: unknown; ts: number; visitor?: boolean }
 
 // ── Internal types ──
 
@@ -56,6 +66,8 @@ export interface PeerConnection {
   roomId: string;
   state: Record<string, unknown>;
   joinedAt: Date;
+  /** How many messages it sent this second (./peer-socket.ts). */
+  rate: PeerRate;
   /** True when the socket joined without a credential, which only a room opened to visitors admits. */
   visitor?: boolean;
 }
@@ -75,7 +87,6 @@ export interface RealtimeRoom {
   tags: string[];
   peers: Map<string, PeerConnection>;
   yjsSnapshots: Map<string, string>; // docId → base64 snapshot
-  peerMsgTimestamps: Map<string, number[]>; // peerId → recent msg timestamps
   createdAt: Date;
   lastActivityAt: Date;
 }

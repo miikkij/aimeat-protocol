@@ -23,10 +23,14 @@
  *   read that follows answers what it answered before.
  *
  *   COST. The share and the manifest are read once per workspace per HEARING_TTL_MS for the whole
- *   process, not per stream, so a burst of writes with many visitors open costs two reads.
+ *   process, not per stream, so a burst of writes with many visitors open costs two reads: the
+ *   streams that ask at the same moment wait for one read (services/cache.ts), and an entry that is
+ *   not asked for goes away.
  * @structure hearsPublicWorkspaceChange(storage, config, organismId, ws, publishedKey) · HEARING_TTL_MS
  * @usage if (await hearsPublicWorkspaceChange(storage, config, evt.organismId, ws, evt.publishedKey)) queue(evt.domain);
  * @version-history
+ *   2026-12-22 — The kept copy is an entry of services/cache.ts. Streams that asked at one moment each
+ *     read for themselves, and an entry was never removed (security review portion 32, F-0d4cbbc33f).
  *   v1.0.0 — 2026-12-11 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -35,20 +39,20 @@ import type { ResolvedShare } from '../../routes/organisms/share-types.js';
 import { readShareMetaOf, shareIsOpen, isDocPublicAt } from '../workspace/share.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { spacePrefixesOf, spaceRowAt } from '../workspace/record-key.js';
+import { cached } from '../cache.js';
 
 /** How long one workspace's share and manifest are trusted: a share closed is heard within this. */
 export const HEARING_TTL_MS = 30_000;
 
 type SpaceOf = { name: string; nsPrefix: string };
-type Known = { at: number; share: ResolvedShare; spaces: SpaceOf[]; prefixes: string[] };
+type Known = { share: ResolvedShare; spaces: SpaceOf[]; prefixes: string[] };
 
-// process-local: the share and spaces of the workspaces streams follow, kept HEARING_TTL_MS each.
-const known = new Map<string, Known>();
+/** The share and spaces of a followed workspace, kept HEARING_TTL_MS for every stream of this process. */
+function readWorkspace(storage: Storage, config: AimeatConfig, organismId: string, ws: string): Promise<Known> {
+  return cached(`live:public-workspace:${config.nodeId}:${organismId}/${ws}`, HEARING_TTL_MS, () => readFresh(storage, config, organismId, ws));
+}
 
-async function readWorkspace(storage: Storage, config: AimeatConfig, organismId: string, ws: string): Promise<Known> {
-  const cacheKey = `${config.nodeId}:${organismId}/${ws}`;
-  const hit = known.get(cacheKey);
-  if (hit && Date.now() - hit.at < HEARING_TTL_MS) return hit;
+async function readFresh(storage: Storage, config: AimeatConfig, organismId: string, ws: string): Promise<Known> {
   const share = await readShareMetaOf(storage, config, organismId, ws);
   const manifest = (await readWorkspaceMetaRecord(storage, organismId, ws, 'meta.manifest', config.nodeId))?.value as
     { objectTypes?: Array<Record<string, unknown>> } | undefined;
@@ -58,9 +62,7 @@ async function readWorkspace(storage: Storage, config: AimeatConfig, organismId:
   for (const ot of objectTypes) {
     if (typeof ot.name === 'string' && typeof ot.namespace === 'string') spaces.push({ name: ot.name, nsPrefix: `${root}.${ot.namespace}.` });
   }
-  const entry: Known = { at: Date.now(), share, spaces, prefixes: spacePrefixesOf(root, objectTypes) };
-  known.set(cacheKey, entry);
-  return entry;
+  return { share, spaces, prefixes: spacePrefixesOf(root, objectTypes) };
 }
 
 /**
