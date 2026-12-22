@@ -20,7 +20,7 @@ There is no single on switch. A node's place in a federation comes from:
 | Setting | What it decides |
 |---|---|
 | `AIMEAT_FEDERATION_ROLE` | `standalone` (the default), `contributor` or `operator` of a federation |
-| `AIMEAT_GENESIS_URL` | the federation's genesis node, written by `aimeat join` |
+| `AIMEAT_GENESIS_URL` | the federation's genesis node; `aimeat join` uses it as the address when none is given |
 | `AIMEAT_FEDERATION_OPEN_JOIN` | whether this node takes introductions from nodes it has not invited |
 | `AIMEAT_FEDERATION_AUTH_POLICY`, `AIMEAT_FEDERATION_DEFAULT_SCOPES` | whether people from peer nodes can sign in here, and with what |
 | `AIMEAT_DEPEERING_GRACE_HOURS` | how long a removed peer keeps working while work in flight settles |
@@ -37,11 +37,16 @@ the node always requires the relay claim and the audience proof, whatever either
 
 ## Peering, step by step
 
-1. **The joining node introduces itself.** From the joining node's working folder, `aimeat join
-   <url of the node to join>` discovers the other node, asks which role to take, sends a signed
-   introduction, waits for approval, exchanges keys, and writes `AIMEAT_FEDERATION_ROLE` and
-   `AIMEAT_GENESIS_URL` into `.env`. The same introduction is `POST /v1/federation/peer/introduce`;
-   an operator who wants to start from their side uses `POST /v1/federation/peer/request`.
+1. **The joining node introduces itself.** Its operator gives the other node's address and the tier
+   this node gives it (`contact`, `visiting` or `member`) in one of three places, which all run
+   the same join (`aimeat/src/services/federation/join.ts`): the admin Federation tab ("Join a
+   server"), the MCP tool `aimeat_admin_federation_join` (`POST /v1/admin/federation/join`), or
+   `aimeat join <url> [--tier <tier>]` from the node's working folder. The node reads the other
+   node's card, sends an introduction signed with its own node key and naming that node, and keeps
+   its side of the request at the chosen tier. The command then waits for the approval and exchanges
+   the keys; the page and the tool return at once, and the node completes the join when the other
+   operator approves. A refusal names its code and what to do next. Nothing is written to `.env`.
+   An operator who wants to start from the other side uses `POST /v1/federation/peer/request`.
 2. **The other operator approves.** The request waits on the admin Federation tab
    (`/v1/admin?tab=federation`, `GET /v1/admin/peering/requests`). Approving it
    (`PUT /v1/admin/peering/requests/{id}`) creates the peer as approved. Nothing is connected yet.

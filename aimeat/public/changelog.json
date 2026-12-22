@@ -4,6 +4,27 @@
     {
       "date": "2026-12-22",
       "kind": "feature",
+      "id": "2026-12-22-join-another-server",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Join another server",
+        "fi": "Liity toiseen palvelimeen"
+      },
+      "body": {
+        "en": "An operator joins another AIMEAT server from the Federation page, through their AI with aimeat_admin_federation_join, or with the command aimeat join, and chooses the tier: contact, visiting or member. The request is signed with the server's own key. When it does not go through, the page and the AI say why and what to do next, and the page gives a ready prompt for your own AI.",
+        "fi": "Ylläpitäjä liittää palvelimen toiseen AIMEAT-palvelimeen Federaatio-sivulla, tekoälyllään työkalulla aimeat_admin_federation_join tai komennolla aimeat join, ja valitsee tason: kontakti, vieraileva tai jäsen. Palvelin allekirjoittaa pyynnön omalla avaimellaan. Jos pyyntö ei mene läpi, sivu ja tekoäly kertovat syyn ja seuraavan askeleen. Sivulla on myös valmis kehote omalle tekoälylle."
+      },
+      "summary": {
+        "en": "An operator joins another AIMEAT server from the Federation page or through their AI, at the tier they choose.",
+        "fi": "Ylläpitäjä liittää palvelimen toiseen AIMEAT-palvelimeen Federaatio-sivulla tai tekoälyllään ja valitsee tason."
+      }
+    },
+    {
+      "date": "2026-12-22",
+      "kind": "feature",
       "id": "2026-12-22-limit-how-often-an-agent-may-use-a-tool",
       "highlight": false,
       "audience": [

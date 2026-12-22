@@ -14,6 +14,9 @@
  * @structure RuntimeConfig · runtimeConfigFromEnv(env) · siteKvFromEnv(env)
  * @usage const runtime = runtimeConfigFromEnv(process.env);   // spread into the config in config.ts
  * @version-history
+ *   v1.4.0 -- 2026-12-22 -- federationPublicKey and federationPrivateKey (AIMEAT_PUBLIC_KEY,
+ *     AIMEAT_PRIVATE_KEY) are gone: `aimeat join` signs with the node key (services/federation/join.ts),
+ *     and nothing read them.
  *   v1.3.0 -- 2026-12-20 -- shutdownDrainSeconds (AIMEAT_SHUTDOWN_DRAIN_SECONDS) and shutdownTimes(): the
  *     operator sets how long a stop waits for the requests in flight; it was fixed at 5 s, which cut long
  *     chat turns and uploads at a deploy (wish-node-prerequisites-for-a-deploy-of-aimeat-io-without-a-gap).
@@ -49,10 +52,6 @@ export interface RuntimeConfig {
   nodeKeyPath: string;
   /** The passphrase that opens the node key file (secret). */
   keyPassphrase: string | null;
-  /** The federation signing key pair `aimeat join` writes, public half. */
-  federationPublicKey: string;
-  /** The federation signing key pair, private half (secret). */
-  federationPrivateKey: string | null;
   /** Requests a minute to the OpenRouter proxy (the `openrouter` limiter tier). */
   rlOpenrouter: number;
   /** Invitation emails an hour from the open registration endpoint (the `registrationInvites` tier). */
@@ -118,8 +117,6 @@ export function runtimeConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Runt
     trustProxy: (env.AIMEAT_TRUST_PROXY ?? '').trim(),
     nodeKeyPath: (env.AIMEAT_NODE_KEY_PATH ?? '').trim(),
     keyPassphrase: env.AIMEAT_KEY_PASSPHRASE || null,
-    federationPublicKey: env.AIMEAT_PUBLIC_KEY ?? '',
-    federationPrivateKey: env.AIMEAT_PRIVATE_KEY || null,
     // The same numbers config.rateLimits starts with (config.ts); syncRateLimitTiers copies a changed
     // value into the tier.
     rlOpenrouter: Math.max(1, count(env.AIMEAT_RL_OPENROUTER, 30)),

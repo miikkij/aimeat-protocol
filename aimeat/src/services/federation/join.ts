@@ -15,9 +15,13 @@
  *
  *   Every refusal says what to do next, because the person reading it is the operator or their AI, and a
  *   bare "introduction failed" is what left a join stuck with no way forward (2026-12-22).
- * @structure JOIN_TIERS · JoinTier · JoinDeps · JoinOut · joinNode() · completeJoin()
+ * @structure JOIN_TIERS · JoinTier · JoinDeps · JoinOut · joinNode() · completeJoin() · readApprovalStatus()
  * @usage const out = await joinNode({ config, storage, peers }, { url: 'https://aimeat.io', tier: 'contact' });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The command aimeat join calls joinNode too: `background: false` leaves the
+ *     wait and the key exchange to the caller, readApprovalStatus is one round of the wait, and
+ *     completeJoin answers whether the peer was saved. A peer already in storage counts as a peer,
+ *     also when this process's list does not have it (the command runs beside the node).
  *   v1.0.0 — 2026-12-22 — Moved out of routes/admin/monitoring.ts, with three fixes: the node's own key
  *     signs the introduction (it was the environment's key, or a key made in memory and lost at a
  *     restart), the introduction names its target (every node from 3.27.0 refused it without), and the
@@ -53,7 +57,7 @@ const refuse = (status: number, code: string, message: string): JoinOut => ({ ok
 
 /** Ask the node at `url` to become this node's peer, at `tier` on this side once it accepts. */
 export async function joinNode(
-  deps: JoinDeps, input: { url: unknown; role?: unknown; tier?: unknown },
+  deps: JoinDeps, input: { url: unknown; role?: unknown; tier?: unknown; background?: boolean },
 ): Promise<JoinOut> {
   const { config, storage, peers } = deps;
   if (!input.url || typeof input.url !== 'string') return refuse(400, 'INVALID_INPUT', 'url is required: the other node\'s address, such as https://aimeat.io.');
@@ -83,7 +87,7 @@ export async function joinNode(
   if (!card.node_id) return refuse(502, 'DISCOVERY_FAILED', `${targetUrl} names no node id on its card, so this node cannot say whom it introduces itself to.`);
   const targetNodeId = card.node_id;
   if (targetNodeId === config.nodeId) return refuse(400, 'SELF_NODE_ID', 'That address is this node itself.');
-  if (peers?.has(targetNodeId)) {
+  if (peers?.has(targetNodeId) || await storage.getFederationPeer(targetNodeId)) {
     return refuse(409, 'ALREADY_PEER', `${targetNodeId} is already a peer of this node. Change its tier or switch it on on the Federation page, or with aimeat_admin_federation.`);
   }
 
@@ -135,6 +139,9 @@ export async function joinNode(
   }
   emitChange('config');
   const status = answer.data?.status ?? 'pending';
+  // A caller that stays to the end (the command aimeat join, background: false) waits with
+  // readApprovalStatus and calls completeJoin itself, so nothing is started here for it.
+  if (input.background === false) return { ok: true, body: joinAnswer(config, targetNodeId, targetUrl, requestId, status, tier, answer.data?.message) };
   if (status === 'auto_approved') {
     // Answered as approved already, so a failure here is logged rather than reported (the answer is sent).
     void completeJoin(deps, targetUrl, targetNodeId, tier).catch((err: unknown) => {
@@ -143,15 +150,19 @@ export async function joinNode(
   } else {
     pollForApproval(deps, targetUrl, targetNodeId, requestId, tier);
   }
+  return { ok: true, body: joinAnswer(config, targetNodeId, targetUrl, requestId, status, tier, answer.data?.message) };
+}
+
+/** The answer of a join the target took: what was sent and what happens next. */
+function joinAnswer(
+  config: AimeatConfig, targetNodeId: string, targetUrl: string, requestId: string, status: string, tier: JoinTier, message?: string,
+): Extract<JoinOut, { ok: true }>['body'] {
   return {
-    ok: true,
-    body: {
-      target_node_id: targetNodeId, target_url: targetUrl, request_id: requestId, status, tier,
-      message: answer.data?.message ?? 'Introduction sent.',
-      next: status === 'auto_approved'
-        ? `${targetNodeId} accepted at once. The keys are being exchanged; the peer shows as active on the Federation page in a moment.`
-        : `${targetNodeId}'s operator approves the request on their Federation page. When they do, the peer appears here as active at tier ${tier}. Tell them this node's id, ${config.nodeId}, so they know the request is yours.`,
-    },
+    target_node_id: targetNodeId, target_url: targetUrl, request_id: requestId, status, tier,
+    message: message ?? 'Introduction sent.',
+    next: status === 'auto_approved'
+      ? `${targetNodeId} accepted at once. The keys are being exchanged; the peer shows as active on the Federation page in a moment.`
+      : `${targetNodeId}'s operator approves the request on their Federation page. When they do, the peer appears here as active at tier ${tier}. Tell them this node's id, ${config.nodeId}, so they know the request is yours.`,
   };
 }
 
@@ -175,25 +186,25 @@ function refusalHint(code: string | undefined, config: AimeatConfig): string {
   }
 }
 
-/** Save the target as a local peer once the keys are exchanged. */
-export async function completeJoin(deps: JoinDeps, targetUrl: string, targetNodeId: string, tier: PeerTier = 'member'): Promise<void> {
+/** Save the target as a local peer once the keys are exchanged; true when the peer is saved. */
+export async function completeJoin(deps: JoinDeps, targetUrl: string, targetNodeId: string, tier: PeerTier = 'member'): Promise<boolean> {
   const { config, storage, peers } = deps;
   // An existing peer is never replaced by a join: the id comes from the target's own card, and a target
   // claiming the id of a peer this node already has would take over its url and key.
-  if (peers?.has(targetNodeId)) {
+  if (peers?.has(targetNodeId) || await storage.getFederationPeer(targetNodeId)) {
     logger.warn(`Join: ${targetNodeId} is already a peer of this node; nothing was changed`, { targetUrl });
-    return;
+    return false;
   }
   // The key first, the peer after: a peer saved active with no key took the first key any caller sent to
   // POST /v1/federation/key-exchange (that route checks rotation only against a key it has).
   const result = await performKeyExchange(targetUrl, config, storage, targetNodeId);
   if (!result.success || !result.peerPublicKey) {
     logger.warn(`Join: key exchange with ${targetNodeId} failed, so no peer was saved: ${result.error ?? 'no public key received'}`, { targetUrl });
-    return;
+    return false;
   }
-  if (peers?.has(targetNodeId)) {
+  if (peers?.has(targetNodeId) || await storage.getFederationPeer(targetNodeId)) {
     logger.warn(`Join: ${targetNodeId} became a peer while the keys were exchanged; nothing was changed`, { targetUrl });
-    return;
+    return false;
   }
   const now = new Date().toISOString();
   const newPeer: PeerInfo = {
@@ -204,6 +215,14 @@ export async function completeJoin(deps: JoinDeps, targetUrl: string, targetNode
   await storage.saveFederationPeer(newPeer);
   logger.info(`Join complete: peer ${targetNodeId} added at tier ${tier} and keys exchanged`);
   emitChange('federation');
+  return true;
+}
+
+/** One round of the wait: the status the target gives the request, or undefined when it did not answer. */
+export async function readApprovalStatus(targetUrl: string, requestId: string): Promise<string | undefined> {
+  const resp = await safeFetch(`${targetUrl}/v1/federation/peer/introduce/${encodeURIComponent(requestId)}/status`, { signal: AbortSignal.timeout(10_000) });
+  if (!resp.ok) return undefined;
+  return ((await readJson(resp, JOIN_ANSWER_MAX_BYTES)) as { data?: { status?: string } }).data?.status;
 }
 
 /** Ask the target for a while whether its operator approved; the target's own key exchange also completes it. */
@@ -217,9 +236,7 @@ function pollForApproval(deps: JoinDeps, targetUrl: string, targetNodeId: string
       return;
     }
     try {
-      const resp = await safeFetch(`${targetUrl}/v1/federation/peer/introduce/${requestId}/status`, { signal: AbortSignal.timeout(10_000) });
-      if (!resp.ok) return;
-      const status = ((await readJson(resp, JOIN_ANSWER_MAX_BYTES)) as { data?: { status: string } }).data?.status;
+      const status = await readApprovalStatus(targetUrl, requestId);
       if (status === 'approved' || status === 'auto_approved') {
         clearInterval(timer);
         logger.info(`Join request ${requestId} approved by ${targetNodeId}`);

@@ -6,6 +6,7 @@
  * @description Main AIMEAT CLI entry point, including node management commands and agent connector dispatch.
  * @structure Parses top-level CLI flags, routes subcommands, starts the server, and delegates connector commands.
  * @usage Executed through the published `aimeat` binary.
+ * @version-history 2026-12-22 — `aimeat join [url] [--tier contact|visiting|member]` joins through the same service as the Federation page (services/federation/join.ts); --tier skips the question.
  * @version-history 2026-12-16 — The .env search records what it found (config/env-file-at-start.ts), which the setup route reads before it saves the server settings.
  * @version-history 2026-11-21 — `start` names an AIMEAT_* variable that does nothing: a flag name such as AIMEAT_DB used as a variable, or a name nothing in the repository reads (config/unknown-env.ts).
  * @version-history 2026-10-31 — `handover-link`: a one-time sign-in link for the person the node was set up for, as one JSON line (cli/handover-link.ts).
@@ -76,6 +77,7 @@ const { values, positionals } = parseArgs({
     'include-secrets': { type: 'boolean' },
     account: { type: 'string' },
     lang: { type: 'string' },
+    tier: { type: 'string' },
     token: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
@@ -269,7 +271,7 @@ if (subcommand === 'config') {
 } else if (subcommand === 'join') {
   const { runFederationJoin } = await import('./cli/federation-join.js');
   // runFederationJoin returns false on every path that did not join (QA audit F5-06).
-  const joined = await runFederationJoin(config, positionals[1] ?? config.genesisUrl ?? undefined);
+  const joined = await runFederationJoin(config, positionals[1] ?? config.genesisUrl ?? undefined, undefined, { tier: stringFlag(values.tier) });
   process.exit(joined ? 0 : 1);
 } else if (subcommand === 'maintenance') {
   const action = positionals[1]; // on | off | undefined (show status)

@@ -14,6 +14,8 @@
  *   Config tab shows it. The secrets show only whether they are set.
  * @structure RUNTIME_CONFIG_FIELDS
  * @version-history
+ *   v1.5.0 -- 2026-12-22 -- federation.public_key and federation.private_key are gone: `aimeat join`
+ *     signs with the node key, so nothing read them.
  *   v1.4.0 -- 2026-12-20 -- node.shutdown_drain_seconds (AIMEAT_SHUTDOWN_DRAIN_SECONDS): how long a stop
  *     waits for the requests in flight, 5 s by default, read when the stop begins.
  *   v1.3.0 -- 2026-11-05 -- node.processes (AIMEAT_NODE_PROCESSES), stored and read at start: one
@@ -40,7 +42,7 @@ const textOrNull = (v: unknown): boolean => v === null || typeof v === 'string';
 type RuntimeKey = 'usageHotDays' | 'usageHourRollupDays' | 'usageArchiveBatch' | 'usageRollupBatch' | 'usageRollupPasses'
   | 'usageBufferMs' | 'tallyBufferMs' | 'logLevel' | 'perfTrace' | 'nodeKeyPath' | 'keyPassphrase' | 'encryptionKey'
   | 'encryptionKey1' | 'encryptionKeyCurrent'
-  | 'federationPublicKey' | 'federationPrivateKey' | 'securityProfile' | 'allowPrivateEgress' | 'trustProxy' | 'appHost'
+  | 'securityProfile' | 'allowPrivateEgress' | 'trustProxy' | 'appHost'
   | 'appOriginEnabled' | 'portfolioHost' | 'portfolioOriginEnabled' | 'coHost' | 'coOriginEnabled' | 'connectFakeBaseUrl'
   | 'x402TestFacilitator' | 'bindHost' | 'nodeProcesses' | 'shutdownDrainSeconds';
 
@@ -73,8 +75,6 @@ export const RUNTIME_CONFIG_FIELDS: ConfigFieldShape<RuntimeKey>[] = [
   // with the new one, and key material is never accepted over a request.
   { key: 'encryptionKey1', dotPath: 'node.encryption_key_1', envVar: 'AIMEAT_ENCRYPTION_KEY_1', type: 'string', validate: textOrNull, immutable: true, description: 'Second data key, for replacing the data key: 64 hexadecimal characters. With it set, a stored secret opens with whichever of the two keys sealed it (secret)', adminDisplay: 'configured' },
   { key: 'encryptionKeyCurrent', dotPath: 'node.encryption_key_current', envVar: 'AIMEAT_ENCRYPTION_KEY_CURRENT', type: 'number', validate: v => v === 0 || v === 1, immutable: true, range: '0-1', description: 'Which data key seals new secrets: 0 is AIMEAT_ENCRYPTION_KEY (the default), 1 is AIMEAT_ENCRYPTION_KEY_1. Secrets already stored keep opening, and the re-encrypt job (Config, Node; aimeat_admin_key_reencrypt) moves them to it' },
-  { key: 'federationPublicKey', dotPath: 'federation.public_key', envVar: 'AIMEAT_PUBLIC_KEY', type: 'string', validate: text, immutable: true, description: 'Public half of the key pair `aimeat join` made for federation. Empty until the node joins one' },
-  { key: 'federationPrivateKey', dotPath: 'federation.private_key', envVar: 'AIMEAT_PRIVATE_KEY', type: 'string', validate: textOrNull, immutable: true, description: 'Private half of that key pair (secret)', adminDisplay: 'configured' },
 
   // ── Deployment (immutable: each decides who may reach what) ──
   { key: 'bindHost', dotPath: 'node.bind_host', envVar: 'AIMEAT_BIND_HOST', type: 'string', validate: text, immutable: true, description: 'The address the node listens on: 127.0.0.1 for this computer only, 0.0.0.0 for every network. Empty listens on every address. A node set to listen beyond this computer does not take the local profile on its own. Takes effect at the next start' },

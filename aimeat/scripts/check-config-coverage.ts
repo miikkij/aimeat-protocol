@@ -33,6 +33,7 @@
  *   cd aimeat && pnpm check:config-coverage            # report
  *   cd aimeat && pnpm check:config-coverage --strict   # the CI gate
  * @version-history
+ *   2026-12-22 — BOOTSTRAP_READS loses the two aimeat join reads: the command no longer writes .env.
  *   v2.0.0 — 2026-10-25 — Reads all of src/, in the three forms a name is read (process.env.X,
  *     process.env['X'], a helper given 'X'); refuses a seeded placeholder; refuses a changeable
  *     setting read from process.env outside the config loader. --seed is gone: re-seeding forgave the
@@ -72,8 +73,6 @@ const isLoader = (rel: string): boolean => /^src\/config(?:[^/]*|\/[^/]*)\.ts$/.
  */
 const BOOTSTRAP_READS: Record<string, string> = {
   'src/utils/logger.ts AIMEAT_LOG_LEVEL': 'the logger exists before the config; setLogLevel() applies node.log_level once the config is built and after every save',
-  'src/cli/federation-join.ts AIMEAT_FEDERATION_ROLE': '`aimeat join` writes .env and asks whether .env already names a role; config.federationRole is the role being joined with',
-  'src/cli/federation-join.ts AIMEAT_GENESIS_URL': '`aimeat join` writes .env and asks whether .env already names a genesis URL',
 };
 
 function sourceFiles(dir: string, out: string[] = []): string[] {

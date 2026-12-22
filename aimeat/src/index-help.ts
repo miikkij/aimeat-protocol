@@ -45,7 +45,7 @@ USAGE
   aimeat init --install-set <f>  ...and the node applies that install set at start-up
                                  (--install-set-secrets <f>: its secret config values)
   aimeat update                  Re-scaffold runtime files (safe update)
-  aimeat join [URL]              Join a federation network
+  aimeat join [URL] [--tier T]   Join another AIMEAT server (T: contact, visiting or member)
   aimeat maintenance on [MSG]    Enable maintenance mode (optional message)
   aimeat maintenance off         Disable maintenance mode
   aimeat maintenance             Show maintenance status

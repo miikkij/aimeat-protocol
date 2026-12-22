@@ -18,7 +18,6 @@
  * @structure main() · groups vs the page's layout · names · dead locale keys · unread settings · list and number rows
  * @usage pnpm check:config-tab
  * @version-history
- *   2026-12-22 — federation.public_key and federation.private_key: read by the command aimeat join from the environment.
  *   v1.2.0 — 2026-12-19 — The page's layout is public/views/admin/config-layout.js, loaded as a module
  *     in place of a pattern read of config-tab.js. New refusals: a group named under two headings, an
  *     entry of a part that names no setting, a setting of a group shown in parts that no part names,
@@ -148,8 +147,6 @@ const READ_ANOTHER_WAY: Record<string, string> = {
   'decide.von_key': 'the provider reads AIMEAT_DECIDE_VON_KEY from the environment by name; the row shows whether it is set',
   'security.owner_key_login': 'routes/auth.ts reads it through ownerKeyLoginAllowed (config/security.ts), which also asks whether the running version removed the sign-in',
   'ai.legacy_settings_routes': 'routes/openrouter.ts reads it through aiLegacySettingsRoutesAllowed (config-ai-models.ts), which also asks whether the running version removed the routes',
-  'federation.public_key': 'the command aimeat join reads AIMEAT_PUBLIC_KEY from the environment by name (cli/federation-join.ts ensureKeypair); the node\'s own join signs with the node key (services/federation/join.ts)',
-  'federation.private_key': 'the command aimeat join reads AIMEAT_PRIVATE_KEY from the environment by name (cli/federation-join.ts ensureKeypair)',
   'security.allow_private_egress': 'utils/blocked-ip.ts and services/decide/providers.ts read AIMEAT_ALLOW_PRIVATE_EGRESS at call time from the environment, which config.ts sets from the security profile at start; the row is immutable, so the two hold the same value',
 };
 const sources: string[] = [];

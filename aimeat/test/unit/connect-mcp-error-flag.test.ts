@@ -22,6 +22,7 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-22 — PROBE_SETUP for aimeat_admin_federation_join (an address).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_organism (an action and an app).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_transfer (an action and an app).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_space_read and aimeat_app_space_delete (a key).
@@ -113,6 +114,8 @@ const PROBE_SETUP: Record<string, Record<string, unknown>> = {
   aimeat_datapackage_sell: { ref: 'pkg:someone/thing' },
   // The ceiling is a whole number, "none" or "node" on the catalog's pattern; 'probe' is none of them.
   aimeat_admin_federation_settlement_ceiling_set: { settlement_ceiling: 'node' },
+  // The url is checked as an address of 8 to 500 characters; 'probe' is too short.
+  aimeat_admin_federation_join: { url: 'https://peer.example' },
   aimeat_dataproduct: { action: 'get', name: 'thing' },
   // An observation of at least a sentence is required before the call reaches the node.
   aimeat_kyc_suspicion_mark: { organism: 'org-probe', observation: 'A probe observation long enough.' },

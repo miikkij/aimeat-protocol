@@ -2,17 +2,16 @@
  * @file test/unit/federation-join-key-exchange.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description `aimeat join` (cli/federation-join.ts) against a fake peer built from a fetch double.
- *   QA audit F5-06: a failed key exchange was reported only on the spinner, the command then wrote
- *   AIMEAT_FEDERATION_ROLE and AIMEAT_GENESIS_URL to .env, printed "Joined!" and exited 0; and the
- *   exchange sent `public_key`, which the route refuses because it requires `node_public_key`.
+ * @description `aimeat join` (cli/federation-join.ts) against a fake peer behind safeFetch, on a storage
+ *   double. QA audit F5-06: a failed key exchange printed "Joined!" and exited 0. Since 2026-12-22 the
+ *   command joins through services/federation/join.ts, so these also hold that it signs with the node's
+ *   own key (the storage's node key, never AIMEAT_PUBLIC_KEY) and writes nothing to .env.
  * @version-history
+ *   v2.0.0 — 2026-12-22 — The command goes through joinNode: the node's key, the tier, no .env.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F5-06).
  */
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import type { Storage } from '../../src/storage/interface.js';
 
 const said: string[] = [];
 vi.mock('@clack/prompts', () => {
@@ -27,93 +26,100 @@ vi.mock('@clack/prompts', () => {
   };
 });
 
+type Reply = { status: number; body: unknown };
+let exchange: (body: Record<string, unknown>) => Reply = () => ({ status: 500, body: {} });
+let introBodies: Array<Record<string, unknown>> = [];
+let keyExchangeBodies: Array<Record<string, unknown>> = [];
+let peerKey = '';
+
+vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/utils/url-validator.js')>();
+  const reply = (r: Reply) => new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json' } });
+  return {
+    ...real,
+    validateOutboundUrl: async () => ({ valid: true }),
+    safeFetch: async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      if (u.endsWith('/.well-known/aimeat')) return reply({ status: 200, body: { ok: true, data: { node_id: 'peer-node', protocol: 'aimeat' } } });
+      if (u.endsWith('/v1/federation/peer/introduce')) { introBodies.push(body); return reply({ status: 201, body: { ok: true, data: { request_id: 'r1', status: 'auto_approved' } } }); }
+      if (u.endsWith('/v1/federation/key-exchange')) { keyExchangeBodies.push(body); return reply(exchange(body)); }
+      return reply({ status: 404, body: { ok: false, error: { code: 'NOT_FOUND', message: u } } });
+    },
+  };
+});
+
 const { runFederationJoin } = await import('../../src/cli/federation-join.js');
 const { generateKeyPair } = await import('../../src/auth/keypair.js');
 const { createT } = await import('../../src/i18n.js');
 const t = createT('en');
 
-const TARGET = 'http://peer.example.test';
-const dir = mkdtempSync(join(tmpdir(), 'aimeat-join-'));
-const startCwd = process.cwd();
-const savedEnv = { ...process.env };
-let keyExchangeBodies: Array<Record<string, unknown>> = [];
+const TARGET = 'https://peer.example.test';
+let nodeKey: { publicKey: string; privateKey: string };
+let peers: Map<string, Record<string, unknown>>;
+let requests: Map<string, Record<string, unknown>>;
 
-/** The fake peer. `exchange` decides how /v1/federation/key-exchange answers. */
-function fakePeer(exchange: (body: Record<string, unknown>) => { status: number; body: unknown }) {
-  return vi.fn(async (url: string | URL, init?: RequestInit) => {
-    const u = String(url);
-    const reply = (status: number, body: unknown) =>
-      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-    if (u.endsWith('/.well-known/aimeat')) return reply(200, { ok: true, data: { node_id: 'peer-node', protocol: 'aimeat' } });
-    if (u.endsWith('/v1/federation/peer/introduce')) return reply(201, { ok: true, data: { request_id: 'r1', status: 'auto_approved' } });
-    if (u.endsWith('/v1/federation/key-exchange')) {
-      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-      keyExchangeBodies.push(body);
-      const r = exchange(body);
-      return reply(r.status, r.body);
-    }
-    return reply(404, { ok: false, error: { code: 'NOT_FOUND', message: u } });
-  });
+/** The few storage calls the join makes, on maps. */
+function storageDouble(): Storage {
+  return {
+    getNodeKey: async () => nodeKey,
+    getFederationPeer: async (id: string) => peers.get(id) ?? null,
+    saveFederationPeer: async (p: Record<string, unknown>) => { peers.set(String(p.nodeId), p); },
+    getPeeringRequest: async (id: string) => requests.get(id) ?? null,
+    createPeeringRequest: async (r: Record<string, unknown>) => { requests.set(String(r.id), r); return r; },
+    updatePeeringRequest: async (id: string, u: Record<string, unknown>) => { const r = { ...requests.get(id), ...u }; requests.set(id, r); return r; },
+  } as unknown as Storage;
 }
 
 /** The receiving route's own rule (routes/federation-peer/lifecycle.ts): node_public_key is required. */
-const realRoute = (body: Record<string, unknown>) => (!body.node_id || !body.node_public_key
+const realRoute = (body: Record<string, unknown>): Reply => (!body.node_id || !body.node_public_key
   ? { status: 400, body: { ok: false, error: { code: 'INVALID_INPUT', message: 'node_id and node_public_key are required' } } }
-  : { status: 200, body: { ok: true, data: { node_id: 'peer-node', public_key: 'peer-key' } } });
+  : { status: 200, body: { ok: true, data: { node_id: 'peer-node', node_public_key: peerKey } } });
 
 const config = {
-  nodeId: 'aimeat-join-test', baseUrl: 'http://localhost:1', nodeType: 'full',
-  federationRole: 'contributor', genesisUrl: null,
+  nodeId: 'aimeat-join-test', baseUrl: 'https://join-test.example.test', nodeType: 'full',
+  federationRole: 'standalone', genesisUrl: null, federationTimeoutMs: 5000,
 } as unknown as Parameters<typeof runFederationJoin>[0];
 
 beforeAll(async () => {
-  const keys = await generateKeyPair();
-  process.env.AIMEAT_PUBLIC_KEY = keys.publicKey;
-  process.env.AIMEAT_PRIVATE_KEY = keys.privateKey;
-  process.chdir(dir);
-});
-afterAll(() => {
-  process.chdir(startCwd);
-  process.env = savedEnv;
-  rmSync(dir, { recursive: true, force: true });
+  nodeKey = await generateKeyPair();
+  peerKey = (await generateKeyPair()).publicKey;
+  // A key in the environment that is NOT the node's: the join must not use it.
+  process.env.AIMEAT_PUBLIC_KEY = (await generateKeyPair()).publicKey;
 });
 beforeEach(() => {
   said.length = 0;
+  introBodies = [];
   keyExchangeBodies = [];
-  delete process.env.AIMEAT_GENESIS_URL;
-  delete process.env.AIMEAT_FEDERATION_ROLE;
-  // A .env in the working directory, so every write lands here and nowhere else.
-  writeFileSync(join(dir, '.env'), '# test\n');
+  peers = new Map();
+  requests = new Map();
 });
-afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('aimeat join: the key exchange decides the outcome', () => {
-  it('a refused key exchange returns false, saves no federation state and prints no success text', async () => {
-    vi.stubGlobal('fetch', fakePeer(() => ({ status: 500, body: { ok: false, error: { code: 'INTERNAL', message: 'boom' } } })));
-    const joined = await runFederationJoin(config, TARGET);
+describe('aimeat join: the node key signs, and the key exchange decides the outcome', () => {
+  it('a refused key exchange returns false, saves no peer and prints no success text', async () => {
+    exchange = () => ({ status: 500, body: { ok: false, error: { code: 'INTERNAL', message: 'boom' } } });
+    const joined = await runFederationJoin(config, TARGET, 'en', { tier: 'contact', storage: storageDouble() });
     expect(joined).toBe(false);
-    const env = readFileSync(join(dir, '.env'), 'utf-8');
-    expect(env).not.toContain('AIMEAT_GENESIS_URL');
-    expect(env).not.toContain('AIMEAT_FEDERATION_ROLE');
-    expect(said).not.toContain(t('join.done'));
+    expect(peers.size).toBe(0);
+    expect(said.some(s => s.startsWith('peer-node is a peer'))).toBe(false);
     expect(said).toContain(t('join.notJoined'));
-    expect(said.some(s => s.includes('INTERNAL'))).toBe(true);
   });
 
-  it('sends node_public_key, the field the route requires, and then saves the state and says joined', async () => {
-    vi.stubGlobal('fetch', fakePeer(realRoute));
-    const joined = await runFederationJoin(config, TARGET);
-    expect(keyExchangeBodies[0]?.node_public_key).toBe(process.env.AIMEAT_PUBLIC_KEY);
+  it('introduces itself with the node key, sends node_public_key, and saves the peer at the tier asked', async () => {
+    exchange = realRoute;
+    const joined = await runFederationJoin(config, TARGET, 'en', { tier: 'visiting', storage: storageDouble() });
     expect(joined).toBe(true);
-    const env = readFileSync(join(dir, '.env'), 'utf-8');
-    expect(env).toContain(`AIMEAT_GENESIS_URL="${TARGET}"`);
-    expect(env).toContain('AIMEAT_FEDERATION_ROLE="contributor"');
-    expect(said).toContain(t('join.done'));
+    expect(introBodies[0]?.public_key).toBe(nodeKey.publicKey);
+    expect(introBodies[0]?.public_key).not.toBe(process.env.AIMEAT_PUBLIC_KEY);
+    expect(introBodies[0]?.audience).toBe('peer-node');
+    expect(typeof introBodies[0]?.audience_signature).toBe('string');
+    expect(keyExchangeBodies[0]?.node_public_key).toBe(nodeKey.publicKey);
+    expect(peers.get('peer-node')?.tier).toBe('visiting');
+    expect(said).toContain(t('join.done', { node: 'peer-node', tier: t('dashboard.fedTier_visiting') }));
   });
 
-  it('an unreachable target returns false', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
-    expect(await runFederationJoin(config, TARGET)).toBe(false);
-    expect(readFileSync(join(dir, '.env'), 'utf-8')).not.toContain('AIMEAT_GENESIS_URL');
+  it('a tier the command does not know returns false before anything is sent', async () => {
+    expect(await runFederationJoin(config, TARGET, 'en', { tier: 'genesis', storage: storageDouble() })).toBe(false);
+    expect(introBodies.length).toBe(0);
   });
 });
