@@ -214,13 +214,19 @@ async function run(): Promise<void> {
         }
         const files: Array<[string, string, string]> = [['x.html', 'text/html', html], ['x.xhtml', 'application/xhtml+xml', html],
             ['x.svg', 'image/svg+xml', `<svg xmlns="http://www.w3.org/2000/svg"><script>/*${MARK}*/</script></svg>`], ['x.xml', 'application/xml', `<a>${MARK}</a>`], ['x.js', 'text/javascript', `/*${MARK}*/`]];
-        for (const [key, mime_type, data] of files) done(await mine('/v1/storage', { key, mime_type, data: enc(data), visibility: 'public' }), key);
+        const pub: string[] = [];
+        for (const [key, mime_type, data] of files) {
+            const up = await mine('/v1/storage', { key, mime_type, data: enc(data), visibility: 'public' });
+            done(up, key);
+            pub.push(new URL(up.body.data.embed_url as string, BASE).pathname);
+            assert((await hostRequest(BASE, pub.at(-1)!, `${APP_HOST}:${PORT}`)).body.includes(MARK), `${pub.at(-1)} is served, so the walk reads it`);
+        }
         done(await mine('/v1/portfolio/upload', { html }, 'PUT'), 'welcome page');
         const app = `/v1/apps/${b.name}`;
         const paths = [
             ...links, ...['theirs.html', 'copy.html'].flatMap(f => ['', '?mode=inline', '?mode=frame', '?version=1', '?version=1&mode=inline', '?download=1', '?mode=other'].map(q => `${app}/${f}${q}`)),
             `/${b.name}/theirs.html`, `/${b.name}/theirs`, `/${b.name}/theirs.html?mode=frame`, `${app}/theirs.html/legal/terms`, `${app}/theirs.html/screenshot`, `${app}/theirs.html/icon`,
-            ...files.map(([key]) => `/v1/pub/${b.name}@aimeat-local-001-dev/${key}`), ...files.map(([key]) => `/v1/pub/${b.name}/${key}`),
+            ...pub, ...files.map(([key]) => `/v1/pub/${b.name}/${key}`),
             `/v1/portfolio/${b.name}`, `/v1/portfolio/data/${b.name}`, `/v1/designbook/genre-ledger/preview`,
         ];
         let served = 0;
