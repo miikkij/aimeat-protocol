@@ -166,7 +166,7 @@
         "why": "C4: asks whether the session is the account holder in person. Moves to isOwnerInPerson."
       },
       "src/services/boards/post.ts": {
-        "count": 2,
+        "count": 1,
         "why": "Reads the caller's role list, which both surfaces build from askOperator (rolesWithOperator on REST, boardCaller on MCP)."
       },
       "src/services/boards/write.ts": {
@@ -193,7 +193,7 @@
         "count": 2,
         "why": "askOperator itself: the operator in person is read off the session's roles."
       },
-      "src/services/owner/mailbox-reads.ts": {
+      "src/services/owner/mailbox-reader.ts": {
         "count": 1,
         "why": "C4: asks whether the session is the account holder in person. Moves to isOwnerInPerson."
       }
@@ -285,7 +285,7 @@
         "count": 1,
         "why": "askOperator itself: whether a role list acts for someone."
       },
-      "src/services/owner/mailbox-reads.ts": {
+      "src/services/owner/mailbox-reader.ts": {
         "count": 1,
         "why": "(owner || operator) when nothing acts for someone: also admits the node's own operator-only caller, which isOwnerInPerson refuses."
       }
@@ -383,7 +383,7 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/owner/mailbox-reads.ts": {
+      "src/services/owner/mailbox-reader.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
@@ -487,6 +487,10 @@
       }
     },
     "caller-built": {
+      "src/services/boards/subscribers.ts": {
+        "count": 1,
+        "why": "The session a stored subscription would read its board with, rebuilt from the subscriber's record when a post lands: no request and no MCP session exists then, and the scopes are the agent's stored ones (security review portion 32, F-387fdb6ded)."
+      },
       "src/services/federation/member-act/act.ts": {
         "count": 1,
         "why": "The claims of the token a forwarded call runs with, not a caller: the role list stays literal (agent, never owner) so this mint can be diffed against the other mints (security.md: a role is granted, never inherited at mint time; federation phase 3, FED-37)."

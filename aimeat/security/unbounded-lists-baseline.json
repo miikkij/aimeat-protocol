@@ -76,7 +76,6 @@
     "listPublishMetrics": "DEBT: ConnectionRepository.listPublishMetrics(attemptId) returns every match for its scope, with no limit or cursor",
     "listPushSubscriptions": "DEBT: NodeRepository.listPushSubscriptions() reads the whole table, with no limit or cursor",
     "listPushSubscriptionsByOwner": "DEBT: NodeRepository.listPushSubscriptionsByOwner(ownerName) returns every match for its scope, with no limit or cursor",
-    "listReplies": "DEBT: BoardRepository.listReplies(boardId, postId) returns every match for its scope, with no limit or cursor",
     "listReviews": "DEBT: KnowledgeRepository.listReviews(packageId) returns every match for its scope, with no limit or cursor",
     "listScheduledJobs": "DEBT: SchedulerRepository.listScheduledJobs(filter) returns every match for its scope, with no limit or cursor",
     "listSchemas": "DEBT: SchemaRepository.listSchemas(prefix) returns every match for its scope, with no limit or cursor",

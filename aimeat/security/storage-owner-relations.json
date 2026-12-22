@@ -651,7 +651,7 @@
     },
     "Conversation.createdBy": {
       "role": "authorship",
-      "current": "Kept, with the column rewritten to the erasure's pseudonym by the owner cascade on both providers (src/storage/erased-account-records.ts, action pseudonymise), so the next holder of the name reads none of it.",
+      "current": "Kept. The account and its agents leave participants and invited in the owner cascade on both providers (src/storage/erased-account-records.ts threadWithoutAccount), and the next member manages the group. A thread nobody is left in, and a support thread its opener asked in, take the erasure's pseudonym in the column (action pseudonymise). The next holder of the name reads none of it.",
       "reason": "A conversation may belong to multiple participants; each mailbox copy and the shared thread need separate decisions.",
       "evidence": [
         "src/storage/erased-account-records.ts",

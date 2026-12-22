@@ -1371,6 +1371,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Commerce attestation records in a system namespace."
     },
+    "src/services/boards/read-scope.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-22 (security review portion 32, F-6e6b042596), the node's own read: the once-only step's own record under system@<node>, which holds the time the board reads began to ask the permission; no content is shown to anyone from here."
+    },
     "src/services/builder/app-agent-context.ts": {
       "reads": {
         "getMemory": 1,
@@ -2220,6 +2226,12 @@
         "getMemory": 1
       },
       "why": "Written 2026-10-25 (secaudit2026oct22, lead 2150), the node's own read: the service-owned mark (agent-device-return.<user code>) that a device request proved it is an existing agent coming back, read to tell the consent card a return from a takeover. It holds an agent id and a time, no content, and is never sent to a model."
+    },
+    "src/services/direct-message-delete.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-22 (security review portion 32), the node's own read: one owner's own notification records, read for the message id, link and preview they name, to remove the notice of a message that owner deletes. Nothing it reads is shown to anyone."
     },
     "src/services/directory.ts": {
       "reads": {
@@ -3188,6 +3200,12 @@
       },
       "why": "Reviewed 2026-12-19 (operator alerts), the node's own read: the operator alerts record (security.operator-alerts) under the node's security account: a channel per alert, the further addresses and the alerts waiting for the daily email. No person's content."
     },
+    "src/services/notifications/retention.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-22 (security review portion 32), the node's own read: one person's own notification records, read for their key, age, read mark and open question, to remove the oldest past the kept number. Nothing it reads is shown to anyone."
+    },
     "src/services/notifications/settings.ts": {
       "reads": {
         "getMemory": 2
@@ -3204,9 +3222,10 @@
     },
     "src/services/notify.ts": {
       "reads": {
-        "listMemory": 1
+        "listMemory": 1,
+        "getMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A notification's link field, read to dismiss it."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A notification's link field, read to dismiss it. 2026-12-22 (security review portion 32): the notices one push window held back are read again on their owner's own identity before that owner's push, to leave out the ones read, answered or deleted since."
     },
     "src/services/offer-prereqs.ts": {
       "reads": {

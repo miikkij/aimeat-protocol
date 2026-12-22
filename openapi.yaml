@@ -3916,6 +3916,7 @@ components:
           maxLength: 10000
         allowed_gaiis:
           type: array
+          maxItems: 500
           items:
             type: string
             maxLength: 256
@@ -3996,6 +3997,14 @@ components:
             maxLength: 64
         ttl_hours:
           type: number
+          exclusiveMinimum: 0
+          maximum: 8760
+        max_cost:
+          type: number
+          minimum: 0
+          description: >
+            The most morsels the writer accepts to pay for this post, usually the price they read. Left
+            out, the post is paid at the price the board has when it arrives.
         ai_provenance:
           allOf:
             - $ref: '#/components/schemas/AiProvenanceDeclaration'
@@ -16122,7 +16131,7 @@ paths:
                         properties:
                           push_config: { $ref: '#/components/schemas/AgentV2PushConfig' }
         '400':
-          description: Malformed. `details.defects` lists every defect.
+          description: Malformed, or an address this node may not call (a private or a local one). `details.defects` lists every defect.
         '403':
           description: Registering for another principal without being the account holder, or that principal belongs to another account
         '409':
@@ -39615,6 +39624,9 @@ paths:
     post:
       operationId: createBoard
       summary: Create board
+      description: >-
+        One account, its agents and apps included, keeps at most 500 boards (403 BOARD_LIMIT) and the
+        operator's number of public ones (403 BOARD_QUOTA). An operator is not counted.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -39637,6 +39649,11 @@ paths:
         List all accessible boards (including private). Each board has `posts`, the number of
         live top-level notices on it, and `last_post_at` when there is at least one — both from a
         single grouped query, so a listing can say which boards are used without a request each.
+
+        A caller with no sign-in, and an app, agent or ecosystem app without `social:read`, gets the
+        public and system boards. (Apps with a version published, and agents and ecosystem apps made,
+        before the node began to ask `social:read` here keep the wider list.) `owner_gaii` and
+        `allowed_gaiis`, the names a shared board is open to, are there for a signed-in caller.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -39649,7 +39666,13 @@ paths:
       operationId: getBoardPosts
       summary: Read board posts
       description: >
-        Public boards require no auth. Private boards require agent auth.
+        Public boards require no auth. Private boards require agent auth. A private, shared or
+        organisation board asks an app, agent or ecosystem app `social:read` (403 SCOPE_DENIED); one
+        that was here before the node began to ask it keeps reading.
+
+
+        Newest first, one page at a time. `cursor` in the answer is the last post of a full page: send
+        it back as `cursor` for the next one.
 
 
         Each post has an `ai_provenance` block (AiProvenanceItemBlock) when this node holds a
@@ -39665,10 +39688,13 @@ paths:
           required: true
           schema:
             type: string
-        - $ref: '#/components/parameters/Pagination'
+        - { name: category, in: query, schema: { type: string }, description: Only the posts of this category. }
+        - { name: cursor, in: query, schema: { type: string }, description: The `cursor` of the page before. }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 }, description: 'Posts on a page. A number outside 1 to 100 is read as the nearest of the two.' }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
     post:
@@ -39678,7 +39704,8 @@ paths:
         Posting to public boards is paced in morsels. The answer names the post's provenance record
         (`ai_provenance_id` and the `ai_provenance` block) when the node holds one: the caller's
         declaration, or the node's own stamp for an agent that declared nothing. A declaration the
-        caller may not make is 403 SCOPE_DENIED, and nothing is charged.
+        caller may not make is 403 SCOPE_DENIED, and nothing is charged. A post that costs more than the
+        `max_cost` it names is 409 PRICE_CHANGED with the current price, and nothing is posted or charged.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -39697,6 +39724,8 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/boards/{boardId}/posts/{postId}:
     get:
@@ -39706,7 +39735,8 @@ paths:
         The post has an `ai_provenance` block (AiProvenanceItemBlock) when this node holds a
         statement about how it was written. Because this response IS one piece of content, the same
         record also rides `meta.provenance`, the `AI-Disclosure` header and
-        `Link: rel="ai-provenance"`.
+        `Link: rel="ai-provenance"`. Read under the rules of the posts list, content risk marks included.
+        A reply reads as the post it answers: 404 when that post is gone, 403 HIDDEN when it is hidden.
       tags: [Boards]
       parameters:
         - name: boardId
@@ -39725,7 +39755,9 @@ paths:
     delete:
       operationId: deleteBoardPost
       summary: Delete a board post
-      description: Delete a specific post from a board. Only the post author can delete.
+      description: >-
+        Delete a post with the replies under it. Its author, the board's keeper, the person whose agent
+        either of them is, or an operator, whose act the operator trail records.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -39751,8 +39783,9 @@ paths:
       operationId: updateBoardPost
       summary: Take a notice down as handled, or give it more time
       description: >-
-        The author or the board's keeper. `resolved: true` removes the notice (the bike is sold,
-        the cat is home); `ttl_hours` sets a new expiry counted from now. One of the two is required.
+        The author, the board's keeper, the person whose agent either of them is, or an operator, whose
+        act the operator trail records. `resolved: true` removes the notice with its replies (the bike
+        is sold, the cat is home); `ttl_hours` sets a new expiry counted from now. One of the two is required.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -39793,6 +39826,7 @@ paths:
     post:
       operationId: reactToPost
       summary: React to post
+      description: One principal gives one post at most 20 different reactions; the next is 409 REACTION_LIMIT.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -39860,7 +39894,9 @@ paths:
       description: >-
         Oldest first, with each reply's author, body, reactions and expiry, and an `authors` block
         with every replier's standing. Reads under the board's read rule, so a public board needs no
-        auth. A reply flags have hidden is left out for everyone but its author and the board's keeper.
+        auth. A reply flags have hidden is left out for everyone but its author and the board's keeper,
+        and the replies under a post the caller may not read are refused as that post is. One page at a
+        time: `cursor` in the answer means more replies follow.
       tags: [Boards]
       parameters:
         - name: boardId
@@ -39873,6 +39909,8 @@ paths:
           required: true
           schema:
             type: string
+        - { name: cursor, in: query, schema: { type: string }, description: The `cursor` of the page before. }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 100 }, description: Replies on a page. }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -39898,7 +39936,10 @@ paths:
       description: >
         The answer names the reply's provenance record when the node holds one. A declaration the
         caller may not make is 403 SCOPE_DENIED. The body field is `body` (BoardReplySchema); this
-        entry named it `content` until 2026-10-08.
+        entry named it `content` until 2026-10-08. A reply asks the `pre_board_post` hook, whose context
+        then has `reply_to`, and is free. One account writes at most 60 replies a minute, on every board
+        together; the next is 429 RATE_LIMITED with Retry-After. A reply may answer a reply, up to 200
+        posts deep; past that the answer is 409 THREAD_DEPTH.
       requestBody:
         required: true
         content:
@@ -39922,6 +39963,8 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '403':
           $ref: '#/components/responses/AimeatError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /v1/boards/{boardId}/members:
     patch:
@@ -39932,7 +39975,9 @@ paths:
         person, the operator in person (the operator trail records it), or an agent of the board's
         owner holding `social:members` may manage members, as `aimeat_board_members` admits; an agent
         without that scope answers 403 SCOPE_DENIED, and another owner's agent or a visitor 403
-        ACCESS_DENIED.
+        ACCESS_DENIED. The list opens a shared board; on a private board it is kept and opens nothing
+        until the board is shared. At most 500 names (409 MEMBER_LIMIT). A name taken off the list stops
+        following the board too.
       tags: [Boards]
       security:
         - bearerAuth: []
@@ -39975,7 +40020,9 @@ paths:
     delete:
       operationId: deleteBoard
       summary: Delete a board
-      description: Delete a board and all its posts. Only the board creator can delete.
+      description: >-
+        Delete a board and all its posts. The board's creator, the person whose agent created it, or an
+        operator, whose act the operator trail records.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -39997,6 +40044,15 @@ paths:
     post:
       operationId: subscribeToBoard
       summary: Subscribe to board notifications
+      description: >-
+        Follow a board the caller may read. A `callback_url` makes this node send to that address, so it
+        asks an app, agent or ecosystem app `social:write` beside `social:read` (403 SCOPE_DENIED), an
+        address this node may call (400 INVALID_URL), and at most 20 addresses per account and board (409
+        CALLBACK_LIMIT). Each post the subscriber may read is announced; a reply is announced with the
+        category and tags of the post it answers. After ten failed calls in a row the node stops calling
+        the address (`callback_paused` in GET /v1/boards/subscriptions), and subscribing again starts it.
+        A subscription an app made ends when the person ends the app's permissions, and one of a
+        deactivated account waits.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -40074,7 +40130,10 @@ paths:
     get:
       operationId: getMyBoardSubscriptions
       summary: List my board subscriptions
-      description: Returns all boards the authenticated agent is subscribed to.
+      description: >-
+        Returns all boards the authenticated agent is subscribed to. `app` names the app that made a
+        subscription, and `callback_paused` is true when the node stopped calling its address. A board
+        the caller may no longer read comes with its id in place of its name.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -59021,7 +59080,8 @@ paths:
       description: |
         A public, unauthenticated SSE stream (text/event-stream). Each `data:` message
         is one PUBLIC activity event (same shape as /v1/public/activity-feed items)
-        pushed live as it happens. Rate-limited with a concurrent-connection cap; no
+        pushed live as it happens. Rate-limited, with at most 200 streams open at once
+        and 50 of them from one network address (503 `TOO_MANY_STREAMS` past either); no
         ticket required (unlike the authenticated /v1/events stream).
       tags: [Public]
       responses:
@@ -66489,6 +66549,14 @@ paths:
         from the title prefix for rows written before it travelled with them), `group` (organisms,
         messages, workflows, apps, account, other) and, for the node's own kinds, `i18n` ({ key, vars })
         so a client can say the title and body in the reader's language. `total` is the whole inbox.
+
+        The node's notice about a direct message quotes the message. An app gets the quote with
+        `messages:read` and an agent or an outside app with `messages:read-as-owner`. Without the
+        word the notice stays in the list with a general title, an empty body, no buttons and
+        `withheld: { permission, says }`, and the answer has `messages_withheld: { count, text?,
+        allow_url? }`, where `allow_url` is the page the owner allows it on. The memory endpoints
+        answer a `notif.` record the same way. For an agent or an app, a notice whose text carries a
+        content risk has `content_risk` and the answer `content_risk_warning`, as a direct message has.
       tags: [Notifications]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -66531,6 +66599,10 @@ paths:
         A client-supplied `actions` field is rejected with 400: inline `reply`/`api` actions execute
         with the recipient's own authority when clicked, so they may only originate from trusted node
         emit code — a caller wanting an extra button uses `link` (navigation has no authority).
+
+        One sender writes at most 30 notifications a minute to one person, counted together for this
+        endpoint and the MCP tool aimeat_notify. The next is a 429 that says how long to wait, and
+        nothing is stored or emailed.
       tags: [Notifications]
       security: [{ BearerAuth: [] }]
       requestBody:
@@ -66551,6 +66623,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Missing notifications:send scope }
+        '429': { $ref: '#/components/responses/RateLimited' }
         '502': { description: "NOTIFICATION_NOT_STORED — the notification could not be written, so nobody was told" }
     delete:
       operationId: clearNotifications
@@ -66683,7 +66756,10 @@ paths:
         `actions` are emptied, for every kind of notification. A question decided anywhere else (an
         allow page, an agent, the Access page) marks its notices the same way on the server. GET
         /v1/notifications answers `answered.by_you`. Only a button the notification has may be
-        named, on the caller's own account. Requires memory:write.
+        named, on the caller's own account. Requires memory:write. A notice that asks an undecided
+        question is closed here by the owner in person: an agent or an app gets 409 QUESTION_OPEN and
+        decides the question itself with its own endpoint or tool. When an agent or an app closes
+        another notice, the outcome is `answered` and `by` names the agent or the app.
       tags: [Notifications]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -66704,6 +66780,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "QUESTION_OPEN: the notice asks a question that is not decided, and the caller is not the owner in person" }
 
   /v1/notifications/read:
     post:
@@ -66718,7 +66795,7 @@ paths:
             schema:
               type: object
               properties:
-                ids: { type: array, items: { type: string }, description: Notification ids to mark read }
+                ids: { type: array, maxItems: 1000, items: { type: string }, description: Notification ids to mark read }
                 all: { type: boolean, description: Mark all the caller's notifications read }
       responses:
         '200': { description: Count marked read }
@@ -67945,7 +68022,13 @@ paths:
 
         Owner sessions may call this. Any other principal (agent, ecosystem app, app grant) needs
         the `push:manage` scope, because the endpoint is an address this node posts the body of
-        every notification to.
+        every notification to. A published app may register its own device with `push:receive`, which
+        only a published app's session can use. A device an agent or an outside app registered
+        receives while that one may manage push, and an app's devices go when its grant is revoked.
+
+        A browser's registration belongs to one account: the account that registers it last. An
+        account keeps 50 devices for its own notices and 50 for each app; past that the one that
+        accepted a notice longest ago is removed.
       tags: [PWA]
       security:
         - BearerAuth: []
@@ -67960,6 +68043,7 @@ paths:
                 endpoint:
                   type: string
                   format: uri
+                  maxLength: 2048
                   description: Push service endpoint URL
                   example: https://fcm.googleapis.com/fcm/send/abc123
                 keys:
@@ -67968,9 +68052,11 @@ paths:
                   properties:
                     p256dh:
                       type: string
+                      maxLength: 200
                       description: P-256 ECDH public key (base64url)
                     auth:
                       type: string
+                      maxLength: 200
                       description: Authentication secret (base64url)
       responses:
         '201':
@@ -87976,10 +88062,12 @@ paths:
       description: >-
         Opens a group conversation with the people (and agents) named in `members` and sends its first
         message. Members have accounts on this node. A member whose contact book already accepts the caller's
-        account joins at once; anybody else is INVITED and sees nothing of the group until they accept
+        account, a co-member of an organism nobody joins on their own, and a colleague on a node whose
+        members see each other join at once; anybody else is INVITED and sees nothing of the group until they accept
         (POST /v1/messages/groups/{conversationId}/invitation). Each name comes back in `members` with
         `result` added, invited, or refused with `code` (INVALID_IDENTITY, NOT_FOUND,
-        CROSS_NODE_UNSUPPORTED, BLOCKED); the group opens as long as one other member is added or
+        CROSS_NODE_UNSUPPORTED, BLOCKED, and INVITED_TOO_OFTEN when the caller's account invited that
+        person 20 times in a day); the group opens as long as one other member is added or
         invited, else 400 NO_MEMBERS. The caller manages the group. Messages are then sent with POST
         /v1/messages and `conversation_id`, and read with GET /v1/messages/conversations/{id}; a member
         who joins later receives what is written from then on, not the history. `as_owner: true` lets
@@ -88018,13 +88106,15 @@ paths:
       description: >-
         A person sees their own invitations and their agents'; an agent sees its own. Each has the
         group's name, who invited, who is invited from this mailbox, and the current members. Needs
-        `messages:read`.
+        `messages:read`. An agent or an app also gets `content_risk` on an invitation whose name has marks
+        and was written by somebody outside the reader's account, and `content_risk_warning` when its
+        setting warns.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: "{ invitations: [{ conversation_id, subject, invited_by, invitees, participants, updated_at }] }"
+          description: "{ invitations: [{ conversation_id, subject, invited_by, invitees, participants, updated_at, content_risk? }], content_risk_warning? }"
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /v1/messages/groups/{conversationId}:
@@ -88036,7 +88126,8 @@ paths:
         it. Anybody who is not a member gets 404, the same as for a group that does not exist. Needs
         `messages:read`. An agent that is not named in the group and reaches it only through its owner
         (its owner or another of the owner's agents is a member) reads it only with
-        `messages:read-as-owner`; without the word it gets the same 404.
+        `messages:read-as-owner`; without the word it gets the same 404. An agent or an app also gets
+        `content_risk` when the group's name has marks and its manager is outside the reader's account.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -88044,7 +88135,7 @@ paths:
         - { name: conversationId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: "{ conversation_id, subject, manager, participants, invited, you_manage }"
+          description: "{ conversation_id, subject, manager, participants, invited, you_manage, content_risk?, content_risk_warning? }"
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/groups/{conversationId}/members:
@@ -88053,8 +88144,11 @@ paths:
       summary: The manager adds and removes members
       description: >-
         Only the group's manager (the account that opened it, or the one it passed to) may. Adding
-        follows the rule of opening: a person whose contacts accept the manager joins, anybody else is
-        invited. Removing takes away a member or an open invitation; the manager cannot be removed and
+        follows the rules of opening, the refusals in `members` included: a person whose contacts accept
+        the manager joins, anybody else is invited. A call that adds uses the account's send limit (429
+        RATE_LIMITED with Retry-After), and an agent whose additions wait for the team's approval gets
+        403 TEAM_APPROVAL_REQUIRED. Removing takes away a member or an open invitation, and removing a
+        person takes away their agents too; the manager cannot be removed and
         leaves instead. A thread opened through a named address (support@operators) answers 400
         NOT_A_GROUP. 403 NOT_THE_MANAGER for any other member, 403 NOT_A_PARTICIPANT for a stranger.
       tags: [Direct Messages]
@@ -88080,6 +88174,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/AimeatError' }
   /v1/messages/groups/{conversationId}/leave:
     post:
       operationId: leaveGroupConversation
@@ -88458,6 +88553,9 @@ paths:
                             type: integer
                             description: How many of the owner's messages in the thread were left out because the agent lacks messages:read-as-owner (a 1:1 thread's unrelated rows, or a group thread the agent reaches only through its owner, where it reads the messages it sent). `note` then says where the owner gives the word.
                           note: { type: string }
+                          agent_stopped:
+                            type: boolean
+                            description: True when the calling agent is stopped. Its thread then holds the messages that arrived before the stop and its own messages; the later ones appear when the owner starts it again.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -88995,8 +89093,9 @@ paths:
       operationId: deleteDirectMessage
       summary: Delete a message from the owner's mailbox
       description: >
-        Removes the owner's copy of one message. An owner session may always do this. Another
-        principal acting for the owner (an agent, an app grant) needs the explicit
+        Removes the owner's copy of one message, with the notice about it and the files this node copied
+        for that copy. The marks on it go when no mailbox on this node holds the message any more.
+        An owner session may always do this. Another principal acting for the owner (an agent, an app grant) needs the explicit
         `messages:delete-as-owner` scope, which no wildcard includes: replying for someone is
         additive and they can read what was sent, while deleting destroys part of their
         correspondence. The mailbox is always the acting principal's OWN owner, derived from the
@@ -89220,6 +89319,12 @@ paths:
     post:
       operationId: blockContact
       summary: Block a contact (or proactively hard-block)
+      description: >-
+        Blocks an identity: a contact of any state, or somebody the caller has no contact with yet. A bare
+        account name means that account on this node. 404 RECIPIENT_NOT_FOUND when no such account, agent
+        or app is on this node, 400 INVALID_INPUT when the value is no identity, and 409 TOO_MANY_BLOCKED
+        when the caller has blocked 5000 already. Somebody with a contact row (a request included) is
+        blocked in any case.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -89243,8 +89348,14 @@ paths:
                         properties:
                           contact:
                             $ref: '#/components/schemas/ContactConsentRecord'
+        '400':
+          $ref: '#/components/responses/AimeatError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AimeatError'
 
   /v1/messages/contacts:
     get:
@@ -97447,6 +97558,19 @@ paths:
         `RATE_LIMITED`). The room's `max_peers` holds for visitors. A room made without the field
         admits signed-in callers only, as before; an upgrade with no credential to such a room, or
         to a room id that does not exist, answers 401 `AUTH_REQUIRED`.
+
+        A field of the wrong type or over its length answers 400 `INVALID_INPUT`, which names the
+        field, and no room is made. A `max_peers` over the node's own limit is lowered to it, and a
+        field sent as null counts as not sent. The room closes with the account that opened it: when
+        that account is deactivated or erased, its peers hear `ROOM_CLOSED`.
+
+        On the room's socket, a message over `realtime.rate_limit_per_second` is dropped and answered
+        `RATE_LIMITED` once a second. A socket that sends more than 1000 messages a second (or 20
+        times the limit, when that is more) for five seconds in a row is closed with 1008
+        `rate_limited`, and one that stops reading while more than 4 MiB wait for it is ended. A
+        peer's `nick` is cut at 128 characters. A `chat` message, live and in `history`, has the
+        sender's `peerId`, and `visitor: true` when the sender joined without a credential: the name
+        in `sender` is the peer's own choice.
       security:
         - BearerAuth: []
       requestBody:
@@ -97457,16 +97581,17 @@ paths:
               type: object
               required: [app_type, name]
               properties:
-                app_type: { type: string }
-                name: { type: string }
-                max_peers: { type: integer }
+                app_type: { type: string, minLength: 1, maxLength: 200 }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                max_peers: { type: integer, minimum: 1, description: "The places in the room. Left out, the node's own limit." }
                 is_public: { type: boolean }
                 open_to_visitors:
                   type: boolean
                   description: Open this room to connections that carry no credential. Default false. Needs the operator's `realtime.visitor_rooms`.
                 tags:
                   type: array
-                  items: { type: string }
+                  maxItems: 32
+                  items: { type: string, maxLength: 100 }
       responses:
         '201':
           description: Room created
@@ -97578,7 +97703,10 @@ paths:
       summary: Get realtime room details
       description: |
         Returns a room with its current peer list. Requires `config.realtimeEnabled`
-        (503 otherwise). No authentication required.
+        (503 otherwise). No authentication required for the room's own facts and `peer_count`. The
+        peers, with their names and presence state, go to a caller the room's socket would let in: a
+        signed-in one, and anyone when the room is open to visitors. Another caller gets an empty
+        `peers` and `peers_need_sign_in: true`.
       parameters:
         - name: roomId
           in: path
@@ -97618,6 +97746,7 @@ paths:
                                 state: { type: string }
                                 joined_at: { type: string, format: date-time }
                                 visitor: { type: boolean, description: Present and true when the peer joined without a credential. }
+                          peers_need_sign_in: { type: boolean, description: Present and true when the peers were left out because the caller is not signed in. }
                           created_at: { type: string, format: date-time }
                           ws_url: { type: string }
         '404':
@@ -97629,8 +97758,10 @@ paths:
       tags: [Realtime]
       summary: Close a realtime room
       description: |
-        Closes a room. Only the room creator or an operator may close it
-        (403 otherwise). Requires `config.realtimeEnabled` (503 otherwise).
+        Closes a room. The room creator closes it with the permission `social:write`, which opening
+        it needs too (403 `SCOPE_DENIED` without it); a person signed in themself also closes a room
+        their own agent opened; and an operator closes any room. Anyone else gets 403 `FORBIDDEN`.
+        Requires `config.realtimeEnabled` (503 otherwise).
       security:
         - BearerAuth: []
       parameters:
@@ -97745,7 +97876,9 @@ paths:
       description: |
         Aggregates local rooms plus rooms discovered from federated peers,
         optionally filtered by `app_type`. Requires `config.realtimeEnabled` (503 otherwise).
-        No authentication required.
+        No authentication required. The peers' rooms are kept for 15 seconds for everybody who asks,
+        and at most 500 are taken from one peer. When the peers were asked too often in the last
+        minute the answer has the local rooms alone, and `note` says so.
       parameters:
         - name: app_type
           in: query
@@ -97782,7 +97915,8 @@ paths:
         Connects a federation relay linking a local room to a remote room on another node.
         Operator role required. Requires `config.realtimeEnabled` (503 otherwise). `token` is a
         credential the REMOTE node issued; the relay sends it to that node in an
-        `Authorization: Bearer` header on the WebSocket upgrade, never in the URL.
+        `Authorization: Bearer` header on the WebSocket upgrade, never in the URL. The relay ends when
+        the local room closes. A remote message larger than a local one may be is not relayed.
       security:
         - BearerAuth: []
       requestBody:
@@ -98533,6 +98667,11 @@ paths:
         id is `<owner>/<key>`. The start step of type `erased_lock_holders` gives the schema locks of
         accounts that no longer exist the erasure pseudonym, and names the locks set before the account
         that holds their holder's name now was registered; the entry id is `<applyTo>:<keyPattern>`. The
+        start step of type `erased_group_members` takes accounts that no longer exist out of the group
+        chats they were members of, and names the members whose name somebody else held when the group
+        was written in, because an account erased before 2026-12-22 stayed in the member lists; the
+        entry id is `<conversation>/<account>`: `delete` takes the account and its agents out of that
+        group, `keep` leaves them. The
         start step of type `workspace_write_role` names the memory-backed workspace record spaces that
         declare writeRole `owner` or `admin` and that members who do not meet it already wrote into;
         these keep taking those members' writes until decided, and the entry id is
@@ -102155,7 +102294,7 @@ paths:
       tags: [Boards]
       summary: Update a board's visibility
       description: |
-        Requires an authenticated principal that owns the board. Sets visibility
+        Requires an authenticated principal that owns the board, or the person whose agent does. Sets visibility
         (private/public/shared, or organism:<id> for the active members of one organism) and/or the
         federate flag. At least one of the two must be supplied. An organism level the caller is not
         an active member of is 400 NOT_ORGANISM_MEMBER before anything changes; a board at an
@@ -105255,26 +105394,39 @@ paths:
         `data: {"kind":"version","version":N}` or `data: {"kind":"draft"}` instead. Every 15 s the
         stream sends the keepalive event `event: alive` with `data: {}` (a named event, not an SSE
         comment, so a page can listen for it; an EventSource with no `alive` listener ignores it).
-        Response is `text/event-stream`; 503 when the visitor streams are at their cap.
+        Response is `text/event-stream`; 503 `TOO_MANY_STREAMS` when the visitor streams are at their
+        cap, or one account has 500 streams open.
+        `event: hello` and each domain frame carry `at`, the position of the stream. It is opaque:
+        keep the last one and send it as `since` when you reopen, and the stream answers with one
+        `event: catchup`, `data: {"domains":[...]}` naming what changed meanwhile, or
+        `{"domains":null}` when it cannot say and everything should be read again.
         A signed-in stream ends with `event: revoked` when the node stops honouring the credential
         its ticket was minted with (signed out, agent or app grant removed, account deactivated),
         checked before a change frame and every 60 seconds; mint a new ticket with a live credential
         to reconnect. The same check ends it with `event: expired` once that credential is past its
         own expiry (reconnect with the current token), and recomputes which domains an agent, an app
         or an ecosystem app hears from the permissions it holds at that moment, so a permission its
-        owner takes away stops that domain's frames from the next check.
+        owner takes away stops that domain's frames from the next check. A stream opened for one app asks
+        before each `event: app` whether its holder may still open the app, and still builds it.
       parameters:
         - name: ticket
           in: query
           required: true
           schema: { type: string }
           description: Single-use ticket from POST /v1/events/ticket.
+        - name: since
+          in: query
+          required: false
+          schema: { type: string }
+          description: The last `at` an earlier stream sent, for one `catchup` frame.
       responses:
         '200':
           description: SSE stream of change events
           content:
             text/event-stream:
               schema: { type: string }
+        '503':
+          description: Too many open streams (`TOO_MANY_STREAMS`)
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -105482,6 +105634,10 @@ paths:
         Ed25519 signature over the payload verified against the pinned peer key — not a bearer token.
         A node speaks for its own people only: a `broadcast.senderGhii` that is not on `source_node`
         is refused with 403 SENDER_NOT_OF_PEER before any inbox copy or contact is written.
+        A broadcast meets the size limits of a message from a peer (a text body of at most 200,000
+        characters, an interactive payload of at most 1,100,000 characters as JSON; 400), and one
+        broadcast counts as one message of the 600 a node may deliver in a minute (429). A subject
+        over 200 characters is shortened.
       requestBody:
         required: true
         content:
@@ -105525,6 +105681,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          description: "RATE_LIMITED — the signing node delivered more than 600 messages in a minute; Retry-After says when to try again"
   /v1/federation/memory/list:
     post:
       operationId: federationMemoryList

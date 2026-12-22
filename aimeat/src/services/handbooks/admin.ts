@@ -8,6 +8,7 @@
  * @version-history
  *   2026-12-22 -- Federation: aimeat_admin_federation_join, joining another node at a chosen tier.
  *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links.
+ *   2026-12-22 -- Security incidents: erased_group_members (security review portion 32).
  *   2026-12-21 -- Typical uses: where apps break (aimeat_admin_app_errors).
  *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
  *     _event_target_set, _delete, _test, aimeat_admin_operator_alerts).
@@ -633,6 +634,10 @@ locks set before the account that holds their holder's name was registered, whic
 before 2026-11-08 (type \`erased_lock_holders\`, the entry id is \`<applyTo>:<keyPattern>\`: "pseudonymise" keeps
 the lock in force under the erasure pseudonym so no account holds it, "keep" leaves it the current account's;
 the locks of accounts that no longer exist were moved to a pseudonym at start without a question), and the
+group chat members whose name somebody else held when the group was written in, because an account erased before
+2026-12-22 stayed in the member lists of its groups (type \`erased_group_members\`, the entry id is
+\`<thread>/<account>\`: "delete" takes the account and its agents out of that group, "keep" leaves them; members
+whose account no longer exists were taken out at start without a question), and the
 workspace record spaces that declare writeRole owner or admin and that members who do not meet it wrote into
 before the rule held (type \`workspace_write_role\`, the entry id is \`<organism>/<workspace>/<namespace>\`:
 "enforce" applies the writeRole, so those members are refused; "keep" sets the space's writeRole to member, so
