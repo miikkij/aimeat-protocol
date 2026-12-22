@@ -12,6 +12,8 @@
  *   import BoardsTab from './boards-tab.js';
  *   html`<${BoardsTab} session=${session} showToast=${showToast} />`
  * @version-history
+ *   2026-12-22 — The replies of a long thread come a page at a time, with "show more" under them (security
+ *     review portion 32).
  *   v2.2.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.2.0 -- 2026-11-27 -- Every board row the cover draws without a page of notices (a followed board
  *     past the twelfth, a public board while its fold is open) reads its newest three notices once per
@@ -148,10 +150,11 @@ export default function BoardsTab({ session, showToast }) {
     }
   });   // every render: `peeked` makes a row read once per newest notice
 
-  const loadNotice = useCallback(async (boardId, postId) => {
+  /** `atLeast`: how many replies to have on the page after the read, so a re-read does not shorten the thread. */
+  const loadNotice = useCallback(async (boardId, postId, atLeast = 0) => {
     try {
-      const [post, thread] = await Promise.all([boardsService.getPost(boardId, postId), boardsService.listReplies(boardId, postId)]);
-      setOpenNotice({ post, replies: thread.replies, authors: thread.authors });
+      const [post, thread] = await Promise.all([boardsService.getPost(boardId, postId), boardsService.listReplies(boardId, postId, { atLeast })]);
+      setOpenNotice({ post, ...thread });
     } catch (err) { swallowed('boards-tab: notice', err); showToast(t('profile.boards.postsError'), true); setView({ kind: 'board', id: boardId }); }
   }, [showToast]);
 
@@ -165,6 +168,15 @@ export default function BoardsTab({ session, showToast }) {
     if (v.kind === 'notice') { setOpenNotice(null); setReplyText(''); loadNotice(v.boardId, v.postId); }
   }, [boardById, loadPage, loadNotice]);
 
+  const shownReplies = () => openNotice?.replies?.length || 0;
+  async function loadMoreReplies(boardId, postId) {
+    try {
+      const more = await boardsService.listReplies(boardId, postId, { cursor: openNotice?.cursor });
+      const read = new Set(more.replies.map(r => r.id));
+      // A reply this person just wrote stands last already (handleReply): the page that holds it takes it over.
+      setOpenNotice(n => (n?.post?.id === postId ? { ...n, replies: [...n.replies.filter(r => !read.has(r.id)), ...more.replies], authors: { ...n.authors, ...more.authors }, cursor: more.cursor } : n));
+    } catch (e) { fail(e, t('profile.boards.postsError')); }
+  }
   const setFold = (k, open) => setFolds(f => ({ ...f, [k]: open }));
   const fail = (e, fallback) => showToast(refusalMessage(e, fallback || t('profile.error')), true);
   const copy = async (text, done) => { try { await copyToClipboard(text); showToast(done); } catch (e) { fail(e); } };
@@ -215,13 +227,20 @@ export default function BoardsTab({ session, showToast }) {
   }
   async function handleThank(boardId, postId) {
     setThanking(true);
-    try { const r = await boardsService.reactToPost(boardId, postId, 'thanks'); if (r.ok === false) throw r; await loadNotice(boardId, postId); loadPage(boardId); }
+    try { const r = await boardsService.reactToPost(boardId, postId, 'thanks'); if (r.ok === false) throw r; await loadNotice(boardId, postId, shownReplies()); loadPage(boardId); }
     catch (e) { fail(e); }
     finally { setThanking(false); }
   }
+  /** In a thread with more pages than are shown, the reply just written is read by its id and put last. */
+  async function showOwnReply(boardId, postId, replyId) {
+    if (!replyId) return;
+    const own = await boardsService.getPost(boardId, replyId);
+    setOpenNotice(n => (own && n?.post?.id === postId && !n.replies.some(r => r.id === own.id)
+      ? { ...n, replies: [...n.replies, own], authors: { ...n.authors, [own.author_gaii]: own.author } } : n));
+  }
   async function handleReply(boardId, postId) {
     setReplying(true);
-    try { const r = await boardsService.replyToPost(boardId, postId, replyText.trim()); if (r.ok === false) throw r; setReplyText(''); await loadNotice(boardId, postId); loadPage(boardId); }
+    try { const r = await boardsService.replyToPost(boardId, postId, replyText.trim()); if (r.ok === false) throw r; setReplyText(''); await loadNotice(boardId, postId, shownReplies()); await showOwnReply(boardId, postId, r.data?.id); loadPage(boardId); }
     catch (e) { fail(e); }
     finally { setReplying(false); }
   }
@@ -233,7 +252,7 @@ export default function BoardsTab({ session, showToast }) {
   }
   async function handleExtend(boardId, postId, hours) {
     setUpdating(true);
-    try { const r = await boardsService.updatePost(boardId, postId, { ttl_hours: hours }); if (r.ok === false) throw r; showToast(c('extended')); await loadNotice(boardId, postId); loadPage(boardId); }
+    try { const r = await boardsService.updatePost(boardId, postId, { ttl_hours: hours }); if (r.ok === false) throw r; showToast(c('extended')); await loadNotice(boardId, postId, shownReplies()); loadPage(boardId); }
     catch (e) { fail(e); }
     finally { setUpdating(false); }
   }
@@ -297,7 +316,7 @@ export default function BoardsTab({ session, showToast }) {
     folds, setFold, form, setForm, creating, notice, setNotice, posting, rules, setRules, savingRules, memberInput, setMemberInput,
     openNotice, replyText, setReplyText, replying, thanking, updating, onlyNew, setOnlyNew, recentFilter, setRecentFilter, recentAll, setRecentAll, publicAll, setPublicAll, catFilter, setCatFilter,
     startNotice, handleCreate, handleFollow, handleUnfollow, handlePost, handleThank, handleReply, handleResolve, handleExtend, handleDeletePost, handleReport,
-    handleSaveRules, handleAddMember, handleRemoveMember, handleDeleteBoard, loadMore, copy, agentPrompt, ConfirmUI, showToast,
+    handleSaveRules, handleAddMember, handleRemoveMember, handleDeleteBoard, loadMore, loadMoreReplies, copy, agentPrompt, ConfirmUI, showToast,
   };
   return renderBoardsView(ctx);
 }

@@ -12,6 +12,9 @@
  * @structure registerCoreBoardTools(mcp, deps, caller)
  * @usage registerCoreBoardTools(mcp, { storage, config, agentGaii }, caller);
  * @version-history
+ *   2026-12-22 — aimeat_board_read takes post_id (the replies under a post, in pages) and cursor, and its
+ *     limit is held to 1-100; aimeat_board_post takes max_cost (security review portion 32,
+ *     F-ea477821ed, F-c533ab8e8f, F-b74aa5bba3).
  *   2026-11-21 — aimeat_board_read carries each post's content_risk and leaves a held post's words out.
  *   2026-11-13 — aimeat_board_read calls services/boards/posts-page.ts, the board read, the gate and
  *     the page GET /v1/boards/:boardId/posts runs (structure programme 2026-11, unit 2b).
@@ -38,7 +41,7 @@ import { annotationsFor } from './annotations.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../services/ai/provenance-result.js';
 import { createBoardPost } from '../services/boards/post.js';
-import { boardPostsPage } from '../services/boards/posts-page.js';
+import { boardPostsPage, boardRepliesPage } from '../services/boards/posts-page.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -58,7 +61,7 @@ mcp.registerTool(
         inputSchema: zodShapeFor('aimeat_board_read'),
         annotations: annotationsFor('aimeat_board_read'),
     },
-    async ({ board_id, category, limit, response_format }) => {
+    async ({ board_id, post_id, category, cursor, limit, response_format }) => {
         // Load the board and rule on it. This tool used to list the posts and nothing else, so
         // it never had a visibility to rule on: any MCP session read another owner's PRIVATE
         // board, and no consent-denial row existed to show it happened. The MCP RESOURCE for the
@@ -66,11 +69,27 @@ mcp.registerTool(
         // The shared anonymous principal is not a principal here, as on the REST read routes
         // (routes/boards.ts): a private board answers it AUTH_REQUIRED, whatever its allowed list says.
         const reader = isAnonymousPrincipal({ sub: agentGaii }) ? undefined : agentGaii;
+        const who = { reader, viewer: agentGaii, auth: caller().auth };
+        if (post_id) {
+            // The replies under one post, a page at a time, as GET /v1/boards/:id/posts/:postId/replies.
+            const thread = await boardRepliesPage({ storage, config }, who, board_id, post_id, { cursor, limit });
+            if ('missing' in thread) return { content: [{ type: 'text' as const, text: thread.missing === 'board' ? `Board not found: ${board_id}` : `Post not found: ${post_id}` }], isError: true };
+            if ('refusal' in thread) return { content: [{ type: 'text' as const, text: `${thread.refusal.code}: ${thread.refusal.message}` }], isError: true };
+            const made = await readProvenanceMany(storage, config, thread.replies.map(p => p.aiProvenanceId));
+            const marks = await riskForRead({ storage, config }, caller(), boardRiskItems(thread.board, thread.replies));
+            return jsonContent(shapeResponse('aimeat_board_read', response_format, {
+                post_id,
+                replies: thread.replies.map((p, i) => withRisk({
+                    id: p.id, author_gaii: p.authorGaii, body: p.body, reactions: p.reactions,
+                    ttl_expires_at: p.ttlExpiresAt, created_at: p.createdAt, ...made(p.aiProvenanceId),
+                } as Record<string, unknown>, marks.items[i] ?? null, ['body'])),
+                ...(thread.cursor ? { cursor: thread.cursor } : {}),
+            }));
+        }
         // The board read, its gate (boardReadRefusal), the page, the hiding rule (a post flags have
         // hidden is left out for everyone but its author and the board's owner) and the board's
         // classification are services/boards/posts-page.ts, which GET /v1/boards/:id/posts calls.
-        const read = await boardPostsPage({ storage, config }, { reader, viewer: agentGaii, auth: caller().auth },
-            board_id, { category, limit: limit ?? 20 });
+        const read = await boardPostsPage({ storage, config }, who, board_id, { category, cursor, limit });
         if ('missing' in read) return { content: [{ type: 'text' as const, text: `Board not found: ${board_id}` }], isError: true };
         if ('refusal' in read) return { content: [{ type: 'text' as const, text: `${read.refusal.code}: ${read.refusal.message}` }], isError: true };
         const posts = read.posts;
@@ -103,7 +122,7 @@ mcp.registerTool(
         inputSchema: zodShapeFor('aimeat_board_post'),
         annotations: annotationsFor('aimeat_board_post'),
     },
-    async ({ board_id, title, body, category, ai_provenance, ai_provenance_id, ttl_hours }) => {
+    async ({ board_id, title, body, category, ai_provenance, ai_provenance_id, ttl_hours, max_cost }) => {
         // ONE implementation (services/boards/post.ts). This tool never loaded the board, so it
         // had no access check, no price on a public board, no pre_board_post hook and no bound
         // on title or body. Any agent holding social:write posted into any board on the node,
@@ -118,6 +137,7 @@ mcp.registerTool(
             boardId: board_id, title, body, category,
             // The post's own lifetime, as POST /v1/boards/:boardId/posts takes it (unit 3b).
             ...(ttl_hours !== undefined ? { ttlHours: ttl_hours } : {}),
+            ...(max_cost !== undefined ? { maxCost: max_cost } : {}),
             declaredProvenanceId: ai_provenance_id,
             declaredProvenance: toDeclaredProvenance(ai_provenance),
             pipeline: 'mcp.board_post',

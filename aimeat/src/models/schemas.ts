@@ -34,6 +34,9 @@
  *   2026-10-31 — PeerSettlementCeilingSchema for PUT /v1/federation/peers/:nodeId/settlement-ceiling
  *     (secaudit2026oct31w2 round 10).
  *   2026-10-30 — ChunkedUploadInitSchema takes `store` (wish-useampi-tiedostos-il-yksi-oletus-ja-tallentaja-voi-valita-s-).
+ *   Board limits — 2026-12-22 — BoardCreateSchema.allowed_gaiis takes 500 names, BoardPostSchema.ttl_hours
+ *     a year, and BoardPostSchema takes max_cost (security review portion 32: F-f1025f0931, F-26f9607327,
+ *     F-b74aa5bba3).
  *   String limits — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   Field errors — 2026-10-27 — validateBody answers through models/validation-issues.ts: each detail
  *     carries a code and the limit, and the messages follow the caller's language; it was a fixed
@@ -325,7 +328,7 @@ export const BoardCreateSchema = z.object({
         z.string().max(INPUT_LIMITS.id).regex(/^organism:[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/),
     ]).optional(),
     description: z.string().max(10_000).optional(),
-    allowed_gaiis: z.array(z.string().max(INPUT_LIMITS.id)).optional(),
+    allowed_gaiis: z.array(z.string().max(INPUT_LIMITS.id)).max(500).optional(),
     federate: z.boolean().optional(),
     rules: BoardRulesSchema.optional(),
 });
@@ -341,7 +344,8 @@ export const BoardPostSchema = z.object({
     body: z.string().min(1).max(200_000),
     category: z.string().max(64).optional(),
     tags: z.array(z.string().max(64)).max(20).optional(),
-    ttl_hours: z.number().positive().optional(),
+    ttl_hours: z.number().positive().max(8760).optional(),
+    max_cost: z.number().min(0).optional(),
     ...AiProvenanceBodyFields,
 });
 

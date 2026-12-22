@@ -8,6 +8,8 @@
  * @structure boardTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { boardTools } from './tool-call-defs-boards.js';
  * @version-history
+ *   2026-12-22 -- aimeat_board_read forwards post_id and cursor, aimeat_board_post max_cost (security
+ *     review portion 32, F-ea477821ed, F-b74aa5bba3).
  *   2026-11-13 -- aimeat_board_post forwards ttl_hours (unit 3b).
  *   2026-11-13 -- aimeat_board_create forwards federate (unit 3b).
  *   v1.2.0 -- 2026-10-08 -- aimeat_board_post and aimeat_board_reply send ai_provenance and
@@ -24,10 +26,14 @@ import { query, requiredString, optionalString, optionalNumber, optionalBoolean,
 export const boardTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_board_read',
-        handler: ({ client }, input) => client.get(`/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}/posts${query({
-            category: optionalString(input, 'category'),
-            limit: optionalNumber(input, 'limit'),
-        })}`),
+        handler: ({ client }, input) => {
+            const posts = `/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}/posts`;
+            const postId = optionalString(input, 'post_id');
+            const page = { cursor: optionalString(input, 'cursor'), limit: optionalNumber(input, 'limit') };
+            return postId
+                ? client.get(`${posts}/${encodeURIComponent(postId)}/replies${query(page)}`)
+                : client.get(`${posts}${query({ category: optionalString(input, 'category'), ...page })}`);
+        },
     },
     {
         name: 'aimeat_board_post',
@@ -36,6 +42,7 @@ export const boardTools: ConnectCliToolDefinition[] = [
             const category = optionalString(input, 'category');
             if (category) body.category = category;
             const ttlHours = optionalNumber(input, 'ttl_hours'); if (ttlHours !== undefined) body.ttl_hours = ttlHours;
+            const maxCost = optionalNumber(input, 'max_cost'); if (maxCost !== undefined) body.max_cost = maxCost;
             return client.post(`/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}/posts`, withProvenanceFields(body, input));
         },
     },

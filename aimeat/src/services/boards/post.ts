@@ -30,6 +30,12 @@
  *   const out = await createBoardPost({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.8.0 — 2026-12-22 — Security review portion 32: a reply asks the pre_board_post hook, answers only
+ *     a post its writer may read, and has a pace per account (F-b4ba54b93d, F-6f00d84816, F-353e343968);
+ *     its notice carries the category and tags of the post above (C7). A post removed takes its replies
+ *     with it (F-9b0e5ccff8), through deleteBoardPost, where the operator's act is on the trail
+ *     (F-19c95a291d). A post lives at most a year at a time (F-26f9607327). maxCost: a higher price than
+ *     the writer accepts is refused (F-b74aa5bba3).
  *   v1.7.0 — 2026-11-21 — A post or reply by someone other than the board's keeper goes to the content
  *     risk marks' shared-write point; a post taken down as handled takes its marks with it.
  *   v1.6.0 — 2026-11-08 — The posting rule 'anyone' admits only a caller that may read the board
@@ -62,7 +68,10 @@ import { dropPersonRiskEntry } from '../content/risk-keys.js';
 import { emitChange } from '../event-bus.js';
 import { notifyBoardSubscribers } from './subscribers.js';
 import { boardOrganismAudience, organismBoardAdmits, boardReadRefusal } from './read-access.js';
-import type { AudienceAuth } from '../audience.js';
+import { keepsBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from './keeper.js';
+import { postForReader } from './posts-page.js';
+import { BOARD_RULE_LIMITS } from './write.js';
+import { accountLimiter } from '../account/limits.js';
 
 /** The bounds BoardPostSchema applies on the HTTP door, named here so both doors share them. */
 export const BOARD_POST_LIMITS = {
@@ -80,8 +89,9 @@ export interface BoardPostCaller {
     /** The session's own scopes, when the caller has them: a provenance declaration needs
      *  provenance:write there as well as on the grant. */
     scopes?: readonly string[];
-    /** The session's auth: an organism board is decided on it (services/audience.ts). */
-    auth?: AudienceAuth | null;
+    /** The session's auth: an organism board is decided on it (services/audience.ts), and an operator's
+     *  act on another person's board. */
+    auth?: BoardSessionAuth | null;
 }
 
 export interface BoardPostInput {
@@ -91,6 +101,8 @@ export interface BoardPostInput {
     category?: string;
     tags?: string[];
     ttlHours?: number;
+    /** The most the caller accepts to pay, in morsels: the price they read. A higher one is refused. */
+    maxCost?: number;
     declaredProvenanceId?: string;
     declaredProvenance?: Parameters<typeof provenanceForWrite>[1]['declared'];
     /** Which road this came down, for the provenance record. */
@@ -102,7 +114,7 @@ export type BoardPostResult =
     | { ok: false; status: number; code: string; message: string };
 
 /** Default lifetime of a post when the caller names none: seven days, as the route has always used. */
-const DEFAULT_TTL_HOURS = 168;
+export const DEFAULT_TTL_HOURS = 168;
 
 
 /**
@@ -130,7 +142,7 @@ async function boardPostAccessRefusal(
         if (!(await organismBoardAdmits(storage, board, caller.gaii, caller.auth))) {
             return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'This board is for the members of one organisation. Ask to join it to post here.' };
         }
-        if (board.rules?.posting === 'owner' && board.ownerGaii !== caller.gaii) {
+        if (board.rules?.posting === 'owner' && !keepsBoard(board, caller.gaii)) {
             return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the keeper of this board publishes on it. Ask the keeper if you have something for the board.' };
         }
         return null;
@@ -138,7 +150,7 @@ async function boardPostAccessRefusal(
     if (board.visibility === 'system' && !caller.roles.includes('operator')) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only operators can post to system boards' };
     }
-    if (board.visibility === 'private' && board.ownerGaii !== caller.gaii) {
+    if (board.visibility === 'private' && !keepsBoard(board, caller.gaii)) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Cannot post to this private board' };
     }
     if (board.visibility === 'shared' || board.visibility === 'public') {
@@ -200,6 +212,14 @@ export async function createBoardPost(
     if (tags.length > BOARD_POST_LIMITS.tagsMax || tags.some(t => String(t).length > BOARD_POST_LIMITS.tagMax)) {
         return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `at most ${BOARD_POST_LIMITS.tagsMax} tags of ${BOARD_POST_LIMITS.tagMax} characters` };
     }
+    // A post lives at most as long as a board's own default may be (F-26f9607327).
+    if (input.ttlHours !== undefined) {
+        const refused = lifetimeRefusal(input.ttlHours);
+        if (refused) return refused;
+    }
+    if (input.maxCost !== undefined && !(Number.isFinite(input.maxCost) && input.maxCost >= 0)) {
+        return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'max_cost must be a number of morsels, 0 or more' };
+    }
     // A board that names its categories takes a notice under one of them or under none.
     const allowedCategories = board.rules?.categories;
     if (input.category && allowedCategories?.length && !allowedCategories.includes(input.category)) {
@@ -231,6 +251,11 @@ export async function createBoardPost(
     // everybody reads, and it applied only to the HTTP door. The board's own price, when its keeper
     // set one, replaces the node's base price; a board priced at 0 is free.
     const charged = boardPostPrice(board, config, body.length);
+    // The keeper may change the price between the writer reading it and posting. A writer that says what
+    // it accepts is not charged more; one that says nothing pays the price that holds (F-b74aa5bba3).
+    if (input.maxCost !== undefined && charged > input.maxCost) {
+        return { ok: false, status: 409, code: 'PRICE_CHANGED', message: `This post costs ${charged} morsels here now, and you accepted at most ${input.maxCost}. Nothing was posted or charged. Post again with max_cost ${charged} to accept the price.` };
+    }
     // The charge, its ledger line, the provenance record and the post in ONE transaction: written
     // apart, a failed post write after the debit charged the author for a post that was never stored
     // (QA audit E6-03). A provenance refusal thrown inside rolls the charge back too.
@@ -293,8 +318,7 @@ export async function createBoardPost(
     // that asked to be told precisely so it need not poll, so a post made through a tool call was
     // invisible to every one of them. Both belong to POSTING, not to the door it came through.
     emitChange('boards');
-    notifyBoardSubscribers(storage, input.boardId, {
-        config: deps.config,
+    notifyBoardSubscribers(deps, input.boardId, {
         id: post.id,
         authorGaii: caller.gaii,
         title: post.title,
@@ -303,6 +327,54 @@ export async function createBoardPost(
     });
 
     return { ok: true, post, charged };
+}
+
+type PostRefusal = { ok: false; status: number; code: string; message: string; retryAfterSec?: number };
+
+/** Why a post may not live `hours`, or null when it may. */
+function lifetimeRefusal(hours: number): PostRefusal | null {
+    if (Number.isFinite(hours) && hours > 0 && hours <= BOARD_RULE_LIMITS.ttlHoursMax) return null;
+    return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `ttl_hours must be more than 0 and at most ${BOARD_RULE_LIMITS.ttlHoursMax} (a year). Extend the post later to keep it longer.` };
+}
+
+/**
+ * A post this caller may change or remove: its author, the board's keeper (each with the person whose
+ * agent they are, keeper.ts), or an operator, whose `action` is then on the operator trail.
+ */
+async function ownPost(
+    deps: { storage: Storage; config: AimeatConfig }, caller: BoardPostCaller,
+    at: { boardId: string; postId: string }, action: string, refusal: string,
+): Promise<{ ok: true; board: BoardRecord; post: BoardPostRecord } | PostRefusal> {
+    const post = await deps.storage.getPost(at.boardId, at.postId);
+    if (!post) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Post not found: ${at.postId}` };
+    const board = await deps.storage.getBoard(at.boardId);
+    if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${at.boardId}` };
+    if (!wrotePost(post, caller.gaii) && !keepsBoard(board, caller.gaii)
+        && !(await operatorActsOnBoard(deps, caller.auth, board, action))) {
+        return { ok: false, status: 403, code: 'ACCESS_DENIED', message: refusal };
+    }
+    return { ok: true, board, post };
+}
+
+/** Remove a post with the replies under it, and the content risk marks of each (content/risk-keys.ts; F-9b0e5ccff8). */
+async function removePost(deps: { storage: Storage }, board: BoardRecord, postId: string): Promise<void> {
+    const { storage } = deps;
+    await storage.transaction(async () => {
+        for (const id of await storage.deletePostThread(board.id, postId)) {
+            await dropPersonRiskEntry(storage, ownerGhiiOf(board.ownerGaii), `board:${board.id}:${id}`);
+        }
+    });
+    emitChange('boards');
+}
+
+/** Delete a post. Its author, the board's keeper or an operator may. */
+export async function deleteBoardPost(
+    deps: { storage: Storage; config: AimeatConfig }, caller: BoardPostCaller, input: { boardId: string; postId: string },
+): Promise<{ ok: true; postId: string } | PostRefusal> {
+    const found = await ownPost(deps, caller, input, 'post removed', 'Only the author or board owner can delete this post');
+    if (!found.ok) return found;
+    await removePost(deps, found.board, input.postId);
+    return { ok: true, postId: input.postId };
 }
 
 export type BoardPostUpdateResult =
@@ -321,26 +393,23 @@ export async function updateBoardPost(
     input: { boardId: string; postId: string; ttlHours?: number; resolved?: boolean },
 ): Promise<BoardPostUpdateResult> {
     const { storage } = deps;
-    const post = await storage.getPost(input.boardId, input.postId);
-    if (!post) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Post not found: ${input.postId}` };
-    const board = await storage.getBoard(input.boardId);
-    if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
-
-    const own = post.authorGaii === caller.gaii || board.ownerGaii === caller.gaii || caller.roles.includes('operator');
-    if (!own) {
-        return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the author or the board keeper can change this notice. To answer it, reply instead.' };
+    // Asked before the operator's act is written to the trail: a call that changes nothing leaves no line.
+    const hours = Number(input.ttlHours);
+    if (input.resolved !== true) {
+        if (!Number.isFinite(hours) || hours <= 0) {
+            return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'Provide ttl_hours to extend the notice, or resolved: true to take it down' };
+        }
+        const refused = lifetimeRefusal(hours);
+        if (refused) return refused;
     }
+    const found = await ownPost(deps, caller, input, input.resolved === true ? 'post removed' : 'post extended',
+        'Only the author or the board keeper can change this notice. To answer it, reply instead.');
+    if (!found.ok) return found;
+    const { board, post } = found;
 
     if (input.resolved === true) {
-        await storage.deletePost(input.boardId, input.postId);
-        // The post's content risk marks go with it (content/risk-keys.ts).
-        await dropPersonRiskEntry(storage, ownerGhiiOf(board.ownerGaii), `board:${input.boardId}:${input.postId}`);
-        emitChange('boards');
+        await removePost(deps, board, input.postId);
         return { ok: true, resolved: true, postId: input.postId };
-    }
-    const hours = Number(input.ttlHours);
-    if (!Number.isFinite(hours) || hours <= 0) {
-        return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'Provide ttl_hours to extend the notice, or resolved: true to take it down' };
     }
     const ttlExpiresAt = new Date(Date.now() + hours * 3600_000).toISOString();
     await storage.updatePostExpiry(input.boardId, input.postId, ttlExpiresAt);
@@ -348,9 +417,13 @@ export async function updateBoardPost(
     return { ok: true, resolved: false, post: { ...post, ttlExpiresAt } };
 }
 
-export type BoardReplyResult =
-    | { ok: true; reply: BoardPostRecord }
-    | { ok: false; status: number; code: string; message: string };
+export type BoardReplyResult = { ok: true; reply: BoardPostRecord } | PostRefusal;
+
+/** Replies one account writes in a minute, on every surface and board together. A person, or an agent
+ *  answering a day's notices one by one, stays far under it; a loop does not. */
+export const REPLIES_PER_MINUTE = 60;
+const replyPace = accountLimiter('limit:board-reply', { windowMs: 60_000, max: REPLIES_PER_MINUTE }, (max, s) =>
+    `This account has written ${max} replies in the last minute, which is the most one account may write. Try again in ${s} seconds.`);
 
 /**
  * Reply to a post on a board.
@@ -387,10 +460,27 @@ export async function createBoardReply(
     // A reply is a post. Who may post here is the same question, and neither door was asking it.
     const denied = await boardPostAccessRefusal(deps, board, caller);
     if (denied) return denied;
+    // It answers a post its writer may read: one that flags have hidden, or that the board's
+    // classification keeps from them, takes no reply from them either (F-353e343968).
+    const above = await postForReader(deps, { viewer: caller.gaii, auth: caller.auth }, board, input.postId);
+    if ('missing' in above) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Post not found' };
+    if ('refusal' in above) return { ok: false, ...above.refusal };
 
     const body = String(input.body ?? '');
     if (!body || body.length > BOARD_POST_LIMITS.bodyMax) {
         return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `body must be 1-${BOARD_POST_LIMITS.bodyMax} characters` };
+    }
+    // Counted per account after the shape, so a reply that was never one is not counted (F-b4ba54b93d).
+    const turn = await replyPace(caller.gaii);
+    if (!turn.ok) return { ok: false, status: 429, code: turn.code, message: turn.message, retryAfterSec: turn.retryAfterSec };
+
+    // The same hook a post asks, with the post it answers: a moderation action that refuses posts
+    // refuses replies too (F-6f00d84816). `reply_to` is absent on a post.
+    const hookResult = await executeHooks(config, storage, 'pre_board_post', {
+        board_id: input.boardId, author_gaii: caller.gaii, reply_to: input.postId,
+    });
+    if (!hookResult.allowed) {
+        return { ok: false, status: 403, code: 'HOOK_REJECTED', message: hookResult.reason || 'Reply blocked by hook' };
     }
     // Answered as a refusal rather than thrown, so the REST route says 403 instead of 500.
     const provenanceRefused = await provenanceDeclarationRefusal(storage, {
@@ -421,7 +511,7 @@ export async function createBoardReply(
         id: `reply-${randomBytes(8).toString('hex')}`,
         boardId: input.boardId,
         authorGaii: caller.gaii,
-        title: `Re: ${parent.title}`,
+        title: `Re: ${parent.title}`.slice(0, BOARD_POST_LIMITS.titleMax),
         body,
         tags: [],
         reactions: {},
@@ -434,9 +524,9 @@ export async function createBoardReply(
         { point: 'shared-write', writer: caller.gaii, text: contentRiskMessageText(reply.title, reply.body), ...(reply.ttlExpiresAt ? { expiresAt: reply.ttlExpiresAt } : {}) });
 
     emitChange('boards');
-    notifyBoardSubscribers(storage, input.boardId, {
-        config: deps.config,
-        id: reply.id, authorGaii: caller.gaii, title: reply.title, tags: [],
+    // A follower's filters read the notice the reply is under; the stored reply carries neither (C7).
+    notifyBoardSubscribers(deps, input.boardId, {
+        id: reply.id, authorGaii: caller.gaii, title: reply.title, category: parent.category, tags: parent.tags,
     });
     return { ok: true, reply };
 }

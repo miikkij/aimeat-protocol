@@ -38,7 +38,6 @@
  *   - boardVisibleToCaller() — the same, with an organism board decided by membership
  *   - boardVisibilityRefusal() — may this caller give a board this visibility
  *   - createBoard() — shape, the operator rule, the record, the event
- *   - subscribeToBoard() — visibility, the duplicate check, the subscription, the event
  *   - reactToBoardPost() — the reaction bound, the write, the event
  *   - setBoardMembers() — the roster arithmetic and the write, on an already-authorized board
  *   - deleteBoardById() — owner or operator, the delete, the event
@@ -47,6 +46,10 @@
  *   const out = await createBoard({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-22 -- Security review portion 32: the keeper is keeper.ts keepsBoard and an operator's delete
+ *     is on the operator trail (C2, F-19c95a291d); a reader list serves a shared board only
+ *     (F-27c769e8b8); ceilings for boards, reader lists and marks, counted again after the write
+ *     (F-80bfd9c132, F-f1025f0931, F-53b220ffae, F-1236f8fbfc). subscribeToBoard moved to subscriptions.ts.
  *   2026-12-13 -- boardVisibleTo: the person sees a board their own agent keeps, in the list and when
  *     subscribing, as boardReadRefusal now reads it (security review M3, decision 4).
  *   2026-11-21 -- A deleted board's posts' content risk marks go with it (content/risk-keys.ts).
@@ -89,13 +92,16 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, BoardRecord, BoardRules, BoardSubscriptionRecord } from '../../storage/interface.js';
-import { isSameOwner, ownerGhiiOf, personOwnsPrincipal } from '../../utils/gaii.js';
+import type { Storage, BoardPostRecord, BoardRecord, BoardRules } from '../../storage/interface.js';
+import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { parseAudience, audienceAllows, formatAudience, type AudienceAuth } from '../audience.js';
+import { parseAudience, audienceAllows, formatAudience } from '../audience.js';
+import { keepsBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
 import { boardOrganismAudience, organismBoardAdmits } from './read-access.js';
+import { isOpenBoard } from './read-scope.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
@@ -174,6 +180,13 @@ export const BOARD_LIMITS = {
     nameMax: 128,
     descriptionMax: 10_000,
     reactionMax: 32,
+    /** Different marks one person gives one post, as on a direct message (services/message/reactions.ts). */
+    reactionsPerPerson: 20,
+    /** Boards of every level one account keeps. The public ones have the lower ceiling of their own
+     *  (config.boardPublicPerOwnerMax). An organism's board is made by the organism and is not refused here. */
+    boardsPerAccount: 500,
+    /** Names on one board's reader list, and in one change of it. A larger group is an organism's board. */
+    membersMax: 500,
 } as const;
 
 export interface BoardWriteDeps {
@@ -185,9 +198,9 @@ export interface BoardWriteCaller {
     /** The resolved identity performing the write. */
     gaii: string;
     roles: string[];
-    /** The session's auth: an organism board is decided on it (services/audience.ts). Without it,
-     *  an organism board admits its keeper alone. */
-    auth?: AudienceAuth | null;
+    /** The session's auth: an organism board is decided on it (services/audience.ts), and the
+     *  operator's act on another person's board. Without it, an organism board admits its keeper alone. */
+    auth?: BoardSessionAuth | null;
 }
 
 export interface BoardWriteRefusal {
@@ -195,6 +208,8 @@ export interface BoardWriteRefusal {
     status: number;
     code: string;
     message: string;
+    /** The permission words a SCOPE_DENIED asks for, for the envelope that names where to allow them. */
+    scopeNeeded?: string[];
 }
 
 const VISIBILITIES: readonly string[] = ['private', 'shared', 'public', 'system'];
@@ -212,13 +227,12 @@ export function boardVisibleTo(
     board: Pick<BoardRecord, 'visibility' | 'ownerGaii' | 'allowedGaiis'>,
     gaii: string,
 ): boolean {
-    if (board.visibility === 'public' || board.visibility === 'system') return true;
-    if (board.ownerGaii === gaii) return true;
+    if (isOpenBoard(board) || board.ownerGaii === gaii) return true;
     if (boardOrganismAudience(board.visibility)) return false;
-    // The person sees a board their own agent keeps (the 2026-09-08 rule; one direction).
-    if (personOwnsPrincipal(gaii, board.ownerGaii)) return true;
-    if (board.visibility === 'shared' && isSameOwner(board.ownerGaii, gaii)) return true;
-    return board.allowedGaiis.includes(gaii);
+    // The person sees a board their own agent keeps (keeper.ts). The keeper's other identities and the
+    // reader list are asked on a shared board only, as boardReadRefusal asks them (F-27c769e8b8).
+    if (keepsBoard(board, gaii)) return true;
+    return board.visibility === 'shared' && (isSameOwner(board.ownerGaii, gaii) || board.allowedGaiis.includes(gaii));
 }
 
 /** boardVisibleTo, with an organism board decided by membership (organismBoardAdmits). */
@@ -304,7 +318,9 @@ export async function publicBoardCeiling(
     /**
      * How many public boards the caller is about to open. One by default, which is every door that
      * creates a board. A cortex activation asks about all of its board-templates at once, because
-     * it has to know BEFORE it writes the first of them — see services/cortex/activation.ts.
+     * it has to know BEFORE it writes the first of them — see services/cortex/activation.ts. 0 asks
+     * after the write, when the new board is in the count: requests side by side all passed the
+     * question before it (F-1236f8fbfc).
      */
     wanted = 1,
     /**
@@ -324,8 +340,36 @@ export async function publicBoardCeiling(
         ok: false, status: 403, code: 'BOARD_QUOTA',
         message: wanted > 1
             ? `You keep ${mine} public boards and this would open ${wanted} more, over the ${config.boardPublicPerOwnerMax} one account may have here. Delete some first.`
-            : `You already keep ${mine} public boards, the most one account may here. Delete one to open another.`,
+            : `You already keep ${mine - 1 + wanted} public boards, the most one account may here. Delete one to open another.`,
     };
+}
+
+/**
+ * May this account keep `wanted` more boards of any level? Asked with 1 before a board is made and with 0
+ * after, when it is counted already: two requests at the same moment both pass the first question, and the
+ * one that reads last takes its board back (F-1236f8fbfc, F-80bfd9c132). An operator is not counted.
+ */
+async function boardCountRefusal(deps: BoardWriteDeps, caller: BoardWriteCaller, wanted: number): Promise<BoardWriteRefusal | null> {
+    if (caller.roles.includes('operator')) return null;
+    const held = await deps.storage.countBoardsOfAccount(boardAccountOf(caller.gaii, deps.config.nodeId));
+    if (held + wanted <= BOARD_LIMITS.boardsPerAccount) return null;
+    return {
+        ok: false, status: 403, code: 'BOARD_LIMIT',
+        message: `This account already keeps ${BOARD_LIMITS.boardsPerAccount} boards, the most one account may. Delete one to open another.`,
+    };
+}
+
+/** A reader list as sent: texts within the length of an identity, at most BOARD_LIMITS.membersMax of them. */
+function readerNames(raw: unknown, field: string): { ok: true; names: string[] } | BoardWriteRefusal {
+    if (raw === undefined || raw === null) return { ok: true, names: [] };
+    const names = Array.isArray(raw) ? raw.map(String) : null;
+    if (!names || names.length > BOARD_LIMITS.membersMax || names.some(n => n.length > INPUT_LIMITS.id)) {
+        return {
+            ok: false, status: 400, code: 'VALIDATION_ERROR',
+            message: `${field} takes at most ${BOARD_LIMITS.membersMax} names of ${INPUT_LIMITS.id} characters. For a larger group, share the board with an organisation.`,
+        };
+    }
+    return { ok: true, names };
 }
 
 export type BoardCreateResult = { ok: true; board: BoardRecord } | BoardWriteRefusal;
@@ -391,7 +435,9 @@ export async function createBoard(
     if (visibility === 'system' && !operator) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only operators can create system boards' };
     }
-    const ceiling = await publicBoardCeiling(deps, caller, visibility);
+    const readers = readerNames(input.allowedGaiis, 'allowed_gaiis');
+    if (!readers.ok) return readers;
+    const ceiling = await publicBoardCeiling(deps, caller, visibility) ?? await boardCountRefusal(deps, caller, 1);
     if (ceiling) return ceiling;
 
     const board = await storage.createBoard({
@@ -400,11 +446,17 @@ export async function createBoard(
         description: input.description,
         visibility,
         ownerGaii: caller.gaii,
-        allowedGaiis: input.allowedGaiis ?? [],
+        allowedGaiis: [...new Set(readers.names)],
         federate: input.federate === true && !organismBoard,
         createdAt: new Date().toISOString(),
         ...(rules.rules ? { rules: rules.rules } : {}),
     });
+    // Counted again with this board in it: requests side by side all passed the count above.
+    const over = await publicBoardCeiling(deps, caller, visibility, 0) ?? await boardCountRefusal(deps, caller, 0);
+    if (over) {
+        await storage.deleteBoard(board.id);
+        return over;
+    }
 
     // A board list open in a browser listens on the 'boards' domain. Without this the new board
     // waits for a reload.
@@ -428,48 +480,12 @@ export function fileBoardAsk(
     }, board.visibility);
 }
 
-export type BoardSubscribeResult = { ok: true; subscription: BoardSubscriptionRecord } | BoardWriteRefusal;
-
-/** Subscribe an identity to a board's new posts. */
-export async function subscribeToBoard(
-    deps: BoardWriteDeps,
-    caller: BoardWriteCaller,
-    input: {
-        boardId: string;
-        callbackUrl?: string;
-        filters?: { categories?: string[]; tags?: string[] };
-    },
-): Promise<BoardSubscribeResult> {
-    const { storage } = deps;
-
-    const board = await storage.getBoard(input.boardId);
-    if (!board) {
-        return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
-    }
-    if (!(await boardVisibleToCaller(storage, board, caller))) {
-        return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'You do not have access to this board' };
-    }
-
-    const existing = await storage.getBoardSubscription(input.boardId, caller.gaii);
-    if (existing) {
-        return { ok: false, status: 409, code: 'CONFLICT', message: 'Already subscribed to this board' };
-    }
-
-    const subscription = await storage.createBoardSubscription({
-        id: `sub-${randomBytes(8).toString('hex')}`,
-        boardId: input.boardId,
-        gaii: caller.gaii,
-        callbackUrl: input.callbackUrl,
-        filters: input.filters,
-        createdAt: new Date().toISOString(),
-    });
-
-    // A subscription changes what the board view says about itself, so the open page hears it.
-    emitChange('boards');
-    return { ok: true, subscription };
-}
-
 export type BoardReactionResult = { ok: true } | BoardWriteRefusal;
+
+/** Who gave this mark on the post. The mark is what a reader typed, so only the record's own keys count. */
+function holdersOf(post: Pick<BoardPostRecord, 'reactions'>, reaction: string): string[] {
+    return post.reactions && Object.hasOwn(post.reactions, reaction) ? post.reactions[reaction] : [];
+}
 
 /**
  * React to a post.
@@ -520,11 +536,19 @@ export async function reactToBoardPost(
         return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Post not found' };
     }
     const person = ownerGhiiOf(caller.gaii);
-    if ((post.reactions?.[reaction] ?? []).some(g => ownerGhiiOf(g) === person)) {
+    if (holdersOf(post, reaction).some(g => ownerGhiiOf(g) === person)) {
         return { ok: true };
     }
 
-    const stored = await storage.addReaction(input.boardId, input.postId, reaction, caller.gaii);
+    // Every listing carries a post's marks to every reader, so one person gives one post a bounded
+    // number of different ones. Counted with the write, on the row as it is then (F-53b220ffae).
+    const stored = await storage.addReaction(input.boardId, input.postId, reaction, caller.gaii, BOARD_LIMITS.reactionsPerPerson);
+    if (stored === 'limit') {
+        return {
+            ok: false, status: 409, code: 'REACTION_LIMIT',
+            message: `${BOARD_LIMITS.reactionsPerPerson} different marks on one post is the most one person may give. Take one back to give another.`,
+        };
+    }
     if (!stored) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Post not found' };
     }
@@ -563,7 +587,7 @@ export async function unreactToBoardPost(
     // The person's mark, whichever of their identities gave it (the owner may take back the heart
     // their agent gave, and the other way round). Their own identity's mark first.
     const post = await storage.getPost(input.boardId, input.postId);
-    const holders = post?.reactions?.[reaction] ?? [];
+    const holders = post ? holdersOf(post, reaction) : [];
     const person = ownerGhiiOf(caller.gaii);
     const mark = holders.find(g => g === caller.gaii) ?? holders.find(g => ownerGhiiOf(g) === person) ?? caller.gaii;
     const removed = await storage.removeReaction(input.boardId, input.postId, reaction, mark);
@@ -595,11 +619,21 @@ export async function setBoardMembers(
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Provide "add" and/or "remove" arrays' };
     }
 
-    const members = new Set(board.allowedGaiis);
-    if (Array.isArray(changes.add)) for (const g of changes.add) members.add(String(g));
-    if (Array.isArray(changes.remove)) for (const g of changes.remove) members.delete(String(g));
+    // A list is taken as before: a value that is no list changes nothing.
+    const add = readerNames(Array.isArray(changes.add) ? changes.add : [], 'add');
+    if (!add.ok) return add;
+    const remove = readerNames(Array.isArray(changes.remove) ? changes.remove : [], 'remove');
+    if (!remove.ok) return remove;
 
-    const updated = await storage.updateBoardMembers(board.id, [...members]);
+    // The store adds and removes on the list as it is at the write, so a removal made at the same
+    // moment as an add stays a removal (F-1236f8fbfc).
+    const updated = await storage.changeBoardMembers(board.id, { add: add.names, remove: remove.names, max: BOARD_LIMITS.membersMax });
+    if (updated === 'full') {
+        return {
+            ok: false, status: 409, code: 'MEMBER_LIMIT',
+            message: `A board's reader list holds at most ${BOARD_LIMITS.membersMax} names. Remove some first, or share the board with an organisation.`,
+        };
+    }
     if (!updated) {
         return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to update board members' };
     }
@@ -608,14 +642,9 @@ export async function setBoardMembers(
     // board no longer serves loses its subscription with it. Delivery asks the read rule again
     // anyway (services/boards/subscribers.ts), so this keeps the stored rows honest rather than
     // being the only check.
-    if (Array.isArray(changes.remove)) {
-        for (const g of changes.remove) {
-            const gaii = String(g);
-            if (boardVisibleTo(updated, gaii)) continue;
-            await storage.deleteBoardSubscription(updated.id, gaii)
-                .catch(err => logger.warn('Board subscription of a removed member could not be deleted', { boardId: updated.id, gaii, error: String(err) }));
-        }
-    }
+    const shutOut = remove.names.filter(gaii => !boardVisibleTo(updated, gaii));
+    await storage.deleteBoardSubscriptionsOf(updated.id, shutOut)
+        .catch(err => logger.warn('Board subscriptions of removed members could not be deleted', { boardId: updated.id, count: shutOut.length, error: String(err) }));
 
     // Who may read a shared board is what this changes, so the members list on screen must hear it.
     emitChange('boards');
@@ -646,7 +675,7 @@ export async function setBoardRules(
 
 export type BoardDeleteResult = { ok: true; boardId: string } | BoardWriteRefusal;
 
-/** Delete a board. Its owner may, and so may an operator. */
+/** Delete a board. Its keeper may, and so may an operator, whose act is a line in the operator trail (F-19c95a291d). */
 export async function deleteBoardById(
     deps: BoardWriteDeps,
     caller: BoardWriteCaller,
@@ -658,7 +687,7 @@ export async function deleteBoardById(
     if (!board) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
     }
-    if (board.ownerGaii !== caller.gaii && !caller.roles.includes('operator')) {
+    if (!keepsBoard(board, caller.gaii) && !(await operatorActsOnBoard(deps, caller.auth, board, 'delete'))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the board owner or operator can delete this board' };
     }
 

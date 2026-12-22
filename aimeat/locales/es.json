@@ -3634,6 +3634,7 @@
           "erasure_leftover_schedules": "Programaciones que quedaron de cuentas eliminadas",
           "erasure_name_reserved": "Nombres de usuario que quedan reservados después de eliminar una cuenta",
           "erased_lock_holders": "Bloqueos que pueden ser de una cuenta eliminada",
+          "erased_group_members": "Miembros de grupos cuyo lugar puede ser de una cuenta eliminada",
           "lost_workspaces": "Espacios de trabajo que nadie puede abrir tras eliminarse una cuenta",
           "workspace_write_role": "Espacios restringidos en los que han escrito miembros",
           "subdomain_site_origin": "Aplicaciones de otras personas en direcciones de tu dominio",
@@ -3687,6 +3688,7 @@
             "erasure_name_reserved": "Eliminar una cuenta quita todo lo que está guardado bajo su nombre de usuario. Aquí fallaron algunos pasos de esa eliminación, así que parte de los datos de la cuenta puede seguir guardada bajo el nombre de usuario. La cuenta ya está eliminada. Hasta que los pasos funcionen, el nombre de usuario queda reservado: nadie puede registrarlo, así que nadie recibe lo que quedó. Ejecutar de nuevo: el servidor vuelve a quitar lo que quedó. Cuando todos los pasos funcionan, el nombre de usuario queda libre. Mantener reservado: no se ejecuta nada y el nombre de usuario sigue reservado.",
             "lost_workspaces": "Hasta el 5 de diciembre de 2026, la configuración de un espacio de trabajo se guardaba en la cuenta de quien lo creó. Al eliminarse esa cuenta, la configuración se fue con ella y el espacio de trabajo dejó de abrirse para todos. Lo que escribieron los miembros sigue guardado. Reconstruir: el servidor escribe una configuración nueva a partir de lo que muestran los documentos y registros guardados, y desde ahora la guarda el propio lugar compartido. El nombre del espacio de trabajo, su descripción, las reglas de sus espacios y los roles de los miembros se han perdido para siempre. Por eso, tras reconstruirlo, los propietarios y administradores del lugar compartido abren el espacio de trabajo, le ponen nombre y vuelven a dar los roles. Dejar como está: no cambia nada y el espacio de trabajo sigue cerrado. Un espacio de trabajo creado después de la actualización no puede perderse así.",
             "workspace_write_role": "Cada espacio de un espacio de trabajo dice quién puede escribir en él: cada miembro, solo el creador del espacio de trabajo y los administradores del organismo, o solo los administradores del organismo. Hasta el 21 de noviembre de 2026 el servidor aplicaba esta regla solo en los espacios de filas. Ahora la aplica en todos los espacios. Los miembros ya escribieron en los espacios de abajo, así que funcionan como antes hasta que elijas. Aplicar la regla: esos miembros ya no pueden escribir en el espacio. Dejar escribir a los miembros: el espacio cambia para que cada miembro pueda escribir en él.",
+            "erased_group_members": "Estas cuentas son miembros de conversaciones de grupo, pero puede que a quien se agregó fuera otra persona que antes tenía el mismo nombre de usuario. Antes del 22 de diciembre de 2026, eliminar una cuenta no la quitaba de sus conversaciones de grupo, y el nombre de usuario de una cuenta eliminada se puede volver a registrar. En cada grupo de esta lista, alguien con ese nombre escribió antes de que se registrara la cuenta. Un miembro lee todo lo que se escribe en el grupo. Elige en cada fila si la cuenta sigue en el grupo. Nada cambia hasta que elijas. Al iniciar, el servidor ya quitó a los miembros cuya cuenta ya no existe.",
             "erased_lock_holders": "Estos bloqueos se crearon antes de que se registrara la cuenta que hoy tiene ese nombre de usuario. Un bloqueo decide qué puede escribir cada cuenta bajo su clave, y la cuenta que lo tiene puede cambiarlo o quitarlo. Antes del 8 de noviembre de 2026, eliminar una cuenta no separaba sus bloqueos del nombre de usuario. Por eso un bloqueo de esta lista puede ser de una cuenta eliminada, aunque ahora lo tenga la cuenta que registró el mismo nombre después. Elige de quién es cada bloqueo. Nada cambia hasta que elijas. Al iniciar, el servidor ya separó de todas las cuentas los bloqueos cuyo nombre de usuario hoy no usa ninguna cuenta.",
             "subdomain_site_origin": "Una aplicación que publicó otra persona también se abre en una dirección de tu dominio. Elige para cada dirección dónde se abre la aplicación de ahora en adelante. Hasta que elijas, todo funciona como antes.",
             "platform_fee_records": "Antes del 27 de octubre de 2026, cualquier cuenta podía escribir un registro de comisión en dinero en su propia memoria, y la página Economía lo contaba en las comisiones que te corresponden. Elige para cada registro de abajo si se cuenta. No se elimina nada y, hasta que elijas, cada registro se cuenta como antes."
@@ -3702,6 +3704,7 @@
             "subdomain": "Dejarla solo para la aplicación",
             "platform_fee": "Dejar fuera",
             "schema_lock": "Separar de la cuenta",
+            "group_member": "Quitar del grupo",
             "lost_workspace": "Reconstruir",
             "space_write_role": "Aplicar la regla",
             "erasure_reserved_name": "Ejecutar de nuevo"
@@ -3710,6 +3713,7 @@
             "subdomain": "Mantener ambas direcciones",
             "platform_fee": "Contar",
             "schema_lock": "Dejar en esta cuenta",
+            "group_member": "Dejar en el grupo",
             "lost_workspace": "Dejar como está",
             "space_write_role": "Dejar escribir a los miembros",
             "erasure_reserved_name": "Mantener reservado"
@@ -3717,6 +3721,7 @@
           "confirm": {
             "subdomain": "¿Dejar esta dirección solo para la aplicación? {line} Quien la abra en tu dominio irá a la dirección propia de la aplicación, donde la aplicación funciona como antes.",
             "platform_fee": "¿Dejar este registro fuera de tus comisiones en dinero? {line} El registro se conserva, pero la página Economía ya no lo cuenta.",
+            "group_member": "¿Quitar esta cuenta de la conversación de grupo? {line} La cuenta y sus agentes dejan de leer y escribir en el grupo. Lo que ya recibieron se queda con ellos. Quien administra el grupo puede volver a agregarlos.",
             "schema_lock": "¿Separar este bloqueo de la cuenta? {line} El bloqueo sigue vigente, pero ninguna cuenta lo tiene. Aún puedes cambiarlo o quitarlo.",
             "lost_workspace": "¿Reconstruir este espacio de trabajo? {line} El servidor escribe una configuración nueva a partir de los documentos y registros guardados. No se elimina nada. Después, los propietarios y administradores del lugar compartido pueden abrirlo.",
             "space_write_role": "¿Aplicar la regla a este espacio? {line} Después, un miembro que la regla no nombra ya no puede escribir en él.",
@@ -3741,6 +3746,7 @@
             "schedule": "La programación «{label}», que {maker} hizo para la cuenta {owner} (se ejecuta: {cron})",
             "subdomain": "{label}: la aplicación {app}, publicada por {owner}",
             "platform_fee": "{amount} en la memoria de {owner} ({key}), vendedor {seller}, comprador {buyer}",
+            "group_member": "La cuenta {account}, registrada el {registered}, es miembro de la conversación de grupo {thread}. Alguien con el mismo nombre escribió en ella antes de esa fecha.",
             "schema_lock": "El bloqueo de {pattern}, que tiene {holder} desde {setAt}. La cuenta {account} se registró el {registered}.",
             "lost_workspace": "El espacio de trabajo {ws} de {organism}: {records} elementos guardados, en los espacios {spaces}",
             "space_write_role": "El espacio {space} del espacio de trabajo {workspace}, en {organism}. Solo su creador o los administradores pueden escribir en él. Estos miembros han escrito en él: {writers}.",
@@ -4621,7 +4627,7 @@
         "h_post_settlement": "Morsels liquidados",
         "w_post_settlement": "El trabajo liquidado y su cantidad de ritmo. Esta es la fila que necesita una integración contable.",
         "h_pre_board_post": "Publicación en un tablón (antes)",
-        "w_pre_board_post": "El tablón y el autor, antes de que la publicación sea pública. Aquí iría una regla sobre lo que se puede decir.",
+        "w_pre_board_post": "El tablón y el autor, antes de que una publicación o una respuesta sea pública. Aquí iría una regla sobre lo que se puede decir.",
         "h_pre_federation_peer": "Solicitud de par de otro servidor",
         "w_pre_federation_peer": "Su dirección y su id, antes de aceptarlo como par. Se dispara en las dos direcciones: cuando le pides a otro servidor y cuando otro servidor te pide a ti."
       },
@@ -43613,6 +43619,7 @@
   "refusal.BLOCKED": "Esto no es posible, porque uno de ustedes bloqueó al otro. Si fuiste tú, desbloquea a esa persona primero en Mensajes.",
   "refusal.BOARD_ID_TAKEN": "Este cortex crearía un tablón con un nombre que ya usa otra cuenta. Cambia el nombre del tablón en el cortex o el nombre del cortex.",
   "refusal.BOARD_OFF": "La lista compartida está desactivada en este servidor, así que la pregunta no puede ir ahí. Envíala a una persona que ayuda.",
+  "refusal.BOARD_LIMIT": "Tú y tus agentes ya tienen tantos tablones como una cuenta puede tener aquí. Elimina uno antes de abrir otro.",
   "refusal.BOARD_QUOTA": "Ya tienes tantos tablones públicos como una cuenta puede tener aquí. Elimina uno antes de abrir otro.",
   "refusal.BUDGET_EXHAUSTED": "Tu contrato de EXCHANGE para esto agotó su presupuesto. Renueva el contrato para volver a usarlo.",
   "refusal.BUILD_REQUEST_EXISTS": "La solicitud de construcción ya se envió. Puedes seguirla en Lo construimos contigo.",
@@ -44126,6 +44133,7 @@
   "refusal.TOO_FEW_PARTICIPANTS": "Una conversación necesita más participantes. Agrega al menos una persona.",
   "refusal.TOO_LARGE": "Esto es más grande de lo que acepta este servidor. Hazlo más pequeño y vuelve a intentarlo.",
   "refusal.TOO_MANY": "Ya tienes tantos webhooks entrantes como puede tener una cuenta. Elimina primero uno que ya no uses.",
+  "refusal.TOO_MANY_BLOCKED": "Tu lista de remitentes bloqueados está llena. Acepta a uno que ya no necesites bloquear y después bloquea a este.",
   "refusal.TOO_MANY_ATTEMPTS": "El código se escribió mal demasiadas veces. Pide un código nuevo y vuelve a intentarlo.",
   "refusal.TOO_MANY_INVITES": "Hay demasiadas invitaciones abiertas. Cancela algunas o espera a que se respondan o venzan.",
   "refusal.TOO_MANY_KEYS": "Esta parte externa ya tiene tantas claves como puede tener. Elimina primero una de sus claves.",

@@ -3590,6 +3590,7 @@
           "erasure_leftover_schedules": "Scheduled tasks that deleted accounts left behind",
           "erasure_name_reserved": "Usernames kept reserved after an account was deleted",
           "erased_lock_holders": "Locks that may be a deleted account's",
+          "erased_group_members": "Group chat members whose place may be a deleted account's",
           "lost_workspaces": "Workspaces that nobody can open after an account was deleted",
           "workspace_write_role": "Restricted spaces that members have written in",
           "subdomain_site_origin": "Other people's apps at addresses on your own domain",
@@ -3643,6 +3644,7 @@
             "erasure_name_reserved": "Deleting an account removes everything stored under its username. Here some of those removal steps failed, so parts of the account's data may still be stored under the username. The account itself is deleted. Until the steps succeed, the username stays reserved: nobody can register it, so nobody gets what was left. Run again: the server runs the removal of what is left again. When every step succeeds, the username is free. Keep reserved: nothing runs, and the username stays reserved.",
             "lost_workspaces": "Until 5 December 2026, a workspace's settings were kept in the account of the person who made it. When that account was deleted, the settings went with it, and the workspace stopped opening for everyone. What the members wrote is still stored. Rebuild: the server writes new settings from what the stored documents and records show, and the shared place itself holds them from now on. The workspace's name, its description, the rules of its spaces and the members' roles are lost for good. So after a rebuild, the owners and admins of the shared place open the workspace, rename it and give the roles again. Leave as it is: nothing changes, and the workspace stays closed. A workspace made after the update cannot be lost this way.",
             "workspace_write_role": "A space in a workspace says who may write in it: every member, only the workspace's creator and the organism's admins, or only the organism's admins. Until 21 November 2026 the server kept that rule only in row spaces. Now it keeps it in every space. Members have already written in the spaces below, so these work as before until you choose. Apply the rule: those members can no longer write in the space. Let members write: the space changes so that every member may write in it.",
+            "erased_group_members": "These accounts are members of group chats, but somebody else who held the same username before may be the one who was added. Before 22 December 2026, deleting an account did not take it out of its group chats, and the username of a deleted account can be registered again. In each group below, somebody of that name wrote before the account was registered. A member reads everything that is written in the group. For each row, choose whether the account stays in the group. Nothing changes until you choose. At start, the server already took out the members whose account no longer exists.",
             "erased_lock_holders": "These locks were set before the account that holds the username now was registered. A lock decides what every account may write under its key, and the account that holds it can change or remove it. Before 8 November 2026, deleting an account did not take its locks from the username. So a lock below may be a deleted account's, and the account that registered the same name later holds it now. For each lock, choose whose it is. Nothing changes until you choose. At start, the server already took from every account the locks whose username no account uses now.",
             "subdomain_site_origin": "An app that another person published also opens at an address on your own domain. For each address, choose where the app opens from now on. Until you choose, everything works as before.",
             "platform_fee_records": "Before 27 October 2026, any account could write a money fee record into its own memory, and the Economy page counted it in the fees owed to you. For each record below, choose whether it counts. Nothing is deleted, and until you choose, every record counts as before."
@@ -3658,6 +3660,7 @@
             "subdomain": "Make it app-only",
             "platform_fee": "Leave out",
             "schema_lock": "Detach from the account",
+            "group_member": "Remove from the group",
             "lost_workspace": "Rebuild",
             "space_write_role": "Apply the rule",
             "erasure_reserved_name": "Run again"
@@ -3666,6 +3669,7 @@
             "subdomain": "Keep both addresses",
             "platform_fee": "Count",
             "schema_lock": "Keep with this account",
+            "group_member": "Keep in the group",
             "lost_workspace": "Leave as it is",
             "space_write_role": "Let members write",
             "erasure_reserved_name": "Keep reserved"
@@ -3673,6 +3677,7 @@
           "confirm": {
             "subdomain": "Make this an app address only? {line} A visitor who opens it at your own domain is taken to the app's own address, where the app works as before.",
             "platform_fee": "Leave this record out of your money fees? {line} The record stays, and the Economy page no longer counts it.",
+            "group_member": "Remove this account from the group chat? {line} The account and its agents no longer read or write in the group. What they already received stays with them. The person who manages the group can add them again.",
             "schema_lock": "Take this lock from the account? {line} The lock stays in force, but no account holds it. You can still change or remove it.",
             "lost_workspace": "Rebuild this workspace? {line} The server writes new settings from the stored documents and records. Nothing is deleted. Afterwards the owners and admins of the shared place can open it.",
             "space_write_role": "Apply the rule to this space? {line} After this, a member the rule does not name can no longer write in it.",
@@ -3697,6 +3702,7 @@
             "schedule": "The scheduled task \"{label}\", made by {maker} for the account {owner} (runs: {cron})",
             "subdomain": "{label}: the app {app}, published by {owner}",
             "platform_fee": "{amount} in the memory of {owner} ({key}), seller {seller}, buyer {buyer}",
+            "group_member": "The account {account}, registered on {registered}, is a member of the group chat {thread}. Somebody of the same name wrote in it before that.",
             "schema_lock": "The lock on {pattern}, held by {holder} since {setAt}. The account {account} was registered on {registered}.",
             "lost_workspace": "The workspace {ws} in {organism}: {records} stored items, in the spaces {spaces}",
             "space_write_role": "The space {space} in the workspace {workspace} of {organism}. Only its creator or admins may write in it. These members have written there: {writers}.",
@@ -4577,7 +4583,7 @@
         "h_post_settlement": "Morsels settled",
         "w_post_settlement": "The settled work and its pacing amount. This is the row a bookkeeping integration wants.",
         "h_pre_board_post": "Board post (before)",
-        "w_pre_board_post": "The board and the author, before the post is public. This is where you would put a rule about what may be said.",
+        "w_pre_board_post": "The board and the author, before a post or a reply is public. This is where you would put a rule about what may be said.",
         "h_pre_federation_peer": "Peer request from another server",
         "w_pre_federation_peer": "Its address and its id, before it is accepted as a peer. Fires in both directions: when you ask another server and when another server asks you."
       },
@@ -42684,6 +42690,7 @@
   "refusal.BLOCKED": "This is not possible, because one of you has blocked the other. If you blocked them, unblock them in Messages first.",
   "refusal.BOARD_ID_TAKEN": "This cortex would make a board whose name another account already uses. Rename the board in the cortex, or rename the cortex.",
   "refusal.BOARD_OFF": "The shared list is turned off on this server, so the question cannot go there. Send it to a helper instead.",
+  "refusal.BOARD_LIMIT": "You and your agents already have as many boards as one account may have here. Delete one before you open another.",
   "refusal.BOARD_QUOTA": "You already have as many public boards as one account may have here. Delete one before you open another.",
   "refusal.BUDGET_EXHAUSTED": "Your EXCHANGE contract for this has used up its budget. Renew the contract to use it again.",
   "refusal.BUILD_REQUEST_EXISTS": "The build request is already sent. You can follow it in Build it with you.",
@@ -43197,6 +43204,7 @@
   "refusal.TOO_FEW_PARTICIPANTS": "A conversation needs more participants. Add at least one person.",
   "refusal.TOO_LARGE": "This is larger than this server takes. Make it smaller, then try again.",
   "refusal.TOO_MANY": "You already have as many incoming webhooks as one account may hold. Delete one you no longer use first.",
+  "refusal.TOO_MANY_BLOCKED": "Your list of blocked senders is full. Accept one who no longer needs a block, then block this one.",
   "refusal.TOO_MANY_ATTEMPTS": "The code was entered wrong too many times. Ask for a new code, then try again.",
   "refusal.TOO_MANY_INVITES": "There are too many open invitations. Cancel some, or wait until they are answered or expire.",
   "refusal.TOO_MANY_KEYS": "This outside party already has as many keys as it may hold. Delete one of its keys first.",

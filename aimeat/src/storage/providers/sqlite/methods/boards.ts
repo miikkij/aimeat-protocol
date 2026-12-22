@@ -8,6 +8,10 @@
  * @structure boardMethods
  * @usage Object.assign(SqliteStorage.prototype, boardMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The board changes of security review portion 32, as postgres-kysely/methods/boards.ts
+ *     has them: paged live replies, a post deleted with its replies, changeBoardMembers, the visibility
+ *     write that keeps what it is not given, the reaction bound, listBoards visibleTo, countBoardsOfAccount,
+ *     and the subscription's grant and failures (migration 0173).
  *   v1.0.0 — 2026-10-05 — 27 methods (createBoard, getBoard, listBoards, …) moved here from work.ts so the
  *     file mirrors postgres-kysely/methods/boards.ts (secaudit 2026-10, M8).
  */
@@ -15,6 +19,8 @@ import type {
   BoardRecord, BoardPostRecord, BoardSubscriptionRecord, BoardRules, BoardAuthorStanding,
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import { ownerGhiiOf } from '../../../../utils/gaii.js';
+import { changedMembers, withReaction, withoutReaction, type Reactions } from '../../../board-changes.js';
 
 export const boardMethods = {
 
@@ -42,29 +48,52 @@ export const boardMethods = {
     return row ? this.deserializeBoard(row) : null;
   },
 
-  async listBoards(this: SqliteStorage, opts?: { visibility?: string; ownerGaii?: string }): Promise<BoardRecord[]> {
+  async listBoards(this: SqliteStorage, opts?: { visibility?: string; ownerGaii?: string; visibleTo?: { gaii?: string } }): Promise<BoardRecord[]> {
     let sql = 'SELECT * FROM boards WHERE 1=1';
     const params: unknown[] = [];
+    if (opts?.visibleTo) {
+      const { gaii } = opts.visibleTo;
+      sql += ` AND (visibility IN ('public', 'system')`;
+      if (gaii) {
+        const account = ownerGhiiOf(gaii);
+        sql += ` OR visibility LIKE 'organism:%' OR ownerGaii IN (?, ?) OR substr(ownerGaii, -length(?)) = ?
+          OR EXISTS (SELECT 1 FROM json_each(boards.allowedGaiis) WHERE value = ?)`;
+        params.push(gaii, account, `#${account}`, `#${account}`, gaii);
+      }
+      sql += ')';
+    }
     if (opts?.visibility) { sql += ' AND visibility = ?'; params.push(opts.visibility); }
     if (opts?.ownerGaii) { sql += ' AND ownerGaii = ?'; params.push(opts.ownerGaii); }
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     return rows.map(r => this.deserializeBoard(r));
   },
 
-  async updateBoardVisibility(this: SqliteStorage, id: string, visibility: string, federate?: boolean): Promise<BoardRecord | null> {
-    if (federate !== undefined) {
-      const result = this.db.prepare('UPDATE boards SET visibility = ?, federate = ? WHERE id = ?').run(visibility, federate ? 1 : 0, id);
-      if (result.changes === 0) return null;
-    } else {
-      const result = this.db.prepare('UPDATE boards SET visibility = ? WHERE id = ?').run(visibility, id);
-      if (result.changes === 0) return null;
-    }
+  async countBoardsOfAccount(this: SqliteStorage, ownerGhii: string): Promise<number> {
+    const suffix = `#${ownerGhii}`;
+    const row = this.db.prepare('SELECT COUNT(*) AS n FROM boards WHERE ownerGaii = ? OR substr(ownerGaii, -length(?)) = ?').get(ownerGhii, suffix, suffix) as { n: number };
+    return Number(row.n);
+  },
+
+  async updateBoardVisibility(this: SqliteStorage, id: string, visibility: string | undefined, federate?: boolean): Promise<BoardRecord | null> {
+    // COALESCE keeps the column the caller did not name as the row has it now. The flag is decided on
+    // the level the row ends with: an organism's board is never federated.
+    const flag = federate === undefined ? null : federate ? 1 : 0;
+    const result = this.db.prepare(
+      `UPDATE boards SET visibility = COALESCE(?, visibility),
+              federate = CASE WHEN ? = 1 AND COALESCE(?, visibility) LIKE 'organism:%' THEN 0 ELSE COALESCE(?, federate) END
+        WHERE id = ?`,
+    ).run(visibility ?? null, flag, visibility ?? null, flag, id);
+    if (result.changes === 0) return null;
     return this.getBoard(id);
   },
 
-  async updateBoardMembers(this: SqliteStorage, id: string, allowedGaiis: string[]): Promise<BoardRecord | null> {
-    const result = this.db.prepare('UPDATE boards SET allowedGaiis = ? WHERE id = ?').run(JSON.stringify(allowedGaiis), id);
-    if (result.changes === 0) return null;
+  async changeBoardMembers(this: SqliteStorage, id: string, change: { add: string[]; remove: string[]; max: number }): Promise<BoardRecord | 'full' | null> {
+    // The read and the write run with no await between them, so no other change of this list lands in between.
+    const row = this.db.prepare('SELECT allowedGaiis FROM boards WHERE id = ?').get(id) as { allowedGaiis: string } | undefined;
+    if (!row) return null;
+    const next = changedMembers(JSON.parse(row.allowedGaiis) as string[], change);
+    if (next === 'full') return 'full';
+    this.db.prepare('UPDATE boards SET allowedGaiis = ? WHERE id = ?').run(JSON.stringify(next), id);
     return this.getBoard(id);
   },
 
@@ -145,12 +174,33 @@ export const boardMethods = {
   },
 
   async deletePost(this: SqliteStorage, boardId: string, postId: string): Promise<boolean> {
-    const result = this.db.prepare('DELETE FROM board_posts WHERE boardId = ? AND id = ?').run(boardId, postId);
-    return result.changes > 0;
+    return (await this.deletePostThread(boardId, postId)).includes(postId);
   },
 
-  async listReplies(this: SqliteStorage, boardId: string, postId: string): Promise<BoardPostRecord[]> {
-    const rows = this.db.prepare('SELECT * FROM board_posts WHERE boardId = ? AND replyTo = ? ORDER BY createdAt ASC, id ASC').all(boardId, postId) as Record<string, unknown>[];
+  async deletePostThread(this: SqliteStorage, boardId: string, postId: string): Promise<string[]> {
+    // The post, its replies and the replies to those, in one statement.
+    const rows = this.db.prepare(
+      `WITH RECURSIVE thread(id) AS (
+         SELECT id FROM board_posts WHERE boardId = ? AND id = ?
+         UNION SELECT p.id FROM board_posts p JOIN thread t ON p.replyTo = t.id WHERE p.boardId = ?)
+       DELETE FROM board_posts WHERE boardId = ? AND id IN (SELECT id FROM thread) RETURNING id`,
+    ).all(boardId, postId, boardId, boardId) as Array<{ id: string }>;
+    return rows.map(r => r.id);
+  },
+
+  async listReplies(this: SqliteStorage, boardId: string, postId: string, opts?: { cursor?: string; limit?: number }): Promise<BoardPostRecord[]> {
+    let sql = 'SELECT * FROM board_posts WHERE boardId = ? AND replyTo = ? AND (ttlExpiresAt IS NULL OR ttlExpiresAt > ?)';
+    const params: unknown[] = [boardId, postId, new Date().toISOString()];
+    if (opts?.cursor) {
+      const at = this.db.prepare('SELECT createdAt FROM board_posts WHERE boardId = ? AND id = ?').get(boardId, opts.cursor) as { createdAt: string } | undefined;
+      if (at) {
+        sql += ' AND (createdAt > ? OR (createdAt = ? AND id > ?))';
+        params.push(at.createdAt, at.createdAt, opts.cursor);
+      }
+    }
+    sql += ' ORDER BY createdAt ASC, id ASC LIMIT ?';
+    params.push(opts?.limit ?? 100);
+    const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     return rows.map(row => this.deserializePost(row));
   },
 
@@ -158,7 +208,7 @@ export const boardMethods = {
     const out: Record<string, number> = {};
     if (postIds.length === 0) return out;
     const marks = postIds.map(() => '?').join(', ');
-    const rows = this.db.prepare(`SELECT replyTo, COUNT(*) AS n FROM board_posts WHERE boardId = ? AND replyTo IN (${marks}) GROUP BY replyTo`).all(boardId, ...postIds) as Array<{ replyTo: string; n: number }>;
+    const rows = this.db.prepare(`SELECT replyTo, COUNT(*) AS n FROM board_posts WHERE boardId = ? AND replyTo IN (${marks}) AND (ttlExpiresAt IS NULL OR ttlExpiresAt > ?) GROUP BY replyTo`).all(boardId, ...postIds, new Date().toISOString()) as Array<{ replyTo: string; n: number }>;
     for (const r of rows) out[r.replyTo] = Number(r.n);
     return out;
   },
@@ -211,14 +261,14 @@ export const boardMethods = {
     return result.changes;
   },
 
-  async addReaction(this: SqliteStorage, boardId: string, postId: string, emoji: string, gaii: string): Promise<boolean> {
+  async addReaction(this: SqliteStorage, boardId: string, postId: string, emoji: string, gaii: string, maxPerPerson?: number): Promise<boolean | 'limit'> {
+    // The read and the write run with no await between them, so another mark cannot land in between.
     const row = this.db.prepare('SELECT reactions FROM board_posts WHERE boardId = ? AND id = ?').get(boardId, postId) as Record<string, unknown> | undefined;
     if (!row) return false;
-    const reactions = JSON.parse(row.reactions as string) as Record<string, string[]>;
-    if (!reactions[emoji]) reactions[emoji] = [];
-    if (!reactions[emoji].includes(gaii)) reactions[emoji].push(gaii);
+    const next = withReaction(JSON.parse(row.reactions as string) as Reactions, emoji, gaii, maxPerPerson);
+    if (next === 'limit') return 'limit';
     this.db.prepare('UPDATE board_posts SET reactions = ? WHERE boardId = ? AND id = ?').run(
-      JSON.stringify(reactions), boardId, postId,
+      JSON.stringify(next), boardId, postId,
     );
     return true;
   },
@@ -226,14 +276,10 @@ export const boardMethods = {
   async removeReaction(this: SqliteStorage, boardId: string, postId: string, emoji: string, gaii: string): Promise<boolean> {
     const row = this.db.prepare('SELECT reactions FROM board_posts WHERE boardId = ? AND id = ?').get(boardId, postId) as Record<string, unknown> | undefined;
     if (!row) return false;
-    const reactions = JSON.parse(row.reactions as string) as Record<string, string[]>;
-    const list = reactions[emoji];
-    if (!list || !list.includes(gaii)) return false;
-    const left = list.filter(g => g !== gaii);
-    // Nobody left on it: the key goes, not an empty array that still counts as a reaction.
-    if (left.length) reactions[emoji] = left; else delete reactions[emoji];
+    const next = withoutReaction(JSON.parse(row.reactions as string) as Reactions, emoji, gaii);
+    if (!next) return false;
     this.db.prepare('UPDATE board_posts SET reactions = ? WHERE boardId = ? AND id = ?').run(
-      JSON.stringify(reactions), boardId, postId,
+      JSON.stringify(next), boardId, postId,
     );
     return true;
   },
@@ -279,13 +325,13 @@ export const boardMethods = {
 
   async createBoardSubscription(this: SqliteStorage, sub: BoardSubscriptionRecord): Promise<BoardSubscriptionRecord> {
     this.db.prepare(
-      `INSERT OR REPLACE INTO board_subscriptions (id, boardId, gaii, callbackUrl, filters, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT OR REPLACE INTO board_subscriptions (id, boardId, gaii, callbackUrl, filters, createdAt, appGrantId, failureCount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       sub.id, sub.boardId, sub.gaii,
       sub.callbackUrl ?? null,
       sub.filters ? JSON.stringify(sub.filters) : null,
-      sub.createdAt,
+      sub.createdAt, sub.appGrantId ?? null, sub.failureCount ?? 0,
     );
     return sub;
   },
@@ -310,6 +356,15 @@ export const boardMethods = {
     return result.changes > 0;
   },
 
+  async deleteBoardSubscriptionsOf(this: SqliteStorage, boardId: string, gaiis: string[]): Promise<number> {
+    if (!gaiis.length) return 0;
+    return this.db.prepare('DELETE FROM board_subscriptions WHERE boardId = ? AND gaii IN (SELECT value FROM json_each(?))').run(boardId, JSON.stringify(gaiis)).changes;
+  },
+
+  async recordBoardCallback(this: SqliteStorage, boardId: string, gaii: string, ok: boolean): Promise<void> {
+    this.db.prepare(`UPDATE board_subscriptions SET failureCount = ${ok ? '0' : 'failureCount + 1'} WHERE boardId = ? AND gaii = ?`).run(boardId, gaii);
+  },
+
   deserializeBoardSubscription(this: SqliteStorage, row: Record<string, unknown>): BoardSubscriptionRecord {
     const record: BoardSubscriptionRecord = {
       id: row.id as string,
@@ -319,6 +374,8 @@ export const boardMethods = {
     };
     if (row.callbackUrl) record.callbackUrl = row.callbackUrl as string;
     if (row.filters) record.filters = JSON.parse(row.filters as string);
+    if (row.appGrantId) record.appGrantId = row.appGrantId as string;
+    if (row.failureCount) record.failureCount = Number(row.failureCount);
     return record;
   },
 };

@@ -7,6 +7,10 @@
  *   and the boards API. Translated 1:1 from the Prisma implementation. The business key is `boardId`
  *   (record.id), `postId` for posts.
  * @version-history
+ *   v1.5.0 — 2026-12-22 — Security review portion 32: listReplies is paged and answers live rows,
+ *     deletePost takes the replies along, changeBoardMembers and the reactions change the locked row, the
+ *     visibility write keeps what it is not given, listBoards takes visibleTo, countBoardsOfAccount, and
+ *     the subscription's grant and failures (migration 0173).
  *   v1.4.0 — 2026-08-30 — Board.rules round-trips (migration 0057); updateBoardRules, updatePostExpiry
  *     and boardAuthorStanding (posts, thanks, first post per author in one grouped query);
  *     listReplies and replyCounts, since listPosts leaves replies out and nothing listed them.
@@ -25,6 +29,8 @@ import type { BoardPostRecord, BoardRecord, BoardSubscriptionRecord, BoardRules,
 import type { Board, BoardPost, BoardSubscription } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
+import { ownerGhiiOf } from '../../../../utils/gaii.js';
+import { changedMembers, withReaction, withoutReaction, type Reactions } from '../../../board-changes.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -41,7 +47,8 @@ function toPost(r: Selectable<BoardPost>): BoardPostRecord {
     ...(r.semantic ? { semantic: r.semantic as BoardPostRecord['semantic'] } : {}) };
 }
 function toSub(r: Selectable<BoardSubscription>): BoardSubscriptionRecord {
-  return { id: r.id, boardId: r.boardId, gaii: r.gaii, callbackUrl: r.callbackUrl ?? undefined, filters: (r.filters ?? undefined) as BoardSubscriptionRecord['filters'], createdAt: iso(r.createdAt) };
+  return { id: r.id, boardId: r.boardId, gaii: r.gaii, callbackUrl: r.callbackUrl ?? undefined, filters: (r.filters ?? undefined) as BoardSubscriptionRecord['filters'], createdAt: iso(r.createdAt),
+    ...(r.appGrantId ? { appGrantId: r.appGrantId } : {}), ...(r.failureCount ? { failureCount: r.failureCount } : {}) };
 }
 
 export const boardMethods = {
@@ -63,21 +70,51 @@ export const boardMethods = {
     const r = await this.db.selectFrom('Board').selectAll().where('boardId', '=', id).executeTakeFirst();
     return r ? toBoard(r) : null;
   },
-  async listBoards(this: PostgresKyselyStorage, opts?: { visibility?: string; ownerGaii?: string }): Promise<BoardRecord[]> {
+  async listBoards(this: PostgresKyselyStorage, opts?: { visibility?: string; ownerGaii?: string; visibleTo?: { gaii?: string } }): Promise<BoardRecord[]> {
     let q = this.db.selectFrom('Board').selectAll();
+    if (opts?.visibleTo) {
+      const { gaii } = opts.visibleTo;
+      const account = gaii ? ownerGhiiOf(gaii) : '';
+      q = q.where(eb => eb.or([
+        eb('visibility', 'in', ['public', 'system']),
+        ...(gaii ? [
+          eb('visibility', 'like', 'organism:%'), eb('ownerGaii', 'in', [gaii, account]),
+          sql<boolean>`right("ownerGaii", length(${`#${account}`}::text)) = ${`#${account}`}`, sql<boolean>`${gaii} = ANY("allowedGaiis")`,
+        ] : []),
+      ]));
+    }
     if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
     if (opts?.ownerGaii) q = q.where('ownerGaii', '=', opts.ownerGaii);
     return (await q.execute()).map(toBoard);
   },
-  async updateBoardVisibility(this: PostgresKyselyStorage, id: string, visibility: string, federate?: boolean): Promise<BoardRecord | null> {
-    const data: Record<string, unknown> = { visibility };
-    if (federate !== undefined) data.federate = federate;
+  async countBoardsOfAccount(this: PostgresKyselyStorage, ownerGhii: string): Promise<number> {
+    const suffix = `#${ownerGhii}`;
+    const r = await this.db.selectFrom('Board').select(sql<string | number>`count(*)`.as('n'))
+      .where(eb => eb.or([eb('ownerGaii', '=', ownerGhii), sql<boolean>`right("ownerGaii", length(${suffix}::text)) = ${suffix}`])).executeTakeFirst();
+    return Number(r?.n ?? 0);
+  },
+  async updateBoardVisibility(this: PostgresKyselyStorage, id: string, visibility: string | undefined, federate?: boolean): Promise<BoardRecord | null> {
+    // A column the caller did not name keeps what the row has now. The flag is decided on the level the
+    // row ends with: an organism's board is never federated.
+    const level = visibility === undefined ? sql`"visibility"` : sql`${visibility}::text`;
+    const data: Record<string, unknown> = {
+      ...(visibility === undefined ? {} : { visibility }),
+      ...(federate === undefined ? {} : { federate: federate ? sql`(${level} NOT LIKE 'organism:%')` : false }),
+    };
+    if (!Object.keys(data).length) return this.getBoard(id);
     const rows = await this.db.updateTable('Board').set(data as never).where('boardId', '=', id).returningAll().execute();
     return rows[0] ? toBoard(rows[0]) : null;
   },
-  async updateBoardMembers(this: PostgresKyselyStorage, id: string, allowedGaiis: string[]): Promise<BoardRecord | null> {
-    const rows = await this.db.updateTable('Board').set({ allowedGaiis }).where('boardId', '=', id).returningAll().execute();
-    return rows[0] ? toBoard(rows[0]) : null;
+  async changeBoardMembers(this: PostgresKyselyStorage, id: string, change: { add: string[]; remove: string[]; max: number }): Promise<BoardRecord | 'full' | null> {
+    // The row is locked for the read, so a second change waits and starts from what this one wrote.
+    return this.transaction(async () => {
+      const row = await this.db.selectFrom('Board').select('allowedGaiis').where('boardId', '=', id).forUpdate().executeTakeFirst();
+      if (!row) return null;
+      const next = changedMembers(row.allowedGaiis ?? [], change);
+      if (next === 'full') return 'full';
+      const rows = await this.db.updateTable('Board').set({ allowedGaiis: next }).where('boardId', '=', id).returningAll().execute();
+      return rows[0] ? toBoard(rows[0]) : null;
+    });
   },
   async deleteBoard(this: PostgresKyselyStorage, id: string): Promise<boolean> {
     const r = await this.db.deleteFrom('Board').where('boardId', '=', id).executeTakeFirst();
@@ -135,18 +172,37 @@ export const boardMethods = {
     return rows.map(toPost);
   },
   async deletePost(this: PostgresKyselyStorage, boardId: string, postId: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('BoardPost').where('boardId', '=', boardId).where('postId', '=', postId).executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0) > 0;
+    return (await this.deletePostThread(boardId, postId)).includes(postId);
   },
-  async listReplies(this: PostgresKyselyStorage, boardId: string, postId: string): Promise<BoardPostRecord[]> {
-    const rows = await this.db.selectFrom('BoardPost').selectAll().where('boardId', '=', boardId).where('replyTo', '=', postId).orderBy('createdAt', 'asc').orderBy('postId', 'asc').execute();
+  async deletePostThread(this: PostgresKyselyStorage, boardId: string, postId: string): Promise<string[]> {
+    // The post, its replies and the replies to those, in one statement.
+    const res = await sql<{ postId: string }>`
+      WITH RECURSIVE thread("postId") AS (
+        SELECT "postId" FROM "BoardPost" WHERE "boardId" = ${boardId} AND "postId" = ${postId}
+        UNION SELECT p."postId" FROM "BoardPost" p JOIN thread t ON p."replyTo" = t."postId" WHERE p."boardId" = ${boardId})
+      DELETE FROM "BoardPost" WHERE "boardId" = ${boardId} AND "postId" IN (SELECT "postId" FROM thread) RETURNING "postId"`.execute(this.db);
+    return res.rows.map(r => r.postId);
+  },
+  async listReplies(this: PostgresKyselyStorage, boardId: string, postId: string, opts?: { cursor?: string; limit?: number }): Promise<BoardPostRecord[]> {
+    let q = this.db.selectFrom('BoardPost').selectAll().where('boardId', '=', boardId).where('replyTo', '=', postId)
+      .where(eb => eb.or([eb('ttlExpiresAt', 'is', null), eb('ttlExpiresAt', '>', new Date())]));
+    if (opts?.cursor) {
+      const cursorId = opts.cursor;
+      const at = await this.db.selectFrom('BoardPost').select('createdAt').where('boardId', '=', boardId).where('postId', '=', cursorId).executeTakeFirst();
+      if (at) {
+        const cursorAt = at.createdAt instanceof Date ? at.createdAt : new Date(at.createdAt);
+        q = q.where(eb => eb.or([eb('createdAt', '>', cursorAt), eb.and([eb('createdAt', '=', cursorAt), eb('postId', '>', cursorId)])]));
+      }
+    }
+    const rows = await q.orderBy('createdAt', 'asc').orderBy('postId', 'asc').limit(opts?.limit ?? 100).execute();
     return rows.map(toPost);
   },
   async replyCounts(this: PostgresKyselyStorage, boardId: string, postIds: string[]): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
     if (postIds.length === 0) return out;
     const rows = await this.db.selectFrom('BoardPost').select(['replyTo']).select(sql<number>`count(*)`.as('n'))
-      .where('boardId', '=', boardId).where('replyTo', 'in', postIds).groupBy('replyTo').execute();
+      .where('boardId', '=', boardId).where('replyTo', 'in', postIds)
+      .where(eb => eb.or([eb('ttlExpiresAt', 'is', null), eb('ttlExpiresAt', '>', new Date())])).groupBy('replyTo').execute();
     for (const r of rows) if (r.replyTo) out[r.replyTo] = Number(r.n);
     return out;
   },
@@ -193,36 +249,36 @@ export const boardMethods = {
     const r = await this.db.deleteFrom('BoardPost').where('ttlExpiresAt', 'is not', null).where('ttlExpiresAt', '<', new Date(nowIso)).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
-  async addReaction(this: PostgresKyselyStorage, boardId: string, postId: string, emoji: string, gaii: string): Promise<boolean> {
-    const post = await this.db.selectFrom('BoardPost').select('reactions').where('boardId', '=', boardId).where('postId', '=', postId).executeTakeFirst();
-    if (!post) return false;
-    const reactions = (post.reactions ?? {}) as Record<string, string[]>;
-    if (!reactions[emoji]) reactions[emoji] = [];
-    if (!reactions[emoji].includes(gaii)) reactions[emoji].push(gaii);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await this.db.updateTable('BoardPost').set({ reactions: jsonb(reactions) } as any).where('boardId', '=', boardId).where('postId', '=', postId).execute();
-    return true;
+  async addReaction(this: PostgresKyselyStorage, boardId: string, postId: string, emoji: string, gaii: string, maxPerPerson?: number): Promise<boolean | 'limit'> {
+    // The row is locked for the read, so a second mark waits and is added to what this one wrote.
+    return this.transaction(async () => {
+      const post = await this.db.selectFrom('BoardPost').select('reactions').where('boardId', '=', boardId).where('postId', '=', postId).forUpdate().executeTakeFirst();
+      if (!post) return false;
+      const next = withReaction((post.reactions ?? {}) as Reactions, emoji, gaii, maxPerPerson);
+      if (next === 'limit') return 'limit';
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await this.db.updateTable('BoardPost').set({ reactions: jsonb(next) } as any).where('boardId', '=', boardId).where('postId', '=', postId).execute();
+      return true;
+    });
   },
 
   async removeReaction(this: PostgresKyselyStorage, boardId: string, postId: string, emoji: string, gaii: string): Promise<boolean> {
-    const post = await this.db.selectFrom('BoardPost').select('reactions').where('boardId', '=', boardId).where('postId', '=', postId).executeTakeFirst();
-    if (!post) return false;
-    const reactions = (post.reactions ?? {}) as Record<string, string[]>;
-    const list = reactions[emoji];
-    if (!list || !list.includes(gaii)) return false;
-    const left = list.filter(g => g !== gaii);
-    // Nobody left on it: the key goes, not an empty array that still counts as a reaction.
-    if (left.length) reactions[emoji] = left; else delete reactions[emoji];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await this.db.updateTable('BoardPost').set({ reactions: jsonb(reactions) } as any).where('boardId', '=', boardId).where('postId', '=', postId).execute();
-    return true;
+    return this.transaction(async () => {
+      const post = await this.db.selectFrom('BoardPost').select('reactions').where('boardId', '=', boardId).where('postId', '=', postId).forUpdate().executeTakeFirst();
+      if (!post) return false;
+      const next = withoutReaction((post.reactions ?? {}) as Reactions, emoji, gaii);
+      if (!next) return false;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await this.db.updateTable('BoardPost').set({ reactions: jsonb(next) } as any).where('boardId', '=', boardId).where('postId', '=', postId).execute();
+      return true;
+    });
   },
 
   async createBoardSubscription(this: PostgresKyselyStorage, sub: BoardSubscriptionRecord): Promise<BoardSubscriptionRecord> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await this.db.insertInto('BoardSubscription').values({ id: sub.id, boardId: sub.boardId, gaii: sub.gaii, callbackUrl: sub.callbackUrl ?? null, filters: jsonb(sub.filters ?? null), createdAt: new Date(sub.createdAt) } as any)
+    await this.db.insertInto('BoardSubscription').values({ id: sub.id, boardId: sub.boardId, gaii: sub.gaii, callbackUrl: sub.callbackUrl ?? null, filters: jsonb(sub.filters ?? null), createdAt: new Date(sub.createdAt), appGrantId: sub.appGrantId ?? null, failureCount: sub.failureCount ?? 0 } as any)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .onConflict(oc => oc.columns(['boardId', 'gaii']).doUpdateSet({ callbackUrl: sub.callbackUrl ?? null, filters: jsonb(sub.filters ?? null) } as any)).execute();
+      .onConflict(oc => oc.columns(['boardId', 'gaii']).doUpdateSet({ callbackUrl: sub.callbackUrl ?? null, filters: jsonb(sub.filters ?? null), appGrantId: sub.appGrantId ?? null, failureCount: sub.failureCount ?? 0 } as any)).execute();
     return sub;
   },
   async getBoardSubscription(this: PostgresKyselyStorage, boardId: string, gaii: string): Promise<BoardSubscriptionRecord | null> {
@@ -238,5 +294,13 @@ export const boardMethods = {
   async deleteBoardSubscription(this: PostgresKyselyStorage, boardId: string, gaii: string): Promise<boolean> {
     const r = await this.db.deleteFrom('BoardSubscription').where('boardId', '=', boardId).where('gaii', '=', gaii).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
+  },
+  async deleteBoardSubscriptionsOf(this: PostgresKyselyStorage, boardId: string, gaiis: string[]): Promise<number> {
+    if (!gaiis.length) return 0;
+    const r = await this.db.deleteFrom('BoardSubscription').where('boardId', '=', boardId).where(sql<boolean>`"gaii" = ANY(${gaiis})`).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
+  },
+  async recordBoardCallback(this: PostgresKyselyStorage, boardId: string, gaii: string, ok: boolean): Promise<void> {
+    await this.db.updateTable('BoardSubscription').set({ failureCount: ok ? 0 : sql<number>`"failureCount" + 1` }).where('boardId', '=', boardId).where('gaii', '=', gaii).execute();
   },
 };

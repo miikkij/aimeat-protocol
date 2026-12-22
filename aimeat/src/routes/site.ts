@@ -7,6 +7,8 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-22 — GET /v1/site/sync leaves out a system board post that flags have hidden (security review
+ *     portion 32, boards lead).
  *   2026-12-13 — SECURITY: `place_name` goes to a caller who is not a member of the place only when the
  *     place is public; the store makes it private, and its name is often a family's (Jouni, 2026-12-13).
  *   2026-12-13 — GET /v1/site/header-nav says `place_name` on a node the store sold: the current name of
@@ -42,6 +44,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
+import { withoutHiddenPosts } from '../services/boards/moderation.js';
 import { SiteError, nodeSiteService, type SiteService } from '../services/site.js';
 import { readTemplateOp, storeTemplateOp, removeTemplateOp, type TemplateOpRefusal } from '../services/site/template-ops.js';
 import { siteLayoutRouter } from './site-layout.js';
@@ -390,7 +393,8 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
         const boards = await storage.listBoards({ visibility: 'system' });
         const systemBoardPosts: Array<{ id: string; board_id: string; title: string; body: string; created_at: string }> = [];
         for (const board of boards) {
-            const posts = await storage.listPosts(board.id, { limit: 50 });
+            // A post flags have hidden here is not sent to the copy (services/boards/moderation.ts).
+            const posts = await withoutHiddenPosts({ storage, config }, board, undefined, await storage.listPosts(board.id, { limit: 50 }));
             for (const p of posts) {
                 if (new Date(p.createdAt) > sinceDate) {
                     systemBoardPosts.push({ id: p.id, board_id: p.boardId, title: p.title, body: p.body, created_at: p.createdAt });

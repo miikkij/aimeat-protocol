@@ -3635,6 +3635,7 @@
           "erasure_leftover_schedules": "Poistetuilta tileiltä jääneet ajastukset",
           "erasure_name_reserved": "Käyttäjänimet, jotka pysyvät varattuina tilin poiston jälkeen",
           "erased_lock_holders": "Lukitukset, jotka voivat olla poistetun tilin",
+          "erased_group_members": "Ryhmäkeskustelujen jäsenet, joiden paikka voi olla poistetun tilin",
           "lost_workspaces": "Työtilat, joita kukaan ei saa auki tilin poistamisen jälkeen",
           "workspace_write_role": "Rajatut tilat, joihin jäsenet ovat kirjoittaneet",
           "subdomain_site_origin": "Muiden sovelluksia oman verkkotunnuksesi osoitteissa",
@@ -3688,6 +3689,7 @@
             "erasure_name_reserved": "Tilin poisto poistaa kaiken, mitä sen käyttäjänimen alle on tallennettu. Tässä osa poiston vaiheista epäonnistui, joten osa tilin tiedoista voi yhä olla käyttäjänimen alla. Itse tili on poistettu. Käyttäjänimi pysyy varattuna, kunnes vaiheet onnistuvat: kukaan ei voi rekisteröidä sitä, joten kukaan ei saa jäljelle jääneitä tietoja. Aja uudelleen: palvelin poistaa jäljelle jääneet tiedot uudelleen. Kun jokainen vaihe onnistuu, käyttäjänimi vapautuu. Pidä varattuna: mitään ei ajeta, ja käyttäjänimi pysyy varattuna.",
             "lost_workspaces": "5.12.2026 asti työtilan asetukset olivat työtilan tekijän tilillä. Kun tili poistettiin, asetukset poistuivat sen mukana, eikä työtila enää auennut kenellekään. Jäsenten kirjoittama sisältö on yhä tallessa. Rakenna uudelleen: palvelin kirjoittaa uudet asetukset sen perusteella, mitä tallessa olevat dokumentit ja tietueet näyttävät, ja tästä lähtien asetukset ovat yhteisen paikan omia. Työtilan nimi, kuvaus, tilojen säännöt ja jäsenten roolit ovat kadonneet pysyvästi. Siksi uudelleenrakentamisen jälkeen yhteisen paikan omistajat ja ylläpitäjät avaavat työtilan, nimeävät sen ja antavat roolit uudelleen. Jätä ennalleen: mikään ei muutu, ja työtila pysyy kiinni. Päivityksen jälkeen tehtyä työtilaa ei voi menettää näin.",
             "workspace_write_role": "Työtilan tila kertoo, kuka saa kirjoittaa siihen: jokainen jäsen, vain työtilan luoja ja organismin ylläpitäjät tai vain organismin ylläpitäjät. Ennen 21.11.2026 palvelin noudatti tätä sääntöä vain rivitiloissa. Nyt se noudattaa sitä kaikissa tiloissa. Jäsenet ovat jo kirjoittaneet alla oleviin tiloihin, joten tilat toimivat kuten ennen, kunnes valitset. Ota sääntö käyttöön: nämä jäsenet eivät enää voi kirjoittaa tilaan. Anna jäsenten kirjoittaa: tila muuttuu niin, että jokainen jäsen saa kirjoittaa siihen.",
+            "erased_group_members": "Nämä tilit ovat ryhmäkeskustelujen jäseniä, mutta ryhmään on voitu lisätä joku toinen, jolla oli aiemmin sama käyttäjänimi. Ennen 22.12.2026 tilin poistaminen ei poistanut tiliä sen ryhmäkeskusteluista, ja poistetun tilin käyttäjänimen voi rekisteröidä uudelleen. Jokaisessa alla olevassa ryhmässä joku samanniminen kirjoitti, ennen kuin nykyinen tili rekisteröitiin. Jäsen lukee kaiken, mitä ryhmään kirjoitetaan. Valitse jokaisesta rivistä, jääkö tili ryhmään. Mikään ei muutu, ennen kuin valitset. Palvelin poisti jo käynnistyessään ne jäsenet, joiden tiliä ei enää ole.",
             "erased_lock_holders": "Nämä lukitukset tehtiin, ennen kuin käyttäjänimen nykyinen tili rekisteröitiin. Lukitus määrää, mitä jokainen tili saa kirjoittaa sen avaimen alle, ja lukituksen haltija voi muuttaa tai poistaa sen. Ennen 8.11.2026 tilin poistaminen ei irrottanut sen lukituksia käyttäjänimestä. Siksi alla oleva lukitus voi olla poistetun tilin, vaikka sen haltija on nyt tili, joka rekisteröi saman nimen myöhemmin. Valitse jokaisesta lukituksesta, kenen se on. Mikään ei muutu, ennen kuin valitset. Palvelin irrotti jo käynnistyessään kaikista tileistä ne lukitukset, joiden käyttäjänimellä ei nyt ole tiliä.",
             "subdomain_site_origin": "Toisen ihmisen julkaisema sovellus avautuu myös oman verkkotunnuksesi osoitteesta. Valitse jokaiselle osoitteelle, mistä sovellus avautuu jatkossa. Siihen asti kaikki toimii kuten ennen.",
             "platform_fee_records": "Ennen 27.10.2026 mikä tahansa tili pystyi kirjoittamaan rahamaksun tietueen omaan muistiinsa, ja Talous-sivu laski sen sinulle kuuluviin maksuihin. Valitse jokaisesta alla olevasta tietueesta, lasketaanko se. Mitään ei poisteta, ja kunnes valitset, jokainen tietue lasketaan kuten ennenkin."
@@ -3703,6 +3705,7 @@
             "subdomain": "Tee siitä pelkkä sovellusosoite",
             "platform_fee": "Jätä pois",
             "schema_lock": "Irrota tilistä",
+            "group_member": "Poista ryhmästä",
             "lost_workspace": "Rakenna uudelleen",
             "space_write_role": "Ota sääntö käyttöön",
             "erasure_reserved_name": "Aja uudelleen"
@@ -3711,6 +3714,7 @@
             "subdomain": "Pidä molemmat osoitteet",
             "platform_fee": "Laske",
             "schema_lock": "Jätä tälle tilille",
+            "group_member": "Jätä ryhmään",
             "lost_workspace": "Jätä ennalleen",
             "space_write_role": "Anna jäsenten kirjoittaa",
             "erasure_reserved_name": "Pidä varattuna"
@@ -3718,6 +3722,7 @@
           "confirm": {
             "subdomain": "Tehdäänkö tästä pelkkä sovellusosoite? {line} Kun joku avaa osoitteen omassa verkkotunnuksessasi, hänet ohjataan sovelluksen omaan osoitteeseen. Siellä sovellus toimii kuten ennenkin.",
             "platform_fee": "Jätetäänkö tämä tietue pois rahamaksuistasi? {line} Tietue säilyy, mutta Talous-sivu ei enää laske sitä.",
+            "group_member": "Poistetaanko tili ryhmäkeskustelusta? {line} Tili ja sen agentit eivät enää lue ryhmää eivätkä kirjoita siihen. Viestit, jotka ne ovat jo saaneet, jäävät niille. Ryhmän ylläpitäjä voi lisätä ne uudelleen.",
             "schema_lock": "Irrotetaanko lukitus tilistä? {line} Lukitus pysyy voimassa, mutta millään tilillä ei ole sitä. Voit yhä muuttaa tai poistaa sen.",
             "lost_workspace": "Rakennetaanko tämä työtila uudelleen? {line} Palvelin kirjoittaa uudet asetukset tallessa olevien dokumenttien ja tietueiden perusteella. Mitään ei poisteta. Sen jälkeen yhteisen paikan omistajat ja ylläpitäjät saavat työtilan auki.",
             "space_write_role": "Otetaanko sääntö käyttöön tässä tilassa? {line} Sen jälkeen jäsen, jota sääntö ei nimeä, ei enää voi kirjoittaa tilaan.",
@@ -3742,6 +3747,7 @@
             "schedule": "Ajastus ”{label}”, jonka {maker} teki tilille {owner} (käynnistyy: {cron})",
             "subdomain": "{label}: sovellus {app}, jonka julkaisi {owner}",
             "platform_fee": "{amount} tilin {owner} muistissa ({key}), myyjä {seller}, ostaja {buyer}",
+            "group_member": "Tili {account}, rekisteröity {registered}, on ryhmäkeskustelun {thread} jäsen. Joku samanniminen kirjoitti ryhmään ennen sitä.",
             "schema_lock": "Avaimen {pattern} lukitus. Haltija {holder}, voimassa {setAt} alkaen. Tili {account} rekisteröitiin {registered}.",
             "lost_workspace": "Työtila {ws} paikassa {organism}: tallessa {records} kohdetta, tiloissa {spaces}",
             "space_write_role": "Tila {space} työtilassa {workspace}, organismi {organism}. Siihen saavat kirjoittaa vain luoja tai ylläpitäjät. Nämä jäsenet ovat kirjoittaneet siihen: {writers}.",
@@ -4622,7 +4628,7 @@
         "h_post_settlement": "Muruset siirretty",
         "w_post_settlement": "Selvitetty työ ja sen tahdistus. Tätä riviä kirjanpitointegraatio tarvitsee.",
         "h_pre_board_post": "Ilmoitustaulun viesti (ennen julkaisua)",
-        "w_pre_board_post": "Ilmoitustaulu ja kirjoittaja, ennen kuin viesti on julkinen. Tänne kuuluu sääntö siitä, mitä saa sanoa.",
+        "w_pre_board_post": "Ilmoitustaulu ja kirjoittaja, ennen kuin viesti tai vastaus on julkinen. Tänne kuuluu sääntö siitä, mitä saa sanoa.",
         "h_pre_federation_peer": "Vertaispyyntö toiselta palvelimelta",
         "w_pre_federation_peer": "Sen osoite ja tunnus, ennen kuin se hyväksytään vertaiseksi. Laukeaa molempiin suuntiin: kun sinä pyydät toista palvelinta vertaiseksi ja kun toinen palvelin pyytää sinua."
       },
@@ -43616,6 +43622,7 @@
   "refusal.BLOCKED": "Tämä ei onnistu, koska toinen teistä on estänyt toisen. Jos sinä estit hänet, poista esto ensin Viestit-sivulla.",
   "refusal.BOARD_ID_TAKEN": "Tämä cortex tekisi ilmoitustaulun, jonka nimeä toinen tili jo käyttää. Nimeä ilmoitustaulu cortexissa uudelleen tai nimeä cortex uudelleen.",
   "refusal.BOARD_OFF": "Yhteinen ilmoitustaulu on poissa käytöstä tällä palvelimella, joten kysymystä ei voi lähettää sinne. Lähetä se sen sijaan auttajalle.",
+  "refusal.BOARD_LIMIT": "Sinulla ja agenteillasi on jo niin monta ilmoitustaulua kuin yksi tili saa täällä pitää. Poista yksi, ennen kuin avaat uuden.",
   "refusal.BOARD_QUOTA": "Sinulla on jo niin monta julkista ilmoitustaulua kuin yksi tili saa täällä pitää. Poista yksi, ennen kuin avaat uuden.",
   "refusal.BUDGET_EXHAUSTED": "EXCHANGE-sopimuksesi tähän on käyttänyt koko budjettinsa. Uusi sopimus, niin voit käyttää tätä taas.",
   "refusal.BUILD_REQUEST_EXISTS": "Rakennuspyyntö on jo lähetetty. Voit seurata sitä Rakennamme kanssasi -osiossa.",
@@ -44129,6 +44136,7 @@
   "refusal.TOO_FEW_PARTICIPANTS": "Keskusteluun tarvitaan lisää osallistujia. Lisää vähintään yksi henkilö.",
   "refusal.TOO_LARGE": "Tämä on suurempi kuin palvelin ottaa vastaan. Pienennä sitä ja yritä uudelleen.",
   "refusal.TOO_MANY": "Sinulla on jo niin monta saapuvaa webhookia kuin yhdellä tilillä voi olla. Poista ensin jokin, jota et enää käytä.",
+  "refusal.TOO_MANY_BLOCKED": "Estettyjen lähettäjien luettelosi on täynnä. Hyväksy joku, jota sinun ei enää tarvitse estää, ja estä sitten tämä lähettäjä.",
   "refusal.TOO_MANY_ATTEMPTS": "Koodi syötettiin väärin liian monta kertaa. Pyydä uusi koodi ja yritä uudelleen.",
   "refusal.TOO_MANY_INVITES": "Avoimia kutsuja on liian monta. Peru osa niistä tai odota, että niihin vastataan tai ne vanhenevat.",
   "refusal.TOO_MANY_KEYS": "Tällä ulkopuolisella osapuolella on jo niin monta avainta kuin sillä voi olla. Poista ensin jokin sen avaimista.",

@@ -8,11 +8,15 @@
  *
  * @structure
  *   - boardsRouter(config, storage): mounts the /v1/boards/* routes
- *   - notifyBoardSubscribers(storage, ): fire-and-forget webhook fan-out with category/tag filters via safeFetch
  *   - POST /v1/boards + posts/reactions/replies/subscribe: create + interact (scope/role gated)
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2026-12-22 — Security review portion 32. One post and the replies are read through posts-page.ts with
+ *     the content risk marks; the replies come in pages. A closed board asks an app or agent social:read.
+ *     Deleting a post, visibility and subscribers admit the person whose agent keeps the board, and a
+ *     post's delete also the operator, on the trail. allowed_gaiis goes to the board's keeper, the
+ *     people on it and the operator. POST posts takes max_cost.
  *   2026-12-14 — GET /v1/boards/:id/posts answers 404 NOT_FOUND for a board that does not exist, as POST
  *     to it and aimeat_board_read do; it answered an empty page.
  *   2026-11-21 — A deleted post's content risk marks go with it (services/content/risk-keys.ts); GET
@@ -103,30 +107,29 @@
  *   Post body limit 500 → 200 000 — 2026-07-30 — 500 characters is a sentence, not a post.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { Storage, BoardPostRecord, BoardRecord } from '../storage/interface.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { BoardCreateSchema, BoardPostSchema, BoardPostUpdateSchema, BoardReactionSchema, BoardReplySchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
-import { createBoardPost, createBoardReply, updateBoardPost } from '../services/boards/post.js';
-import { boardReadRefusal, classifiedBoardPosts } from '../services/boards/read-access.js';
-import { readerFor } from '../services/classification/reader.js';
-import { hiddenBoardPostIds, maySeeHiddenPost, withoutHiddenPosts } from '../services/boards/moderation.js';
-import { boardPostsPage } from '../services/boards/posts-page.js';
+import { createBoardPost, createBoardReply, deleteBoardPost, updateBoardPost } from '../services/boards/post.js';
+import { boardPostForReader, boardPostsPage, boardRepliesPage } from '../services/boards/posts-page.js';
 import { boardsVisibleTo } from '../services/boards/board-list.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
+import { keepsBoard, operatorActsOnBoard } from '../services/boards/keeper.js';
+import { boardSubscriptionsOf, callbackStopped, subscribeToBoard } from '../services/boards/subscriptions.js';
 import {
-  createBoard, subscribeToBoard, reactToBoardPost, unreactToBoardPost, deleteBoardById, boardRulesBlock,
+  createBoard, reactToBoardPost, unreactToBoardPost, deleteBoardById, boardRulesBlock,
 } from '../services/boards/write.js';
 import { setBoardVisibility } from '../services/boards/visibility.js';
+import { denyScope403 } from '../auth/deny.js';
 import { callerOf } from '../middleware/caller.js';
-import { operatorOverride, rolesWithOperator } from '../services/operator/override.js';
-import { resolveIdentity, ownerGhiiOf } from '../utils/gaii.js';
-import { dropPersonRiskEntry } from '../services/content/risk-keys.js';
+import { rolesWithOperator } from '../services/operator/override.js';
+import { resolveIdentity } from '../utils/gaii.js';
 import { riskForRead, boardRiskItems, withRisk } from '../services/content/risk-read.js';
 import {
   loadServedProvenance, loadServedProvenanceMany, provenanceItemBlock, setProvenanceHeaders,
@@ -141,7 +144,23 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     ? { ai_provenance_id: id, ...provenanceItemBlock(await loadServedProvenance(storage, config, id, { full: true })) }
     : {});
 
-  /** Notify board subscribers of a new post (fire-and-forget). */
+  /** Who a read is asked about. The shared anonymous identity is not a principal here. */
+  const readerOf = (req: Request): string | undefined =>
+    ((req.auth && !isAnonymousPrincipal(req.auth)) ? resolveIdentity(req.auth, config.nodeId) : undefined);
+  const textQuery = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
+  /** The content risk marks of the posts read, for a reader that is not the person in person. */
+  const riskOf = async (req: Request, gaii: string | undefined, board: BoardRecord, posts: BoardPostRecord[]) => (gaii
+    ? riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), boardRiskItems(board, posts))
+    : { items: posts.map(() => null), warning: null });
+  /** A refusal as its service gave it. A missing permission names where the person allows it. */
+  const refuse = (req: Request, res: Response, out: { status: number; code: string; message: string; scopeNeeded?: string[]; retryAfterSec?: number }): void => {
+    if (out.scopeNeeded) {
+      denyScope403(req, res, out.scopeNeeded, out.message);
+      return;
+    }
+    if (out.retryAfterSec !== undefined) res.setHeader('Retry-After', out.retryAfterSec);
+    res.status(out.status).json(error(config.nodeId, out.code, out.message));
+  };
 
   // POST /v1/boards — create a board (agent auth; system boards require operator)
   router.post('/v1/boards', requireAuth(), requireRole('agent'), requireScope('social:write'), validateBody(BoardCreateSchema, config.nodeId), async (req, res) => {
@@ -185,11 +204,11 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     // The shared anonymous identity (global optionalAuth in anonymous mode) is NOT a real
     // principal — treat it as anonymous so the owner_gaii/allowed_gaiis (board member roster)
     // fields below are never handed to the anon internet.
-    const gaii = (req.auth && !isAnonymousPrincipal(req.auth)) ? resolveIdentity(req.auth, config.nodeId) : undefined;
+    const gaii = readerOf(req);
 
     // Which boards this caller sees is services/boards/board-list.ts, which aimeat_board_list asks
     // too: an organism board by membership, every other level from the record alone.
-    const visible = await boardsVisibleTo(storage, { gaii, auth: req.auth });
+    const visible = await boardsVisibleTo({ storage, config }, { gaii, auth: req.auth });
 
     // Whether anyone has ever used a board is the first thing a listing is asked, and answering it
     // per board meant one request each — 57 of them on this installation. One grouped query.
@@ -258,7 +277,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Board not found: ${boardId}`));
       return;
     }
-    if (board.ownerGaii !== gaii) {
+    if (!keepsBoard(board, gaii)) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the board owner can change visibility'));
       return;
     }
@@ -305,20 +324,21 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
   // Must be registered before :boardId routes to avoid matching "subscriptions" as a boardId
   // Reading which boards I follow is my own read, not board governance.
   router.get('/v1/boards/subscriptions', requireAuth(), requireExternalPrincipal(), requireScope('social:read'), async (req, res) => {
-    const gaii = resolve(req);
-    const subs = await storage.listSubscriptionsByAgent(gaii);
-    const enriched = await Promise.all(subs.map(async s => {
-      const board = await storage.getBoard(s.boardId);
-      return {
-        id: s.id,
-        board_id: s.boardId,
-        name: board?.name ?? s.boardId,
-        description: board?.description ?? '',
-        visibility: board?.visibility ?? 'private',
-        callback_url: s.callbackUrl,
-        filters: s.filters,
-        created_at: s.createdAt,
-      };
+    // A board the caller may no longer read comes without its name and text; `app` names the app that
+    // made the subscription, and `callback_paused` an address the node stopped calling
+    // (services/boards/subscriptions.ts).
+    const held = await boardSubscriptionsOf({ storage, config }, { gaii: resolve(req), roles: await rolesWithOperator(storage, req.auth), auth: req.auth });
+    const enriched = held.map(({ sub: s, board, app }) => ({
+      id: s.id,
+      board_id: s.boardId,
+      name: board?.name ?? s.boardId,
+      description: board?.description ?? '',
+      visibility: board?.visibility ?? 'private',
+      callback_url: s.callbackUrl,
+      ...(callbackStopped(s) ? { callback_paused: true } : {}),
+      ...(app ? { app } : {}),
+      filters: s.filters,
+      created_at: s.createdAt,
     }));
     res.json(success(config.nodeId, {
       subscriptions: enriched,
@@ -333,7 +353,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     // aimeat_board_post also calls. It used to be written out here, and the tool surface then had a
     // thinner copy of it: no board load at all, so no access check, no price and no hook. The event
     // and the subscriber notification were the last two pieces still living only on this door.
-    const { title, body, category, tags, ttl_hours, ai_provenance, ai_provenance_id } = req.body ?? {};
+    const { title, body, category, tags, ttl_hours, max_cost, ai_provenance, ai_provenance_id } = req.body ?? {};
     const out = await createBoardPost({ storage, config }, {
       gaii: resolve(req),
       roles: await rolesWithOperator(storage, req.auth),
@@ -341,7 +361,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       scopes: req.auth!.scopes ?? [],
     }, {
       boardId: req.params.boardId as string,
-      title, body, category, tags, ttlHours: ttl_hours,
+      title, body, category, tags, ttlHours: ttl_hours, maxCost: max_cost,
       // How the post was made, as aimeat_board_post takes it (aiprov D5). The service refuses a
       // declaration the caller may not make before it charges the board's price.
       declaredProvenanceId: ai_provenance_id,
@@ -370,15 +390,13 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     // The anonymous-mode shared identity is not a principal here, the same rule GET /v1/boards
     // applies: with it, a private board answered 403 instead of 401 and consent was consulted on
     // behalf of a pseudo-identity.
-    const gaii = (req.auth && !isAnonymousPrincipal(req.auth)) ? resolveIdentity(req.auth, config.nodeId) : undefined;
-    const category = req.query.category as string | undefined;
-    const cursor = req.query.cursor as string | undefined;
-    const limit = Math.min(parseInt(req.query.limit as string ?? '20', 10), 100);
+    const gaii = readerOf(req);
 
-    // The board read, who may read it (services/boards/read-access.ts), the page, the flags and the
-    // classification are services/boards/posts-page.ts, which aimeat_board_read calls too. A page is
-    // `limit` live posts; the cursor for the next page is the last of them, cut before the flags.
-    const read = await boardPostsPage({ storage, config }, { reader: gaii, viewer: gaii, auth: req.auth }, boardId, { category, cursor, limit });
+    // The board read, who may read it (services/boards/read-access.ts), the page and its limit, the
+    // flags and the classification are services/boards/posts-page.ts, which aimeat_board_read calls too.
+    // A page is `limit` live posts; the cursor for the next page is the last of them, cut before the flags.
+    const read = await boardPostsPage({ storage, config }, { reader: gaii, viewer: gaii, auth: req.auth }, boardId,
+      { category: textQuery(req.query.category), cursor: textQuery(req.query.cursor), limit: req.query.limit });
     if ('missing' in read) {
       // A board that does not exist is named, as POST to its posts and aimeat_board_read name it. It
       // answered an empty page, which a caller read as a quiet board (CLI/MCP parity suite, 2026-12-14).
@@ -386,10 +404,10 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     if ('refusal' in read) {
-      res.status(read.refusal.status).json(error(config.nodeId, read.refusal.code, read.refusal.message));
+      refuse(req, res, read.refusal);
       return;
     }
-    const { page, posts } = read;
+    const { posts } = read;
     // Who the posters are, for the reader deciding whom to trust: notices published, thanks received,
     // since when. One grouped query for the page's distinct authors.
     const authors = await storage.boardAuthorStanding([...new Set(posts.map(p => p.authorGaii))]);
@@ -401,9 +419,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     const provById = await loadServedProvenanceMany(storage, config, posts.map(p => p.aiProvenanceId));
     // The content risk marks travel with each post to an AI reader (a credential that is not the person
     // in person); a held post's words are left out (services/content/risk-read.ts).
-    const rr = gaii
-      ? await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), boardRiskItems(read.board, posts))
-      : { items: posts.map(() => null), warning: null };
+    const rr = await riskOf(req, gaii, read.board, posts);
 
     res.json(success(config.nodeId, {
       ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
@@ -422,7 +438,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
         ...provenanceItemBlock(p.aiProvenanceId ? provById.get(p.aiProvenanceId) : undefined),
       } as Record<string, unknown>, rr.items[i] ?? null, ['title', 'body'])),
       total: posts.length,
-      cursor: page.length === limit ? page[page.length - 1]?.id : undefined,
+      cursor: read.cursor,
       authors,
     }));
   });
@@ -431,42 +447,28 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/boards/:boardId/posts/:postId', async (req, res) => {
     const boardId = req.params.boardId as string;
     const postId = req.params.postId as string;
-    const board = await storage.getBoard(boardId);
-    if (!board) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Board not found: ${boardId}`));
+    // The same steps as the posts listing (services/boards/posts-page.ts): the board's read rule, the
+    // classification and the flags, asked of the post and of the posts it answers.
+    const gaii = readerOf(req);
+    const read = await boardPostForReader({ storage, config }, { reader: gaii, viewer: gaii, auth: req.auth }, boardId, postId);
+    if ('missing' in read) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', read.missing === 'board' ? `Board not found: ${boardId}` : `Post not found: ${postId}`));
       return;
     }
-
-    // The same read rule as the posts listing (services/boards/read-access.ts). This door wrote its
-    // own copy of it, which an organism board would have passed to anyone signed in.
-    const gaii = (req.auth && !isAnonymousPrincipal(req.auth)) ? resolveIdentity(req.auth, config.nodeId) : undefined;
-    const readRefusal = await boardReadRefusal({ storage, config }, gaii, board, req.auth);
-    if (readRefusal) {
-      res.status(readRefusal.status).json(error(config.nodeId, readRefusal.code, readRefusal.message));
+    if ('refusal' in read) {
+      refuse(req, res, read.refusal);
       return;
     }
-
-    const stored = await storage.getPost(boardId, postId);
-    // A post the board's classification keeps from this reader reads as absent (plan doc-mvdipuyqraas, L1.3).
-    const [post] = stored ? await classifiedBoardPosts(readerFor({ storage, config }, req.auth), board, [stored]) : [];
-    if (!post) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Post not found: ${postId}`));
-      return;
-    }
-
-    // A post flags have hidden is refused to everyone but its author and the board's owner, who
-    // are the two who can appeal or remove it.
-    if (!maySeeHiddenPost(post, board, gaii) && (await hiddenBoardPostIds({ storage, config }, [post.id])).has(post.id)) {
-      res.status(403).json(error(config.nodeId, 'HIDDEN', 'Readers reported this post, so it is hidden until its author or the board owner reviews it. You can still read the other posts on this board.'));
-      return;
-    }
+    const { post } = read;
 
     // TARGET-058: this response IS one piece of content, so the record also rides the envelope
     // carrier and the HTTP headers — the same three planes every other single-item read serves.
     const prov = await loadServedProvenance(storage, config, post.aiProvenanceId);
     setProvenanceHeaders(res, prov);
     const standing = await storage.boardAuthorStanding([post.authorGaii]);
-    res.json(success(config.nodeId, {
+    const rr = await riskOf(req, gaii, read.board, [post]);
+    res.json(success(config.nodeId, withRisk({
+      ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
       id: post.id,
       board_id: post.boardId,
       author_gaii: post.authorGaii,
@@ -481,39 +483,36 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       ttl_expires_at: post.ttlExpiresAt,
       created_at: post.createdAt,
       ...provenanceItemBlock(prov),
-    }, [
+    } as Record<string, unknown>, rr.items[0] ?? null, ['title', 'body']), [
       { description: 'React to this post', method: 'POST', url: `/v1/boards/${boardId}/posts/${postId}/react` },
       { description: 'Reply to this post', method: 'POST', url: `/v1/boards/${boardId}/posts/${postId}/replies` },
     ]));
   });
 
-  // GET /v1/boards/:boardId/posts/:postId/replies — the replies under one notice, oldest first
+  // GET /v1/boards/:boardId/posts/:postId/replies — the replies under one notice, oldest first, a page
+  // at a time: `cursor` in the answer is there when more follow (services/boards/posts-page.ts).
   router.get('/v1/boards/:boardId/posts/:postId/replies', async (req, res) => {
     const boardId = req.params.boardId as string;
     const postId = req.params.postId as string;
-    const board = await storage.getBoard(boardId);
-    if (!board) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Board not found: ${boardId}`));
+    const gaii = readerOf(req);
+    const read = await boardRepliesPage({ storage, config }, { reader: gaii, viewer: gaii, auth: req.auth }, boardId, postId,
+      { cursor: textQuery(req.query.cursor), limit: req.query.limit });
+    if ('missing' in read) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', read.missing === 'board' ? `Board not found: ${boardId}` : `Post not found: ${postId}`));
       return;
     }
-    const gaii = (req.auth && !isAnonymousPrincipal(req.auth)) ? resolveIdentity(req.auth, config.nodeId) : undefined;
-    const readRefusal = await boardReadRefusal({ storage, config }, gaii, board, req.auth);
-    if (readRefusal) {
-      res.status(readRefusal.status).json(error(config.nodeId, readRefusal.code, readRefusal.message));
+    if ('refusal' in read) {
+      refuse(req, res, read.refusal);
       return;
     }
-    const parent = await storage.getPost(boardId, postId);
-    if (!parent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Post not found: ${postId}`));
-      return;
-    }
-    const replies = await classifiedBoardPosts(readerFor({ storage, config }, req.auth), board,
-      await withoutHiddenPosts({ storage, config }, board, gaii, await storage.listReplies(boardId, postId)));
+    const { replies } = read;
     const provById = await loadServedProvenanceMany(storage, config, replies.map(p => p.aiProvenanceId));
     const authors = await storage.boardAuthorStanding([...new Set(replies.map(p => p.authorGaii))]);
+    const rr = await riskOf(req, gaii, read.board, replies);
     res.json(success(config.nodeId, {
+      ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
       post_id: postId,
-      replies: replies.map(p => ({
+      replies: replies.map((p, i) => withRisk({
         id: p.id,
         author_gaii: p.authorGaii,
         body: p.body,
@@ -521,8 +520,9 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
         ttl_expires_at: p.ttlExpiresAt,
         created_at: p.createdAt,
         ...provenanceItemBlock(p.aiProvenanceId ? provById.get(p.aiProvenanceId) : undefined),
-      })),
+      } as Record<string, unknown>, rr.items[i] ?? null, ['body'])),
       total: replies.length,
+      cursor: read.cursor,
       authors,
     }));
   });
@@ -547,28 +547,18 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
 
   // DELETE /v1/boards/:boardId/posts/:postId — delete own post
   router.delete('/v1/boards/:boardId/posts/:postId', requireAuth(), requireRole('agent'), requireScope('social:write'), async (req, res) => {
-    const boardId = req.params.boardId as string;
-    const postId = req.params.postId as string;
-    const gaii = resolve(req);
-
-    const post = await storage.getPost(boardId, postId);
-    if (!post) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Post not found: ${postId}`));
+    // Who may (the author, the board's keeper, or an operator, whose act is on the operator trail) and
+    // what goes with the post are services/boards/post.ts deleteBoardPost.
+    const out = await deleteBoardPost({ storage, config }, {
+      gaii: resolve(req),
+      roles: await rolesWithOperator(storage, req.auth),
+      auth: req.auth,
+    }, { boardId: req.params.boardId as string, postId: req.params.postId as string });
+    if (!out.ok) {
+      res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;
     }
-
-    // Only the author or the board owner can delete a post
-    const board = await storage.getBoard(boardId);
-    if (post.authorGaii !== gaii && board?.ownerGaii !== gaii) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the author or board owner can delete this post'));
-      return;
-    }
-
-    await storage.deletePost(boardId, postId);
-    // The post's content risk marks go with it (content/risk-keys.ts).
-    if (board) await dropPersonRiskEntry(storage, ownerGhiiOf(board.ownerGaii), `board:${boardId}:${postId}`);
-    res.json(success(config.nodeId, { deleted: true, post_id: postId }));
-    emitChange('boards');
+    res.json(success(config.nodeId, { deleted: true, post_id: out.postId }));
   });
 
   // POST /v1/boards/:boardId/posts/:postId/react — react to a post
@@ -648,7 +638,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       pipeline: 'rest.board_reply',
     });
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      refuse(req, res, out);
       return;
     }
     const reply = out.reply;
@@ -667,8 +657,9 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
 
   // POST /v1/boards/:boardId/subscribe — subscribe to a board
   router.post('/v1/boards/:boardId/subscribe', requireAuth(), requireExternalPrincipal(), requireScope('social:read'), async (req, res) => {
-    // services/boards/write.ts — the same subscription aimeat_board_subscribe writes, with the
-    // visibility rule, the duplicate refusal and the change event in one place.
+    // services/boards/subscriptions.ts — the same subscription aimeat_board_subscribe writes, with the
+    // visibility rule, the rules of a callback address, the duplicate refusal and the change event in
+    // one place.
     const boardId = req.params.boardId as string;
     const { callback_url, filters } = req.body ?? {};
     const out = await subscribeToBoard({ storage, config }, {
@@ -677,7 +668,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       auth: req.auth,
     }, { boardId, callbackUrl: callback_url, filters });
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      refuse(req, res, out);
       return;
     }
     const sub = out.subscription;
@@ -718,8 +709,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    if (board.ownerGaii !== resolve(req) && !(await operatorOverride(storage, config, req.auth,
-      { ownerOf: board.ownerGaii, area: 'board', action: 'read', subject: board.name }))) {
+    if (!keepsBoard(board, resolve(req)) && !(await operatorActsOnBoard({ storage, config }, req.auth, board, 'read'))) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the board owner or operator can list subscribers'));
       return;
     }

@@ -14,6 +14,7 @@
  *   - createPost / createNotice / replyToPost / reactToPost / updatePost / deletePost / reportPost: participation
  *
  * @version-history
+ *   v1.2.0 — 2026-12-22 — listReplies reads the replies a page at a time (security review portion 32).
  *   v1.1.0 — 2026-08-30 — Boards are Core again (RFC §27): listPostsPage (cursor, authors, reply
  *     counts), getPost, listReplies, replyToPost, createNotice (title, category, lifetime), updatePost
  *     (resolve or extend), setRules, unsubscribe, reportPost; createBoard takes the board's rules.
@@ -106,10 +107,20 @@ export async function getPost(boardId, postId) {
   return data?.data || null;
 }
 
-/** The replies under a notice: { replies, authors }. */
-export async function listReplies(boardId, postId) {
-  const data = await apiGet(`/v1/boards/${enc(boardId)}/posts/${enc(postId)}/replies`);
-  return { replies: data?.data?.replies || [], authors: data?.data?.authors || {} };
+/**
+ * The replies under a notice, oldest first: { replies, authors, cursor }. One page is 100, and `cursor`
+ * is there when more follow. `atLeast` reads on until that many are there or the thread ends.
+ * @param {string} boardId @param {string} postId @param {{ cursor?: string, atLeast?: number }} [opts]
+ */
+export async function listReplies(boardId, postId, opts = {}) {
+  const thread = { replies: [], authors: {}, cursor: opts.cursor };
+  do {
+    const data = await apiGet(`/v1/boards/${enc(boardId)}/posts/${enc(postId)}/replies${thread.cursor ? `?cursor=${enc(thread.cursor)}` : ''}`);
+    thread.replies.push(...(data?.data?.replies || []));
+    Object.assign(thread.authors, data?.data?.authors || {});
+    thread.cursor = data?.data?.cursor;
+  } while (thread.cursor && thread.replies.length < (opts.atLeast || 0));
+  return thread;
 }
 
 /** Create a post in a board from one text (the organism panel's shape). */

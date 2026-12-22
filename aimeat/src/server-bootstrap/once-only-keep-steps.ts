@@ -21,6 +21,10 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-22 -- keepBoardReadersOnce: the apps, agents and ecosystem apps from before the board reads
+ *     asked social:read keep reading (security review portion 32, F-6e6b042596).
+ *   2026-12-22 -- clearErasedGroupMembersOnce, after the erased lock holders: an account erased before
+ *     that day leaves the group threads that still name it (security review portion 32, F-6630317ae2).
  *   2026-12-18 -- keepExtensionFilesWriteOnce: the apps published and the ecosystem apps approved before
  *     ctx.files.write asked them storage:write keep storing files through an extension (F-c93e56827c).
  *   2026-12-17 -- keepUnattendedActsForOnce: a schedule, a workflow or a data product saved before
@@ -166,6 +170,7 @@ import { reportErasureLeftoverSchedulesOnce } from '../services/erasure-leftover
 import { reportLostWorkspacesOnce } from '../services/workspace/lost-workspaces.js';
 import { moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
 import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
+import { clearErasedGroupMembersOnce } from '../services/conversation/erased-members.js';
 import { moveAppPartiesToTablesOnce } from '../services/app-parties/move-to-tables.js';
 import { moveRunsToTable } from '../services/workflow/run-table-move.js';
 import { settleUnknownCapabilityVisibilityOnce } from '../services/capabilities/visibility-words.js';
@@ -178,6 +183,7 @@ import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-ho
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
+import { keepBoardReadersOnce } from '../services/boards/read-scope.js';
 import { queueAfterListen } from './after-listen.js';
 import { clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
 
@@ -292,6 +298,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // Awaited, so no kept app meets the new rule first.
   await keepExtensionFilesWriteOnce(storage, config, { existedBefore: scopeStepsBegan })
     .catch(err => logger.error('Failed to keep the extension file writes of the earlier apps; the next boot tries again', { error: String(err) }));
+  // The apps, agents and ecosystem apps from before the board reads asked social:read keep reading the
+  // boards that are not open to everyone (services/boards/read-scope.ts; F-6e6b042596). Awaited, so no
+  // kept reader meets the new rule first.
+  await keepBoardReadersOnce(storage, config, { existedBefore: scopeStepsBegan })
+    .catch(err => logger.error('Failed to keep the board reads of the earlier apps and agents; the next boot tries again', { error: String(err) }));
   // A stored extension capability whose ref names no extension action gets the operator's disable
   // switch with a note, and nothing is deleted (services/capabilities/extension-ref.ts). Awaited, so no
   // invoke meets such a ref first.
@@ -352,6 +363,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // (services/csm/erased-lock-holders.ts). Awaited, so no request meets a later holder of the name as a lock's holder.
   await moveErasedLockHoldersOnce(storage, config)
     .catch(err => logger.error('Failed to move the schema locks of older account erasures; the next boot tries again', { error: String(err) }));
+  // The group threads that name an account erased before 2026-12-22 lose the name, and a member whose
+  // name was somebody else's when the thread was written in is named on the Security page
+  // (services/conversation/erased-members.ts). Awaited, so no request meets a later holder of the name as a member.
+  await clearErasedGroupMembersOnce(storage, config)
+    .catch(err => logger.error('Failed to clear erased accounts from the group threads; the next boot tries again', { error: String(err) }));
   // The schema locks under csm. that an account other than the CSM's registering account holds since
   // before 2026-11-08 go to that account, or to an erasure pseudonym; no lock's content changes
   // (services/csm/csm-lock-holders.ts). After the step above, whose pseudonyms it leaves as they are.

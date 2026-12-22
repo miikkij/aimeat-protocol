@@ -9,6 +9,8 @@
  *   listing and aimeat_board_read call this, so the rule has one home.
  *
  * @version-history
+ *   2026-12-22 — The person sees a hidden post their own agent wrote, or one on a board their agent
+ *     keeps (keepsBoard; security review portion 32, C2).
  *   2026-10-31 — The threshold counts reporting accounts, not flags: one person and their own agents
  *     are one reporter (secaudit2026oct31w2 round 10, W2-8).
  *   v1.0.0 — 2026-08-30 — Initial.
@@ -17,6 +19,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { BoardPostRecord, BoardRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config-types.js';
 import { activeReporterCount } from '../moderation-flags.js';
+import { keepsBoard, wrotePost } from './keeper.js';
 
 export type BoardModerationDeps = { storage: Storage; config: AimeatConfig };
 
@@ -39,9 +42,10 @@ export async function hiddenBoardPostIds(deps: BoardModerationDeps, postIds: str
     return hidden;
 }
 
-/** The author of a hidden post and the board's owner still see it; everyone else does not. */
+/** The author of a hidden post and the board's keeper still see it (keeper.ts: the person behind either
+ *  included); everyone else does not. */
 export function maySeeHiddenPost(post: Pick<BoardPostRecord, 'authorGaii'>, board: Pick<BoardRecord, 'ownerGaii'>, viewer: string | undefined): boolean {
-    return !!viewer && (viewer === post.authorGaii || viewer === board.ownerGaii);
+    return wrotePost(post, viewer) || keepsBoard(board, viewer);
 }
 
 /** `posts` minus the ones flags have hidden from this viewer. */

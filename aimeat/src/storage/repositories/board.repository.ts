@@ -11,6 +11,11 @@
  *   - BoardRepository: interface for board CRUD + visibility/members, posts CRUD, reactions, and subscriptions
  *
  * @version-history
+ *   v1.3.0 — 2026-12-22 — Security review portion 32: listReplies is paged and answers live rows,
+ *     deletePost takes the replies along (deletePostThread names them), changeBoardMembers replaces
+ *     updateBoardMembers and changes the row's own list, updateBoardVisibility writes only what it is
+ *     given, addReaction has a bound per person, listBoards takes `visibleTo`; countBoardsOfAccount,
+ *     deleteBoardSubscriptionsOf and recordBoardCallback are new.
  *   v1.2.0 — 2026-08-30 — listPosts contract: `cursor` is the id of the last post of the previous
  *     page and the result is the live (unexpired) top-level posts older than it; deleteBoard removes
  *     the board's subscriptions with its posts.
@@ -24,9 +29,26 @@ import type { BoardRecord, BoardPostRecord, BoardSubscriptionRecord, BoardRules,
 export interface BoardRepository {
   createBoard(board: BoardRecord): Promise<BoardRecord>;
   getBoard(id: string): Promise<BoardRecord | null>;
-  listBoards(opts?: { visibility?: string; ownerGaii?: string }): Promise<BoardRecord[]>;
-  updateBoardVisibility(id: string, visibility: string, federate?: boolean): Promise<BoardRecord | null>;
-  updateBoardMembers(id: string, allowedGaiis: string[]): Promise<BoardRecord | null>;
+  /**
+   * `visibleTo` leaves out every board `gaii` can have no reason to see: what stays is the public and
+   * system boards, the organism boards, the boards of the caller's own account and the boards that name
+   * the caller. The caller still asks the read rule of each; this only keeps other people's boards from
+   * being loaded. Without a `gaii` only public and system boards are answered.
+   */
+  listBoards(opts?: { visibility?: string; ownerGaii?: string; visibleTo?: { gaii?: string } }): Promise<BoardRecord[]>;
+  /** How many boards an account keeps: the person's own and those of every agent and app of theirs. */
+  countBoardsOfAccount(ownerGhii: string): Promise<number>;
+  /**
+   * Write the level, the federation flag, or both; an undefined one is left as the row has it, so a
+   * change of one never writes back an older value of the other. An organism's board stays unfederated.
+   */
+  updateBoardVisibility(id: string, visibility: string | undefined, federate?: boolean): Promise<BoardRecord | null>;
+  /**
+   * Add and remove names on the reader list of the row as it is at the write, so two changes at the
+   * same moment are both kept. 'full' when the change adds a name and the list would pass `max`; then
+   * nothing is written.
+   */
+  changeBoardMembers(id: string, change: { add: string[]; remove: string[]; max: number }): Promise<BoardRecord | 'full' | null>;
   /** Replace the board's own rules; null returns the board to the node's defaults. */
   updateBoardRules(id: string, rules: BoardRules | null): Promise<BoardRecord | null>;
   deleteBoard(id: string): Promise<boolean>;
@@ -35,8 +57,11 @@ export interface BoardRepository {
   listPosts(boardId: string, opts?: { category?: string; cursor?: string; limit?: number }): Promise<BoardPostRecord[]>;
   /** Move a post's expiry; the author extending a notice, or the sweep's clock being reset. */
   updatePostExpiry(boardId: string, postId: string, ttlExpiresAt: string): Promise<boolean>;
-  /** The replies under one notice, oldest first. listPosts leaves replies out; this is the only way to read them together. */
-  listReplies(boardId: string, postId: string): Promise<BoardPostRecord[]>;
+  /**
+   * One page of the live replies under one notice, oldest first (100 without a `limit`). `cursor` is the
+   * id of the last reply of the previous page. listPosts leaves replies out; this is the only way to read them together.
+   */
+  listReplies(boardId: string, postId: string, opts?: { cursor?: string; limit?: number }): Promise<BoardPostRecord[]>;
   /** How many replies each of `postIds` has, for a listing that says "5 replies" without loading them. */
   replyCounts(boardId: string, postIds: string[]): Promise<Record<string, number>>;
   /**
@@ -51,14 +76,21 @@ export interface BoardRepository {
   boardPostCounts(boardIds: string[]): Promise<Record<string, { posts: number; lastAt: string }>>;
   /** Posts published, thanks received and first-post date for each of `gaiis`, one grouped query. */
   boardAuthorStanding(gaiis: string[]): Promise<Record<string, BoardAuthorStanding>>;
+  /** Delete one post and the replies under it. False when there was no such post. */
   deletePost(boardId: string, postId: string): Promise<boolean>;
+  /** The same delete, answering the ids of every row it removed, in no order, for what else holds them. */
+  deletePostThread(boardId: string, postId: string): Promise<string[]>;
   /**
    * Delete EVERY post (across all boards) whose ttlExpiresAt has passed `nowIso` — one SQL DELETE,
    * no values loaded. Backs the board-post TTL cleanup job; readers still filter expired rows so a
    * post never reappears between sweeps. Returns the number of rows removed.
    */
   pruneExpiredBoardPosts(nowIso: string): Promise<number>;
-  addReaction(boardId: string, postId: string, emoji: string, gaii: string): Promise<boolean>;
+  /**
+   * Add `gaii`'s mark to the post as it is at the write, so two marks at the same moment are both kept.
+   * 'limit' when the person behind `gaii` already has `maxPerPerson` different marks on the post.
+   */
+  addReaction(boardId: string, postId: string, emoji: string, gaii: string, maxPerPerson?: number): Promise<boolean | 'limit'>;
   /**
    * Take back one's own reaction. The other half of addReaction, missing until 2026-09-06: a
    * reaction could be given and never withdrawn, on any surface, so a mis-tap was permanent.
@@ -72,4 +104,8 @@ export interface BoardRepository {
   listBoardSubscriptions(boardId: string): Promise<BoardSubscriptionRecord[]>;
   listSubscriptionsByAgent(gaii: string): Promise<BoardSubscriptionRecord[]>;
   deleteBoardSubscription(boardId: string, gaii: string): Promise<boolean>;
+  /** The subscriptions of several identities to one board, in one statement. Answers how many went. */
+  deleteBoardSubscriptionsOf(boardId: string, gaiis: string[]): Promise<number>;
+  /** One call to the callback address: a taken one sets the failures in a row to 0, a failed one adds 1. */
+  recordBoardCallback(boardId: string, gaii: string, ok: boolean): Promise<void>;
 }

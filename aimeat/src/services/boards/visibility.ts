@@ -15,6 +15,8 @@
  *   const out = await setBoardVisibility({ storage, config }, { gaii, roles }, board, { visibility, federate, publishGate });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-22 — The level is written only when it was asked for, and the public ceiling is counted again
+ *     after the write (security review portion 32, F-1236f8fbfc).
  *   2026-10-31 — The federation flag is written false for an organisation's board by the level that
  *     is written, the board's own when the publish gate kept it; it was decided by the asked level
  *     only, so a kept organisation level was stored federated (secaudit 2026-10-31 inv-13).
@@ -83,13 +85,22 @@ export async function setBoardVisibility(
         const ceiling = await publicBoardCeiling(deps, caller, 'public');
         if (ceiling) return ceiling;
     }
-    // The level written: the asked one, or the board's own when the gate kept it. An organisation's
-    // board is written never federated, whichever of the two it is (secaudit 2026-10-31 inv-13).
-    const stored = (visibility || board.visibility) as BoardRecord['visibility'];
-    const toOrganism = boardOrganismAudience(stored) !== null;
-    const updated = await storage.updateBoardVisibility(board.id, stored,
+    // The level is written only when it was asked for and the gate let it through: a change of the
+    // federation flag alone leaves the level the row has at the write, so it never opens again a board
+    // that was closed a moment earlier (F-1236f8fbfc). An organisation's board is written never
+    // federated, whichever level it is (secaudit 2026-10-31 inv-13).
+    const toOrganism = boardOrganismAudience(visibility ?? board.visibility) !== null;
+    const updated = await storage.updateBoardVisibility(board.id, visibility,
         toOrganism ? false : (typeof federate === 'boolean' ? federate : undefined));
     if (!updated) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to update board visibility' };
+    // Counted again with this board in it: two changes at the same moment both passed the count above.
+    if (visibility === 'public' && board.visibility !== 'public') {
+        const over = await publicBoardCeiling(deps, caller, 'public', 0);
+        if (over) {
+            await storage.updateBoardVisibility(board.id, board.visibility, board.federate ?? false);
+            return over;
+        }
+    }
     emitChange('boards');
     if (ask?.kind === 'ask' && input.publishGate) return { ok: true, board: updated, ...(await fileBoardAsk(deps, input.publishGate, ask, updated)) };
     return { ok: true, board: updated };

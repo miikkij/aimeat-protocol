@@ -23,6 +23,9 @@
  *   import { resolveTags, extractTags } from './site-tags.js';
  *   const html = await resolveTags(template, { config, storage, ownerGaii: SITE_OWNER_GAII });
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A board named in a tag is looked up among the node's own boards first, and its
+ *     posts are read as GET /v1/boards/:id/posts reads them for a caller with no sign-in, so a post flags
+ *     have hidden is not on the front page (security review portion 32, boards lead).
  *   v1.0.1 — 2026-10-05 — HTML is escaped with escapeHtml (utils/html-escape.ts), which escapes all five characters (secaudit 2026-10, C8).
  *   v1.0.0 — 2026-08-26 — Pure extraction from site.ts (v1.3.0): the tag grammar, escapeHtml, the
  *     config whitelist, the board renderer and the batching resolver move here as free functions
@@ -30,8 +33,12 @@
  *     private copies.
  */
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { Storage, BoardRecord } from '../storage/interface.js';
 import { escapeHtml } from '../utils/html-escape.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
+import { boardPostsPage } from './boards/posts-page.js';
+import { isOpenBoard } from './boards/read-scope.js';
+import { listOperatorGhiis } from './operators.js';
 
 /** The five things a portal template may pull in. */
 export type TagType = 'config' | 'memory' | 'storage' | 'kv' | 'board';
@@ -73,17 +80,35 @@ export function getConfigValue(config: AimeatConfig, key: string): string {
     return val != null ? String(val) : '';
 }
 
-/** Resolve a {{board:slug}} tag to HTML of recent posts. */
-export async function resolveBoardTag(storage: Storage, slug: string): Promise<string> {
-    // Find board by name or ID
-    const boards = await storage.listBoards();
-    const board = boards.find(b => b.name === slug || b.id === slug);
+/**
+ * The board a tag means: the one with that id, else the one with that name. Anyone may give a board any
+ * name, so a name is looked up among the node's own boards first: the system boards, then the public
+ * boards of an operator account, then the public board that has had the name longest. A board of another
+ * visibility is never what a tag means, and never stands in the way of one that is.
+ */
+async function boardForTag(deps: Pick<TagDeps, 'config' | 'storage'>, slug: string): Promise<BoardRecord | null> {
+    const { storage, config } = deps;
+    const byId = await storage.getBoard(slug);
+    if (byId) return isOpenBoard(byId) ? byId : null;
+    const named = async (visibility: 'system' | 'public') => (await storage.listBoards({ visibility }))
+        .filter(b => b.name === slug)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const [system] = await named('system');
+    if (system) return system;
+    const open = await named('public');
+    if (open.length < 2) return open[0] ?? null;
+    const operators = new Set(await listOperatorGhiis(storage, config));
+    return open.find(b => operators.has(ownerGhiiOf(b.ownerGaii))) ?? open[0];
+}
+
+/** Resolve a {{board:slug}} tag to HTML of recent posts, as a reader with no sign-in sees them. */
+export async function resolveBoardTag(deps: Pick<TagDeps, 'config' | 'storage'>, slug: string): Promise<string> {
+    const board = await boardForTag(deps, slug);
     if (!board) return '';
 
-    // Only system and public boards can be rendered in the portal
-    if (board.visibility !== 'system' && board.visibility !== 'public') return '';
-
-    const posts = await storage.listPosts(board.id, { limit: 5 });
+    // Posts that flags have hidden, or that the board's classification keeps from this reader, are left out.
+    const read = await boardPostsPage(deps, { reader: undefined, viewer: undefined, auth: null }, board.id, { limit: 5 });
+    const posts = 'posts' in read ? read.posts : [];
     if (posts.length === 0) return '<div class="board-posts"><p class="board-empty">No posts yet.</p></div>';
 
     const articles = posts.map(p => {
@@ -129,7 +154,7 @@ export async function resolveTags(template: string, deps: TagDeps): Promise<stri
     const boardSlugs = [...new Set(matches.filter(m => m[1] === 'board').map(m => m[2]))];
     const boardHtmlMap = new Map<string, string>();
     for (const slug of boardSlugs) {
-        boardHtmlMap.set(slug, await resolveBoardTag(storage, slug));
+        boardHtmlMap.set(slug, await resolveBoardTag(deps, slug));
     }
 
     return template.replace(TAG_REGEX, (_full, type: string, key: string) => {

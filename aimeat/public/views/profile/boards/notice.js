@@ -10,6 +10,8 @@
  * @structure renderNotice · replyBlock · toolsFold
  * @usage import { renderNotice } from './notice.js';
  * @version-history
+ *   v1.14.0 -- 2026-12-22 -- "Show more" under the replies when more follow; the counts then end in "+",
+ *     as on the board's notices (security review portion 32).
  *   v1.13.1 -- 2026-11-27 -- The board's name in the crumb, title and label is frame.js boardName.
  *   v1.13.0 -- 2026-10-08 -- The notice's text carries its AI label above it when one is owed
  *     (BoardNoticeText provenance, aiprov D10).
@@ -47,6 +49,7 @@ import { Note } from '/components/Note.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { TextArea } from '/components/TextField.js';
 import { Beside } from '/components/Layout.js';
+import { More } from '/components/List.js';
 import { BoardNoticeText } from '/components/BoardNotice.js';
 import { Message } from '/components/Message.js';
 
@@ -65,6 +68,8 @@ export function renderNotice(ctx, b, postId) {
   const thanked = (post.reactions?.thanks || []).some(g => who(g).owner === me);
   const thanks = (post.reactions?.thanks || []).length;
   const replies = n.replies || [];
+  const replyCount = `${replies.length}${n.cursor ? '+' : ''}`;
+  const moreReplies = () => ctx.loadMoreReplies(boardId, post.id);
   const authors = n.authors || {};
   const canManage = w.owner === me || ctx.isMine(b);
   const standing = post.author || authors[post.author_gaii];
@@ -74,7 +79,7 @@ export function renderNotice(ctx, b, postId) {
     { label: w.label },
     { label: rel(post.created_at), tone: 'dim' },
     { label: leftWords(post.ttl_expires_at), tone: 'sun' },
-    { label: c('repliesN', { n: replies.length }) },
+    { label: c('repliesN', { n: replyCount }) },
     { label: c('thanksN', { n: thanks }), tone: thanks ? 'coral' : 'dim' },
     ...(post.tags || []).slice(0, 4).map((tag) => ({ label: tag, key: tag, tone: 'dim' })),
   ];
@@ -101,8 +106,9 @@ export function renderNotice(ctx, b, postId) {
     after: html`<${ctx.ConfirmUI} />`,
     children: html`
       <${BoardNoticeText} provenance=${post.ai_provenance}>${post.body}<//>
-      <${PageSection} id="bp-replies" num="01" title=${c('secReplies')} count=${replies.length}>
+      <${PageSection} id="bp-replies" num="01" title=${c('secReplies')} count=${replyCount}>
         ${!replies.length ? html`<${Note} kind="quiet">${c('noReplies')}<//>` : replies.map(r => replyBlock(ctx, r, authors))}
+        ${n.cursor ? html`<${More} label=${c('showMore')} onMore=${moreReplies} />` : null}
         <${Beside} id="bp-reply" align="end" rule above="large" pad="large"
           side=${html`<${Actions}><${Loud} control disabled=${ctx.replying || !ctx.replyText.trim()} onClick=${sendReply}>${c('send')}<//><//>`}>
           <${TextArea} id="bp-reply-body" label=${c('reply')} rows=${2} value=${ctx.replyText} onInput=${(v) => ctx.setReplyText(v)} placeholder=${c('replyPlaceholder')} />

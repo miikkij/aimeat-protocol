@@ -11,6 +11,8 @@
  *   import { registerBoardsTools } from './boards.js';
  *   registerBoardsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-22 — The board-posts resource carries the content risk marks and names a missing permission
+ *     (security review portion 32: F-a692785ccb, F-6e6b042596).
  *   2026-11-14 — aimeat_board_members passes the session's caller object to setBoardMembersAs.
  *   2026-11-14 — aimeat_board_members calls services/boards/board-members.ts, which PATCH
  *     /v1/boards/:id/members calls too (developer approval 2026-11-14).
@@ -76,14 +78,16 @@ import type { Storage, BoardRecord } from '../storage/interface.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { createBoardReply, boardPostPrice } from '../services/boards/post.js';
+import { createBoardReply, boardPostPrice, DEFAULT_TTL_HOURS } from '../services/boards/post.js';
 import { boardPostsPage } from '../services/boards/posts-page.js';
 import {
-    createBoard, subscribeToBoard, reactToBoardPost, unreactToBoardPost,
+    createBoard, reactToBoardPost, unreactToBoardPost,
     deleteBoardById, boardRulesBlock, type BoardWriteCaller,
 } from '../services/boards/write.js';
+import { subscribeToBoard } from '../services/boards/subscriptions.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
 import { boardsVisibleTo } from '../services/boards/board-list.js';
+import { riskForRead, boardRiskItems, withRisk } from '../services/content/risk-read.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
@@ -93,17 +97,9 @@ import { resourceRefusal } from './resource-refusal.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 
 /**
- * How long a post lives when neither the post nor the board names a lifetime.
- *
- * A COPY of DEFAULT_TTL_HOURS in services/boards/post.ts, which that file does not export. It is
- * here so the create answer can say the number out loud: a board used as a catalogue emptied itself
- * a week after launch, and nothing an agent read at creation mentioned the week. Replace this with
- * the import once board-post.ts exports its constant.
- */
-const DEFAULT_POST_TTL_HOURS = 168;
-
-/**
- * The rules a board actually runs on, defaults filled in: what an author meets when posting.
+ * The rules a board actually runs on, defaults filled in: what an author meets when posting. The
+ * lifetime is said out loud because a board used as a catalogue emptied itself a week after launch, and
+ * nothing an agent read at creation mentioned the week.
  *
  * `rules` on a board is what its keeper SET, and it is absent when they set nothing, which is the
  * case that bit. The price is boardPostPrice's own answer for an empty post, so the board's price
@@ -119,7 +115,7 @@ function effectiveBoardRules(board: BoardRecord, config: AimeatConfig): Record<s
         posting: r.posting ?? defaultPosting,
         // Empty means any category, or none, is accepted.
         categories: r.categories ?? [],
-        default_ttl_hours: r.defaultTtlHours ?? DEFAULT_POST_TTL_HOURS,
+        default_ttl_hours: r.defaultTtlHours ?? DEFAULT_TTL_HOURS,
         post_cost: basePrice,
         post_cost_per_kb: basePrice > 0 ? config.boardPostCostPerKb : 0,
     };
@@ -159,8 +155,9 @@ export function registerBoardsTools(
 
     /** The boards this agent can see, in order: services/boards/board-list.ts, which GET /v1/boards
      *  asks too. The anonymous principal is asked as a caller with no identity. */
+    const listReader = () => ({ gaii: anonymous ? undefined : agentGaii, auth: caller().auth });
     function visibleBoards(): Promise<BoardRecord[]> {
-        return boardsVisibleTo(storage, { gaii: anonymous ? undefined : agentGaii, auth: caller().auth });
+        return boardsVisibleTo({ storage, config }, listReader());
     }
 
     /**
@@ -200,14 +197,18 @@ export function registerBoardsTools(
                 boardId, { limit: 50 });
             if ('missing' in read) return { contents: [{ uri: uri.toString(), text: 'Board not found' }] };
             if ('refusal' in read) {
+                // A missing permission is said as the rule says it; the others keep the resource's sentence.
+                if (read.refusal.code === 'SCOPE_DENIED') return resourceRefusal(uri, read.refusal.code, read.refusal.message);
                 return resourceRefusal(uri, 'ACCESS_DENIED', 'This board is not shared with you, so its posts cannot be read here. '
                     + 'Ask the board\'s owner to let you in, or list the boards you can read instead.');
             }
             const posts = read.posts;
+            // The content risk marks travel here as on aimeat_board_read; a held post's words are left out.
+            const rr = await riskForRead({ storage, config }, caller(), boardRiskItems(read.board, posts));
             return {
                 contents: [{
                     uri: uri.toString(),
-                    text: JSON.stringify(posts.map(p => ({
+                    text: JSON.stringify(posts.map((p, i) => withRisk({
                         id: p.id,
                         author_gaii: p.authorGaii,
                         title: p.title,
@@ -216,7 +217,7 @@ export function registerBoardsTools(
                         reactions: p.reactions,
                         reply_to: p.replyTo,
                         created_at: p.createdAt,
-                    }))),
+                    } as Record<string, unknown>, rr.items[i] ?? null, ['title', 'body']))),
                     mimeType: 'application/json',
                 }],
             };
@@ -304,8 +305,8 @@ export function registerBoardsTools(
             annotations: annotationsFor('aimeat_board_rules_set'),
         },
         async ({ board_id, rules }) => {
-            // The board read, the keeper rule (the exact identity that created the board, or an
-            // operator through operatorOverride, which writes the operator trail) and the write are
+            // The board read, the keeper rule (services/boards/keeper.ts, or an operator, whose act is
+            // on the operator trail) and the write are
             // services/boards/board-rules.ts, which PATCH /v1/boards/:id/rules calls too.
             const out = await setBoardRulesAs({ storage, config }, { gaii: agentGaii, auth: caller().auth }, board_id, rules);
             if (!out.ok) return { content: [{ type: 'text' as const, text: `${out.code}: ${out.message}` }], isError: true };
@@ -334,7 +335,7 @@ export function registerBoardsTools(
             annotations: annotationsFor('aimeat_board_subscribe'),
         },
         async ({ board_id, callback_url, filters }) => {
-            // services/boards/write.ts — the same subscription POST /v1/boards/:id/subscribe writes,
+            // services/boards/subscriptions.ts — the same subscription POST /v1/boards/:id/subscribe writes,
             // with the same visibility rule, the same duplicate refusal and the same change event.
             const out = await subscribeToBoard({ storage, config }, await boardCaller(), {
                 boardId: board_id, callbackUrl: callback_url, filters,

@@ -35,6 +35,8 @@
  *   if (refusal) return fail(refusal.message);
  *   const shown = await classifiedBoardPosts(readerFor({ storage, config }, req.auth), board, posts);
  * @version-history
+ *   v1.4.0 — 2026-12-22 — The reader list serves a shared board only, so a board set to `private` is read
+ *     by its keeper alone (security review portion 32, F-27c769e8b8); the keeper is keeper.ts keepsBoard.
  *   v1.3.0 — 2026-12-13 — The person reads a private board their own agent keeps (personOwnsPrincipal,
  *     the 2026-09-08 rule); before, it answered 403 CONSENT_REQUIRED (security review M3, decision 4).
  *   v1.2.0 — 2026-10-18 — classifiedBoardPosts: a post reads as its board's classification (plan
@@ -48,7 +50,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardRecord, BoardPostRecord } from '../../storage/interface.js';
 import type { ContentReader } from '../classification/reader.js';
 import { boardPostTarget } from '../classification/containers.js';
-import { isSameOwner, personOwnsPrincipal } from '../../utils/gaii.js';
+import { isSameOwner } from '../../utils/gaii.js';
+import { keepsBoard } from './keeper.js';
 import { checkConsentForRead, auditDataAccess } from '../consent.js';
 import { parseAudience, audienceAllows, type Audience, type AudienceAuth } from '../audience.js';
 
@@ -76,8 +79,11 @@ export async function organismBoardAdmits(
 
 export interface BoardReadRefusal {
     status: number;
-    code: 'AUTH_REQUIRED' | 'CONSENT_REQUIRED' | 'ACCESS_DENIED';
+    /** HIDDEN, THREAD_DEPTH and SCOPE_DENIED come from the read steps around this rule (posts-page.ts, read-scope.ts). */
+    code: 'AUTH_REQUIRED' | 'CONSENT_REQUIRED' | 'ACCESS_DENIED' | 'HIDDEN' | 'THREAD_DEPTH' | 'SCOPE_DENIED';
     message: string;
+    /** The permission words a SCOPE_DENIED asks for. */
+    scopeNeeded?: string[];
 }
 
 /**
@@ -107,11 +113,14 @@ export async function boardReadRefusal(
     }
 
     // isSameOwner only grants access on shared boards: another agent of the same person does not read
-    // a private board. The PERSON does: a board their agent keeps is theirs (personOwnsPrincipal, the
+    // a private board. The PERSON does: a board their agent keeps is theirs (keeper.ts keepsBoard, the
     // rule services/access-guard.ts reads, ruled 2026-09-08; one direction, never agent to person).
-    const sameOwnerAccess = board.visibility === 'shared' && isSameOwner(board.ownerGaii, gaii);
-    if (board.ownerGaii === gaii || personOwnsPrincipal(gaii, board.ownerGaii) || sameOwnerAccess
-        || board.allowedGaiis.includes(gaii)) return null;
+    // The reader list serves the shared level and no other: `private` is "only the account that made the
+    // board reads it", as the page and the contract say, so a board narrowed to it keeps its list and
+    // stops serving it, and the list counts again when the board is shared again (security review
+    // portion 32, F-27c769e8b8).
+    const shared = board.visibility === 'shared';
+    if (keepsBoard(board, gaii) || (shared && (isSameOwner(board.ownerGaii, gaii) || board.allowedGaiis.includes(gaii)))) return null;
 
     if (!config.consentEnabled) {
         return { status: 403, code: 'ACCESS_DENIED', message: 'You do not have access to this board' };
