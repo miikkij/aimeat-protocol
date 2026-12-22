@@ -112,6 +112,11 @@ export const boardMethods = {
     return result.changes > 0;
   },
 
+  async holdBoard(this: SqliteStorage, id: string): Promise<boolean> {
+    // A transaction here holds every other write back, so the answer stands until it ends.
+    return !!this.db.prepare('SELECT 1 FROM boards WHERE id = ?').get(id);
+  },
+
   async createReply(this: SqliteStorage, reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null> {
     // In one transaction: a write that calls another write waits its turn, so a delete could land in between.
     return this.transaction(async () => {

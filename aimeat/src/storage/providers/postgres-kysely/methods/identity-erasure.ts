@@ -42,7 +42,7 @@
  */
 import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
-import { deleteRepliesUnderDb } from './board-threads.js';
+import { deleteRepliesUnderDb, lockBoardsOfDb } from './board-threads.js';
 import { partyIdentities, erasedPartyPseudonym } from '../../../erased-party.js';
 import { erasedCortexParts } from '../../../erased-cortex.js';
 import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
@@ -57,6 +57,8 @@ type Db = Kysely<DB>;
  * GHII, so most of what a person has is written under that identity rather than an agent's.
  */
 export async function cascadeDeleteIdentityData(db: Db, gaii: string): Promise<void> {
+  // Held already when the caller locked the boards of the whole account (deleteOwnerCascade, deleteAgent).
+  await lockBoardsOfDb(db, [gaii]);
   // Memory and micro-memory
   await db.deleteFrom('Memory').where('ownerGaii', '=', gaii).execute();
   // The kept totals of this identity (migration 0125). AFTER the memory delete, whose trigger appends

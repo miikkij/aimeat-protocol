@@ -50,19 +50,25 @@ export function ownerMailbox(auth: ActingPrincipal, nodeId: string): string {
   return `${auth.owner}@${nodeId}`;
 }
 
+/** A notice is stored within this time of its message. */
+const SAME_ARRIVAL_MS = 5_000;
+
 /**
- * Remove the notices that quote this message. A delivered message's notice names it in the reply
- * button (`replyTo`). A contact request's notice and an announcement's have no such button, so they
- * are found by their thread and by the preview they carry.
+ * Remove the notices that quote this message: the ones that name it (`messageId`). A notice stored
+ * before 2026-12-22 has no such field. It names the message in its reply button, or, for a contact
+ * request, is found by its thread, its preview and the moment the message arrived: two messages may
+ * open with the same words.
  */
 async function removeNoticesOf(storage: Storage, owner: string, message: DirectMessageRecord): Promise<number> {
   const threads = [`/v1/profile#inbox/req:${message.conversationId}`, `/v1/profile#inbox/${message.conversationId}`];
+  const arrived = Date.parse(message.deliveredAt ?? message.createdAt);
   const preview = messagePreviewWithAttachments(message.body, message.attachments);
   const refs = (await storage.listMemory(owner, { prefix: NOTIF_PREFIX }))
     .filter(r => {
-      const v = r.value as { link?: string; actions?: Array<{ replyTo?: string }>; i18n?: { vars?: { preview?: unknown } } } | null;
-      const repliesTo = v?.actions?.find(a => a.replyTo)?.replyTo;
-      return repliesTo ? repliesTo === message.id : threads.includes(v?.link ?? '') && v?.i18n?.vars?.preview === preview;
+      const v = r.value as { messageId?: string; link?: string; actions?: Array<{ replyTo?: string }>; i18n?: { vars?: { preview?: unknown } } } | null;
+      const named = v?.messageId ?? v?.actions?.find(a => a.replyTo)?.replyTo;
+      if (named) return named === message.id;
+      return threads.includes(v?.link ?? '') && v?.i18n?.vars?.preview === preview && Math.abs(Date.parse(r.createdAt) - arrived) < SAME_ARRIVAL_MS;
     })
     .map(r => ({ ownerGaii: owner, key: r.key }));
   return refs.length ? storage.bulkDeleteMemory(refs) : 0;

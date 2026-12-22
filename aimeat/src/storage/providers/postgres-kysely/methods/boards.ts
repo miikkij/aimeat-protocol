@@ -29,7 +29,7 @@ import type { BoardPostRecord, BoardRecord, BoardSubscriptionRecord, BoardRules,
 import type { Board, BoardPost, BoardSubscription } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
-import { deleteRepliesUnderDb } from './board-threads.js';
+import { deleteRepliesUnderDb, lockBoardDb } from './board-threads.js';
 import { ownerGhiiOf } from '../../../../utils/gaii.js';
 import { changedMembers, withReaction, withoutReaction, type Reactions } from '../../../board-changes.js';
 
@@ -119,17 +119,25 @@ export const boardMethods = {
     });
   },
   async deleteBoard(this: PostgresKyselyStorage, id: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('Board').where('boardId', '=', id).executeTakeFirst();
-    await this.db.deleteFrom('BoardPost').where('boardId', '=', id).execute();
-    // A subscription to a board that no longer exists is a phantom row on the subscriber's list,
-    // and until 2026-08-30 every deleted board left one behind per follower.
-    await this.db.deleteFrom('BoardSubscription').where('boardId', '=', id).execute();
-    return Number(r.numDeletedRows ?? 0) > 0;
+    // The board first: a post being stored holds it, so the statements after it see that post.
+    return this.transaction(async () => {
+      const r = await this.db.deleteFrom('Board').where('boardId', '=', id).executeTakeFirst();
+      await this.db.deleteFrom('BoardPost').where('boardId', '=', id).execute();
+      // A subscription to a board that no longer exists is a phantom row on the subscriber's list,
+      // and until 2026-08-30 every deleted board left one behind per follower.
+      await this.db.deleteFrom('BoardSubscription').where('boardId', '=', id).execute();
+      return Number(r.numDeletedRows ?? 0) > 0;
+    });
+  },
+
+  async holdBoard(this: PostgresKyselyStorage, id: string): Promise<boolean> {
+    return !!(await this.db.selectFrom('Board').select('boardId').where('boardId', '=', id).forKeyShare().executeTakeFirst());
   },
 
   async createReply(this: PostgresKyselyStorage, reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null> {
-    // The answered post is locked against its delete until the reply is stored; a delete that runs now is waited for.
+    // The board, then the answered post, are held against a delete until the reply is stored; a delete that runs now is waited for.
     return this.transaction(async () => {
+      if (!(await this.holdBoard(reply.boardId))) return null;
       const parent = await this.db.selectFrom('BoardPost').select('postId').where('boardId', '=', reply.boardId).where('postId', '=', reply.replyTo).forKeyShare().executeTakeFirst();
       return parent ? this.createPost(reply) : null;
     });
@@ -185,6 +193,7 @@ export const boardMethods = {
   },
   async deletePostThread(this: PostgresKyselyStorage, boardId: string, postId: string): Promise<string[]> {
     return this.transaction(async () => {
+      await lockBoardDb(this.db, boardId);
       const gone = await this.db.deleteFrom('BoardPost').where('boardId', '=', boardId).where('postId', '=', postId).returning(['boardId', 'postId']).execute();
       return [...gone, ...await deleteRepliesUnderDb(this.db, gone)].map(r => r.postId);
     });
@@ -252,7 +261,10 @@ export const boardMethods = {
   async pruneExpiredBoardPosts(this: PostgresKyselyStorage, nowIso: string): Promise<number> {
     // One cross-board DELETE. Until 2026-08-17 this backend never removed expired posts at all:
     // listPosts only filtered them out, so the rows accumulated forever on production.
-    const r = await this.db.deleteFrom('BoardPost').where('ttlExpiresAt', 'is not', null).where('ttlExpiresAt', '<', new Date(nowIso)).executeTakeFirst();
+    // A row another write holds is left for the next sweep: waiting for it, with rows held, could end
+    // that write with a deadlock.
+    const r = await this.db.deleteFrom('BoardPost').where('id', 'in', eb => eb.selectFrom('BoardPost').select('id')
+      .where('ttlExpiresAt', 'is not', null).where('ttlExpiresAt', '<', new Date(nowIso)).forUpdate().skipLocked()).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
   async addReaction(this: PostgresKyselyStorage, boardId: string, postId: string, emoji: string, gaii: string, maxPerPerson?: number): Promise<boolean | 'limit'> {
@@ -312,8 +324,11 @@ export const boardMethods = {
   },
   async deleteBoardSubscriptionsOf(this: PostgresKyselyStorage, boardId: string, gaiis: string[]): Promise<number> {
     if (!gaiis.length) return 0;
-    const r = await this.db.deleteFrom('BoardSubscription').where('boardId', '=', boardId).where(sql<boolean>`"gaii" = ANY(${gaiis})`).executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0);
+    return this.transaction(async () => {
+      await lockBoardDb(this.db, boardId);
+      const r = await this.db.deleteFrom('BoardSubscription').where('boardId', '=', boardId).where(sql<boolean>`"gaii" = ANY(${gaiis})`).executeTakeFirst();
+      return Number(r.numDeletedRows ?? 0);
+    });
   },
   async recordBoardCallback(this: PostgresKyselyStorage, boardId: string, gaii: string, ok: boolean): Promise<void> {
     await this.db.updateTable('BoardSubscription').set({ failureCount: ok ? 0 : sql<number>`"failureCount" + 1` }).where('boardId', '=', boardId).where('gaii', '=', gaii).execute();

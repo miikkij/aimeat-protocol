@@ -260,6 +260,8 @@ export async function createBoardPost(
     // apart, a failed post write after the debit charged the author for a post that was never stored
     // (QA audit E6-03). A provenance refusal thrown inside rolls the charge back too.
     const post = await storage.transaction(async () => {
+        // Deleted since it was read above: nothing is charged and nothing is stored.
+        if (!(await storage.holdBoard(input.boardId))) return 'no board' as const;
         if (charged > 0) {
             const debited = await storage.debitBalance(caller.gaii, charged);
             if (!debited) {
@@ -304,6 +306,7 @@ export async function createBoardPost(
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
         });
     });
+    if (post === 'no board') return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
     if (!post) {
         return { ok: false, status: 402, code: 'INSUFFICIENT_MORSELS', message: `Posting costs ${charged} morsels` };
     }

@@ -53,6 +53,11 @@ export interface BoardRepository {
   /** Replace the board's own rules; null returns the board to the node's defaults. */
   updateBoardRules(id: string, rules: BoardRules | null): Promise<BoardRecord | null>;
   deleteBoard(id: string): Promise<boolean>;
+  /**
+   * Hold the board against its delete until the open transaction ends; false when it is gone. Called
+   * first in the transaction, so a post written in it never stays behind on a deleted board.
+   */
+  holdBoard(id: string): Promise<boolean>;
   createPost(post: BoardPostRecord): Promise<BoardPostRecord>;
   /** Store a reply while the post it answers is there. Null when that post is gone, also when its delete runs now. */
   createReply(reply: BoardPostRecord & { replyTo: string }): Promise<BoardPostRecord | null>;

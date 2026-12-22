@@ -7,6 +7,8 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-22 — deleteOrganism deletes the board before its posts, the order every board delete has
+ *     (board-threads.ts) (security review portion 32).
  *   2026-12-14 — addOrganismMemberName and removeOrganismMemberName: one name onto or off the member
  *     list (and the admins list) in one statement, so two membership changes at once both stay.
  *     addOrganismOwnerName and removeOrganismOwnerName do the same for the owner list; the removal's
@@ -280,9 +282,9 @@ export const organismMethods = {
       await this.db.deleteFrom('OrganismReputation').where('organismId', '=', id).execute();
       if (org) {
         if (org.boardId) {
+          await this.db.deleteFrom('Board').where('boardId', '=', org.boardId).execute();
           await this.db.deleteFrom('BoardPost').where('boardId', '=', org.boardId).execute();
           await this.db.deleteFrom('BoardSubscription').where('boardId', '=', org.boardId).execute();
-          await this.db.deleteFrom('Board').where('boardId', '=', org.boardId).execute();
         }
         // The organism's content under its key namespace, across every owner (as the SQLite twin).
         const orgKey = `organism.${id}`;

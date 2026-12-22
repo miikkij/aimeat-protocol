@@ -466,7 +466,7 @@ export async function fanOutToParticipants(
     // an agent's copy lands in its owner's mailbox, and the owner did not write it.
     if (msg.senderGhii !== mailbox) {
       await notify(storage, mailbox, {
-        type: 'direct_message',
+        type: 'direct_message', messageId: msg.id,
         title: convo.subject ? `${convo.subject} — ${msg.senderGhii}` : `New message from ${msg.senderGhii}`,
         body: messagePreviewWithAttachments(msg.body, msg.attachments),
         link: `/v1/profile#inbox/${convo.id}`,

@@ -26,6 +26,7 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-22 — `messageId`: the notice of a message names it, so its delete finds the notice (security review portion 32).
  *   2026-12-22 — A sender's notices are limited per person and the kept number is bounded
  *     (notifications/retention.ts; F-a68aeef88b, F-fff3296da0). The push for the notices of a window reads
  *     the settings and the notices again and the window's entry goes when it ends (F-01a0b70562,
@@ -224,6 +225,8 @@ export interface NotifyInput {
    * the flow that decides it marks every notice with this ref answered (services/notifications/answers.ts).
    */
   ref?: string;
+  /** The message this notice tells about: deleting the message removes the notice (direct-message-delete.ts). */
+  messageId?: string;
   /**
    * The recipient's name came from another person's input: write nothing when this node has no such
    * account, so that no notice waits for whoever registers the name later (F-ccac36c162).
@@ -387,7 +390,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       ownerGaii: recipientGhii,
       value: {
         id, type: input.type, title: input.title, body: input.body ?? '', link: input.link ?? '', actions, read: false, createdAt: now,
-        source, ...(input.i18n ? { i18n: input.i18n } : {}), ...(quiet ? { held: true } : {}), ...(input.ref ? { ref: input.ref } : {}),
+        source, ...(input.i18n ? { i18n: input.i18n } : {}), ...(quiet ? { held: true } : {}), ...(input.ref ? { ref: input.ref } : {}), ...(input.messageId ? { messageId: input.messageId } : {}),
       },
       visibility: 'private',
       tags: ['notif'],

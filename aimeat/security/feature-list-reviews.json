@@ -44,7 +44,7 @@
       "digest": "sha256:a877335b7f85c3a163f0d6c2"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:6a9f0b5f01391f4b9a1d22ad"
+      "digest": "sha256:96b856edd67b775c340d86b4"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-22",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:3e88675cdbca0ca40c6e8797"
+      "digest": "sha256:a6ac0178e437e7a60ee3ee1f"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-16",
@@ -896,7 +896,7 @@
       "aimeat/src/routes/agents/permission-allow.ts": "6624292299a0247a",
       "aimeat/src/services/agent/refusals.ts": "cd046987204ede6f",
       "aimeat/src/services/place-agent-scopes.ts": "6f5199b53f5ed860",
-      "aimeat/src/routes/ecosystem-apps.ts": "2275a24781b2749a",
+      "aimeat/src/routes/ecosystem-apps.ts": "594f6042fcffefbd",
       "aimeat/src/routes/ecosystem-apps-reconnect.ts": "fe3694c59c04e72b",
       "aimeat/src/services/ecosystem/access.ts": "5116793e3d6ff610",
       "aimeat/src/services/ecosystem/automation-advisories.ts": "ca57bc645a9e1fb5",
@@ -1192,7 +1192,7 @@
       "aimeat/src/services/boards/board-rules.ts": "41c5bf7fc788e42e",
       "aimeat/src/services/boards/keeper.ts": "a359f24352265585",
       "aimeat/src/services/boards/moderation.ts": "4ff6a7aa6a6fbc4e",
-      "aimeat/src/services/boards/post.ts": "8ba61f510459f9df",
+      "aimeat/src/services/boards/post.ts": "a9bf7b8813e72359",
       "aimeat/src/services/boards/posts-page.ts": "aa39f59c72358657",
       "aimeat/src/services/boards/read-access.ts": "288e0ee0fc428252",
       "aimeat/src/services/boards/read-scope.ts": "caff6036259f55a2",

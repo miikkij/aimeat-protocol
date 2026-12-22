@@ -402,12 +402,20 @@ export async function refreshSupportParticipants(
 
   // The asker, while they are in the thread: an erased account is in no thread, and `createdBy` then
   // holds the erasure's pseudonym.
+  // An operator who was in the thread and is not in the row any more was erased since: not put back.
   const membersOf = (thread: ConversationRecord): string[] =>
-    [...new Set([...(!thread.remote && thread.participants.includes(thread.createdBy) ? [thread.createdBy] : []), ...operators])];
+    [...new Set([...(!thread.remote && thread.participants.includes(thread.createdBy) ? [thread.createdBy] : []),
+      ...operators.filter(o => thread.participants.includes(o) || !convo.participants.includes(o))])];
   const merged = membersOf(convo);
   const unchanged = merged.length === convo.participants.length && merged.every(p => convo.participants.includes(p));
   if (unchanged) return convo;
 
-  // Made again from the row as it stands at the write: the asker may have been erased since it was read.
-  return (await setParticipants(ctx, convo.id, membersOf)) ?? convo;
+  // Made again from the row as it stands at the write: a member may have been erased since it was read.
+  const written = await setParticipants(ctx, convo.id, membersOf);
+  // An operator this write added was in no thread their erasure could clear, so they are asked again.
+  const added = operators.filter(o => !convo.participants.includes(o));
+  const still = added.length ? await listOperatorGhiis(ctx.storage, config) : [];
+  const left = added.filter(o => !still.includes(o));
+  if (!left.length) return written ?? convo;
+  return (await setParticipants(ctx, convo.id, thread => thread.participants.filter(m => !left.includes(m)))) ?? convo;
 }

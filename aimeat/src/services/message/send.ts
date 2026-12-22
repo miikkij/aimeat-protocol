@@ -465,7 +465,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       // The bell names the agent too when one sent this in the sender's name.
       const who = input.sentByAgent ? `${senderGhii} (${input.sentByAgentName || parseGaiiLoose(input.sentByAgent).agent})` : senderGhii;
       await notify(storage, deliveryGhii, {
-        type: isRequest ? 'direct_message_request' : 'direct_message',
+        type: isRequest ? 'direct_message_request' : 'direct_message', messageId: id,
         title: isRequest ? `${who} wants to message you` : `New message from ${who}`,
         body: messagePreviewWithAttachments(body, attachments),
         i18n: { key: isRequest ? 'direct_message_request' : 'direct_message', vars: { who, preview: messagePreviewWithAttachments(body, attachments) } },

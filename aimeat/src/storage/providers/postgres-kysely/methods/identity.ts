@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-22 — deleteAgent locks the boards it changes first (board-threads.ts) (security review portion 32).
  *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), LIMIT in the query (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed: the agents of given names in one filtered query (security review
  *     portion 23, F-7a0def8bfe).
@@ -65,6 +66,7 @@ import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError, scopeListIs } from '../helpers.js';
 import { floorListOf } from '../../../scope-list.js';
 import { deleteOwnerCascade, cascadeDeleteIdentityData, settleDeletedAgentWorkDb } from './owner-cascade.js';
+import { lockBoardsOfDb } from './board-threads.js';
 import { clearGrantsToIdentityDb } from './grantee-erasure.js';
 import { clearDeletedAgentV2Db } from './agent-v2-erasure.js';
 
@@ -338,6 +340,7 @@ export const identityMethods = {
   async deleteAgent(this: PostgresKyselyStorage, gaii: string): Promise<boolean> {
     try {
       return await this.transaction(async () => {
+        await lockBoardsOfDb(this.db, [gaii]);
         // The agent's work first, by the rule an erasure follows: open work is cancelled and what was
         // held for it goes back, to the requester or to this agent's owner, and what stays keeps the
         // agent's identity, because its owner is still here.

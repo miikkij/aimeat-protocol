@@ -467,13 +467,13 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                     { point: 'intake', text: contentRiskMessageText(peerSubject, broadcast.body) });
                 await notify(storage, g.ghii, isRequest ? {
                     // A held first contact: the same bell an ordinary first message rings.
-                    type: 'direct_message_request',
+                    type: 'direct_message_request', messageId: id,
                     title: `${senderGhii} wants to message you`,
                     body: messagePreview(broadcast.body ?? ''),
                     link: `/v1/profile#inbox/req:${conversationId}`,
                     i18n: { key: 'direct_message_request', vars: { who: senderGhii, preview: messagePreview(broadcast.body ?? '') } },
                 } : {
-                    type: 'direct_message',
+                    type: 'direct_message', messageId: id,
                     title: `Announcement from ${senderGhii}`,
                     body: messagePreview(broadcast.body ?? ''),
                     link: `/v1/profile#inbox/${conversationId}`,

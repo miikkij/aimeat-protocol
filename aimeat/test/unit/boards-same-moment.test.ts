@@ -100,7 +100,8 @@ for (const provider of ['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])]) {
         const first = await reply('bob');
         await Promise.all([reply('carol'), reply('dave'), deleteBoardPost({ storage, config }, as(who('alice')), { boardId: board.id, postId: post.id }), reply('erin'),
           ...(first.ok ? [createBoardReply({ storage, config }, as(who('frank')), { boardId: board.id, postId: first.reply.id, body: 'an answer to it', pipeline: 'test' })] : [])]);
-        expect(await storage.boardPostCounts([board.id])).toEqual({});
+        for (const above of [post.id, ...(first.ok ? [first.reply.id] : [])]) expect(await storage.listReplies(board.id, above)).toEqual([]);
+        expect(await storage.getPost(board.id, post.id)).toBeNull();
       }
     });
 

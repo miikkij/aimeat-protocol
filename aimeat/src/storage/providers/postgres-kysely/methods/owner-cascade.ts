@@ -36,6 +36,8 @@
  *   - deleteOwnerCascade(db, name) — agents + GHIIs through the cascade, then the owner-level tables
  * @usage Called by identityMethods.deleteOwner inside one db.transaction().
  * @version-history
+ *   2026-12-22 — deleteOwnerCascade locks the boards it changes before anything else, so two erasures
+ *     at once wait for each other (board-threads.ts) (security review portion 32).
  *   2026-11-20 — deleteOwnerCascade pseudonymises the person's agents as the maker in the value
  *     signals of other people's records (methods/value.ts).
  *   2026-11-08 — deleteOwnerCascade keeps the person's schema locks in force under the erasure's
@@ -110,6 +112,7 @@ import { pseudonymiseSchemaLocksDb } from './schema-lock-erasure.js';
 import {
   cascadeDeleteIdentityData, deleteInstalledCortexesDb, deleteEcosystemAppsDb, deleteAccountCredentialsDb,
 } from './identity-erasure.js';
+import { lockBoardsOfDb } from './board-threads.js';
 
 export {
   pseudonymiseLedgerPartyDb, settleLeavingPartyWorkDb, settleErasedPartyWorkDb, settleDeletedAgentWorkDb,
@@ -200,6 +203,7 @@ export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean>
   // The ecosystem apps the person connected act for them under `eco:<app>#<name>@<node>`, as agents do.
   const ecoApps = await db.selectFrom('EcosystemApp').select('geai').where('owner', '=', name).execute();
   const actors = [...agents.map(a => a.gaii), ...ecoApps.map(e => e.geai)];
+  await lockBoardsOfDb(db, [...ghiis.map(g => g.ghii), ...actors]);
   const pseudonym = erasedPartyPseudonym();
   await settleErasedPartyWorkDb(db, name, ghiis.map(g => g.ghii), pseudonym, actors);
   // The classification audit of OTHER people's content, where this person was the reader: the row is

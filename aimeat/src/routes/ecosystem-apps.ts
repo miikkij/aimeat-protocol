@@ -22,6 +22,7 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-22 — Approving a new key ends the push devices registered under the old one too (security review portion 32).
  *   2026-12-13 — An approval by a session on a personal access token records that token on the app
  *     (`approvedByPat`); revoking the token sets the app's status to 'revoked' and ends its sessions,
  *     and keeps its record and data. A token revoked while the approval is written answers 401 and
@@ -115,6 +116,7 @@ import { reconnectView } from './ecosystem-apps-reconnect.js';
 import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-scopes.js';
 import { approvableDataAreas } from '../services/ecosystem/access.js';
 import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/owner/pat-approvals.js';
+import { endDevicesRegisteredBy } from '../services/notifications/push-devices.js';
 import { patApprovalHooks } from './agents/pat-approval-hooks.js';
 
 /** Hello-integration request codes expire after 30 minutes (parallel to device-auth). */
@@ -455,6 +457,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
         for (const s of await storage.listActiveSessions(request.ownerName)) {
           if (s.gaii === geai) await storage.revokeSession(s.sessionId);
         }
+        await endDevicesRegisteredBy(storage, request.ownerName, geai);
       }
       // Re-approval: re-pin the key + refresh the grant rather than duplicating the principal.
       await storage.updateEcosystemApp(geai, {

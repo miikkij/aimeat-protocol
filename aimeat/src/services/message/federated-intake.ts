@@ -285,7 +285,7 @@ export async function receiveFederatedMessage(
         const who = sentBy.sentByAgent ? `${message.senderGhii} (${sentBy.sentByAgentName || sentByParsed.agent})` : message.senderGhii;
         const preview = messagePreviewWithAttachments(message.body ?? '', attachments);
         await notify(storage, deliveryGhii, {
-            type: isRequest ? 'direct_message_request' : 'direct_message',
+            type: isRequest ? 'direct_message_request' : 'direct_message', messageId: message.id,
             title: isRequest ? `${who} wants to message you` : `New message from ${who}`,
             body: preview,
             i18n: { key: isRequest ? 'direct_message_request' : 'direct_message', vars: { who, preview } },
