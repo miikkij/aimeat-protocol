@@ -104,9 +104,14 @@ const MAP = {
   arrangement: 'One record per kind of thing, all in the owner\'s private memory.', held: HELD,
   leaves: [{ what: 'A booking confirmation', to: 'the customer\'s email', recallable: false }],
 };
+const READS = [
+  { package: 'boat-prices', resource: 'by-month', fields: ['month', 'average'], what: 'the price line' },
+  { package: 'boat-prices', resource: 'by-size', fields: ['size', 'average'] },
+];
+const PRODUCTS = [{ name: 'harbour-bookings', title: 'Bookings by week', visibility: 'private', consumers: [{ kind: 'app', ref: 'alice/harbour-view', title: 'Harbour View' }] }];
 const UNEXPLAINED = { ...MAP, held: [...HELD, { what: 'planner:cache', holds: 'Last week, drawn', where: 'browser-only', kind: 'computed-or-cache', why: '' }] };
 const CONTRADICTED = { ...MAP, held: [{ ...HELD[0], where: 'organism-workspace' }] };
-const FINDINGS = [{ code: 'no-why', message: 'planner:cache does not say why it is kept.' }];
+const FINDINGS = [{ code: 'DATAMAP_ROW_NO_WHY', message: 'planner:cache does not say why it is kept.', entries: ['planner:cache'] }];
 
 /* ── DayWindow ── */
 
@@ -171,6 +176,7 @@ export const CATALOGUE_DEMOS = {
   ] },
   'data-map': { variants: [
     { name: 'stated', render: () => html`<${DataMap} map=${MAP} />` },
+    { name: 'reads and feeds data products', render: () => html`<${DataMap} map=${{ ...MAP, reads: READS }} owner="alice" products=${PRODUCTS} />` },
     { name: 'unexplained, with findings', render: () => html`<${DataMap} map=${UNEXPLAINED} findings=${FINDINGS} />` },
     { name: 'contradicted', render: () => html`<${DataMap} map=${CONTRADICTED} />` },
     { name: 'missing', render: () => html`<${DataMap} map=${null} findings=${FINDINGS} />` },

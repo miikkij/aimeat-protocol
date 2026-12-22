@@ -30,7 +30,7 @@ import type { AimeatConfig } from '../../config.js';
 import { buildGAII, isValidAgentName } from '../../utils/gaii.js';
 import { readAppDataMap } from './data-map-store.js';
 import {
-  putProgramMap, splitAppRef, type DataMapCaller, type DataMapRefusal, type ProgramMapResult,
+  mapToldTo, putProgramMap, splitAppRef, type DataMapCaller, type DataMapRefusal, type ProgramMapResult,
 } from './data-map-access.js';
 import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from './data-map-types.js';
 import { appDataMapId } from '../app/app-ref.js';
@@ -105,7 +105,7 @@ export async function tieAgent(
 
   const put = await putProgramMap(storage, config, caller, own.ownerGhii, own.filename, { ...map, held }, at);
   if ('refusal' in put) return put;
-  return { app: appRef, dataMap: put.map, stamp: put.stamp, findings: put.findings };
+  return { app: appRef, ...await mapToldTo({ storage, config }, own.ownerGhii, caller, put.map), stamp: put.stamp, findings: put.findings };
 }
 
 /**
@@ -131,5 +131,5 @@ export async function untieAgent(
     });
   const put = await putProgramMap(storage, config, caller, own.ownerGhii, own.filename, { ...map, held }, at);
   if ('refusal' in put) return put;
-  return { app: appRef, dataMap: put.map, stamp: put.stamp, findings: put.findings };
+  return { app: appRef, ...await mapToldTo({ storage, config }, own.ownerGhii, caller, put.map), stamp: put.stamp, findings: put.findings };
 }

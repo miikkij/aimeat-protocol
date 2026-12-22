@@ -10,6 +10,8 @@
  *   CRM that were all the same bug. If that assertion ever goes green by accident, the map is
  *   decoration.
  * @version-history
+ *   v2.3.0 — 2026-12-22 — Every word the component reads is in every language, and every finding of the
+ *     node's check has words of its own.
  *   v2.2.0 — 2026-11-22 — The byte-identical check against the old app catalogue's copy
  *     (src/static/app-catalog/js/data-map-model.js) goes with that copy; one model file is left.
  *   v2.1.0 — 2026-11-01 — A static page that reads files somebody else writes is no contradiction, on
@@ -18,9 +20,34 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  labelKeyFor, orderRows, contradictionOf, placesOf, stateOf, VALUES, DATA_MAP_SPEC,
+  labelKeyFor, orderRows, contradictionOf, placesOf, stateOf, findingWords, VALUES, DATA_MAP_SPEC, FINDING_CODES as PAGE_CODES,
 } from '../../public/components/data-map/model.js';
-import { checkMap } from '../../src/services/data-map/data-map-check.js';
+import { checkMap, FINDING_CODES } from '../../src/services/data-map/data-map-check.js';
+import { readFileSync } from 'node:fs';
+
+const words = (lang: string) => JSON.parse(readFileSync(new URL(`../../locales/${lang}.json`, import.meta.url), 'utf8')) as Record<string, unknown>;
+
+describe('the words of the component', () => {
+  const component = readFileSync(new URL('../../public/components/DataMap.js', import.meta.url), 'utf8');
+  it.each(['en', 'fi', 'es'])('are all in %s, in the one place the component reads', lang => {
+    const table = words(lang);
+    const keys = [...component.matchAll(/say\('(dataMap\.[^']+)'\)/g)].map(m => m[1]!)
+      .concat(Object.entries(VALUES).flatMap(([axis, vs]) => vs.map(v => `dataMap.${axis}.${v}`)))
+      .concat(FINDING_CODES.map(c => `dataMap.finding.${c}`));
+    expect(keys.length).toBeGreaterThan(100);
+    expect(keys.filter(k => typeof table[k] !== 'string')).toEqual([]);
+  });
+  it('knows every finding the node makes', () => {
+    expect([...PAGE_CODES]).toEqual([...FINDING_CODES]);
+  });
+  it('says a finding from its code, with the rows it is about, and a newer one in the node\'s words', () => {
+    const say = (k: string) => k;
+    const { findings } = checkMap({ ...map({ held: [row({ what: 'notes.*', why: '' })] }) } as never, '2026-12-22T00:00:00.000Z');
+    expect(findingWords(say, findings[0]!)).toBe('dataMap.finding.DATAMAP_ROW_NO_WHY: notes.*');
+    expect(findingWords(say, { code: 'DATAMAP_NO_ARRANGEMENT', message: 'm' })).toBe('dataMap.finding.DATAMAP_NO_ARRANGEMENT.');
+    expect(findingWords(say, { code: 'DATAMAP_OF_A_NEWER_NODE', message: 'As written.' })).toBe('As written.');
+  });
+});
 
 describe('labelKeyFor', () => {
   it('maps a known value to its key', () => {

@@ -13,6 +13,7 @@
  *   (the stream and the visitor ticket at the node's address) and aimeat-tunnel (version).
  * @usage pnpm exec vitest run test/unit/sdk-lib-defects.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-22 - aimeat-datapackage: links() reads the three routes and names the readers the same way in each.
  *   v1.1.0 - 2026-12-19 - aimeat-wallet: the badge sets no timer, follows the live stream and draws in the page theme.
  *   v1.0.1 - 2026-12-14 - waitFor at cancelled asserts no millisecond bound; its rejection text names the path.
  *   v1.0.0 - 2026-12-14 - Initial.
@@ -300,6 +301,33 @@ describe('aimeat-wallet', () => {
   it('still answers the four data calls', () => {
     const { AIMEAT } = load('aimeat-wallet.js');
     for (const name of ['balance', 'transactions', 'history', 'request', 'mountBadge']) expect(typeof AIMEAT.wallet[name], name).toBe('function');
+  });
+});
+
+describe('aimeat-datapackage links()', () => {
+  const reader = { kind: 'app', ref: 'alice/overview', title: 'Overview' };
+  const origin = { kind: 'app', ref: 'alice/map', title: 'Map', sources: ['A'] };
+  const answers: Handler = (path) => {
+    if (path === '/v1/dataproducts') return { ok: true, data: { products: [{ name: 'status', title: 'Status', visibility: 'private', consumers: 1, origins: [origin], consumer_refs: [reader], rows: 3 }] } };
+    if (path === '/v1/dataproducts/status') return { ok: true, data: { definition: {}, origins: [origin], consumers: [{ ...reader, resource: 'rows', fields: ['id'] }] } };
+    if (path === '/v1/datamap/apps/alice/map.html') return { ok: true, data: { app: 'alice/map', data_map: { reads: [{ package: 'prices' }] }, data_products: [{ name: 'status' }], reads_not_public: 1 } };
+    return { ok: false, error: { code: 'NOT_FOUND', message: path } };
+  };
+
+  it('answers the network, one product and one app from the three existing routes', async () => {
+    const { AIMEAT, calls } = load('aimeat-datapackage.js', { session: answers });
+    const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
+    // `consumers` is the list of readers in every answer; the list route's count of them is not passed on.
+    expect(plain(await AIMEAT.datapackage.links())).toEqual({ products: [{ name: 'status', title: 'Status', visibility: 'private', origins: [origin], consumers: [reader] }] });
+    expect(plain(await AIMEAT.datapackage.links({ product: 'status' }))).toEqual({ product: 'status', origins: [origin], consumers: [{ ...reader, resource: 'rows', fields: ['id'] }] });
+    expect(plain(await AIMEAT.datapackage.links({ app: 'alice/map.html' }))).toEqual({ app: 'alice/map', products: [{ name: 'status' }], reads: [{ package: 'prices' }], reads_not_public: 1 });
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET', 'GET']);
+  });
+  it('refuses an app that names no owner, and passes the node\'s refusal on with its code', async () => {
+    const { AIMEAT, calls } = load('aimeat-datapackage.js', { session: answers });
+    await expect(AIMEAT.datapackage.links({ app: 'map' })).rejects.toThrow(/owner\/name/);
+    expect(calls).toHaveLength(0);
+    await expect(AIMEAT.datapackage.links({ product: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

@@ -321,7 +321,7 @@ export interface LeavesRow {
 
 /**
  * A data package the app reads: one row per package and table. It is how the package's owner sees
- * which apps a change of its columns would reach (services/dataproduct/consumers.ts). A row without
+ * which apps a change of its columns would reach (services/dataproduct/data-links.ts). A row without
  * `fields` counts as reading every column.
  */
 export interface ReadsRow {

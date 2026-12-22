@@ -12,6 +12,13 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-22 — The rows of packages that are not public go only to the owner and to a principal of theirs
+ *     that may read data products, on a read and in the answer of a write (mapToldTo); a writer that was
+ *     not shown them does not delete them. readMap refuses a `held` row that is no object and keeps its
+ *     texts as text: a number in `what` was stored, and every later read of the owner's data products
+ *     answered INTERNAL_ERROR.
+ *   2026-12-22 — readProgramMap answers the data products made from the app (dataproduct/data-links.ts),
+ *     and a reader who is not the owner gets the map's `reads` without the packages that are not public.
  *   2026-12-22 — readMap keeps the optional `reads`, the data packages the app reads, and refuses it
  *     when it is no list.
  *   2026-12-16 — Another person's read of an app's map asks services/app/visibility.ts mayViewApp, which
@@ -69,7 +76,7 @@ import type { AppRecord } from '../../storage/types/apps.js';
 import { mayViewApp } from '../app/visibility.js';
 import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
 import { checkMap, stampFor, type MapCheck } from './data-map-check.js';
-import { DATA_MAP_SPEC, type AiActStatement, type DataMap, type DataMapStamp, type InvitesStatement, type RegistersStatement } from './data-map-types.js';
+import { DATA_MAP_SPEC, type AiActStatement, type DataMap, type DataMapRow, type DataMapStamp, type InvitesStatement, type RegistersStatement } from './data-map-types.js';
 import { readAppParties, signupOpen } from '../app-parties/store.js';
 import { appAiSignals } from '../compliance/app-signals.js';
 import { askedQuestions, effectiveQuestionnaire, type ComplianceQuestion } from '../compliance/register.js';
@@ -87,6 +94,7 @@ import { forgetOwnerAppKeyPrefixes } from '../app/declared-key-prefixes.js';
 import { appDomainModes, type AppDomainMode } from '../compliance/regulated-ai.js';
 import { legalReadiness } from '../app-build/legal-readiness.js';
 import { emitChange } from '../event-bus.js';
+import { productsOfApp, publicReads, withUnseenReads, type AppDataProduct } from '../dataproduct/data-links.js';
 import { appSpacePartProblems } from './app-space-parts.js';
 import { appRowSpaceProblems, normalizeRowSpaces } from './app-space-rows.js';
 
@@ -100,7 +108,7 @@ export interface ProgramMapResult {
   dataMap: DataMap | null;
   stamp: DataMapStamp;
   /** Owner-only: everything still missing from the map, worst first. */
-  findings?: { code: string; message: string }[];
+  findings?: MapCheck['findings'];
   /**
    * The app's records of processing as whoever may read the map reads them (plan doc-mvlftkh9zmc9,
    * C1.7): what personal data it keeps, why, on what basis and for how long. The register's other
@@ -132,6 +140,15 @@ export interface ProgramMapResult {
    * no approved one: what to tell the person, and where the draft is.
    */
   balancingTest?: BalancingTestStep;
+  /**
+   * The data products made from this app's data, worked out from their definitions and the places the
+   * map and the install state (dataproduct/data-links.ts); the map holds no list of them. The owner,
+   * and a principal of theirs that may read data products, get every one with its readers; everybody
+   * else the public ones alone. Read only, and not for the node's own check.
+   */
+  dataProducts?: AppDataProduct[];
+  /** For a reader that is not told them all (mapToldTo): how many packages the app reads that are not public, unnamed. */
+  readsNotPublic?: number;
 }
 
 /** Who is asking, in the terms every door already resolves. */
@@ -146,6 +163,8 @@ export interface DataMapCaller {
    * the map of an app listed to the community. Absent counts as not a member.
    */
   member?: boolean;
+  /** May this principal read the owner's data products (`storage:read`, as GET /v1/dataproducts asks)? Absent: no. */
+  readsDataProducts?: boolean;
   /** The session for the operator question (operator-override.ts). Absent: never an operator. */
   auth?: OperatorAuth;
 }
@@ -216,9 +235,14 @@ export async function readProgramMap(
   const aiAct = await aiActQuestions(storage, config, map, record);
   const regulatedAi = await appDomainModes({ storage, config }, record.ownerName, ref.filename,
     (map?.held ?? []).flatMap(r => r.domains ?? []));
+  const deps = { storage, config };
+  const dataProducts = caller === NODE_READ ? undefined
+    : await productsOfApp(deps, record.ownerGaii, appId, map, isOwn && person?.readsDataProducts === true);
+  const told = caller === NODE_READ ? { dataMap: map } : await mapToldTo(deps, record.ownerGaii, isOwn ? person : null, map);
   return {
     app: appRef,
-    dataMap: map,
+    ...told,
+    ...(dataProducts ? { dataProducts } : {}),
     stamp,
     ...(isOwn ? { findings: check.findings } : {}),
     records: registers.map(r => ({
@@ -233,6 +257,24 @@ export async function readProgramMap(
     ...(aiAct ? { aiAct } : {}),
     ...(Object.keys(regulatedAi).length ? { regulatedAi } : {}),
   };
+}
+
+/**
+ * A map as this reader is told it. A package that is not public has a name only its owner, and a
+ * principal of theirs that may read data products, is told; every other reader gets the rows of the
+ * public ones and how many it was not shown. `own` is the caller when it acts for the app's owner.
+ */
+export async function mapToldTo(
+  deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, own: DataMapCaller | null, map: DataMap | null,
+): Promise<Pick<ProgramMapResult, 'dataMap' | 'readsNotPublic'>> {
+  if (!map || !Array.isArray(map.reads) || own?.readsDataProducts === true) return { dataMap: map };
+  const { reads, notPublic } = await publicReads(deps, ownerGhii, map.reads);
+  return { dataMap: { ...map, reads }, ...(notPublic ? { readsNotPublic: notPublic } : {}) };
+}
+
+/** The links to data products as the REST read and aimeat_datamap_get answer them. */
+export function dataLinksOut(out: ProgramMapResult): { data_products: AppDataProduct[]; reads_not_public?: number } {
+  return { data_products: out.dataProducts ?? [], ...(out.readsNotPublic ? { reads_not_public: out.readsNotPublic } : {}) };
 }
 
 /** `regulatedAi` as the REST read and aimeat_datamap_get answer it: { health: { mode, in_force } }. */
@@ -365,6 +407,15 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
     }
   }
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+  // A row is an object, and the texts every reader of a row works on are text: a number is kept as its digits.
+  const rows = (Array.isArray(body.held) ? body.held : []) as unknown[];
+  const notRow = rows.findIndex(r => !r || typeof r !== 'object' || Array.isArray(r));
+  if (notRow >= 0) return `The data map's "held" has a row that is not an object (number ${notRow + 1}). Send ${MAP_LISTS.find(([f]) => f === 'held')![1]}. Nothing was stored.`;
+  const rowText = (v: unknown): string => (typeof v === 'number' ? String(v) : str(v));
+  const held = (rows as DataMapRow[]).map(r => ({
+    ...r, what: rowText(r.what), why: rowText(r.why),
+    ...(r.whereExactly === undefined ? {} : { whereExactly: rowText(r.whereExactly) }),
+  }));
   // Who reads each part of the app's own space: refused with the reason when malformed, because a
   // part read with a wrong audience is content shown to the wrong people.
   const spaceProblems = [...appSpacePartProblems(body.space), ...appRowSpaceProblems((body.space as { rows?: unknown } | undefined)?.rows)];
@@ -392,7 +443,7 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
         ...(spaceRows.length ? { rows: spaceRows } : {}),
       },
     } : {}),
-    held: Array.isArray(body.held) ? body.held : [],
+    held,
     elsewhere: Array.isArray(body.elsewhere) ? body.elsewhere : [],
     // Somebody wrote this, so it is declared however it arrived. Nothing else may claim to be a map.
     source: 'declared',
@@ -435,12 +486,16 @@ export async function stateProgramMap(
     return { refusal: { status: 404, code: 'NOT_FOUND', message: `No app "${appRef}" on this node.` } };
   }
 
-  const put = await putProgramMap(storage, config, caller, record.ownerGaii, ref.filename, body, at);
+  const deps = { storage, config };
+  // This write replaces the whole map, so a writer that was not shown every row keeps the ones it was not shown.
+  const reads = caller.readsDataProducts === true ? parsed.reads
+    : await withUnseenReads(deps, record.ownerGaii, (await readAppDataMap(storage, record.ownerGaii, appIdOf(ref.filename)))?.reads ?? [], parsed.reads ?? []);
+  const put = await putProgramMap(storage, config, caller, record.ownerGaii, ref.filename, { ...body, reads: reads ?? [] }, at);
   if ('refusal' in put) return put;
   // Who can see the app's data is read from this map, so a map that shares the data is where a
   // balancing test starts to be asked (services/compliance/lia-write.ts). Absent for every other app.
-  const balancingTest = await balancingTestStep({ storage, config }, ref.owner, ref.filename);
-  return { app: appRef, dataMap: put.map, stamp: put.stamp, findings: put.findings, ...(balancingTest ? { balancingTest } : {}) };
+  const balancingTest = await balancingTestStep(deps, ref.owner, ref.filename);
+  return { app: appRef, ...await mapToldTo(deps, record.ownerGaii, caller, put.map), stamp: put.stamp, findings: put.findings, ...(balancingTest ? { balancingTest } : {}) };
 }
 
 /**

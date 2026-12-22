@@ -20,6 +20,8 @@
  * @structure usageByActor · appUse · providerUse · workspaceActivity · ownOfferings · OwnOffering
  * @usage const calls = await usageByActor(storage, ownerGhii, fromDay, toDay);
  * @version-history
+ *   2026-12-22 — appPlaces moved to services/data-map/app-places.ts, which the links between apps and
+ *     data products read too.
  *   2026-12-17 — appUse keeps the newest day's write time (lastAt) beside the day.
  *   v1.2.0 — 2026-12-16 — ownOfferings sums the calls from other servers per offering (`fromServers`, federation phase A.4).
  *   v1.1.3 — 2026-12-07 — The offerings lane passes the node's content access (ownPublicManifests).
@@ -144,49 +146,6 @@ export async function workspaceActivity(
     }
     out.set(orgId, act);
   }));
-  return out;
-}
-
-/** Where one app keeps data, as its data map states it: an organism, and a workspace when named. */
-export interface AppPlace { organismId: string; workspaceId: string | null }
-
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-const WS_ID = /\bws-[a-z0-9]+\b/i;
-
-/**
- * The organisms and workspaces each of the owner's apps keeps data in, read from the apps' data maps
- * (one tagged memory query, the read services/agent/ties.ts makes). A row in an organism states the
- * place in its free-text `whereExactly`; the ids found there are kept only when they name one of
- * `known` (the reader's own places), so a map cannot draw a line to somewhere the reader is not.
- * An app with no data map has no line, which is what its card then says.
- */
-export async function appPlaces(
-  storage: Storage, ownerGhii: string, known: { organisms: Set<string>; workspaces: Set<string> },
-): Promise<Map<string, AppPlace[]>> {
-  const out = new Map<string, AppPlace[]>();
-  // Only apps.<id>.datamap is used below, so only those keys are read.
-  const records = await storage.listMemory(ownerGhii, { prefix: 'apps.', tags: ['datamap'] });
-  for (const rec of records) {
-    const appId = /^apps\.(.+)\.datamap$/.exec(rec.key)?.[1];
-    const map = rec.value as { held?: Array<{ where?: string; whereExactly?: string }> } | undefined;
-    if (!appId || !Array.isArray(map?.held)) continue;
-    const filename = htmlFilenameOf(appId);
-    const seen = new Set<string>();
-    const places: AppPlace[] = [];
-    for (const row of map.held) {
-      if (!row || typeof row.where !== 'string' || !row.where.startsWith('organism-')) continue;
-      const text = typeof row.whereExactly === 'string' ? row.whereExactly : '';
-      const org = UUID.exec(text)?.[0]?.toLowerCase();
-      if (!org || !known.organisms.has(org)) continue;
-      const ws = WS_ID.exec(text)?.[0] ?? null;
-      const wsKnown = ws && known.workspaces.has(`${org}/${ws}`) ? ws : null;
-      const key = `${org}/${wsKnown ?? ''}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      places.push({ organismId: org, workspaceId: wsKnown });
-    }
-    if (places.length) out.set(filename, places);
-  }
   return out;
 }
 

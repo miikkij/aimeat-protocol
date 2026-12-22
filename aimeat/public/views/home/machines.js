@@ -259,7 +259,7 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
           ${!naming && html`<${Action} small onClick=${() => { setName(c.name || ''); setNaming(true); }}>${m('rename', 'Rename')}<//>`}
           ${embedded ? null : html`<${Action} small href=${`/v1/home?overview=1&focus=${encodeURIComponent(`machine:${c.id}`)}`}>${tr('home.overview.showIn', 'Show in the overview')}<//>`}
           ${c.online && c.agents.length > 0 && !menu && html`
-            <${Action} small disabled=${asking} onClick=${ask}>${asking ? m('asking', 'Asking the computer…') : m('ask', 'Show what it can do')}<//>`}
+            <${Action} small disabled=${asking} onClick=${ask}>${asking ? m('asking', 'Asking the computer…') : m('ask', 'Show capabilities')}<//>`}
           ${everyone.length > 0 && others.length > 0 && !moving && !c.online && html`
             <${Action} small onClick=${() => setMoving(true)}>${m('move', 'Move its agents to another computer')}<//>`}
           ${!c.online && html`<${Action} small tone="danger" onClick=${forget}>${m('forget', 'Forget this computer')}<//>`}

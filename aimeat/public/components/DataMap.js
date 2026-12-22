@@ -17,16 +17,24 @@
  *
  *   DataMap({ map, findings, say, loading })
  *   - map: the `data_map` of GET /v1/datamap/apps/{owner}/{file}, or null.
- *   - findings: [{ code, message }], the owner's "still missing from this map".
+ *   - findings: [{ code, message, entries? }], the owner's "still missing from this map": said in the
+ *     reader's language from the code, with the rows it is about (model.js findingWords).
  *   - say(key): the words for a `dataMap.*` key (a page passes its own reader, so its words come from
  *     its own table; the node's `t` by default).
  *   - loading: the map has not answered yet.
  *   - regulatedAi: the read's `regulated_ai`, { <domain>: { mode, in_force } }, or null. A row whose
  *     `domains` name regulated data shows them, and with this, what an outside AI model gets of them
  *     (the mode and one sentence on what it means, plan doc-mwnnp9xz9814).
+ *   - owner: the app owner's account name, so a data package of theirs opens its page.
+ *   - products: the read's `data_products`, the data products made from the app; each has `consumers`,
+ *     its readers, only when the reader is the owner.
+ *   - readsNotPublic: the read's `reads_not_public`, how many packages it reads that are not named.
  * @structure DataMap(props) · dataMapState(map)
- * @usage html`<${DataMap} map=${m} findings=${f} regulatedAi=${r} say=${(k) => x(k)} />`
+ * @usage html`<${DataMap} map=${m} findings=${f} regulatedAi=${r} owner=${o} products=${p} say=${(k) => x(k)} />`
  * @version-history
+ *   v1.6.0 — 2026-12-22 — A finding is said in the reader's language; it was the node's English sentence.
+ *   v1.5.0 — 2026-12-22 — The data products made from the app, with their readers for the owner; the
+ *     packages it reads open their pages, one entry per package with the table each row names.
  *   v1.4.0 — 2026-12-22 — The data products the app reads (`reads`), with the columns it uses.
  *   v1.3.0 — 2026-11-22 — A `leaves` entry written as a plain sentence shows that sentence, and
  *     "cannot be recalled" shows only for `recallable: false` (it showed for every entry that left the
@@ -44,7 +52,8 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { t, tOr } from '/js/i18n.js';
-import { labelKeyFor, orderRows, contradictionOf, placesOf, stateOf, DATA_MAP_SPEC } from '/components/data-map/model.js';
+import { Action } from '/components/Action.js';
+import { labelKeyFor, orderRows, contradictionOf, placesOf, stateOf, findingWords, DATA_MAP_SPEC } from '/components/data-map/model.js';
 
 const html = htm.bind(h);
 
@@ -137,12 +146,68 @@ function Leave({ entry, say }) {
   return html`${what}${to ? ` → ${to}` : null}${entry && entry.recallable === false ? html` <span class="data-map-norecall">${say('dataMap.leaves.noRecall')}</span>` : null}`;
 }
 
-/** One data package the app reads: its name (with the account, when it is another's), its columns and what for. */
-function Read({ entry }) {
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
+const enc = encodeURIComponent;
+
+/** The page of one data package, which answers as its reader. None for an account on another AIMEAT. */
+const datasetHref = (owner, name) => (owner && !owner.includes('@') ? `/v1/dataset/${enc(owner)}/${enc(name)}` : undefined);
+
+/** A name that opens its page when it has one. */
+const Linked = ({ href, children }) => (href ? html`<${Action} tone="link" href=${href}>${children}<//>` : html`<span class="data-map-key">${children}</span>`);
+
+/** The map's `reads` with the rows of one package together, in the map's order; an unreadable row stands alone. */
+function packagesRead(reads) {
+  const out = new Map();
+  reads.forEach((entry, i) => {
+    const name = str(entry?.package);
+    const id = name ? `${str(entry.owner)}/${name}` : `row ${i}`;
+    if (!out.has(id)) out.set(id, { id, name, owner: str(entry?.owner), rows: [] });
+    out.get(id).rows.push(entry);
+  });
+  return [...out.values()];
+}
+
+/** What one `reads` row says after the package's name: the table, its columns and what for. */
+function readWords(entry) {
   if (!entry || typeof entry !== 'object') return String(entry ?? '');
-  const name = [entry.owner, entry.package].filter((x) => typeof x === 'string' && x).join('/');
   const fields = Array.isArray(entry.fields) ? entry.fields.filter((f) => typeof f === 'string').join(', ') : '';
-  return html`<span class="data-map-key">${name}</span>${fields ? `: ${fields}` : null}${typeof entry.what === 'string' && entry.what ? ` · ${entry.what}` : null}`;
+  return [[str(entry.resource), fields].filter(Boolean).join(': '), str(entry.what)].filter(Boolean).join(' · ');
+}
+
+/** One data package the app reads: its name (with the account, when it is another's) and each table it uses. */
+function PackageRead({ pkg, owner }) {
+  if (!pkg.name) return readWords(pkg.rows[0]);
+  const words = pkg.rows.map(readWords).filter(Boolean);
+  const name = html`<${Linked} href=${datasetHref(pkg.owner || owner, pkg.name)}>${[pkg.owner, pkg.name].filter(Boolean).join('/')}<//>`;
+  if (words.length < 2) return html`${name}${words.length ? ` · ${words[0]}` : null}`;
+  return html`${name}<ul class="data-map-bullets">${words.map((w, i) => html`<li key=${i}>${w}</li>`)}</ul>`;
+}
+
+/** An app or a data product of the owner's that reads one of theirs, each once and with its page. */
+function readersOf(consumers) {
+  const out = new Map();
+  for (const c of consumers) {
+    out.set(`${c.kind}:${c.ref}`, {
+      name: c.title || c.ref.slice(c.ref.indexOf('/') + 1),
+      href: c.kind === 'app' ? `/v1/appcat?app=${enc(c.ref)}` : `/v1/profile?tab=sharedData&product=${enc(c.ref)}`,
+    });
+  }
+  return [...out.values()];
+}
+
+/**
+ * One data product made from the app's data. The answer has `consumers` only for the owner, and then
+ * the name opens the owner's own page of it and its readers are named; anybody else gets the public page.
+ */
+function MadeProduct({ product, owner, say }) {
+  const mine = Array.isArray(product.consumers);
+  const readers = mine ? readersOf(product.consumers) : [];
+  return html`
+    <${Linked} href=${mine ? `/v1/profile?tab=sharedData&product=${enc(product.name)}` : datasetHref(owner, product.name)}>${product.title || product.name}<//>
+    ${product.visibility ? null : ` · ${say('dataMap.products.notPublished')}`}
+    ${mine ? html`<div>${readers.length
+      ? html`${say('dataMap.products.readBy')} ${readers.map((r, i) => html`${i ? ', ' : ''}<${Linked} key=${r.href} href=${r.href}>${r.name}<//>`)}`
+      : say('dataMap.products.noReaders')}</div>` : null}`;
 }
 
 const Part = ({ children }) => html`<h4 class="data-map-part">${children}</h4>`;
@@ -168,12 +233,12 @@ function Invites({ map, say }) {
 }
 
 /**
- * @param {{ map?: any, findings?: Array<{ message: string }>, say?: (key: string) => string, loading?: boolean, regulatedAi?: Record<string, { mode: string, in_force: boolean }> | null }} props
+ * @param {{ map?: any, findings?: Array<{ code: string, message: string, entries?: string[] }>, say?: (key: string) => string, loading?: boolean, regulatedAi?: Record<string, { mode: string, in_force: boolean }> | null, owner?: string, products?: Array<any>, readsNotPublic?: number }} props
  */
-export function DataMap({ map, findings = [], say = t, loading, regulatedAi = null }) {
+export function DataMap({ map, findings = [], say = t, loading, regulatedAi = null, owner = '', products = [], readsNotPublic = 0 }) {
   if (loading) return html`<div class="data-map"><p class="data-map-text">${say('common.loading')}</p></div>`;
   const found = (findings || []).length
-    ? html`<${Part}>${say('dataMap.findingsLabel')}<//><ul class="data-map-bullets">${findings.map((f, i) => html`<li key=${i}>${f.message}</li>`)}</ul>`
+    ? html`<${Part}>${say('dataMap.findingsLabel')}<//><ul class="data-map-bullets">${findings.map((f, i) => html`<li key=${i}>${findingWords(say, f)}</li>`)}</ul>`
     : null;
   if (!map || map.spec !== DATA_MAP_SPEC || map.source === 'none') {
     return html`<div class="data-map" data-state="missing"><p class="data-map-text">${say('dataMap.panel.missing')}</p>${found}</div>`;
@@ -181,6 +246,8 @@ export function DataMap({ map, findings = [], say = t, loading, regulatedAi = nu
   const contradiction = contradictionOf(map);
   const places = placesOf(map);
   const rows = orderRows(map.held || []);
+  const reads = packagesRead(Array.isArray(map.reads) ? map.reads : []);
+  const made = Array.isArray(products) ? products : [];
   return html`<div class="data-map" data-state=${stateOf(map)}>
     ${contradiction ? html`<p class="data-map-contradiction">${say(contradiction)}</p>` : null}
     <p class="data-map-what">${map.what || say('dataMap.panel.noWhat')}</p>
@@ -192,7 +259,11 @@ export function DataMap({ map, findings = [], say = t, loading, regulatedAi = nu
     ${rows.length ? html`<${Part}>${say('dataMap.rowsLabel')}<//>${rows.map((r, i) => html`<${HeldRow} key=${r.what || i} row=${r} say=${say} regulatedAi=${regulatedAi} />`)}` : null}
     ${(map.machinery || []).length ? html`<${Part}>${say('dataMap.machineryLabel')}<//><p class="data-map-text">${map.machinery.join(' · ')}</p>` : null}
     <${Invites} map=${map} say=${say} />
-    ${Array.isArray(map.reads) && map.reads.length ? html`<${Part}>${say('dataMap.readsLabel')}<//><ul class="data-map-bullets">${map.reads.map((r, i) => html`<li key=${i}><${Read} entry=${r} /></li>`)}</ul>` : null}
+    ${reads.length || readsNotPublic ? html`<${Part}>${say('dataMap.readsLabel')}<//><ul class="data-map-bullets">
+      ${reads.map((p) => html`<li key=${p.id}><${PackageRead} pkg=${p} owner=${owner} /></li>`)}
+      ${readsNotPublic ? html`<li key="not-public">${say('dataMap.reads.notPublic')} ${readsNotPublic}</li>` : null}
+    </ul>` : null}
+    ${made.length ? html`<${Part}>${say('dataMap.productsLabel')}<//><ul class="data-map-bullets">${made.map((p) => html`<li key=${p.name}><${MadeProduct} product=${p} owner=${owner} say=${say} /></li>`)}</ul>` : null}
     ${(map.leaves || []).length ? html`<${Part}>${say('dataMap.leavesLabel')}<//><ul class="data-map-bullets">${map.leaves.map((l, i) => html`<li key=${i}><${Leave} entry=${l} say=${say} /></li>`)}</ul>` : null}
     ${(map.elsewhere || []).length ? html`<${Part}>${say('dataMap.elsewhereLabel')}<//>${map.elsewhere.map((r, i) => html`<${ElsewhereRow} key=${i} row=${r} say=${say} />`)}` : null}
     ${found}

@@ -101,7 +101,7 @@ An owner can give an app a domain they hold (`calendar.example.com`). The app th
 
 ### App data maps
 
-An app's data map says what the app is for, what data it holds and where, who reads and writes it, whether it holds personal data, how long it is kept, and the maker's EU AI Act answers. Read it with `aimeat_datamap_get` and write it with `aimeat_datamap_set`; both need only `memory:read` or `memory:write`, because the map is a memory record (`aimeat/src/tool-catalog/definitions/data-map.ts`). An app without a map says so. IT can use the map as the source for an [application register entry](templates/application-register-entry.md).
+An app's data map says what the app is for, what data it holds and where, who reads and writes it, whether it holds personal data, how long it is kept, and the maker's EU AI Act answers. Read it with `aimeat_datamap_get` and write it with `aimeat_datamap_set`; both need only `memory:read` or `memory:write`, because the map is a memory record (`aimeat/src/tool-catalog/definitions/data-map.ts`). An app without a map says so. The same read lists the data products made from the app: the app's owner sees all of them and which of their apps and data products read each, and everybody else who may read the map sees only the public ones, without the readers (`aimeat/src/services/data-map/data-map-access.ts`). IT can use the map as the source for an [application register entry](templates/application-register-entry.md).
 
 ### An app's own space, and an organisation's apps
 

@@ -184,10 +184,13 @@ export const CATALOGUE_ENTRIES: UiEntryWritten[] = [
         summary: 'An app\'s data map read in full: what the app is, its facts as named rows, the parts under coral capitals over the ink rule, and one row per thing it holds (the key in the typewriter face, what it holds, where at the right, the facts and the why under them). A row nobody explained has the coral bar at its left and its missing why in coral; a map that contradicts itself opens with the contradiction in a heavy coral frame.',
         module: '/components/DataMap.js', sheet: '/css/components/data-map.css',
         data: {
-            shape: 'DataMap({ map, findings, say, loading }) · dataMapState(map)',
+            shape: 'DataMap({ map, findings, say, loading, regulatedAi, owner, products, readsNotPublic }) · dataMapState(map)',
             fields: {
+                owner: 'the app owner\'s account name: the data packages the app reads then open their pages',
+                products: 'the read\'s data_products: the data products made from the app, each with its readers (consumers) for the owner',
+                readsNotPublic: 'the read\'s reads_not_public: how many packages the app reads that this reader is not told by name',
                 map: 'the data map (spec aimeat.datamap/2) of GET /v1/datamap/apps/{owner}/{file}, or null',
-                findings: '[{ code, message }]: what is still missing from the map',
+                findings: '[{ code, message, entries? }]: what is still missing from the map, said in the reader\'s language from the code, with the rows it is about',
                 say: 'say(key): the words for a dataMap.* key; the node\'s own words by default',
                 loading: 'the map has not answered yet',
                 dataMapState: 'missing | unfinished | stated | contradicted',

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The data contract of a data product: what a source's columns are compared with
- *   (services/dataproduct/shape.ts), which readers a change reaches (./consumers.ts), and that a run
+ *   (services/dataproduct/shape.ts), which readers a change reaches (./data-links.ts), and that a run
  *   after a source change tells the owner once per run of failures, also when it could not start at
  *   all (./scheduled-job.ts runDataproductOnChange). The five-minute gap between change runs keeps the
  *   second failure out of test/e2e-dataproduct-contract.ts, so it is here.
@@ -18,7 +18,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { SourceTable } from '../../src/services/dataproduct/combine.js';
 import { asDefinition, DATAPRODUCT_SPEC, dataProductKey, type SourceSpec } from '../../src/services/dataproduct/definition.js';
 import { presenceOf, settleSource, settleTables, usesColumn } from '../../src/services/dataproduct/shape.js';
-import { affectedBy, type Consumer } from '../../src/services/dataproduct/consumers.js';
+import { affectedBy, type Consumer } from '../../src/services/dataproduct/data-links.js';
 import { runDataproductOnChange } from '../../src/services/dataproduct/scheduled-job.js';
 
 const SPEC: SourceSpec = { id: 'A', kind: 'memory', key: 'k' };

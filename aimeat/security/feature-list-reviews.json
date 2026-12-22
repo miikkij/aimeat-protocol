@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:f80adc0162fd66e83d1fed7a"
+      "digest": "sha256:425c247b9e9f398279b37e31"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-22",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:96a504b29008a4efce81d086"
+      "digest": "sha256:0424ccbdf108700f82476b22"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-22",
@@ -1125,14 +1125,14 @@
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "4e6359e7d45ce113",
       "aimeat/src/data/library-packs/guide-openings.ts": "2494796313d23968",
-      "aimeat/src/data/library-packs/guide-sections.ts": "a3d9ede2a85b634b",
+      "aimeat/src/data/library-packs/guide-sections.ts": "217f276f65a7fd67",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
       "aimeat/src/data/library-packs/sdk-ai.ts": "894ab2848bbd6bc8",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "af017914da615077",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b7fa2b7a5c7e4a2a",
       "aimeat/src/data/library-packs/sdk-datafile.ts": "e4dceb02237586ea",
-      "aimeat/src/data/library-packs/sdk-datapackage.ts": "e86e0ab2af788bf7",
+      "aimeat/src/data/library-packs/sdk-datapackage.ts": "05353d30cfb554e0",
       "aimeat/src/data/library-packs/sdk-decide.ts": "9ec6d0ab969e6504",
       "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
       "aimeat/src/data/library-packs/sdk-intake-connect.ts": "ba83c58e16ec89b1",
@@ -1249,7 +1249,7 @@
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2",
-      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "e479850ed7dbe910",
+      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "2d71239a746167ba",
       "aimeat/src/services/finance/accountant-access.ts": "1a14860bb292378c",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "9ca5dbd61e50aac5",
       "aimeat/src/services/finance/buyer-lookup.ts": "f745a419c29bd607",

@@ -6,7 +6,7 @@
  *
  *   THE RULE. A new column is allowed. A table or a column that goes away, and a column whose type
  *   changes, stop the run (409 SHAPE_CHANGED): no version is published, the readers keep the last one,
- *   and the refusal names each change and the owner's apps and products that read it (./consumers.ts).
+ *   and the refusal names each change and the owner's apps and products that read it (./data-links.ts).
  *   A run started by hand accepts the new shape once with `accept_shape_change: true`. A schedule and a
  *   source change never accept.
  *

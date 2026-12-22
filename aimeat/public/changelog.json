@@ -4,6 +4,28 @@
     {
       "date": "2026-12-22",
       "kind": "feature",
+      "id": "2026-12-22-an-apps-page-shows-its-data-products-and-their-readers",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "An app's page shows its data products and their readers",
+        "fi": "Sovelluksen sivu näyttää datatuotteet ja niiden lukijat"
+      },
+      "body": {
+        "en": "The Data map section of an app's page lists the data products the app uses and the data products made from the app's data. For your own app you also see which of your apps and data products read each one. A data product's Origin tab names the source app or the source data product. Other people see only the public data products, and never the readers. An app gets the same information from the aimeat-datapackage library with links().",
+        "fi": "Sovelluksen sivun Datakartta-osio luettelee datatuotteet, joita sovellus käyttää, ja datatuotteet, jotka on tehty sovelluksen tiedoista. Omasta sovelluksestasi näet myös, mitkä sovelluksesi ja datatuotteesi lukevat kutakin datatuotetta. Datatuotteen Alkuperä-välilehti kertoo lähdesovelluksen tai lähdedatatuotteen. Muut näkevät vain julkiset datatuotteet, eivät koskaan lukijoita. Sovellus saa samat tiedot aimeat-datapackage-kirjaston kutsulla links()."
+      },
+      "summary": {
+        "en": "An app's page shows the data products it uses, the ones made from its data, and who reads them.",
+        "fi": "Sovelluksen sivulla näkyvät käytetyt datatuotteet, sovelluksen omat datatuotteet ja niiden lukijat."
+      }
+    },
+    {
+      "date": "2026-12-22",
+      "kind": "feature",
       "id": "2026-12-22-join-another-server",
       "highlight": false,
       "audience": [

@@ -17,6 +17,7 @@
  * @structure dataMapRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-22 — GET carries data_products, the data products made from the app, and reads_not_public.
  *   2026-11-28 — `member` asks c.anonymous, the caller field that covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-28 — GET carries privacy_notice_recommended: whether the app's reach and its map call for a privacy notice.
  *   2026-11-21 — GET carries regulated_ai: per regulated domain, the mode an outside AI model gets of the app's data and whether it is in force.
@@ -41,7 +42,7 @@ import { requireAuth, requireScope, optionalAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
-import { readProgramMap, stateProgramMap, regulatedAiOut, type DataMapCaller } from '../services/data-map/data-map-access.js';
+import { readProgramMap, stateProgramMap, regulatedAiOut, dataLinksOut, type DataMapCaller } from '../services/data-map/data-map-access.js';
 import { tieAgent, untieAgent } from '../services/data-map/data-map-agent-tie.js';
 import type { DataMap } from '../services/data-map/data-map-types.js';
 
@@ -57,6 +58,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       roles: [...c.roles],
       scopes: [...c.scopes],
       member: !c.anonymous && !c.visitor,
+      readsDataProducts: c.has('storage:read'),
       auth: c.auth,
     };
   };
@@ -74,7 +76,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     res.json(success(config.nodeId, {
-      app: out.app, data_map: out.dataMap, stamp: out.stamp,
+      app: out.app, data_map: out.dataMap, stamp: out.stamp, ...dataLinksOut(out),
       ...(out.findings ? { findings: out.findings } : {}),
       records_of_processing: out.records, privacy_notice: out.privacyNotice,
       privacy_notice_recommended: out.privacyNoticeRecommended === true,

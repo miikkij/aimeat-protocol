@@ -12,9 +12,10 @@
  *   Every axis maps a stored value to an i18n key. A value the map carries that this file does not
  *   know is rendered as written rather than dropped: a map from a newer node must degrade to
  *   "unfamiliar word" and never to a blank cell.
- * @structure LABEL_KEYS · labelKeyFor · ROW_ORDER · orderRows · placeOf · summaryOf
+ * @structure LABEL_KEYS · labelKeyFor · FINDING_CODES · findingWords · ROW_ORDER · orderRows · placeOf · summaryOf
  * @usage import { labelKeyFor, orderRows } from '/components/data-map/model.js';
  * @version-history
+ *   v2.4.0 — 2026-12-22 — findingWords: what the node's check finds missing, in the reader's language.
  *   v2.3.0 — 2026-12-08 — The location `app-space`: the app's own space.
  *   v2.2.0 — 2026-11-01 — A static page that lists files somebody else writes is no contradiction
  *     (writtenByThePage; WP10e C3). Byte-identical to the app-catalog copy.
@@ -68,6 +69,27 @@ export function labelKeyFor(axis, value) {
   const known = VALUES[axis];
   if (!known || known.indexOf(value) < 0) return null;
   return 'dataMap.' + axis + '.' + value;
+}
+
+/** What the node's check may find missing (data-map-check.ts FINDING_CODES), each with its words at `dataMap.finding.<code>`. */
+export const FINDING_CODES = [
+  'DATAMAP_MISSING', 'DATAMAP_NO_PURPOSE', 'DATAMAP_NO_ARRANGEMENT', 'DATAMAP_FORM_UNSTATED',
+  'DATAMAP_FORM_CONTRADICTED', 'DATAMAP_ROW_NO_WHY', 'DATAMAP_NO_ROWS', 'DATAMAP_INVITES_UNSTATED',
+  'DATAMAP_REGISTERS_UNSTATED', 'DATAMAP_ROW_BAD_AGENT', 'DATAMAP_ROW_BAD_PUBLISHABLE',
+  'DATAMAP_ROW_BAD_VALUE', 'DATAMAP_LEAVES_INCOMPLETE', 'DATAMAP_ELSEWHERE_INCOMPLETE',
+  'DATAMAP_READS_INCOMPLETE', 'DATAMAP_READS_UNSTATED', 'DATAMAP_ROW_BAD_CLASSIFICATION',
+  'DATAMAP_ROW_BAD_DOMAIN', 'DATAMAP_PERSONAL_NO_DOMAIN', 'DATAMAP_AI_ACT_UNANSWERED',
+];
+
+/**
+ * One finding in the reader's language: what is missing, and in which rows. A code this build does not
+ * know is said in the node's own words.
+ */
+export function findingWords(say, finding) {
+  if (!FINDING_CODES.includes(finding.code)) return finding.message || '';
+  const said = say('dataMap.finding.' + finding.code);
+  const rows = Array.isArray(finding.entries) ? finding.entries.filter((e) => typeof e === 'string' && e) : [];
+  return rows.length ? `${said}: ${rows.join(', ')}` : `${said}.`;
 }
 
 /**

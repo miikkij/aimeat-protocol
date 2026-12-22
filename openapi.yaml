@@ -24551,6 +24551,14 @@ paths:
         the reader applies to all of the app's data, the strictest of its domains and registers. Not
         in force, it is the operator's mode for that domain, which applies once a register names the
         app with it.
+
+        `data_products` is the data products made from this app's data. The node works the list out
+        from the product definitions and from where the map and the app's install say the app keeps
+        its data; the map holds no list of them. A product built from a workspace is on the list of
+        every app that keeps data there. The owner, and the owner's agent or app with `storage:read`,
+        get every product with its `consumers` (the owner's own apps and products that read it).
+        Everybody else gets the public products alone, with no `consumers`; their `data_map.reads`
+        has only the packages that are public, and `reads_not_public` says how many others there are.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
@@ -24573,6 +24581,40 @@ paths:
                           stamp:
                             allOf: [{ $ref: '#/components/schemas/DataMapStamp' }]
                             nullable: true
+                          data_products:
+                            type: array
+                            description: The data products made from this app's data that the caller may know of.
+                            items:
+                              type: object
+                              properties:
+                                name: { type: string, description: "The product, which is also the data package name." }
+                                title: { type: string }
+                                visibility: { type: string, nullable: true, description: Who may read the package now; null while no version is published. }
+                                consumers:
+                                  type: array
+                                  description: The owner's own apps and data products that read it. For the owner only.
+                                  items:
+                                    type: object
+                                    properties:
+                                      kind: { type: string, enum: [app, product] }
+                                      ref: { type: string }
+                                      title: { type: string }
+                                      resource: { type: string }
+                                      fields: { type: array, items: { type: string } }
+                                      what: { type: string }
+                          findings:
+                            type: array
+                            description: What is still missing from the map, worst first. For the owner only.
+                            items:
+                              type: object
+                              required: [code, message]
+                              properties:
+                                code: { type: string, description: "The finding, such as DATAMAP_ROW_NO_WHY." }
+                                message: { type: string, description: "What to write, for whoever corrects the map." }
+                                entries: { type: array, items: { type: string }, description: "The rows of the map the finding is about, by name. Absent for a finding about the whole map." }
+                          reads_not_public:
+                            type: integer
+                            description: For a caller who is not the owner, how many packages the app reads that are not public. Absent when none.
                           regulated_ai:
                             type: object
                             description: Per regulated data domain, what an outside AI model gets of the app's data.
@@ -36699,7 +36741,9 @@ paths:
         version, audience, withdrawn; null before the first run), its `freshness` against its own
         schedule (`state` fresh, late, stale or unscheduled; null while nothing is published), the
         named shares exist on it now (`shares`) and the served reads through them in the last seven
-        days (`reads_7d`). `consumers` is how many of the owner's own apps and data products read it.
+        days (`reads_7d`). `consumers` is how many reads of it the owner's own apps and data products
+        state, `consumer_refs` names each of those apps and products once, and `origins` names the
+        owner's own apps and products its data comes from, with the sources that come from each.
         Each source has a short `label` (the extension and its action, the
         memory key, the file name). `data_intermediation` is the node's data intermediation mode
         (AIMEAT_DATA_INTERMEDIATION: report, none, node or owners), which a sale on EXCHANGE is subject
@@ -36708,7 +36752,7 @@ paths:
       security: [{ BearerAuth: [] }]
       responses:
         '200':
-          description: '`{ products: [{ name, title, visibility, sources: [{ id, kind, label }], combine, schedule, next_run_at, last_run, updated_at, package: { content_hash, updated_at, visibility, withdrawn } | null, freshness: { state, due_at, stale_at, reason_code } | null, shares, reads_7d, consumers }], total, data_intermediation }`'
+          description: '`{ products: [{ name, title, visibility, sources: [{ id, kind, label }], combine, schedule, next_run_at, last_run, updated_at, package: { content_hash, updated_at, visibility, withdrawn } | null, freshness: { state, due_at, stale_at, reason_code } | null, shares, reads_7d, consumers, consumer_refs: [{ kind, ref, title? }], origins: [{ kind, ref, title?, sources }] }], total, data_intermediation }`'
         '401':
           description: AUTH_REQUIRED. No credential, or the shared anonymous principal
         '403':
@@ -36728,7 +36772,7 @@ paths:
       security: [{ BearerAuth: [] }]
       responses:
         '200':
-          description: '`{ definition, schedule: { id, cron, timezone, enabled, next_run_at } | null, next_change_run_at, consumers, package | null }`. `next_change_run_at`: for a product that runs on a source change, when the run after a seen change is due (null when none waits). `consumers`: the owner''s own apps and data products that read the package, `[{ kind: app | product, ref, title?, resource?, fields?, what? }]`: an app from the `reads` of its data map (`ref` is owner/name), a product from its `datapackage` source. One without `fields` counts as reading every column. An app of another account is never listed. `definition.lastRun` of a run refused for its shape has `code: SHAPE_CHANGED` and `shape_changes`. `visitor_shares`: the live shares of the package to people on other AIMEAT nodes (each a share view with `recipient_kind: visitor`, `display_name`, `last_read_at`, `reads_7d`); shares to parties are in GET /v1/parties.'
+          description: '`{ definition, schedule: { id, cron, timezone, enabled, next_run_at } | null, next_change_run_at, origins, consumers, package | null }`. `next_change_run_at`: for a product that runs on a source change, when the run after a seen change is due (null when none waits). `origins`: the owner''s own apps and data products its data comes from, `[{ kind: app | product, ref, title?, sources: [source ids] }]`: every app whose data map or install names the workspace, key, file or extension a source reads. `consumers`: the owner''s own apps and data products that read the package, `[{ kind: app | product, ref, title?, resource?, fields?, what? }]`: an app from the `reads` of its data map (`ref` is owner/name), a product from its `datapackage` source. One without `fields` counts as reading every column. An app of another account is never listed. `definition.lastRun` of a run refused for its shape has `code: SHAPE_CHANGED` and `shape_changes`. `visitor_shares`: the live shares of the package to people on other AIMEAT nodes (each a share view with `recipient_kind: visitor`, `display_name`, `last_read_at`, `reads_7d`); shares to parties are in GET /v1/parties.'
         '403':
           description: SCOPE_DENIED without storage:read
         '404':

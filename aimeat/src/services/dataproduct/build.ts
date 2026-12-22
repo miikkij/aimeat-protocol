@@ -64,7 +64,7 @@ import { DataProductError, scheduleLabelOf, type DataProductDefinition, type Sou
 import { combineSources, type Combined } from './combine.js';
 import { currentTablesOf, columnHadValue } from '../datapackage/current-tables.js';
 import { settleSource, settleTables, shapeRefusal, usesColumn, type ShapeChange } from './shape.js';
-import { affectedBy, consumersOf } from './consumers.js';
+import { affectedBy, consumersOf } from './data-links.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
 import { readRecordsSource, readAppSource, readMemorySource } from './sources-memory.js';
 import { readExtensionSource, readFileSource, readDatapackageSource } from './sources-io.js';

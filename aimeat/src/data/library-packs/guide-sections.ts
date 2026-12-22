@@ -11,6 +11,7 @@
  * @structure GUIDE_SECTIONS: pack id → [{ at, title, what }]
  * @usage import { GUIDE_SECTIONS } from './guide-sections.js';
  * @version-history
+ *   2026-12-22 — aimeat-datapackage: its guide passed 7 000 characters with links(), so it has four parts.
  *   2026-12-21 — aimeat-ai: the picture part starts at the prompt limit per model, and its title says so.
  *   v1.0.0 — 2026-12-19 — Initial: the fifteen guides of 7 800 to 32 000 characters.
  */
@@ -38,6 +39,12 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'THE OWNER (signed in, the workspace creator', title: 'Defining a form', what: 'The owner creates, updates, lists and deletes forms, with defaults, schema rules and a daily limit.' },
     { at: 'A CONVERSATION (a visitor writes, the owner', title: 'Conversation forms', what: 'A form where a visitor writes and reads answers: its setup, the visitor calls and their refusals.' },
     { at: 'THE OWNER\'S SIDE writes ONE ordinary record', title: 'Answering a conversation', what: 'How the owner\'s app or agent writes replies, takes a conversation over or closes it.' },
+  ],
+  'aimeat-datapackage': [
+    { at: 'THE SHAPE OF A PUBLISH:', title: 'Publishing step by step', what: 'A whole publish in code, and the four answers that surprise: required changes, the quality gate, unchanged, inference.' },
+    { at: 'READING ONE BACK: open(', title: 'Reading a package', what: 'Open the newest or a pinned version, preview rows, and keep zero-padded identifiers as text in pandas.' },
+    { at: 'THE ADDRESS IS THE PRODUCT, NOT THIS LIBRARY.', title: 'Addresses and downloads', what: 'Which permanent address to give a person or a program, and what exportAs() returns.' },
+    { at: 'FOR EXCEL AND POWER BI, give the OData feed', title: 'Excel and Power BI', what: 'The OData feed addresses a spreadsheet program connects to and refreshes from.' },
   ],
   'aimeat-connect': [
     { at: 'PROVIDERS: await AIMEAT.connect.providers() answers', title: 'Providers and capabilities', what: 'Which outside services the node offers, what each can do, and registering the person\'s own app.' },

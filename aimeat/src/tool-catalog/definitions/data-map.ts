@@ -14,6 +14,8 @@
  * @structure dataMapTools — the three definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-22 — aimeat_datamap_get names `data_products`; the `data_map` parameter says that
+ *     `whereExactly` names the organism and the workspace.
  *   2026-12-22 — The `data_map` parameter of aimeat_datamap_set names the optional app-level `reads`.
  *   2026-12-20 — The `data_map` parameter of aimeat_datamap_set says machinery, leaves, held and elsewhere
  *     are lists, gives a leaves row, and names every allowed value of a row (DATA_MAP_LISTS; Tuki T-0014).
@@ -55,7 +57,9 @@ const DATA_MAP_LISTS = '`machinery` is a list (an array) of words; these are kno
     + '{ "what", "status", "where", "controlledBy", "deletion" }. Send [] for none of any list. '
     + 'The allowed values of a held row, field by field (`writers` is a list of them): '
     + Object.entries(HELD_ROW_VOCABULARY).map(([field, values]) => `${field}: ${values.join(', ')}`).join('; ')
-    + `. An elsewhere row's status: ${ELSEWHERE_STATUSES.join(', ')}. `
+    + '. `whereExactly` is the exact place in words. For a row in an organism write the organism id and the workspace id in it, '
+    + 'such as "<organism id> / ws-abc123, space finding": the data products built from that workspace then show as made from this app. '
+    + `An elsewhere row's status: ${ELSEWHERE_STATUSES.join(', ')}. `
     + 'personalData is "yes", "no" or "unstated". ';
 
 /**
@@ -77,7 +81,7 @@ export const DATA_MAP_PARAM = `The WHOLE map in one object, with spec "${DATA_MA
 export const dataMapTools = [
     {
         name: 'aimeat_datamap_get',
-        description: 'READ THIS BEFORE YOU CHANGE AN APP YOU DID NOT WRITE. An app\'s data map says what the app is for, what people use it for, what shape it is (one person, shared, a group, an organism workspace, static), how its data is actually arranged, what machinery it uses, and what leaves this server. Then one row per group of keys: what it holds, what kind of thing it is, what it is used for, where it is stored, who owns it, who reads it, who writes it, what shape the record is, how long it is kept, whether losing it matters, and ONE SENTENCE saying why it is there rather than somewhere else. That sentence is the reason this exists: without it a new feature\'s data goes wherever was easiest to reach, which is how a shared CRM ended up keeping the team\'s campaigns in one person\'s private memory where nobody else could see them. An app with no map says so plainly — that is a finding, not a blank, and writing one is the fix. For an app that uses AI the answer also includes `ai_act`: the node\'s EU AI Act questions (id, text, help, type, options), which of them are still as shipped (`built_in`), which the answers so far make the node ask (`asked`: outside an Annex III area only the area and the transparency questions), and which of those the map\'s `aiAct` leaves `unanswered`; the app\'s maker answers them in the map.',
+        description: 'READ THIS BEFORE YOU CHANGE AN APP YOU DID NOT WRITE. An app\'s data map says what the app is for, what people use it for, what shape it is (one person, shared, a group, an organism workspace, static), how its data is actually arranged, what machinery it uses, and what leaves this server. Then one row per group of keys: what it holds, what kind of thing it is, what it is used for, where it is stored, who owns it, who reads it, who writes it, what shape the record is, how long it is kept, whether losing it matters, and ONE SENTENCE saying why it is there rather than somewhere else. That sentence is the reason this exists: without it a new feature\'s data goes wherever was easiest to reach, which is how a shared CRM ended up keeping the team\'s campaigns in one person\'s private memory where nobody else could see them. An app with no map says so plainly — that is a finding, not a blank, and writing one is the fix. For an app that uses AI the answer also includes `ai_act`: the node\'s EU AI Act questions (id, text, help, type, options), which of them are still as shipped (`built_in`), which the answers so far make the node ask (`asked`: outside an Annex III area only the area and the transparency questions), and which of those the map\'s `aiAct` leaves `unanswered`; the app\'s maker answers them in the map. `data_products` lists the data products made from the app\'s data, worked out from their definitions and the places the map names; the owner also gets each one\'s `consumers`, the apps and products that read it, so you see what a change of the app\'s data would reach. For an app of another account you get the public products and the public packages it reads, and `reads_not_public` counts the rest.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Data map: read', readOnlyHint: true },

@@ -151,7 +151,7 @@ export function MachinePrograms({ c, onChanged }) {
 
   return html`
     <${Stack} gap="small">
-      <${Facts} wide rows=${[{ k: p('title', 'Programs it may start'), v: p('lede', 'The computer starts a program for an agent only when you or the connection on the computer allowed it. Your agents and your AI read this list when they plan work.') }, ...rows]} />
+      <${Facts} wide rows=${[{ k: p('title', 'Allowed programs'), v: p('lede', 'The computer starts a program for an agent only when you or the connection on the computer allowed it. Your agents and your AI read this list when they plan work.') }, ...rows]} />
       ${c.programs_reported_at && html`<${Note} kind="quiet">${p('age', 'The list is from {when}. The computer updates it each time it connects.').replace('{when}', ago(c.programs_reported_at))}<//>`}
       ${said && html`<${Note} kind="message" error=${true}>${said}<//>`}
     <//>`;

@@ -1892,6 +1892,12 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D7.3, D4.5), the node's own read: the owners' `parties` records and the apps' `app-parties.` records (both service-owned), counted for the compliance report's data intermediation findings (how many person parties hold a contact, per account; which apps have an open signup), and an app's tool manifest read only for whether a tool has a money price. The operator's report gets counts, account and app names; an owner's slice only their own. No party contact or other content leaves."
     },
+    "src/services/data-map/app-places.ts": {
+      "reads": {
+        "listMemory": 2
+      },
+      "why": "Written 2026-12-22, the node's own read: the owner's apps' data map documents (public by definition, tag datamap) and the workspaces an install recorded for an app (tag app-workspaces), from which the organism and workspace ids are taken. The overview keeps only the places its reader is a member of; the links between apps and data products use them to match a product's source and answer no id. The data map read moved here from services/overview/overview-sources.ts and services/dataproduct/consumers.ts."
+    },
     "src/services/data-map/data-map-access.ts": {
       "reads": {
         "getMemory": 1
@@ -2020,11 +2026,11 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D0.3), the node's own read: the owner's own package files listed to delete them on a purge, and the package's catalogue manifest read for the entry keys to remove. Nothing read is answered; the caller is the owner or the owner's principal with storage:write."
     },
-    "src/services/dataproduct/consumers.ts": {
+    "src/services/dataproduct/data-links.ts": {
       "reads": {
-        "listMemory": 2
+        "listMemory": 1
       },
-      "why": "Written 2026-12-22 (who reads a data product), the node's own read: the owner's own app data maps (apps.<app>.datamap, public declarations by design) and the owner's own data product definitions (dataproducts.*, a reserved, service-owned prefix), to name which of them read a package. Only the app or product name, the table, the columns and the map's own sentence are answered, and only to the owner's own principals. ownDefinitions moved here from ./service.ts."
+      "why": "Written 2026-12-22 (which app a data product comes from and who reads it), the node's own read: the owner's own data product definitions (dataproducts.*, a reserved, service-owned prefix). The app or product name, the table, the columns and the map's own sentence are answered to the owner's own principals; anybody else who may read the app's data map is told the name and title of the products whose package the service recorded as public, and nothing more."
     },
     "src/services/dataproduct/on-change.ts": {
       "reads": {
@@ -3405,10 +3411,9 @@
     },
     "src/services/overview/overview-sources.ts": {
       "reads": {
-        "listMemory": 1,
         "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-10-31, the node's own read: the owner's apps' data map documents (public by definition, tag datamap), from which only the organism and workspace ids in a row's whereExactly are taken, and kept only when they name a place the reader is already a member of. The overview shows the owner a line between their app and that place. No content anybody classified; the workspace activity is read through storage.listKeyActivity, which returns keys and times and never a value. getMemoryByKeysAnyOwner (2026-11-09) reads the offers document of each of the owner's own agents, by its exact key and kept only under that agent's own identity, to list what the owner's agents offer; it replaced one loadAgentOffers read per agent and reads nothing more."
+      "why": "Reviewed 2026-10-31, the node's own read. No content anybody classified; the workspace activity is read through storage.listKeyActivity, which returns keys and times and never a value. getMemoryByKeysAnyOwner (2026-11-09) reads the offers document of each of the owner's own agents, by its exact key and kept only under that agent's own identity, to list what the owner's agents offer; it replaced one loadAgentOffers read per agent and reads nothing more."
     },
     "src/services/own-key-coverage.ts": {
       "reads": {

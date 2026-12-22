@@ -18,6 +18,7 @@
  *   import { registerDataMapTools } from './data-map.js';
  *   registerDataMapTools(mcp, storage, config, () => agentGaii, () => scopes, caller);
  * @version-history
+ *   2026-12-22 — aimeat_datamap_get carries data_products and reads_not_public, as the REST read.
  *   2026-12-16 — aimeat_datamap_get and aimeat_datamap_set answer a refusal as `CODE: message` with the
  *     service's code (NOT_FOUND, FORBIDDEN, INVALID_INPUT), as tie and untie do; the code was dropped
  *     (portion 17 coherence remark 8).
@@ -49,7 +50,7 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import {
-  readProgramMap, stateProgramMap, handsOnKey, regulatedAiOut, type DataMapCaller,
+  readProgramMap, stateProgramMap, handsOnKey, regulatedAiOut, dataLinksOut, type DataMapCaller,
 } from '../services/data-map/data-map-access.js';
 import { tieAgent, untieAgent } from '../services/data-map/data-map-agent-tie.js';
 import { toolError } from './tool-error.js';
@@ -80,6 +81,7 @@ export function registerDataMapTools(
       // The minted anonymous token is an agent session here (kind 'agent'), and it is nobody's
       // membership: the REST twin passes no caller for it (routes/data-map.ts).
       member: !session.anonymous && !session.visitor,
+      readsDataProducts: session.has('storage:read'),
       auth: session.auth,
     };
   };
@@ -95,7 +97,7 @@ export function registerDataMapTools(
       const out = await readProgramMap(storage, config, mapCaller(), app, new Date().toISOString());
       if ('refusal' in out) return toolError(out.refusal.code, out.refusal.message);
       return text({
-        app: out.app, data_map: out.dataMap, stamp: out.stamp, findings: out.findings,
+        app: out.app, data_map: out.dataMap, stamp: out.stamp, ...dataLinksOut(out), findings: out.findings,
         records_of_processing: out.records, privacy_notice: out.privacyNotice,
         privacy_notice_recommended: out.privacyNoticeRecommended === true,
         ...(out.aiAct ? { ai_act: { questions: out.aiAct.questions, built_in: out.aiAct.builtIn, asked: out.aiAct.asked, unanswered: out.aiAct.unanswered } } : {}),

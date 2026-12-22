@@ -20,7 +20,7 @@
  *   range-readable /v1/pub URL. That is what you give to DuckDB, pandas, frictionless-py, Excel or a
  *   person. Reading a package back through here is a convenience for a UI, not the road.
  * @structure makeSession/authFetch · DataPackageBuilder (create) · publish/validate/inferSchema ·
- *   list/open/rows/exportAs · attach('datapackage', …)
+ *   list/links/open/rows/exportAs · attach('datapackage', …)
  * @usage
  *   <script src="/v1/libs/aimeat-auth.js"></script>
  *   <script src="/v1/libs/aimeat-datapackage.js"></script>
@@ -35,6 +35,7 @@
  *                         and parseTable() added so an app does not rebuild paste handling.
  *   v1.2.0 — 2026-08-16 — versions(): a package's history, each entry with the explanation it was
  *                         published with, so an app can show a chain rather than a hash.
+ *   v1.3.0 — 2026-12-22 — links(): which app a data product comes from and who reads it.
  *   2026-12-20 — parseTable's byte-order mark, separator sniff and record reader moved to
  *                _core/csv.js by extraction, shared with aimeat-datafile. Same answers.
  *   2026-12-14 — urlFor()'s comment sends a spreadsheet program to the OData feed, not the CSV
@@ -212,7 +213,38 @@ const datapackage = {
   list() { return call('/v1/datapackages', { method: 'GET' }); },
 
   /**
-   * Every version of one package, newest first: `{ contentHash, at, current, changes, rowCount,
+   * How apps and data products connect: which app a data product's data comes from, and which apps and
+   * data products read it. The node works both out from the product definitions and the apps' data maps;
+   * an app states nothing for this.
+   *
+   *   links()                 → { products: [{ name, title, visibility, origins, consumers }] }, the
+   *                             signed-in person's whole network
+   *   links({ product })      → { product, origins, consumers }, with the table and the columns each reads
+   *   links({ app: 'o/name' }) → { app, products, reads, reads_not_public }: what is made from the app
+   *                             and what it reads
+   *
+   * An origin or a consumer is { kind: 'app' | 'product', ref, title? }. The first two need the
+   * permission storage:read. The third answers anybody for a public app: public products only, with no
+   * `consumers`, unless the caller is the app's owner with storage:read.
+   */
+  async links(of) {
+    const o = of || {};
+    if (o.app) {
+      const cut = String(o.app).indexOf('/');
+      if (cut < 1) throw new Error('links() needs an app as "owner/name"');
+      const d = await call('/v1/datamap/apps/' + encodeURIComponent(o.app.slice(0, cut)) + '/' + encodeURIComponent(o.app.slice(cut + 1)), { method: 'GET' });
+      return { app: d.app, products: d.data_products || [], reads: (d.data_map && d.data_map.reads) || [], reads_not_public: d.reads_not_public || 0 };
+    }
+    if (o.product) {
+      const d = await call('/v1/dataproducts/' + encodeURIComponent(o.product), { method: 'GET' });
+      return { product: o.product, origins: d.origins || [], consumers: d.consumers || [] };
+    }
+    const d = await call('/v1/dataproducts', { method: 'GET' });
+    return { products: (d.products || []).map(p => ({ name: p.name, title: p.title, visibility: p.visibility, origins: p.origins || [], consumers: p.consumer_refs || [] })) };
+  },
+
+  /**
+   * Every version of one package, newest first:`{ contentHash, at, current, changes, rowCount,
    * bytes, descriptorUrl, supersedes }`.
    *
    * `changes` is why this is worth showing rather than a list of hashes — it is the sentence the

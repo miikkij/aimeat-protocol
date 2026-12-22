@@ -15,6 +15,8 @@
  * @structure summariseMap · checkMap · statesInvites · statesRegisters · stampFor · FINDING_CODES
  * @usage import { summariseMap, checkMap } from './data-map-check.js';
  * @version-history
+ *   v1.12.0 — 2026-12-22 — A finding names the rows it is about in `entries`, so a page can say it in its
+ *     reader's language.
  *   v1.11.0 — 2026-12-22 — DATAMAP_READS_UNSTATED: the app asks for datapackage:read:<name> and `reads`
  *     does not name that package.
  *   v1.10.0 — 2026-12-22 — DATAMAP_READS_INCOMPLETE: a `reads` entry that names no data package, or
@@ -276,14 +278,14 @@ function formContradiction(map: DataMap): string | null {
     || map.form === 'shared-with-named';
 
   if (map.form === 'one-person' && inWorkspace) {
-    return 'This says it is a one-person app, and it writes into an organism, which more than one person reads.';
+    return 'The data map says the app is for one person, but the app saves data in an organism, where other people can see it.';
   }
   if (sharedForm && !inWorkspace && map.held.length > 0
       && map.held.every(r => r.where === 'owner-memory-private')) {
-    return 'This says several people share it, and every row is written to one person\'s own memory, where only they can read it.';
+    return 'The data map says several people use the app, but the app saves every row in one person\'s own memory. The others cannot see it.';
   }
   if (map.form === 'static' && map.held.some(writtenByThePage)) {
-    return 'This says it is a static page, and it lists rows it stores.';
+    return 'The data map says the app is a static page, but the same map lists stored data.';
   }
   return null;
 }
@@ -304,9 +306,15 @@ export function writtenByThePage(row: Pick<DataMapRow, 'writers'>): boolean {
     return writers.length === 0 || writers.some(w => PAGE_WRITERS.includes(w));
 }
 
+/**
+ * One thing still missing from a map. `message` tells the AI that corrects it what to write; a page
+ * says the finding in its reader's language from `code`, and names `entries`, the rows it is about.
+ */
+export interface MapFinding { code: FindingCode; message: string; entries?: string[] }
+
 export interface MapCheck {
   /** Every finding, worst first, in words a person can act on. */
-  findings: { code: FindingCode; message: string }[];
+  findings: MapFinding[];
   /** The worst one, which is what a stamp carries. */
   gap: DataMapGap | null;
 }
@@ -322,7 +330,7 @@ export function checkMap(
   /** The app's party signup is open (services/app-parties/): the map has to say whom it registers. */
   opts: { registersParties?: boolean } = {},
 ): MapCheck {
-  const findings: { code: FindingCode; message: string }[] = [];
+  const findings: MapFinding[] = [];
   const invites = invitesFinding(map, declaredScopes);
   const registers = opts.registersParties && !(map && map.source !== 'none' && statesRegisters(map)) ? {
     code: 'DATAMAP_REGISTERS_UNSTATED' as const,
@@ -379,6 +387,7 @@ export function checkMap(
   if (noWhy.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_NO_WHY',
+      entries: noWhy.map(entryName),
       message: `${noWhy.length} of ${map.held.length} rows do not say why the data is there rather `
         + 'than somewhere else. That sentence is read at the moment somebody is about to move it.',
     });
@@ -387,6 +396,7 @@ export function checkMap(
   if (badLabel.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_CLASSIFICATION',
+      entries: badLabel.map(entryName),
       message: `${badLabel.length} of ${map.held.length} rows name a classification that cannot be a `
         + 'label id: use 1 to 40 lowercase letters, digits and dashes, such as "luottamuksellinen", '
         + `or leave the field out. Rows: ${badLabel.map(r => r.what).join(', ')}.`,
@@ -396,6 +406,7 @@ export function checkMap(
   if (badName.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_AGENT',
+      entries: badName.map(entryName),
       message: `${badName.length} of ${map.held.length} rows name an agent with something that cannot `
         + 'be an agent\'s name: use the local name of one of your own agents, such as "morning-news", '
         + `or leave the field out. Rows: ${badName.map(r => r.what).join(', ')}.`,
@@ -405,6 +416,7 @@ export function checkMap(
   if (badMark.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_PUBLISHABLE',
+      entries: badMark.map(entryName),
       message: `${badMark.length} of ${map.held.length} rows have a "publishable" that is not true or false. `
         + 'true offers the family to a data product as material; leave the field out otherwise. '
         + `Rows: ${badMark.map(r => r.what).join(', ')}.`,
@@ -414,6 +426,7 @@ export function checkMap(
   if (unknownDomain.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_DOMAIN',
+      entries: unknownDomain.map(entryName),
       message: `${unknownDomain.length} of ${map.held.length} rows name a data domain this node does not know: `
         + `${[...new Set(unknownDomain.flatMap(badDomains))].join(', ')}. Use the ids GET /v1/compliance/catalog lists, `
         + `such as "employment" or "health", or [] for none of them. Rows: ${unknownDomain.map(r => r.what).join(', ')}.`,
@@ -423,6 +436,7 @@ export function checkMap(
   if (noDomain.length > 0) {
     findings.push({
       code: 'DATAMAP_PERSONAL_NO_DOMAIN',
+      entries: noDomain.map(entryName),
       message: `${noDomain.length} of ${map.held.length} rows hold personal data and do not say which regulated data `
         + 'domain it falls in. Add `domains` to each: "employment" for CVs, competence, staffing and HR, "health" for '
         + 'patient data, "children" for minors, or [] when none applies. The domain decides the classification floor, '
@@ -433,6 +447,7 @@ export function checkMap(
   if (offVocabulary.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_VALUE',
+      entries: offVocabulary.map(entryName),
       message: `${offVocabulary.length} of ${map.held.length} rows use a value outside the map's vocabulary, so the page `
         + `shows it as a raw word: ${offVocabulary.map(r => `${r.what} (${badValues(r).join(', ')})`).join('; ')}. `
         + 'Pick from the allowed values: aimeat_handbook_get { tier: "build-app-atelier/data-map" } lists every one.',
@@ -442,6 +457,7 @@ export function checkMap(
   if (leaves.length > 0) {
     findings.push({
       code: 'DATAMAP_LEAVES_INCOMPLETE',
+      entries: leaves.map(entryName),
       message: `${leaves.length} of ${map.leaves.length} entries in \`leaves\` do not say what goes, where to, and whether it `
         + 'can be called back. Write each as { "what": "the invoice PDF", "to": "the customer\'s e-mail", "recallable": false }. '
         + `Entries: ${leaves.map(entryName).join('; ')}.`,
@@ -451,6 +467,7 @@ export function checkMap(
   if (elsewhere.length > 0) {
     findings.push({
       code: 'DATAMAP_ELSEWHERE_INCOMPLETE',
+      entries: elsewhere.map(entryName),
       message: `${elsewhere.length} of ${map.elsewhere.length} entries in \`elsewhere\` do not say their status, where the real `
         + 'one is, who decides about it and what deleting our side does. Write each as { "what": "...", "status": '
         + `"${ELSEWHERE_STATUSES.join('" | "')}", "where": "...", "controlledBy": "...", "deletion": "..." }. `
@@ -461,6 +478,7 @@ export function checkMap(
   if (reads.length > 0) {
     findings.push({
       code: 'DATAMAP_READS_INCOMPLETE',
+      entries: reads.map(entryName),
       message: `${reads.length} of ${map.reads!.length} entries in \`reads\` do not name the data package they read, or name its columns `
         + 'as something other than a list. Write each as { "package": "security-status", "fields": ["severity", "status"], "what": "the open findings by severity" }. '
         + `Entries: ${reads.map(entryName).join('; ')}.`,
@@ -471,6 +489,7 @@ export function checkMap(
   if (unstated.length > 0) {
     findings.push({
       code: 'DATAMAP_READS_UNSTATED',
+      entries: unstated,
       message: `The app asks to read the data packages ${unstated.join(', ')}, and \`reads\` does not name them, so their owner is `
         + 'not told that this app uses them before a column changes. Write each as '
         + `{ "package": "${unstated[0]}", "fields": ["the columns the app uses"], "what": "what the app shows of them" }.`,

@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { combineSources, applyFilter, coerceTo } from '../../src/services/dataproduct/combine.js';
 import { normaliseDefinition, DataProductError, type DataProductDefinition } from '../../src/services/dataproduct/definition.js';
 import { audienceFits, narrowest, tableOf } from '../../src/services/dataproduct/source-common.js';
-import { familyMatches } from '../../src/services/dataproduct/sources-memory.js';
+import { familyMatches } from '../../src/services/data-map/app-places.js';
 import { typedFromStrings } from '../../src/services/dataproduct/sources-io.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
 import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map/data-map-types.js';

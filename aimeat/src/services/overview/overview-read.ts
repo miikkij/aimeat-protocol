@@ -13,7 +13,8 @@
  *   - calls per agent: the usage cut `call.actor`; done tasks: storage.countTasksByOwner;
  *   - the apps that show an agent's work, and the workspace its work goes to: services/agent/ties.ts;
  *   - the owner's apps and their use: the app listing and the usage cut `call.app`;
- *   - where an app keeps its data: its data map (overview-sources.ts appPlaces);
+ *   - where an app keeps its data: its data map and the workspaces its install recorded
+ *     (services/data-map/app-places.ts appPlaces);
  *   - the organisms and workspaces the owner belongs to: services/agent/ties.ts readTieChoices;
  *   - writes per workspace and by which agent: storage.listKeyActivity;
  *   - offerings: the app tool manifests, the agent offers and the EXCHANGE listings.
@@ -30,6 +31,8 @@
  * @structure readOverview · trimOverview · OverviewCaller
  * @usage const view = await readOverview({ config, storage }, caller, '7d');
  * @version-history
+ *   2026-12-22 — An app's places come from services/data-map/app-places.ts, so a workspace an install
+ *     recorded counts as one too.
  *   v1.2.0 — 2026-12-17 — An app's last_at is when its newest day's count was written, never later than now; the day's end read as an open in the future.
  *   v1.1.0 — 2026-12-16 — An offering names the other servers its calls came from (`from_servers`, federation phase A.4).
  *   v1.0.1 — 2026-12-10 — An agent's card, and an offer from an agent, open the page that shows that
@@ -52,7 +55,8 @@ import {
   RANGE_HOURS, QUIET_DAYS,
   type OverviewRange, type OverviewItem, type OverviewEdge, type OverviewView, type OverviewLane,
 } from './overview-types.js';
-import { dayOf, usageByActor, appUse, providerUse, workspaceActivity, appPlaces, ownOfferings } from './overview-sources.js';
+import { dayOf, usageByActor, appUse, providerUse, workspaceActivity, ownOfferings } from './overview-sources.js';
+import { appPlaces } from '../data-map/app-places.js';
 import { usesFromIn } from '../federation/member-act/use-from.js';
 
 /** Who reads the overview: always an owner's account, and whether workspace names may be shown. */

@@ -12,6 +12,7 @@
  * @structure ProductPage · SharesTab · OwnReaders · VersionsTab · ColumnsTab · OriginTab
  * @usage html`<${ProductPage} ctx=${ctx} name=${name} />`
  * @version-history
+ *   v1.4.0 — 2026-12-22 — The Origin tab names the owner's own apps and data products the data comes from.
  *   v1.3.0 — 2026-12-22 — An update stopped because it would change the readers' columns says what would
  *     change, and publishes it after a question that names who reads it; the owner's own apps and data
  *     products that read this one are listed under the shares. A failed update is the page's one notice:
@@ -123,13 +124,25 @@ export function ColumnsTab({ descriptor, head }) {
   <//>`;
 }
 
-function OriginTab({ def, descriptor }) {
+/** One of the owner's own apps or data products the data comes from, with the sources that come from it. */
+function OriginLine({ o, onProduct }) {
+  const open = o.kind === 'app' ? { href: `/v1/appcat?app=${encodeURIComponent(o.ref)}` } : { onClick: () => onProduct(o.ref) };
+  return html`<${FactLine} sub=${d('origin.fromSource', { ids: o.sources.join(', ') })}><${Action} tone="link" ...${open}>${readerName(o)}<//><//>`;
+}
+
+function OriginTab({ def, descriptor, origins, onProduct }) {
   const a = descriptor?.aimeat || {};
   const sources = a.sources || def?.sources || [];
   const licence = licenceOf(descriptor);
   const words = wordsOf(descriptor || def);
+  const from = (kind) => {
+    const of = (origins || []).filter((o) => o.kind === kind);
+    return of.length ? of.map((o) => html`<${OriginLine} key=${o.ref} o=${o} onProduct=${onProduct} />`) : null;
+  };
   return html`<${Facts} wide rows=${[
     words.description && { k: d('origin.description'), v: html`<${Markdown} small text=${words.description} />` },
+    from('app') && { k: d('origin.fromApp'), v: from('app') },
+    from('product') && { k: d('origin.fromProduct'), v: from('product') },
     { k: d('origin.sources'), v: sources.map((s) => html`<${FactLine} key=${s.id} sub=${s.address}>${s.id} · ${d('kind.' + s.kind)}${s.title ? ` · ${s.title}` : ''}<//>`) },
     def?.combine && { k: d('origin.combine'), v: d('combine.' + def.combine.mode) },
     (a.transformations || []).length && { k: d('origin.transformations'), v: a.transformations.map((tr, i) => html`<${FactLine} key=${i}>${transformWords(tr.what)}<//>`) },
@@ -158,7 +171,7 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
         published ? dp.listVersions(owner, name).catch((err) => { swallowed('data-product: versions', err); return null; }) : null,
         dp.listParties().catch((err) => { swallowed('data-product: parties', err); return null; }),
       ]);
-      setState({ def: got.definition, schedule: got.schedule, nextChange: got.next_change_run_at || null, consumers: got.consumers || [], pkg, versions: ver?.versions || [], retention: ver?.retention_policy || null, shares: sharesOf(parties?.parties, name, got.visitor_shares) });
+      setState({ def: got.definition, schedule: got.schedule, nextChange: got.next_change_run_at || null, origins: got.origins || [], consumers: got.consumers || [], pkg, versions: ver?.versions || [], retention: ver?.retention_policy || null, shares: sharesOf(parties?.parties, name, got.visitor_shares) });
     } catch (err) { swallowed('data-product: load', err); setState({ failed: errText(err, 'product.loadFailed') }); }
   }, [name, owner]);
   useEffect(() => { load(); }, [load]);
@@ -241,7 +254,7 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
     versions: html`<${VersionsTab} versions=${versions} retention=${state.retention} />`,
     columns: html`<${ColumnsTab} descriptor=${pkg?.descriptor} />`,
     connect: current ? html`<${ConnectSteps} owner=${owner} name=${name} pkg=${pkg} visibility=${latest?.visibility} />` : html`<${Note} kind="quiet">${d('product.notPublishedYet')}<//>`,
-    origin: html`<${OriginTab} def=${def} descriptor=${pkg?.descriptor} />`,
+    origin: html`<${OriginTab} def=${def} descriptor=${pkg?.descriptor} origins=${state.origins} onProduct=${(n) => ctx.pickView({ kind: 'product', name: n })} />`,
   }[tab];
 
   return renderPage(ctx, {

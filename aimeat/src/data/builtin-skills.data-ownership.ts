@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-22 — Which app a data product comes from (origins, data_products), and the field that ties them.
  *   2026-12-22 — Section 6: erasure takes the person out of group conversations, contacts and boards
  *     (security review portion 32).
  *   2026-12-22 — A data product can publish figures in place of rows (\`aggregate\`).
@@ -296,6 +297,13 @@ reads what goes away, run it once with \`accept_shape_change: true\` after they 
 reads it, define the new shape as a second product beside this one, move the readers to it, and
 delete the old one when \`action: "get"\` lists no \`consumers\` for it. An app gets on that list by the
 \`reads\` of its data map (\`aimeat_datamap_set\`): the package, the columns it uses and what for.
+
+**Which app a data product comes from, and what is made from an app.** \`action: "get"\` and
+\`"list"\` answer \`origins\` beside \`consumers\`, and \`aimeat_datamap_get\` answers \`data_products\` for
+an app. The node works both out from the products' sources, so nobody writes them down. For an app
+that keeps its data in a workspace, its data map row must hold the organism id and the workspace id
+in \`whereExactly\`; without them the product is not tied to the app. When the person expects a link
+that is missing, read the app's map and correct that field.
 
 What an export leaves out, and why:
 

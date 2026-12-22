@@ -13,6 +13,7 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
+ *   2026-12-22 -- Add e2e-dataproduct-links.ts: which app a data product comes from, who reads it, and who is told.
  *   2026-12-22 -- Add e2e-ext-time-limit.ts: an extension action ends at its time limit and never stops the node from answering.
  *   2026-12-22 -- e2e-federation-join.ts joins the list: an operator joins another node over MCP and REST, between two real nodes.
  *   2026-12-22 -- Add e2e-app-package-scope.ts: an app's permission for one data package opens that one only.
@@ -2176,6 +2177,8 @@ const ALL_SUITES = [
     'test/e2e-dataproduct-extension-audience.ts',
     // What a data product promises its readers stays until somebody accepts a change: the shape check, who reads it, the notice after a failed change run.
     'test/e2e-dataproduct-contract.ts',
+    // Which app a data product comes from and who reads it, told to each reader as far as it may know.
+    'test/e2e-dataproduct-links.ts',
     'test/e2e-dataproduct-figures.ts',
     // An app's permission for one data package opens that package and nothing else.
     'test/e2e-app-package-scope.ts',

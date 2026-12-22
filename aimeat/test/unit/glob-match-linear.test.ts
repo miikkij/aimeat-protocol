@@ -6,7 +6,7 @@
  *   times the glob, and answer what they answered before (secaudit 2026-12, portion 25, the
  *   coherence review's C2).
  *
- *   familyMatches (services/dataproduct/sources-memory.ts) and globMatchSimple
+ *   familyMatches (services/data-map/app-places.ts) and globMatchSimple
  *   (storage/pattern-utils.ts) turned each `*` into `.*` and ran the result as a backtracking
  *   RegExp: a data map row `a*a*a*a*a*a*b` against a key of 100 `a` took 5.3 s, and an app owner
  *   writes both. The workflow engine already walked a glob over a string once (globToRegExp in
@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 25, coherence review C2).
  */
 import { describe, expect, it } from 'vitest';
-import { familyMatches } from '../../src/services/dataproduct/sources-memory.js';
+import { familyMatches } from '../../src/services/data-map/app-places.js';
 import { globMatchSimple } from '../../src/storage/pattern-utils.js';
 import { globToRegExp } from '../../src/services/workflow/signal-eval.js';
 import { cpuMs } from '../helpers/thread-cpu.js';

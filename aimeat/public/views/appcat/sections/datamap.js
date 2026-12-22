@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The detail section "Where this app puts what" (features F338–F340): the app's data map
  *   from GET /v1/datamap/apps/{owner}/{file}, drawn by components/DataMap.js with appcat's own
- *   `dataMap.*` words (appcat.dataMap.*, which carry Spanish too). Shown on every detail view, a
+ *   words for this section (appcat.dataMap.*); the component's own are the top-level `dataMap.*`. Shown on every detail view, a
  *   visitor's included: it tells the person what the app keeps about them. The
  *   read sends the reader's session when there is one: the route decides what it shows, and it
  *   answers the map of an app that is not public only to whoever may see that app. A read the node
@@ -18,6 +18,10 @@
  * @structure meta · agentsOfMap(map) · DataMapSection({ d })
  * @usage const mod = await import('./sections/datamap.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   2026-12-22 — The data map's own words come from the top-level `dataMap.*`, their one home; the second
+ *     copy under `appcat.` had fallen behind it.
+ *   v1.5.0 — 2026-12-22 — The data products made from the app and who reads each (the read's
+ *     data_products), beside the ones it reads.
  *   v1.4.2 — 2026-11-28 — A visitor who meets an app with no map reads what that means for them (ask
  *     the owner before giving it personal information); the maker's sentence about the next editor
  *     stays for the owner and the builders.
@@ -55,7 +59,7 @@ import { untieApp } from '/js/services/agent-ties.js';
 import { readBalancingTests, approveBalancingTest, downloadBalancingTest, setOwnerApproves } from '/js/services/balancing-test.js';
 import { x, lang } from '/views/appcat/i18n.js';
 import { date } from '/js/format.js';
-import { tOr } from '/js/i18n.js';
+import { t, tOr } from '/js/i18n.js';
 
 const html = htm.bind(h);
 
@@ -251,6 +255,7 @@ export default function DataMapSection({ d }) {
           records: data.records_of_processing || [], privacyNotice: !!data.privacy_notice,
           noticeRecommended: data.privacy_notice_recommended === true,
           regulatedAi: data.regulated_ai || null,
+          products: data.data_products || [], readsNotPublic: data.reads_not_public || 0,
         });
       })
       .catch((err) => {
@@ -259,11 +264,19 @@ export default function DataMapSection({ d }) {
       });
     return () => { live = false; };
   }, [owner, filename, round]);
+  useEffect(() => {
+    // A changed map or product definition is `memory`, a published or withdrawn version `files`
+    // (detail.domains is a Set, lib/live-updates.js relayLiveUpdates).
+    const onLive = (e) => { const ds = e.detail?.domains; if (!ds || ds.has('memory') || ds.has('files')) setRound((n) => n + 1); };
+    window.addEventListener('aimeat-live-update', onLive);
+    return () => window.removeEventListener('aimeat-live-update', onLive);
+  }, []);
   if (state.unread) return html`<${Note} kind="message" error>${x('dataMap.panel.unread')}<//>`;
   return html`
     ${state.map ? html`<${TiedAgents} d=${d} map=${state.map} onChanged=${() => setRound((n) => n + 1)} />` : null}
     ${state.loading ? null : html`<${PersonalData} records=${state.records} privacyNotice=${state.privacyNotice} noticeRecommended=${state.noticeRecommended} map=${state.map} />`}
     ${state.loading ? null : html`<${BalancingTests} d=${d} />`}
     <${DataMap} loading=${state.loading} map=${state.map} findings=${state.findings} regulatedAi=${state.regulatedAi}
-      say=${(k) => (k === 'dataMap.panel.missing' && !(d.isOwn || d.isBuilder) ? x('dataMap.panel.missingVisitor') : x(k))} />`;
+      owner=${owner} products=${state.products} readsNotPublic=${state.readsNotPublic}
+      say=${(k) => (k === 'dataMap.panel.missing' && !(d.isOwn || d.isBuilder) ? x('dataMap.panel.missingVisitor') : t(k))} />`;
 }

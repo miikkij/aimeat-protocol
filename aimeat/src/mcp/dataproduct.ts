@@ -36,7 +36,7 @@ import {
     defineProduct, getProduct, listProducts, deleteProduct, previewProductAnswer, runStored,
     type DataProductAnswer, type DataProductCtx,
 } from '../services/dataproduct/service.js';
-import type { Consumer } from '../services/dataproduct/consumers.js';
+import type { Consumer } from '../services/dataproduct/data-links.js';
 import { describeProduct } from '../services/dataproduct/describe.js';
 import { sharedDataForCaller } from '../services/datapackage/shared-data.js';
 

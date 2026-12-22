@@ -15,6 +15,7 @@
  * @structure readAppDataMap · writeAppDataMap · stampForApp
  * @usage import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
  * @version-history
+ *   v2.1.0 — 2026-12-22 — A map with `reads` is stored private.
  *   v2.0.0 — 2026-08-25 — Follows the spec/2 shape; the derivation collector is gone with the
  *     guessing it fed.
  *   v1.0.0 — 2026-08-24 — Initial creation for TARGET-073 step 6.
@@ -42,6 +43,10 @@ export async function readAppDataMap(
  * Public on purpose — the map is the promise the app makes to whoever installs it — and the finding
  * is stripped on the way IN rather than on the way out, because a stored record carrying an
  * owner-only field is one careless read away from leaking it.
+ *
+ * A map that names the data packages the app reads is stored private: a package that is not public has
+ * a name only its owner knows, and the plain memory read cannot leave one row out. Everybody reads such
+ * a map at GET /v1/datamap/apps/{owner}/{filename}, which does (data-map-access.ts readProgramMap).
  */
 export async function writeAppDataMap(
   deps: MemoryWriteFanout, caller: MemoryWriteCaller, appId: string, map: DataMap,
@@ -49,7 +54,7 @@ export async function writeAppDataMap(
   const result = await writeMemoryRecord(deps, caller, {
     key: appDataMapKey(appId),
     value: publicDataMap(map),
-    visibility: 'public',
+    visibility: map.reads?.length ? 'private' : 'public',
     tags: ['datamap', `app:${appId}`],
     pipeline: 'rest.datamap',
     ownerScoped: true,

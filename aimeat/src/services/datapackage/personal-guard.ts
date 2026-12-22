@@ -38,6 +38,7 @@
  *   if (!guard.ok) return refusal;
  *   if (guard.askOwner) → publish below public, and the caller files the request
  * @version-history
+ *   2026-12-22 — namesExtension moved to services/data-map/app-places.ts.
  *   v1.2.0 — 2026-12-15 — The confirmation is the owner's: an app, an extension or an unattended run
  *     that sends it gets `askOwner`, and the publish files one publish request instead of going public;
  *     a data product run's personal columns are checked here too (finding F-13af3a5d43, the
@@ -56,6 +57,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import type { PublicConfirmation } from './audience-record.js';
 import { appDataMapId } from '../app/app-ref.js';
+import { namesExtension } from '../data-map/app-places.js';
 
 export const PERSONAL_DATA_PUBLIC = 'PERSONAL_DATA_PUBLIC' as const;
 
@@ -93,12 +95,6 @@ function namesPackage(r: DataMapRow, name: string): boolean {
   const what = `${r.what ?? ''} ${r.whereExactly ?? ''}`;
   if (!what.includes('datapkg/')) return false;
   return what.includes(`datapkg/${name}`) || /datapkg\/(\*|\{|<)/.test(what);
-}
-
-/** A map that names the extension: its namespace, or a row placed in that extension's space. */
-function namesExtension(map: DataMap, ext: string): boolean {
-  return map.held.some(r => r.what?.includes(`ext:${ext}`)
-    || (r.where === 'extension-namespace' && `${r.whereExactly ?? ''} ${r.what ?? ''}`.includes(ext)));
 }
 
 /** The data maps of the producer: the app's own, or the owner's apps that name the extension. */

@@ -19,9 +19,10 @@
  *              owner's own records through the owner-scope view (an agent reads a private record of its
  *              owner only with memory:read-as-owner); another account's record through authorizeRead,
  *              the guard GET /v1/pub uses.
- * @structure recordsAudienceCap · readRecordsSource · readAppSource · readMemorySource · familyMatches · descriptionsOfJson
+ * @structure recordsAudienceCap · readRecordsSource · readAppSource · readMemorySource · descriptionsOfJson
  * @usage const src = await readMemorySource(call);
  * @version-history
+ *   2026-12-22 — familyMatches moved to services/data-map/app-places.ts.
  *   2026-12-22 — Each source says which columns its rows held and which its schema declares (shape.ts).
  *   2026-12-17 — familyMatches walks the family over the key once (utils/glob-match.ts) instead of a
  *     backtracking RegExp, with the same answers (secaudit 2026-12, portion 25, coherence review C2).
@@ -60,7 +61,7 @@ import {
 } from './source-common.js';
 import { presenceOf, declaredColumns } from './shape.js';
 import { appDataMapId } from '../app/app-ref.js';
-import { lit, notDot, starPart, walkGlob, type GlobPart } from '../../utils/glob-match.js';
+import { familyMatches } from '../data-map/app-places.js';
 
 const now = () => new Date().toISOString();
 
@@ -147,53 +148,6 @@ export async function readRecordsSource(call: SourceCall): Promise<ResolvedSourc
         descriptions: descriptionsOfJson(schema?.properties), audience: await recordsAudienceCap(call, wsCaller, organismId, ws), fetchedAt: now(), labelSources,
         provenance: { kind: 'records', address: `organism:${organismId}/${ws}/${ot.name}`, title: `${ot.name} records` },
     };
-}
-
-/**
- * Does a key belong to a data map family? `news.<date>.*`, `items.{id}`, `crm.*` and a plain prefix
- * (`items` covers `items` and `items.x`) are the forms a map writes.
- */
-export function familyMatches(what: string, key: string): boolean {
-    const family = (what ?? '').trim().split(/\s+/)[0] ?? '';
-    if (!family) return false;
-    if (!/[*<{]/.test(family)) return key === family || key.startsWith(`${family}.`);
-    // Walked once over the key (utils/glob-match.ts), as the RegExp `^…(\..*)?$` with `.*` per star
-    // run and `[^.]+` per `<x>` or `{x}` answered: that RegExp backtracked over every split of the key
-    // among the stars, 5.3 s for `a*a*a*a*a*a*b` on 100 characters (coherence review C2).
-    return walkGlob(familyParts(family), key, { dottedTail: true });
-}
-
-/**
- * A family's parts, read left to right as the split `(\*+|<[^>]*>|\{[^}]*\})` read it: a run of stars
- * is one star, `<…>` and `{…}` (the first closer after the opener) are a name, and anything else,
- * an opener with no closer included, is itself. Where the next `>` and `}` are is found once.
- */
-function familyParts(family: string): GlobPart[] {
-    // The next closer after `i`, searched again only once the last one found lies behind `i`, so the
-    // searches of all the openers together read the family once. -2: not searched yet; -1: none.
-    const closer = (close: string) => {
-        let at = -2;
-        return (i: number): number => {
-            if (at === -2 || (at !== -1 && at <= i)) at = family.indexOf(close, i + 1);
-            return at;
-        };
-    };
-    const nextGt = closer('>');
-    const nextBrace = closer('}');
-    const parts: GlobPart[] = [];
-    for (let i = 0; i < family.length;) {
-        const ch = family[i]!;
-        if (ch === '*') {
-            while (family[i] === '*') i++;
-            parts.push(starPart);
-            continue;
-        }
-        const end = ch === '<' ? nextGt(i) : ch === '{' ? nextBrace(i) : -1;
-        if (end > i) { parts.push(...notDot); i = end + 1; continue; }
-        parts.push(lit(ch));
-        i++;
-    }
-    return parts;
 }
 
 /** The records a same-owner caller may read, refused by name when one is hidden from it. */

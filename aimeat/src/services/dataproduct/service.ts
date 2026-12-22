@@ -39,11 +39,13 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-22 — get and list answer `origins`, the owner's own apps and products the data comes from,
+ *     and list names the readers (`consumer_refs`) beside their count (./data-links.ts).
  *   2026-12-22 — The package pointer, which every reader reads, gets a failed run's code and not its
  *     message: the message named the private file or record that stopped the run.
  *   2026-12-22 — A run that changes the shape its readers rely on is refused unless accepted
  *     (acceptShapeChange); define says what a new definition changes; get and list answer the owner's
- *     own apps and products that read the package (./consumers.ts); a failed change run tells the owner.
+ *     own apps and products that read the package (./data-links.ts); a failed change run tells the owner.
  *   2026-11-28 — callerRefusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
@@ -70,7 +72,7 @@ import {
     DataProductError, normaliseDefinition, dataProductKey, asDefinition, sourceLabel, failureForReaders,
     runsOnChange, type DataProductDefinition, type LastRun, type RunAs, type ShapeChange,
 } from './definition.js';
-import { affectedBy, consumersByPackage, consumersOf, ownDefinitions, type Consumer } from './consumers.js';
+import { affectedBy, consumersOf, dataLinks, ownDefinitions } from './data-links.js';
 import { notify } from '../notify.js';
 import { sharedDataLink } from '../notifications/links.js';
 import { noteChangeWatch, nextChangeRunAt } from './on-change.js';
@@ -245,9 +247,9 @@ export async function getProduct(ctx: DataProductCtx, name: string): Promise<Dat
             recipient_kind: 'visitor', display_name: typeof c.metadata?.displayName === 'string' ? c.metadata.displayName : c.recipient,
             last_read_at: stats.get(c.id)?.last_read_at ?? null, reads_7d: stats.get(c.id)?.reads_7d ?? 0,
         }));
-    // The owner's own apps and products that read the package: what a change of its shape would reach.
-    const consumers = await consumersOf(ctx.deps, ctx.caller.ownerGhii, name);
-    return { ok: true, data: { definition: shownDefinition(def), schedule: scheduleView(job ?? null), next_change_run_at: nextChangeRunAt(ctx.caller.ownerGhii, name), consumers, visitor_shares: visitorShares, package: pointer ? { package_id: pointer.packageId, content_hash: pointer.contentHash || null, updated_at: pointer.updatedAt, visibility: pointer.visibility ?? 'public', ...(pointer.lastError ? { last_error: pointer.lastError } : {}) } : null } };
+    // Which of the owner's own apps and products the data comes from, and which read the package.
+    const links = await dataLinks(ctx.deps, ctx.caller.ownerGhii);
+    return { ok: true, data: { definition: shownDefinition(def), schedule: scheduleView(job ?? null), next_change_run_at: nextChangeRunAt(ctx.caller.ownerGhii, name), origins: links.origins.get(name) ?? [], consumers: links.consumers.get(name) ?? [], visitor_shares: visitorShares, package: pointer ? { package_id: pointer.packageId, content_hash: pointer.contentHash || null, updated_at: pointer.updatedAt, visibility: pointer.visibility ?? 'public', ...(pointer.lastError ? { last_error: pointer.lastError } : {}) } : null } };
 }
 
 /** The caller's own definitions, newest first. */
@@ -259,7 +261,10 @@ export async function listProducts(ctx: DataProductCtx): Promise<DataProductAnsw
     // Each row's package, freshness, live shares and reads, so the list answers "what do I offer,
     // is any of it stale, who reads it" without a second call per product.
     const facts = await productListFacts(ctx.deps, ctx.caller.ownerGhii, defs.map(d => d.name));
-    const consumers = defs.length ? await consumersByPackage(ctx.deps, ctx.caller.ownerGhii) : new Map<string, Consumer[]>();
+    const links = defs.length ? await dataLinks(ctx.deps, ctx.caller.ownerGhii) : null;
+    // A list row names each reader once; the columns and the purpose are in the product's own answer.
+    const consumerRefs = (name: string) => [...new Map((links?.consumers.get(name) ?? [])
+        .map(c => [`${c.kind}:${c.ref}`, { kind: c.kind, ref: c.ref, ...(c.title ? { title: c.title } : {}) }])).values()];
     const jobs = await ctx.deps.storage.listScheduledJobs({ ownerScope: ctx.caller.ownerGhii, type: DATAPRODUCT_SCHEDULE_KIND });
     // A product that runs on a source change has its next run only while a seen change waits.
     const nextRunOf = (name: string) => jobs.find(j => (j.input as { name?: unknown } | undefined)?.name === name)?.nextRunAt
@@ -267,7 +272,8 @@ export async function listProducts(ctx: DataProductCtx): Promise<DataProductAnsw
     return { ok: true, data: { products: defs.map(d => ({
         name: d.name, title: d.title ?? null, visibility: d.visibility, sources: d.sources.map(s => ({ id: s.id, kind: s.kind, ...sourceLabel(s) })),
         combine: d.combine.mode, schedule: d.schedule ?? null, next_run_at: nextRunOf(d.name), last_run: d.lastRun ?? null, updated_at: d.updatedAt,
-        ...(facts.get(d.name) ?? { package: null, freshness: null, shares: 0, reads_7d: 0 }), consumers: consumers.get(d.name)?.length ?? 0,
+        ...(facts.get(d.name) ?? { package: null, freshness: null, shares: 0, reads_7d: 0 }), consumers: links?.consumers.get(d.name)?.length ?? 0,
+        origins: links?.origins.get(d.name) ?? [], consumer_refs: consumerRefs(d.name),
     })), total: defs.length, data_intermediation: intermediationMode(ctx.deps.config) } };
 }
 
