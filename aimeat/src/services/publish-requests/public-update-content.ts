@@ -11,17 +11,22 @@
  *   decision, the expiry and the erasure remove it, and sweepHeldPublicUpdates() (the gate-expiry job,
  *   services/core-jobs.ts) removes every held file whose request no longer waits.
  *
- *   A leaf module: it reads a request record by its key and does not import store.ts, which imports it.
+ *   A leaf module: it reads a request record through records.ts and does not import store.ts, which
+ *   imports it.
  * @structure dropHeldContent · dropHeldItem · heldContentOfOwner · dropHeldContentOfOwner ·
  *   sweepHeldPublicUpdates · HELD_OWNER_TAG
  * @usage await dropHeldContent(ctx, request.id);
  * @version-history
+ *   2026-12-22 — The requests are read through records.ts: a record an account wrote in its own memory
+ *     could name another account's request, whose held content its export then showed and its erasure
+ *     removed (security review portion 31, LEAD-publish-request-record).
  *   2026-12-13 — heldContentOfOwner: what dropHeldContentOfOwner removes, for the account's data export.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
+import { listRequestRecords, readRequestRecord } from './records.js';
 import {
   HELD_FILE_ROOT, heldFilePrefix, heldKeyOf, heldMemoryPrefix, systemNamespace, type PublicUpdateItem,
 } from './public-update-types.js';
@@ -87,11 +92,11 @@ export interface HeldItemOfOwner {
  * removes, read by the same keys, for the account's data export. The new content is the person's (their
  * agents and apps wrote it); it waits under the node's identity only until the person decides.
  */
-export async function heldContentOfOwner(ctx: Ctx, ownerGhii: string, requestPrefix: string): Promise<HeldItemOfOwner[]> {
+export async function heldContentOfOwner(ctx: Ctx, ownerGhii: string): Promise<HeldItemOfOwner[]> {
   const ns = systemNamespace(ctx.config.nodeId);
   const out: HeldItemOfOwner[] = [];
-  for (const row of await ctx.storage.listMemory(ownerGhii, { prefix: requestPrefix })) {
-    const r = groupedRequestOf(row.value);
+  for (const value of await listRequestRecords(ctx.storage, ownerGhii)) {
+    const r = groupedRequestOf(value);
     if (!r) continue;
     for (const held of await ctx.storage.listMemory(ns, { prefix: heldMemoryPrefix(r.id) })) {
       out.push({ request: r.id, kind: 'memory', key: held.key, value: held.value, created_at: held.createdAt });
@@ -110,10 +115,10 @@ export async function heldContentOfOwner(ctx: Ctx, ownerGhii: string, requestPre
  * The erasure of an account (services/owner/erasure.ts): the held content of every grouped request the
  * account's records name, whatever its state, and every held file tagged with the account.
  */
-export async function dropHeldContentOfOwner(ctx: Ctx, ownerGhii: string, requestPrefix: string): Promise<number> {
+export async function dropHeldContentOfOwner(ctx: Ctx, ownerGhii: string): Promise<number> {
   let n = 0;
-  for (const row of await ctx.storage.listMemory(ownerGhii, { prefix: requestPrefix })) {
-    const r = groupedRequestOf(row.value);
+  for (const value of await listRequestRecords(ctx.storage, ownerGhii)) {
+    const r = groupedRequestOf(value);
     if (r) n += await dropHeldContent(ctx, r.id);
   }
   // A held file whose request record is already gone still names its account in a tag.
@@ -136,8 +141,7 @@ export async function dropHeldContentOfOwner(ctx: Ctx, ownerGhii: string, reques
  * asked). Answers how many held files it removed.
  */
 export async function sweepHeldPublicUpdates(
-  ctx: Ctx, publishRequestKey: (id: string) => string,
-  settleExpired: (ownerGhii: string, requestId: string) => Promise<void>,
+  ctx: Ctx, settleExpired: (ownerGhii: string, requestId: string) => Promise<void>,
 ): Promise<number> {
   const ns = systemNamespace(ctx.config.nodeId);
   const now = Date.now();
@@ -151,7 +155,7 @@ export async function sweepHeldPublicUpdates(
       const owner = f.tags?.find(t => t.startsWith(HELD_OWNER_TAG))?.slice(HELD_OWNER_TAG.length) ?? '';
       let waiting = seen.get(requestId);
       if (waiting === undefined) {
-        const r = owner ? groupedRequestOf((await ctx.storage.getMemory(owner, publishRequestKey(requestId)))?.value) : null;
+        const r = owner ? groupedRequestOf(await readRequestRecord(ctx.storage, owner, requestId)) : null;
         waiting = !!r && r.state === 'awaiting_owner' && Date.parse(r.expires_at) > now;
         if (r && r.state === 'awaiting_owner' && !waiting) await settleExpired(owner, requestId);
         seen.set(requestId, waiting);

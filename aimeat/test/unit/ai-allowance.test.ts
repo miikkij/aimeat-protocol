@@ -8,6 +8,8 @@
  *   must behave exactly as it did before this file existed, because that is every node today.
  * @usage cd aimeat && pnpm vitest run test/unit/ai-allowance.test.ts
  * @version-history
+ *   2026-12-22 — The setup of "yesterday's spend" writes the record where it lives now, the account's
+ *     service namespace (F-26de5f11ee). No assertion changed.
  *   v1.3.0 — 2026-11-04 — The resolveAiKey cases are removed with the function, which production had
  *     not called since 2026-09-28; which key pays is the AI planner's (services/ai/route-plan.ts), and
  *     the node key's address rule is proven on the live path by e2e-ai-provider-stub and
@@ -163,7 +165,8 @@ describe('nodeKeyStanding: what the node\'s key does once an allowance is spent 
     await debitAllowance(storage, config, GAII, 2);
     const rec = await readAllowance(storage, config, GAII);
     const now = new Date().toISOString();
-    await storage.setMemory({ key: `ai-usage.allowance.${GAII}`, ownerGaii: GAII, value: { ...rec, day: '2000-01-01' } as unknown as Record<string, unknown>,
+    // The record is in the account's service namespace since 2026-12-22 (F-26de5f11ee).
+    await storage.setMemory({ key: `ai-usage.allowance.${GAII}`, ownerGaii: `svc:${GAII}`, value: { ...rec, day: '2000-01-01' } as unknown as Record<string, unknown>,
       visibility: 'private', tags: [], ttlHours: null, version: 99, createdAt: now, updatedAt: now });
     const s = await nodeKeyStanding(storage, config, GAII);
     assert(s.mayPay, `a new day, got ${JSON.stringify(s)}`);

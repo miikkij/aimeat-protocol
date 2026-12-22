@@ -6,9 +6,9 @@
  *   owner, and how it is settled and told to the one who asked (plan doc-mvcn6c7e4e5q, V4.3). The
  *   pattern is the package install request's (services/packages/install/package-install-request-store.ts).
  *
- *   ONE RECORD PER REQUEST, `publish.requests.<id>`, in the owner's namespace under a reserved prefix
- *   (utils/reserved-keys.ts): the decision door reads the target and the change out of the record and
- *   makes the target public as the owner, so no app and no delegated agent may write one. No new table.
+ *   ONE RECORD PER REQUEST, `publish.requests.<id>`, in the account's service namespace (records.ts): the
+ *   decision endpoint reads who answers, the target and the change out of the record and carries it out,
+ *   so nothing but this service writes one, the account's owner included. No new table.
  *
  *   FILED = ONE RECORD, ONE OPEN ITEM, ONE NOTIFICATION. The notification carries Approve and Decline
  *   as `api` actions on the decision door, which the bell and the Notifications page run with the
@@ -27,12 +27,19 @@
  * @structure PUBLISH_REQUEST_PREFIX · PublishKind · PublishRequest · PublishRequester ·
  *   inPublishQueue · readPublishRequest · listPublishRequests · effectiveState · summarizePublishRequest ·
  *   filePublishRequest · settlePublishRequest · settleRequestsForBinnedRecord ·
- *   settleRequestsForRemovedTarget · memoryValueDigest ·
+ *   settleRequestsForRemovedTarget · settleRequestsForRemovedAgent · memoryValueDigest ·
  *   requesterName · approveUrl · PublishApplyResult · PublishApplier
  * @usage
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-22 — settleRequestsForRemovedAgent: the same settling for a removed agent, which throws, so
+ *     the clearing of the agent knows what is left and the next start tries again.
+ *   2026-12-22 — settleRequestsForRemovedTarget takes the kinds that give something to one agent, for a
+ *     removed agent, and does not write to that agent's address (services/agent/forget-agent-grants.ts).
+ *   2026-12-22 — A request record is read and written through records.ts, in the account's service
+ *     namespace: the owner could rewrite who answers it and what is approved (security review portion
+ *     31, LEAD-publish-request-record). publishRequestKey is gone; PUBLISH_REQUEST_PREFIX is re-exported.
  *   2026-12-14 — The twenty waiting requests are counted apart for the account's own principals (the
  *     person, their agents and apps) and for other accounts', so another account's questions can no
  *     longer fill every slot and stop the owner's own agents from asking for a week (F-21875afb9b).
@@ -41,7 +48,7 @@
  *   2026-12-13 — The kind `public-update` (public-update.ts): one grouped request per asking principal for
  *     new content of public items, with its list (`updates`, summarized as `item_count` and `items`),
  *     its own notice (public-update-notice.ts), and its held content removed when it is settled
- *     (public-update-content.ts). putRequest and publishRequestKey are exported for it.
+ *     (public-update-content.ts). putRequest is exported for it.
  *   2026-12-05 — settleRequestsForRemovedTarget takes the kind `workflow-step`: a removed workspace workflow outdates the requests to allow its steps.
  *   2026-11-20 — An agent's publish request notice carries "Allow always, for all my AIs", the link to the
  *     setting that gives publish:public to every AI of the person (services/ai-standing/), when the node
@@ -151,16 +158,16 @@ const standingLinkPath = (baseUrl: string): string => {
   return url.slice(url.indexOf('/v1/'));
 };
 
-/** Where one request lives. The prefix is listable, so the owner's list finds them all. */
-export const PUBLISH_REQUEST_PREFIX = 'publish.requests.';
 const SPEC = 'aimeat.publish-request/v1';
-const RECORD_HOURS = 30 * 24;
 const MAX_WAITING = 20;
 const ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // What kind of content a request makes public: moved to kinds.ts at the 800-line limit, re-exported here.
 import type { PublishKind } from './kinds.js';
 export type { PublishKind };
+// Where a request is stored: records.ts, the one reader and writer of the record.
+import { listRequestRecords, readRequestRecord, writeRequestRecord } from './records.js';
+export { PUBLISH_REQUEST_PREFIX } from './records.js';
 
 /** The stored state. A request whose `approval` names the operators reads `awaiting_operator` while it waits. */
 export type PublishRequestState = 'awaiting_owner' | 'approved' | 'declined' | 'expired' | 'outdated';
@@ -250,7 +257,6 @@ const fail = (status: number, code: string, message: string): PublishRequestFail
 
 export interface PublishStoreCtx { storage: Storage; config: AimeatConfig }
 
-export const publishRequestKey = (id: string): string => `${PUBLISH_REQUEST_PREFIX}${id}`;
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
 
 /**
@@ -321,13 +327,12 @@ function asRequest(value: unknown): PublishRequest | null {
 
 export async function readPublishRequest(storage: Storage, ownerGhii: string, id: string): Promise<PublishRequest | null> {
   if (!ID_SHAPE.test(id)) return null;
-  return asRequest((await storage.getMemory(ownerGhii, publishRequestKey(id)))?.value);
+  return asRequest(await readRequestRecord(storage, ownerGhii, id));
 }
 
 /** Every request on this account, newest first. */
 export async function listPublishRequests(storage: Storage, ownerGhii: string): Promise<PublishRequest[]> {
-  const rows = await storage.listMemory(ownerGhii, { prefix: PUBLISH_REQUEST_PREFIX });
-  return rows.map(r => asRequest(r.value)).filter((r): r is PublishRequest => !!r)
+  return (await listRequestRecords(storage, ownerGhii)).map(asRequest).filter((r): r is PublishRequest => !!r)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
@@ -389,19 +394,7 @@ function askedFromAccount(principal: string, ownerGhii: string): boolean {
 
 /** Store a request record as it stands (public-update.ts adds an item to a waiting request with it). */
 export async function putRequest(storage: Storage, ownerGhii: string, request: PublishRequest): Promise<void> {
-  const row = await storage.getMemory(ownerGhii, publishRequestKey(request.id));
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key: publishRequestKey(request.id),
-    ownerGaii: ownerGhii,
-    value: request as unknown as Record<string, unknown>,
-    visibility: 'private',
-    tags: ['publish-request'],
-    ttlHours: RECORD_HOURS,
-    version: (row?.version ?? 0) + 1,
-    createdAt: row?.createdAt ?? request.created_at ?? now,
-    updatedAt: now,
-  });
+  await writeRequestRecord(storage, ownerGhii, request.id, request);
 }
 
 /** The name a person reads for who asked: the agent's name, or the app's. */
@@ -672,7 +665,7 @@ function outcomeOf(state: Exclude<PublishRequestState, 'awaiting_owner'>): Appro
  */
 export async function settlePublishRequest(
   ctx: PublishStoreCtx, ownerGhii: string, request: PublishRequest, state: Exclude<PublishRequestState, 'awaiting_owner'>,
-  how: { by: string | null; outcome?: PublishRequest['outcome']; /** A part decided by its parent's decision (parts.ts). */ withParent?: boolean },
+  how: { by: string | null; outcome?: PublishRequest['outcome']; /** A part decided by its parent's decision (parts.ts). */ withParent?: boolean; /** The agent that asked is removed, so nobody is told. */ askerGone?: boolean },
 ): Promise<PublishRequest> {
   const { storage } = ctx;
   const settled: PublishRequest = {
@@ -711,7 +704,7 @@ export async function settlePublishRequest(
   // The one who asked hears the answer, Allow and Don't allow alike (services/approval-standard.ts).
   // A publish request asked by an app was told to the owner by the owner's own press, or by the
   // agent-decided notice below, so only its agent asker gets a message, as before.
-  if (request.approval || request.requested_by.kind === 'agent') {
+  if (!how.askerGone && (request.approval || request.requested_by.kind === 'agent')) {
     await tellAsker(ctx, {
       accountGhii: ownerGhii,
       asker: request.requested_by.principal,
@@ -823,25 +816,40 @@ export async function settleRequestsForBinnedRecord(
  * apply-skill.ts:applySkillPublish:semver-restarts-on-delete-recreate,
  * apply-cortex.ts:applyCortexPublish:version-not-bound-to-manifest-or-reinstalled-libs).
  * Best-effort, as settleRequestsForBinnedRecord: the removal stays done either way.
+ *
+ * A removed agent settles the requests that would give it something (services/agent/forget-agent-grants.ts).
+ * `gone` is that agent's GAII: a request it asked itself is settled without a message to it, because a
+ * new agent of the same name has the same address. That clearing keeps a list of what failed, so it
+ * calls settleRequestsForRemovedAgent, which throws.
  */
 export async function settleRequestsForRemovedTarget(
-  ctx: PublishStoreCtx, ownerGhii: string, kind: 'skill' | 'cortex' | 'workflow-step', where: Record<string, string>, what: string,
+  ctx: PublishStoreCtx, ownerGhii: string, kind: RemovedTargetKind, where: Record<string, string>, what: string,
 ): Promise<number> {
   try {
-    return await inPublishQueue(ownerGhii, async () => {
-      const now = Date.now();
-      const waiting = (await listPublishRequests(ctx.storage, ownerGhii))
-        .filter(r => r.kind === kind && r.state === 'awaiting_owner' && !publishRequestExpired(r, now)
-          && Object.entries(where).every(([field, value]) => String(r.target[field] ?? '') === value));
-      for (const r of waiting) {
-        await settlePublishRequest(ctx, ownerGhii, r, 'outdated', {
-          by: null, outcome: { reason: `${what} was removed after the request was made` },
-        });
-      }
-      return waiting.length;
-    });
+    return await settleRequestsForRemovedAgent(ctx, ownerGhii, kind, where, what);
   } catch (err) {
     logger.warn('Publish request: could not settle the requests on a removed target', { owner: ownerGhii, kind, ...where, error: String(err) });
     return 0;
   }
+}
+
+type RemovedTargetKind = 'skill' | 'cortex' | 'workflow-step' | 'company-page-write' | 'living-ai-spend' | 'goal-model-spend' | 'crew-model';
+
+/** settleRequestsForRemovedTarget for the clearing of a removed agent: a failure is the caller's to handle. */
+export async function settleRequestsForRemovedAgent(
+  ctx: PublishStoreCtx, ownerGhii: string, kind: RemovedTargetKind, where: Record<string, string>, what: string, gone?: string,
+): Promise<number> {
+  return inPublishQueue(ownerGhii, async () => {
+    const now = Date.now();
+    const waiting = (await listPublishRequests(ctx.storage, ownerGhii))
+      .filter(r => r.kind === kind && r.state === 'awaiting_owner' && !publishRequestExpired(r, now)
+        && Object.entries(where).every(([field, value]) => String(r.target[field] ?? '') === value));
+    for (const r of waiting) {
+      await settlePublishRequest(ctx, ownerGhii, r, 'outdated', {
+        by: null, outcome: { reason: `${what} was removed after the request was made` },
+        ...(gone && r.requested_by.principal === gone ? { askerGone: true } : {}),
+      });
+    }
+    return waiting.length;
+  });
 }

@@ -30,6 +30,7 @@
  *     const held = await holdMemoryUpdate(ctx, asker, { ... });   // 202 with held.publishRequest
  *   }
  * @version-history
+ *   v1.3.1 — 2026-12-22 — The sweep reads the request records itself (records.ts); no change here.
  *   v1.3.0 — 2026-12-14 — A held memory change records the app that wrote it (`written_by_app`, null
  *     for a write no app made), so the approval marks the record with the writer's app and not with
  *     the earlier writer's (F-e3bb6cd709).
@@ -50,7 +51,7 @@ import { adoptStorageObject } from '../../storage/blob/file-store-wrap.js';
 import { publishAskOf } from './ask.js';
 import {
   filePublishRequest, readPublishRequest, putRequest, inPublishQueue, approveUrl, listPublishRequests,
-  memoryValueDigest, requesterName, effectiveState, settlePublishRequest, publishRequestKey,
+  memoryValueDigest, requesterName, effectiveState, settlePublishRequest,
   type PublishRequest, type PublishRequester, type PublishStoreCtx,
 } from './store.js';
 import { refreshPublicUpdateNotice } from './public-update-notice.js';
@@ -276,7 +277,7 @@ export async function holdFileUpdate(
  * whose request is gone or decided is removed (public-update-content.ts).
  */
 export async function sweepPublicUpdates(ctx: PublishStoreCtx): Promise<number> {
-  return sweepHeldPublicUpdates(ctx, publishRequestKey, async (ownerGhii, requestId) => {
+  return sweepHeldPublicUpdates(ctx, async (ownerGhii, requestId) => {
     await inPublishQueue(ownerGhii, async () => {
       const r = await readPublishRequest(ctx.storage, ownerGhii, requestId);
       if (r && r.state === 'awaiting_owner' && effectiveState(r) === 'expired') {

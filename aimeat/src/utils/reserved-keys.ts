@@ -21,6 +21,7 @@
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-22 -- The comment of `publish.requests.` says where the records are now; the list is unchanged.
  *   2026-12-22 -- `exchange.offering.`, `exchange.need.` and `exchange.bid.` are reserved, in an agent's own
  *     namespace too (MARKET_KEY_PREFIXES, writtenKeyRefusal, reservedKeyRefusalText): a listing written
  *     past the EXCHANGE sold a product at a price nobody with exchange:write had set (security review
@@ -312,6 +313,8 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // A principal that could write the key could forge a request naming any of the owner's records,
   // and an agent of the owner approving from a chat would be judged against the forgery. Only the
   // filing path writes this prefix, server-side (plan doc-mvcn6c7e4e5q, V4.3). New prefix.
+  // 2026-12-22: the records are in the accounts' service namespaces (publish-requests/records.ts), where
+  // the owner in person does not write either. The prefix stays reserved until that move has run.
   'publish.requests.',
   // 2026-09-25: `workflows.def.<id>` is a workflow definition and `workflows.run.<id>.<runId>` a run's
   // record. A trigger runs the saved definition on the authority of the principal it names as its

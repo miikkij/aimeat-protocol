@@ -27,18 +27,29 @@
  *   so two processes that start together run it once). The step copies each row, reads the copy
  *   back, and removes the old row only when the copy holds the same value; a row it cannot verify
  *   stays where it was. Until the step has finished, a helper made with `legacyOwnerNamespace`
- *   resolves a key the namespace does not hold yet from the owner's own namespace. Before a prefix
+ *   resolves a key the namespace does not hold yet from the owner's own namespace. A step whose
+ *   process stopped in the middle leaves its claim standing for 15 minutes, and the account can write
+ *   the old address all that time, so a row written after the node first tried the step counts as
+ *   nothing, or as what the prefix's `fromOwnNamespace` makes of it, on a read and in the move alike.
+ *   Before a prefix
  *   moves, every way the owner sees its records today (GET /v1/memory, GET /v1/memory/:key, the
  *   exports, the quota) has to keep its answer: a record the owner reads through a memory route
  *   today cannot move here without changing that answer, because no memory route reads this
  *   namespace.
- * @structure ServiceRecords<T> · serviceRecords<T>(storage, prefix, opts?) · serviceMoveStepKey(prefix) ·
+ * @structure ServiceRecords<T> · FromOwnNamespace · serviceRecords<T>(storage, prefix, opts?) · serviceMoveStepKey(prefix) ·
  *   moveServicePrefixOnce(storage, config, prefix); the namespace names are re-exported from
  *   utils/service-namespace.ts
  * @usage
  *   const holds = serviceRecords<Hold>(storage, 'example-holds.', { parse: parseHold });
  *   await holds.put(ownerGhii, id, hold); const hold = await holds.get(ownerGhii, id);
  * @version-history
+ *   v1.4.0 -- 2026-12-22 -- A row of the owner's own namespace written after the move was first tried is
+ *     not read or moved as it stands (`fromOwnNamespace`): a move whose process stopped left the old
+ *     address open to the account. `ownNamespaceWithoutServiceOne`, for a node whose id is one word: only
+ *     an account of that node keeps its records in its own namespace, never a visitor from such a node
+ *     (recordNamespaceOf; security review portion 31).
+ *   v1.3.0 -- 2026-12-22 -- moveServicePrefixOnce takes `visitors`, for the AI allowance, which this node
+ *     also keeps for the accounts of other nodes (F-26de5f11ee).
  *   v1.2.1 -- 2026-12-23 -- `put` and `update` wait a random moment after a lost attempt and try 20 times,
  *     not 5 in a row: ten simultaneous writes of one record are all kept on PostgreSQL.
  *   v1.2.0 -- 2026-12-12 -- `put` and `update` take `ttlHours`, so a record kept for a while (an AI function's cache) ends with the TTL sweep.
@@ -49,10 +60,10 @@
  */
 import type { Storage, MemoryRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import { isValidGHII } from '../utils/gaii.js';
+import { isValidGHII, validateNodeId } from '../utils/gaii.js';
 import { stableStringify } from '../utils/stable-json.js';
 import { logger } from '../utils/logger.js';
-import { claimOnceOnlyStep } from './once-only-step.js';
+import { claimOnceOnlyStep, firstTriedAt } from './once-only-step.js';
 import { serviceNamespaceOf, isServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../utils/service-namespace.js';
 
 export { SERVICE_NAMESPACE_PREFIX, serviceNamespaceOf, isServiceNamespace, ownerOfServiceNamespace } from '../utils/service-namespace.js';
@@ -107,6 +118,18 @@ export interface ServiceRecords<T> {
   delete(ownerGhii: string, key: string): Promise<boolean>;
 }
 
+/** What is known of a row found in an account's own namespace while its prefix moves. */
+export interface OwnNamespaceRow {
+  /** Written after this node first tried the move, so by the account itself: no version that has the
+   *  move writes there. */
+  late: boolean;
+  updatedAt: string;
+}
+
+/** What such a row counts as: the value to read and to move, or null for nothing. Pure, so a move that
+ *  is run again after a stop finds the copy it made. */
+export type FromOwnNamespace = (value: unknown, row: OwnNamespaceRow) => unknown;
+
 export interface ServiceRecordsOptions<T> {
   /** Turns a stored value into a T, or null for a value that is not one. Default: the value as it is. */
   parse?: (value: unknown) => T | null;
@@ -116,6 +139,38 @@ export interface ServiceRecordsOptions<T> {
    * owner's own namespace.
    */
   legacyOwnerNamespace?: boolean;
+  /** What a row of the owner's own namespace counts as. Default: a late one nothing, any other its value.
+   *  The same function goes to moveServicePrefixOnce. */
+  fromOwnNamespace?: FromOwnNamespace;
+  /**
+   * The id of THIS node (null: not known), for a prefix that was in the accounts' own namespaces
+   * before it moved here and that also exists for accounts whose node id is one word (`localhost`),
+   * which have no service namespace: without this option every method throws for them. With it
+   * recordNamespaceOf says where the records are.
+   */
+  ownNamespaceWithoutServiceOne?: string | null;
+}
+
+/**
+ * Where the records of `ghii` are on the node `thisNodeId`, for a prefix that takes every account:
+ *   - its service namespace, when its identity is a valid GHII;
+ *   - its own namespace, when it is an account of THIS node and this node's id is not a valid node id
+ *     (utils/gaii.ts validateNodeId; `localhost`). Its records have been there from the start;
+ *   - `svc:` and its identity, when it is a visitor whose home node has such an id. No principal writes
+ *     there. The account's own namespace would be the visitor's to write on this node.
+ */
+function recordNamespaceOf(ghii: string, thisNodeId: string | null): string {
+  if (isValidGHII(ghii)) return serviceNamespaceOf(ghii);
+  const accountHere = thisNodeId !== null && nodeOf(ghii) === thisNodeId;
+  return accountHere && validateNodeId(thisNodeId) !== null ? ghii : `${SERVICE_NAMESPACE_PREFIX}${ghii}`;
+}
+
+/** A row the account wrote after the move was first tried counts as nothing. */
+const ignoreLate: FromOwnNamespace = (value, row) => (row.late ? null : value);
+
+/** `rec` as OwnNamespaceRow, where the move was first tried at `since` (null: not tried yet). */
+function ownRowOf(rec: Pick<MemoryRecord, 'updatedAt'>, since: string | null): OwnNamespaceRow {
+  return { late: since !== null && Date.parse(rec.updatedAt) > Date.parse(since), updatedAt: rec.updatedAt };
 }
 
 /**
@@ -132,21 +187,34 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
     if (typeof key !== 'string' || !key) throw new Error('A service record key is a non-empty string');
     return `${prefix}${key}`;
   };
-  const legacyActive = async (ownerGhii: string): Promise<boolean> =>
-    !!opts.legacyOwnerNamespace && !(await prefixMoved(storage, nodeOf(ownerGhii), prefix));
+  const thisNodeId = opts.ownNamespaceWithoutServiceOne;
+  const namespaceOf = (ownerGhii: string): string =>
+    (thisNodeId === undefined ? serviceNamespaceOf(ownerGhii) : recordNamespaceOf(ownerGhii, thisNodeId));
+  const inOwn = (ownerGhii: string): boolean => namespaceOf(ownerGhii) === ownerGhii;
+  const fromOwn = opts.fromOwnNamespace ?? ignoreLate;
+  /** The reader of the rows in the owner's own namespace, or null once the move has finished. */
+  const legacyReader = async (ownerGhii: string): Promise<((rec: MemoryRecord) => unknown) | null> => {
+    if (!opts.legacyOwnerNamespace || inOwn(ownerGhii)) return null;
+    // First: finishing removes this record after it writes the step's own, so read the other way round
+    // a step that finishes in between would look like one that was never tried.
+    const since = await firstTriedAt(storage, `system@${nodeOf(ownerGhii)}`, serviceMoveStepKey(prefix));
+    if (await prefixMoved(storage, nodeOf(ownerGhii), prefix)) return null;
+    return rec => fromOwn(rec.value, ownRowOf(rec, since));
+  };
 
   return {
     async get(ownerGhii, key) {
       const k = fullKey(key);
-      const own = await storage.getMemory(serviceNamespaceOf(ownerGhii), k);
+      const own = await storage.getMemory(namespaceOf(ownerGhii), k);
       if (own) return parse(own.value);
-      if (!(await legacyActive(ownerGhii))) return null;
-      const old = await storage.getMemory(ownerGhii, k);
-      return old ? parse(old.value) : null;
+      const legacy = await legacyReader(ownerGhii);
+      const old = legacy && await storage.getMemory(ownerGhii, k);
+      const value = old ? legacy(old) : null;
+      return value === null ? null : parse(value);
     },
 
     async put(ownerGhii, key, value, opts) {
-      const ns = serviceNamespaceOf(ownerGhii);
+      const ns = namespaceOf(ownerGhii);
       const k = fullKey(key);
       for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
         const at = new Date().toISOString();
@@ -165,7 +233,7 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
     },
 
     async create(ownerGhii, key, value) {
-      const ns = serviceNamespaceOf(ownerGhii);
+      const ns = namespaceOf(ownerGhii);
       const k = fullKey(key);
       const at = new Date().toISOString();
       return !!(await storage.createMemoryIfAbsent({
@@ -175,7 +243,7 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
     },
 
     async update(ownerGhii, key, change, opts) {
-      const ns = serviceNamespaceOf(ownerGhii);
+      const ns = namespaceOf(ownerGhii);
       const k = fullKey(key);
       for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
         const at = new Date().toISOString();
@@ -195,16 +263,16 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
     },
 
     async list(ownerGhii) {
-      const rows = await storage.listMemory(serviceNamespaceOf(ownerGhii), { prefix });
+      const rows = await storage.listMemory(namespaceOf(ownerGhii), { prefix });
       const byKey = new Map<string, unknown>();
-      if (await legacyActive(ownerGhii)) {
-        for (const r of await storage.listMemory(ownerGhii, { prefix })) byKey.set(r.key, r.value);
-      }
+      const legacy = await legacyReader(ownerGhii);
+      if (legacy) for (const r of await storage.listMemory(ownerGhii, { prefix })) byKey.set(r.key, legacy(r));
       // The service namespace wins over a copy the move step has not removed yet.
       for (const r of rows) byKey.set(r.key, r.value);
       const out: Array<{ key: string; value: T }> = [];
       for (const k of [...byKey.keys()].sort()) {
-        const value = parse(byKey.get(k));
+        const raw = byKey.get(k);
+        const value = raw === null ? null : parse(raw);
         if (value !== null) out.push({ key: k.slice(prefix.length), value });
       }
       return out;
@@ -212,10 +280,11 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
 
     async delete(ownerGhii, key) {
       const k = fullKey(key);
-      const removed = await storage.deleteMemory(serviceNamespaceOf(ownerGhii), k, serviceNamespaceOf(ownerGhii));
+      const ns = namespaceOf(ownerGhii);
+      const removed = await storage.deleteMemory(ns, k, ns);
       // A copy in the owner's namespace the move step has not removed yet would answer get() again.
-      if (await legacyActive(ownerGhii) && await storage.getMemory(ownerGhii, k)) {
-        return (await storage.deleteMemory(ownerGhii, k, serviceNamespaceOf(ownerGhii))) || removed;
+      if (await legacyReader(ownerGhii) && await storage.getMemory(ownerGhii, k)) {
+        return (await storage.deleteMemory(ownerGhii, k, ns)) || removed;
       }
       return removed;
     },
@@ -229,9 +298,14 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
  * is read back with the same value. A row whose copy differs, or whose namespace is not an account
  * of this node, stays where it was and is counted as kept. Running it again does nothing: the step's
  * record says it ran.
+ * `visitors`: this node also keeps such a record for the accounts of other nodes that use it, so
+ * their rows move too, to where recordNamespaceOf says; a row of an agent stays.
+ * `fromOwnNamespace`: what a row counts as, the same function the prefix's records are read with. Its
+ * answer is what is copied; a row it answers null for stays where it was, and counts as kept.
  */
 export async function moveServicePrefixOnce(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, prefix: string,
+  opts: { visitors?: boolean; fromOwnNamespace?: FromOwnNamespace } = {},
 ): Promise<{ ran: boolean; moved: number; kept: number }> {
   serviceRecords(storage, prefix);   // the same prefix rule as the helper
   const system = `system@${config.nodeId}`;
@@ -244,14 +318,24 @@ export async function moveServicePrefixOnce(
     // The service namespaces themselves are left out: what is there already is not moved again.
     for (const row of (await storage.listAllMemory({ prefix, archived: 'include', excludeOwnerPrefix: SERVICE_NAMESPACE_PREFIX })).items) {
       if (!row.key.startsWith(prefix) || isServiceNamespace(row.ownerGaii)) continue;
-      if (!isValidGHII(row.ownerGaii) || nodeOf(row.ownerGaii) !== config.nodeId) { kept++; continue; }
-      const ns = serviceNamespaceOf(row.ownerGaii);
+      const ns = opts.visitors
+        ? (/^[^#:@]+@[^#:@]+$/.test(row.ownerGaii) ? recordNamespaceOf(row.ownerGaii, config.nodeId) : null)
+        : (isValidGHII(row.ownerGaii) && nodeOf(row.ownerGaii) === config.nodeId ? serviceNamespaceOf(row.ownerGaii) : null);
+      if (ns === null || ns === row.ownerGaii) { kept++; continue; }
+      const own = ownRowOf(row, claim.ruleSince);
+      const value = (opts.fromOwnNamespace ?? ignoreLate)(row.value, own) as MemoryRecord['value'];
+      if (value === null) {
+        logger.warn(`Service records ${prefix}: a record written after the move was first tried is not moved`, { account: row.ownerGaii, key: row.key, updatedAt: row.updatedAt });
+        kept++;
+        continue;
+      }
+      if (value !== row.value) logger.warn(`Service records ${prefix}: a record is moved with another value than the account's own namespace holds`, { account: row.ownerGaii, key: row.key, late: own.late });
       await storage.createMemoryIfAbsent({
-        ...row, ownerGaii: ns, visibility: 'private', groupId: undefined, allowedOrigins: undefined,
+        ...row, value, ownerGaii: ns, visibility: 'private', groupId: undefined, allowedOrigins: undefined,
         version: 1, updatedAt: at,
       });
       const copy = await storage.getMemory(ns, row.key);
-      if (copy && stableStringify(copy.value) === stableStringify(row.value)) {
+      if (copy && stableStringify(copy.value) === stableStringify(value)) {
         await storage.deleteMemory(row.ownerGaii, row.key, system);
         moved++;
       } else {

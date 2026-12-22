@@ -18,6 +18,7 @@
  *     SERVICE_OWNED_KEY_PREFIXES moved in item B6.
  * @usage cd aimeat && pnpm exec vitest run test/unit/service-records.test.ts
  * @version-history
+ *   2026-12-22 — A move whose process stopped in the middle, and a node whose id is one word.
  *   2026-12-23 — Ten changes of one record at the same moment are all kept.
  *   2026-11-19 — eraseOwner takes the node's config (the app sweep and the log pseudonym read it).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, item B6).
@@ -39,6 +40,7 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import {
   serviceRecords, moveServicePrefixOnce, serviceMoveStepKey, serviceNamespaceOf, isServiceNamespace, ownerOfServiceNamespace,
 } from '../../src/services/service-records.js';
+import { claimLapsed, killedDuring } from '../helpers/killed-during.js';
 
 const N = 'aimeat-svc-test-001';
 const ALICE = `alice@${N}`;
@@ -164,6 +166,30 @@ describe('the service namespace (codebase analysis 2026-11-03, item B6)', () => 
       const both = await Promise.all([moveServicePrefixOnce(s(), config, PREFIX), moveServicePrefixOnce(s(), config, PREFIX)]);
       expect(both.filter(r => r.ran)).toHaveLength(1);
       expect(await storage.getMemory(SVC, `${PREFIX}a`)).not.toBeNull();
+    });
+
+    it('while a stopped step\'s claim stands, a row written after it began is neither read nor moved, and an older one is', async () => {
+      const legacy = serviceRecords<{ amount: number }>(s(), PREFIX, { legacyOwnerNamespace: true });
+      await killedDuring(s(), () => moveServicePrefixOnce(s(), config, PREFIX), 'createMemoryIfAbsent', ((r: { ownerGaii: string }) => r.ownerGaii.startsWith('svc:')) as never);
+      const later = new Date(Date.now() + 1000).toISOString();
+      await storage.setMemory({ ...mem(ALICE, `${PREFIX}late`, { amount: 8 }), createdAt: later, updatedAt: later });
+      expect(await legacy.get(ALICE, 'late')).toBeNull();
+      expect(await legacy.list(ALICE)).toEqual([{ key: 'a', value: { amount: 1 } }]);
+      await claimLapsed(s(), N, serviceMoveStepKey(PREFIX));
+      expect(await moveServicePrefixOnce(s(), config, PREFIX)).toEqual({ ran: true, moved: 2, kept: 3 });
+      expect(await legacy.list(ALICE)).toEqual([{ key: 'a', value: { amount: 1 } }]);
+      expect(await storage.getMemory(ALICE, `${PREFIX}late`)).not.toBeNull();
+    });
+
+    it('on a node whose id is one word a service refuses, and one that asks for it keeps the account\'s own namespace', async () => {
+      await expect(serviceRecords(s(), PREFIX).put('alice@localhost', 'a', { amount: 5 })).rejects.toThrow();
+      const own = serviceRecords<{ amount: number }>(s(), PREFIX, { ownNamespaceWithoutServiceOne: 'localhost' });
+      await own.put('alice@localhost', 'a', { amount: 5 });
+      expect(await own.list('alice@localhost')).toEqual([{ key: 'a', value: { amount: 5 } }]);
+      expect(await storage.getMemory('alice@localhost', `${PREFIX}a`)).toMatchObject({ value: { amount: 5 }, visibility: 'private' });
+      // On a node with a valid id the option changes nothing.
+      await own.put(ALICE, 'b', { amount: 6 });
+      expect(await storage.getMemory(SVC, `${PREFIX}b`)).not.toBeNull();
     });
 
     it('a legacy helper stops reading the owner\'s namespace once the step has run', async () => {

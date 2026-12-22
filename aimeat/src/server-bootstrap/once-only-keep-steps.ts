@@ -21,6 +21,13 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-22 -- clearRemovedAgentGrantsOnce, after the AI keys: what agents removed earlier had been
+ *     given by name is cleared (services/agent/clear-removed-agent-grants-once.ts).
+ *   2026-12-22 -- bindStoredAiKeysOnce, after the publish requests: every AI key stored before a key
+ *     carried its hosts gets the ones its provider has now (services/ai/bind-stored-keys-once.ts).
+ *   2026-12-22 -- moveAllowancesOnce, near the end: the AI allowances move out of the accounts' own memory into
+ *     their service namespaces (F-26de5f11ee; services/ai/allowance.ts). movePublishRequestsOnce does the
+ *     same for the publish requests (services/publish-requests/records.ts).
  *   2026-12-22 -- moveRowLabelsOnce: the labels of workspace rows move to the address of their row.
  *   2026-12-22 -- keepBoardReadersOnce: the apps, agents and ecosystem apps from before the board reads
  *     asked social:read keep reading (security review portion 32, F-6e6b042596).
@@ -191,6 +198,10 @@ import { keepBoardReadersOnce } from '../services/boards/read-scope.js';
 import { queueAfterListen } from './after-listen.js';
 import { freezeInterfaceVersionsOnce } from '../services/app/frozen-interfaces.js';
 import { clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
+import { moveAllowancesOnce } from '../services/ai/allowance.js';
+import { movePublishRequestsOnce } from '../services/publish-requests/records.js';
+import { bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
+import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -444,6 +455,27 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // that never had an operator service reads one key prefix and finds nothing.
   await sweepOperatorServices({ storage, config })
     .catch(err => logger.error('Failed to sweep the operator services; the next boot tries again', { error: String(err) }));
+  // The allowance on the node's shared AI key moves from each account's own memory, where the account
+  // holder could write it, into the account's service namespace, with the value it has
+  // (services/ai/allowance.ts). Awaited, so no AI call is priced against a record that is being moved.
+  await moveAllowancesOnce(storage, config)
+    .catch(err => logger.error('Failed to move the AI allowances into the service records; the next boot tries again', { error: String(err) }));
+  // The publish requests move the same way: the owner could write who answers a question and what is
+  // approved into its record (services/publish-requests/records.ts). Requests that wait stay waiting.
+  await movePublishRequestsOnce(storage, config)
+    .catch(err => logger.error('Failed to move the publish requests into the service records; the next boot tries again', { error: String(err) }));
+  // An AI key goes only to the hosts it was given for (services/ai/key-binding.ts). A key stored before
+  // that rule names none, so it gets the ones its provider sends to now. Awaited, so no memory write
+  // can change a provider's address before its key is bound.
+  await bindStoredAiKeysOnce(storage, config)
+    .catch(err => logger.error('Failed to bind the stored AI keys to their addresses; the next boot tries again', { error: String(err) }));
+  // What agents removed before 2026-12-22 had been given by name is cleared, only for a GAII no agent
+  // has, and a removal that stopped halfway is finished (services/agent/clear-removed-agent-grants-once.ts).
+  // After the erased members of the group threads, because a removed agent's place in a group goes to its
+  // owner, and after the publish requests, whose waiting questions it closes; awaited, so no agent created under an
+  // old name meets the old entries first.
+  await clearRemovedAgentGrantsOnce(storage, config)
+    .catch(err => logger.error('Failed to clear what removed agents had been given by name; the next boot tries again', { error: String(err) }));
   // The throwaway accounts the node's playtest made and a run that did not finish left behind are
   // erased, and the node's list of them removed (services/app/retired-playtest-members.ts). The
   // playtest is gone, so no later run does it. A node that never ran one reads one key.

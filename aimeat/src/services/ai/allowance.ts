@@ -20,11 +20,23 @@
  * @structure
  *   - NodeKeyStanding / nodeKeyStanding() — may the node's key pay one more call: the allowance, then
  *     the operator's mode and daily limits once it is spent
- *   - debitAllowance() / grantAllowance() / readAllowance()
+ *   - debitAllowance() / countOnNodeDay() / grantAllowance() / readAllowance()
  * @usage
  *   const standing = await nodeKeyStanding(storage, config, gaii);
  *   if (!standing.mayPay) { … the free model for a call that named none, or refuse with standing.message … }
  * @version-history
+ *   v1.11.0 — 2026-12-22 — A visitor from a node whose id is one word has its record where no principal
+ *     writes, as every other visitor; nodeKeyStanding answers for a test of the decision model's key
+ *     (`decide-test`; security review portion 31).
+ *   v1.10.0 — 2026-12-22 — An allowance the account writes while the move's claim stands is worth one
+ *     starter at most; on a node whose id is one word the records stay in the accounts' own namespace,
+ *     as before the move; countOnNodeDay (security review portion 31).
+ *   v1.9.0 — 2026-12-22 — nodeKeyStanding takes which of the operator's keys is asked about: an
+ *     environment-key provider and the decision model's key ask the account's allowance too, and only
+ *     the node's OpenRouter key asks OpenRouter's balance (F-dcb0509f9a, C9).
+ *   v1.8.0 — 2026-12-22 — The record lives in the account's service namespace (serviceRecords), and
+ *     moveAllowancesOnce moves the existing ones: until then the account holder could write the record
+ *     through a memory route and so raise what the operator's key paid for (F-26de5f11ee).
  *   2026-11-13 — AiCompletionError is imported from errors.ts, where it lives, and not through the
  *     re-export in completion.ts, which imports this file (structure programme 2026-11, unit 4).
  *   v1.7.1 — 2026-11-05 — Moved unchanged from src/services/ai-allowance.ts to src/services/ai/allowance.ts (codebase analysis 2026-11-03, item D-h).
@@ -66,12 +78,13 @@ import { AiCompletionError } from './errors.js';
 import { readSystem, updateSystem } from '../classification/system-record.js';
 import { nodeKeySpent, markNodeKeyUsed } from './node-key-balance.js';
 import { logger } from '../../utils/logger.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
+import { serviceRecords, moveServicePrefixOnce, isServiceNamespace, SERVICE_NAMESPACE_PREFIX, type FromOwnNamespace, type ServiceRecords } from '../service-records.js';
 
 /**
- * One person's standing on the node's key. Lives under the reserved `ai-usage.` prefix, so an
- * app-grant token cannot write it: the balance decides what the node pays for, and a principal that
- * could edit its own balance would be deciding that for itself.
+ * One person's standing on the node's key. The node's own record, in the account's service namespace:
+ * the balance decides what the operator's key pays for, so neither an app nor the account holder in
+ * person writes it. The account's data export carries it and its erasure removes it.
  */
 export interface AllowanceRecord {
   /** Total ever granted, in USD. Free starter plus everything bought. */
@@ -109,12 +122,104 @@ export interface NodeKeyStanding {
   reason?: 'allowance-spent' | 'account-daily-limit' | 'node-daily-limit' | 'node-key-spent';
   /** The sentence the caller is told. */
   message?: string;
+  /** No allowance applies (a provider key on a node that gives none): the caller holds nothing. */
+  unlimited?: boolean;
 }
 
-const allowanceKey = (gaii: string) => `ai-usage.allowance.${gaii}`;
+/**
+ * Which of the operator's keys is asked about. `openrouter` is the node's own OpenRouter key, whose
+ * balance OpenRouter keeps (ai/node-key-balance.ts). `decide` is the node's key at the decision model,
+ * and `provider` a provider the operator set with an environment key. `decide-test` is the decision
+ * model's key when a person only asks whether it works. OpenRouter knows nothing of those three, so
+ * its balance is not asked for them.
+ */
+export type OperatorKey = 'openrouter' | 'decide' | 'decide-test' | 'provider';
+
+/** The records' prefix; the key after it is the account the allowance belongs to. */
+const ALLOWANCE_PREFIX = 'ai-usage.allowance.';
 
 function empty(): AllowanceRecord {
   return { granted_usd: 0, spent_usd: 0, free_granted: false, updated_at: new Date().toISOString() };
+}
+
+/** An amount in USD as a grant or a call writes it: a finite number, never below 0. */
+function usd(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+function parseAllowance(v: unknown): AllowanceRecord | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Partial<AllowanceRecord>;
+  return {
+    ...o,
+    granted_usd: usd(o.granted_usd), spent_usd: usd(o.spent_usd), free_granted: o.free_granted === true,
+    updated_at: typeof o.updated_at === 'string' ? o.updated_at : new Date().toISOString(),
+    ...(o.day_spent_usd !== undefined ? { day_spent_usd: usd(o.day_spent_usd) } : {}),
+  };
+}
+
+/** Is `ghii` an account of this node, and not a visitor from another one? */
+function accountOfThisNode(config: Pick<AimeatConfig, 'nodeId'>, ghii: string): boolean {
+  return ghii.slice(ghii.lastIndexOf('@') + 1) === config.nodeId;
+}
+
+/**
+ * An allowance found in the account's own namespace, where it was until 2026-12-22. One written after
+ * this node first tried the move is the account's own claim: it counts for no more than the starter
+ * this node gives, and with the starter given, so what it can bring is one starter, once. It is not
+ * read as nothing, because the starter would then be granted on top of what the account had spent.
+ */
+function fromAccountMemory(config: Pick<AimeatConfig, 'chatFreeAllowanceUsd'>): FromOwnNamespace {
+  return (value, row) => {
+    const rec = row.late ? parseAllowance(value) : null;
+    if (!rec) return value;
+    return { ...rec, granted_usd: Math.min(rec.granted_usd, rec.spent_usd + usd(Number(config.chatFreeAllowanceUsd))), free_granted: true };
+  };
+}
+
+/**
+ * The allowance records, in the accounts' service namespaces (services/service-records.ts), where no
+ * memory route writes. Until moveAllowancesOnce has run on this node, an account of this node with no
+ * record there is read from its own namespace; a visitor's never is, because the step's record is on
+ * this node and a visitor's identity names another one. On a node whose id is one word (`localhost`)
+ * the records of its own accounts stay in the accounts' own namespace.
+ */
+function allowances(storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'chatFreeAllowanceUsd'>, ghii: string): ServiceRecords<AllowanceRecord> {
+  return serviceRecords<AllowanceRecord>(storage, ALLOWANCE_PREFIX, {
+    parse: parseAllowance, legacyOwnerNamespace: accountOfThisNode(config, ghii),
+    fromOwnNamespace: fromAccountMemory(config), ownNamespaceWithoutServiceOne: config.nodeId,
+  });
+}
+
+/** One account's record, or null when it has none. An agent's allowance is its owner's. */
+function storedAllowance(storage: Storage, config: AimeatConfig, gaii: string): Promise<AllowanceRecord | null> {
+  const account = ownerGhiiOf(gaii);
+  return allowances(storage, config, account).get(account, account);
+}
+
+/**
+ * Move every allowance from the account's own namespace, where the account holder could write it, into
+ * its service namespace, once per node (server-bootstrap/once-only-keep-steps.ts). The value moves as
+ * it is: the record does not say who wrote it, so a balance its account raised before the update
+ * cannot be told from a granted one. The accounts whose granted total is above this node's starter,
+ * the only grant any code makes, are named in the log for the operator.
+ */
+export async function moveAllowancesOnce(
+  storage: Storage, config: AimeatConfig,
+): Promise<{ ran: boolean; moved: number; kept: number }> {
+  const out = await moveServicePrefixOnce(storage, config, ALLOWANCE_PREFIX, { visitors: true, fromOwnNamespace: fromAccountMemory(config) });
+  if (!out.ran || !out.moved) return out;
+  const starter = usd(Number(config.chatFreeAllowanceUsd));
+  const above = (await storage.listAllMemory({ prefix: ALLOWANCE_PREFIX, archived: 'include' })).items
+    .filter(r => isServiceNamespace(r.ownerGaii))
+    .map(r => ({ account: r.ownerGaii.slice(SERVICE_NAMESPACE_PREFIX.length), rec: parseAllowance(r.value) }))
+    .filter(r => r.rec && r.rec.granted_usd > starter + 1e-9);
+  if (above.length) {
+    logger.warn(`[allowance] ${above.length} account(s) hold a larger allowance on the node's key than the starter this node gives now ($${starter.toFixed(2)}). `
+      + 'An earlier, larger starter explains it, or the account wrote it before allowances became the node\'s own record.',
+    { accounts: above.map(r => ({ account: r.account, granted_usd: r.rec!.granted_usd, spent_usd: r.rec!.spent_usd })) });
+  }
+  return out;
 }
 
 /**
@@ -138,7 +243,7 @@ async function oneAtATime<T>(storage: Storage, gaii: string, fn: () => Promise<T
 export async function readAllowance(
   storage: Storage, config: AimeatConfig, gaii: string,
 ): Promise<AllowanceRecord> {
-  const rec = (await storage.getMemory(gaii, allowanceKey(gaii)))?.value as AllowanceRecord | undefined;
+  const rec = await storedAllowance(storage, config, gaii);
   const free = Number(config.chatFreeAllowanceUsd) || 0;
   if (free > 0 && !(rec ?? empty()).free_granted) return oneAtATime(storage, gaii, () => readAllowanceInTurn(storage, config, gaii));
   return rec ?? empty();
@@ -149,11 +254,13 @@ async function readAllowanceInTurn(
   storage: Storage, config: AimeatConfig, gaii: string,
 ): Promise<AllowanceRecord> {
   const free = Number(config.chatFreeAllowanceUsd) || 0;
-  if (!(free > 0)) return ((await storage.getMemory(gaii, allowanceKey(gaii)))?.value as AllowanceRecord | undefined) ?? empty();
+  const stored = await storedAllowance(storage, config, gaii);
+  if (!(free > 0) || stored?.free_granted) return stored ?? empty();
   let seededNow = false;
-  const out = await changeAllowance(storage, gaii, current => {
+  const out = await changeAllowance(storage, config, gaii, current => {
     seededNow = false;
-    if (current.free_granted) return UNCHANGED;
+    // Another process granted it between the read above and this write.
+    if (current.free_granted) return current;
     seededNow = true;
     return { ...current, granted_usd: current.granted_usd + free, free_granted: true, updated_at: new Date().toISOString() };
   });
@@ -162,20 +269,21 @@ async function readAllowanceInTurn(
 }
 
 /**
- * Change one account's allowance record on the version that was read (services/record-cas.ts): a
- * write another process made in between is read again and the change applied to it, so no debit or
- * grant is lost when two processes settle calls of one account at the same moment. Within a process
- * oneAtATime already runs them in turn, so there the record is written as it always was: the same
- * value, tags, visibility and version step. Until 2026-11-04 the write was a plain set of the copy
- * read before it (codebase analysis 2026-11-03, HA stage 2).
+ * Change one account's allowance record on the version that was read (ServiceRecords.update): a write
+ * another process made in between is read again and the change applied to it, so no debit or grant is
+ * lost when two processes settle calls of one account at the same moment. Within a process
+ * oneAtATime already runs them in turn. Until 2026-11-04 the write was a plain set of the copy read
+ * before it (codebase analysis 2026-11-03, HA stage 2).
+ *
+ * The first write of an account continues from what storedAllowance reads, so an account whose old
+ * record has not moved yet keeps its standing.
  */
-function changeAllowance(
-  storage: Storage, gaii: string, change: (current: AllowanceRecord) => AllowanceRecord | typeof UNCHANGED,
+async function changeAllowance(
+  storage: Storage, config: AimeatConfig, gaii: string, change: (current: AllowanceRecord) => AllowanceRecord,
 ): Promise<AllowanceRecord> {
-  return updateRecord<AllowanceRecord>(storage, gaii, allowanceKey(gaii),
-    v => (v as AllowanceRecord | undefined) ?? empty(),
-    change,
-    { tag: 'ai', tags: ['ai', 'allowance'], ttlHours: null, visibility: 'private' });
+  const account = ownerGhiiOf(gaii);
+  const before = await storedAllowance(storage, config, gaii);
+  return allowances(storage, config, account).update(account, account, live => change(live ?? before ?? empty()));
 }
 
 /** What is left to spend on the node's key. Never negative: a call may overshoot by its own cost. */
@@ -206,15 +314,28 @@ function parseNodeDay(v: unknown): NodeDay {
  *
  * The daily figures are counted after each call (debitAllowance), so calls running side by side can
  * pass the limit by what they cost together; the limit stops the next call, not one in flight.
+ *
+ * For `key: 'provider'` (OperatorKey) the same allowance and the same mode decide, with one
+ * difference: on a node that gives nobody an allowance (no starter, none granted to this account, and
+ * the mode is 'refuse') the key is open, because there the operator set the provider for the node's
+ * people and no allowance exists that could be spent. Until 2026-12-22 these keys asked nothing, so
+ * an account with a spent allowance kept spending them (security review portion 31, F-dcb0509f9a).
+ * `key: 'decide-test'` is answered the same way, so on such a node a person can still ask whether the
+ * node's decision key works.
  */
-export async function nodeKeyStanding(storage: Storage, config: AimeatConfig, gaii: string): Promise<NodeKeyStanding> {
+export async function nodeKeyStanding(
+  storage: Storage, config: AimeatConfig, gaii: string, key: OperatorKey = 'openrouter',
+): Promise<NodeKeyStanding> {
   // The money the key itself has, as OpenRouter keeps it, comes first: on a customer node it is the
   // balance the owner bought, and the allowance below is set high on purpose (ai/node-key-balance.ts).
-  if (await nodeKeySpent(config)) {
+  if (key === 'openrouter' && await nodeKeySpent(config)) {
     return { remainingUsd: 0, mayPay: false, reason: 'node-key-spent',
       message: 'The AI allowance this node bought is used up. The owner buys more, sets their own key in their AI settings, or turns on the free model.' };
   }
   const rec = await readAllowance(storage, config, gaii);
+  if ((key === 'provider' || key === 'decide-test') && !(rec.granted_usd > 0) && config.aiNodeKeyWhenSpent !== 'limits') {
+    return { remainingUsd: 0, mayPay: true, unlimited: true };
+  }
   const remaining = remainingOf(rec);
   if (remaining > 0) return { remainingUsd: remaining, mayPay: true, headroomUsd: remaining };
   if (config.aiNodeKeyWhenSpent !== 'limits') {
@@ -238,6 +359,18 @@ export async function nodeKeyStanding(storage: Storage, config: AimeatConfig, ga
 }
 
 /**
+ * Add a call's cost to what all accounts together cost the node's key today, for the node-wide daily
+ * limit. Compare-and-swap, because every account writes this one record. debitAllowance does it for an
+ * account; alone it is for a call whose account is gone, which has nobody to debit.
+ */
+export async function countOnNodeDay(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, costUsd: number): Promise<void> {
+  if (!(costUsd > 0)) return;
+  const today = utcDay();
+  await updateSystem(storage, config.nodeId, NODE_DAY_KEY, parseNodeDay,
+    cur => ({ day: today, spent_usd: (cur.day === today ? cur.spent_usd : 0) + costUsd }), null, 'ai-allowance');
+}
+
+/**
  * Charge the node's key. Only ever called after a call that actually used it, so a person's own key
  * never touches the balance.
  *
@@ -255,7 +388,7 @@ export async function debitAllowance(
     const today = utcDay();
     const next = await oneAtATime(storage, gaii, async () => {
       await readAllowanceInTurn(storage, config, gaii);
-      return changeAllowance(storage, gaii, rec => ({
+      return changeAllowance(storage, config, gaii, rec => ({
         ...rec,
         spent_usd: rec.spent_usd + costUsd,
         day: today,
@@ -263,10 +396,7 @@ export async function debitAllowance(
         updated_at: new Date().toISOString(),
       }));
     });
-    // All accounts together, for the node-wide daily limit. Compare-and-swap, because every account
-    // writes this one record.
-    await updateSystem(storage, config.nodeId, NODE_DAY_KEY, parseNodeDay,
-      cur => ({ day: today, spent_usd: (cur.day === today ? cur.spent_usd : 0) + costUsd }), null, 'ai-allowance');
+    await countOnNodeDay(storage, config, costUsd);
     return next;
   } catch (err) {
     logger.warn('[allowance] debit failed; the node key was used and the balance will not show it', {
@@ -277,21 +407,21 @@ export async function debitAllowance(
 }
 
 /**
- * Add to someone's allowance. The one door a purchase, an operator gift or a refund comes through,
- * so there is a single place to look when a balance is wrong.
+ * Add to someone's allowance. The one function a purchase, an operator gift or a refund calls, so
+ * there is a single place to look when a balance is wrong.
  */
 export async function grantAllowance(
-  storage: Storage, config: AimeatConfig, gaii: string, usd: number, source: string,
+  storage: Storage, config: AimeatConfig, gaii: string, amountUsd: number, source: string,
 ): Promise<AllowanceRecord> {
-  if (!(usd > 0)) throw new AiCompletionError('INVALID_BODY', 400, 'A grant must be a positive amount.');
+  if (!(amountUsd > 0)) throw new AiCompletionError('INVALID_BODY', 400, 'A grant must be a positive amount.');
   const next = await oneAtATime(storage, gaii, async () => {
     await readAllowanceInTurn(storage, config, gaii);
-    return changeAllowance(storage, gaii, rec => ({
+    return changeAllowance(storage, config, gaii, rec => ({
       ...rec,
-      granted_usd: rec.granted_usd + usd,
+      granted_usd: rec.granted_usd + amountUsd,
       updated_at: new Date().toISOString(),
     }));
   });
-  logger.info(`[allowance] gaii=${gaii} granted $${usd.toFixed(2)} (${source}); balance $${remainingOf(next).toFixed(2)}`);
+  logger.info(`[allowance] gaii=${gaii} granted $${amountUsd.toFixed(2)} (${source}); balance $${remainingOf(next).toFixed(2)}`);
   return next;
 }

@@ -25,13 +25,15 @@
  *   claim leave it, finish() removes it, and every claim carries it as `ruleSince`; so it exists only
  *   while the step is unfinished, and a keep step keeps only what was made before it
  *   (keptBefore, madeBefore; secaudit2026oct26, late-rerun-keeps-state-made-under-new-rule).
- * @structure ONCE_ONLY_LEASE_MS · OnceOnlyClaim · ruleSinceKey · keptBefore · madeBefore ·
+ * @structure ONCE_ONLY_LEASE_MS · OnceOnlyClaim · ruleSinceKey · firstTriedAt · keptBefore · madeBefore ·
  *   claimOnceOnlyStep(storage, owner, key, now?)
  * @usage
  *   const claim = await claimOnceOnlyStep(storage, `system@${nodeId}`, KEY);
  *   if (!claim) return { ran: false };
  *   try { ...work...; await claim.finish({ at, ... }); } catch (err) { await claim.release(); throw err; }
  * @version-history
+ *   2026-12-22 — firstTriedAt: a reader of what a step moves asks when the step was first tried
+ *     (services/service-records.ts; security review portion 31).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-10-27 — secaudit2026oct26: a claim carries ruleSince, the time the node first tried the
@@ -71,16 +73,19 @@ export interface OnceOnlyClaim {
 /** The record beside a step's own that holds when the node first tried it. */
 export function ruleSinceKey(key: string): string { return `${key}.first-seen`; }
 
+/** When the node first tried the step under `owner`'s `key`, or null: never tried, or finished. Writes nothing. */
+export async function firstTriedAt(storage: Storage, owner: string, key: string): Promise<string | null> {
+  const v = (await storage.getMemory(owner, ruleSinceKey(key)))?.value as { at?: unknown } | undefined;
+  return typeof v?.at === 'string' ? v.at : null;
+}
+
 /**
  * The time `key`'s rule took effect on this node: the first-seen record, written now when there is
  * none. Two processes that start together both read the one that landed first.
  */
 async function ruleSince(storage: Storage, owner: string, key: string, at: string): Promise<string> {
   const k = ruleSinceKey(key);
-  const read = async (): Promise<string | null> => {
-    const v = (await storage.getMemory(owner, k))?.value as { at?: unknown } | undefined;
-    return typeof v?.at === 'string' ? v.at : null;
-  };
+  const read = () => firstTriedAt(storage, owner, key);
   const known = await read();
   if (known) return known;
   const rec: MemoryRecord = {
