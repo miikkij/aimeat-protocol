@@ -8,6 +8,9 @@
  *   cost/examples/tags JSON columns) are stored as JSONB, so the increment/trust mutators are
  *   read-modify-write on the JSON blob — identical semantics to the Prisma (Mongo/PG) implementation.
  * @version-history
+ *   2026-12-22 — An account's calls and vouches are listed and removed, old log rows are removed by age,
+ *     and a source ref two rows name answers the node's own row first; the statistics keep whose
+ *     words the last error text is (security review portion 33).
  *   2026-12-23 — listCapabilities: ownerSideOf lists what the person and their agents registered.
  *   2026-12-16 — listCapabilities: alsoVisibilities opens active entries of the network words a caller reaches (federation phase C.2), and networkVisible lists only entries for a network (C.3).
  *   v1.3.0 — 2026-11-13 — updateCapability writes named columns only, the set the SQLite provider
@@ -24,7 +27,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import type { CapabilityRecord, CapabilityLogEntry, CapabilityOverride, CapabilityTrust, CapabilityFilter } from '../../../interface.js';
-import type { Capability } from '../db-types.js';
+import type { CapabilityVouchEntry } from '../../../repositories/capability.repository.js';
+import type { Capability, CapabilityLog } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
 import { tollNameOnRead } from '../../../../utils/toll-name.js';
@@ -69,6 +73,28 @@ function toCapability(r: Selectable<Capability>): CapabilityRecord {
     tags: (r.tags ?? []) as CapabilityRecord['tags'],
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
+  };
+}
+
+/** Which row a source ref answers when two rows name it: the node's own (id = ref), then the oldest. */
+const REF_ROW_FIRST = sql`CASE WHEN "id" = "sourceRef" THEN 0 ELSE 1 END`;
+
+/** The rows whose identity column names the account `ghii` or an identity under it (`<name>#<ghii>`). */
+const ofAccount = (column: 'callerGhii' | 'userGhii' | 'ownerGhii', ghii: string) => {
+  const under = `#${ghii}`;
+  return sql<boolean>`(${sql.ref(column)} = ${ghii} OR right(${sql.ref(column)}, length(${under}::text)) = ${under})`;
+};
+
+function toLogEntry(r: Selectable<CapabilityLog>): CapabilityLogEntry {
+  return {
+    id: r.id,
+    capabilityId: r.capabilityId,
+    callerGhii: r.callerGhii,
+    input: (r.input ?? {}) as CapabilityLogEntry['input'],
+    status: r.status as CapabilityLogEntry['status'],
+    durationMs: r.durationMs,
+    error: r.error ?? null,
+    timestamp: iso(r.timestamp),
   };
 }
 
@@ -185,8 +211,14 @@ export const capabilityMethods = {
     return rows.map(toCapability);
   },
 
+  async listCapabilitiesOfAccount(this: PostgresKyselyStorage, ghii: string): Promise<CapabilityRecord[]> {
+    const rows = await this.db.selectFrom('Capability').selectAll().where(ofAccount('ownerGhii', ghii)).orderBy('updatedAt', 'desc').orderBy('id').execute();
+    return rows.map(toCapability);
+  },
+
   async getCapabilityBySourceRef(this: PostgresKyselyStorage, sourceRef: string): Promise<CapabilityRecord | null> {
-    const r = await this.db.selectFrom('Capability').selectAll().where('sourceRef', '=', sourceRef).executeTakeFirst();
+    const r = await this.db.selectFrom('Capability').selectAll().where('sourceRef', '=', sourceRef)
+      .orderBy(REF_ROW_FIRST).orderBy('createdAt').orderBy('id').limit(1).executeTakeFirst();
     return r ? toCapability(r) : null;
   },
 
@@ -194,7 +226,8 @@ export const capabilityMethods = {
     // Chunked like getMemoryForOwners, so a node-wide scan stays well inside the bind limit.
     const out: CapabilityRecord[] = [];
     for (let i = 0; i < sourceRefs.length; i += 1000) {
-      const rows = await this.db.selectFrom('Capability').selectAll().where('sourceRef', 'in', sourceRefs.slice(i, i + 1000)).execute();
+      const rows = await this.db.selectFrom('Capability').selectAll().where('sourceRef', 'in', sourceRefs.slice(i, i + 1000))
+        .orderBy(REF_ROW_FIRST).orderBy('createdAt').orderBy('id').execute();
       out.push(...rows.map(toCapability));
     }
     return out;
@@ -205,10 +238,11 @@ export const capabilityMethods = {
     return rows.map(toCapability);
   },
 
-  async incrementCapabilityStats(this: PostgresKyselyStorage, id: string, delta: { success: number; error: number; totalMs: number; lastError?: string }): Promise<void> {
+  async incrementCapabilityStats(this: PostgresKyselyStorage, id: string, delta: { success: number; error: number; totalMs: number; lastError?: string; lastErrorReported?: boolean }): Promise<void> {
     const cap = await this.getCapability(id);
     if (!cap) return;
     const s = cap.stats;
+    const reported = delta.lastError === undefined ? s.lastErrorReported : delta.lastErrorReported;
     const newTotal = s.totalInvocations + delta.success + delta.error;
     const totalMs = (s.avgResponseMs * s.totalInvocations) + delta.totalMs;
     const updated = {
@@ -218,6 +252,7 @@ export const capabilityMethods = {
       lastInvokedAt: new Date().toISOString(),
       avgResponseMs: newTotal > 0 ? Math.round(totalMs / newTotal) : 0,
       lastError: delta.lastError ?? s.lastError,
+      ...(reported ? { lastErrorReported: true as const } : {}),
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await this.db.updateTable('Capability').set({ stats: jsonb(updated) } as any).where('id', '=', id).execute();
@@ -240,17 +275,18 @@ export const capabilityMethods = {
     if (filters.status) base = base.where('status', '=', filters.status);
     const rows = await base.selectAll().orderBy('timestamp', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     const totalRow = await base.select(this.db.fn.countAll<number>().as('n')).executeTakeFirst();
-    const logs: CapabilityLogEntry[] = rows.map(r => ({
-      id: r.id,
-      capabilityId: r.capabilityId,
-      callerGhii: r.callerGhii,
-      input: (r.input ?? {}) as CapabilityLogEntry['input'],
-      status: r.status as CapabilityLogEntry['status'],
-      durationMs: r.durationMs,
-      error: r.error ?? null,
-      timestamp: iso(r.timestamp),
-    }));
-    return { logs, total: Number(totalRow?.n ?? 0) };
+    return { logs: rows.map(toLogEntry), total: Number(totalRow?.n ?? 0) };
+  },
+
+  async listCapabilityLogsOfAccount(this: PostgresKyselyStorage, ghii: string, opts: { limit: number; offset: number }): Promise<CapabilityLogEntry[]> {
+    const rows = await this.db.selectFrom('CapabilityLog').selectAll().where(ofAccount('callerGhii', ghii))
+      .orderBy('timestamp', 'desc').orderBy('id').limit(opts.limit).offset(opts.offset).execute();
+    return rows.map(toLogEntry);
+  },
+
+  async deleteCapabilityLogsBefore(this: PostgresKyselyStorage, before: string): Promise<number> {
+    const r = await this.db.deleteFrom('CapabilityLog').where('timestamp', '<', new Date(before)).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
   },
 
   async setCapabilityOverride(this: PostgresKyselyStorage, id: string, override: CapabilityOverride | null): Promise<void> {
@@ -287,6 +323,20 @@ export const capabilityMethods = {
       .where('capabilityId', '=', capabilityId)
       .executeTakeFirst();
     return row ? Number(row.n) : 0;
+  },
+
+  async listCapabilityVouchesOfAccount(this: PostgresKyselyStorage, ghii: string): Promise<CapabilityVouchEntry[]> {
+    const rows = await this.db.selectFrom('CapabilityVouch').selectAll().where(ofAccount('userGhii', ghii))
+      .orderBy('createdAt').orderBy('capabilityId').execute();
+    return rows.map(r => ({ capabilityId: r.capabilityId, userGhii: r.userGhii, comment: r.comment ?? null, createdAt: iso(r.createdAt) }));
+  },
+
+  async deleteCapabilityUseOfAccount(this: PostgresKyselyStorage, ghii: string): Promise<{ logs: number; vouches: number }> {
+    const vouched = new Set((await this.listCapabilityVouchesOfAccount(ghii)).map(v => v.capabilityId));
+    const logs = await this.db.deleteFrom('CapabilityLog').where(ofAccount('callerGhii', ghii)).executeTakeFirst();
+    const vouches = await this.db.deleteFrom('CapabilityVouch').where(ofAccount('userGhii', ghii)).executeTakeFirst();
+    for (const id of vouched) await syncVouchCount(this, id);
+    return { logs: Number(logs.numDeletedRows ?? 0), vouches: Number(vouches.numDeletedRows ?? 0) };
   },
 };
 

@@ -10,6 +10,8 @@
  * @usage Registered by mcp/index.ts per agent session; the shared write lives in
  *   services/capabilities/record.ts, which the REST routes call as well.
  * @version-history
+ *   2026-12-22 — aimeat_capabilities_get answers another owner's row in its public form, and the list takes
+ *     its declared filters only (security review portion 33).
  *   2026-12-16 — aimeat_capabilities_list also lists the capabilities for the network and its tags a caller from the network reaches (federation phase C.2).
  *   2026-12-12 — AI functions phase 2: _invoke takes dry_run, compare_version and check_output, and a write's
  *     caller says whether it may make model calls (an update plan's tests).
@@ -66,6 +68,7 @@ import { capabilityFor } from '../services/capabilities/capability-for.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
 import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
+import { capabilityForReader } from '../services/capabilities/public-view.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
@@ -145,8 +148,9 @@ export function registerCapabilitiesTools(
             // A caller from a node this one shares a network with also finds the capabilities for that
             // network and its tags (federation phase C.2).
             const words = [...await networkWordsFor(storage, config, getAgentGaii())];
+            // The declared filters by name: a page size is not one of them, so a page is the store's 20.
             const result = await storage.listCapabilities({
-                ...args,
+                search: args.search, tags: args.tags, callable: args.callable, authRequired: args.authRequired,
                 sourceType: args.source_type,
                 visibility: 'public',
                 status: 'active',
@@ -176,9 +180,11 @@ export function registerCapabilitiesTools(
             const cap = found.capability;
             // An AI function's row carries the function, as on GET /v1/capabilities/:id.
             const fn = cap.source.type === 'ai-function'
-                ? await functionDetailFor(storage, cap, isCapabilityOwnersSide(cap, getAgentGaii()))
+                ? await functionDetailFor(storage, cap, isCapabilityOwnersSide(cap, getAgentGaii()), getAgentGaii())
                 : null;
-            return { content: [{ type: 'text' as const, text: JSON.stringify(fn ? { ...cap, function: fn } : cap) }] };
+            // Another owner's row comes in its public form (services/capabilities/public-view.ts), as on REST.
+            const view = capabilityForReader(cap, { identity: getAgentGaii(), operator: (await resolveOperatorAgentName(storage, getAgentGaii(), scopes)) !== null });
+            return { content: [{ type: 'text' as const, text: JSON.stringify(fn ? { ...view, function: fn } : view) }] };
         },
     );
 
@@ -234,7 +240,7 @@ export function registerCapabilitiesTools(
             // An AI function runs as this session (services/ai-functions/run.ts), and its call log
             // keeps the input's field names only, as on the REST twin.
             const isFunction = cap.source.type === 'ai-function';
-            const logged = isFunction ? fieldNamesOf(input) : input;
+            const logged = isFunction ? fieldNamesOf(input, cap.inputSchema) : input;
 
             try {
                 const { invokeCapability } = await import('../services/capabilities/invoke.js');

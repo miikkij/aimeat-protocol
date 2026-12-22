@@ -5,6 +5,10 @@
  * @description Background job that scans extensions, actions, and cortex modules
  *   to auto-create/update capability records.
  * @version-history
+ *   v1.10.0 - 2026-12-22 - Security review portion 33: the scan's row of a source is the one whose id is the
+ *     source ref, never a person's own capability over the same source; a row of another account under
+ *     that id is written whole (takeOver); app tools come from public manifests of apps the operator did
+ *     not hide; a cortex that is not public has a private row.
  *   v1.9.0 - 2026-11-04 - Each part of the scan reads the rows of its source refs in one query
  *     (capabilityLookup over getCapabilitiesBySourceRefs) instead of one getCapabilityBySourceRef per
  *     ref; after the scan writes a row, every later ref is read on its own as before. The app-tool and
@@ -48,10 +52,13 @@
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, CapabilityRecord, CortexLibComponent, CortexPromptComponent } from '../../storage/interface.js';
+import type { Storage, CapabilityRecord, CortexLibComponent, CortexPromptComponent, MemoryRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { cortexLibPath } from '../component/address.js';
-import { AppToolsDocSchema, type AppToolsDoc } from '../../models/app-tool-schemas.js';
+import { publicManifestTools } from '../../commerce/app-tool-catalog.js';
+import type { AppTool } from '../../models/app-tool-schemas.js';
 import { OffersDocSchema, normalizeOfferPacing, TOLL_MORSELS_MAX, type Offer, type OffersDoc } from '../../models/offer-schemas.js';
 
 /**
@@ -96,7 +103,8 @@ function ownerGhiiOf(installedBy: string | null | undefined, nodeId: string): st
  * whose source ref was patched away from its id is not found by ref; in both cases the plain
  * INSERT failed on the primary key and stopped the scan part-way, which then disabled every row
  * the scan had not reached. An auto-generated row's id IS its source ref, so the existing row's
- * ref is set back to it. Answers true when a row was created. Any other error propagates.
+ * ref is set back to it, and a row of another account becomes the scan's row in every field (takeOver).
+ * Answers true when a row was created. Any other error propagates.
  */
 async function createOrAdopt(storage: Storage, cap: CapabilityRecord, lookup?: CapabilityLookup): Promise<boolean> {
   lookup?.wrote();
@@ -106,11 +114,28 @@ async function createOrAdopt(storage: Storage, cap: CapabilityRecord, lookup?: C
   } catch (err) {
     const existing = await storage.getCapability(cap.id);
     if (!existing) throw err;
-    if (existing.source.ref !== cap.source.ref || existing.source.type !== cap.source.type) {
+    if (ofAnotherAccount(existing, cap.ownerGhii)) await takeOver(storage, lookup, existing, cap);
+    else if (existing.source.ref !== cap.source.ref || existing.source.type !== cap.source.type) {
       await updateRow(storage, lookup, existing.id, { source: cap.source, updatedAt: cap.updatedAt });
     }
     return false;
   }
+}
+
+/** True when the row belongs to another account than its source does. A bare name and its GHII are one account. */
+const ofAnotherAccount = (row: Pick<CapabilityRecord, 'ownerGhii'>, owner: string): boolean =>
+  localAccountName(row.ownerGhii) !== localAccountName(owner);
+
+/**
+ * The row under a source's id becomes what the scan makes of that source: its texts, schemas, status,
+ * visibility, webhook and counters were another account's, and the refresh alone would show them under
+ * the source's owner. The operator's switch and the count of the stored vouches stay.
+ */
+async function takeOver(storage: Storage, lookup: CapabilityLookup | undefined, existing: CapabilityRecord, cap: CapabilityRecord): Promise<void> {
+  const made: Partial<CapabilityRecord> = { ...cap, trust: { ...cap.trust, vouchCount: existing.trust?.vouchCount ?? 0 } };
+  for (const kept of ['id', 'scope', 'createdAt', 'operatorOverride'] as const) delete made[kept];
+  await updateRow(storage, lookup, existing.id, made);
+  logger.info('Capability aggregator: a row of another account now follows its source', { capability: existing.id });
 }
 
 /** updateCapability for a row the scan found, telling the lookup that the scan wrote. */
@@ -119,7 +144,7 @@ async function updateRow(storage: Storage, lookup: CapabilityLookup | undefined,
   await storage.updateCapability(id, updates);
 }
 
-/** getCapabilityBySourceRef for the refs of one part of the scan, read in one query. */
+/** The scan's own row of each ref (its id IS the ref) for one part of the scan, read in one query. */
 export interface CapabilityLookup {
   get(ref: string): Promise<CapabilityRecord | null>;
   /** The scan wrote a row: from now on every ref is read on its own again, as it is in the store. */
@@ -127,8 +152,9 @@ export interface CapabilityLookup {
 }
 
 /**
- * The rows of `refs` in one read (getCapabilitiesBySourceRefs), answering each `get` as
- * getCapabilityBySourceRef would: the row holding the ref, or null. A ref not in `refs`, and every ref
+ * The rows of `refs` in one read (getCapabilitiesBySourceRefs), answering each `get` with the row the
+ * scan makes for that ref, or null. A person's own capability over the same source has an id of its own
+ * and is not that row: the scan once took it, and its owner became the source's. A ref not in `refs`, and every ref
  * after the scan wrote a row (a create may adopt a row by its id and move its source ref), is read on
  * its own, so a lookup never answers from a row the scan has changed. A run in which nothing changed,
  * the usual one, costs one read per part instead of one per ref (codebase analysis 2026-11-03, C7).
@@ -137,16 +163,22 @@ export async function capabilityLookup(storage: Storage, refs: string[]): Promis
   const asked = new Set(refs);
   const known = new Map<string, CapabilityRecord>();
   for (const row of asked.size ? await storage.getCapabilitiesBySourceRefs([...asked]) : []) {
-    if (!known.has(row.source.ref)) known.set(row.source.ref, row);
+    if (row.id === row.source.ref) known.set(row.id, row);
   }
   let fresh = true;
   return {
     async get(ref) {
       if (fresh && asked.has(ref)) return known.get(ref) ?? null;
-      return storage.getCapabilityBySourceRef(ref);
+      return ownRowOf(storage, ref);
     },
     wrote() { fresh = false; },
   };
+}
+
+/** The scan's own row of one ref, read on its own. A row that holds the id under another source answers null (createOrAdopt sets it right). */
+async function ownRowOf(storage: Storage, ref: string): Promise<CapabilityRecord | null> {
+  const row = await storage.getCapability(ref);
+  return row && row.source.ref === ref ? row : null;
 }
 
 /** The source ref of one extension action's capability row. */
@@ -175,10 +207,10 @@ export async function aggregateExtensionCapabilities(
   for (const action of ext.actions) {
     const ref = extensionRef(ext.name, action.id);
     seenRefs?.add(ref);
-    const existing = lookup ? await lookup.get(ref) : await storage.getCapabilityBySourceRef(ref);
+    const existing = lookup ? await lookup.get(ref) : await ownRowOf(storage, ref);
     const schemaHash = makeSchemaHash(action.inputSchema, action.outputSchema);
 
-    if (!existing) {
+    if (!existing || ofAnotherAccount(existing, ownerGhiiOf(ext.installedBy, config.nodeId))) {
       const cap: CapabilityRecord = {
         id: ref, name: `${ext.name}: ${action.id}`,
         summary: (action as { description?: string }).description || ext.description || '',
@@ -198,7 +230,8 @@ export async function aggregateExtensionCapabilities(
         operatorOverride: null, stats: makeDefaultStats(),
         tags: [], createdAt: now, updatedAt: now,
       };
-      if (await createOrAdopt(storage, cap, lookup)) created++;
+      if (existing) { await takeOver(storage, lookup, existing, cap); updated++; }
+      else if (await createOrAdopt(storage, cap, lookup)) created++;
     } else if (existing.status === 'disabled') {
       // Re-enable: source is active again (extension was reinstalled)
       await updateRow(storage, lookup, existing.id, {
@@ -286,7 +319,7 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
       seenRefs.add(ref);
       const existing = await lookup.get(ref);
 
-      if (!existing) {
+      if (!existing || ofAnotherAccount(existing, action.providerGaii)) {
         const schemaHash = makeSchemaHash(action.inputSchema, action.outputSchema);
         const cap: CapabilityRecord = {
           id: ref, name: action.displayName || action.id,
@@ -310,7 +343,8 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
           operatorOverride: null, stats: makeDefaultStats(),
           tags: action.tags || [], createdAt: now, updatedAt: now,
         };
-        if (await createOrAdopt(storage, cap, lookup)) created++;
+        if (existing) { await takeOver(storage, lookup, existing, cap); updated++; }
+        else if (await createOrAdopt(storage, cap, lookup)) created++;
       } else if (existing.status === 'disabled') {
         // Re-enable: the action is published again. Without this branch an action row stayed
         // disabled after one missed scan until the next one deleted it.
@@ -357,7 +391,13 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
       const usageLines = [`await loadScript('${cortexLibPath(cortex.name, libFilename)}')`];
       if (apiSurface) usageLines.push('\nAPI:\n' + apiSurface.trim());
 
-      if (!existing) {
+      // A cortex that is not public has a private row. Only that direction is the scan's: a row the owner
+      // hid stays hidden while the cortex is public, and services/cortex/visibility.ts shows the row again
+      // when the owner makes the cortex public again. A cortex this node ships is everyone's to read
+      // whatever its word says (services/cortex/lifecycle.ts canSeeCortex), so its row is left alone.
+      const hide = cortex.visibility !== 'public' && existing?.visibility !== 'private' && !isNodeSeedLock(cortex.installedBy)
+        ? { visibility: 'private' as const } : {};
+      if (!existing || ofAnotherAccount(existing, ownerGhiiOf(cortex.installedBy, config.nodeId))) {
         const cap: CapabilityRecord = {
           id: ref, name: cortex.name,
           summary: cortex.description || '',
@@ -383,11 +423,12 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
           operatorOverride: null, stats: makeDefaultStats(),
           tags: cortex.tags || [], createdAt: now, updatedAt: now,
         };
-        if (await createOrAdopt(storage, cap, lookup)) created++;
+        if (existing) { await takeOver(storage, lookup, existing, cap); updated++; }
+        else if (await createOrAdopt(storage, cap, lookup)) created++;
       } else if (existing.status === 'disabled') {
         // Re-enable: cortex is active again (was reinstalled)
         await updateRow(storage, lookup, existing.id, {
-          status: 'active', callable: false,
+          status: 'active', callable: false, ...hide,
           source: { type: 'cortex', ref, version: cortex.version },
           exports: libExports.length > 0 ? libExports.map(name => ({
             name, description: '', inputSchema: {}, outputSchema: {}, example: null,
@@ -398,6 +439,7 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
         updated++;
       } else if (
         existing.source.version !== cortex.version
+        || hide.visibility !== undefined
         || existing.usage !== usageLines.join('\n')
         || (existing.exports === null && libExports.length > 0)
         || existing.callable === true
@@ -408,7 +450,7 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
         // were marked browser-only — mirror the extension branch so a manifest enrichment actually
         // reaches GET /v1/capabilities.
         await updateRow(storage, lookup, existing.id, {
-          callable: false,
+          callable: false, ...hide,
           ownerGhii: ownerGhiiOf(cortex.installedBy, config.nodeId),
           source: { type: 'cortex', ref, version: cortex.version },
           summary: cortex.description || existing.summary,
@@ -427,18 +469,18 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
 
   // 4. Scan every owner's app tool manifests (`apps.{appId}.tools`): each tool is a discovery entry.
   // The call itself goes through the contract door (EXCHANGE offering → aimeat_app_tool_invoke), so
-  // the entry is not callable here; its usage names that door. The manifest is the owner's own public
-  // record, read the same way the EXCHANGE projection reads it.
+  // the entry is not callable here; its usage names that door. Only a manifest anybody may read makes
+  // one (publicManifestTools), and only for an app the operator did not hide.
   try {
     const owners = await storage.listOwners();
     // One unreadable owner does not stop the other owners' tools from being refreshed, but it
     // makes the scan incomplete: the cleanup cannot tell that owner's tools from removed ones.
     let everyOwnerRead = true;
     // Every owner's manifests first, then their rows in one read (capabilityLookup), then the writes.
-    const manifests: Array<{ ownerName: string; ownerGhii: string; appId: string; doc: AppToolsDoc }> = [];
+    const manifests: Array<{ ownerName: string; ownerGhii: string; appId: string; tools: AppTool[]; version: string }> = [];
     for (const owner of owners) {
       const ownerGhii = `${owner.name}@${config.nodeId}`;
-      let records: Array<{ key: string; value: unknown }> = [];
+      let records: MemoryRecord[] = [];
       try {
         records = (await storage.listMemory(ownerGhii, { prefix: 'apps.' })).filter(r => /^apps\..+\.tools$/.test(r.key));
       } catch (err) {
@@ -447,20 +489,26 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
         records = [];
       }
       for (const rec of records) {
-        const parsed = AppToolsDocSchema.safeParse(rec.value);
-        if (parsed.success) manifests.push({ ownerName: owner.name, ownerGhii, appId: rec.key.replace(/^apps\./, '').replace(/\.tools$/, ''), doc: parsed.data });
+        // The one test of "may this manifest be served" (commerce/app-tool-catalog.ts): a private one, or
+        // one shared with a group, makes no row, and the cleanup below removes the rows it had.
+        const tools = publicManifestTools(rec, config);
+        const doc = rec.value as { version?: number; updatedAt?: string } | null;
+        if (tools) manifests.push({ ownerName: owner.name, ownerGhii, appId: rec.key.replace(/^apps\./, '').replace(/\.tools$/, ''), tools, version: String(doc?.version ?? doc?.updatedAt ?? '1') });
       }
     }
+    // An app the operator hid is on no public list, its tools included (listPublicAppTools has the same rule).
+    const hiddenApps = new Set((manifests.length ? await storage.findOperatorHiddenApps(manifests.map(m => ({ ownerName: m.ownerName, filename: m.appId }))) : [])
+      .map(a => `${a.ownerName}/${a.filename}`));
     const appToolRef = (ownerName: string, appId: string, tool: string) => `app-tool:${ownerName}/${appId}:${tool}`;
-    const lookup = await capabilityLookup(storage, manifests.flatMap(m => m.doc.tools.map(t => appToolRef(m.ownerName, m.appId, t.name))));
-    for (const { ownerName, ownerGhii, appId, doc } of manifests) {
-      for (const tool of doc.tools) {
+    const shown = manifests.filter(m => !hiddenApps.has(`${m.ownerName}/${m.appId}`));
+    const lookup = await capabilityLookup(storage, shown.flatMap(m => m.tools.map(t => appToolRef(m.ownerName, m.appId, t.name))));
+    for (const { ownerName, ownerGhii, appId, tools, version } of shown) {
+      for (const tool of tools) {
         const ref = appToolRef(ownerName, appId, tool.name);
         seenRefs.add(ref);
         const existing = await lookup.get(ref);
         const schemaHash = makeSchemaHash(tool.inputSchema, tool.outputSchema);
         const morsels = toolPacing(tool);
-        const version = String(doc.version ?? doc.updatedAt ?? '1');
         const fields = {
           name: `${appId}: ${tool.name}`,
           summary: tool.description || '',
@@ -470,7 +518,7 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
           cost: morsels ? { toll_morsels: morsels } : null,
           schemaHash,
         };
-        if (!existing) {
+        if (!existing || ofAnotherAccount(existing, ownerGhii)) {
           const cap: CapabilityRecord = {
             id: ref, ...fields,
             ownerGhii, visibility: 'public', scope: 'local', status: 'active',
@@ -482,7 +530,8 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
             trust: makeDefaultTrust(), redactedFields: [], operatorOverride: null, stats: makeDefaultStats(),
             tags: [], createdAt: now, updatedAt: now,
           };
-          if (await createOrAdopt(storage, cap, lookup)) created++;
+          if (existing) { await takeOver(storage, lookup, existing, cap); updated++; }
+          else if (await createOrAdopt(storage, cap, lookup)) created++;
         } else if (existing.status === 'disabled' || existing.schemaHash !== schemaHash || existing.summary !== fields.summary || existing.usage !== fields.usage || existing.source.version !== version) {
           await updateRow(storage, lookup, existing.id, { ...fields, status: 'active', source: { type: 'app-tool', ref, version }, updatedAt: now });
           updated++;
@@ -530,7 +579,7 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
           schemaHash,
           tags: (offer.tags ?? []) as string[],
         };
-        if (!existing) {
+        if (!existing || ofAnotherAccount(existing, agent.owner)) {
           const cap: CapabilityRecord = {
             id: ref, ...fields,
             ownerGhii: `${agent.owner}@${config.nodeId}`, visibility: 'public', scope: 'local', status: 'active',
@@ -542,7 +591,8 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
             trust: makeDefaultTrust(), redactedFields: [], operatorOverride: null, stats: makeDefaultStats(),
             createdAt: now, updatedAt: now,
           };
-          if (await createOrAdopt(storage, cap, lookup)) created++;
+          if (existing) { await takeOver(storage, lookup, existing, cap); updated++; }
+          else if (await createOrAdopt(storage, cap, lookup)) created++;
         } else if (existing.status === 'disabled' || existing.schemaHash !== schemaHash || existing.summary !== fields.summary || existing.usage !== fields.usage || existing.source.version !== version) {
           await updateRow(storage, lookup, existing.id, { ...fields, status: 'active', source: { type: 'offering', ref, version }, updatedAt: now });
           updated++;

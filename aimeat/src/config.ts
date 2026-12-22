@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-22 — capabilityLogRetentionDays (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 365) with the nightly job that acts on it.
  *   2026-12-22 — The two storage overage prices in morsels are removed (services/quota.ts; Jouni, 2026-12-22).
  *   2026-12-21 — extensionMaxInstalled defaults to 500 and maxExtensionsPerOwner to 100: package installs count against them now.
  *   2026-12-21 — appOriginSignInRefuse is on unless AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE is 'false'.
@@ -806,6 +807,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // stats as well as the proxy calls, which are always counted. Off by default: it is one write per
     // call on the node's hottest path, and a node that does not read the numbers should not pay for them.
     capabilityCallCounting: process.env.AIMEAT_CAPABILITY_CALL_COUNTING === 'true',
+    capabilityLogRetentionDays: parseInt(process.env.AIMEAT_CAPABILITY_LOG_RETENTION_DAYS || '365', 10),
 
     // Agent Tasks (Phase 1)
     // Default 2h: orchestrated/multi-agent tasks (e.g. aimeat-app-conductor running

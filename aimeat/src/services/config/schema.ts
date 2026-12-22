@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-22 — features.capability_log_retention_days (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 0-3650, default 365).
  *   2026-12-23 — An on or off setting given as text is read by readSwitch (True, 1, yes, on; False, 0, no,
  *     off), and another text is no value; federation.member_accounts, open_join and book_listed take only
  *     true or false, as every other switch does (security review portion 45, F-ee597c8be2).
@@ -301,6 +302,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // A call that goes through the capability registry's own invoke proxy is always counted; this
   // decides whether a direct extension call (the door most agents use) counts too.
   { key: 'capabilityCallCounting', dotPath: 'features.capability_call_counting', envVar: 'AIMEAT_CAPABILITY_CALL_COUNTING', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Count direct extension action calls into the capability registry\'s call statistics (calls through the registry always count)' },
+  // Read by the nightly capability-log-prune job at each run, so a save applies to the next run.
+  { key: 'capabilityLogRetentionDays', dotPath: 'features.capability_log_retention_days', envVar: 'AIMEAT_CAPABILITY_LOG_RETENTION_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3650, immutable: false, description: 'Days a line of the capability call log (who called, the input, the error) is kept before the nightly cleanup removes it; 0 keeps every line (default 365)', range: '0-3650' },
 
   // ── Work (mutable) ──
   { key: 'workQueueMaxPending', dotPath: 'work.queue_max_pending', envVar: 'AIMEAT_WORK_QUEUE_MAX_PENDING', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max pending work items per provider', range: '1-1000' },

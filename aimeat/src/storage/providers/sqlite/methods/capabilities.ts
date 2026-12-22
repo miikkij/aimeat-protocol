@@ -8,6 +8,9 @@
  * @structure capabilityMethods
  * @usage Object.assign(SqliteStorage.prototype, capabilityMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — An account's calls and vouches are listed and removed, old log rows are removed by age,
+ *     and a source ref two rows name answers the node's own row first; the statistics keep whose
+ *     words the last error text is (security review portion 33).
  *   2026-12-23 — listCapabilities: ownerSideOf lists what the person and their agents registered.
  *   2026-12-16 — listCapabilities: alsoVisibilities opens active entries of the network words a caller reaches (federation phase C.2), and networkVisible lists only entries for a network (C.3).
  *   v1.2.0 — 2026-11-13 — updateCapability merges the named fields only and answers the stored row,
@@ -24,6 +27,7 @@
  *     decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
  */
 import type { CapabilityRecord, CapabilityLogEntry, CapabilityStats } from '../../../interface.js';
+import type { CapabilityVouchEntry } from '../../../repositories/capability.repository.js';
 import type { SqliteStorage } from '../index.js';
 import { tollNameOnRead } from '../../../../utils/toll-name.js';
 
@@ -36,6 +40,26 @@ async function syncVouchCount(storage: SqliteStorage, capabilityId: string): Pro
   const trust = { ...cap.trust, vouchCount: row ? row.n : 0 };
   storage.db.prepare('UPDATE capabilities SET trust = ?, updatedAt = ? WHERE id = ?')
     .run(JSON.stringify(trust), new Date().toISOString(), capabilityId);
+}
+
+/** Which row a source ref answers when two rows name it: the node's own (id = ref), then the oldest. */
+const REF_ROW_ORDER = 'CASE WHEN id = sourceRef THEN 0 ELSE 1 END, createdAt, id';
+
+/** The rows whose identity column names the account `ghii` or an identity under it (`<name>#<ghii>`). Binds: ghii, `#ghii`, `#ghii`. */
+const ofAccount = (column: string): string => `(${column} = ? OR substr(${column}, -length(?)) = ?)`;
+const accountBinds = (ghii: string): string[] => [ghii, `#${ghii}`, `#${ghii}`];
+
+function toLogEntry(r: Record<string, unknown>): CapabilityLogEntry {
+  return {
+    id: r.id as string,
+    capabilityId: r.capabilityId as string,
+    callerGhii: r.callerGhii as string,
+    input: JSON.parse((r.input as string) || '{}'),
+    status: r.status as 'success' | 'error',
+    durationMs: r.durationMs as number,
+    error: (r.error as string) || null,
+    timestamp: r.timestamp as string,
+  };
 }
 
 /** The record fields updateCapability writes, other than `source` (three columns) and `updatedAt`. */
@@ -223,8 +247,13 @@ export const capabilityMethods = {
     return rows.map(r => this.deserializeCapability(r));
   },
 
+  async listCapabilitiesOfAccount(this: SqliteStorage, ghii: string): Promise<CapabilityRecord[]> {
+    const rows = this.db.prepare(`SELECT * FROM capabilities WHERE ${ofAccount('ownerGhii')} ORDER BY updatedAt DESC, id`).all(...accountBinds(ghii)) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeCapability(r));
+  },
+
   async getCapabilityBySourceRef(this: SqliteStorage, sourceRef: string): Promise<CapabilityRecord | null> {
-    const row = this.db.prepare('SELECT * FROM capabilities WHERE sourceRef = ?').get(sourceRef) as Record<string, unknown> | undefined;
+    const row = this.db.prepare(`SELECT * FROM capabilities WHERE sourceRef = ? ORDER BY ${REF_ROW_ORDER} LIMIT 1`).get(sourceRef) as Record<string, unknown> | undefined;
     return row ? this.deserializeCapability(row) : null;
   },
 
@@ -233,7 +262,7 @@ export const capabilityMethods = {
     const out: CapabilityRecord[] = [];
     for (let i = 0; i < sourceRefs.length; i += 500) {
       const chunk = sourceRefs.slice(i, i + 500);
-      const rows = this.db.prepare(`SELECT * FROM capabilities WHERE sourceRef IN (${chunk.map(() => '?').join(', ')})`).all(...chunk) as Record<string, unknown>[];
+      const rows = this.db.prepare(`SELECT * FROM capabilities WHERE sourceRef IN (${chunk.map(() => '?').join(', ')}) ORDER BY ${REF_ROW_ORDER}`).all(...chunk) as Record<string, unknown>[];
       out.push(...rows.map(r => this.deserializeCapability(r)));
     }
     return out;
@@ -244,10 +273,11 @@ export const capabilityMethods = {
     return rows.map(r => this.deserializeCapability(r));
   },
 
-  async incrementCapabilityStats(this: SqliteStorage, id: string, delta: { success: number; error: number; totalMs: number; lastError?: string }): Promise<void> {
+  async incrementCapabilityStats(this: SqliteStorage, id: string, delta: { success: number; error: number; totalMs: number; lastError?: string; lastErrorReported?: boolean }): Promise<void> {
     const cap = await this.getCapability(id);
     if (!cap) return;
     const s = cap.stats;
+    const reported = delta.lastError === undefined ? s.lastErrorReported : delta.lastErrorReported;
     const newTotal = s.totalInvocations + delta.success + delta.error;
     const newSuccess = s.successCount + delta.success;
     const newError = s.errorCount + delta.error;
@@ -260,6 +290,7 @@ export const capabilityMethods = {
       lastInvokedAt: new Date().toISOString(),
       avgResponseMs: newAvg,
       lastError: delta.lastError ?? s.lastError,
+      ...(reported ? { lastErrorReported: true as const } : {}),
     };
     this.db.prepare('UPDATE capabilities SET stats = ?, updatedAt = ? WHERE id = ?')
       .run(JSON.stringify(updated), new Date().toISOString(), id);
@@ -289,17 +320,17 @@ export const capabilityMethods = {
     dataQ += ` LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`;
 
     const rows = this.db.prepare(dataQ).all(...params) as Record<string, unknown>[];
-    const logs: CapabilityLogEntry[] = rows.map(r => ({
-      id: r.id as string,
-      capabilityId: r.capabilityId as string,
-      callerGhii: r.callerGhii as string,
-      input: JSON.parse((r.input as string) || '{}'),
-      status: r.status as 'success' | 'error',
-      durationMs: r.durationMs as number,
-      error: (r.error as string) || null,
-      timestamp: r.timestamp as string,
-    }));
-    return { logs, total };
+    return { logs: rows.map(toLogEntry), total };
+  },
+
+  async listCapabilityLogsOfAccount(this: SqliteStorage, ghii: string, opts: { limit: number; offset: number }): Promise<CapabilityLogEntry[]> {
+    const rows = this.db.prepare(`SELECT * FROM capability_logs WHERE ${ofAccount('callerGhii')} ORDER BY timestamp DESC, id LIMIT ? OFFSET ?`)
+      .all(...accountBinds(ghii), opts.limit, opts.offset) as Record<string, unknown>[];
+    return rows.map(toLogEntry);
+  },
+
+  async deleteCapabilityLogsBefore(this: SqliteStorage, before: string): Promise<number> {
+    return this.db.prepare('DELETE FROM capability_logs WHERE timestamp < ?').run(before).changes;
   },
 
   async setCapabilityOverride(this: SqliteStorage, id: string, override: import('../../../interface.js').CapabilityOverride | null): Promise<void> {
@@ -334,5 +365,19 @@ export const capabilityMethods = {
     const row = this.db.prepare('SELECT COUNT(*) AS n FROM capability_vouches WHERE capabilityId = ?')
       .get(capabilityId) as { n: number } | undefined;
     return row ? row.n : 0;
+  },
+
+  async listCapabilityVouchesOfAccount(this: SqliteStorage, ghii: string): Promise<CapabilityVouchEntry[]> {
+    const rows = this.db.prepare(`SELECT capabilityId, userGhii, comment, createdAt FROM capability_vouches WHERE ${ofAccount('userGhii')} ORDER BY createdAt, capabilityId`)
+      .all(...accountBinds(ghii)) as Array<Record<string, unknown>>;
+    return rows.map(r => ({ capabilityId: r.capabilityId as string, userGhii: r.userGhii as string, comment: (r.comment as string) ?? null, createdAt: r.createdAt as string }));
+  },
+
+  async deleteCapabilityUseOfAccount(this: SqliteStorage, ghii: string): Promise<{ logs: number; vouches: number }> {
+    const vouched = new Set((await this.listCapabilityVouchesOfAccount(ghii)).map(v => v.capabilityId));
+    const logs = this.db.prepare(`DELETE FROM capability_logs WHERE ${ofAccount('callerGhii')}`).run(...accountBinds(ghii)).changes;
+    const vouches = this.db.prepare(`DELETE FROM capability_vouches WHERE ${ofAccount('userGhii')}`).run(...accountBinds(ghii)).changes;
+    for (const id of vouched) await syncVouchCount(this, id);
+    return { logs, vouches };
   },
 };

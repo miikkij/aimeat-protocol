@@ -23,6 +23,8 @@
  * @structure tableSections(deps, who) · usagePages · appRowPages · WhoExports
  * @usage for await (const [key, value] of tableSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-22 — Sections capability_calls and capability_vouches: the person's traces in capabilities, which
+ *     the erasure's step capability_use removes (security review portion 33, F-c9e676a2bc).
  *   2026-12-16 — Section mcp_grants: the permissions the person wrote on remote MCP servers, which the
  *     erasure's step mcp_grants removes (security review portion 21, coherence C4).
  *   2026-12-16 — A delivery target's row carries `registered_by`, who registered it (security review portion 19).
@@ -148,6 +150,17 @@ async function* usagePages<T extends { ts: string; id: string }>(
   }
 }
 
+/** The call log lines the person, their agents and their apps left in capabilities, newest first. */
+async function* capabilityCallPages(storage: Storage, ghii: string) {
+  for (let offset = 0; ; offset += PAGE) {
+    const rows = await storage.listCapabilityLogsOfAccount(ghii, { limit: PAGE, offset });
+    for (const r of rows) {
+      yield { id: r.id, capability_id: r.capabilityId, caller: r.callerGhii, input: r.input, status: r.status, duration_ms: r.durationMs, error: r.error, at: r.timestamp };
+    }
+    if (rows.length < PAGE) return;
+  }
+}
+
 /** The rows the person wrote in any app, by id pages. The author is the person, so it is not repeated. */
 async function* appRowPages(storage: Storage, ghii: string) {
   let after: string | undefined;
@@ -202,6 +215,13 @@ export async function* tableSections(
 
   yield ['knowledge_links', await allPages(p => storage.listLinksOfIdentities(identitiesOf(who), p))];
   yield ['knowledge_reviews', await allPages(p => storage.listReviewsByOperator(who.ghii, p))];
+
+  // The person's calls to capabilities as the call log keeps them, and the vouches they gave (the
+  // erasure's step capability_use removes both).
+  yield ['capability_calls', new ExportList(() => capabilityCallPages(storage, who.ghii))];
+  yield ['capability_vouches', (await storage.listCapabilityVouchesOfAccount(who.ghii)).map(v => ({
+    capability_id: v.capabilityId, by: v.userGhii, comment: v.comment, created_at: v.createdAt,
+  }))];
 
   yield ['usage_calls', new ExportList(() => usagePages(q => storage.listOwnerUsageCalls(q), who.ghii))];
   yield ['ai_usage_events', new ExportList(() => usagePages(q => storage.listOwnerUsageEvents(q), who.ghii))];

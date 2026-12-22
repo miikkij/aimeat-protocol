@@ -25,6 +25,7 @@
  * @usage
  *   const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis], name) : null;
  * @version-history
+ *   2026-12-22 — capabilities holds the rows the person's agents made as well (security review portion 33, C3).
  *   2026-12-13 — scheduled_jobs reads every schedule the account erasure deletes (scope or maker is the
  *     account), not only those scoped to the GHII (decision 4 of the M4 security review).
  *   2026-11-26 — Moved from routes/owners/ to services/owner-export/, unchanged: the export's sections
@@ -150,7 +151,8 @@ export async function exportAccountRecords(storage: Storage, ghii: string, princ
     outbound_messages: await paged((limit, offset) => storage.listOutboundMessages({ ownerGhii: ghii, limit, offset })),
     agent_tasks: await agentTasks(storage, ghii),
     scheduled_jobs: await scheduledJobs(storage, ghii, name),
-    capabilities: await storage.listCapabilitiesByOwner(ghii),
+    // The account's own rows and its agents': what the erasure's step `capabilities` deletes.
+    capabilities: await storage.listCapabilitiesOfAccount(ghii),
     package_instances: await paged(async (limit, offset) => (await storage.listInstances({ ownerGhii: ghii, limit, offset })).instances),
     help_questions: await storage.listHelpQuestionsByOwner(ghii, { limit: 100_000 }),
     sharing_groups: share.groups,

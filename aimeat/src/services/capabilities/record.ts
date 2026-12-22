@@ -35,6 +35,10 @@
  *   const out = await createCapability({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   v1.8.0 — 2026-12-22 — Security review portion 33: redaction rules are checked and walked in
+ *     redaction.ts; an id the scan writes itself is refused at create, and the source of an entry the scan
+ *     made cannot be changed; the owner and the owner's agents manage each other's entries
+ *     (isCapabilityOwnersSide).
  *   2026-12-23 — A person may change and delete a capability their own agent registered (mayManageCapability).
  *   2026-12-16 — The publishing policy holds a capability for a network or a tag as it holds a public one: moderated waits for review, self_only refuses (federation phase C.2).
  *   v1.0.0 — 2026-08-11 — Extracted after the copied-logic check found the pair.
@@ -75,12 +79,14 @@
  *     of the AI functions change, 2026-12-12).
  */
 import { randomUUID, createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeCapabilityCost } from '../toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
-import { capabilityVisibilityRefusal } from './reach.js';
+import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from './reach.js';
+import { redactInput, redactedFieldsRefusal } from './redaction.js';
 import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
 import { isNetworkVisibility } from '../federation/network/visibility-reach.js';
 
@@ -325,6 +331,13 @@ function sameSource(raw: unknown, stored: CapabilityRecord['source']): boolean {
     return obj.type === stored.type && obj.ref === stored.ref && (obj.version === undefined || obj.version === stored.version);
 }
 
+/** What the ids of the entries the scan makes start with, one per source type it reads (aggregator.ts). */
+const NODE_MADE_PREFIXES = ['ext:', 'action:', 'cortex:', 'app-tool:', 'offering:'] as const;
+
+/** The prefix that makes `id` one the scan writes itself, or null. */
+const nodeMadePrefix = (id: unknown): string | null =>
+    (typeof id === 'string' ? NODE_MADE_PREFIXES.find(p => id.startsWith(p)) ?? null : null);
+
 /** The statuses others reach a row at (reach.ts), and the two of them a request may move a row to that run. */
 const PUBLISHED_STATUSES: ReadonlySet<string> = new Set(['active', 'deprecated', 'disabled']);
 const PUBLISHING_STATUSES: ReadonlySet<string> = new Set(['active', 'deprecated']);
@@ -349,6 +362,13 @@ export async function createCapability(
     // service makes one, so another account cannot take an owner's function name for a webhook.
     if (input.function === undefined && typeof input.id === 'string' && input.id.startsWith('aifn:')) {
         return refuse(400, 'INVALID_INPUT', 'An id that starts with aifn: belongs to an AI function. Create one with `function`, or choose another id.');
+    }
+
+    // An id the scan writes itself (aggregator.ts: the row's id is its source ref). Taken by a person
+    // first, it would stand in for another owner's extension action, app tool or offer.
+    const nodeId = nodeMadePrefix(input.id);
+    if (nodeId) {
+        return refuse(400, 'INVALID_INPUT', `An id that starts with ${nodeId} belongs to the entry this node makes from that source. Choose another id, or leave it out.`);
     }
 
     // An AI function (services/ai-functions/) is written by its own service. The publishing policy
@@ -379,6 +399,9 @@ export async function createCapability(
             return refuse(403, 'PUBLIC_DISABLED', 'Public and network capabilities require operator approval. Use visibility: private');
         }
     }
+
+    const redaction = redactedFieldsRefusal(input.redactedFields);
+    if (redaction) return refuse(400, 'INVALID_INPUT', redaction);
 
     // Normalise BEFORE the webhook gate, and gate on the normalised value. This ordering is the
     // fix, not a tidy-up: the gate used to read `input.source.type` while the record was built from
@@ -498,6 +521,13 @@ export async function updateCapability(
         if (refusal) return refuse(400, 'INVALID_INPUT', refusal);
     }
 
+    // A CHANGED list of redaction rules is checked as at create; the stored value sent back passes.
+    if ('redactedFields' in updates && !isDeepStrictEqual(updates.redactedFields, cap.redactedFields)) {
+        const refusal = redactedFieldsRefusal(updates.redactedFields);
+        if (refusal) return refuse(400, 'INVALID_INPUT', refusal);
+        updates.redactedFields = updates.redactedFields ?? [];
+    }
+
     // A CHANGED source is normalised and checked as at create. It was stored as given, so a PUT put
     // an extension ref on a record that create would have refused (secaudit2026oct22). A source
     // equal to the stored one changes nothing and is left out of the write: a client that PUTs the
@@ -505,9 +535,16 @@ export async function updateCapability(
     // name. `source` in any other shape, null and a string included, is normalised like a missing
     // source at create, so `nextSource` is the source the record will carry.
     if ('source' in updates) {
-        if (sameSource(updates.source, cap.source)) {
+        // The entry the scan makes stands for its source: another source on it would publish, under the
+        // node's own entry, what the publishing policy asks about at create. A version is the scan's to
+        // write, so a record read before the last scan and sent back whole passes.
+        const nodeMade = cap.id === cap.source.ref && nodeMadePrefix(cap.id) !== null;
+        if (sameSource(nodeMade ? { ...(updates.source as object | null), version: undefined } : updates.source, cap.source)) {
             delete updates.source;
         } else {
+            if (nodeMade) {
+                return refuse(400, 'SOURCE_FIXED', 'This entry is made from its source by this node, so its source cannot be changed. Register another capability with the source you want.');
+            }
             const source = normaliseSource(updates.source);
             if (!source.ok) return source;
             updates.source = source.value;
@@ -670,39 +707,6 @@ export async function unvouchCapability(
 }
 
 /**
- * Hide the fields the capability owner marked. `*` replaces the whole input with a hash, which still
- * proves two calls carried the same arguments without keeping either.
- */
-function redactInput(input: Record<string, unknown>, redactedFields: string[]): Record<string, unknown> {
-    if (!redactedFields.length) return input;
-    if (redactedFields.includes('*')) return { _redacted: true, _hash: createHash('sha256').update(JSON.stringify(input)).digest('hex').slice(0, 16) };
-    const copy = JSON.parse(JSON.stringify(input)) as Record<string, unknown>;
-    for (const field of redactedFields) {
-        const parts = field.split('.');
-        let obj: Record<string, unknown> | null = copy;
-        for (let i = 0; i < parts.length - 1; i++) {
-            if (obj && typeof obj === 'object' && parts[i] in obj) obj = obj[parts[i]] as Record<string, unknown> | null;
-            else { obj = null; break; }
-        }
-        if (obj && typeof obj === 'object') {
-            const last = parts[parts.length - 1];
-            if (last in obj) obj[last] = '[REDACTED]';
-        }
-    }
-    return copy;
-}
-
-/**
- * What an invocation leaves behind: the counters, and one line in the capability's call log. The
- * tool surface wrote the counters and no log at all, so the log the owner reads to see who has been
- * calling them was missing the agent traffic.
- *
- * A failed input is logged in full, because a redacted argument list cannot be debugged and the
- * owner is the only reader. A successful one is logged through the owner's redaction rules.
- *
- * Never throws: the call already happened and its answer is owed to the caller either way.
- */
-/**
  * Count a DIRECT call (an app or agent calling the extension action itself, not the proxy) into the
  * capability's stats, when the node has switched counting on (config.capabilityCallCounting). No
  * call log: the log is the proxy's, with the owner's redaction rules; this is one counter per call.
@@ -722,6 +726,16 @@ export async function countCapabilityCall(
     }
 }
 
+/**
+ * What an invocation leaves behind: the counters, and one line in the capability's call log. The
+ * tool surface wrote the counters and no log at all, so the log was missing the agent traffic.
+ *
+ * A failed input is logged in full, because a redacted argument list cannot be debugged. The log is
+ * read through the operator's route only (routes/admin/capabilities.ts) and goes with the caller's
+ * account. A successful input is logged through the owner's redaction rules (redaction.ts).
+ *
+ * Never throws: the call already happened and its answer is owed to the caller either way.
+ */
 export async function recordCapabilityInvocation(
     deps: { storage: Storage },
     cap: CapabilityRecord,

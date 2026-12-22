@@ -30,6 +30,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-22 — The step capabilities takes the rows the person's agents made as well, and the step
+ *     capability_use removes the person's call log lines and vouches in other people's capabilities
+ *     (security review portion 33, F-c9e676a2bc and C3).
  *   2026-12-22 — The step node_agent_records clears what the node's own records say about the person's
  *     agents (erasure-agent-records.ts; security review portion 31, round 10). The step shared_records
  *     clears the records of other people, of apps and of the node that name the person
@@ -585,9 +588,16 @@ export async function eraseOwner(
     await step('sessions', async () => { await storage.revokeAllSessions(name); return 'sessions'; }, deletionLog, storage, failed);
 
     await step('capabilities', async () => {
-      const caps = await storage.listCapabilitiesByOwner(ghii);
+      // The account's own rows and its agents': a capability made over MCP is stored under the agent.
+      const caps = await storage.listCapabilitiesOfAccount(ghii);
       for (const c of caps) await storage.deleteCapability(c.id);
       return caps.length ? `capabilities:${caps.length}` : null;
+    }, deletionLog, storage, failed);
+    // The person's traces in other people's capabilities: the call log lines with their input, and
+    // the vouches with their words. The capability keeps its call count, and its vouch count follows.
+    await step('capability_use', async () => {
+      const gone = await storage.deleteCapabilityUseOfAccount(ghii);
+      return gone.logs || gone.vouches ? `capability_calls:${gone.logs},capability_vouches:${gone.vouches}` : null;
     }, deletionLog, storage, failed);
 
     await step('scheduled_jobs', async () => {

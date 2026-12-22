@@ -5,6 +5,8 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-22 — aimeat_capabilities_invoke says that an extension action has no dry run, and
+ *     aimeat_capabilities_create names the ids the node keeps for its own entries (security review portion 33).
  *   2026-12-19 — aimeat_appdev_overview takes `needs` (what the app must do) and answers library_matches
  *     (services/appdev/library-need.ts).
  *   2026-12-16 — aimeat_capabilities_create and _update take visibility network and tag:<tag> (federation phase C.2).
@@ -148,7 +150,7 @@ export const capabilitiesGroupsSkillsTools = [
             input: { type: 'object', description: 'Input parameters.' },
             mode: { type: 'string', enum: ['normal', 'raw'], description: 'normal = normalized result, raw = original response.' },
             version: { type: 'string', description: 'For an AI function: the version to run (MAJOR.MINOR.PATCH), one its record still keeps. Left out, the current version runs.', zod: z.string().max(20) },
-            dry_run: { type: 'boolean', description: 'For an AI function: a development run. No cache is read or written, a workflow body runs as a sandbox run, and `function.trace` lists every function the run called with what each sent to the model.' },
+            dry_run: { type: 'boolean', description: 'For an AI function: a development run. No cache is read or written, a workflow body runs as a sandbox run, and `function.trace` lists every function the run called with what each sent to the model. A function whose body is an extension action has none (NO_DRY_RUN): an action does its work for real.' },
             compare_version: { type: 'string', description: 'For an AI function: also run this kept version on the same input, uncached; `function.compare` holds its output and cost beside the main answer.', zod: z.string().max(20) },
             model: { type: 'string', description: 'For an AI function: the model to run on, when its level lets a caller pick (Open: any model your settings allow; Adjustable: one of the models its author lists). Closed refuses it.', zod: z.string().max(200) },
             pay: { type: 'string', enum: ['me'], description: 'For an AI function whose owner pays: "me" runs it on your own AI and key instead (Open and Adjustable only).' },
@@ -166,7 +168,7 @@ export const capabilitiesGroupsSkillsTools = [
         scope: 'capability:write',
         surfaces: ['service'],
         input: {
-            id: { type: 'string', description: 'Custom capability ID (auto-generated UUID if omitted).' },
+            id: { type: 'string', description: 'Custom capability ID (auto-generated UUID if omitted). It may not start with ext:, action:, cortex:, app-tool: or offering:, which name the entries the node makes itself.' },
             name: { type: 'string', required: true, description: 'Human-readable capability name.' },
             summary: { type: 'string', required: true, description: 'Brief description of what this capability does.' },
             callable: { type: 'boolean', description: 'Whether this capability can be invoked directly.' },

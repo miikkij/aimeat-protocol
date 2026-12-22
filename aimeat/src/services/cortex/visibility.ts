@@ -19,6 +19,8 @@
  *   if (ask) ext.visibility = 'private';
  *   const asked = ask ? await fileCortexAsk(deps, input.publishGate, ask, record) : {};
  * @version-history
+ *   2026-12-22 — A change of visibility reaches the cortex's entry in the capability registry (security
+ *     review portion 33, F-14d54b2334).
  *   2026-12-14 — The gate may be the answer a cortex ZIP's upload address carried (DoorGate): an app
  *     grant's address names the owner, and the PUT alone read it as the owner in person.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4).
@@ -74,9 +76,21 @@ export function cortexAskedFields(asked: DoorAsk | undefined, warnings: string[]
   };
 }
 
-/** Set a cortex's visibility. The caller has already decided it may (the owner, or an operator). */
+/**
+ * Set a cortex's visibility. The caller has already decided it may (the owner, or an operator). The
+ * cortex's entry in the capability registry (`cortex:<name>`, services/capabilities/aggregator.ts) goes
+ * with it at once: it carries the same description, exports and prompt text. A cortex that was public
+ * already leaves the entry as it is, so an entry the owner hid on its own stays hidden.
+ */
 export async function setCortexVisibility(ctx: Ctx, name: string, visibility: 'public' | 'private'): Promise<CortexExtensionRecord | null> {
+  const before = await ctx.storage.getCortexExtension(name);
   const updated = await ctx.storage.updateCortexExtension(name, { visibility });
+  if (updated && before?.visibility !== visibility) {
+    const entry = await ctx.storage.getCapability(`cortex:${name}`);
+    if (entry?.source.type === 'cortex' && entry.visibility !== visibility) {
+      await ctx.storage.updateCapability(entry.id, { visibility, updatedAt: new Date().toISOString() });
+    }
+  }
   emitChange('cortex');
   return updated;
 }

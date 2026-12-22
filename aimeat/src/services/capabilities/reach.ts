@@ -22,10 +22,11 @@
  *   one a plain owner may offer to other signed-in accounts on a self_only node. The list hides it
  *   from others (storage filter publicOrOwner), which is unchanged.
  * @structure CAPABILITY_VISIBILITIES · capabilityVisibilityRefusal() · isCapabilityOwnersSide() ·
- *   capabilityOpenToOthers() · capabilityHiddenFrom()
+ *   capabilityOpenToOthers() · capabilityHiddenFrom() · isPublishedStatus()
  * @usage
  *   if (capabilityHiddenFrom(cap, identity) && !operatorPasses) return notFound();
  * @version-history
+ *   2026-12-22 — isPublishedStatus() for the list without an account (security review portion 33, F-317f51c6c5).
  *   2026-12-16 — network and tag:<t> are visibility words, and capabilityHiddenFrom opens a published one to a caller who reaches it from the network (federation phase C.2).
  *   v1.0.0 — 2026-10-26 — Initial (secaudit2026oct22; developer decision 2026-10-26).
  */
@@ -50,6 +51,9 @@ const OPEN_VISIBILITIES: ReadonlySet<string> = new Set(['owner', 'public']);
  * 'draft', 'pending_review' and 'rejected' were never published.
  */
 const PUBLISHED_STATUSES: ReadonlySet<string> = new Set(['active', 'deprecated', 'disabled']);
+
+/** True for a status a capability has only after it was published. */
+export const isPublishedStatus = (status: string): boolean => PUBLISHED_STATUSES.has(status);
 
 /** Null when `word` is a visibility word the node knows, else the sentence a 400 answers with. */
 export function capabilityVisibilityRefusal(word: unknown): string | null {

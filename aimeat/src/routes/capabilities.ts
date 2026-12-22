@@ -9,6 +9,10 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   2026-12-22 — Another owner's row comes in its public form on the list and the read (public-view.ts); a list
+ *     without an account names published statuses only and holds at most 100 rows a page (500 with an
+ *     account); telemetry answers 404 for a capability the caller may not read; the owner's
+ *     side manages a capability one of the owner's agents made (security review portion 33).
  *   2026-12-16 — The list adds the capabilities for the network and its tags a caller from the network reaches (federation phase C.2).
  *   v1.10.0 — 2026-12-12 — GET /v1/capabilities takes view=list: each row without its input and
  *     output schema, usage, exports and examples, which /:id still gives. The Capabilities page reads
@@ -88,7 +92,8 @@ import { FunctionRunError } from '../services/ai-functions/run-error.js';
 import { resolveIdentity, callerPrincipal } from '../utils/gaii.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import { capabilityFor } from '../services/capabilities/capability-for.js';
-import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
+import { isCapabilityOwnersSide, isPublishedStatus } from '../services/capabilities/reach.js';
+import { capabilityForReader, listPage, listPageSize, LIST_MAX, LIST_MAX_ANONYMOUS } from '../services/capabilities/public-view.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
@@ -130,16 +135,20 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     if (req.query.source_type) filters.sourceType = req.query.source_type as string;
     if (req.query.status) filters.status = req.query.status as string;
     if (req.query.owner) filters.ownerGhii = req.query.owner as string;
-    filters.page = parseInt(req.query.page as string) || 1;
-    filters.perPage = parseInt(req.query.per_page as string) || 20;
+    filters.page = listPage(req.query.page);
+    const anonymous = !req.auth || isAnonymousPrincipal(req.auth);
+    filters.perPage = listPageSize(req.query.per_page, anonymous ? LIST_MAX_ANONYMOUS : LIST_MAX);
+    const reader = { identity: req.auth ? resolve(req) : null, operator: !anonymous && await isOperatorCaller(storage, req.auth) };
 
     // Anonymous callers (incl. the shared anonymous identity injected by global optionalAuth in
-    // anonymous mode — req.auth is TRUTHY then) see only PUBLIC + active capabilities. Testing
+    // anonymous mode — req.auth is TRUTHY then) see only PUBLIC capabilities that were published: active
+    // ones, or the published status they ask for. A draft, an entry under review and a rejected one are
+    // on no public list, as GET /:id answers 404 for them (services/capabilities/reach.ts). Testing
     // `!req.auth` alone leaked owner-marked-private rows (ownerGhii, webhookUrl) to the anon internet.
-    if (!req.auth || isAnonymousPrincipal(req.auth)) {
+    if (anonymous) {
       filters.visibility = 'public';
       if (!filters.status) filters.status = 'active';
-    } else if (!(await isOperatorCaller(storage, req.auth))) {
+    } else if (!reader.operator) {
       // Registered non-operator: PUBLIC capabilities + your OWN (any visibility). Never another owner's
       // private rows (which carry webhookUrl / ownerGhii). Mirrors the anonymous restriction above — the
       // anon path was gated, but registered users previously saw every owner's private capabilities.
@@ -150,11 +159,13 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       if (words.length) filters.alsoVisibilities = words;
     }
 
-    const result = await storage.listCapabilities(filters);
+    const result = anonymous && !isPublishedStatus(filters.status!) ? { capabilities: [], total: 0 } : await storage.listCapabilities(filters);
+    // Another owner's row comes in its public form (services/capabilities/public-view.ts).
+    const rows = result.capabilities.map(cap => capabilityForReader(cap, reader));
     // view=list: the rows a list draws, without the fields a reader opens one entry for.
     const capabilities = req.query.view === 'list'
-      ? result.capabilities.map(({ inputSchema: _i, outputSchema: _o, usage: _u, exports: _e, examples: _x, ...row }) => row)
-      : result.capabilities;
+      ? rows.map(({ inputSchema: _i, outputSchema: _o, usage: _u, exports: _e, examples: _x, ...row }) => row)
+      : rows;
     res.json(success(config.nodeId, {
       ...result,
       capabilities,
@@ -177,12 +188,14 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     if (!found.ok) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
 
     // An AI function's row carries the function: its kept versions and its current definition, the
-    // prompt included when the reader is on the owner's side or the function is Open.
+    // prompt included when the reader is on the owner's side or the function shows it (ops.ts).
     const cap = found.capability;
+    const identity = req.auth ? resolve(req) : null;
     const fn = cap.source.type === 'ai-function'
-      ? await functionDetailFor(storage, cap, isCapabilityOwnersSide(cap, req.auth ? resolve(req) : null))
+      ? await functionDetailFor(storage, cap, isCapabilityOwnersSide(cap, identity), identity)
       : null;
-    res.json(success(config.nodeId, fn ? { ...cap, function: fn } : cap));
+    const view = capabilityForReader(cap, { identity, operator: await isOperatorCaller(storage, req.auth) });
+    res.json(success(config.nodeId, fn ? { ...view, function: fn } : view));
   });
 
   // ── CRUD (the owner, or the owner's agent holding capability:write, manages its own capabilities) ──
@@ -288,7 +301,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
 
       // The call log of a function keeps the input's field names only: its owner reads the log, and
       // never another caller's input (decision-ai-functions-seeing-and-using-are-separate-...).
-      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input) : input, { ok: true, durationMs: result.duration_ms });
+      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input, cap.inputSchema) : input, { ok: true, durationMs: result.duration_ms });
 
       res.json(success(config.nodeId, result));
     } catch (err) {
@@ -300,7 +313,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       const isFunction = cap.source.type === 'ai-function';
       // A function's failure is logged by its code alone: the message can carry words of the caller's
       // input or of the model's answer, and the row's stats and log are read by others.
-      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input) : input, { ok: false, message: isFunction ? code : message });
+      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input, cap.inputSchema) : input, { ok: false, message: isFunction ? code : message });
 
       // This refusal names the node setting that asked in details; a function's refusal names what was
       // wrong with the input or the answer; other throws keep their old shape.
@@ -320,22 +333,27 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   // The error TEXT is accepted from the owner only; a third party still counts their failure.
   router.post('/v1/capabilities/:id/telemetry', requireAuth(), requireScope('work:request'), async (req, res) => {
     const capId = req.params.id as string;
-    const cap = await storage.getCapability(capId);
-    if (!cap) {
+    // A capability this caller may not read answers as a missing one, as GET /:id and invoke do.
+    const viaApp = req.auth?.roles?.includes('app') && typeof req.auth.app === 'string' ? req.auth.app : null;
+    const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth, app: viaApp }, capId, 'read');
+    if (!found.ok) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
       return;
     }
+    const cap = found.capability;
     const { duration_ms, status: telStatus } = req.body ?? {};
     const raw = typeof duration_ms === 'number' && Number.isFinite(duration_ms) ? duration_ms : 0;
     const totalMs = Math.min(Math.max(raw, 0), MAX_TELEMETRY_DURATION_MS);
     if (telStatus === 'success') {
       await storage.incrementCapabilityStats(capId, { success: 1, error: 0, totalMs });
     } else {
-      const isOwner = cap.ownerGhii === resolve(req);
+      const isOwner = isCapabilityOwnersSide(cap, resolve(req));
       const reported = typeof req.body?.error === 'string' ? req.body.error.slice(0, 500) : undefined;
       await storage.incrementCapabilityStats(capId, {
         success: 0, error: 1, totalMs,
         lastError: isOwner ? reported : 'Reported by a caller (details withheld)',
+        // Chosen by the owner's side or by this route, so every reader gets it (public-view.ts).
+        lastErrorReported: true,
       });
     }
     res.status(204).end();
@@ -368,7 +386,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   router.post('/v1/capabilities/:id/test', requireAuth(), requireRole('owner'), async (req, res) => {
     const cap = await storage.getCapability(req.params.id as string);
     if (!cap) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
-    if (cap.ownerGhii !== resolve(req) && !(await operatorOverride(storage, config, req.auth,
+    if (!isCapabilityOwnersSide(cap, resolve(req)) && !(await operatorOverride(storage, config, req.auth,
       { ownerOf: cap.ownerGhii, area: 'capability', action: 'test', subject: cap.name }))) {
       return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Not the owner'));
     }

@@ -6,6 +6,8 @@
  *   extension through the node's own route in process, a manual webhook, an ecosystem app over the connect-tunnel,
  *   or a tool on an MCP server this node has attached.
  * @version-history
+ *   2026-12-22 — The second version of a comparison runs with the model and the payer the caller picked, as
+ *     the first does; the answer of a webhook is read to a byte limit (security review portion 33, C6, F-d1458f1a58).
  *   2026-12-22 — compare_version runs no second version for an account erased after the first
  *     (ai/account-watch.ts; security review portion 31).
  *   2026-12-12 — `authority.functionOptions` (AI functions phase 2): dry_run answers the trace, compare_version
@@ -90,6 +92,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { safeFetch } from '../../utils/url-validator.js';
+import { readJsonCapped } from '../../utils/read-capped.js';
+import { MCP_RESPONSE_MAX_BYTES } from '../mcp-client/transport.js';
 import { INTERNAL_PASS_HEADER } from '../extension-access/internal-pass.js';
 import { withInProcessFetch } from '../request/injector.js';
 import { nodeContext } from '../node/context.js';
@@ -489,8 +493,14 @@ export async function invokeCapability(
           throw Object.assign(new Error('Webhook returned ' + response.status), { statusCode: 502, code: 'WEBHOOK_ERROR' });
         }
 
-        const body = await response.json() as Record<string, unknown>;
-        result = mode === 'raw' ? body : body.result ?? body;
+        const read = await readJsonCapped(response, MCP_RESPONSE_MAX_BYTES);
+        if (!read.ok) {
+          throw Object.assign(new Error(read.reason === 'too-large'
+            ? `The webhook answered with more than ${MCP_RESPONSE_MAX_BYTES / 1024 / 1024} MB, which is more than this node reads of one answer`
+            : 'The webhook did not answer with JSON'), { statusCode: 502, code: 'WEBHOOK_ERROR' });
+        }
+        const body = read.value as Record<string, unknown> | null;
+        result = mode === 'raw' ? body : body?.result ?? body;
       } finally {
         clearTimeout(timeout);
       }
@@ -552,11 +562,12 @@ export async function invokeCapability(
           functionMeta = { version: checked.version, checked: true, model_calls: 0, cost_usd: 0 };
           break;
         }
-        const pin = {
-          ...(authority.functionVersion ? { version: authority.functionVersion } : {}),
+        // What the caller asked of the run, which holds for both versions of a comparison.
+        const asked = {
           ...(fo.model ? { model: fo.model } : {}), ...(fo.payMyself ? { payMyself: true } : {}),
+          ...(fo.dryRun ? { dryRun: true } : {}), ...(fo.compareVersion ? { noCache: true, comparing: true } : {}),
         };
-        const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { ...pin, ...(fo.dryRun ? { dryRun: true } : {}), ...(fo.compareVersion ? { noCache: true, comparing: true } : {}) });
+        const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { ...asked, ...(authority.functionVersion ? { version: authority.functionVersion } : {}) });
         result = run.output;
         functionMeta = {
           version: run.version, model: run.model, cached: run.cached, ...(run.cachedAt ? { cached_at: run.cachedAt } : {}),
@@ -567,7 +578,7 @@ export async function invokeCapability(
         if (fo.compareVersion) {
           // The other version on the same input, uncached, so the two answers are both fresh.
           if (await account.gone()) throw new FunctionRunError(ACCOUNT_GONE, 410, 'The account this call was made for was removed after the first version ran, so the second did not run.');
-          const other = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { version: fo.compareVersion, noCache: true, comparing: true, ...(fo.dryRun ? { dryRun: true } : {}) });
+          const other = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { ...asked, version: fo.compareVersion });
           functionMeta.compare = { version: other.version, output: other.output, model: other.model, model_calls: other.modelCalls, cost_usd: other.costUsd };
         }
       } catch (err) {

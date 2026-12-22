@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-22 — capability_use, the person's calls and vouches in capabilities (security review portion 33).
  *   2026-12-22 — shared_records stays out of the export: records of other people and of apps that named the person.
  *   2026-12-22 — node_agent_records stays out of the export: the node's own lists of agents by address.
  *   2026-12-22 — classification_queue stays out of the export: a work list of keys, not the content.
@@ -69,6 +70,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   grants_to_agents: { out: 'Grants other people made to the person\'s agents are the granters\' records.' },
   sessions: { out: CREDENTIAL },
   capabilities: { sections: ['capabilities'] },
+  capability_use: { sections: ['capability_calls', 'capability_vouches'] },
   scheduled_jobs: { sections: ['scheduled_jobs'] },
   device_auth: { out: CREDENTIAL },
   agent_enrolment_grants: { out: 'An enrolment grant is a credential an agent uses once to join the account.' },

@@ -20,6 +20,7 @@
  *     registration invitation nobody accepted a week after it expired (security review portion 37).
  *   2026-12-20 — app-version-retention: the published versions of every app past the operator's keep
  *     count or age limit are removed (services/app/version-retention.ts).
+ *   2026-12-22 — capability-log-prune: the capability call log past its retention (services/capabilities/log-prune.ts).
  *   2026-12-23 — compliance-report-mail: the compliance report by email (services/compliance/report-mail.ts).
  *   2026-12-15 — federation-work-outbox and federation-work-settlement: moves of work between two servers sent again, and the
  *     daily settlement with each other server (federation phase 5.4).
@@ -379,6 +380,12 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('publish-history-prune', async () => {
     const { runPublishHistoryPrune } = await import('./connections/publish-prune.js');
     await runPublishHistoryPrune(config, storage);
+  });
+
+  // Lines of the capability call log past features.capability_log_retention_days.
+  scheduler.registerCoreHandler('capability-log-prune', async () => {
+    const { runCapabilityLogPrune } = await import('./capabilities/log-prune.js');
+    await runCapabilityLogPrune(config, storage);
   });
 
   scheduler.registerCoreHandler('capability-aggregation', async () => {

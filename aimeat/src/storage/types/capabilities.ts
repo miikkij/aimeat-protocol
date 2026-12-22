@@ -12,6 +12,7 @@
  * @usage
  *   import type { CapabilityRecord } from '../storage/interface.js';
  * @version-history
+ *   2026-12-22 — CapabilityStats.lastErrorReported: whose words the last error text is (security review portion 33).
  *   2026-12-16 — CapabilityVisibility adds network and tag:<t>; CapabilityFilter.alsoVisibilities lists the active entries a network caller reaches (federation phase C.2).
  *   v1.0.0 — 2026-08-01 — Extracted from types/agents-messaging.ts (max-file-lines).
  *   v1.1.0 — 2026-09-03 — Source types 'app-tool' and 'offering': the registry is a projection of
@@ -74,6 +75,8 @@ export interface CapabilityStats {
   lastInvokedAt: string | null;
   avgResponseMs: number;
   lastError: string | null;
+  /** `lastError` was reported to the telemetry route by the owner's side. Absent: the node took it from a caller's failed call. */
+  lastErrorReported?: true;
 }
 
 export interface CapabilityOverride {
