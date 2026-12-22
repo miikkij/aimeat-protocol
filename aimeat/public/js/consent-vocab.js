@@ -20,6 +20,7 @@
  *   import { scopeSentence, boundaryLines } from '/js/consent-vocab.js';
  *   scopeSentence('storage:write', t)  // "Upload, replace and delete files in your storage."
  * @version-history
+ *   2026-12-22 — scopeSentence says which data package a datapackage:read:<name> word opens.
  *   2026-12-13 — asYouLines(scopes, t): saving under the person's name and saying how a text was made,
  *     each in its own sentence when the permissions cover it (the MCP consent page shows them).
  *   v1.5.0 — 2026-12-02 — presetSummary('work'): the preselected level, Full access less moving money
@@ -50,12 +51,13 @@ export { SCOPE_TEMPLATES, NOT_IN_WILDCARD };
  * scopeUi tree, then whatever description the server sent, then the raw token as the last resort.
  */
 export function scopeSentence(scope, t, serverDescription = '') {
-  const [family, perm] = String(scope).split(':');
+  // A third part names the one thing the word opens: datapackage:read:open-findings.
+  const [family, perm, name] = String(scope).split(':');
   for (const key of [
     `appGrant.scopeText.${family}.${perm}`,
     `profile.agents.scopeUi.scopeText.${family}.${perm}`,
   ]) {
-    const v = t(key);
+    const v = name ? t(key, { name }) : t(key);
     if (v && v !== key) return v;
   }
   return serverDescription || scope;

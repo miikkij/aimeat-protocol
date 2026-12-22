@@ -15,6 +15,8 @@
  * @structure summariseMap · checkMap · statesInvites · statesRegisters · stampFor · FINDING_CODES
  * @usage import { summariseMap, checkMap } from './data-map-check.js';
  * @version-history
+ *   v1.11.0 — 2026-12-22 — DATAMAP_READS_UNSTATED: the app asks for datapackage:read:<name> and `reads`
+ *     does not name that package.
  *   v1.10.0 — 2026-12-22 — DATAMAP_READS_INCOMPLETE: a `reads` entry that names no data package, or
  *     whose `fields` is no list of names. After the `elsewhere` one, and never a refusal.
  *   v1.9.2 — 2026-12-08 — The location `app-space` has its words.
@@ -62,6 +64,7 @@ import {
 import { isValidAgentName } from '../../utils/gaii.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { packageOfReadScope } from '../../utils/package-read-scope.js';
 import { appAiSignals } from '../compliance/app-signals.js';
 
 /** Findings, worst first. The order is the order a reader should care. */
@@ -81,6 +84,7 @@ export const FINDING_CODES = [
   'DATAMAP_LEAVES_INCOMPLETE',
   'DATAMAP_ELSEWHERE_INCOMPLETE',
   'DATAMAP_READS_INCOMPLETE',
+  'DATAMAP_READS_UNSTATED',
   'DATAMAP_ROW_BAD_CLASSIFICATION',
   'DATAMAP_ROW_BAD_DOMAIN',
   'DATAMAP_PERSONAL_NO_DOMAIN',
@@ -460,6 +464,16 @@ export function checkMap(
       message: `${reads.length} of ${map.reads!.length} entries in \`reads\` do not name the data package they read, or name its columns `
         + 'as something other than a list. Write each as { "package": "security-status", "fields": ["severity", "status"], "what": "the open findings by severity" }. '
         + `Entries: ${reads.map(entryName).join('; ')}.`,
+    });
+  }
+  const named = new Set((Array.isArray(map.reads) ? map.reads as unknown[] : []).map(r => (r as { package?: unknown } | null)?.package));
+  const unstated = [...new Set(declaredScopes.map(packageOfReadScope).filter((p): p is string => p !== null && !named.has(p)))];
+  if (unstated.length > 0) {
+    findings.push({
+      code: 'DATAMAP_READS_UNSTATED',
+      message: `The app asks to read the data packages ${unstated.join(', ')}, and \`reads\` does not name them, so their owner is `
+        + 'not told that this app uses them before a column changes. Write each as '
+        + `{ "package": "${unstated[0]}", "fields": ["the columns the app uses"], "what": "what the app shows of them" }.`,
     });
   }
 

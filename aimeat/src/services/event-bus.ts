@@ -16,6 +16,7 @@
  *   addBusTransport/emitRemote/isRemoteEvent (other processes).
  * @usage import { emitDelivery } from '../services/event-bus.js';
  * @version-history
+ *   2026-12-22 — packageDomain(name): a change of one data package on a domain of its own.
  *   v1.0.0 — pre-2026-06 — Initial change-event bus for SSE live updates.
  *   v1.1.0 — 2026-06-10 — Add the agent-scoped `delivery` channel for the
  *     connector forward tunnel's realtime reverse delivery.
@@ -198,6 +199,17 @@ export const WORKSPACE_DOMAIN_PREFIX = 'workspace:';
 /** The live domain of one organism workspace: what a page subscribes to with AIMEAT.live. */
 export function workspaceDomain(organismId: string, ws: string): string {
   return `${WORKSPACE_DOMAIN_PREFIX}${organismId}/${ws}`;
+}
+
+/** Every data package's own live domain starts with this; the rest is the package's name. */
+export const PACKAGE_DOMAIN_PREFIX = 'datapackage:';
+
+/**
+ * The live domain of one data package of the owner whose stream it is. It goes beside `datapackages`,
+ * so an app allowed to read one package follows that one and hears of no other.
+ */
+export function packageDomain(name: string): string {
+  return `${PACKAGE_DOMAIN_PREFIX}${name}`;
 }
 
 /** Every extension's own live domain starts with this; the rest is `<installer>/<extension name>`. */

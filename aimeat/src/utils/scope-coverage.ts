@@ -31,6 +31,7 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2026-12-22 — datapackage:read:<name>, the word for one data package, is covered by storage:read.
  *   2026-12-05 — packages:publish is covered by packages:write (COVERED_BY_WIDER_WORD): publishing the
  *     owner's packages, split out of the install word, so a release key installs nothing.
  *   2026-12-04 — skills:write is covered by memory:write and memory:* (COVERED_BY_WIDER_WORD): writing skills,
@@ -101,6 +102,7 @@
  *   v1.0.0 — 2026-08-08 — Initial, closing the two paths that let an agent grant itself
  *     memory:write-reserved without the owner's tick.
  */
+import { packageOfReadScope } from './package-read-scope.js';
 
 /** The scope an owner grants an agent to write into the owner's own namespace. */
 export const WRITE_AS_OWNER_SCOPE = 'memory:write-as-owner';
@@ -482,6 +484,8 @@ export function scopeIsCovered(held: readonly string[], scope: string): boolean 
     if (isOutsideWildcard(scope)) return false;
     if (COVERED_BY_WIDER_WORD[scope]?.some((w) => held.includes(w))) return true;
     if (held.includes('*')) return true;
+    // The word for one data package (utils/package-read-scope.ts): storage:read opens every package.
+    if (packageOfReadScope(scope)) return held.includes('storage:read') || held.includes('storage:*');
     const domain = scope.split(':')[0];
     return !!domain && held.includes(`${domain}:*`);
 }

@@ -30,6 +30,17 @@ describe('a window opened to sign in', () => {
   });
 });
 
+describe('an app that asks for one data package in place of every file', () => {
+  const request = { app: 'alice/x.html', app_owner: 'alice', origin_bound: true, manage: false, scopes: scopes('datapackage:read:open-findings') };
+  it('asks nobody when the grant reads every file, and asks when the grant reads none or another package', () => {
+    expect(autoApproves(request, 'bob', { scopes: ['storage:read'] })).toBe(true);
+    expect(autoApproves(request, 'bob', { scopes: ['datapackage:read:open-findings'] })).toBe(true);
+    expect(autoApproves(request, 'bob', { scopes: ['storage:write', 'datapackage:read:other-one'] })).toBe(false);
+    expect(autoApproves({ ...request, scopes: scopes('storage:read') }, 'bob', { scopes: ['datapackage:read:open-findings'] })).toBe(false);
+    expect(autoApproves({ ...request, published_by_other: 'bob@n' }, 'alice', { scopes: ['storage:read'] })).toBe(true);
+  });
+});
+
 describe('the consent page approves with no screen', () => {
   it('an unbound request with a covering grant shows the screen', () => {
     const request = { app: 'alice/x.html', app_owner: 'alice', origin_bound: false, manage: false, scopes: scopes('memory:read') };

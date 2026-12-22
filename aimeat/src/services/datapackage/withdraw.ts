@@ -61,7 +61,7 @@ import { logger } from '../../utils/logger.js';
 import { invalidateDatasetFacts } from './catalogue-facts.js';
 import { endSharesListed, packageOfPattern } from '../parties/shares.js';
 import { noticeWithdrawn } from './share-notices.js';
-import { DATAPACKAGES_DOMAIN } from './contract.js';
+import { emitPackageChange } from './contract.js';
 
 /** The caller facts a withdrawal is decided on (services/caller-context.ts CallerContext). */
 export interface WithdrawCaller {
@@ -186,7 +186,7 @@ export async function withdrawPackage(
     // A package on EXCHANGE leaves the market with it; its contracts stay as they are (plan D5.1).
     if (sold) await runLatestHooks(storage, ownerGhii, name, { ...pointer, exchange: sold, status: 'withdrawn', withdrawnAt });
     emitChange('files');
-    emitChange(DATAPACKAGES_DOMAIN, ownerGhii);
+    emitPackageChange(ownerGhii, name);
     if (catalogueRemoved) emitChange('memory');
     return { ok: true, packageId, name, withdrawnAt, purged: opts.purge, alreadyWithdrawn: !!earlier && !opts.purge, filesDeleted, catalogueRemoved, sharesEnded };
 }

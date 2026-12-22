@@ -106,6 +106,6 @@ export async function packageFileVerdict(
     const withdrawn = withdrawalOf(trusted);
     if (withdrawn) return { kind: 'withdrawn', withdrawnAt: withdrawn.withdrawnAt };
     if (hash && versionFile
-        && !(await versionOpenTo(storage, ownerGhii, reader, trusted.pointer, hash, trusted.versionFile(hash, versionFile)))) return { kind: 'closed' };
+        && !(await versionOpenTo(storage, ownerGhii, reader, trusted.pointer, hash, trusted.versionFile(hash, versionFile), name))) return { kind: 'closed' };
     return { kind: 'open' };
 }

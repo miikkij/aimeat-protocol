@@ -97,7 +97,7 @@ import { swallowed } from '/js/swallowed.js';
 import { showLoginModal, getStoredGhii, getNodeUrl, restoreSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { scopeSentence, areaLine, boundaryLines } from '/js/consent-vocab.js';
-import { isOwnApp, autoApproves, ownAppAsks, onlyContinues } from './app-grant-auto.js';
+import { grantHolds, isOwnApp, autoApproves, ownAppAsks, onlyContinues } from './app-grant-auto.js';
 import { AskPage } from '/components/AskPage.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
@@ -334,7 +334,7 @@ export default function AppGrant() {
   // back because the APP changed, not because the person is connecting it for the first time — and a
   // person who has approved this app before deserves to be told which of the two is happening.
   const addedScopes = existingGrant
-    ? reqScopeNames.filter((s) => !existingGrant.scopes.includes(s))
+    ? reqScopeNames.filter((s) => !grantHolds(existingGrant, s))
     : [];
   // The owner's own app asks its owner after all (app-grant-auto.js ownAppAsks): say why.
   const ownAsks = ownApp && ownAppAsks(req, existingGrant);
@@ -410,7 +410,7 @@ export default function AppGrant() {
               <${Check} checked=${selected.has(s.scope)} onChange=${() => toggle(s.scope)} ariaLabel=${s.scope}
                 hint=${html`<${Code}>${s.scope}<//>`}>
                 ${scopeSentence(s.scope, t, s.description)}
-                ${(existingGrant ? !existingGrant.scopes.includes(s.scope) : ownAsks) && html` <${Mark} tone="coral">${tr('appGrant.newScope', 'new')}<//>`}
+                ${(existingGrant ? !grantHolds(existingGrant, s.scope) : ownAsks) && html` <${Mark} tone="coral">${tr('appGrant.newScope', 'new')}<//>`}
               <//>
             <//>`)}
         <//>

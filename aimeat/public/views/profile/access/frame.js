@@ -62,9 +62,10 @@ export const daysAgo = (iso, now = Date.now()) => (iso ? Math.floor((now - new D
 export function scopeSentence(scope) {
   const i = scope.indexOf(':');
   const f = i > 0 ? scope.slice(0, i) : scope;
-  const p = i > 0 ? scope.slice(i + 1) : '';
+  // A third part names the one thing the word opens: datapackage:read:open-findings.
+  const [p, name] = i > 0 ? scope.slice(i + 1).split(':') : [''];
   for (const key of [`accesspage.scope.${f}.${p}`, `appGrant.scopeText.${f}.${p}`, `profile.agents.scopeUi.scopeText.${f}.${p}`]) {
-    const s = t(key);
+    const s = name ? t(key, { name }) : t(key);
     if (s && s !== key) return s;
   }
   return scope;

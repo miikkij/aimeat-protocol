@@ -22,6 +22,8 @@
  *   const allow = allowedDomains(req.auth!.scopes);        // Set<string> | null (null = all)
  *   const visible = filterDomains(['memory', 'wallet'], allow);
  * @version-history
+ *   2026-12-22 — One data package has a domain of its own, `datapackage:<name>`: heard with
+ *     datapackage:read:<name>, or with storage:read as `datapackages` is.
  *   2026-12-15 — A '*' principal hears `secrets`, `secret-shares`, `help` and `kyc` only while it holds
  *     the word REST asks for them (secrets:manage, secrets:share, help:answer, compliance:read), as it
  *     already did for `operator-services`: WILDCARD_NEVER_OPENS is every domain whose word no wildcard
@@ -79,7 +81,8 @@
  */
 import { scopeIsCovered, isOutsideWildcard } from '../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../utils/gaii.js';
-import { EXTENSION_DOMAIN_PREFIX, WORKSPACE_DOMAIN_PREFIX } from '../services/event-bus.js';
+import { EXTENSION_DOMAIN_PREFIX, PACKAGE_DOMAIN_PREFIX, WORKSPACE_DOMAIN_PREFIX, packageDomain } from '../services/event-bus.js';
+import { packageOfReadScope } from '../utils/package-read-scope.js';
 
 export const DOMAIN_SCOPE: Readonly<Record<string, string>> = Object.freeze({
   // Owner data the app already reads
@@ -253,6 +256,12 @@ export function allowedDomains(scopes: string[] | undefined): Set<string> | null
     // stream, because this one place read the domain wildcard as covering nothing.
     if (scopeIsCovered(held, needed)) out.add(domain);
   }
+  // The word for one data package opens that package's own domain and not the shared `datapackages`,
+  // whose timing would tell of the others.
+  for (const word of held) {
+    const name = packageOfReadScope(word);
+    if (name) out.add(packageDomain(name));
+  }
   return out;
 }
 
@@ -266,6 +275,7 @@ export function filterDomains(domains: string[], allow: Set<string> | null): str
   if (!allow) return domains;
   if (allow.has(ALL_EXCEPT)) return domains.filter(d => !allow.has(`-${d}`));
   return domains.filter(d => allow.has(d)
+    || (d.startsWith(PACKAGE_DOMAIN_PREFIX) && allow.has('datapackages'))
     || (d.startsWith(WORKSPACE_DOMAIN_PREFIX) && allow.has('organisms'))
     || (d.startsWith(EXTENSION_DOMAIN_PREFIX) && allow.has('extension-data')));
 }

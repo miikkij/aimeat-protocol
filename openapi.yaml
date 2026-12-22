@@ -13008,6 +13008,13 @@ paths:
         deletion is covered by `storage:write` (there is no `storage:delete` scope) and
         `memory:delete` is NOT in the default set.
 
+        `patterns` holds the scopes that name what they open. `datapackage:read:<name>` reads one
+        data package of the person, private versions included, with its rows, files, versions and
+        OData feed, and hears the live domain `datapackage:<name>`. It opens no other package, no
+        list of packages and no other file. `storage:read` covers it, so an app that changes from
+        `storage:read` to it keeps its grant and the person is not asked again. There is no
+        wildcard form.
+
         `provenance:write` is unusual and worth reading twice: it does NOT gate a route family. It
         gates the act of ASSERTING how content was made — the optional `ai_provenance` block on the
         write tools, and POST /v1/provenance. Recording what the node OBSERVED needs no permission
@@ -13020,7 +13027,8 @@ paths:
       responses:
         '200':
           description: >-
-            { scopes: [{ scope, description, description_keys, default }], declare_with, notes[] }.
+            { scopes: [{ scope, description, description_keys, default }],
+            patterns: [{ pattern, example, description, description_keys }], declare_with, notes[] }.
             `description_keys` is the ordered locale-key chain (app-context override first, then the
             shared scope-sentence tree) a client resolves against /locales/{lang}.json to show the
             sentence in the viewer's language; `description` stays the English fallback.
@@ -36393,7 +36401,7 @@ paths:
             `limited_by` the least fresh one, which the product's state follows. With format=schemaorg
             the schema.org Dataset JSON-LD instead.
         '403':
-          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read, and the package (or the pinned version) is private
+          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read (and, for an app grant, without datapackage:read:<name>), and the package (or the pinned version) is private
         '404':
           description: No such package or version
         '410':
@@ -36530,7 +36538,7 @@ paths:
             text/yaml:
               schema: { type: string }
         '403':
-          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read, and the package (or the pinned version) is private
+          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read (and, for an app grant, without datapackage:read:<name>), and the package (or the pinned version) is private
         '404':
           description: No such package or version, or the caller may not read it
         '410':
@@ -36578,7 +36586,7 @@ paths:
         '200':
           description: The version list, newest first
         '403':
-          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read, and the package (or the pinned version) is private
+          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read (and, for an app grant, without datapackage:read:<name>), and the package (or the pinned version) is private
         '404':
           description: No such package
         '410':
@@ -36622,7 +36630,7 @@ paths:
         '401':
           description: INVALID_PARTY_CREDENTIAL. A party credential that names no live party and key
         '403':
-          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read, and the package (or the pinned version) is private. For an outside party (PartyBasicAuth, PartyTokenAuth, or the key in the address) PARTY_STOPPED, NOT_SHARED, SHARE_ENDED, SHARE_EXPIRED, VERSION_NOT_SHARED, URL_KEY_NOT_ALLOWED or TERMS_NOT_ACCEPTED (with details.accept_url)
+          description: SCOPE_DENIED. The caller is an agent, app grant or ecosystem app of the owner without storage:read (and, for an app grant, without datapackage:read:<name>), and the package (or the pinned version) is private. For an outside party (PartyBasicAuth, PartyTokenAuth, or the key in the address) PARTY_STOPPED, NOT_SHARED, SHARE_ENDED, SHARE_EXPIRED, VERSION_NOT_SHARED, URL_KEY_NOT_ALLOWED or TERMS_NOT_ACCEPTED (with details.accept_url)
         '429':
           description: RATE_LIMITED. The party made more reads this minute than AIMEAT_PARTY_READS_PER_MINUTE allows
         '404':
@@ -36948,7 +36956,7 @@ paths:
         '401':
           description: 'INVALID_PARTY_CREDENTIAL. An outside party''s key or token is wrong; the answer includes `WWW-Authenticate: Basic realm="aimeat"` (OData error shape)'
         '403':
-          description: The caller is an agent, app grant or ecosystem app of the owner without storage:read, and the package (or the pinned version) is private (OData error shape). An outside party gets PARTY_STOPPED, NOT_SHARED, SHARE_ENDED, SHARE_EXPIRED, VERSION_NOT_SHARED or TERMS_NOT_ACCEPTED
+          description: The caller is an agent, app grant or ecosystem app of the owner without storage:read (and, for an app grant, without datapackage:read:<name>), and the package (or the pinned version) is private (OData error shape). An outside party gets PARTY_STOPPED, NOT_SHARED, SHARE_ENDED, SHARE_EXPIRED, VERSION_NOT_SHARED or TERMS_NOT_ACCEPTED
         '429':
           description: RATE_LIMITED. The party made more reads this minute than AIMEAT_PARTY_READS_PER_MINUTE allows
         '404':
@@ -36985,7 +36993,7 @@ paths:
             application/xml:
               schema: { type: string }
         '403':
-          description: The caller is an agent, app grant or ecosystem app of the owner without storage:read, and the package (or the pinned version) is private (OData error shape)
+          description: The caller is an agent, app grant or ecosystem app of the owner without storage:read (and, for an app grant, without datapackage:read:<name>), and the package (or the pinned version) is private (OData error shape)
         '404':
           description: No such package
         '410':
@@ -37044,7 +37052,7 @@ paths:
         '400':
           description: A named property does not exist, or an option is malformed
         '403':
-          description: The caller is an agent, app grant or ecosystem app of the owner without storage:read, and the package (or the pinned version) is private (OData error shape)
+          description: The caller is an agent, app grant or ecosystem app of the owner without storage:read (and, for an app grant, without datapackage:read:<name>), and the package (or the pinned version) is private (OData error shape)
         '404':
           description: No such package, version or entity set
         '410':

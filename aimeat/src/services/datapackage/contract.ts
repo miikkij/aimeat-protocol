@@ -34,6 +34,8 @@
  * @usage
  *   import { buildDescriptor, contentHashOf, descriptorKey } from './contract.js';
  * @version-history
+ *   v1.8.0 -- 2026-12-22 -- emitPackageChange: a change of a package is told on its own live domain too,
+ *     which an app with datapackage:read:<name> hears. The name rule moved to utils/package-read-scope.ts.
  *   v1.7.1 -- 2026-12-15 -- PublishInput.confirmPersonalPublic says that from an app, an extension or an
  *     unattended run it files a publish request (F-13af3a5d43). A comment only.
  *   v1.7.0 -- 2026-11-01 -- AimeatBlock.attribution and AimeatBlock.i18n (title, description and
@@ -58,6 +60,8 @@
  */
 import { createHash } from 'node:crypto';
 import { stableStringify } from '../../utils/stable-json.js';
+import { PACKAGE_NAME_RE } from '../../utils/package-read-scope.js';
+import { emitChange, packageDomain } from '../event-bus.js';
 
 /** The Frictionless field types this node reads and writes. Deliberately small: a type nobody can
  *  serialise deterministically is a type that produces two different files from one table. */
@@ -191,8 +195,8 @@ export interface PublishInput {
     confirmPersonalPublic?: boolean;
 }
 
-/** A package name is an address segment, so it is constrained like one. */
-export const PACKAGE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/;
+/** A package name is an address segment, so it is constrained like one (utils/package-read-scope.ts). */
+export { PACKAGE_NAME_RE };
 /** A resource name becomes a file name under data/. */
 export const RESOURCE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/;
 
@@ -223,6 +227,12 @@ export const latestKey = (name: string): string => `${packageKeyRoot(name)}/late
  * shows the owner's packages, their freshness or their versions re-reads on it instead of polling.
  */
 export const DATAPACKAGES_DOMAIN = 'datapackages';
+
+/** Tell the owner's streams that this package changed: the shared domain, and the package's own (event-bus.ts packageDomain). */
+export function emitPackageChange(ownerGhii: string, name: string): void {
+    emitChange(DATAPACKAGES_DOMAIN, ownerGhii);
+    emitChange(packageDomain(name), ownerGhii);
+}
 
 /** `sha256:abc…` → `abc…`. Every key uses the bare digest; every field carries the prefix. */
 export function bare(hash: string): string {

@@ -15,6 +15,7 @@
  * @usage import { buildAppPrompt } from './app-prompt.js';
  *   const { full, body } = buildAppPrompt(config, { lang: 'en', mode: 'new', idea: '...' });
  * @version-history
+ *   2026-12-22 — ADDITIVE: the scope list names datapackage:read:<name>, one data package and nothing else.
  *   2026-12-22 — ADDITIVE: the data map's `reads`, and that an app uses another app's data through a data product.
  *   2026-12-10 — One key for everyone who uses the app: the owner's own, named with shared_vault_secrets.
  *   2026-12-08 — Data Storage says a register of more records than memory keys hold is rows, and the
@@ -189,7 +190,7 @@ import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 // The grantable scope vocabulary — imported so the prompt's scope list can NEVER drift from
 // what the authorize endpoint actually accepts (guessed scope names were an AEB-2 finding).
-import { APP_GRANTABLE_SCOPES } from '../app/grant-vocabulary.js';
+import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES } from '../app/grant-vocabulary.js';
 // The library-pack registry — the prompt's library sections are GENERATED from it so the
 // lists can never drift from /v1/libs, /v1/library-packs, bootstrap or llms.txt (Phase 1
 // of the Library Acceleration Program killed the 4-way hardcoded-list drift).
@@ -282,6 +283,9 @@ function composeAppPrompt(
   body += 'The complete grantable vocabulary on this node (requesting ANY name outside this list fails sign-in with INVALID_SCOPE — take names from here, never guess; live list: GET ' + nodeUrl + '/v1/app-grants/scopes):\n';
   for (const [s, d] of Object.entries(APP_GRANTABLE_SCOPES)) {
     body += '- `' + s + '` — ' + d + '\n';
+  }
+  for (const p of APP_GRANTABLE_PATTERNS) {
+    body += '- `' + p.pattern + '` — ' + p.description + '. An app that shows data packages (an overview, a report) names one per package, for example `' + p.example + '`, and leaves `storage:read` out, because that one opens every file the person keeps. It reads rows with `AIMEAT.datapackage.rows`, and hears a new version on the live domain `datapackage:<name>`\n';
   }
   body += 'Notes: deleting memory keys needs `memory:delete` (NOT in the defaults). File DELETION is covered by `storage:write` — there is NO storage:delete scope. AI features need `ai:use`. From node 4.0 these calls need a scope of their own, and the publish answer names a missing one (undeclared-scope-words): an extension action (`/v1/ext/...`, `AIMEAT.webhook`, `AIMEAT.iam.init({ ext })`, a cortex lib that calls one) needs `ext:invoke`; the agent list (`AIMEAT.agents.list`) `agent:read`; a task or a new schedule (`AIMEAT.agents.createTask`, `AIMEAT.refinery.schedule`) `task:write`; a schedule edit `workflow:write`; an organism\'s workspaces or intake forms `organism:read`; workspace access `organism:invite`.\n\n';
 

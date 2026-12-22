@@ -229,6 +229,7 @@ const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
   'aimeat_datapackage_sell.ref': 'A data package: pkg:owner/name.',
   'aimeat_capabilities_create.source.ref': 'Where a capability runs: an extension action, ext:<name>:<action>.',
   'aimeat_capabilities_update.source.ref': 'Where a capability runs: an extension action, ext:<name>:<action>.',
+  'aimeat_dataproduct.aggregate.by[].part': 'The part of a time a summary groups by: day, week, month or year.',
   'aimeat_app_template_get.part': 'A section of the template to read.',
   'aimeat_skill_get.ref': 'A skill ref: node:{name}, user:{owner}/{name} or ws:{org}/{ws}/{name}.',
   'aimeat_skill_link.ref': 'A skill ref.',
@@ -443,6 +444,9 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 
 /** REST inputs that name something that is not a hosted app, with what they name. */
 const REST_NOT_A_HOSTED_APP: Record<string, string> = {
+  'PUT /v1/dataproducts/{name} aggregate.by[].part': 'The part of a time a summary groups by: day, week, month or year.',
+  'POST /v1/dataproducts/{name}/preview aggregate.by[].part': 'The part of a time a summary groups by.',
+  'POST /v1/dataproducts/{name}/describe aggregate.by[].part': 'The part of a time a summary groups by.',
   'GET /v1/library-packs/{id} ?part': 'One part of a library guide, by the id the answer lists in guide_parts (data/library-packs/guide.ts).',
   'GET /v1/prompts/build-app-atelier ?part': 'One part or platform section of the build specification, by the id /v1/prompts/build-app-atelier/sections lists (routes/prompts-atelier.ts).',
   'GET /v1/admin/usage-watch/timeline ?target': 'A usage watch timeline search: part of a path, an account or an id the acts named.',

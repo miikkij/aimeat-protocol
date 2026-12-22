@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-22 -- Add e2e-app-package-scope.ts: an app's permission for one data package opens that one only.
  *   2026-12-22 -- Add e2e-dataproduct-figures.ts: a data product of figures gives its readers no rows.
  *   2026-12-22 -- Add e2e-dataproduct-contract.ts: a data product's shape changes only when somebody accepts it.
  *   2026-12-22 -- Add e2e-dataproduct-extension-audience.ts: what an extension action read decides the product's audience.
@@ -2156,6 +2157,8 @@ const ALL_SUITES = [
     // What a data product promises its readers stays until somebody accepts a change: the shape check, who reads it, the notice after a failed change run.
     'test/e2e-dataproduct-contract.ts',
     'test/e2e-dataproduct-figures.ts',
+    // An app's permission for one data package opens that package and nothing else.
+    'test/e2e-app-package-scope.ts',
     // A data package version keeps the labels of every item it was copied from: records, another package, a memory record, an extension run's reads (secaudit2026nov08b round 15).
     'test/e2e-datapackage-label-sources.ts',
     // The other reads of a package's stored files ask the labels the version keeps, as GET /v1/pub does (secaudit2026nov08b round 15b).

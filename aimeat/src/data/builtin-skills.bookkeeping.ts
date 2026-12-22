@@ -238,7 +238,8 @@ programs read it:
   Never publish anything private there, and tell the person that before you publish.
 - A package that is not public is read with a sign-in. A PRIVATE package, the person's own and
   published for nobody else, is read by an agent or an app of the person, through the feed or
-  \`aimeat_datapackage_export\`, only with \`storage:read\`; without it the feed
+  \`aimeat_datapackage_export\`, only with \`storage:read\` (an app can hold the permission for that
+  package alone instead, \`datapackage:read:<name>\`); without it the feed
   answers 403 naming that permission, and you ask the person for it. An earlier version named with
   \`?version=\` opens only at the level it was published at: a version published for members before
   the package went public stays for members.

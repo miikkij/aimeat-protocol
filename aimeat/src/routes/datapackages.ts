@@ -28,6 +28,8 @@
  *   - GET  /v1/datapackages/:owner/:name/rows/:resource   a paginated row window, or ?format=csv the whole resource
  * @usage app.use(dataPackagesRouter(config, storage))
  * @version-history
+ *   2026-12-22 -- An app grant with datapackage:read:<name> reads that private package; the 403 of one
+ *     without it names both words.
  *   2026-12-15 -- POST /v1/datapackages from an app grant that sends confirm_personal_public for a
  *     package its data map marks personal answers 202 with a publish request: the version is stored
  *     below public until the owner approves (F-13af3a5d43, the developer's decision of 2026-12-15).
@@ -109,7 +111,7 @@ import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { callerOf } from '../middleware/caller.js';
 import { denyScope403, deny403 } from '../auth/deny.js';
 import { withdrawPackage, withdrawalOfRef, withdrawnMessage } from '../services/datapackage/withdraw.js';
-import { lacksPackageReadScope, ownerAuthOf, DATAPACKAGE_READ_SCOPE } from '../services/datapackage/audience.js';
+import { lacksPackageReadScope, ownerAuthOf, packageReadAsk } from '../services/datapackage/audience.js';
 import { odpsSheetFor, odpsAddress } from '../services/datapackage/odps-read.js';
 import { schemaOrgOfOpened } from '../services/datapackage/landing-page.js';
 import { ODPS_VERSION } from '../services/exchange/odps.js';
@@ -130,9 +132,10 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
 
     /**
      * After a refused read: a principal of the package's owner (agent, app grant, ecosystem app)
-     * without storage:read gets 403 SCOPE_DENIED naming the word, as /v1/pub answers for the same
-     * bytes, instead of a 404 that reads as a missing package (secaudit 2026-10 v41). Only when the
-     * package or version is there for its owner, so a missing one or a missing resource stays 404.
+     * without storage:read, and without the word for this package, gets 403 SCOPE_DENIED naming both, as
+     * /v1/pub refuses the same bytes, instead of a 404 that reads as a missing package (secaudit
+     * 2026-10 v41). Only when the package or version is there for its owner, so a missing one or a
+     * missing resource stays 404.
      */
     const refusedForScope = async (req: Request, res: Response, ref: string): Promise<boolean> => {
         // A withdrawn package answers 410 to a reader its audience admits; anyone else gets the 404
@@ -143,11 +146,11 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             return true;
         }
         const parsed = parseRef(ref, config.nodeId);
-        if (!parsed || !lacksPackageReadScope(parsed.ownerGhii, req.auth)) return false;
+        if (!parsed || !lacksPackageReadScope(parsed.ownerGhii, req.auth, parsed.name)) return false;
         if (await openPackage(store, ref, config.nodeId, req.auth)) return false;
         if (!(await openPackage(store, ref, config.nodeId, ownerAuthOf(parsed.ownerGhii)))) return false;
-        denyScope403(req, res, [DATAPACKAGE_READ_SCOPE],
-            'Reading a private data package of your owner, or a private earlier version of one, needs the "storage:read" scope. Ask the owner to grant it.');
+        const ask = packageReadAsk(parsed.name, req.auth);
+        denyScope403(req, res, ask.words, ask.message, undefined, ask.words.length > 1);
         return true;
     };
 

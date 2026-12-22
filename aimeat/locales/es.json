@@ -9884,6 +9884,7 @@
       "agent": "tus agentes",
       "memory": "tus datos guardados",
       "storage": "los archivos que guardas aquí",
+      "datapackage": "algunos de tus paquetes de datos",
       "catalogue": "el catálogo público",
       "social": "los tableros",
       "messages": "tus mensajes",
@@ -9925,6 +9926,9 @@
       },
       "catalogue": {
         "read": "Leer el catálogo público y el directorio."
+      },
+      "datapackage": {
+        "read": "Leer tu paquete de datos {name}, también mientras es privado. Este permiso no abre nada más."
       },
       "social": {
         "read": "Leer los tablones a los que tienes acceso."
@@ -13658,6 +13662,7 @@
   "accesspage.object.files": "tus archivos",
   "accesspage.fam.memory": "tu memoria",
   "accesspage.fam.storage": "tus archivos",
+  "accesspage.fam.datapackage": "paquetes de datos concretos",
   "accesspage.fam.ai": "tu IA",
   "accesspage.fam.workflow": "tus automatizaciones",
   "accesspage.fam.task": "las tareas de tus agentes",
@@ -13687,6 +13692,7 @@
   "accesspage.scope.memory.read": "lee tu memoria",
   "accesspage.scope.memory.write": "escribe en tu memoria",
   "accesspage.scope.memory.delete": "borra de tu memoria",
+  "accesspage.scope.datapackage.read": "lee tu paquete de datos {name}",
   "accesspage.scope.storage.read": "lee tus archivos",
   "accesspage.scope.storage.write": "guarda tus archivos",
   "accesspage.verb.memory.read": "lee",

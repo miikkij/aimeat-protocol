@@ -22,7 +22,7 @@
  *   v1.0.0 — 2026-12-12 — Initial.
  */
 import type { Storage } from '../../../storage/interface.js';
-import { APP_GRANTABLE_SCOPES } from '../../app/grant-vocabulary.js';
+import { isAppGrantable } from '../../app/grant-vocabulary.js';
 
 /** The installed parts this reads: which component an app is and the name it was registered as. */
 type InstalledPart = { componentId: string; type: string; registeredAs?: string | null };
@@ -42,7 +42,7 @@ export function appScopesWidened(widened: readonly string[]): Map<string, string
     if (at < 0) continue;
     const component = item.slice(4, at);
     const scope = item.slice(at + ':scope:'.length);
-    if (!component || !Object.prototype.hasOwnProperty.call(APP_GRANTABLE_SCOPES, scope)) continue;
+    if (!component || !isAppGrantable(scope)) continue;
     const list = out.get(component) ?? [];
     if (!list.includes(scope)) list.push(scope);
     out.set(component, list);

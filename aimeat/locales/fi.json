@@ -9887,6 +9887,7 @@
       "agent": "agenttisi",
       "memory": "tallentamasi tiedot",
       "storage": "täällä säilyttämäsi tiedostot",
+      "datapackage": "yksittäiset datapakettisi",
       "catalogue": "julkinen hakemisto",
       "social": "keskustelualueet",
       "messages": "viestisi",
@@ -9928,6 +9929,9 @@
       },
       "catalogue": {
         "read": "Lukee julkista luetteloa ja hakemistoa."
+      },
+      "datapackage": {
+        "read": "Lukee datapakettiasi {name}, myös silloin kun se on yksityinen. Tämä oikeus ei avaa mitään muuta."
       },
       "social": {
         "read": "Lukee keskustelualueita, joihin sinulla on pääsy."
@@ -13661,6 +13665,7 @@
   "accesspage.object.files": "tiedostojasi",
   "accesspage.fam.memory": "muistisi",
   "accesspage.fam.storage": "tiedostosi",
+  "accesspage.fam.datapackage": "yksittäiset datapaketit",
   "accesspage.fam.ai": "tekoälysi",
   "accesspage.fam.workflow": "automaatiosi",
   "accesspage.fam.task": "agenttiesi tehtävät",
@@ -13690,6 +13695,7 @@
   "accesspage.scope.memory.read": "lukee muistiasi",
   "accesspage.scope.memory.write": "kirjoittaa muistiisi",
   "accesspage.scope.memory.delete": "poistaa muististasi",
+  "accesspage.scope.datapackage.read": "lukee datapakettiasi {name}",
   "accesspage.scope.storage.read": "lukee tiedostojasi",
   "accesspage.scope.storage.write": "tallentaa tiedostojasi",
   "accesspage.verb.memory.read": "lukee",

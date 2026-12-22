@@ -159,8 +159,7 @@ import { personalPublicGuard, placementWhileAsked, PERSONAL_DATA_PUBLIC, type As
 import { type ProducedBy, restoresWithdrawn } from './produced-by.js';
 import { pruneOldVersions } from './retention.js';
 import { noticeSuperseded } from './share-notices.js';
-import { emitChange } from '../event-bus.js';
-import { DATAPACKAGES_DOMAIN } from './contract.js';
+import { emitPackageChange } from './contract.js';
 import { normaliseI18n } from '../dataproduct/definition.js';
 
 export interface StoreDeps { storage: Storage; config: AimeatConfig }
@@ -465,7 +464,7 @@ export async function publishPackage(
             await recordVersionReturn(storage, ownerGhii, input.name, contentHash, previous.contentHash);
         }
         // The run succeeded, so the package's freshness moved: the owner's open pages re-read (D6).
-        emitChange(DATAPACKAGES_DOMAIN, ownerGhii);
+        emitPackageChange(ownerGhii, input.name);
         // Nothing new was written, so nothing is pruned: retention trims what a NEW version pushed
         // out, and a re-publish of existing content pushed nothing out.
         return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: true, resources: resourceUrls, pruned: [], ...(personalAsk ? { personalAsk } : {}) };
@@ -541,7 +540,7 @@ export async function publishPackage(
     });
     // A new version is live: the owner's open pages re-read (D6), and each party whose share pins the
     // version this one superseded is told by mail (./share-notices.ts, D6.2). In the background.
-    emitChange(DATAPACKAGES_DOMAIN, ownerGhii);
+    emitPackageChange(ownerGhii, input.name);
     if (previous?.contentHash && bare(previous.contentHash) !== bare(contentHash)) {
         void noticeSuperseded(deps, ownerGhii, input.name, previous.contentHash, contentHash)
             .catch(err => logger.warn('datapackage: the superseded notices failed', { package: descriptor.aimeat.packageId, error: String(err) }));
@@ -658,7 +657,7 @@ export async function openPackage(
     // A pinned earlier version keeps its own audience: the package's audience covers the version it
     // points at, and approving one version public opens no other (./audience.ts).
     const versionFile = trusted.versionFile(hash, file);
-    if (!(await versionOpenTo(deps.storage, ownerGhii, reader, trusted.pointer, hash, versionFile))) return null;
+    if (!(await versionOpenTo(deps.storage, ownerGhii, reader, trusted.pointer, hash, versionFile, name))) return null;
     // The descriptor carries the tables' titles, descriptions and column names, so a reader the
     // version's labels keep out of the file at GET /v1/pub gets it here neither (C1). Metadata, as a list
     // reads it (whole: false).
@@ -833,7 +832,7 @@ export async function listVersions(
     for (const f of files) {
         const hash = f.key.slice(root.length).split('/')[0];
         if (!/^[a-f0-9]{64}$/.test(hash)) continue;
-        if (!(await versionOpenTo(deps.storage, ownerGhii, reader, trusted.pointer, hash, trusted.versionFile(hash, f)))) continue;
+        if (!(await versionOpenTo(deps.storage, ownerGhii, reader, trusted.pointer, hash, trusted.versionFile(hash, f), name))) continue;
         if (!(await storedFileShownTo(deps, content, ownerGhii, f.key, f, { whole: false }))) continue;
         const body = await deps.storage.getStorageFile(ownerGhii, f.key);
         if (!body) continue;

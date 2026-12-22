@@ -30,6 +30,7 @@
 import type { Storage, AppGrantRecord } from '../storage/interface.js';
 import { accountOf } from './app/members.js';
 import { authorAccountOf } from './app/grant-author.js';
+import { beyondGrant } from './app/grant-scopes.js';
 import { byAnotherAuthorsApp } from './app/published-by-app.js';
 
 /** Why the owner's own app asks the owner, and the words it asks for that the owner's grant lacks. */
@@ -58,7 +59,7 @@ export async function ownAppConsentNeed(
   wanted: readonly string[],
 ): Promise<OwnAppConsent | null> {
   const held = existing?.scopes ?? [];
-  const added = wanted.filter(s => !held.includes(s));
+  const added = beyondGrant(held, wanted);
   if (!added.length) return null;
   const author = authorAccountOf(target);
   if (author) {

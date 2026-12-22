@@ -174,7 +174,7 @@ export async function visiblePackages(deps: Deps, viewer: PackageViewer, reach: 
             for (const f of all.filter(x => x.ownerGhii === own)) {
                 const t = live(f);
                 if (!t) continue;
-                if (!readsAsPackageOwner(own, viewer.reader) && !(await datapackageReadable(storage, f.ownerGhii, t.visibility, viewer.reader, f.name))) continue;
+                if (!readsAsPackageOwner(own, viewer.reader, f.name) && !(await datapackageReadable(storage, f.ownerGhii, t.visibility, viewer.reader, f.name))) continue;
                 out.push({ facts: f, audience: audienceWord(t.visibility), why: { kind: 'own' } });
             }
             return shown(out, viewer.reader);

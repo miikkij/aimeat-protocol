@@ -9112,6 +9112,7 @@
       "agent": "your agents",
       "memory": "your saved data",
       "storage": "the files you keep here",
+      "datapackage": "single data packages of yours",
       "catalogue": "the public catalogue",
       "social": "boards",
       "messages": "your messages",
@@ -9153,6 +9154,9 @@
       },
       "catalogue": {
         "read": "Read the public catalogue and directory."
+      },
+      "datapackage": {
+        "read": "Read your data package {name}, also while it is private. This permission opens nothing else."
       },
       "social": {
         "read": "Read the boards you can access."
@@ -12886,6 +12890,7 @@
   "accesspage.object.files": "your files",
   "accesspage.fam.memory": "your memory",
   "accesspage.fam.storage": "your files",
+  "accesspage.fam.datapackage": "single data packages",
   "accesspage.fam.ai": "your AI",
   "accesspage.fam.workflow": "your automations",
   "accesspage.fam.task": "your agents' tasks",
@@ -12915,6 +12920,7 @@
   "accesspage.scope.memory.read": "reads your memory",
   "accesspage.scope.memory.write": "writes to your memory",
   "accesspage.scope.memory.delete": "deletes from your memory",
+  "accesspage.scope.datapackage.read": "reads your data package {name}",
   "accesspage.scope.storage.read": "reads your files",
   "accesspage.scope.storage.write": "saves your files",
   "accesspage.verb.memory.read": "reads",

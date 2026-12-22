@@ -6,9 +6,12 @@
  *   screen falls back to when a locale has no line for it. Moved out of routes/app-grants.ts by pure
  *   extraction when that file passed 800 lines; nothing else changed, and the route still owns every
  *   decision made WITH this list.
- * @structure APP_GRANTABLE_SCOPES — the one list, keyed by scope word.
- * @usage import { APP_GRANTABLE_SCOPES } from './grant-vocabulary.js';
+ * @structure APP_GRANTABLE_SCOPES — the one list, keyed by scope word · APP_GRANTABLE_PATTERNS ·
+ *   isAppGrantable(word) · appScopeDescription(word)
+ * @usage import { isAppGrantable } from './grant-vocabulary.js';
  * @version-history
+ *   2026-12-22 — datapackage:read:<name>, one data package and nothing else. It names what it opens, so
+ *     it is a pattern beside the list, and isAppGrantable is the one question about a word.
  *   2026-12-05 — packages:publish: publishing the owner's packages, split out of packages:write.
  *   2026-12-04 — skills:write: publishing skills, split out of memory:write.
  *   2026-12-04 — packages:write says it publishes packages too, as POST /v1/packages asks it.
@@ -46,6 +49,8 @@
  *     keep an append-only trail on a row space the organism opened to it.
  *   v1.0.0 -- 2026-08-18 -- Extracted verbatim from routes/app-grants.ts (max-file-lines).
  */
+import { packageOfReadScope, packageReadScope } from '../../utils/package-read-scope.js';
+
 /**
  * Scopes an app may request, each with a short description key for the consent UI. Drawn from the
  * scope vocabulary the node actually enforces (auth/middleware.ts requireScope). Deliberately a
@@ -212,3 +217,21 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   // credentials and preserves deliberately narrowed grants. A scoped reader cannot publish.
   'app:write': 'Publish and update apps in your name (each one gets a public address anyone with the link can open)',
 };
+
+/** The words an app may ask that name what they open, so no list can hold them all. */
+export const APP_GRANTABLE_PATTERNS = [{
+  pattern: packageReadScope('<name>'),
+  example: packageReadScope('open-findings'),
+  description: 'Read one data package of yours, the one it names, and no other package or file',
+}] as const;
+
+/** Whether an app's grant can hold this word: one of the list above, or the word for one data package. */
+export function isAppGrantable(word: string): boolean {
+  return Object.prototype.hasOwnProperty.call(APP_GRANTABLE_SCOPES, word) || packageOfReadScope(word) !== null;
+}
+
+/** The English sentence for a word an app may ask; the consent page says it in the reader's language. */
+export function appScopeDescription(word: string): string {
+  const pkg = packageOfReadScope(word);
+  return pkg ? `Read your data package "${pkg}", and no other package or file` : APP_GRANTABLE_SCOPES[word] ?? word;
+}

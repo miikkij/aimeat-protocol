@@ -135,7 +135,7 @@
 import type { AimeatConfig } from '../../config.js';
 import { extractInlineScripts, moduleGoalAvailable, parseSource, selfTest } from '../../utils/inline-script-parse.js';
 import { logger } from '../../utils/logger.js';
-import { APP_GRANTABLE_SCOPES } from './grant-vocabulary.js';
+import { isAppGrantable } from './grant-vocabulary.js';
 import { registerIsOwed } from './build-level-meta.js';
 import { undeclaredScopeFindings } from './scope-needs.js';
 import { readTextCapped } from '../../utils/read-capped.js';
@@ -842,7 +842,7 @@ function checkMetas(html: string): AppArtifactFinding[] {
  */
 function checkScopeVocabulary(html: string): AppArtifactFinding[] {
   const scopeWords = declaredScopeWords(html.slice(0, SCAN_BYTES));
-  const unknown = [...new Set(scopeWords.filter(w => !Object.prototype.hasOwnProperty.call(APP_GRANTABLE_SCOPES, w)))];
+  const unknown = [...new Set(scopeWords.filter(w => !isAppGrantable(w)))];
   if (!unknown.length) return [];
   return [finding('app-meta-declarations', 'critical',
     `\`<meta name="aimeat-scopes">\` asks for ${unknown.map(w => `\`${w}\``).join(', ')}, which this node `

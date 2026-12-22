@@ -31,6 +31,8 @@
  * @usage
  *   if (!(await datapackageReadable(storage, ownerGhii, pointer?.visibility, req.auth))) return null;
  * @version-history
+ *   v1.6.0 — 2026-12-22 — A principal of the owner reads one private package with the word for it,
+ *     datapackage:read:<name>, and packageReadAsk says which words would open a refused one.
  *   v1.5.0 — 2026-11-02 — A party whose share reads what a public reader reads (`publicOnly`, the share of
  *     a Dataspace agreement on an open offer) opens the package only while it is public, and only the
  *     versions open to anyone (secaudit2026nov02d round 13).
@@ -57,6 +59,7 @@ import type { Storage, StorageFileRecord, KnowledgeEntryDescriptor } from '../..
 import { parseAudience, audienceAllows, isNodeAccount, type AudienceAuth, type AudienceLevel } from '../audience.js';
 import { localAccountName, isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { packageReadScope } from '../../utils/package-read-scope.js';
 
 /** What a data package's `visibility` takes. */
 export const DATAPACKAGE_LEVELS: readonly AudienceLevel[] = ['private', 'members', 'organism', 'public'];
@@ -133,19 +136,38 @@ function actsForOwner(ownerGhii: string, reader: DatapackageReader | null | unde
  * Does this reader read the package as its owner: every version, private ones included? The owner in
  * person always. Another principal of the same owner (agent, app grant, ecosystem app) only with
  * storage:read, the word GET /v1/datapackages and /v1/pub ask for the same bytes (standing ruling
- * 2026-10-20: a data package is a publish and share primitive, not private memory).
+ * 2026-10-20: a data package is a publish and share primitive, not private memory), or with the word
+ * for this one package, `datapackage:read:<name>` (utils/package-read-scope.ts). A caller that does
+ * not say which package it decides about (`name` undefined) is answered on storage:read alone.
  */
-export function readsAsPackageOwner(ownerGhii: string, reader: DatapackageReader | null | undefined): boolean {
+export function readsAsPackageOwner(ownerGhii: string, reader: DatapackageReader | null | undefined, name?: string): boolean {
   if (!actsForOwner(ownerGhii, reader)) return false;
-  return isOwnerInPerson(reader) || scopeIsCovered(reader!.scopes ?? [], DATAPACKAGE_READ_SCOPE);
+  return isOwnerInPerson(reader)
+    || scopeIsCovered(reader!.scopes ?? [], name === undefined ? DATAPACKAGE_READ_SCOPE : packageReadScope(name));
 }
 
 /**
- * A principal of the owner that lacks storage:read. A route asks this after a refused read, so the
- * refusal names the missing word (403 SCOPE_DENIED) instead of reading as a missing package.
+ * A principal of the owner that may not read this package as its owner. A route asks this after a
+ * refused read, so the refusal names the missing word (403 SCOPE_DENIED) instead of reading as a
+ * missing package.
  */
-export function lacksPackageReadScope(ownerGhii: string, reader: DatapackageReader | null | undefined): boolean {
-  return actsForOwner(ownerGhii, reader) && !readsAsPackageOwner(ownerGhii, reader);
+export function lacksPackageReadScope(ownerGhii: string, reader: DatapackageReader | null | undefined, name: string): boolean {
+  return actsForOwner(ownerGhii, reader) && !readsAsPackageOwner(ownerGhii, reader, name);
+}
+
+/**
+ * The words that would open the package to a refused reader, narrowest first, and the sentence that
+ * says so. An app grant can be asked for the one package; any other principal holds storage:read.
+ */
+export function packageReadAsk(name: string, reader: DatapackageReader | null | undefined): { words: string[]; message: string } {
+  const one = packageReadScope(name);
+  const app = !!reader?.roles?.includes('app');
+  return {
+    words: app ? [one, DATAPACKAGE_READ_SCOPE] : [DATAPACKAGE_READ_SCOPE],
+    message: 'Reading a private data package of your owner, or a private earlier version of one, needs the '
+      + (app ? `"${one}" scope (this package only) or "${DATAPACKAGE_READ_SCOPE}" (every file of the owner). Name one of them in aimeat-scopes and ask the owner to allow it.`
+        : `"${DATAPACKAGE_READ_SCOPE}" scope. Ask the owner to grant it.`),
+  };
 }
 
 /**
@@ -165,7 +187,7 @@ export async function datapackageReadable(
   // A share that reads what a public reader reads opens the package only while its audience is public.
   if (reader?.party) return partyAdmits(ownerGhii, name, reader) && (!reader.party.publicOnly || parseAudience(visibility ?? 'public')?.level === 'public');
   if (reader?.contract) return name !== undefined && reader.contract.ownerGhii === ownerGhii && reader.contract.packageName === name;
-  if (readsAsPackageOwner(ownerGhii, reader)) return true;
+  if (readsAsPackageOwner(ownerGhii, reader, name)) return true;
   const audience = parseAudience(visibility ?? 'public');
   if (!audience || audience.level === 'private') return false;
   return audienceAllows(storage, audience, reader);
@@ -208,6 +230,8 @@ export async function versionOpenTo(
   storage: Storage, ownerGhii: string, reader: DatapackageReader | null | undefined,
   pointer: { contentHash?: string; visibility?: string } | undefined, contentHash: string,
   versionFile: { visibility?: string; tags?: readonly string[] },
+  /** The package decided about, for a reader that holds the word for this one package. */
+  name?: string,
 ): Promise<boolean> {
   const bareHash = (h: string) => h.replace(/^sha256:/, '');
   // A party reads every version of the shared package, or the one version its share pins. The caller
@@ -220,7 +244,7 @@ export async function versionOpenTo(
   }
   // A contract reads the versions of the interface it was signed on, and no other (plan D5.1).
   if (reader?.contract) return reader.contract.versions.some(v => bareHash(v) === bareHash(contentHash));
-  if (readsAsPackageOwner(ownerGhii, reader)) return true;
+  if (readsAsPackageOwner(ownerGhii, reader, name)) return true;
   if (pointer?.contentHash && bareHash(pointer.contentHash) === bareHash(contentHash)) return true;
   const recorded = recordedAudienceOf(versionFile.tags);
   if (recorded !== undefined) {

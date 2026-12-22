@@ -30,7 +30,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, PackageInstanceRecord } from '../../storage/interface.js';
-import { APP_GRANTABLE_SCOPES } from '../app/grant-vocabulary.js';
+import { isAppGrantable } from '../app/grant-vocabulary.js';
 import { appScopesOf } from '../protected-resource.js';
 import { upsertAppGrant } from '../app/grant-upsert.js';
 
@@ -62,7 +62,7 @@ async function appOriginOf(storage: Storage, config: AimeatConfig, target: strin
 function declaredScopes(data: unknown): string[] {
     const html = typeof data === 'string' ? data : Buffer.from(data as Uint8Array).toString('utf-8');
     const { scopes, declared } = appScopesOf(html);
-    return declared ? scopes.filter(s => Object.prototype.hasOwnProperty.call(APP_GRANTABLE_SCOPES, s)) : scopes;
+    return declared ? scopes.filter(isAppGrantable) : scopes;
 }
 
 /**

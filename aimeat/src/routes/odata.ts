@@ -60,7 +60,7 @@ import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { openPackage, readAllRows, parseRef } from '../services/datapackage/store.js';
-import { lacksPackageReadScope, ownerAuthOf } from '../services/datapackage/audience.js';
+import { lacksPackageReadScope, ownerAuthOf, packageReadAsk } from '../services/datapackage/audience.js';
 import { withdrawalOfRef, withdrawnMessage } from '../services/datapackage/withdraw.js';
 import { toCsdl, parseQuery, applyQueryPaged, nextLinkFor, edmName, ODATA_SUPPORTED } from '../services/datapackage/odata.js';
 import type { Descriptor } from '../services/datapackage/contract.js';
@@ -120,10 +120,9 @@ export function odataRouter(config: AimeatConfig, storage: Storage): Router {
         const withdrawn = await withdrawalOfRef(store, ref, config.nodeId, req.auth);
         if (withdrawn) { odataError(res, 410, 'Gone', withdrawnMessage(ref, withdrawn.withdrawnAt)); return; }
         const parsed = parseRef(ref, config.nodeId);
-        if (parsed && lacksPackageReadScope(parsed.ownerGhii, req.auth)
+        if (parsed && lacksPackageReadScope(parsed.ownerGhii, req.auth, parsed.name)
             && await openPackage(store, ref, config.nodeId, ownerAuthOf(parsed.ownerGhii))) {
-            odataError(res, 403, 'Forbidden',
-                'Reading a private data package of your owner, or a private earlier version of one, needs the "storage:read" scope. Ask the owner to grant it.');
+            odataError(res, 403, 'Forbidden', packageReadAsk(parsed.name, req.auth).message);
             return;
         }
         odataError(res, 404, 'NotFound', `No such data package: ${ref}`);

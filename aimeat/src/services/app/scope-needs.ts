@@ -31,6 +31,8 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-22 — A read of a named data package is met by datapackage:read:<name> too, and the publish
+ *     answer offers that word before storage:read. Listing every package keeps asking storage:read.
  *   2026-12-17 — cortexLibRefs skips an address whose name or file is not well-formed percent-encoding
  *     instead of throwing URIError out of the publish lint and the keep-working step (secaudit 2026-12,
  *     portion 25, F-c50329bd2e).
@@ -67,6 +69,7 @@
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { packageOfReadScope } from '../../utils/package-read-scope.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 import { appScopesOf } from '../protected-resource.js';
 
@@ -94,6 +97,8 @@ interface Rule { word: string; alternatives?: string[]; re: RegExp; rule?: strin
  * (services/app/datapackage-read-keep-migration.ts) gives the word for these calls and no other.
  */
 export const DATAPACKAGE_READ_RULE = 'datapackage-read';
+/** The rule name of a call that lists every package of the person, which no word for one package opens. */
+export const DATAPACKAGE_LIST_RULE = 'datapackage-list';
 
 /** Calls whose word does not depend on the HTTP method. */
 const RULES: Rule[] = [
@@ -150,8 +155,10 @@ const RULES: Rule[] = [
   { word: 'storage:read', re: /\\{1,2}\/v1\\{1,2}\/pub\\{1,2}\//g },
   // A data package read (DATAPACKAGE_READ_RULE): the SDK's read methods, and the read routes and the
   // OData feed by path. POST /v1/datapackages and /validate publish and check, and ask storage:write,
-  // so the bare path and /validate are not reads.
-  { word: 'storage:read', rule: DATAPACKAGE_READ_RULE, re: /\bAIMEAT\.datapackage\.(?:open|get|rows|versions|exportAs|list)\s*\(/g },
+  // so the bare path and /validate are not reads. A read of a named package is met by the word for one
+  // package too; the list of them all asks storage:read.
+  { word: 'storage:read', rule: DATAPACKAGE_READ_RULE, re: /\bAIMEAT\.datapackage\.(?:open|get|rows|versions|exportAs)\s*\(/g },
+  { word: 'storage:read', rule: DATAPACKAGE_LIST_RULE, re: /\bAIMEAT\.datapackage\.list\s*\(/g },
   { word: 'storage:read', rule: DATAPACKAGE_READ_RULE, re: new RegExp(`${LIT}/v1/(?:datapackages/(?!validate\\b)|odata/)`, 'g') },
 ];
 
@@ -338,7 +345,9 @@ export function undeclaredScopeNeeds(
   const signsIn = /\bAIMEAT\.|\/v1\/libs\/|aimeat-(?:boot|auth)\b/.test(html);
   if (!signsIn) return { asks, declared, signsIn, needs: [], missing: [], evidence: [] };
   const needs = scanScopeNeeds([{ source: 'app', text: html }, ...libs], opts);
-  const unmet = needs.filter(n => !scopeIsCovered(asks, n.word) && !(n.alternatives ?? []).some(a => scopeIsCovered(asks, a)));
+  const asksOnePackage = asks.some(a => packageOfReadScope(a) !== null);
+  const unmet = needs.filter(n => !scopeIsCovered(asks, n.word) && !(n.alternatives ?? []).some(a => scopeIsCovered(asks, a))
+    && !(asksOnePackage && n.rule === DATAPACKAGE_READ_RULE));
   const missing = new Set<string>();
   const evidence: ScopeNeed[] = [];
   for (const n of unmet) {
@@ -371,6 +380,9 @@ export async function undeclaredScopeFindings(
       + 'Add the scopes to aimeat-scopes (declaring replaces the default, so keep the scopes the app already uses); '
       + 'the person approves them at sign-in. An app published before its node moved to 4.0 kept them by itself, '
       + 'and aimeat_app_manage scope_allowance names them; a new app keeps nothing.'
+      + (evidence.some(e => e.rule === DATAPACKAGE_READ_RULE)
+        ? ' An app that reads data packages it can name asks for `datapackage:read:<name>`, one per package, in place of `storage:read`, which opens every file of the person.'
+        : '')
       + (missing.some(publishOnly)
         ? ` ${missing.filter(publishOnly).map(w => `\`${w}\``).join(', ')} was refused before 4.0 too, so no app kept it: the app holds it only when aimeat-scopes names it.`
         : ''),

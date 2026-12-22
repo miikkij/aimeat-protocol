@@ -13,7 +13,7 @@
  *   Another account that reads the package shows as a share and a read count (./list-facts.ts); what
  *   its apps are is that account's own matter, and this list is told to the owner only: it is on the
  *   owner's answers and never in the words a reader of the package sees.
- * @structure Consumer · consumersByPackage · consumersOf · affectedBy
+ * @structure Consumer · ownDefinitions · consumersByPackage · consumersOf · affectedBy
  * @usage const readers = await consumersOf(deps, ownerGhii, 'security-status');
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
@@ -55,6 +55,12 @@ function fieldsOfSource(def: DataProductDefinition, s: SourceSpec): string[] | u
     return read?.size ? [...read] : undefined;
 }
 
+/** The data product definitions of one account, the one listing of them. */
+export async function ownDefinitions(storage: Storage, ownerGhii: string): Promise<DataProductDefinition[]> {
+    const records = await storage.listMemory(ownerGhii, { prefix: DATAPRODUCT_KEY_PREFIX });
+    return records.map(r => asDefinition(r.value)).filter((d): d is DataProductDefinition => !!d);
+}
+
 /** Every own consumer, by the name of the package of this account it reads. */
 export async function consumersByPackage(deps: { storage: Storage }, ownerGhii: string): Promise<Map<string, Consumer[]>> {
     const owner = localAccountName(ownerGhii);
@@ -63,7 +69,7 @@ export async function consumersByPackage(deps: { storage: Storage }, ownerGhii: 
     const mine = (o: string | undefined) => !o || o === owner || o === ownerGhii;
     const [maps, defs] = await Promise.all([
         deps.storage.listMemory(ownerGhii, { prefix: 'apps.', tags: ['datamap'] }),
-        deps.storage.listMemory(ownerGhii, { prefix: DATAPRODUCT_KEY_PREFIX }),
+        ownDefinitions(deps.storage, ownerGhii),
     ]);
     for (const rec of maps) {
         const appId = DATAMAP_KEY.exec(rec.key)?.[1];
@@ -77,9 +83,7 @@ export async function consumersByPackage(deps: { storage: Storage }, ownerGhii: 
             add(name, { kind: 'app', ref: `${owner}/${appId}`, ...(resource ? { resource } : {}), ...(fields ? { fields } : {}), ...(what ? { what } : {}) });
         }
     }
-    for (const rec of defs) {
-        const def = asDefinition(rec.value);
-        if (!def) continue;
+    for (const def of defs) {
         for (const s of def.sources) {
             if (s.kind !== 'datapackage' || !s.name || !mine(s.owner)) continue;
             const fields = fieldsOfSource(def, s);

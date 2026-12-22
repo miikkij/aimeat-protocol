@@ -35,6 +35,8 @@
  * @structure EVENTS_FIRST_DOMAINS · atelierEventsFirst() · classicLiveUpdatesSection()
  * @usage import { atelierEventsFirst, classicLiveUpdatesSection } from './events-first.js';
  * @version-history
+ *   v1.4.0 — 2026-12-22 — `datapackage:<name>` joins the list: a new version of the one data package
+ *     an app may read.
  *   v1.3.1 - 2026-12-11 - Header only: one build specification remains (Atelier); the description
  *     said both. No code change.
  *   v1.3.0 — 2026-11-19 — The list names the workspace domain for data other accounts write. A shared
@@ -53,7 +55,7 @@
 
 /** The change domains an app may subscribe to, each with the permission that opens it. */
 export const EVENTS_FIRST_DOMAINS =
-  '`memory` (memory:read), `agent-tasks` (task:read), `files` (storage:read), `organisms` '
+  '`memory` (memory:read), `agent-tasks` (task:read), `files` (storage:read), `datapackage:<name>` (datapackage:read:<name>), `organisms` '
   + '(organism:read), `workflows` and `scheduler` (workflow:read), `messages` (messages:read), '
   + '`boards` and `realtime-rooms` (social:read), `wallet` (wallet:read), `knowledge` and `packages` '
   + '(knowledge:read). `realtime-rooms` says the realtime room list changed: a room opened or closed, a '

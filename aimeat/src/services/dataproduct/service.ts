@@ -64,10 +64,10 @@ import { recordFailure } from '../datapackage/store.js';
 import { readPointer } from '../datapackage/version-audience.js';
 import { logger } from '../../utils/logger.js';
 import {
-    DataProductError, normaliseDefinition, dataProductKey, asDefinition, sourceLabel, DATAPRODUCT_KEY_PREFIX,
+    DataProductError, normaliseDefinition, dataProductKey, asDefinition, sourceLabel,
     runsOnChange, type DataProductDefinition, type LastRun, type RunAs, type ShapeChange,
 } from './definition.js';
-import { affectedBy, consumersByPackage, consumersOf, type Consumer } from './consumers.js';
+import { affectedBy, consumersByPackage, consumersOf, ownDefinitions, type Consumer } from './consumers.js';
 import { notify } from '../notify.js';
 import { sharedDataLink } from '../notifications/links.js';
 import { noteChangeWatch, nextChangeRunAt } from './on-change.js';
@@ -251,8 +251,7 @@ export async function getProduct(ctx: DataProductCtx, name: string): Promise<Dat
 export async function listProducts(ctx: DataProductCtx): Promise<DataProductAnswer<Record<string, unknown>>> {
     const who = callerRefusal(ctx.caller, READ_WORDS);
     if (who) return who;
-    const items = await ctx.deps.storage.listMemory(ctx.caller.ownerGhii, { prefix: DATAPRODUCT_KEY_PREFIX });
-    const defs = items.map(r => asDefinition(r.value)).filter((d): d is DataProductDefinition => !!d)
+    const defs = (await ownDefinitions(ctx.deps.storage, ctx.caller.ownerGhii))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     // Each row's package, freshness, live shares and reads, so the list answers "what do I offer,
     // is any of it stale, who reads it" without a second call per product.

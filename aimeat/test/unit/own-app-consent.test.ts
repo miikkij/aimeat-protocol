@@ -114,6 +114,18 @@ describe('the owner\'s own app asks its owner for new words a delegate or a hand
     expect(await grantOf('narrow.html')).toEqual(['memory:read']);
   });
 
+  it('a version another account published that asks for one data package in place of every file asks nobody', async () => {
+    await site('oacpkg', 'pkg.html');
+    await publish('pkg.html', `${OWNER}@${NODE_ID}`);
+    expect((await silent('oacpkg', 'memory:read storage:read')).ok).toBe(true);
+    await publish('pkg.html', `bobdev@${NODE_ID}`);
+    expect((await silent('oacpkg', 'memory:read datapackage:read:open-findings')).ok).toBe(true);
+    expect(await grantOf('pkg.html')).toEqual(['datapackage:read:open-findings', 'memory:read']);
+    // Back to every file, or to another package, is more than the grant holds.
+    expect(await silent('oacpkg', 'memory:read storage:read')).toMatchObject({ ok: false, why: 'publisher_version', added: 'storage:read' });
+    expect(await silent('oacpkg', 'memory:read datapackage:read:other-one')).toMatchObject({ ok: false, added: 'datapackage:read:other-one' });
+  });
+
   it('designed use: a version the owner, the owner\'s agent, or a publish before the stamp made, adds a word silently', async () => {
     await site('oacown', 'own.html');
     await publish('own.html', `${OWNER}@${NODE_ID}`);

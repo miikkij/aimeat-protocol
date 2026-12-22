@@ -6,16 +6,29 @@
  *   Pure functions, no imports, so a unit test reads them as they ship. The server decides `own` again
  *   at consent time (routes/app-grants.ts authorize-consent), so these choose what the person sees;
  *   they are not the gate on what the grant holds.
- * @structure isOwnApp(request, myOwner) · ownAppAsks(request, grant) · autoApproves(request, myOwner, grant) ·
+ * @structure grantHolds(grant, scope) · isOwnApp(request, myOwner) · ownAppAsks(request, grant) · autoApproves(request, myOwner, grant) ·
  *   onlyContinues(request, grant)
  * @usage if (autoApproves(res.data, myOwner, grant)) setState({ status: 'autoapprove', request: res.data });
  * @version-history
+ *   2026-12-22 — grantHolds: an app that asks for one data package in place of every file asks nobody.
  *   2026-12-22 — onlyContinues: a sign-in whose grant already covers the request asks for one press.
  *   2026-10-25 — ownAppAsks: the owner's own app shows the screen for scopes the grant lacks when
  *     another account published the live version or the owner narrowed the grant (secaudit2026oct22).
  *   2026-10-24 — Extracted from app-grant.js for a unit test. A covering grant approves with no screen
  *     only on a bound request (secaudit2026oct22).
  */
+
+/**
+ * The grant already gives this scope: the same word, or the word for one data package while the grant
+ * holds storage:read, which reads every one (services/app/grant-scopes.ts beyondGrant).
+ * @param {{ scopes?: string[] }|null} grant
+ * @param {string} scope
+ * @returns {boolean}
+ */
+export function grantHolds(grant, scope) {
+  const held = grant?.scopes || [];
+  return held.includes(scope) || (scope.startsWith('datapackage:read:') && held.includes('storage:read'));
+}
 
 /**
  * The signed-in owner's OWN app: the request's redirect is bound to exactly this app (origin_bound),
@@ -40,8 +53,7 @@ export function isOwnApp(request, myOwner) {
  */
 export function ownAppAsks(request, grant) {
   if (!request.published_by_other && !grant?.scopes_fixed_at) return false;
-  const held = grant?.scopes || [];
-  return (request.scopes || []).some((s) => !held.includes(s.scope));
+  return (request.scopes || []).some((s) => !grantHolds(grant, s.scope));
 }
 
 /**
@@ -62,7 +74,7 @@ export function autoApproves(request, myOwner, grant) {
 
 /** The live grant already holds every scope the request asks for. */
 function grantCovers(request, grant) {
-  return !!grant && (request.scopes || []).every((s) => grant.scopes.includes(s.scope));
+  return !!grant && (request.scopes || []).every((s) => grantHolds(grant, s.scope));
 }
 
 /**

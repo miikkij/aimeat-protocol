@@ -18,11 +18,15 @@
  *   · afterApproval(approved, existing, shown)
  * @usage import { afterApproval, heldOwnerAdded } from './grant-scopes.js';
  * @version-history
+ *   v1.3.0 — 2026-12-22 — beyondGrant(), and narrowToDeclared keeps datapackage:read:<name> for an app
+ *     whose grant held storage:read: asking for one data package in place of every file is a narrowing.
  *   v1.2.0 — 2026-10-13 — narrowToDeclared takes the app's allowance from the move to 4.0 and keeps its words
  *     as declared (ruling decision-4-0-x-olemassa-olevat-agentit-saavat-rest-porttien-uudet-san).
  *   v1.1.0 — 2026-10-02 — withAppPurge(): an app granted memory:delete is granted memory:purge with it.
  *   v1.0.0 — 2026-09-26 — Initial.
  */
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { packageOfReadScope } from '../../utils/package-read-scope.js';
 
 /** Reading what is in a connected account. The first word an owner adds to a grant by hand. */
 export const READ_THROUGH_SCOPE = 'connections:read-through';
@@ -51,10 +55,28 @@ export function heldOwnerAdded(grant: GrantWords | null | undefined): string[] {
 /**
  * A grant brought down to what its app declares: the stored words it declares, the owner's own, and
  * the words the app kept when the node moved to 4.0 (`allowance`, services/app/scope-allowance.ts),
- * which count as declared, so a refresh or a silent sign-in does not trim them.
+ * which count as declared, so a refresh or a silent sign-in does not trim them. An app that moved from
+ * storage:read to the word for one data package keeps that part of what it held.
  */
 export function narrowToDeclared(stored: string[], declared: string[], ownerAdded: string[], allowance: readonly string[] = []): string[] {
-  return stored.filter(s => declared.includes(s) || ownerAdded.includes(s) || allowance.includes(s));
+  return [
+    ...stored.filter(s => declared.includes(s) || ownerAdded.includes(s) || allowance.includes(s)),
+    ...new Set(declared.filter(d => !stored.includes(d) && isPartOf(stored, d))),
+  ];
+}
+
+/** The word for one data package, asked by an app whose grant already opens every package. */
+function isPartOf(held: readonly string[], word: string): boolean {
+  return packageOfReadScope(word) !== null && scopeIsCovered(held, word);
+}
+
+/**
+ * The words an app asks for that its grant does not give: what the consent screen is needed for.
+ * Exact words, except that the word for one data package is a part of storage:read, so an app that
+ * asks for less than it holds does not send the person to that screen.
+ */
+export function beyondGrant(held: readonly string[], wanted: readonly string[]): string[] {
+  return wanted.filter(s => !held.includes(s) && !isPartOf(held, s));
 }
 
 /**

@@ -83,6 +83,7 @@ e2e-cultivar
 e2e-datapackage-audience-fixes
 e2e-datapackage-discovery
 e2e-dataproduct
+e2e-dataproduct-figures
 e2e-designbook-grown-genre
 e2e-designbook-kits
 e2e-discover

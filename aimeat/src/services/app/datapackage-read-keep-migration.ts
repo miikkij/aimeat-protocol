@@ -44,7 +44,7 @@ import { recordSecurityIncident } from '../security-incident.js';
 import { keepWorkingAppsOnce, type KeptApp } from './scope-allowance.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
 import { tellAppOwners } from '../rest-scope-keep-working-migration.js';
-import { DATAPACKAGE_READ_RULE } from './scope-needs.js';
+import { DATAPACKAGE_LIST_RULE, DATAPACKAGE_READ_RULE } from './scope-needs.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const APP_DATAPACKAGE_READ_KEEP_KEY = 'migrations.secaudit-2026-10.app-allowance-storage-read-datapackage';
@@ -73,7 +73,7 @@ export async function keepDatapackageReadForAppsOnce(
   const cutoff = keptBefore(claim, opts.existedBefore);   // never later than the rule's first try (secaudit2026oct26)
   try {
     result.apps = await keepWorkingAppsOnce(storage, config, cutoff, {
-      only: [WORD], rules: [DATAPACKAGE_READ_RULE],
+      only: [WORD], rules: [DATAPACKAGE_READ_RULE, DATAPACKAGE_LIST_RULE],
       reason: 'kept working: its code reads data packages, and its owner\'s private packages ask storage:read of an app since 2026-10-21',
     });
     if (result.apps.length) {

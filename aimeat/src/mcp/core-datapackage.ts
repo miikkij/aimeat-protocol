@@ -180,7 +180,7 @@ export function registerCoreDataPackageTools(
         const withdrawn = await withdrawalOfRef(store, ref, config.nodeId, reader);
         if (withdrawn) return toolError('GONE', withdrawnMessage(ref, withdrawn.withdrawnAt));
         const parsed = parseRef(ref, config.nodeId);
-        if (!parsed || !lacksPackageReadScope(parsed.ownerGhii, reader)) return null;
+        if (!parsed || !lacksPackageReadScope(parsed.ownerGhii, reader, parsed.name)) return null;
         // The word is the cause only when this session cannot open the package: one it opens whose
         // rows a label hides gets NOT_FOUND, as REST answers, since storage:read would not open them
         // (coherence review 2026-12, C7).

@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-22 — An app may ask for datapackage:read:<name>, one data package and nothing else; the
+ *     vocabulary answers it under `patterns`. An app that moves to it from storage:read asks nobody again.
  *   2026-12-22 — Authorize without `app` takes the app served at the redirect's own address, so a sign-in
  *     works when the silent bridge gave no answer; `bytes=unpublished` on authorize and on the refresh marks
  *     a draft in a frame, as it does on the silent sign-in (security review portion 30).
@@ -176,14 +178,14 @@ import { byAnotherAuthorsApp } from '../services/app/published-by-app.js';
 import { accountOf } from '../services/app/members.js';
 import { apexOrigin, frameRedirect, bareAppHostRedirectOk } from '../services/app/frame-redirect.js';
 import { parseAppScopes } from '../services/protected-resource.js';
-import { heldOwnerAdded, narrowToDeclared } from '../services/app/grant-scopes.js';
+import { beyondGrant, heldOwnerAdded, narrowToDeclared } from '../services/app/grant-scopes.js';
 import { appAllowanceWords, withAllowance } from '../services/app/scope-allowance-store.js';
 import { hashGrantToken, upsertAppGrant, type GrantSpec } from '../services/app/grant-upsert.js';
 import { grantGivenToEarlierAuthor, liveAppGrantFor } from '../services/app/grant-author.js';
 import type { AppGrantRecord } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 
-import { APP_GRANTABLE_SCOPES } from '../services/app/grant-vocabulary.js';
+import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES, appScopeDescription, isAppGrantable } from '../services/app/grant-vocabulary.js';
 import { isPackageApp } from '../services/packages/install/package-approvals.js';
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore, type ClaimEntry } from '../services/ephemeral-claims.js';
@@ -313,7 +315,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     const declared = await declaredScopesOf(storage, target);
     if (!declared) return null;
     const kept = narrowToDeclared(stored, declared, ownerAdded, await appAllowanceWords(storage, target));
-    return kept.length === stored.length ? null : kept;
+    return kept.length === stored.length && kept.every(s => stored.includes(s)) ? null : kept;
   }
 
   /**
@@ -361,12 +363,14 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       scopes: Object.entries(APP_GRANTABLE_SCOPES).map(([scope, description]) => ({
         scope, description, description_keys: scopeDescriptionKeys(scope), default: DEFAULT_SCOPES.includes(scope),
       })),
+      patterns: APP_GRANTABLE_PATTERNS.map(p => ({ ...p, description_keys: scopeDescriptionKeys(p.example) })),
       declare_with: '<meta name="aimeat-scopes" content="memory:read memory:write storage:read storage:write memory:delete ai:use">',
       notes: [
         'Apps that declare nothing get exactly the scopes marked default: true.',
         'Requesting any scope outside this vocabulary fails the whole authorize with INVALID_SCOPE — check this list first.',
         'File deletion is covered by storage:write; there is no storage:delete scope.',
         'memory:delete is NOT in the default set — declare it when the app deletes memory keys.',
+        'An app that only shows data packages asks for datapackage:read:<name>, one word per package, and not storage:read, which opens every file of the person.',
       ],
     }));
   });
@@ -403,7 +407,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     if (requested.length === 0) {
       return res.status(400).json(error(config.nodeId, 'INVALID_SCOPE', 'At least one scope is required'));
     }
-    const invalid = requested.filter(s => !Object.prototype.hasOwnProperty.call(APP_GRANTABLE_SCOPES, s));
+    const invalid = requested.filter(s => !isAppGrantable(s));
     if (invalid.length) {
       return res.status(400).json(error(config.nodeId, 'INVALID_SCOPE', `Not grantable: ${invalid.join(', ')}. The vocabulary is served at GET /v1/app-grants/scopes (note: file deletion is covered by storage:write).`));
     }
@@ -521,7 +525,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // 'create' when the app asked for the create-account form (signIn({ register: true })), 'key' for
       // the code key field (signIn({ key: true })).
       prompt: pending.prompt || null,
-      scopes: pending.scopes.map(s => ({ scope: s, description: APP_GRANTABLE_SCOPES[s], description_keys: scopeDescriptionKeys(s) })),
+      scopes: pending.scopes.map(s => ({ scope: s, description: appScopeDescription(s), description_keys: scopeDescriptionKeys(s) })),
     }));
   });
 
@@ -661,7 +665,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     // above), `app` is what this node publishes at that origin, and `unknown` is the caller's own
     // words handed back, so nothing here is new to the page that asked.
     const asked = String(req.query.scope ?? '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
-    const unknownScopes = [...new Set(asked.filter(s => !Object.prototype.hasOwnProperty.call(APP_GRANTABLE_SCOPES, s)))];
+    const unknownScopes = [...new Set(asked.filter(s => !isAppGrantable(s)))];
     if (unknownScopes.length) {
       return reply({ ok: false, error: 'invalid_scope', app: grantTarget, app_name: grantName, unknown: unknownScopes.join(' ') });
     }
@@ -717,7 +721,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     const existing = await liveAppGrantFor(storage, owner, grantTarget); // not one an earlier author's app got
     const fallback =['memory:read', 'memory:write', 'storage:read', 'storage:write'];
     const wanted = withAllowance(requested.length ? requested : (existing?.scopes ?? fallback), await appAllowanceWords(storage, grantTarget));
-    const added = existing ? wanted.filter(s => !existing.scopes.includes(s)) : [];
+    const added = existing ? beyondGrant(existing.scopes, wanted) : [];
     let scopes: string[];
     // The owner's own app asks the owner after all for words the grant lacks when another account
     // published the live version or the owner narrowed the grant by hand (services/own-app-consent.ts).
