@@ -2,6 +2,8 @@
  * @file extension-runtime.test.ts
  * @description The QuickJS sandbox runtime: results, limits, isolation and teardown.
  * @version-history
+ *   2026-12-22 — A run whose WASM memory grows during a guest job tears down clean, and a guest promise
+ *     is created while that memory grows.
  *   2026-12-14 — The never-settling run no longer races a real 5 s timer or bounds the elapsed time: it
  *     must reject with "timed out", and a run that never ends fails the test's own limit.
  *   2026-10-16 — A run that awaits a promise that never settles, and one kept waiting by slow host
@@ -10,6 +12,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { executeExtensionAction, isEngineAbort, extensionWallClockMs } from '../../src/services/extension/runtime.js';
 import type { ExtensionCtx, ExtensionLimits } from '../../src/services/extension/runtime.js';
+import { newGuestPromise } from '../../src/services/extension/host-bridge.js';
+import { newQuickJSWASMModule } from 'quickjs-emscripten';
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -353,6 +357,39 @@ describe('executeExtensionAction', () => {
 
         const result = await executeExtensionAction(script, ctx, {}, defaultLimits());
         expect(result).toEqual({ done: true });
+    });
+
+    // A WASM module starts with 16 MB. Each script below needs more, so its memory grows while a guest
+    // job runs; the teardown of such a run aborted in JS_FreeRuntime until 2026-12-22.
+    it.each([
+        ['keeps many objects', `await ctx.memory.get('x'); const a = []; for (let i = 0; i < 200000; i++) a.push({ v: i }); return { n: a.length };`, 200_000],
+        ['reads a large answer', `const r = await ctx.memory.get('large'); return { n: r.length };`, 8_000_000],
+    ])('tears down clean when a run %s and its WASM memory grows', async (_name, body, n) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const ctx = makeCtx();
+            ctx.memory.get = async (key: string) => (key === 'large' ? 'x'.repeat(8_000_000) : null);
+            const result = await executeExtensionAction(
+                `export default async function(ctx) { ${body} }`, ctx, {}, defaultLimits({ memoryMb: 128 }),
+            );
+            expect(result).toEqual({ n });
+            expect(warn.mock.calls.map(c => c.join(' ')).filter(l => l.includes('sandbox teardown failed'))).toEqual([]);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it('creates a guest promise also when the WASM memory grows at that moment', async () => {
+        const QuickJS = await newQuickJSWASMModule();
+        const runtime = QuickJS.newRuntime();
+        const vm = runtime.newContext();
+        // Fill most of the first 16 MB, then keep every promise, so promises alone cause the growth.
+        vm.unwrapResult(vm.evalCode('globalThis.k = []; for (let i = 0; i < 60000; i++) k.push({ v: i }); 1')).dispose();
+        const kept = [];
+        for (let i = 0; i < 40_000; i++) kept.push(newGuestPromise(vm));
+        for (const p of kept) p.dispose();
+        vm.dispose();
+        runtime.dispose();
     });
 
     it('recognizes an emscripten engine abort (the production crash string)', () => {

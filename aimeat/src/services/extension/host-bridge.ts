@@ -17,15 +17,17 @@
  *     the stop at once, so the sandbox is torn down without waiting for it, and the nested run that
  *     ctx.buy or ctx.ai.fn starts inherits the stop through `runStop` (F-72efb1473b).
  * @structure GUEST_CALL_NAMES · HostBridge · LogBudget · EXTENSION_RUN_ABORTED · drainJobs ·
- *   registerAsyncHostFn(vm, name, fn, bridge, log?) · registerLogFn(vm, name, fn, bridge, budget) ·
+ *   newGuestPromise(vm) · registerAsyncHostFn(vm, name, fn, bridge, log?) · registerLogFn(vm, name, fn, bridge, budget) ·
  *   inheritedRunStop()
  * @usage registerAsyncHostFn(vm, '__memory_get', async (key) => ctx.memory.get(key), bridge);
  * @version-history
+ *   2026-12-22 — newGuestPromise: a host call no longer fails when the WASM memory grows while its
+ *     promise is created.
  *   2026-12-18 — Initial: registerAsyncHostFn, registerLogFn and GUEST_CALL_NAMES moved from runtime.ts,
  *     with the byte gate, the run's stop, the log budget and the log size cap (security review portion 26).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { QuickJSContext, QuickJSHandle } from 'quickjs-emscripten';
+import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle } from 'quickjs-emscripten';
 import { untilAborted } from './run-deadline.js';
 import { hostCallWeight, type HostByteGate } from './host-bounds.js';
 
@@ -35,6 +37,20 @@ export const EXTENSION_RUN_ABORTED = 'Extension run aborted';
 /** Flush the guest microtask queue only while the runtime is still alive. */
 export function drainJobs(vm: QuickJSContext): void {
     if (vm.runtime.alive) vm.runtime.executePendingJobs();
+}
+
+/** 4 kB: a promise and its two functions take a few hundred bytes. */
+const PROMISE_HEADROOM = ' '.repeat(4096);
+
+/**
+ * A guest promise the host settles. Use this instead of vm.newPromise(): quickjs-emscripten (0.32.0)
+ * reads the resolve and reject handles through a typed array it made before the engine call, and when
+ * that call makes the WASM memory grow, the array is detached and newPromise() throws. A block
+ * allocated and freed first makes any growth happen here, and leaves free memory for the promise.
+ */
+export function newGuestPromise(vm: QuickJSContext): QuickJSDeferredPromise {
+    vm.newString(PROMISE_HEADROOM).dispose();
+    return vm.newPromise();
 }
 
 /** The name a script author wrote, for each host function, so a refusal names `ctx.files.write`
@@ -133,7 +149,7 @@ export function registerAsyncHostFn(
         // host work happens for it.
         const bad = argHandles.findIndex(h => vm.typeof(h) === 'undefined' || vm.sameValue(h, vm.null));
         if (bad !== -1) {
-            const refusal = vm.newPromise();
+            const refusal = newGuestPromise(vm);
             const what = vm.typeof(argHandles[bad]) === 'undefined' ? 'undefined' : 'null';
             refusal.reject(vm.newString(`${GUEST_CALL_NAMES[name] ?? name}: argument ${bad + 1} is ${what}. `
                 + 'Check the value before the call and throw with your own message when it is missing.'));
@@ -141,7 +157,7 @@ export function registerAsyncHostFn(
             return refusal.handle;
         }
 
-        const promise = vm.newPromise();
+        const promise = newGuestPromise(vm);
 
         // A log line counts against the run's log budget; past it the line is dropped and the run goes
         // on, with one line saying so (F-ecca487478, F-0f35dec821). Every other call counts against

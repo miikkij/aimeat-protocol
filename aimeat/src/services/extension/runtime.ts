@@ -8,6 +8,8 @@
  *   Node.js globals (process, require, Buffer, etc.) -- only a controlled
  *   `ctx` API proxy.
  * @version-history
+ *   2026-12-22 — A run whose WASM memory grows during a guest job tears down clean: the library's
+ *     second, undisposed context is not created.
  *   2026-12-18 — Every host call, the log included, goes through registerAsyncHostFn, which moved to
  *     host-bridge.ts by pure extraction with GUEST_CALL_NAMES and registerLogFn: one run's calls share a
  *     byte gate on what they copy out of the sandbox (F-54b5ef2397), the run's stop ends a call still in
@@ -395,6 +397,11 @@ async function runInSandbox(
     runtime.setInterruptHandler(signal ? (rt) => signal.aborted || deadline(rt) : deadline);
 
     const vm = runtime.newContext();
+    // executePendingJobs() (quickjs-emscripten 0.32.0) reads which context ran the jobs through a typed
+    // array it made before them. When a job makes the WASM memory grow, that array is detached, the
+    // library finds no context and calls runtime.newContext() for one that nobody disposes, and
+    // JS_FreeRuntime then aborts the teardown. This runtime has one context, so the answer is this one.
+    runtime.newContext = () => vm;
 
     // In-flight host calls whose guest promises have not settled yet. Disposing
     // the runtime while any are live trips the QuickJS JS_FreeRuntime gc
