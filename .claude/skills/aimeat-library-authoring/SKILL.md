@@ -31,10 +31,10 @@ sharing code through `_core/`, **under 800 lines per file**, esbuild-bundled to 
 `pnpm build:sdk`, and served with a per-node config prelude by `src/routes/libs.ts`. Guarded by
 `check:sdk` (bundle in sync with sources), which runs in `pnpm check:fast`, `pnpm ready` and CI, and `typecheck:sdk`, which runs in the pre-commit hook. A stale bundle therefore passes a commit and is caught by `pnpm check:fast`, so run `pnpm build:sdk` before you commit.
 
-- **Never author a served lib as JavaScript inside a TypeScript template string.** That was the old
-  `lib-*.ts` / `auth-lib-part*.ts` pattern, removed 2026-07-19. Edit the ESM source and rebuild.
-- **No backticks in a served lib's JSDoc** while any template-string path remains. A stray one
-  closes the literal and typecheck fails with TS1005.
+- **Never author a served lib as JavaScript inside a TypeScript template string.** Edit the ESM
+  source and rebuild.
+- **No unescaped backtick inside a template literal**, comments included: it closes the literal
+  (`docs/pitfalls.md` 27). In the JSDoc of an ESM source a backtick is fine.
 - **The bundle is cached: restart the dev server** or you are testing the previous build.
 - **The bundle ships without spacing and with shortened syntax, and keeps its names** (`minifyWhitespace` and `minifySyntax` in `scripts/build-sdk-libs.ts`, since 2026-12-19). Read and debug the source under `src/static/sdk-libs/<name>/`, never `dist/`. A test that reads a bundle asserts on names and string literals, never on spacing or on how a constant is spelled (`1000000` ships as `1e6`).
 - **A browser keeps a served lib and asks whether it changed** (`Cache-Control: no-cache` with an ETag, a 304 when it did not). A rebuilt lib therefore reaches the next page load with a plain reload. Never give a lib route `no-store` again, and never a `max-age`: the first downloads every lib whole on every page load, the second serves a stale lib after a deploy.
@@ -118,13 +118,12 @@ guest receives is missing from that table, so change the table in the same commi
 - **On a schedule, a workflow step or an `ai.start` `on_done` action, a normal return is a success
   whatever it contains.** A missing capability or a failed precondition must `throw`. Test the method
   (`ctx.wallet.consume`), not the object: `ctx.wallet` is always an object.
-- An `undefined` or `null` argument to a `ctx` call throws, naming the method and the position
-  (until 2026-09-13 it crossed the bridge as the text "undefined").
+- An `undefined` or `null` argument to a `ctx` call throws, naming the method and the position.
 - `ctx.ai.start` starts a background model call, billed to the extension's owner, and is absent on a
   schedule and a workflow step. Its answer is written to the owner's namespace, out of `ctx.memory`'s
   reach: the `on_done` action gets it as `input.result`, and `ctx.ai.result(job_id)` reads it later. For a synchronous answer, `ctx.ai.fn(id, input, {version})` runs one AI function as the extension's owner and waits for its checked output (needs `ai`; also absent on a schedule and a workflow step); for a provider call of your own, use `ctx.fetch`
   with a `type: secret` config or a `{{secret:NAME}}` header. A secret nobody set is `undefined` in
-  `ctx.config` (until 2026-09-13 it read as the descriptor object or the mask, both truthy).
+  `ctx.config`.
 - An extension can itself be an AI provider: `provides.ai_provider` in the manifest and one `ai.<op>`
   action per op, in the node's fixed shapes (the extension-building prompt lists them). Run as a
   provider, `ctx.fetch` reaches only the declared hosts and the node adds the owner's key there, over
@@ -199,6 +198,7 @@ against the version dominant in training data, so a weak model writes the old AP
 
 ## Where a new lesson goes
 
-A trap in a lib the platform serves is platform knowledge: `docs/pitfalls.md` and, when it is
-repeatable, a line here. A trap that only bites someone *building an app on top* goes to the appdev
+A trap in a lib the platform serves is platform knowledge. It goes in the Platform Development Notes
+document of that work, and in `docs/pitfalls.md` only when it meets the three conditions in that
+file's header. A trap that only bites someone *building an app on top* goes to the appdev
 KB via `aimeat_appdev_pitfall_report`. See the `aimeat-app-building` skill for that side.

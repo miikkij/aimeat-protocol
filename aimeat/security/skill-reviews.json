@@ -823,12 +823,12 @@
       "note": "Its verification runs against the shared stub harness; its contract is node:aimeat-subagent-brief, which the lead pastes into the brief."
     },
     "agent:note-writer": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "docs/pitfalls.md",
         ".claude/skills/aimeat-organism-records/SKILL.md"
       ],
-      "digest": "sha256:827f69840472c03787993678",
+      "digest": "sha256:983219f68e3a90a03e5d3185",
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
@@ -1237,7 +1237,7 @@
     },
     "agent:note-writer": {
       "docs/pitfalls.md": "298a2b28ebcd30f0",
-      ".claude/skills/aimeat-organism-records/SKILL.md": "13283f127034ab15"
+      ".claude/skills/aimeat-organism-records/SKILL.md": "1cd283ffde624a1d"
     },
     "agent:ui-conformance": {
       "aimeat/scripts/sandbox.ts": "9c8e27949d061db2"

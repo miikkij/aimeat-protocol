@@ -2,11 +2,11 @@
   "about": "The digest of .claude/skills/aimeat-design-language/ (SKILL.md and references/) as last published to the node as node:aimeat-design-language, and the version the node gave it. The repository copy is the source (decision P7, 2026-11-14). pnpm check:design-language-publish fails when the folder changes without a publish recorded here. Reasoning: aimeat/scripts/check-design-language-publish.ts.",
   "skill": "aimeat-design-language",
   "nodeRef": "node:aimeat-design-language",
-  "publishedVersion": "1.0.23",
-  "publishedOn": "2026-12-20",
-  "digest": "sha256:5c28fdae525618b92399307c",
+  "publishedVersion": "1.0.24",
+  "publishedOn": "2026-12-22",
+  "digest": "sha256:67f32f07027532072761d685",
   "files": {
-    "SKILL.md": "72a249dbc2789187",
+    "SKILL.md": "b2aec951a421763d",
     "references/shapes.md": "e6ee3788de052a98",
     "references/token-map.md": "b1060858dc401a9c"
   }

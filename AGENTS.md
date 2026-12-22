@@ -22,7 +22,7 @@ These cannot be undone, or they cost money or another session's work.
   `AIMEAT_PRIVATE_TERMS` at an empty file of their own (`CONTRIBUTING.md`).
 - **Push `main` only.** The origin takes no other branch. Never rewrite pushed history.
 - **Release tags and CI builds wait for Jouni.** When he asks for a release, start
-  `pnpm nightly:preflight --dispatch`; the tag and the publish stay his.
+  `pnpm nightly:preflight --dispatch`; push the tag only after his yes; `npm publish` is his.
 - **Never bypass a hook**: no `--no-verify`, no skipped signing. Never `git add -A`; stage files by
   name. No `Co-Authored-By` trailer.
 - **WSL and Docker are off limits.** Ask before spending money, changing AI settings, importing
@@ -32,7 +32,7 @@ These cannot be undone, or they cost money or another session's work.
   so never link a worktree into the shared `node_modules` (`docs/pitfalls.md` section 13).
 - **Never claim anything about production without probing it**: `curl <node>/v1/build` gives the
   commit that runs.
-- Ask before a new entry in `docs/known_gaps.md`, before publishing a roadmap item or a ruling, and
+- Ask before a new entry in `docs/known_gaps.md`, before publishing a roadmap item, and
   at the end of a feature with the proposed `aimeat/public/changelog.json` entry.
 
 ## Exact commands

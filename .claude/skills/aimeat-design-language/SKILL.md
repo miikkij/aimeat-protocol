@@ -21,13 +21,12 @@ segmented control, the toast, the top bar) are in `aimeat/public/css/components/
 That folder also holds the library parts Settings & Controls is drawn from (the page kit, the
 listing, the facts, the fields, the timeline, and every part only one page draws), one sheet
 each, each with its entry in the component catalogue (`src/services/ui-library/entries-*.ts`) and
-a demo in the design lab; they read the shape values like `poster.css` does. Since 2026-09-27 a
+a demo in the design lab; they read the shape values like `poster.css` does. A
 Settings & Controls page writes no class at all: it calls the components (`components/Action.js`,
 `Mark.js`, `Note.js`, `List.js`, `Facts.js`, `Field.js`, `SettingsPage.js` and the rest) with data,
 and a component draws only its own class names and the `poster.css` shapes below. The admin pages
-(since 2026-09-27) and appcat, the app catalogue rebuilt on the components at `/v1/appcat`, are
-drawn the same way; where the old app catalogue drew a thing in its own way, that look is a named
-option of the component reading the tokens, so a theme applies to it too.
+and appcat, the app catalogue at `/v1/appcat`, are drawn the same way; a look that only the
+catalogue has is a named option of the component reading the tokens, so a theme applies to it too.
 
 Type and colour tokens are in `aimeat/public/css/theme.css`, and that file holds nothing else:
 `pnpm check:theme-tokens` refuses a rule there that is not a custom property. Font sizes and
@@ -59,15 +58,8 @@ link. Nothing on the node links a font CDN, and the CSP refuses one; a new face 
 there, with its row in `lib/fonts/LICENSE.md`, before a token names it. The list a theme may
 choose from is `THEME_FACES` in `src/services/themes/tokens.ts`, and the Design Book's copy is
 `SERVED_FONT_FAMILIES` in `src/services/app-ui/signature-tokens.ts`; a new face goes into both.
-Since 2026-11-04 the node serves thirty-three families: the ten house and palette faces above, and
-twenty-three for themes and apps that want a face of their own (Instrument Serif and Sans, Schibsted
-Grotesk, Bricolage Grotesque, Syne, Unbounded, Gloock, Mona Sans, Hubot Sans, Geist Mono, Martian
-Mono, Press Start 2P, Selawik, IBM Plex Sans and IBM Plex Mono, vendored for the SOC console's
-accepted design on 2026-10-09, Newsreader, the text face of the kirjapaino look, vendored on
-2026-10-17 with the Fraunces italic, Michroma, the display face of the tdr look, vendored on
-2026-10-22 with the IBM Plex Mono 600, Pixelify Sans, Baloo 2 and Nunito for the Tiilitaivas
-theme on 2026-11-04, and on the same day Source Serif 4 and Source Sans 3 for the vuosikertomus
-look and Hanken Grotesk for the konserni look).
+Beside the house and palette faces, the node serves faces for themes and apps that want one of
+their own; read their names in `THEME_FACES`.
 
 **A second theme ships with the node: Tiilitaivas** (`src/services/themes/tiilitaivas.ts`), optional
 and read only like Poster (id `aimeat`, the base sheets' own look). Its rules differ from the poster's on purpose:
@@ -78,20 +70,18 @@ small size stays readable in it. A component that reads `--font-headline` direct
 goes on the list in that file.
 
 **The default theme is Selkeä** (`src/services/themes/selkea.ts`), read only, and first in the list
-a node with an empty `themes.offered` offers, before Poster and Tiilitaivas (since 2026-12-03; it
-shipped as an optional theme on 2026-11-25, and the theme with id `aimeat` was named AIMEAT until
-then). An operator's own `themes.offered` and `themes.default` still decide on their node. Since
-2026-12-13 every page wears the chosen theme, the public pages included (`INNER_PATHS` in
-`src/services/themes/service.ts`), so a signed-out visitor sees Selkeä too; the public pages' parts get
+a node with an empty `themes.offered` offers, before Poster and Tiilitaivas. An
+operator's own `themes.offered` and `themes.default` decide on their node. Every page wears the
+chosen theme, the public pages included (`INNER_PATHS` in `src/services/themes/service.ts`), so a signed-out visitor sees Selkeä too; the public pages' parts get
 its rules from `selkea-public.ts`, and the outside face described above is what Poster shows. It is a businesslike look for every page: a
 paper ground, white boxes with an ink frame, corners of 3 to 4 px, and the sun as a solid colour on a
 number tile, a label and the chosen item. It has three styles that share that light look and differ
 in the dark, each on a coloured ground, never a grey-black (`src/services/themes/selkea-dark.ts`):
-Luumu (plum, the default, under the id `selkea`), Yösini (midnight blue) and Petrooli (petrol green),
-since 2026-12-07; until then it was light only. Every button and field is 40 px high, and an action is an
+Luumu (plum, the default, under the id `selkea`), Yösini (midnight blue) and Petrooli (petrol green).
+Every button and field is 40 px high, and an action is an
 outlined or a filled button, never an underlined word. A delete's button (`.poster-slab--danger`)
-is red in it: `--danger` darkened a fifth, with light words that reach 4.5:1 (2026-12-12; its rule
-that fills every slab with ink had covered the danger tone). Its rules go through the theme system like
+is red in it: `--danger` darkened a fifth, with light words that reach 4.5:1. Keep the rule that
+fills every slab with ink from covering it. Its rules go through the theme system like
 Tiilitaivas, so no component carries a Selkeä value, and the order of its theme CSS is deliberate:
 later rules override earlier ones.
 
