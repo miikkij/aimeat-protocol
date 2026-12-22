@@ -65,6 +65,7 @@ e2e-capabilities
 e2e-capability-reach
 e2e-chat-connector-scopes
 e2e-chat-library-calls
+e2e-checkout-money
 e2e-classification-audience-cap
 e2e-classification-containers
 e2e-classification-defaults
@@ -147,6 +148,7 @@ e2e-operator-service-phase2
 e2e-organism-app-wall
 e2e-organism-approvals-mcp
 e2e-organism-directory-groups
+e2e-overage-charges
 e2e-owner-export-job
 e2e-owner-load-limits
 e2e-package-distribution
@@ -170,6 +172,7 @@ e2e-purpose-access-request
 e2e-purpose-owner-reach
 e2e-quote-to-payment
 e2e-receivers
+e2e-redirect-app-deleted
 e2e-regulated-ai-modes
 e2e-row-labels
 e2e-rows-schema
@@ -181,6 +184,7 @@ e2e-search-visibility
 e2e-secret-shares
 e2e-secrets-approvals
 e2e-secrets-authority
+e2e-seller-deactivated
 e2e-shared-data-library
 e2e-site-template-mcp
 e2e-skill-bound-public

@@ -15,6 +15,8 @@
  *   - F-c2f9235fd1, the part left to routes/: an own domain never serves another app of its old label.
  * @usage cd aimeat && pnpm exec vitest run test/unit/subdomain-own-origin.test.ts
  * @version-history
+ *   2026-12-22 — C2: an operator's redirect stays a redirect after its app is deleted and published again
+ *     (Jouni, 2026-12-22; test/unit/operator-redirects.test.ts holds the rest).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
@@ -31,7 +33,7 @@ import { subdomainMiddleware } from '../../src/middleware/subdomain.js';
 import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { ORIGIN_OWNER_COOKIE } from '../../src/routes/origin-owner-cookie.js';
 import { initDraftTokenKeys, generateDraftToken } from '../../src/services/draft-token.js';
-import { autoLabelCandidates, apexServesSite } from '../../src/services/subdomain/site-origin.js';
+import { autoLabelCandidates } from '../../src/services/subdomain/site-origin.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
 import { looksLikeNodeName } from '../../src/services/subdomain/node-labels.js';
 import { createSubdomainSite, updateSubdomainSite } from '../../src/services/subdomain/sites.js';
@@ -327,11 +329,14 @@ describe('what runs on the node\'s own domain', () => {
         await drop('alice', 'team-calendar.html');
         await publish('alice', 'team-calendar.html');
         const now = await label('alice', 'team-calendar.html');
-        expect(await apex('calendar'), 'the address still leads to the app, on the app\'s own host').toBe(`302 https://calendar.${APPS}/`);
+        // Until later on 2026-12-22 the redirect became a second address of the app here (302 to
+        // calendar.<app host>). Decided 2026-12-22 (Jouni): an operator's redirect stays as the operator
+        // set it, so it sends people to the app's own address again.
+        expect(await apex('calendar'), 'the address still leads to the app, on the app\'s own host').toBe(`301 https://${own}.${APPS}/`);
         const row = (await storage.getSubdomainSite('calendar'))!;
-        expect(apexServesSite(row, 'calendar', config)).toBe(false);
+        expect(row).toMatchObject({ kind: 'redirect', target: `https://${own}.${APPS}/`, heldSince: null });
         expect(now, 'the app keeps its own address, where its visitors\' storage is').toBe(own);
-        expect((await get(`calendar.${APPS}`)).body).toContain('app of alice');
+        expect((await get(`${own}.${APPS}`)).body).toContain('app of alice');
     });
 
     it('a transfer does not put the new owner\'s app on the node\'s domain; the operator can let it (lead)', async () => {

@@ -187,6 +187,30 @@ async function run(): Promise<void> {
         assert(spaceOf((await approve(await authorize(app, own), a.token)).access_token) === null, 'the published app\'s token is on the live side');
     });
 
+    await test('the sign-in window\'s request says when the code that asks is not the published version, wherever it runs', async () => {
+        const app = `${a.name}/${FILE}`, loud = `${a.name}/loud.html`, own = `${SHARED}/${app}`;
+        const asks = async (name: string, at: string, extra: Record<string, string> = {}): Promise<Body> => {
+            const started = await authorize(name, at, extra);
+            assert(started.res.status === 302, `authorize ${name} at ${at}: ${show(started.res)}`);
+            return (await call(`/v1/app-grants/request/${started.requestId}`)).body.data as Body;
+        };
+        const draftOf = async (name: string): Promise<string> => {
+            const save = await call(`/v1/apps/${name}/draft`, { method: 'PUT', token: a.token, body: { name: 'Draft', content: Buffer.from('<!doctype html><p>A-DRAFT', 'utf8').toString('base64') } });
+            assert([200, 201].includes(save.status), `draft save ${name}: ${show(save)}`);
+            return new URL((await call(`/v1/apps/${name}/draft/preview-token`, { token: a.token, body: {} })).body.data.preview_url).origin;
+        };
+        assert((await asks(app, own, { bytes: 'unpublished' })).unpublished === true, 'a draft in the frame of the shared host');
+        const at = await draftOf(loud);
+        assert(at.includes('--draft.'), `the draft link of an app with an address: ${at}`);
+        const draft = await asks(loud, `${at}/`);
+        assert(draft.unpublished === true && draft.app_name, `a draft at the app's own address: ${JSON.stringify(draft)}`);
+        const never = await draftOf(`${a.name}/never.html`);
+        assert((await asks(`${a.name}/never.html`, `${never}/`)).unpublished === true, 'an app that was never published');
+        // USE: a published app says nothing of the kind, on either address.
+        assert((await asks(app, own)).unpublished === false, 'the published app on the shared host');
+        assert((await asks(loud, `http://${await labelOf('loud.html')}.${APP_HOST}:${PORT}/`)).unpublished === false, 'the published app at its own address');
+    });
+
     await test('authorize with no app name takes the app at the redirect\'s own address, and refuses an address that is no app\'s', async () => {
         const address = `http://${await labelOf('loud.html')}.${APP_HOST}:${PORT}/`;
         const started = await authorize('', address);

@@ -7,8 +7,9 @@
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
  *   2026-12-22 -- Federation: aimeat_admin_federation_join, joining another node at a chosen tier.
- *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links.
  *   2026-12-22 -- Security incidents: erased_group_members (security review portion 32).
+ *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links;
+ *     what a deactivated account sells under a contract waits.
  *   2026-12-21 -- Typical uses: where apps break (aimeat_admin_app_errors).
  *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
  *     _event_target_set, _delete, _test, aimeat_admin_operator_alerts).
@@ -613,7 +614,8 @@ immediately, the account and its knowledge remain, and \`aimeat_admin_owner_enab
 person back in without resurrecting the old credentials. Never works on your own account. This is
 the manual offboarding action; a connected directory does the same automatically over SCIM. While the
 account is deactivated, its schedules, workflow triggers and unattended extension runs are skipped
-with a log line that names the deactivation; nothing is deleted, and they run again after enable.
+with a log line that names the deactivation; nothing is deleted, and they run again after enable. What
+it sells under a contract waits too: the buyer is refused ACCOUNT_DISABLED and charged nothing.
 \`aimeat_admin_owner_delete\` erases an account that is already deactivated, for good: the account,
 its agents, memory and sessions go, and an app others use stays in operator custody. An active
 account answers ACCOUNT_ACTIVE (deactivate it first), and your own account is refused. It cannot be

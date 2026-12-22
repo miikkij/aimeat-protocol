@@ -709,7 +709,9 @@ export interface SubdomainSiteRecord {
   /**
    * When the app this label served went away (ISO time), so the label is held for that app's owner
    * and no other owner's code is served at the origin its visitors' browser storage belongs to
-   * (services/held-app-labels.ts). Null or absent: the app is there, or the row was not swept yet.
+   * (services/held-app-labels.ts). On a redirect: when the app it leads to went away, so the operators
+   * were told and it leads to nothing (services/subdomain/app-redirects.ts). Null or absent: the app is
+   * there, or the row was not swept yet.
    */
   heldSince?: string | null;
 }

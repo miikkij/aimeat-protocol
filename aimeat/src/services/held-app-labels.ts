@@ -20,12 +20,17 @@
  *     releasing the one held longest first, so deleting apps does not hoard addresses.
  *   The operator releases a held label at any time with the ordinary delete on the Subdomains page
  *   (DELETE /v1/admin/subdomains/:subdomain, MCP aimeat_app_manage subdomain_delete).
+ *   A label an operator's redirect leads to is not released by age or by the owner's limit, and the
+ *   redirect stays (services/subdomain/app-redirects.ts).
  * @structure holdAppLabels(storage, ownerBare, filename, config?) · holdAppLabelsOfErasedAccount(storage, ownerBare, pseudonym)
- *   · sweepHeldAppLabels(storage, config, now?) · moveAppLabels(storage, fromRef, toRef) · ownAppLabels(storage, ref) · holdForwardsTo(storage, ownerBare, filename, appHost) · forwardAppLabels(storage, fromRef, toUrl, appHost)
+ *   · sweepHeldAppLabels(storage, config, now?) · moveAppLabels(storage, fromRef, toRef) · ownAppLabels(storage, ref) · holdForwardsTo(storage, ownerBare, filename, config) · forwardAppLabels(storage, fromRef, toUrl, appHost)
  * @usage
  *   await holdAppLabels(storage, ownerName, filename, config);       // when an app goes away
  *   scheduler.registerCoreHandler('held-label-release', () => sweepHeldAppLabels(storage, config));
  * @version-history
+ *   v1.5.0 — 2026-12-22 — An operator's redirect to a deleted app stays a redirect and the operators are
+ *     told; the app's label is kept while it leads there. An erased account's operator-chosen label
+ *     becomes a publisher's label, as a transfer makes it (Jouni, 2026-12-22).
  *   v1.4.0 — 2026-12-22 — A redirect held with a deleted app, and a label moved to another owner, are
  *     publisher labels: an app runs on the node's own domain only where the operator chose that app of
  *     that owner (security review portion 30, coherence C2 and the transfer lead).
@@ -47,6 +52,8 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, SubdomainSiteRecord } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
+import { clearRedirectMarks, isOwnersForward, labelsKeptByRedirects, redirectsTo } from './subdomain/app-redirects.js';
+import { markRedirectsEmpty } from './subdomain/redirect-empty-notice.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE = 500;
@@ -77,9 +84,13 @@ async function appIsThere(storage: Storage, target: string): Promise<boolean> {
 /** The owner part of an app target ("alice/notes.html" -> "alice"). */
 const ownerOfTarget = (target: string): string => target.slice(0, Math.max(0, target.indexOf('/')));
 
-type LimitConfig = Pick<AimeatConfig, 'appHeldLabelDays' | 'appHeldLabelsPerOwner'>;
+type LimitConfig = Pick<AimeatConfig, 'appHeldLabelDays' | 'appHeldLabelsPerOwner' | 'appHost' | 'baseUrl'>;
 
-/** Release the held labels past the per-owner limit among `held`, the one held longest first. */
+/**
+ * Release the held labels past the per-owner limit among `held`, the one held longest first. The caller
+ * leaves out the labels an operator's redirect leads to: they are not released, and the operator's
+ * choice does not use up the owner's limit.
+ */
 async function releaseOverLimit(storage: Storage, config: LimitConfig, held: SubdomainSiteRecord[]): Promise<string[]> {
   const cap = config.appHeldLabelsPerOwner;
   if (!(Number.isInteger(cap) && cap > 0)) return [];
@@ -113,7 +124,8 @@ export async function holdAppLabels(storage: Storage, ownerBare: string, filenam
     s.heldSince = now;
   }
   if (!config) return [];
-  const held = sites.filter(s => s.kind === 'app' && s.heldSince && ownerOfTarget(s.target) === ownerBare);
+  const kept = labelsKeptByRedirects(sites, config);
+  const held = sites.filter(s => s.kind === 'app' && s.heldSince && ownerOfTarget(s.target) === ownerBare && !kept.has(s.subdomain));
   return releaseOverLimit(storage, config, held);
 }
 
@@ -123,24 +135,24 @@ export async function holdAppLabels(storage: Storage, ownerBare: string, filenam
  * that name, from any owner, would receive the old app's visitors (change-prover, 2026-12-16). Each such
  * forward becomes a held label of the app that went, as its own labels are, so it serves no one, is
  * given back to this owner if the app is published again, and is released with them after
- * apps.held_label_days. `appHost` is the apex the app addresses live under; '' when the node has none.
+ * apps.held_label_days. An operator's redirect stays a redirect: it takes the time the app went, the
+ * operators are told once, and the app's label is not released while it leads there
+ * (services/subdomain/app-redirects.ts; Jouni, 2026-12-22). Returns the labels held.
  */
-export async function holdForwardsTo(storage: Storage, ownerBare: string, filename: string, appHost: string): Promise<string[]> {
-  if (!appHost) return [];
+export async function holdForwardsTo(storage: Storage, ownerBare: string, filename: string, config: AimeatConfig): Promise<string[]> {
   const target = `${ownerBare}/${filename}`;
   const sites = await allSites(storage);
-  const hosts = new Set(sites.filter(s => s.kind === 'app' && s.target === target).map(s => `${s.subdomain}.${appHost}`.toLowerCase()));
-  if (!hosts.size) return [];
+  const leading = redirectsTo(sites, new Set(sites.filter(s => s.kind === 'app' && s.target === target).map(s => s.subdomain)), config);
   const now = new Date().toISOString();
   const held: string[] = [];
-  for (const s of sites) {
-    if (s.kind !== 'redirect' || !URL.canParse(s.target) || !hosts.has(new URL(s.target).hostname.toLowerCase())) continue;
-    // An operator's redirect was a choice of an address to send people to, never of an app to run on the
-    // node's own domain: the row it becomes is a publisher's, so a republished app answers on its app
-    // address and `<label>.<apex>` sends people there, as the redirect did.
+  for (const s of leading) {
+    if (!isOwnersForward(s, ownerBare)) continue;
+    // origin 'publisher', as the forward was: a republished app answers on its app address, never on
+    // the node's own domain.
     await storage.updateSubdomainSite(s.subdomain, { kind: 'app', target, heldSince: now, updatedAt: now, origin: 'publisher' });
     held.push(s.subdomain);
   }
+  await markRedirectsEmpty({ storage, config }, leading.filter(s => !isOwnersForward(s, ownerBare)), now);
   return held;
 }
 
@@ -168,26 +180,37 @@ export async function moveAppLabels(storage: Storage, fromRef: string, toRef: st
  * same file name got the label back, and with it what the erased person's visitors kept in their
  * browsers on that origin. The target becomes `<pseudonym>/<filename>`: no account can be the
  * pseudonym (storage/erased-party.ts), so the label serves nobody, and the daily sweep releases it
- * after apps.held_label_days as it does every held label. A label the operator chose (origin
- * 'operator') stays as the operator set it: the operator decides what that address serves.
- * Returns how many labels were changed.
+ * after apps.held_label_days as it does every held label.
+ *
+ * A label the operator chose (origin 'operator') keeps its target and becomes a publisher's label, as a
+ * transfer makes it (Jouni, 2026-12-22): the operator let the erased person's app run on the node's own
+ * domain, not the app of whoever takes the name next. An app of that name and file answers at the
+ * label's app address only, where a changed owner clears what the earlier visitors kept
+ * (routes/origin-owner-cookie.ts). Returns how many labels were changed.
  */
 export async function holdAppLabelsOfErasedAccount(storage: Storage, ownerBare: string, pseudonym: string): Promise<number> {
   const now = new Date().toISOString();
   const who = ownerBare.toLowerCase();
   let n = 0;
   for (const s of await allSites(storage)) {
-    if (s.kind !== 'app' || s.origin === 'operator') continue;
+    if (s.kind !== 'app') continue;
     const owner = ownerOfTarget(s.target);
     if (!owner || localAccountName(owner).toLowerCase() !== who) continue;
-    await storage.updateSubdomainSite(s.subdomain, { target: `${pseudonym}${s.target.slice(owner.length)}`, heldSince: s.heldSince ?? now });
+    await storage.updateSubdomainSite(s.subdomain, {
+      heldSince: s.heldSince ?? now,
+      ...(s.origin === 'operator' ? { origin: 'publisher' as const } : { target: `${pseudonym}${s.target.slice(owner.length)}` }),
+    });
     n++;
   }
   return n;
 }
 
-/** The daily sweep: the marks follow the apps, then age and the per-owner limit release labels. */
-export async function sweepHeldAppLabels(storage: Storage, config: LimitConfig, now: Date = new Date()): Promise<{ held: string[]; cleared: string[]; released: string[] }> {
+/**
+ * The daily sweep: the marks follow the apps, then age and the per-owner limit release labels. A label
+ * an operator's redirect leads to stays, and that redirect's own mark and notice follow the app too, so
+ * an app deleted another way than holdForwardsTo above is told the same.
+ */
+export async function sweepHeldAppLabels(storage: Storage, config: AimeatConfig, now: Date = new Date()): Promise<{ held: string[]; cleared: string[]; released: string[] }> {
   const held: string[] = [];
   const cleared: string[] = [];
   const released: string[] = [];
@@ -195,10 +218,24 @@ export async function sweepHeldAppLabels(storage: Storage, config: LimitConfig, 
   const nowIso = now.toISOString();
   const days = config.appHeldLabelDays;
   const cutoff = Number.isInteger(days) && days > 0 ? now.getTime() - days * DAY_MS : null;
-  for (const s of await allSites(storage)) {
+  const sites = await allSites(storage);
+  const kept = labelsKeptByRedirects(sites, config);
+  for (const s of sites) {
     if (s.kind !== 'app') continue;
+    const redirects = kept.get(s.subdomain) ?? [];
     if (await appIsThere(storage, s.target)) {
       if (s.heldSince) { await storage.updateSubdomainSite(s.subdomain, { heldSince: null }); cleared.push(s.subdomain); }
+      await clearRedirectMarks(storage, redirects);
+      continue;
+    }
+    // An operator-chosen label left by an account erased before 2026-12-22: nobody holds the name now, and
+    // the next holder's app would run on the node's own domain (holdAppLabelsOfErasedAccount above).
+    if (s.origin === 'operator' && !(await storage.getOwner(localAccountName(ownerOfTarget(s.target))))) {
+      await storage.updateSubdomainSite(s.subdomain, { origin: 'publisher' });
+    }
+    if (redirects.length) {
+      if (!s.heldSince) { await storage.updateSubdomainSite(s.subdomain, { heldSince: nowIso }); held.push(s.subdomain); }
+      await markRedirectsEmpty({ storage, config }, redirects, nowIso);
       continue;
     }
     if (!s.heldSince) {

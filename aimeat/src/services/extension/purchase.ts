@@ -25,6 +25,8 @@
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
+ *   2026-12-22 — A purchase from a deactivated seller answers ACCOUNT_DISABLED with the words every other
+ *     surface gives (metered-response.ts), nothing charged (Jouni, 2026-12-22).
  *   2026-12-18 — The seller run's slot is taken by the runner when the run leaves the buying run's
  *     seller queue (invoke.ts), so a purchase waiting there holds none; the runner gets `slotAccount`.
  *   2026-12-18 — A chain of purchases goes PURCHASE_CHAIN_MAX_DEPTH deep at most, refused before anything
@@ -72,6 +74,7 @@ import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { buildGEAI, appSlug, localAccountName } from '../../utils/gaii.js';
 import { AppToolsDocSchema, appToolsKey, applyLockedInput } from '../../models/app-tool-schemas.js';
 import { authoriseMeteredCall } from '../metered/access.js';
+import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { takeDesignations } from '../../commerce/beneficiary-designation.js';
 import { logger } from '../../utils/logger.js';
 import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../members-only.js';
@@ -341,6 +344,10 @@ export async function buyForExtension(args: {
     return { ok: false, code: 'NO_CONTRACT',
       message: `Your account holds no contract for "${appRef}" · ${tool}. Take one on EXCHANGE (the offering for that tool), then this call will settle against it.`,
       correlation };
+  }
+  if (outcome.kind === 'seller_deactivated') {
+    const r = meteredRefusalText(outcome, `${appId}/${tool}`, config);
+    return { ok: false, code: r.code, message: r.message, correlation };
   }
   if (outcome.kind !== 'settled' && outcome.kind !== 'free_owner') {
     return { ok: false, code: outcome.kind.toUpperCase(), message: `The purchase could not settle (${outcome.kind})`, correlation };

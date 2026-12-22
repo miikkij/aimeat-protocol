@@ -60,6 +60,8 @@
  *   2026-12-22 -- A new party of a removed party's name does not get the reads or the time the removed one
  *     had paid for: a contract is topped up only for the party whose share names it (security review
  *     portion 30).
+ *   2026-12-22 -- A purchase the webhook could not complete for a temporary reason throws, so Stripe sends the
+ *     event again; an error with no status is a 500, not a refusal (security review portion 34, F-ad5de6d00f).
  *   2026-12-17 -- The late card page rule moved to commerce/late-card-page.ts unchanged, so the other purchases
  *     paid on the card page follow it (secaudit portion 28, coherence C1).
  *   2026-12-12 -- isPartyPurchaseId reads the id's whole shape. It took every `pp_` id, so a place's purchase
@@ -106,7 +108,7 @@ import { settleSessionlessSale } from '../../commerce/session-service.js';
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../../commerce/stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
 import { readPsp } from '../../commerce/psp-record.js';
-import { latePurchase, expiredAfterCollect } from '../../commerce/late-card-page.js';
+import { latePurchase, expiredAfterCollect, CardPageNotSettled } from '../../commerce/late-card-page.js';
 import { refundCollected, refundSentence, recordUndeliveredPayment } from '../../commerce/undelivered-payment.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { grantConsent } from '../consent/write.js';
@@ -452,7 +454,8 @@ export async function completePartyPurchase(
     } catch (err) {
         await reopen();
         const e = err as { code?: string; statusCode?: number; message?: string };
-        const status = e.statusCode ?? 402;
+        // An error with no status (a storage fault) is no refusal, as in commerce/late-card-page.ts.
+        const status = e.statusCode ?? 500;
         // Nothing was paid: an expired purchase answers as expired, a gone offering as gone. A failure
         // on the payment provider's side keeps its own answer, so the buyer tries again.
         if (expiredAfterCollect(lateCheck, err)) return EXPIRED();
@@ -727,7 +730,10 @@ export async function completePartyPurchaseFromStripe(
     }
     const r = await completePartyPurchase(deps, id, { handler: stored.handler, instrument: stripeSession }, { unattended: true });
     if (r.ok) return 'checkout_completed';
-    if (r.code === 'ALREADY_COMPLETED' || r.code === 'PURCHASE_BUSY') return 'checkout_already_closed';
+    if (r.code === 'ALREADY_COMPLETED') return 'checkout_already_closed';
     logger.warn('exchange-party-buy: a paid card page did not complete its purchase from the webhook', { purchase: id, seller: sellerGhii, code: r.code });
+    // Another request is completing it, or the provider or the node failed: whether this payment bought
+    // anything is not decided yet, so the webhook answers an error and Stripe sends the event again.
+    if (r.code === 'PURCHASE_BUSY' || r.status >= 500) throw new CardPageNotSettled(id, r.code);
     return 'checkout_not_completed';
 }

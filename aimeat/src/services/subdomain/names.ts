@@ -12,6 +12,8 @@
  *            ensureAppSubdomain — the app's own label, created on first use.
  * @usage import { ensureAppSubdomain, SUBDOMAIN_RE } from './names.js';
  * @version-history
+ *   v1.1.1 — 2026-12-22 — An app published again takes the mark off the operator's redirects that lead to
+ *     it (./app-redirects.ts).
  *   v1.1.0 — 2026-12-22 — Security review portion 30: an app whose every candidate label is taken gets one
  *     with a random tail (F-5f8a57e5fb), and a punycode label that reads as a node name is not assigned
  *     (F-3543b5f2eb).
@@ -23,6 +25,7 @@ import type { Storage } from '../../storage/interface.js';
 import { randomBytes } from 'node:crypto';
 import { isNodeApexLabel, looksLikeNodeName } from './node-labels.js';
 import { autoLabelCandidates } from './site-origin.js';
+import { clearRedirectMarks, redirectsTo } from './app-redirects.js';
 
 /** Subdomains that can never be mapped (infrastructure / future use). */
 export const RESERVED_SUBDOMAINS = new Set([
@@ -72,9 +75,12 @@ export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig,
   const forTarget = sites.filter(s => s.kind === 'app' && s.target === target);
   // A label held since its app went away (services/held-app-labels.ts) is this target's own: the
   // owner published the same app again, so it is no longer held.
-  for (const s of forTarget) if (s.heldSince) await storage.updateSubdomainSite(s.subdomain, { heldSince: null });
-  // A redirect of the operator's that was held with the app when it was deleted (holdForwardsTo there) is
-  // one more address of the app, never its own: the app keeps the origin its visitors' storage is on.
+  // An operator's redirect that leads to it leads to an app again (./app-redirects.ts).
+  const back = forTarget.filter(s => s.heldSince);
+  for (const s of back) await storage.updateSubdomainSite(s.subdomain, { heldSince: null });
+  if (back.length) await clearRedirectMarks(storage, redirectsTo(sites, new Set(back.map(s => s.subdomain)), config));
+  // A forward held with the app when it was deleted (holdForwardsTo there) is one more address of the
+  // app, never its own: the app keeps the origin its visitors' storage is on.
   const live = forTarget.filter(s => s.enabled);
   const own = live.find(s => !(s.origin === 'publisher' && s.createdBy !== `${ownerBare}@${config.nodeId}`)) ?? live[0];
   if (own) return own.subdomain;

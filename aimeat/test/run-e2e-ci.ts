@@ -20,6 +20,9 @@
  *   2026-12-22 -- Add e2e-dataproduct-figures.ts: a data product of figures gives its readers no rows.
  *   2026-12-22 -- Add e2e-dataproduct-contract.ts: a data product's shape changes only when somebody accepts it.
  *   2026-12-22 -- Add e2e-dataproduct-extension-audience.ts: what an extension action read decides the product's audience.
+ *   2026-12-22 -- Add e2e-checkout-money.ts: a checkout charges for what the buyer gets (security review portion 34).
+ *   2026-12-22 -- Add e2e-overage-charges.ts, e2e-seller-deactivated.ts and e2e-redirect-app-deleted.ts
+ *     (the decisions of 2026-12-22 on security review portion 30).
  *   2026-12-22 -- Add e2e-app-shared-host.ts: sign-in and draft link of an app with no address of its own.
  *   2026-12-22 -- Add e2e-party-access-ends.ts: where an outside party's access ends (security review portion 30).
  *   2026-12-22 -- Add e2e-realtime-room-rules.ts: a room's fields, closing and peers, and an open stream's rights (security review portion 32).
@@ -1011,6 +1014,8 @@ const ALL_SUITES = [
     // What an app space keeps closed and counts: an app the operator hid, list cursors, people's rows at the
     // quota, one row id under a race, what an agent adopts and releases (security review portion 30, 2026-12-22).
     'test/e2e-app-space-closed.ts',
+    // Past a memory or file quota a write pays for what it adds, once: REST, MCP and a copy, read in the wallet (2026-12-22).
+    'test/e2e-overage-charges.ts',
     // A key's and a file's live event for the readers of that part, and the app spaces in the owner's
     // data export (app space phase 5, 2026-12-09).
     'test/e2e-app-space-live-export.ts',
@@ -1087,6 +1092,8 @@ const ALL_SUITES = [
     'test/e2e-app-domains.ts',
     // Self-spawns its own node on the same block: who holds a domain, and what its removal leaves behind.
     'test/e2e-app-domains-holder.ts',
+    // Self-spawns its own node on the same block: an operator's redirect stays when its app is deleted, and the operator is told (2026-12-22).
+    'test/e2e-redirect-app-deleted.ts',
     // What the law still asks of an owner's apps: one app, the owner's list, the MCP action.
     'test/e2e-app-compliance.ts',
     // Self-spawns its own node (block 30500) with its file bytes in an S3 store inside the test
@@ -2042,6 +2049,8 @@ const ALL_SUITES = [
     'test/e2e-commerce.ts',
     // The buyer removes an unfinished checkout session, a completed one is kept, a line input is bounded (secaudit2026nov26).
     'test/e2e-commerce-session-removal.ts',
+    // A checkout charges for what the buyer gets: one call per line, a part that fails, a deactivated seller (security review portion 34, 2026-12-22).
+    'test/e2e-checkout-money.ts',
     'test/e2e-commerce-holds.ts',
     'test/e2e-compliance-report.ts',
     'test/e2e-attestations.ts',
@@ -2207,6 +2216,8 @@ const ALL_SUITES = [
     'test/e2e-kyc.ts',
     // A data package sold on EXCHANGE: the projection, the metered feed, the outside buyer, deliversData, ODPS, the intermediation gate (plan doc-mvwxcas3dom3, D5).
     'test/e2e-exchange-datapackage.ts',
+    // A paid contract waits while its seller's account is deactivated, uncharged on every surface; what the seller opened for free goes on (2026-12-22).
+    'test/e2e-seller-deactivated.ts',
     // An app's own users as outside parties: the setting, signup by mail, data isolation, the roster (plan doc-mvwxcas3dom3, D4). Runs its own node with mail on.
     'test/e2e-app-parties.ts',
     // Where a party's access ends: shared collections, a hidden app, the two stops, one key, a short download address (security review portion 30). Its own node with mail on (28574).

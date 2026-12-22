@@ -87,6 +87,9 @@
  *   v1.13.0 — 2026-12-22 — A window opened to sign in, whose app already holds the permissions it asks for,
  *     asks for one press (Continue) instead of the management screen with Save changes; the management
  *     screen is one step behind it, and the gear in the app opens it as before.
+ *   v1.14.0 — 2026-12-22 — Every screen of the window says when the code that asks is a draft or other code
+ *     than the app's published version, and that somebody with the right to edit the app may have
+ *     written it (`unpublished` on the request; Jouni, 2026-12-22).
  */
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -117,6 +120,11 @@ const tr = (key, fallback, vars) => {
   return s;
 };
 
+/** Whose code asks, when it is not the app's published version; nothing for a published app. */
+const unpublishedNotice = (request) => (request?.unpublished
+  ? html`<${Box} tone="edge"><${Note} kind="lead">${tr('appGrant.unpublishedNotice', 'This is a draft of {app} or other code that is not its published version, and somebody with the right to edit the app may have written it.', { app: request.app_name })}<//><//>`
+  : null);
+
 export default function AppGrant() {
   const [state, setState] = useState({ status: 'loading', request: null, error: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -146,6 +154,8 @@ export default function AppGrant() {
     try {
       const res = await api(`/v1/app-grants/request/${encodeURIComponent(requestId)}`);
       prompt = res.data?.prompt || '';
+      // The screen under the dialog says it when the code that asks is a draft (v1.14.0).
+      setState((s) => (s.status === 'login' ? { ...s, request: res.data } : s));
     } catch (err) { swallowed('app-grant: the request before sign-in', err); }
     // The page's own strings go with it, so the dialog's first paint is not English (v1.10.1). An app
     // that asked for the code key field (prompt=key) gets the dialog open on it (v1.12.0).
@@ -301,7 +311,8 @@ export default function AppGrant() {
     return html`
       <${AskPage} title=${tr('appGrant.loginTitle', 'Log in to continue')}
         doors=${html`<${Loud} onClick=${doLogin}>${tr('appGrant.loginCta', 'Log in')}<//>`}>
-        <${Note} kind="lead">${tr('appGrant.loginBody', 'Log in with your account on {node}. If you use this app for the first time, you then choose what it can use. After that, you are back in the app, signed in.', { node: nodeHost })}<//>
+        ${unpublishedNotice(state.request)}
+        <${Note} kind="lead">${tr('appGrant.loginBody','Log in with your account on {node}. If you use this app for the first time, you then choose what it can use. After that, you are back in the app, signed in.', { node: nodeHost })}<//>
       <//>`;
   }
   if (state.status === 'returned') {
@@ -368,7 +379,8 @@ export default function AppGrant() {
         doors=${html`
           <${Action} onClick=${() => { setDetails(true); setManaging(true); }} disabled=${submitting}>${tr('appGrant.manageTitle', 'Manage this app’s access')}<//>
           <${Loud} onClick=${approve} disabled=${submitting}>${submitting ? tr('appGrant.signingIn', 'Signing you in…') : tr('appGrant.continueCta', 'Continue')}<//>`}>
-        <${Note} kind="lead">${tr('appGrant.continueBody', 'You have already given this app the permissions it asks for. When you continue, you are signed in to the app.')}<//>
+        ${unpublishedNotice(req)}
+        <${Note} kind="lead">${tr('appGrant.continueBody','You have already given this app the permissions it asks for. When you continue, you are signed in to the app.')}<//>
       <//>`;
   }
 
@@ -385,6 +397,7 @@ export default function AppGrant() {
         <${Loud} onClick=${approve} disabled=${submitting || selected.size === 0}>
           ${submitting ? tr('appGrant.approving', 'Allowing…') : (existingGrant ? tr('appGrant.saveCta', 'Save changes') : tr('appGrant.connectCta', 'Connect'))}
         <//>`}>
+      ${unpublishedNotice(req)}
       ${!existingGrant && html`<${Note} kind="lead">${tr('consent.priming.appGrant', '{app} is asking to use part of your AIMEAT account.', { app: req.app_name })}<//>`}
       ${ownAsks
         ? html`<${Box} tone="edge"><${Note} kind="lead">${req.published_by_other

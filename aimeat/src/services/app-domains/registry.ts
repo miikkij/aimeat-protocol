@@ -14,16 +14,16 @@
  *   servedDomainsOf · anyServedDomains · setServedDomainsForTest
  * @usage const served = servedDomain('calendar.example.com'); // { owner, filename, label, primary, ... } | null
  * @version-history
- *   v1.1.0 — 2026-12-22 — The label is the app's label now; an unproven name that leads to an address is not
- *     answered 404; overlapping reads end in the order they started; every page of the table is read
- *     (security review portion 30, F-c2f9235fd1, F-c6a89c8cb3, F-6ed2af6168, F-2067368c8b).
+ *   v1.1.0 — 2026-12-22 — The label is the app's label now; an unproven name is not answered 404, wherever
+ *     it leads (Jouni, 2026-12-22); overlapping reads end in the order they started; every page of the
+ *     table is read (security review portion 30, F-c2f9235fd1, F-c6a89c8cb3, F-6ed2af6168, F-2067368c8b).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import type { Storage, SubdomainSiteRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { stateOf, isServed, hasCertificate, resolvesNowhere, type AppDomainRecord } from './contract.js';
+import { stateOf, isServed, hasCertificate, type AppDomainRecord } from './contract.js';
 import { listAllDomains, readRetired } from './store.js';
 
 /** Subdomain mappings read at a time. */
@@ -51,10 +51,11 @@ let byApp = new Map<string, ServedDomain[]>();
  * their certificate maybe still on the server. A request there must not reach the node's own pages
  * and sign-in, which would then stand on somebody's domain (middleware/subdomain.ts answers 404).
  *
- * A name nobody proved is a claim, and it takes nothing from the node: when it leads to an address, the
- * node may be answering there already under a name its configuration does not hold (an alias, an
- * internal name, an old domain), so it is not on the list (security review portion 30, F-c6a89c8cb3).
- * Only while the name leads nowhere at all does the node answer 404 for an unproven one.
+ * A name nobody proved is a claim, and it takes nothing from the node: the node may be answering there
+ * already under a name its configuration does not hold (an alias, an internal name, an old domain, a
+ * name only a hosts file knows), so it is not on the list, wherever it leads (security review portion
+ * 30, F-c6a89c8cb3; Jouni, 2026-12-22). It has no certificate, so the claim brings nobody to the node
+ * there over TLS.
  */
 // process-local: the same copy, the names not served
 let unserved = new Set<string>();
@@ -139,7 +140,7 @@ export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatC
     if (turn < applied) return;
     applied = turn;
     const answered = new Set(list.map(d => d.domain));
-    const silent = all.filter(r => !!r.verifiedAt || hasCertificate(r) || resolvesNowhere(r.dns)).map(r => r.domain);
+    const silent = all.filter(r => !!r.verifiedAt || hasCertificate(r)).map(r => r.domain);
     unserved = new Set([...silent, ...retired].filter(d => !answered.has(d)));
     index(list);
   } catch (err) {

@@ -224,7 +224,7 @@ export function subdomainMiddleware(config: AimeatConfig) {
     }
     // An own domain the node knows and does not serve now (suspended, waiting, removed while its
     // certificate may still be on the server): nothing answers there, so the node's own pages and
-    // sign-in never stand on somebody else's domain. A name nobody proved that leads to an address is
+    // sign-in never stand on somebody else's domain. A name nobody proved is
     // not one (registry.ts): the node may be reached there under a name its configuration does not hold.
     if (isUnservedDomain(hostOf(req))) {
       res.status(404).type('text/plain').send('Nothing is served at this address.');

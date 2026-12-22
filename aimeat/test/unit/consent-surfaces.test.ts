@@ -11,6 +11,7 @@
  *      DIFFERENT set than the SPA's (memory:*, work:*, wallet:read; no storage) for months.
  *      A copy deleted without a guard is a copy that comes back.
  * @version-history
+ *   2026-12-22 — The app consent window names a draft on each of its screens.
  *   2026-12-13 — The MCP consent page names saving under the person's name and saying how a text was
  *     made (asYouLines) where the chosen level covers them, and the preselected level gives both.
  *   v1.1.0 — 2026-09-27 — The OAuth consent page carries no per-agent balance and no agentPays line;
@@ -82,6 +83,32 @@ describe('consent vocabulary over the real en.json', () => {
       expect(scopeSentence(s, t), `no consent sentence for ${s}`).not.toBe(s);
       const family = s.split(':')[0];
       expect(areaLine([s], t), `no appGrant.area name for family "${family}"`).not.toBe(family);
+    }
+  });
+});
+
+describe('the app consent window says when the code that asks is not the published version', () => {
+  const page = read('../../public/views/app-grant.js');
+
+  it('on each of its screens: before the sign-in, on the one-press Continue and on the full screen', () => {
+    // One definition and three uses; the request answers `unpublished` (routes/app-grants.ts), read
+    // over HTTP in test/e2e-app-shared-host.ts.
+    expect(page).toContain('request?.unpublished');
+    const login = page.indexOf("if (state.status === 'login')");
+    const goesOn = page.indexOf('onlyContinues(req, existingGrant)');
+    const uses = [...page.matchAll(/\$\{unpublishedNotice\((state\.request|req)\)\}/g)].map(m => m.index);
+    expect(uses).toHaveLength(3);
+    expect(uses[0]!).toBeGreaterThan(login);
+    expect(uses[0]!).toBeLessThan(page.indexOf("state.status === 'returned'"));
+    expect(uses[1]!).toBeGreaterThan(goesOn);
+    expect(uses[1]!).toBeLessThan(page.indexOf("tr('appGrant.connectTitle'"));
+    expect(uses[2]!).toBeGreaterThan(page.indexOf("tr('appGrant.connectTitle'"));
+  });
+
+  it('in English, Finnish and Spanish, each naming the app', () => {
+    for (const lang of ['en', 'fi', 'es']) {
+      const said = (JSON.parse(read(`../../locales/${lang}.json`)) as { appGrant: Record<string, string> }).appGrant.unpublishedNotice;
+      expect(said, lang).toContain('{app}');
     }
   });
 });

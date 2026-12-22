@@ -8,6 +8,8 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-22 — A copy over the caller's own record counts the difference, and what a copy adds past the
+ *     memory quota is charged; it counted both sizes and charged nothing (Jouni, 2026-12-22).
  *   2026-12-16 — A copy reads its source through the rule GET /v1/memory/:gaii/:key asks first
  *     (services/app/tools-manifest-reach.ts): the tool manifest of an app the operator hid and the
  *     workspace links of an app behind an access code answer 404 to anyone but the app's account and
@@ -54,7 +56,7 @@ import type { MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
-import { checkMemoryQuota } from '../../services/quota.js';
+import { checkMemoryQuota, chargeOverage } from '../../services/quota.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitRecordChange } from '../../services/event-bus.js';
@@ -169,7 +171,11 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const sourceBytes = Buffer.byteLength(JSON.stringify(sourceRecord.value), 'utf8');
-    const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes);
+    // A copy over a record of the caller's own replaces it, so only the difference counts, and what it
+    // adds past the quota is charged below, as for every memory write (services/memory/ceilings.ts).
+    const existing = await storage.getMemory(callerGaii, key);
+    const replacedBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
+    const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes, replacedBytes);
     if (!quotaCheck.allowed) {
       // 413, the status every other memory write answers for the same condition (DATA-26): 429 is a
       // rate limit, which a client retries after a wait, and a full quota does not empty with time.
@@ -178,7 +184,6 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const now = new Date().toISOString();
-    const existing = await storage.getMemory(callerGaii, key);
     const odps = odpsWriteRefusal(key, sourceRecord.value, existing?.value);
     if (odps) { res.status(odps.status).json(error(config.nodeId, odps.code, odps.message, odps.status, odps.details)); return; }
     const legacyPacing = legacyPacingWriteRefusal(key, sourceRecord.value);
@@ -279,6 +284,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       updatedAt: now,
     });
 
+    await chargeOverage(storage, callerGaii, quotaCheck.overageMorsels, 'memory_overage');
     recordMemoryTouch({ ownerGaii: callerGaii, key, writerPrincipal: callerGaii, kind: 'write' });
     // Write-time classification of the copy (TARGET-082 V3): scheduled, never awaited.
     classifyAfterWrite({ storage, config }, callerGaii, key, value);

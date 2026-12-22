@@ -20,10 +20,10 @@
  *   PROVEN. The TXT record is the one proof of who holds the name. Until it was seen the row is a claim:
  *   it takes no certificate, and an account that proves the name takes the name over (claim.ts).
  * @structure APP_DOMAIN_SPEC · AppDomainState · AppDomainRecord · AppDomainEvent · DnsSeen · stateOf ·
- *   isServed · withEvent · hasCertificate · suspendedByOperator · requestIdOf · resolvesNowhere · constants
+ *   isServed · withEvent · hasCertificate · suspendedByOperator · requestIdOf · constants
  * @usage const state = stateOf(record, new Date().toISOString());
  * @version-history
- *   v1.1.0 — 2026-12-22 — hasCertificate, suspendedByOperator, requestIdOf, resolvesNowhere; `lostSince`,
+ *   v1.1.0 — 2026-12-22 — hasCertificate, suspendedByOperator, requestIdOf; `lostSince`,
  *     `approval.requestId`, `dns.more` and `dns.failures` (security review portion 30).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
@@ -198,11 +198,6 @@ export function suspendedByOperator(r: AppDomainRecord): boolean {
 /** What names the request an operator reads and decides. */
 export function requestIdOf(r: AppDomainRecord): string {
   return r.approval.requestId ?? r.addedAt;
-}
-
-/** The last check got an answer, and the name leads to no address at all. */
-export function resolvesNowhere(dns: DnsSeen | null): boolean {
-  return !!dns && !dns.error && !dns.cname && dns.a.length === 0 && dns.aaaa.length === 0 && dns.foreign.length === 0;
 }
 
 /** The record with one more event, the oldest dropped past HISTORY_MAX. */

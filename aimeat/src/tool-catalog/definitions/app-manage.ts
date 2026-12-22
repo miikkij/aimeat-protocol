@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-22 — subdomain_list: heldSince also marks a redirect whose app was removed.
  *   2026-12-21 — scope_allowance_remove says a scope the app's published version declares stays on
  *     every grant, and names grants_changed, grants_kept and note.
  *   2026-12-21 — errors names the browsers, the sign-in states and the failed loads each error carries,
@@ -483,7 +484,7 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
     backup_export: { fields: F([], []), scope: 'app:write',
         summary: 'write a ZIP backup of all your apps to your private storage and answer its storage key (fetch it with aimeat_storage_download); restoring a backup is the owner\'s own act on the App Catalog page' },
     subdomain_list: { fields: F([], []), scope: 'operator:admin',
-        summary: 'operator: the subdomains this server serves apps or redirects on; heldSince marks the address of a removed app, held for its owner' },
+        summary: 'operator: the subdomains this server serves apps or redirects on; heldSince marks the address of a removed app, held for its owner, or a redirect whose app was removed' },
     subdomain_set: { fields: F(['subdomain'], ['target', 'subdomain_kind', 'enabled', 'origin']), scope: 'operator:admin',
         summary: 'operator: create or change one' },
     subdomain_delete: { fields: F(['subdomain'], []), scope: 'operator:admin',

@@ -13,8 +13,8 @@
  *   - a schema lock on the key whose JSON type cannot take the answer the op produces (a text
  *     answer is a string, an image record and a JSON transcription are objects); a lock that could
  *     take it is checked against the real answer at the write;
- *   - a new key on an account at its key ceiling, and an account already over its byte quota with no
- *     balance for the overage (services/memory/ceilings.ts, services/quota.ts).
+ *   - a new key on an account at its key ceiling, and a new key on an account over its byte quota with
+ *     no balance for what it would add (services/memory/ceilings.ts, services/quota.ts).
  *
  *   The size of the answer cannot be known before the model answers, so the per-value ceiling stays
  *   at the write.
@@ -23,6 +23,8 @@
  *   const refusal = await resultWriteRefusal({ storage, config }, { ownerGhii, key, startedBy, op, json });
  *   if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message);
  * @version-history
+ *   2026-12-22 — The byte quota is asked for a new key only: a write past the quota pays for what it adds
+ *     (services/quota.ts), and a replaced value may add nothing.
  *   2026-11-08 — The schema-type check skips the lock a CSM owns when the job's writer may not read that
  *     CSM, as the write does, so the refusal never names it (secaudit2026nov08b round 15).
  *   v1.0.0 — 2026-10-21 — Initial (secaudit 2026-10, ai-jobs/service.ts:writeResult): the organism
@@ -100,7 +102,10 @@ export async function resultWriteRefusal(
             };
         }
     }
-    const quota = await checkMemoryQuota(config, storage, ownerGhii, 0, 0);
+    // A new key always adds to the account, so its first byte is asked about: past the quota it is refused
+    // when the balance cannot pay the next MB. An existing key may be replaced by a value that adds
+    // nothing, which is free over the quota too, so that one is left to the write.
+    const quota = await checkMemoryQuota(config, storage, ownerGhii, existing ? 0 : 1, 0);
     if (!quota.allowed) {
         return { status: 413, code: 'QUOTA_EXCEEDED', message: `${where}: ${quota.reason ?? 'the memory quota is used up.'}` };
     }

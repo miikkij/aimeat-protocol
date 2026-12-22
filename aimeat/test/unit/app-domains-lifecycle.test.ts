@@ -260,7 +260,7 @@ describe('the served list', () => {
     expect(primaryDomainOf('alice', 'shop.html')).toBeNull();
   });
 
-  it('an unproven name is on neither list while it leads somewhere; one that leads nowhere is silent (F-c6a89c8cb3)', async () => {
+  it('an unproven name is on neither list, wherever it leads (F-c6a89c8cb3)', async () => {
     const claim = { verifiedAt: undefined, cert: { status: 'none' as const, attempts: 0 }, primary: false };
     const nothing = { checkedAt: ago(0), txt: false, pointsHere: false, a: [], aaaa: [], cname: null, foreign: [] };
     await row('alias.example.com', { ...claim, dns: { ...nothing, a: ['10.0.0.7'], foreign: ['10.0.0.7'] } });
@@ -268,7 +268,7 @@ describe('the served list', () => {
     await row('failed.example.com', { ...claim, dns: { ...nothing, error: 'ESERVFAIL' } });
     await row('nowhere.example.com', { ...claim, dns: nothing });
     await refreshAppDomains(ctx());
-    expect(['alias', 'unasked', 'failed', 'nowhere'].map(n => isUnservedDomain(`${n}.example.com`))).toEqual([false, false, false, true]);
+    expect(['alias', 'unasked', 'failed', 'nowhere'].map(n => isUnservedDomain(`${n}.example.com`))).toEqual([false, false, false, false]);
   });
 
   it('a domain past the first 5000 names is served (F-2067368c8b)', async () => {

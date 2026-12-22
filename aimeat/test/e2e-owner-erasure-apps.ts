@@ -26,6 +26,8 @@
  *   account. The rest of the kept stores are kept for the same reasons (STORES says each one).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-erasure-apps
  * @version-history
+ *   v1.4.0 — 2026-12-22 — An address the operator chose for B becomes a publisher's address (Jouni,
+ *     2026-12-22); the 2026-11-20 test held the earlier behaviour.
  *   v1.3.0 — 2026-12-08 — The erasure chooses delete for both apps: they have other users, and with no
  *     choice they would go to the operator in custody (services/app/transfer/erasure-apps.ts). Setup
  *     no longer matched what production does with no choice.
@@ -162,9 +164,12 @@ await test('A\'s address is held for nobody, and C\'s still serves C', async () 
     assert(c?.target === C.id && !c.heldSince, `C's address: ${JSON.stringify(c)}`);
 });
 
-await test('an address the operator chose for B stays as the operator set it', async () => {
+// Until 2026-12-22 this read `origin === 'operator'` (recorded 2026-11-20). Decided 2026-12-22 (Jouni): the
+// address becomes a publisher's, as a transfer makes it, so the next holder of the name does not run an
+// app on the node's own domain.
+await test('an address the operator chose for B keeps its target and is a publisher\'s address now', async () => {
     const b = await storage.getSubdomainSite(`op-${B.slug}-${stamp}`);
-    assert(b?.target === B.id && b.origin === 'operator', `B's operator address: ${JSON.stringify(b)}`);
+    assert(b?.target === B.id && b.origin === 'publisher' && !!b.heldSince, `B's operator address: ${JSON.stringify(b)}`);
 });
 
 await test('app C of the other owner keeps every store it had', async () => {

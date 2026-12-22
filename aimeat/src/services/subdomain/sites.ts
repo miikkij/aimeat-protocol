@@ -22,6 +22,8 @@
  *   const out = await createSubdomainSite(storage, config, req.body ?? {}, resolveIdentity(req.auth!, config.nodeId));
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.6.0 — 2026-12-22 — A redirect the operator sets on a publisher's label is the operator's, and a
+ *     changed target takes the mark of its deleted app off (./app-redirects.ts; Jouni, 2026-12-22).
  *   v1.5.0 — 2026-12-22 — A changed or removed mapping is followed by the apps' own domains at once
  *     (security review portion 30, F-c2f9235fd1).
  *   2026-11-20 — An app target named without `.html` is stored as the app's file (services/app/app-ref.ts).
@@ -49,6 +51,8 @@ import { isNodeApexLabel } from './node-labels.js';
 import { resolveOwnerAppRef } from '../app/app-ref.js';
 import { refreshAppDomains } from '../app-domains/registry.js';
 import { emitChange } from '../event-bus.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 
 /** A refusal, in the shape each door renders as its own error envelope. */
 export interface SubdomainRefusal {
@@ -177,7 +181,7 @@ export async function updateSubdomainSite(
     return refuse(404, 'NOT_FOUND', `Subdomain "${subdomain}" is not mapped`);
   }
 
-  const updates: Partial<Pick<SubdomainSiteRecord, 'kind' | 'target' | 'enabled' | 'origin'>> = {};
+  const updates: Partial<Pick<SubdomainSiteRecord, 'kind' | 'target' | 'enabled' | 'origin' | 'heldSince'>> = {};
   // The operator's decision on who the label belongs to: 'operator' serves the app on the apex
   // namespace too, 'publisher' only on its app origin (services/subdomain/site-origin.ts).
   if (input.origin !== undefined) {
@@ -209,11 +213,31 @@ export async function updateSubdomainSite(
     }
     const bad = await checkTarget(storage, config, kind, target);
     if (bad) return bad;
+    // The mark says when the app of the earlier target went (../held-app-labels.ts, ./app-redirects.ts).
+    if (target !== existing.target || kind !== existing.kind) updates.heldSince = null;
+    if (updates.origin === undefined) {
+      const origin = await originAfter(storage, existing, kind);
+      if (origin) updates.origin = origin;
+    }
   }
 
   const site = await storage.updateSubdomainSite(subdomain, updates);
   await domainsFollow(storage, config);
   return { ok: true, site };
+}
+
+/**
+ * Whose the row is after the operator changed its kind or target and named no `origin`, or null to keep
+ * it. A redirect the operator sets is the operator's, also on a label a publish gave an app: it stays
+ * when the app it leads to is deleted (./app-redirects.ts). Such a label made into an app again is a
+ * publisher's, as before the redirect: an app runs on the node's own domain only on a label an
+ * operator made, or where the operator names origin 'operator'.
+ */
+async function originAfter(storage: Storage, existing: SubdomainSiteRecord, kind: string): Promise<SubdomainSiteRecord['origin']> {
+  if (kind === 'redirect') return 'operator';
+  if (existing.kind !== 'redirect') return null;
+  const creator = localAccountOf(existing.createdBy);
+  return creator && isOperatorAccount(await storage.getOwner(creator)) ? null : 'publisher';
 }
 
 /**

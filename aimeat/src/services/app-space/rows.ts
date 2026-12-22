@@ -32,7 +32,9 @@
  *   v1.1.0 — 2026-12-22 — Security review portion 30. The limits, the author of a repeated row id and
  *     the write are one step (F-4dedf8a1b9, F-448cf789ee); a person who does not build the app is
  *     refused past the app's quota, where the owner had paid for every such row (F-7b2703bbcd); the
- *     per-minute limit counts a replaced and a removed row (F-8735af51f2).
+ *     per-minute limit counts a replaced and a removed row (F-8735af51f2). The refusal at a full space
+ *     says that the row was not stored and cost nothing, and it asks whether the write lies past the
+ *     limit, not whether it costs: a write past it is free inside a GB already paid for (./quota.ts).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import { createHmac, randomUUID } from 'node:crypto';
@@ -241,10 +243,11 @@ export async function appendSpaceRows(
     const addBytes = toWrite.reduce((n, r) => n + r.bytes, 0);
     const replacingBytes = toWrite.reduce((n, r) => n + (stored.get(r.rowId)?.bytes ?? 0), 0);
     const quota = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes });
-    // The excess is the app owner's to pay, so only the app's builders write past the quota. A person
-    // using the app is refused, in words that say nothing of the owner's balance.
-    if (!d.builder && (!quota.allowed || quota.overageMorsels > 0)) {
-      return refusal(413, 'QUOTA_EXCEEDED', 'This app\'s own space is full, so it takes no new rows from the people who use it. The app\'s owner or its builders make room: they remove rows, keys or files the app no longer needs, or the operator raises the limit.');
+    // The excess is the app owner's to pay, so only the app's builders write past the quota (Jouni,
+    // 2026-12-22). A person using the app is refused there, also inside a GB the owner has paid for, in
+    // words that say nothing of the owner's balance.
+    if (!d.builder && (!quota.allowed || quota.billed)) {
+      return refusal(413, 'QUOTA_EXCEEDED', 'This app\'s own space is full, so it takes no new rows from the people who use it. The row was not stored, and it cost the app\'s owner nothing. The app\'s owner or its builders make room: they remove rows, keys or files the app no longer needs, or ask the operator to raise the quota.');
     }
     if (!quota.allowed) return refusal(413, quota.code ?? 'QUOTA_EXCEEDED', quota.reason ?? 'The app space quota is exceeded.');
     await storage.appendAppRows(toWrite);

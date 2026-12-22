@@ -15,6 +15,8 @@
  *   - Refusals: the four things the route answers no to, in its own words
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.2.0 -- 2026-12-22 -- A redirect whose app was deleted says so, since when, and what the operator can
+ *     do (services/subdomain/app-redirects.ts).
  *   v3.1.0 -- 2026-10-25 -- A held address (its app was removed; services/held-app-labels.ts) carries the
  *     mark "held" and a line that says since when and for whom, a "held" filter, and Release in place
  *     of Delete, whose dialog says what releasing lets another owner's app read
@@ -170,7 +172,7 @@ export default function SubdomainsAdminTab() {
       if (filter === 'apps' && s.kind !== 'app') return false;
       if (filter === 'redirects' && s.kind !== 'redirect') return false;
       if (filter === 'off' && s.enabled) return false;
-      if (filter === 'held' && !s.heldSince) return false;
+      if (filter === 'held' && !(s.kind === 'app' && s.heldSince)) return false;
       if (!q) return true;
       return String(s.subdomain).toLowerCase().includes(q) || String(s.target).toLowerCase().includes(q);
     });
@@ -182,12 +184,17 @@ export default function SubdomainsAdminTab() {
     const mappedBy = ownerOf(s.createdBy);
     const foreign = s.kind === 'app' && mappedBy && targetOwnerOf(s.target) !== mappedBy;
     // A held address: its app was removed, and it waits for its owner (services/held-app-labels.ts).
-    const held = !!s.heldSince;
+    const held = s.kind === 'app' && !!s.heldSince;
+    // A redirect whose app was deleted stays, and leads to nothing (services/subdomain/app-redirects.ts).
+    const empty = s.kind === 'redirect' && !!s.heldSince;
+    const tag = held ? S('markHeld') : empty ? S('markRedirectEmpty') : s.kind === 'redirect' ? S('markRedirect') : null;
+    const note = held ? S('heldSub', { date: day(s.heldSince) }) : empty ? S('redirectEmptySub', { date: day(s.heldSince) })
+      : foreign ? S('mappedBy', { who: mappedBy }) : null;
     return html`
       <${ListRow} key=${s.subdomain} faded=${!s.enabled || held} hover>
         <${Name} code href=${siteUrl(s.subdomain)} newTab
-          tag=${held ? S('markHeld') : s.kind === 'redirect' ? S('markRedirect') : null}>${s.subdomain}<${Tinted} tone="dim">${apex}<//><//>
-        <${Who} sub=${held ? S('heldSub', { date: day(s.heldSince) }) : foreign ? S('mappedBy', { who: mappedBy }) : null} warn>
+          tag=${tag}>${s.subdomain}<${Tinted} tone="dim">${apex}<//><//>
+        <${Who} sub=${note} warn>
           <${Code}>${s.kind === 'app'
     ? html`<${Tinted} tone="dim">${targetOwnerOf(s.target)}/<//>${String(s.target).slice(targetOwnerOf(s.target).length + 1)}`
     : s.target}<//>

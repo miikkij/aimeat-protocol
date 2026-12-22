@@ -14,6 +14,8 @@
  *   default would let a door skip saying anything useful.
  * @structure respondMeteredRefusal · meteredRefusalText
  * @version-history
+ *   v1.6.0 — 2026-12-22 — `seller_deactivated`: 403 ACCOUNT_DISABLED, the code a buyer with no account
+ *                         here gets for the same reason (exchange/party-buy.ts; Jouni, 2026-12-22).
  *   v1.5.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-07-28 — Split out when the metered chokepoint stopped writing HTTP itself.
  *   v1.1.0 — 2026-08-10 — PaywallResponder + createRefusalRecorder: a refusal can be captured
@@ -52,6 +54,11 @@ export function meteredRefusalText(outcome: Refusal, label: string, config?: Aim
       return { status: 402, code: 'ENTITLEMENT_INACTIVE',
         message: `Your EXCHANGE entitlement for ${label} is ${e.state} (contract ${e.contractRef}).` };
     }
+    case 'seller_deactivated':
+      return { status: 403, code: 'ACCOUNT_DISABLED',
+        message: `The seller is not available now: the account that sells ${label} was deactivated on ${outcome.since}. `
+          + `Nothing was charged. Your contract stays (${outcome.entitlement.contractRef}), and it works again when the `
+          + 'operator of this server reactivates that account.' };
     case 'refused_rate': {
       const e = outcome.entitlement;
       return { status: 429, code: 'RATE_LIMITED',

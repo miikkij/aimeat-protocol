@@ -5866,7 +5866,10 @@ components:
             it back by publishing the same app again. The daily core job held-label-release releases it
             after `apps.held_label_days` (default 90; 0 holds it until released), and an owner keeps at
             most `apps.held_labels_per_owner` held labels (default 20; the one held longest goes
-            first). DELETE on the mapping releases it at once. Null while the app is there.
+            first). A label an operator's redirect leads to is not released by either. DELETE on the
+            mapping releases it at once. Null while the app is there. On a redirect: when the app it
+            leads to was deleted. The redirect stays as the operator set it and the operators got one
+            notice; the mark goes when the app is published again or the target changes.
 
     AppAgentOwnAnswer:
       type: object
@@ -13132,7 +13135,11 @@ paths:
         published it, else null: the consent page then shows the screen to the owner
         for any scope the owner's grant lacks, as it does when the owner narrowed the grant by hand
         (`scopes_fixed_at` on GET /v1/app-grants). `prompt` is `create` when the app asked for the
-        create-account form, `key` when it asked for the invitation-code step, else null. Unguessable id; no auth.
+        create-account form, `key` when it asked for the invitation-code step, else null. `unpublished` is
+        true when the code that asks is not the app's published version: a draft on the app's draft
+        origin or in a frame, or the App Catalog's preview (`bytes=unpublished` on authorize). The consent
+        page then says so, and that somebody with the right to edit the app may have written it.
+        Unguessable id; no auth.
       tags: [Auth]
       parameters:
         - { in: path, name: requestId, required: true, schema: { type: string } }
@@ -33373,7 +33380,11 @@ paths:
         `aimeat_exchange_accept` keys it. Body: `{ offering_id?, ext?, action?, contract_ref?,
         cap_units?, plan_id?, app_id?, escrow_party? }`. Response `data`: `{ entitlement: {...} }`. An
         ext-action offering whose provider does not own the extension answers 409
-        OFFERING_PROVIDER_MISMATCH.
+        OFFERING_PROVIDER_MISMATCH. While the seller's account is deactivated, every use of a contract
+        that costs the buyer anything answers 403 ACCOUNT_DISABLED, on every address it is used at
+        (the package's rows, OData and file, the extension action, the app tool, the capability) and
+        over MCP: nothing is counted or charged, the contract stays, and it works again when the account
+        is reactivated.
       tags: [Commerce]
       security:
         - BearerAuth: []
@@ -43819,7 +43830,18 @@ paths:
         capability with the buyer's persisted input (result on session.fulfillment.results),
         unbound app-tools queue an agent TASK for the manifest agent or the app owner
         (session.fulfillment.taskIds) — writes the seller's order copy, and closes the session.
-        A fulfillment failure after a successful charge refunds and leaves the session open. A
+        When the first line cannot be delivered after a successful charge, the whole payment is refunded
+        and the session stays open. When a later line cannot be, the answer is 200 and the session is
+        completed with the lines that were delivered: `items`, `total` and the receipt hold those, the
+        price of the rest is refunded, and `undelivered` (`{ items, amount, refund, message }`) says what
+        is missing and what happened to its money. Read `undelivered` before you tell the buyer that
+        everything arrived.
+        The price, the lines and the seller's account are asked again before the charge: a seller whose
+        account the operator deactivated is not paid (403 ACCOUNT_DISABLED, also when a session with a
+        price is opened or changed). A payment made on a card page of a checkout that can no longer be
+        completed (cancelled, changed, paid already) is refunded, and the refusal says so; a checkout
+        whose card page was paid is completed also after its expiry. A checkout that changed while this
+        request was completing it answers 409 SESSION_CHANGED and charges nothing. A
         retry whose payment is the one that was refunded (the same card page, or the same charge
         answered again) is refused with 402 PAYMENT_REFUNDED; paying again completes it, and a card
         retry after a refunded attempt is sent to Stripe as a new charge.
@@ -43883,22 +43905,27 @@ paths:
                   - $ref: '#/components/schemas/AimeatEnvelope'
                   - $ref: '#/components/schemas/PaymentChallenge'
         '409':
-          description: Session not open or expired / SESSION_REPRICED (an open session stored in currency 'morsel' before 2026-10-11)
+          description: Session not open or expired / SESSION_CHANGED (read the session again, then complete it) / PRICE_CHANGED / PAYMENT_MISMATCH / SESSION_REPRICED (an open session stored in currency 'morsel' before 2026-10-11)
         '422':
           description: PAYMENT_HANDLER_REQUIRED (a money session without payment.handler, or with io.aimeat.morsels; the message lists the handlers that settle its currency) / UNKNOWN_PAYMENT_HANDLER / CURRENCY_MISMATCH / seller has no x402 payout address
         '429':
           description: PACING_PACK_CAP. A pacing pack would take the node past its daily mint ceiling; the pacing went back, the money was refunded when the payment handler could refund it (the message says which), and the session stays open, so the buyer can try again the next day. Any limit a fulfilment refuses on with 429 keeps its own code here.
         '502':
           description: >-
-            FULFILLMENT_FAILED. A line could not be fulfilled; the pacing went back and the session
+            FULFILLMENT_FAILED. The first line could not be fulfilled; the pacing went back and the session
             stays open. The message says what happened to the money, from what the payment handler
             answered: refunded, no payment taken (a manual invoice), or taken and NOT returned (an
             x402 settlement, which cannot be reversed, or a refund the payment service refused). A
             payment taken and not returned names the checkout reference, is stored for the seller as
             `commerce.undelivered.{session id}`, and is told to the operator.
 
+            PAYMENT_OUTCOME_UNKNOWN. Stripe did not say whether a card was charged. Complete the same
+            session again in a minute: the node asks about the same charge first, so the card is charged at
+            most once, also when another card is named. The seller has a record (`commerce.possible.{session
+            id}`) and a notice until then.
+
             X402_SETTLE_UNKNOWN. The x402 facilitator did not answer the settlement (a timeout, a
-            network failure or a server error), so whether the stablecoin moved is not known. The
+            network failure or a server error), or answered that it failed after the transfer was sent, so whether the stablecoin moved is not known. The
             pacing went back and the session is open again. The message tells the buyer not to pay
             again yet and names the checkout reference; the possible payment (payer address, proof
             nonce, amount) is stored for the seller as `commerce.possible.{session id}`, the seller
@@ -48414,7 +48441,9 @@ paths:
         again as on create, and a change of kind to `app` on a node name is
         rejected with 400 RESERVED_SUBDOMAIN. `origin` is the operator's decision on who
         the label belongs to (see SubdomainSiteRecord.origin); any other value is
-        400 INVALID_ORIGIN. 404 NOT_FOUND when the subdomain is not mapped. The node
+        400 INVALID_ORIGIN. Without `origin`, a mapping made a redirect here is the operator's,
+        and one made an app again is a publisher's unless an operator account made the mapping.
+        404 NOT_FOUND when the subdomain is not mapped. The node
         operator, or an agent of the operator holding `operator:admin`.
       tags: [Admin]
       security:
@@ -49748,7 +49777,8 @@ paths:
         its side; another app's token, an ecosystem app, a visitor from another node and the operator
         never write. A value at most `quota.memory_max_value_size_kb`; 422 `SECRET_IN_VALUE` for a value
         holding an API key, a token or a private key; 413 `QUOTA_EXCEEDED` past the key limit, or past a
-        byte limit when the app's owner cannot pay the excess; 409 `VERSION_CONFLICT` when
+        byte limit when the app's owner cannot pay for what the write adds there (`overage_morsels`: per
+        GB started, never again for what is already stored); 409 `VERSION_CONFLICT` when
         `expected_version` does not match.
       tags: [Apps]
       parameters:
@@ -50149,8 +50179,9 @@ paths:
         an append replaces it; with `keep` higher or lower the better `rankBy` value stays, and `kept`
         counts the rows that did not beat it. The space's `schema` binds every body; one bad row writes
         nothing. The bytes count in the app space quota. Past it the app's owner pays for the builders'
-        rows, and a row of anybody else is refused 413 `QUOTA_EXCEEDED`. A person's rows a minute count
-        every row written, a replaced one and one removed since too.
+        rows, and a row of anybody else is refused 413 `QUOTA_EXCEEDED`: it is not stored and the owner
+        pays nothing for it. The owner makes room by removing content or has the operator raise the
+        quota. A person's rows a minute count every row written, a replaced one and one removed since too.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -62051,8 +62082,8 @@ paths:
         ecosystem apps), personal access tokens, app grants, in-flight device authorizations, MCP
         OAuth refresh tokens and access tokens (each agent's credentials from before now stay refused
         after /enable), live connect-tunnel sockets and the open MCP sessions of the account and its
-        agents, on every process. The account, its knowledge and its memberships remain. Reversible
-        with /enable; an operator cannot deactivate themselves.
+        agents, on every process. The account, its knowledge and its memberships remain. What it sells
+        under a contract waits: the buyer is refused and charged nothing. Reversible with /enable; an operator cannot deactivate themselves.
       tags: [Admin]
       parameters:
         - name: name
@@ -109173,7 +109204,7 @@ paths:
       operationId: stripeWebhookForSeller
       tags: [Finance]
       summary: Per-seller Stripe webhook → accounting vouchers
-      description: 'Verifies the Stripe v1 signature against the seller''s endpoint secret (set via PUT /v1/commerce/payout/stripe webhook_secret — every seller runs their own Stripe account). Books payment_intent.succeeded as an income voucher, or marks the matching invoice paid when metadata.aimeat_reference matches; charge.refunded as an expense voucher; payout.paid as a transfer voucher. A full charge.refunded also ends what the payment bought: a package sold to an account, or a place''s package purchase or renewal, whose grant at the repository is revoked and whose automatic renewal stops (`detail` names it); a partial refund ends nothing. checkout.session.completed for the node''s hosted card page finishes the AIMEAT checkout it was for, a place''s package purchase, or the outside buyer''s data package purchase it was for (POST /v1/exchange/purchases/{id}/complete), in both cases only from a card page the node opened and by reading the payment back from Stripe; any other checkout.session.completed, or checkout.session.async_payment_succeeded, becomes an AI shopping agent''s order when a line names a product of the seller''s feed and Stripe reads the session as paid (an unpaid one answers action agent_order_not_yet_paid and takes no order). Idempotent by event id. Unknown owners and unconfigured endpoints answer 404 identically.'
+      description: 'Verifies the Stripe v1 signature against the seller''s endpoint secret (set via PUT /v1/commerce/payout/stripe webhook_secret — every seller runs their own Stripe account). Books payment_intent.succeeded as an income voucher, or marks the matching invoice paid when metadata.aimeat_reference matches; charge.refunded as an expense voucher; payout.paid as a transfer voucher. A full charge.refunded also ends what the payment bought: a package sold to an account, or a place''s package purchase or renewal, whose grant at the repository is revoked and whose automatic renewal stops (`detail` names it); a partial refund ends nothing. checkout.session.completed for the node''s hosted card page finishes the AIMEAT checkout it was for, a place''s package purchase, or the outside buyer''s data package purchase it was for (POST /v1/exchange/purchases/{id}/complete), in both cases only from a card page the node opened and by reading the payment back from Stripe. A page paid for a purchase that can no longer be completed with it is refunded (action checkout_payment_returned), and when Stripe does not answer or another request is completing the same purchase, the answer is 500, so Stripe sends the event again; any other checkout.session.completed, or checkout.session.async_payment_succeeded, becomes an AI shopping agent''s order when a line names a product of the seller''s feed and Stripe reads the session as paid (an unpaid one answers action agent_order_not_yet_paid and takes no order). Idempotent by event id. Unknown owners and unconfigured endpoints answer 404 identically.'
       parameters: [{ name: owner, in: path, required: true, schema: { type: string } }]
       requestBody:
         required: true

@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-22 — The request answers `unpublished`, true for a draft in a frame, on the draft origin and in
+ *     the App Catalog's preview, so the consent page says whose code asks (Jouni, 2026-12-22).
  *   2026-12-22 — An app may ask for datapackage:read:<name>, one data package and nothing else; the
  *     vocabulary answers it under `patterns`. An app that moves to it from storage:read asks nobody again.
  *   2026-12-22 — Authorize without `app` takes the app served at the redirect's own address, so a sign-in
@@ -254,7 +256,7 @@ interface PendingRequest {
   responseMode: 'query' | 'web_message'; // web_message → consent page postMessages the code to the popup-opener app
   manage: boolean; // true → consent page always shows the management screen (gear); false → may auto-approve an existing grant
   originBound: boolean; // redirect_uri verified to be THE per-app subdomain mapped to this app → own-app auto-approve eligible
-  unpublished?: boolean; // the frame's page said the code is a draft: never bound, and the token is a draft's
+  unpublished?: boolean; // not the published version (the frame's page said so, or the draft origin): never bound, the token is a draft's
   packageApp: boolean;  // a package installed this app: somebody else's code under the owner's name, never "own"
   prompt: '' | 'create' | 'key'; // OIDC prompt=create: the create-account form first; 'key': the code key field
   publishedByOther: string; // who published the live version when it is another account than the app's owner, else ''
@@ -430,6 +432,9 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     // The frame page of exactly this app is bound to it the way a per-app subdomain is: the node
     // serves that page for this app alone, and the page names only the app it was served for.
     let originBound = frame.bound;
+    // Code that is not the app's published version: the page that holds it in a frame says so, and a
+    // redirect on the app's draft origin shows it. The consent page tells the person.
+    let unpublished = req.query.bytes === 'unpublished';
     const appHostL = (config.appHost || '').toLowerCase();
     const coHostL = (config.coOriginEnabled ? (config.coHost || '') : '').toLowerCase();
     const rdHost = new URL(redirectUri).hostname.toLowerCase();
@@ -456,6 +461,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
         return res.status(400).json(error(config.nodeId, 'INVALID_REDIRECT_URI', 'redirect_uri subdomain is not bound to this app'));
       }
       originBound = draftOf === null;
+      if (draftOf !== null) unpublished = true;
     } else if (coHostL && rdHost !== coHostL && rdHost.endsWith('.' + coHostL)) {
       // A company address binds the same way, and it has to: without this an app could name a
       // company's origin as its redirect and harvest a code there in that company's name. The
@@ -469,7 +475,6 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     }
     // The page that holds the app in a frame says the code in it is not the published version (a draft), as
     // it says on the silent sign-in: the person always sees the screen, and the token works on the draft side.
-    const unpublished = req.query.bytes === 'unpublished';
     if (unpublished) originBound = false;
 
     const manage =String(req.query.manage ?? '') === '1';
@@ -522,6 +527,8 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // A package installed the app: the consent page shows the screen even to the app's owner.
       package_app: pending.packageApp,
       published_by_other: pending.publishedByOther || null,
+      // A draft, or other code that is not the published version: the page says so (Jouni, 2026-12-22).
+      unpublished: pending.unpublished === true,
       // 'create' when the app asked for the create-account form (signIn({ register: true })), 'key' for
       // the code key field (signIn({ key: true })).
       prompt: pending.prompt || null,

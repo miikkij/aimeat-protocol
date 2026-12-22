@@ -66,6 +66,8 @@
  *   2026-12-16 — Step 'AI settings' reads only the role bindings and OpenRouter settings that name the
  *     app's filename (listAllMemoryByKeyShape valueContains), not every account's (security review
  *     portion 23, F-824f202dd5).
+ *   2026-12-22 — Step 'held address' tells the operators of their redirects that led to the app
+ *     (services/subdomain/app-redirects.ts; Jouni, 2026-12-22).
  *   v1.8.1 — 2026-12-16 — Step 'held address' also holds a forward a move left to this app
  *     (held-app-labels.ts holdForwardsTo), so a released label never receives an old address's visitors.
  *   v1.8.0 — 2026-12-16 — Step 'ai act register': the app's entry in the node's EU AI Act use-case
@@ -224,9 +226,10 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
   // Its own address stays as a held name for this owner, and the hold's clock starts now
   // (services/held-app-labels.ts; secaudit2026oct22). The daily sweep starts it if this fails.
   // A forward another of the owner's apps left to this one (services/app/move-ops.ts) is held with it,
-  // so a later owner of the released label never receives that old address's visitors.
+  // so a later owner of the released label never receives that old address's visitors. An operator's
+  // redirect to this app stays, the operators are told, and this label is kept while it leads here.
   { name: 'held address', run: async c => {
-    await holdForwardsTo(c.storage, c.t.ownerName, c.t.filename, c.config.appHost);
+    await holdForwardsTo(c.storage, c.t.ownerName, c.t.filename, c.config);
     return holdAppLabels(c.storage, c.t.ownerName, c.t.filename);
   } },
   // The plan, or the structure page would list a deleted app as one being built.

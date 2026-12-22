@@ -4,11 +4,16 @@
  * SPDX-License-Identifier: MIT
  * @description Quota enforcement and overage charging — RFC §8.2, §8.4, §5.7.4, §15
  *
- * Memory:        default 10 MB total per agent, 10 morsels/MB/month overage
- * Storage:       default 100 MB total per agent, 100 morsels/GB/month overage
+ * Memory:        default 10 MB total per agent, 10 morsels per started MB past it
+ * Storage:       default 100 MB total per agent, 100 morsels per started GB past it
  * Micro-memory:  default 500 KB total per agent (hard limit)
  *
+ * A write pays for the units it starts past the quota, never for the excess that is there already, and
+ * a write that adds nothing passes and is free, over the quota or not (./quota/overage-units.ts).
+ *
  * @version-history
+ *   2026-12-22 — A write past the quota is charged for what it adds there; every write paid the whole
+ *     excess again (Jouni, 2026-12-22; security review portion 30, FY2 item 3).
  *   2026-12-22 — checkStorageQuota takes `replacesKey`: a file stored over one with the same key counts
  *     the difference, for a person's file and an app space's. Both sizes counted, so a new version of a
  *     file near the quota was billed or refused for space it did not take (security review portion 30, C1).
@@ -44,6 +49,10 @@ import { checkMemoryQuotaAlarm } from './quota-alarm.js';
 import { writesToOwnStore } from './file-store/file-store-resolver.js';
 import { parseAppSpaceOwner } from '../utils/app-id.js';
 import { checkAppSpaceQuota } from './app-space/quota.js';
+import { startedUnits } from './quota/overage-units.js';
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
 
 /**
  * The account whose balance pays an overage: the one on this node behind the principal, or none. An
@@ -128,8 +137,9 @@ export interface QuotaCheckResult {
     allowed: boolean;
     currentBytes: number;
     quotaBytes: number;
+    /** Bytes past the quota after the write. */
     overageBytes: number;
-    /** Morsels that will be charged for overage (0 if within quota). */
+    /** Morsels this write pays: for the units it starts past the quota, 0 within it. */
     overageMorsels: number;
     /** If not allowed and no overage charging possible, this explains why. */
     reason?: string;
@@ -139,8 +149,8 @@ export interface QuotaCheckResult {
 
 /**
  * Check if a memory write of `additionalBytes` would exceed the quota.
- * If the agent has enough morsels, overage is allowed and charged.
- * `replacingBytes` is subtracted first (for updates to existing keys).
+ * If the agent has enough morsels, overage is allowed, and the caller charges what the write adds.
+ * `replacingBytes` is subtracted first (for updates to existing keys): a write that adds nothing passes.
  */
 export async function checkMemoryQuota(
     config: AimeatConfig,
@@ -153,16 +163,15 @@ export async function checkMemoryQuota(
 ): Promise<QuotaCheckResult> {
     const currentBytes = knownCurrentBytes ?? await getMemoryTotalBytes(storage, gaii);
     const projectedBytes = currentBytes - replacingBytes + additionalBytes;
-    const quotaBytes = config.memoryQuotaMb * 1024 * 1024;
+    const quotaBytes = config.memoryQuotaMb * MB;
 
     if (projectedBytes <= quotaBytes) {
         return { allowed: true, currentBytes, quotaBytes, overageBytes: 0, overageMorsels: 0 };
     }
 
-    // Over quota — check if owner can pay overage morsels from GHII balance
+    // Over quota — check if owner can pay, from the GHII balance, for what this write adds there
     const overageBytes = projectedBytes - quotaBytes;
-    const overageMb = Math.ceil(overageBytes / (1024 * 1024));
-    const overageMorsels = overageMb * config.memoryOverageMorselsPerMbMonth;
+    const overageMorsels = startedUnits(currentBytes - quotaBytes, overageBytes, MB) * config.memoryOverageMorselsPerMbMonth;
 
     if (overageMorsels === 0) {
         return { allowed: true, currentBytes, quotaBytes, overageBytes, overageMorsels: 0 };
@@ -228,26 +237,30 @@ export async function checkStorageQuota(
     if (additionalBytes > 0 && await writesToOwnStore({ storage, config }, gaii, storeChoice, { size: additionalBytes, mimeType })) {
         return { allowed: true, currentBytes, quotaBytes: config.storageQuotaMb * 1024 * 1024, overageBytes: 0, overageMorsels: 0 };
     }
-    const added = additionalBytes + inFlightBytes - replacingBytes;
-    const projectedBytes = currentBytes + added;
-    const quotaBytes = config.storageQuotaMb * 1024 * 1024;
+    const added = additionalBytes - replacingBytes;
+    const projectedBytes = currentBytes + inFlightBytes + added;
+    const quotaBytes = config.storageQuotaMb * MB;
 
     if (projectedBytes <= quotaBytes || (replacingBytes > 0 && added <= 0)) {
         return { allowed: true, currentBytes, quotaBytes, overageBytes: 0, overageMorsels: 0 };
     }
 
+    // The unit is 1 GB, so the first bytes past the quota start one. The balance must cover this write
+    // and the ones in flight beside it, which nobody has paid for yet; the charge is this write's own.
     const overageBytes = projectedBytes - quotaBytes;
-    const overageGb = Math.ceil(overageBytes / (1024 * 1024 * 1024)) || 1; // minimum 1 GB billing unit
-    const overageMorsels = overageGb * config.storageOverageMorselsPerGbMonth;
+    const perGb = config.storageOverageMorselsPerGbMonth;
+    const overageMorsels = startedUnits(overageBytes - added, overageBytes, GB) * perGb;
+    const toCover = startedUnits(currentBytes - quotaBytes, overageBytes, GB) * perGb;
+    if (toCover === 0) return { allowed: true, currentBytes, quotaBytes, overageBytes, overageMorsels };
 
     const owner = payingAccountOf(gaii);
     const ghiiRecord = owner ? await storage.getGHIIByOwner(owner) : null;
     const balance = ghiiRecord?.morselBalance ?? 0;
-    if (!ghiiRecord || balance < overageMorsels) {
+    if (!ghiiRecord || balance < toCover) {
         return {
             allowed: false, currentBytes, quotaBytes, overageBytes, overageMorsels,
-            reason: `Storage quota exceeded (${(projectedBytes / (1024 * 1024)).toFixed(2)}MB / ${config.storageQuotaMb}MB). ` +
-                `Overage costs ${overageMorsels} morsels but balance is ${balance}.`,
+            reason: `Storage quota exceeded (${(projectedBytes / MB).toFixed(2)}MB / ${config.storageQuotaMb}MB). ` +
+                `Overage costs ${toCover} morsels but balance is ${balance}.`,
         };
     }
 

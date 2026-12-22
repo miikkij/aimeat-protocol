@@ -163,7 +163,7 @@ try {
         expectRefusal(await add(B.token, { domain: `b${stamp}.test` }), 404, 'NOT_FOUND');
     });
 
-    await test('A adds a domain: 201, the TXT and A records to add, the owner\'s turn, the operators told; nothing answers there yet', async () => {
+    await test('A adds a domain: 201, the TXT and A records to add, the owner\'s turn, the operators told; the app does not answer there yet', async () => {
         const r = await add(A.token, { domain: `https://${MAIN.toUpperCase()}/` });
         assert(r.status === 201 && r.body.data.outcome === 'added', `${r.status} ${JSON.stringify(r.body)}`);
         const d = r.body.data.domain;
@@ -173,7 +173,12 @@ try {
         const n = await call('/v1/notifications?limit=50', { token: op.token });
         assert(JSON.stringify(n.body).includes('app_domain_added'), 'the operator was not told');
         const page0 = await at(MAIN);
-        assert(page0.status === 404 && page0.body === 'Nothing is served at this address.', `before its DNS was right: ${page0.status} ${page0.body.slice(0, 120)}`);
+        // Until 2026-12-22 this read 404: a claimed name that led nowhere was silent. Decided 2026-12-22 (Jouni):
+        // an unproven name never makes the node silent on that host, so it answers as it answers a name
+        // nobody claimed. The claim serves no app there.
+        const unclaimed = await at(`nobody${stamp}.test`);
+        assert(page0.status === unclaimed.status && page0.body !== 'Nothing is served at this address.' && !page0.body.includes(APP_TEXT),
+            `before its DNS was right: ${page0.status} (an unclaimed name: ${unclaimed.status}) ${page0.body.slice(0, 120)}`);
     });
 
     await test('FAILURE: another app cannot take the domain, and A cannot add it twice', async () => {

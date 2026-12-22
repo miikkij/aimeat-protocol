@@ -31,6 +31,9 @@
  *   const outcome = await authoriseMeteredCall({ config, storage, caller, product });
  *   if (outcome.kind === 'settled') { try { …invoke… } catch { await outcome.refund(); } }
  * @version-history
+ *   v1.7.0 — 2026-12-22 — `seller_deactivated`: a paid contract waits while its seller's account is
+ *     deactivated, refused before the metering, the pacing and the settlement. A grant and a contract
+ *     that costs the buyer nothing go on (Jouni, 2026-12-22).
  *   v1.6.0 — 2026-12-16 — An allowed use of a forwarded call is noted for the provider's view of where its users came from (federation phase A.4).
  *   v1.5.0 — 2026-12-13 — A sold AI function's coordinate `aifn:<owner>/<name>` names its seller and counts as an exchange sale.
  *   v1.4.2 — 2026-11-04 — The actor kind is usageActorOfRoles (services/caller-facts.ts), the same
@@ -84,6 +87,7 @@ import { isPartyRef } from '../parties/contract.js';
 import type { UsageActorKind, UsageOutcome, UsageSurface } from '../../storage/interface.js';
 import { usageActorOfRoles } from '../caller-facts.js';
 import { noteMemberUse } from '../federation/member-act/money.js';
+import { deactivatedSince } from '../account/deactivated.js';
 
 /** The permission a hosted app needs before it may draw on its owner's contracts. */
 export const SPEND_SCOPE = 'contract:spend';
@@ -118,6 +122,8 @@ export type MeteredOutcome =
   | { kind: 'app_cap_reached'; capMorsels: number; spentMorsels: number }
   /** A right exists but is not usable right now. */
   | { kind: 'inactive'; entitlement: MeteredEntitlement }
+  /** The seller's account is deactivated (`since`, YYYY-MM-DD): the paid contract waits. Nothing was charged. */
+  | { kind: 'seller_deactivated'; entitlement: MeteredEntitlement; since: string }
   | { kind: 'refused_rate'; entitlement: MeteredEntitlement }
   | { kind: 'refused_budget'; entitlement: MeteredEntitlement }
   /** A provider's grant has reached the ceiling they were willing to carry. */
@@ -353,6 +359,14 @@ export async function authoriseMeteredCall(args: MeteredCallArgs): Promise<Meter
   return outcome;
 }
 
+/** Does this right cost its buyer anything: a price of any model, or the pacing? A provider's grant never does. */
+function costsTheBuyer(config: AimeatConfig, ent: MeteredEntitlement): boolean {
+  if (ent.grant) return false;
+  const p = ent.pricing;
+  const price = Math.max(ent.pricePerCall, p.model === 'bundle' ? p.blockPrice : 0, p.model === 'subscription' ? p.periodPrice : 0);
+  return price > 0 || resolvePacingToll(config, ent.tollMorsels) > 0;
+}
+
 async function decideMeteredCall(args: MeteredCallArgs): Promise<MeteredOutcome> {
   const { config, storage, caller, product, session } = args;
 
@@ -373,6 +387,17 @@ async function decideMeteredCall(args: MeteredCallArgs): Promise<MeteredOutcome>
   //    every path that actually charges re-checks the permission (see below and paywall.ts step 3.9).
   const ent = await readEntitlementForCall(storage, caller, product.ext, product.action);
   if (!ent) return { kind: 'no_right' };
+
+  // 2a. A paid contract waits while its seller's account is deactivated, whatever it sells (a data
+  //     package, an extension action, an app tool, a function, agent work): nobody answers for the sale
+  //     then, as for a buyer with no account here (exchange/party-buy.ts). Asked before the limits, the
+  //     pacing and the settlement, so nothing is counted or charged. The contract is not touched, and it
+  //     works again when the account opens. What costs the buyer nothing goes on: the data a deactivated
+  //     account left to the node's people stays.
+  if (ent.state === 'active' && costsTheBuyer(config, ent)) {
+    const since = await deactivatedSince(storage, ent.providerGhii);
+    if (since) return { kind: 'seller_deactivated', entitlement: ent, since };
+  }
 
   // 2b. A hosted app spends its OWNER's money. Reading their memory and buying on their behalf are
   //     different favours, and an app grant presents the owner's own GHII, so without this the

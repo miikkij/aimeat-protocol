@@ -16,6 +16,8 @@
  * @structure sweepLapsedMemberships(storage, config) → { swept, revoked, failed }
  * @usage started from server-bootstrap/service-init.ts on a low-frequency timer
  * @version-history
+ *   v1.4.0 — 2026-12-22 — The hourly run also ends the checkouts whose completion stopped after their payment
+ *     (commerce/session-close.ts sweepStoppedCheckouts; security review portion 34, F-4abec88323).
  *   v1.3.0 — 2026-12-17 — A lapsed membership ends through member-end.ts endMembership: every free grant
  *     under the app is taken back, also when the row listed no offerings (coherence C3), the notice goes
  *     to the member's address of whatever node (remark 12), and a row a renewal extended after the list
@@ -39,6 +41,7 @@ import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { sweepGuestPurchases } from '../../commerce/membership-guest.js';
 import { sweepProductPurchases } from '../../commerce/product-sale.js';
+import { sweepStoppedCheckouts } from '../../commerce/session-close.js';
 
 export interface SweepResult {
   swept: number;
@@ -134,6 +137,8 @@ export async function sweepLapsedMemberships(
     await sweepGuestPurchases(storage).catch(err => logger.warn('app-member sweep: old membership purchases were not cleared', { error: String(err) }));
     // And the purchases of one product of an app: never paid, refunded, or past their end (commerce/product-sale.ts).
     await sweepProductPurchases(storage).catch(err => logger.warn('app-member sweep: old product purchases were not cleared', { error: String(err) }));
+    // And the checkouts whose completion stopped after their payment (commerce/session-close.ts).
+    await sweepStoppedCheckouts(storage, config).catch(err => logger.warn('app-member sweep: stopped checkouts were not ended', { error: String(err) }));
   }
   return out;
 }
