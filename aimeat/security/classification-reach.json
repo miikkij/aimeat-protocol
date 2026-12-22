@@ -2061,6 +2061,12 @@
       },
       "why": "Written 2026-12-22 (which app a data product comes from and who reads it), the node's own read: the owner's own data product definitions (dataproducts.*, a reserved, service-owned prefix). The app or product name, the table, the columns and the map's own sentence are answered to the owner's own principals; anybody else who may read the app's data map is told the name and title of the products whose package the service recorded as public, and nothing more."
     },
+    "src/services/dataproduct/history.ts": {
+      "reads": {
+        "getStorageFile": 2
+      },
+      "why": "Written 2026-12-23 (a data product's collected history), the node's own read: the descriptor and the tables of the product's own last version, to put its earlier days into the next version. Nothing is shown here. The next version carries the label sources of the version read (versionLabelSources), so a reader those labels keep out reads no row of it, and it is refused an audience wider than its earlier days' sources (audienceRefusal)."
+    },
     "src/services/dataproduct/on-change.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1,
@@ -2076,9 +2082,9 @@
     },
     "src/services/dataproduct/scheduled-job.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-11-01 (WP9c), the node's own read: the data product definition (dataproducts.<name>, service-owned) a run after a source change is for, to find its maker (runAs). Nothing is shown; the run reads the sources through the source readers."
+      "why": "Reviewed 2026-11-01 (WP9c), the node's own read: the data product definition (dataproducts.<name>, service-owned) a run after a source change is for, to find its maker (runAs), and since 2026-12-23 the same definition at a scheduled run, to tell whether it also runs on a source change. Nothing is shown; the run reads the sources through the source readers."
     },
     "src/services/dataproduct/service.ts": {
       "reads": {

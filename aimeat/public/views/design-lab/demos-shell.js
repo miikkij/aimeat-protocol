@@ -10,6 +10,7 @@
  * @structure SHELL_DEMOS — { [id]: { variants: [{ name, render(ex) }], height?, emptyNote? } }
  * @usage import { SHELL_DEMOS } from './demos-shell.js';
  * @version-history
+ *   v1.6.0 — 2026-12-23 — DataTable with a sortable head.
  *   v1.5.0 — 2026-11-01 — DataTable form + stack: a table of fields that stacks on a phone (WP9c).
  *   v1.4.0 — 2026-09-30 — NodeUpdateNotice's tag.
  *   v1.3.0 — 2026-09-27 — The start page setting's dialog and footer drawn by the component (live: they
@@ -84,6 +85,7 @@ export const SHELL_DEMOS = {
   collapsible: one('open', () => html`<${Collapsible} title="Details" open=${true} onToggle=${noop}><p>What opens.</p><//>`),
   'data-table': { variants: [
     { name: 'default', render: () => html`<${DataTable} headers=${['Name', 'State']} rows=${[['alpha', 'on'], ['beta', 'off']]} />` },
+    { name: 'sortable: a head the reader presses to sort', render: () => html`<${DataTable} headers=${[{ label: 'Day', onSort: noop, sorted: 'desc' }, { label: 'Open', onSort: noop }]} rows=${[['22.12.2026', '23'], ['21.12.2026', '24']]} />` },
     { name: 'compact: rows to choose from in a dialog', render: () => html`<${DataTable} compact headers=${['', 'App', 'Versions', 'Status']} rows=${[
       [html`<${Check} checked=${true} onChange=${noop} ariaLabel="Harbour Studio" />`, 'Harbour Studio', '3', html`<${Mark} kind="status" tone="fine">new<//>`],
       [html`<${Check} checked=${false} onChange=${noop} ariaLabel="Lumo Bakery" />`, 'Lumo Bakery', '1',

@@ -21,6 +21,9 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const { outcome } = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-23 — A product with a history (./history.ts): the build marks today's rows with their day and
+ *     adds the earlier days of the version before, and the publish names that version, so no day another
+ *     run added is lost. The version says what its rows are (`content`).
  *   2026-12-22 — A run that would take a table or a column away from its readers, or change a type, is
  *     refused with SHAPE_CHANGED unless the caller accepts it (acceptShapeChange); a preview says it.
  *   2026-12-22 — AUDIENCE_WIDER_THAN_SOURCE over an extension source names what its action read.
@@ -48,7 +51,8 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import type { PublishInput, TableSchema } from '../datapackage/contract.js';
-import { publishPackage } from '../datapackage/store.js';
+import type { HistoryOrigin } from '../datapackage/audience-record.js';
+import { publishPackage, VERSION_MOVED } from '../datapackage/store.js';
 import { versionSourceTargets } from '../datapackage/source-labels.js';
 import { inferSchema, validateRows, type ValidationIssue } from '../datapackage/table.js';
 import { datapackagePublishGate, askAfterPublish } from '../datapackage/publish-ask.js';
@@ -65,6 +69,10 @@ import { combineSources, type Combined } from './combine.js';
 import { currentTablesOf, columnHadValue } from '../datapackage/current-tables.js';
 import { settleSource, settleTables, shapeRefusal, usesColumn, type ShapeChange } from './shape.js';
 import { affectedBy, consumersOf } from './data-links.js';
+import {
+    audienceRefusal, columnTaken, dayIn, historyBase, historyTooLarge, markDay, mergeHistory, nextState, personalOutputs, personalRefusal, pruneHistory,
+} from './history.js';
+import { zoneOf } from './history-clock.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
 import { readRecordsSource, readAppSource, readMemorySource } from './sources-memory.js';
 import { readExtensionSource, readFileSource, readDatapackageSource } from './sources-io.js';
@@ -78,6 +86,8 @@ export interface BuildContext {
     schedule?: string;
     /** The caller accepts, for this build, that the shape its readers rely on changes (./shape.ts). */
     acceptShapeChange?: boolean;
+    /** The definition is being made now by the owner or an agent of theirs: its history.confirm_personal counts. */
+    mayConfirm?: boolean;
 }
 
 /** One source, read by its kind. */
@@ -104,6 +114,20 @@ export interface Prepared {
     changes: ShapeChange[];
     /** What to remember of each source when this build publishes. */
     shapes: Record<string, SourceShape>;
+    /** The personal columns this build publishes, the ones only earlier days have included. */
+    personal: string[];
+    /** The tables of the current state, before the earlier days are added. `combined` has both. */
+    today: Combined['resources'];
+    /** What a product with a history builds on, and what its history is made of after this build. */
+    history?: BuiltHistory;
+}
+
+interface BuiltHistory {
+    since: string;
+    state: HistoryOrigin;
+    /** The version the package stood on when the earlier days were read. */
+    current?: string;
+    labelSources: ResolvedSource['labelSources'];
 }
 
 /** Where a missing column of a source is published: its output name, and its table when each source has its own. */
@@ -117,6 +141,8 @@ function publishedAt(def: DataProductDefinition, source: string, column: string,
 /** Read every source, combine, and name what a publish at the definition's audience would refuse. */
 export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition): Promise<Prepared> {
     const exporting = def.visibility !== 'private';
+    // The day of the state is the one its reading began on.
+    const day = def.history ? dayIn(new Date(), await zoneOf(ctx.deps, ctx.caller.ownerGhii, def)) : '';
     const sources: ResolvedSource[] = [];
     const lost: Array<{ source: string; column: string }> = [];
     const shapes: Record<string, SourceShape> = {};
@@ -127,17 +153,36 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
         shapes[spec.id] = settled.shape;
         lost.push(...settled.missing.map(column => ({ source: spec.id, column })));
     }
-    const built = combineSources(def, sources);
+    const stateNow = combineSources(def, sources);
+    const taken = def.history && columnTaken(def.history, stateNow.resources);
+    if (taken) throw taken;
+    const built: Combined = def.history ? { ...stateNow, resources: markDay(stateNow.resources, def.history.column, day) } : stateNow;
     const ownerGhii = ctx.caller.ownerGhii;
     const store = { storage: ctx.deps.storage, config: ctx.deps.config };
     const current = await currentTablesOf(store, ownerGhii, def.name);
     const compared = await settleTables(current, built, (table, column) => columnHadValue(store, ownerGhii, def.name, current!, table, column));
-    const combined: Combined = { ...built, resources: compared.resources };
+    const earlier = def.history ? await historyBase(ctx.deps, ownerGhii, def) : null;
+    const combined: Combined = {
+        ...built,
+        resources: def.history ? mergeHistory(earlier!.base, compared.resources, def.history, day) : compared.resources,
+        ...(def.history ? { transformations: [...built.transformations, { by: 'aimeat.dataproduct', what: `one state per day, marked in ${def.history.column} and kept ${def.history.keep_months} months` }] } : {}),
+    };
     const changes: ShapeChange[] = [
         ...lost.map(l => ({ kind: 'source_column_missing' as const, ...l, ...publishedAt(def, l.source, l.column, built) })),
         ...compared.changes,
     ];
-    const allowed = narrowest(sources.map(s => s.audience));
+    let history: BuiltHistory | undefined;
+    if (def.history) {
+        const state = nextState(earlier!.base, sources.map(s => ({ address: s.provenance.address, audience: s.audience })), personalOutputs(def, combined.personalIncluded), combined.resources);
+        history = {
+            since: earlier!.base?.since ?? new Date().toISOString(), state, labelSources: earlier!.base?.labelSources ?? [],
+            ...(earlier!.current ? { current: earlier!.current } : {}),
+        };
+    }
+    // A personal column of an earlier day counts too, whatever source the definition reads it from now.
+    const now = new Set(personalOutputs(def, combined.personalIncluded).map(p => p.name));
+    const personal = [...combined.personalIncluded, ...new Set((history?.state.personal ?? []).map(p => p.name).filter(c => !now.has(c)))];
+    const allowed = narrowest([...sources.map(s => s.audience), ...(history ? [history.state.audience] : [])]);
     let refusal: DataProductError | undefined;
     const tooWide = sources.find(s => !audienceFits(def.visibility, s.audience));
     if (tooWide) {
@@ -149,10 +194,15 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
                   + 'The workspace\'s creator or an organism admin can define the product for the whole organism, or open the workspace to every member, and then you can.'
                 : ''), 409, tooWide.id,
             { allowed, source_kind: tooWide.provenance.kind, source_audience: tooWide.audience });
-    } else if (def.visibility === 'public' && combined.personalIncluded.length && !def.confirmPersonalPublic) {
+    } else if (def.visibility === 'public' && personal.length && !def.confirmPersonalPublic) {
         refusal = new DataProductError(PERSONAL_DATA_PUBLIC,
-            `The columns ${combined.personalIncluded.join(', ')} are data the data map marks personal, and the product would be public. `
+            `The columns ${personal.join(', ')} are data the data map marks personal, and the product would be public. `
             + 'Nothing was written. Leave those columns out, choose a narrower audience, or, when the owner agrees, define it again with confirm_personal_public: true.', 409);
+    }
+    if (def.history && history) {
+        refusal ??= audienceRefusal(def.visibility, history.state)
+            ?? personalRefusal(def.history, history.state.personal, !!ctx.mayConfirm)
+            ?? historyTooLarge(ctx.deps, combined.resources, def.history);
     }
     const rows = combined.resources.reduce((n, r) => n + r.rows.length, 0);
     const fetchedAt = Object.fromEntries(sources.map(s => [s.id, s.fetchedAt]));
@@ -178,8 +228,11 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
         },
         ...(def.confirmPersonalPublic ? { confirmPersonalPublic: true } : {}),
         ...(def.retention ? { retentionPolicy: def.retention } : {}),
+        ...(def.history && history
+            ? { content: { kind: 'time_series' as const, timeColumn: def.history.column, history: { keepMonths: def.history.keep_months, since: history.since } } }
+            : def.content ? { content: def.content } : {}),
     };
-    return { sources, combined, input, allowed, changes, shapes, ...(refusal ? { refusal } : {}) };
+    return { sources, combined, today: compared.resources, personal, input, allowed, changes, shapes, ...(history ? { history } : {}), ...(refusal ? { refusal } : {}) };
 }
 
 /** The refusal of a build that changes the shape, with the owner's own apps and products it reaches. */
@@ -207,7 +260,8 @@ export async function previewProduct(ctx: BuildContext, def: DataProductDefiniti
         name: def.name, audience: def.visibility, allowed_audience: prepared.allowed,
         sources: sources.map(s => ({ id: s.id, kind: s.provenance.kind, address: s.provenance.address, rows: s.rows.length, audience: s.audience,
             ...(s.personal.size ? { personal_columns: [...s.personal] } : {}) })),
-        resources: combined.resources.map(r => ({ name: r.name, row_count: r.rows.length, schema: schemas[r.name], rows: r.rows.slice(0, PREVIEW_ROWS) })),
+        // With a history: how many rows the version would have, and the first ones of today's state.
+        resources: combined.resources.map((r, i) => ({ name: r.name, row_count: r.rows.length, schema: schemas[r.name], rows: prepared.today[i]!.rows.slice(0, PREVIEW_ROWS) })),
         transformations: combined.transformations,
         validation: { ok: issues.length === 0, issues },
         ...(prepared.changes.length ? { shape_changes: prepared.changes } : {}),
@@ -244,11 +298,26 @@ export interface RunOutcome {
     publish_request?: unknown; warnings?: unknown[];
 }
 
+/** What a run that published leaves for the definition to remember (./service.ts recordRun). */
+export interface RunMemory { sourceShapes: Record<string, SourceShape> }
+
+/** How many times a history is built again when another process published in between. */
+const HISTORY_TRIES = 3;
+
 /**
- * Build and publish one version. Throws DataProductError; nothing is stored when it throws. `shapes` is
- * what the run saw of each source, for the definition to remember (./service.ts recordRun).
+ * Build and publish one version. Throws DataProductError; nothing is stored when it throws. `remember` is
+ * what the run saw of each source and what the history is made of.
  */
-export async function runProduct(ctx: BuildContext, def: DataProductDefinition): Promise<{ outcome: RunOutcome; shapes: Record<string, SourceShape> }> {
+export async function runProduct(ctx: BuildContext, def: DataProductDefinition): Promise<{ outcome: RunOutcome; remember: RunMemory }> {
+    for (let left = HISTORY_TRIES; ; left--) {
+        try { return await buildAndPublish(ctx, def); } catch (e) {
+            // The days that version added are read in the next try.
+            if (!(e instanceof DataProductError && e.code === VERSION_MOVED) || left <= 1) throw e;
+        }
+    }
+}
+
+async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): Promise<{ outcome: RunOutcome; remember: RunMemory }> {
     const prepared = await prepareBuild(ctx, def);
     if (prepared.refusal) throw prepared.refusal;
     if (prepared.changes.length && !ctx.acceptShapeChange) throw await refusalOfShape(ctx, def, prepared.changes);
@@ -259,7 +328,7 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
     const gate = await datapackagePublishGate(store, ctx.caller, ctx.app, ownerGhii, def.name, def.visibility);
     if (gate.kind === 'refused') throw new DataProductError(gate.code, gate.message, gate.status);
     // The version keeps the labels of the items its rows were copied from (datapackage/source-labels.ts).
-    const labelSource = await versionSourceTargets(store, prepared.sources.flatMap(s => s.labelSources ?? []));
+    const labelSource = await versionSourceTargets(store, [...prepared.sources.flatMap(s => s.labelSources ?? []), ...(prepared.history?.labelSources ?? [])]);
     const out = await publishPackage(store, ownerGhii, { ...prepared.input, ...(gate.visibility !== undefined ? { visibility: gate.visibility } : {}) }, {
         gaii: ctx.caller.principal, kind: 'dataproduct', ref: `dataproducts.${def.name}`,
         ...(ctx.schedule ? { schedule: ctx.schedule } : scheduleLabelOf(def) ? { schedule: scheduleLabelOf(def) } : {}),
@@ -270,14 +339,16 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
         // personal columns the run includes; a confirmation in the definition stands for the owner only
         // on a run a person started (datapackage/personal-guard.ts, F-13af3a5d43).
         ...(ctx.app ? { app: ctx.app } : {}),
-        ...(prepared.combined.personalIncluded.length ? { personalColumns: prepared.combined.personalIncluded } : {}),
-    }, { labelSource });
+        ...(prepared.personal.length ? { personalColumns: prepared.personal } : {}),
+    }, { labelSource, history: prepared.history?.state ?? null, ...(prepared.history?.current ? { expectCurrent: prepared.history.current } : {}) });
     if (!out.ok) {
         const first = out.issues?.[0];
         const detail = first ? ` First: row ${first.row ?? '?'}, field "${first.field ?? '?'}": ${first.message}.` : '';
         throw new DataProductError(out.code, out.message + detail,
-            out.code === 'QUALITY_GATE' ? 422 : out.code === PERSONAL_DATA_PUBLIC || out.code === PACKAGE_WITHDRAWN ? 409 : 400);
+            out.code === 'QUALITY_GATE' ? 422 : out.code === PERSONAL_DATA_PUBLIC || out.code === PACKAGE_WITHDRAWN || out.code === VERSION_MOVED ? 409 : 400);
     }
+    // Each version has the whole history, so the ones made since it began are kept to the newest few.
+    if (prepared.history) await pruneHistory(ctx.deps, ownerGhii, def.name, out.contentHash, prepared.history.since);
     emitChange('files');
     // The gate's request, or the one a confirmation the run may not give on its own files.
     const asked = await askAfterPublish(store, ctx.caller.owner, ownerGhii, def.name, out, gate, () => requesterOf(store, ctx.caller, ctx.app))
@@ -291,5 +362,5 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
         ...(asked.publish_request ? { publish_request: asked.publish_request } : {}),
         ...(asked.warnings?.length ? { warnings: asked.warnings } : {}),
     };
-    return { outcome, shapes: prepared.shapes };
+    return { outcome, remember: { sourceShapes: prepared.shapes } };
 }

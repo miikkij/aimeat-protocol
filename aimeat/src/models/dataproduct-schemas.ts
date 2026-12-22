@@ -11,6 +11,7 @@
  *   DataProductBodySchema · DataProductRunBodySchema
  * @usage router.put('/v1/dataproducts/:name', ..., validateBody(DataProductBodySchema, config.nodeId), handler)
  * @version-history
+ *   2026-12-23 — `content` and `history`.
  *   2026-12-22 — `aggregate` (DataProductAggregateSchema): summary tables in place of the rows.
  *   2026-12-22 — The run body takes `accept_shape_change`.
  *   v1.3.0 — 2026-11-01 — `attribution` and `i18n` (DataProductWordsSchema, DataProductI18nSchema; WP10e).
@@ -71,6 +72,16 @@ export const DataProductScheduleSchema = z.object({ cron: name.optional(), timez
 
 export const DataProductRetentionSchema = z.object({ keep: z.number().int().min(1).max(1000), unit: z.enum(['versions', 'months']).optional() }).nullable();
 
+/** What the rows are, and the date column that says when each is from (services/datapackage/content.ts). */
+export const DataContentSchema = z.object({ kind: z.enum(['current', 'time_series', 'events']), time_column: name.optional() }).strict();
+
+/** The history a product collects of itself, one state per day (services/dataproduct/history.ts). */
+export const DataProductHistorySchema = z.object({
+    keep_months: z.number().int().min(1).max(120).optional(), column: name.optional(), confirm_personal: z.boolean().optional(),
+    /** Written by the node; accepted and ignored, so what `get` answers can be sent back. */
+    confirmed: z.object({ by: id, at: id, columns: z.array(name).max(500) }).optional(),
+}).strict().nullable();
+
 export const DataProductVisibilitySchema = z.string().regex(/^(private|members|public|organism:[A-Za-z0-9][A-Za-z0-9_-]{0,127})$/).max(INPUT_LIMITS.id);
 
 /** The words of a product in one language. */
@@ -97,6 +108,8 @@ export const DataProductBodySchema = z.object({
     aggregate: DataProductAggregateSchema.optional(),
     schedule: DataProductScheduleSchema.optional(),
     retention: DataProductRetentionSchema.optional(),
+    content: DataContentSchema.optional(),
+    history: DataProductHistorySchema.optional(),
     visibility: DataProductVisibilitySchema.optional(),
     confirm_personal_public: z.boolean().optional(),
 }).strict();

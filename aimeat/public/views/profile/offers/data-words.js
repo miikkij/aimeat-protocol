@@ -13,6 +13,7 @@
  *   LICENCE_URLS
  * @usage const w = wordsOf(descriptor);   // { title, description, attribution }
  * @version-history
+ *   v1.2.0 — 2026-12-23 — transformWords says a collected history: one state a day and how long it is kept.
  *   v1.1.0 — 2026-12-22 — transformWords says a summary: what it was grouped by and what each figure counts.
  *   v1.0.0 — 2026-11-01 — Initial (WP10e A1-A3, B4).
  */
@@ -144,6 +145,8 @@ export function transformWords(what) {
   }
   m = /^left out (\S+), which the data map marks personal$/.exec(s);
   if (m) return d('transform.personalOut', { column: m[1] });
+  m = /^one state per day, marked in (.+) and kept (\d+) months?$/.exec(s);
+  if (m) return d('transform.history', { column: m[1], n: m[2] });
   m = /^union of (.+)$/.exec(s);
   if (m) return d('transform.union', { ids: m[1] });
   m = /^left join of (\S+) with (\S+) on (\S+) = (\S+)$/.exec(s);

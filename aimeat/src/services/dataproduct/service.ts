@@ -39,6 +39,8 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-23 — `history`: a product that collects one runs once a day even with no clock of its own, its
+ *     runs wait for each other, and the owner's confirmation of personal data is kept with its columns.
  *   2026-12-22 — get and list answer `origins`, the owner's own apps and products the data comes from,
  *     and list names the readers (`consumer_refs`) beside their count (./data-links.ts).
  *   2026-12-22 — The package pointer, which every reader reads, gets a failed run's code and not its
@@ -80,7 +82,9 @@ import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf, shareView } f
 import { shareReadStats } from '../parties/read-stats.js';
 import { productListFacts } from './list-facts.js';
 import { intermediationMode } from '../data-intermediation/gate.js';
-import { prepareBuild, previewProduct, runProduct, type BuildContext, type RunOutcome } from './build.js';
+import { prepareBuild, previewProduct, runProduct, type BuildContext, type RunMemory, type RunOutcome } from './build.js';
+import { confirmationOf, oneAtATime, personalRefusal } from './history.js';
+import { dailyCron, zoneOf } from './history-clock.js';
 import { DATAPRODUCT_SCHEDULE_KIND } from './schedule-input.js';
 import type { SourceDeps } from './source-common.js';
 
@@ -156,7 +160,9 @@ function scheduleCallerOf(ctx: DataProductCtx): ScheduleWriteCaller {
 async function syncSchedule(ctx: DataProductCtx, def: DataProductDefinition): Promise<{ schedule: ScheduledJobRecord | null } | { ok: false; status: number; code: string; message: string }> {
     const existing = await schedulesOf(ctx, def.name);
     // A product that runs on a source change has no clock: every schedule record of it goes.
-    const want = def.schedule?.cron ? def.schedule as { cron: string; timezone?: string } : null;
+    // One with a history has a daily one all the same: a day nothing changed on has its state too.
+    const want = def.schedule?.cron ? def.schedule as { cron: string; timezone?: string }
+        : def.history ? { cron: dailyCron(def.name), timezone: await zoneOf(ctx.deps, ctx.caller.ownerGhii, def) } : null;
     const keep = want ? existing.find(j => j.cron === want.cron && (j.timezone ?? undefined) === want.timezone && j.createdBy === ctx.caller.principal) : undefined;
     for (const j of existing) if (j !== keep) await removeSchedule(ctx, j);
     if (!want || keep) return { schedule: keep ?? null };
@@ -181,22 +187,37 @@ export async function defineProduct(ctx: DataProductCtx, name: string, body: Rec
     const previous = await readDefinition(ctx, name);
     const draft: DataProductDefinition = {
         ...norm.definition, definedBy: ctx.caller.principal, createdAt: previous?.createdAt ?? now, updatedAt: now,
-        ...keptByRuns(previous),
+        ...historyConfirmedBefore(norm.definition, previous),
         ...(runsOnChange(norm.definition) ? { runAs: runAsOf(ctx) } : {}),
     };
     // Every source read as the caller, before anything is stored. A refusal of the audience or of a
     // personal column is the definition's own error, so it is refused here too. A changed shape is
     // what a new definition is often for: the answer says it, and the run asks whether it is accepted.
     let changes: ShapeChange[];
+    let stored: DataProductDefinition;
     try {
-        const prepared = await prepareBuild({ ...buildCtx(ctx), acceptShapeChange: true }, draft);
+        const mayConfirm = confirmsHistory(ctx);
+        const prepared = await prepareBuild({ ...buildCtx(ctx), acceptShapeChange: true, mayConfirm }, { ...draft, ...keptByRuns(previous) });
         if (prepared.refusal) throw prepared.refusal;
+        const personal = prepared.history?.state.personal ?? [];
+        const confirmedNow = !!draft.history?.confirm_personal && mayConfirm;
+        if (draft.history && confirmedNow) draft.history = { ...draft.history, confirmed: confirmationOf(draft.history, ctx.caller.principal, now, personal) };
         changes = prepared.changes;
+        // The record as it is now, not as it was before the sources were read: a run that ended meanwhile
+        // keeps what it recorded, and a confirmation the owner took back meanwhile is not written again.
+        stored = await updateRecord<DataProductDefinition>(ctx.deps.storage, ctx.caller.ownerGhii, dataProductKey(name),
+            v => asDefinition(v) as DataProductDefinition, cur => {
+                const next = { ...draft, ...keptByRuns(cur) };
+                if (!draft.history || confirmedNow) return next;
+                const { confirmed, ...asked } = draft.history;
+                void confirmed;
+                next.history = { ...asked, ...historyConfirmedBefore({ history: asked }, cur).history };
+                const open = personalRefusal(next.history, personal, false);
+                if (open) throw open;
+                return next;
+            }, { tag: 'dataproduct' });
     } catch (e) { return refusal(e); }
     const consumers = changes.length ? affectedBy(await consumersOf(ctx.deps, ctx.caller.ownerGhii, name), changes) : [];
-    // A run that ended while the sources were read keeps what it recorded.
-    const stored = await updateRecord<DataProductDefinition>(ctx.deps.storage, ctx.caller.ownerGhii, dataProductKey(name),
-        v => asDefinition(v) as DataProductDefinition, cur => ({ ...draft, ...keptByRuns(cur) }), { tag: 'dataproduct' });
     emitChange('memory', ctx.caller.ownerGhii);
     noteChangeWatch(ctx.caller.ownerGhii, name, stored);
     const synced = await syncSchedule(ctx, stored);
@@ -207,14 +228,28 @@ export async function defineProduct(ctx: DataProductCtx, name: string, body: Rec
 
 /** What runs wrote on a definition, which a new definition of the same name keeps. */
 function keptByRuns(def: DataProductDefinition | null | undefined): Pick<DataProductDefinition, 'lastRun' | 'sourceShapes'> {
-    return { ...(def?.lastRun ? { lastRun: def.lastRun } : {}), ...(def?.sourceShapes ? { sourceShapes: def.sourceShapes } : {}) };
+    return {
+        ...(def?.lastRun ? { lastRun: def.lastRun } : {}), ...(def?.sourceShapes ? { sourceShapes: def.sourceShapes } : {}),
+    };
 }
 
-/** A definition as an answer shows it: without what the runs remember of the sources. */
-function shownDefinition(def: DataProductDefinition): DataProductDefinition {
+/** May this caller say that a history keeps personal data? The owner, or an agent the owner told; never an app about itself. */
+const confirmsHistory = (ctx: DataProductCtx): boolean => !ctx.app && !ctx.schedule && ctx.caller.kind !== 'app' && ctx.caller.kind !== 'ecosystem';
+
+/** The confirmation given before stands, for what it was given for, while the definition still says it. */
+function historyConfirmedBefore(next: Pick<DataProductDefinition, 'history'>, previous: DataProductDefinition | null): Pick<DataProductDefinition, 'history'> {
+    const confirmed = previous?.history?.confirmed;
+    return next.history?.confirm_personal && confirmed ? { history: { ...next.history, confirmed } } : {};
+}
+
+/** A definition as an answer shows it: without what the node compares a source with (its shape, the origins a confirmation is for). */
+function shownDefinition(def: DataProductDefinition): Record<string, unknown> {
     const { sourceShapes, ...shown } = def;
     void sourceShapes;
-    return shown;
+    if (!shown.history?.confirmed) return shown;
+    const { origins, ...confirmed } = shown.history.confirmed;
+    void origins;
+    return { ...shown, history: { ...shown.history, confirmed } };
 }
 
 /** Whom a change run of this caller's definition acts as: what a schedule record would keep of it. */
@@ -296,24 +331,30 @@ export async function previewProductAnswer(ctx: DataProductCtx, name: string, dr
     const who = callerRefusal(ctx.caller, READ_WORDS);
     if (who) return who;
     let def: DataProductDefinition | null;
+    let draft = false;
     if (draftBody && Array.isArray(draftBody.sources)) {
         const norm = normaliseDefinition(name, draftBody);
         if (!norm.ok) return { ok: false, status: 400, code: norm.code, message: norm.message };
         const now = new Date().toISOString();
-        def = { ...norm.definition, definedBy: ctx.caller.principal, createdAt: now, updatedAt: now, ...keptByRuns(await readDefinition(ctx, name)) };
+        const previous = await readDefinition(ctx, name);
+        def = { ...norm.definition, definedBy: ctx.caller.principal, createdAt: now, updatedAt: now, ...keptByRuns(previous), ...historyConfirmedBefore(norm.definition, previous) };
+        draft = true;
     } else {
         def = await readDefinition(ctx, name);
         if (!def) return notFound(name);
     }
     try {
-        return { ok: true, data: await previewProduct(buildCtx(ctx), def) };
+        return { ok: true, data: await previewProduct({ ...buildCtx(ctx), ...(draft && confirmsHistory(ctx) ? { mayConfirm: true } : {}) }, def) };
     } catch (e) { return refusal(e); }
 }
 
-/** Record a run on the definition, on its version, so a concurrent define is not lost. `shapes`: what a run that published saw. */
-async function recordRun(deps: SourceDeps, ownerGhii: string, name: string, run: LastRun, shapes?: DataProductDefinition['sourceShapes']): Promise<void> {
+/** Record a run on the definition, on its version, so a concurrent define is not lost. `remember`: what a run that published saw. */
+async function recordRun(deps: SourceDeps, ownerGhii: string, name: string, run: LastRun, remember?: RunMemory): Promise<void> {
     await updateRecord(deps.storage, ownerGhii, dataProductKey(name), v => asDefinition(v),
-        cur => (cur ? { ...cur, lastRun: run, ...(shapes ? { sourceShapes: shapes } : {}) } : UNCHANGED), { tag: 'dataproduct' });
+        cur => {
+            if (!cur) return UNCHANGED;
+            return { ...cur, lastRun: run, ...(remember ?? {}) };
+        }, { tag: 'dataproduct' });
 }
 
 /**
@@ -356,13 +397,24 @@ export async function runStored(ctx: DataProductCtx, name: string): Promise<Data
     if (who) return who;
     const def = await readDefinition(ctx, name);
     if (!def) return notFound(name);
+    if (!def.history) return runDefinition(ctx, def);
+    // Two runs of one history at once would each add their day to the same version, and one day would be
+    // lost. The second reads the definition again, because the first wrote where the history is.
+    return oneAtATime(`${ctx.caller.ownerGhii}/${name}`, async () => {
+        const now = await readDefinition(ctx, name);
+        return now ? runDefinition(ctx, now) : notFound(name);
+    });
+}
+
+async function runDefinition(ctx: DataProductCtx, def: DataProductDefinition): Promise<DataProductAnswer<RunOutcome & { last_run: LastRun }>> {
+    const { name } = def;
     const at = new Date().toISOString();
     try {
-        const { outcome: out, shapes } = await runProduct(buildCtx(ctx), def);
+        const { outcome: out, remember } = await runProduct(buildCtx(ctx), def);
         const run: LastRun = { at, ok: true, version: out.content_hash, unchanged: out.unchanged, rows: out.rows, sources: out.sources,
             ...(out.shape_changes ? { shape_changes: out.shape_changes } : {}),
             ...(out.publish_request ? { publish_request: out.publish_request } : {}) };
-        await recordRun(ctx.deps, ctx.caller.ownerGhii, name, run, shapes);
+        await recordRun(ctx.deps, ctx.caller.ownerGhii, name, run, remember);
         return { ok: true, data: { ...out, last_run: run } };
     } catch (e) {
         if (!(e instanceof DataProductError)) throw e;

@@ -6,6 +6,7 @@
  *   MCP: a thin proxy over /v1/dataproducts, one REST call per action, so the words, the source checks
  *   and the publish are the node's answer here too. Nothing in this file decides anything.
  * @version-history
+ *   2026-12-23 — define and preview take `content` and `history`.
  *   v1.6.0 — 2026-12-22 — define and a draft preview pass `aggregate`.
  *   v1.5.0 — 2026-12-22 — action "run" passes `accept_shape_change`.
  *   v1.4.0 — 2026-11-02 — action "shared" → GET /v1/datapackages/shared (WP11).
@@ -18,7 +19,7 @@ import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.j
 import { requiredString } from './tool-call-helpers.js';
 
 /** The definition fields PUT /v1/dataproducts/{name} and a draft preview read from the body. */
-const DEFINITION_FIELDS = ['title', 'description', 'keywords', 'license', 'attribution', 'i18n', 'sources', 'combine', 'columns', 'filter', 'aggregate', 'schedule', 'retention', 'visibility', 'confirm_personal_public'] as const;
+const DEFINITION_FIELDS = ['title', 'description', 'keywords', 'license', 'attribution', 'i18n', 'sources', 'combine', 'columns', 'filter', 'aggregate', 'schedule', 'retention', 'content', 'history', 'visibility', 'confirm_personal_public'] as const;
 
 export const dataProductCliTools: ConnectCliToolDefinition[] = [
     {

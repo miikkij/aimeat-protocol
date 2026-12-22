@@ -49,6 +49,7 @@
  *     ...callerPackageReader(ext.installedBy, caller) });
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
+ *   2026-12-23 — rows() searches (from, to, filter, orderby; ./search.ts) and throws on an option it does not know.
  *   v1.7.0 -- 2026-12-22 -- `reads`: open() and rows() record the audience of the version they read in the
  *     run's read trail, which caps a data product built from the run's answer. An earlier version is
  *     recorded at its own audience and the package's, so the narrower of the two caps the product.
@@ -83,7 +84,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PublishInput, TableSchema } from './contract.js';
 import { inferSchema, validateRows, type ValidationIssue } from './table.js';
-import { openPackage, parseRef, publishPackage, readRows, recordFailure, type OpenedPackage, type ProducedBy } from './store.js';
+import { openPackage, parseRef, publishPackage, recordFailure, type OpenedPackage, type ProducedBy } from './store.js';
+import { readRows, unknownSearchOptions, type RowSearch } from './search.js';
 import { trustedPackageOf } from './audience-record.js';
 import { versionAudienceOf } from './odps-read.js';
 import { readPointer } from './version-audience.js';
@@ -112,7 +114,7 @@ export interface ExtensionDataPackage {
         Promise<{ ok: boolean; issues: ValidationIssue[]; schemas: Record<string, TableSchema> }>;
     inferSchema(rows: Array<Record<string, unknown>>): Promise<TableSchema>;
     open(ref: string): Promise<unknown | null>;
-    rows(ref: string, resource: string, opts?: { offset?: number; limit?: number; select?: string[] }):
+    rows(ref: string, resource: string, opts?: RowSearch):
         Promise<{ rows: Array<Record<string, unknown>>; total: number; schema: TableSchema } | null>;
     fail(name: string, message: string): Promise<void>;
 }
@@ -309,7 +311,10 @@ export function makeExtensionDataPackage(deps: {
         },
 
         async rows(ref, resource, opts) {
+            const unknown = unknownSearchOptions(Object.keys(opts ?? {}));
+            if (unknown) throw new Error(`INVALID_INPUT: ${unknown}`);
             const out = await readRows(store, String(ref || ''), config.nodeId, String(resource || ''), opts ?? {}, readAs);
+            if (out && 'refused' in out) throw new Error(`INVALID_INPUT: ${out.refused}`);
             if (!out) await refuseIfNarrowed(String(ref || ''));
             // The version read and its file join the run's label trail, and its audience the read trail.
             if (out && (deps.trail || deps.reads)) {

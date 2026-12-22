@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-23 — Section 1: what a data product's rows are (content), a collected history and the search.
  *   2026-12-22 — Which app a data product comes from (origins, data_products), and the field that ties them.
  *   2026-12-22 — Section 6: erasure takes the person out of group conversations, contacts and boards
  *     (security review portion 32).
@@ -289,6 +290,24 @@ are count, sum, avg, min, max and count_distinct; \`by\` takes a column, or \`{ 
 part day, week or month in the summary's \`timezone\`. A list of summaries makes a table of each. The
 readers then get the figures and never the rows. The audience rule is still the sources' own, because
 a count over a few private rows can name one of them.
+
+**A data product says what its rows are, and can collect a history.** \`content: { kind, time_column }\`:
+\`current\` is the latest state, \`time_series\` has values from several days, and in \`events\` each row is
+one event; the last two name the date column that says when. When the source holds only its latest
+state and the person wants to see how it changes, give \`define\` \`history: { keep_months: 12 }\`: the
+node saves one state a day (a later run of the day replaces it), keeps it for that many months, and
+readers get a time series with the day in \`history.column\`. A history starts on the day it is turned
+on; earlier days cannot be added. It also keeps what is later deleted from the source, so with a
+personal column the node answers \`HISTORY_PERSONAL_DATA\` until the person agrees and you send
+\`confirm_personal: true\`; an app cannot agree for itself. The agreement is for that column of that source
+and that many months: another one, or a longer time, is asked again. The history opens to no wider
+audience than its days were read under, also when the source is opened later. While a history is
+collected at most ten versions are kept, because each version holds the whole history.
+
+**Read the days and the rows you need, not the whole table.** \`aimeat_datapackage_export\` takes
+\`from\` and \`to\` (YYYY-MM-DD, both included, on the time column), \`filter\` ("severity eq 'high' and
+open gt 10", contains(name,'x')), \`orderby\` ("date desc") and \`limit\`; \`total\` counts every row that
+passes. An unknown option or column is refused, never ignored.
 
 **A data product keeps the columns its readers rely on.** A new column is published. A run that would
 take a table or a column away, or change a column's type, publishes nothing: it answers

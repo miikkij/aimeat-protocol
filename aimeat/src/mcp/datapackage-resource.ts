@@ -16,6 +16,7 @@
  * @structure registerDatapackageResource(mcp, storage, config, caller) · DATAPACKAGE_RESOURCE_ROWS
  * @usage registerDatapackageResource(mcp, storage, config, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   2026-12-23 — The sample rows are read with the shared row search (services/datapackage/search.ts).
  *   2026-12-14 — A read admits the holder of an EXCHANGE contract on the package at the newest version the
  *     contract covers (services/datapackage/contract-read.ts contractReadOfRef), and charges the sample
  *     rows once; a refused charge answers the descriptor without rows and `rows_refused` (decision 2 of
@@ -29,7 +30,8 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { openPackage, readRows, parseRef } from '../services/datapackage/store.js';
+import { openPackage, parseRef } from '../services/datapackage/store.js';
+import { readRows } from '../services/datapackage/search.js';
 import { contractReadOfRef } from '../services/datapackage/contract-read.js';
 import { datasetLinks } from '../services/datapackage/catalogue-facts.js';
 import { visiblePackages, viewerOf } from '../services/datapackage/visible.js';
@@ -82,7 +84,7 @@ export function registerDatapackageResource(
             let samples: Record<string, unknown> = {};
             for (const r of opened.descriptor.resources) {
                 const page = await readRows(store, ref, config.nodeId, r.name, { limit: DATAPACKAGE_RESOURCE_ROWS }, reader);
-                if (page) samples[r.name] = { rows: page.rows, total: page.total, returned: page.rows.length };
+                if (page && !('refused' in page)) samples[r.name] = { rows: page.rows, total: page.total, returned: page.rows.length };
             }
             // The sample rows are a data read: a contract is charged once for them, after they were read,
             // and a refused charge sends the descriptor without them and says why.

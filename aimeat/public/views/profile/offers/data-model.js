@@ -8,10 +8,11 @@
  *   products that need a look. Pure functions over what GET /v1/dataproducts and the package reads
  *   answer, so the list, the product page and the wizard say the same thing the same way.
  * @structure d · FRESH_TONE · freshWord · freshTone · needsLook · audienceWord · scheduleWords ·
- *   cronFor · scheduleOf · versionNumber · productTitle · shortHash · bytesWord · errText ·
+ *   cronFor · scheduleOf · paceOf · versionNumber · productTitle · shortHash · bytesWord · errText ·
  *   changesWords · shapeRefusalOf · shapeQuestion · shareSentence · keyNote
  * @usage import { d, freshWord, scheduleWords } from './data-model.js';
  * @version-history
+ *   v1.4.0 — 2026-12-23 — paceOf: how often a collected history gets a state.
  *   v1.3.0 — 2026-12-22 — changesWords, shapeRefusalOf and shapeQuestion: a version that would change its
  *     readers' columns, in words.
  *   v1.2.0 — 2026-11-01 — versionNumber takes a row as well as a hash (a return to earlier bytes lists
@@ -86,6 +87,9 @@ export function cronFor({ freq, day, time }) {
   if (freq === 'weekly') return `${m} ${hour} * * ${Number(day ?? 1) % 7}`;
   return `${m} ${hour} ${Math.min(28, Math.max(1, Number(day) || 1))} * *`;
 }
+
+/** How often a collected history gets a state: once a week or a month on such a schedule, else once a day. */
+export const paceOf = (schedule) => ({ weekly: 'week', monthly: 'month' }[scheduleOf(schedule?.cron)?.freq] || 'day');
 
 /** The next run in the reader's format: "ma 3.11. 6.00". */
 export const nextRunWords = (iso) => (iso ? fmtDate(iso, { weekday: 'short', day: 'numeric', month: 'numeric' }) + ' ' + fmtTime(iso, { hour: 'numeric', minute: '2-digit' }) : '');

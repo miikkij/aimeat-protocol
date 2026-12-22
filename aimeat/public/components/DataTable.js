@@ -14,7 +14,8 @@ const html = htm.bind(h);
  *   wraps this in an `.adm-card`), this component renders NO card/container — the
  *   caller supplies its own wrapper (`.card`, `.adm-card`, etc.).
  * @structure DataTable({ headers, rows, scroll, className, compact, stack, form })
- *   - headers: array of column header cells (string or VNode)
+ *   - headers: array of column header cells (string or VNode), or `{ label, onSort, sorted }`: the name is
+ *     then the button that sorts by the column, as in a List's head (`sorted`: 'asc', 'desc' or false)
  *   - rows: array of rows; each row is an array of cells. A cell may be:
  *       • a primitive/VNode → rendered as plain `<td>`
  *       • `{ text, mono?, title?, _html? }` → `<td class="mono"? title=...>`;
@@ -41,6 +42,9 @@ const html = htm.bind(h);
  * server-generated markup like badges.
  *
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A head entry `{ label, onSort, sorted }` is a button that sorts by its column, with
+ *     the List head's look (list.css .list-sort); additive (a data product's rows).
+ *     A cell `{ text, title }` without `mono` shows its text, as the structure above says.
  *   v1.3.0 — 2026-11-01 — `grow` (one column takes the free room) and `nowrap` (cells keep one line);
  *     additive, data-table.css .data-table-grow, .data-table--nowrap (the wizard's steps 2 and 3, WP10e).
  *   v1.2.0 — 2026-11-01 — `stack` (one block per row on a phone, each cell labelled with its head) and
@@ -54,6 +58,13 @@ const html = htm.bind(h);
  *     DataTable (same _html/mono cell protocol as admin's), backing the shared
  *     .data-table CSS. The admin shared.js DataTable now wraps this in .adm-card.
  */
+/** One column head: words, or the button that sorts by the column. */
+const isSort = (hd) => !!hd && typeof hd === 'object' && typeof hd.onSort === 'function';
+const headWords = (hd) => (isSort(hd)
+  ? html`<button type="button" class=${`list-sort${hd.sorted ? ' is-sorted' : ''}`} onClick=${hd.onSort}>${hd.label}</button>`
+  : hd);
+const ariaSort = (hd) => (isSort(hd) && hd.sorted ? (hd.sorted === 'desc' ? 'descending' : 'ascending') : undefined);
+
 export function DataTable({ headers, rows, scroll, className, compact, stack, form, grow, nowrap }) {
   // compact (added by appcat's dialogs, parity): a table to choose from inside a dialog, its words in
   // ink at .85rem in close cells, its controls small (the old catalogue's backup import, .backup-table).
@@ -62,10 +73,10 @@ export function DataTable({ headers, rows, scroll, className, compact, stack, fo
   // leave (a description field), and cells that keep one line (a preview of rows, in its scroll box).
   const cls = `data-table${compact ? ' data-table--compact' : ''}${stack ? ' data-table--stack' : ''}${form ? ' data-table--form' : ''}${nowrap ? ' data-table--nowrap' : ''}${className ? ` ${className}` : ''}`;
   // Each cell's label on a stacked phone row: its column head, when the head is words.
-  const labelOf = (i) => (stack && typeof headers[i] === 'string' ? headers[i] : undefined);
+  const labelOf = (i) => (stack && typeof headers[i] === 'string' ? headers[i] : stack && isSort(headers[i]) ? headers[i].label : undefined);
   const growOf = (i, base = '') => [base, grow === i ? 'data-table-grow' : ''].filter(Boolean).join(' ') || undefined;
   const table = html`<table class=${cls}>
-    <thead><tr>${headers.map((hd, i) => html`<th class=${growOf(i)}>${hd}</th>`)}</tr></thead>
+    <thead><tr>${headers.map((hd, i) => html`<th class=${growOf(i)} aria-sort=${ariaSort(hd)}>${headWords(hd)}</th>`)}</tr></thead>
     <tbody>
       ${rows.map(row => html`<tr>
         ${row.map((cell, i) => {
@@ -73,8 +84,8 @@ export function DataTable({ headers, rows, scroll, className, compact, stack, fo
             return html`<td class=${growOf(i, cell.mono ? 'mono' : '')} title=${cell.title || ''} data-label=${labelOf(i)}
               dangerouslySetInnerHTML=${{ __html: cell.text }}></td>`;
           }
-          if (cell && typeof cell === 'object' && cell.mono) {
-            return html`<td class=${growOf(i, 'mono')} title=${cell.title || ''} data-label=${labelOf(i)}>${cell.text}</td>`;
+          if (cell && typeof cell === 'object' && 'text' in cell) {
+            return html`<td class=${growOf(i, cell.mono ? 'mono' : '')} title=${cell.title || ''} data-label=${labelOf(i)}>${cell.text}</td>`;
           }
           return html`<td class=${growOf(i)} data-label=${labelOf(i)}>${cell}</td>`;
         })}

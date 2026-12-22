@@ -1069,6 +1069,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/dataproduct/history.ts :: map :: queues": {
+      "count": 1,
+      "reason": "The runs of one data product with a history wait for each other in this process. A run in a second process does not wait: its publish names the version it was built on (expectCurrent), is refused as VERSION_MOVED when another one came in between, and builds again on that one, so no day is lost."
+    },
     "src/services/dataproduct/on-change.ts :: map :: nodes": {
       "count": 1,
       "reason": "DEBT"

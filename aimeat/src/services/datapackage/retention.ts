@@ -19,6 +19,8 @@
  * @structure RetentionPolicy · VersionAge · doomedVersions · pinnedVersionsOf · pruneOldVersions
  * @usage const removed = await pruneOldVersions(deps, ownerGhii, name, policy, contentHash);
  * @version-history
+ *   2026-12-23 — pruneOldVersions takes `since`, so a data product's collected history trims only the
+ *     versions made since it began (dataproduct/history.ts).
  *   v1.2.0 — 2026-11-01 — A pin of a share to a person on another AIMEAT node is kept too (isNamedShare; WP9c).
  *   v1.1.0 — 2026-11-01 — The newest version of each interface a live EXCHANGE contract pins is kept too,
  *     named `contract:<entitlement id>` (plan D5.1).
@@ -90,6 +92,8 @@ export async function pinnedVersionsOf(deps: StoreDeps, ownerGhii: string, name:
  */
 export async function pruneOldVersions(
     deps: StoreDeps, ownerGhii: string, name: string, policy: RetentionPolicy, currentHash: string,
+    /** since: only the versions stored at or after this moment (ms) are counted and removed. */
+    opts: { since?: number } = {},
 ): Promise<string[]> {
     const keep = Number(policy.keep);
     if (!Number.isFinite(keep) || keep < 0) return [];
@@ -111,7 +115,7 @@ export async function pruneOldVersions(
 
     const current = bare(currentHash);
     const ordered = [...versions.entries()]
-        .filter(([hash]) => hash !== current)   // rule 2
+        .filter(([hash, v]) => hash !== current && !(opts.since !== undefined && v.at < opts.since))   // rule 2
         .sort((a, b) => b[1].at - a[1].at)      // newest first
         .map(([hash, v]) => ({ hash, at: v.at }));
     const pinned = await pinnedVersionsOf(deps, ownerGhii, name);

@@ -55,6 +55,10 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-23 — `history`: what a data product's collected history was made of (the audience of its days and
+ *     its personal columns), written with the version, so it outlives the product's definition.
+ *   2026-12-23 — recordPackageAudience's `movedTo` refusal also says whether the record knows the version
+ *     it was asked to write, so a refused publish deletes no version another publish made.
  *   2026-12-15 — recordPackageAudience takes `expectCurrent`: an approved publish request writes only
  *     while the package still stands on the version it decided on, asked inside the compare-and-swap,
  *     so an owner's newer version is never moved back by an approval (change-prover, secaudit m13).
@@ -115,7 +119,24 @@ interface AudienceRecord {
     descriptorUrl?: string;
     /** The tables of `current` and their sizes, from its descriptor (absent before 2026-12-14). */
     resources?: RecordedResource[];
+    /** What the history in the newest version that has one was made of (services/dataproduct/history.ts). */
+    history?: CollectedHistory;
 }
+
+/** A column of a history with personal data in some day, and the source column it was read from. */
+export interface PersonalColumn { name: string; from: string }
+
+/** What a collected history was made of. No surface shows it. */
+export interface HistoryOrigin {
+    /** The widest audience any of its days allows: the narrowest one a source had on the day it was read. */
+    audience: string;
+    /** The source that made it that narrow, for the refusal's words. */
+    from?: string;
+    personal: PersonalColumn[];
+}
+
+/** HistoryOrigin with the newest version that has the history: the package may stand on an earlier one while a publish waits for the owner. */
+export interface CollectedHistory extends HistoryOrigin { version: string }
 
 /** One table of the version a package points at, as the service recorded it. */
 export interface RecordedResource { name: string; rowCount: number; fields: number; bytes?: number; title?: string }
@@ -149,6 +170,12 @@ export function publicConfirmationOf(v: unknown): PublicConfirmation | undefined
         ? { at: c.at, by: c.by } : undefined;
 }
 
+function historyRecordOf(v: unknown): CollectedHistory | undefined {
+    const h = v as Partial<CollectedHistory> | null | undefined;
+    if (!h || typeof h !== 'object' || typeof h.version !== 'string' || typeof h.audience !== 'string' || !Array.isArray(h.personal)) return undefined;
+    return { version: h.version, audience: h.audience, ...(typeof h.from === 'string' ? { from: h.from } : {}), personal: h.personal };
+}
+
 function parseRecord(v: unknown): AudienceRecord | null {
     if (!v || typeof v !== 'object') return null;
     const r = v as Partial<AudienceRecord>;
@@ -156,12 +183,14 @@ function parseRecord(v: unknown): AudienceRecord | null {
     const versions = r.versions && typeof r.versions === 'object' ? r.versions : {};
     const confirmed = publicConfirmationOf(r.personalPublicConfirmed);
     const resources = resourcesOf(r.resources);
+    const history = historyRecordOf(r.history);
     return {
         name: String(r.name ?? ''), visibility: r.visibility, current: r.current, versions: { ...versions },
         ...(typeof r.withdrawnAt === 'string' && r.withdrawnAt ? { withdrawnAt: r.withdrawnAt } : {}),
         ...(confirmed ? { personalPublicConfirmed: confirmed } : {}),
         ...(typeof r.descriptorUrl === 'string' && r.descriptorUrl ? { descriptorUrl: r.descriptorUrl } : {}),
         ...(resources ? { resources } : {}),
+        ...(history ? { history } : {}),
     };
 }
 
@@ -180,14 +209,19 @@ function parseRecord(v: unknown): AudienceRecord | null {
  * asked it once before writing its files and the owner may withdraw the package while they are
  * written: a publish that may not restore then writes nothing here and answers the withdrawal, so the
  * caller moves no pointer and the version stays unnamed by the record (change-prover, secaudit m11).
+ *
+ * `history` is what the collected history in this version was made of, null when a data product publishes
+ * one without a history, and absent when the publish says nothing of it: the record then keeps what it has.
  */
 export async function recordPackageAudience(
     storage: Storage, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    confirmed: PublicConfirmation | undefined, facts: RecordedVersionFacts | undefined, opts: { restore: boolean; expectCurrent?: string },
-): Promise<{ ok: true } | { ok: false; withdrawnAt: string; movedTo?: undefined } | { ok: false; movedTo: string; withdrawnAt?: undefined }> {
+    confirmed: PublicConfirmation | undefined, facts: RecordedVersionFacts | undefined, opts: { restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null },
+): Promise<{ ok: true } | { ok: false; withdrawnAt: string; movedTo?: undefined } | { ok: false; movedTo: string; known: boolean; withdrawnAt?: undefined }> {
     let refused: string | undefined;
     let movedTo: string | undefined;
+    let known = false;
     await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
+        known = !!cur?.versions?.[bare(contentHash)];
         if (cur?.withdrawnAt && !opts.restore) { refused = cur.withdrawnAt; movedTo = undefined; return UNCHANGED; }
         refused = undefined;
         // An approval decided on the version the package stood on when it read it: a version the owner
@@ -195,6 +229,7 @@ export async function recordPackageAudience(
         if (opts?.expectCurrent && bare(cur?.current ?? '') !== bare(opts.expectCurrent)) { movedTo = cur?.current ?? ''; return UNCHANGED; }
         movedTo = undefined;
         const keep = confirmed ?? cur?.personalPublicConfirmed;
+        const history = opts.history === undefined ? cur?.history : opts.history ? { ...opts.history, version: contentHash } : undefined;
         return {
             name,
             visibility,
@@ -202,11 +237,25 @@ export async function recordPackageAudience(
             versions: { ...(cur?.versions ?? {}), [bare(contentHash)]: visibility },
             ...(keep ? { personalPublicConfirmed: keep } : {}),
             ...(facts ? { descriptorUrl: facts.descriptorUrl, resources: facts.resources } : {}),
+            ...(history ? { history } : {}),
         };
     }, { tag: 'datapackage-audience', ttlHours: null });
     if (refused) return { ok: false, withdrawnAt: refused };
-    if (movedTo !== undefined) return { ok: false, movedTo };
+    if (movedTo !== undefined) return { ok: false, movedTo, known };
     return { ok: true };
+}
+
+/**
+ * Record what the history in `contentHash` was made of, for a version that is only stored while the owner
+ * is asked about a public package: the package does not stand on it, and the next one goes on from it.
+ */
+export async function recordStoredHistory(storage: Storage, ownerGhii: string, name: string, contentHash: string, history: HistoryOrigin | null): Promise<void> {
+    await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
+        if (!cur || (!history && !cur.history)) return UNCHANGED;
+        const { history: before, ...rest } = cur;
+        void before;
+        return history ? { ...rest, history: { ...history, version: contentHash } } : rest;
+    }, { tag: 'datapackage-audience', ttlHours: null });
 }
 
 /**
@@ -282,6 +331,8 @@ export interface TrustedAudience {
     withdrawnAt: string | undefined;
     /** The owner's confirmation of a public package from personal data, as the service recorded it (./personal-guard.ts). */
     personalPublicConfirmed: PublicConfirmation | undefined;
+    /** What the package's collected history was made of, when it has one. */
+    history?: CollectedHistory;
 }
 
 /** True once the boot step has recorded the existing packages; read once per process after it is true. */
@@ -373,6 +424,7 @@ export async function trustedAudienceOf(
         // The record's confirmation; the pointer's only until the boot step has copied the existing ones.
         personalPublicConfirmed: rec.personalPublicConfirmed
             ?? (await pointerStateInForce(storage, nodeId) ? undefined : ownConfirmation),
+        ...(rec.history ? { history: rec.history } : {}),
     };
 }
 

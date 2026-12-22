@@ -8205,6 +8205,13 @@ components:
                   - { type: object, properties: { column: { type: string }, op: { type: string, enum: [eq, ne, gt, gte, lt, lte, contains, in] }, value: {} } }
                   - { type: array, maxItems: 10, items: { type: object, properties: { column: { type: string }, op: { type: string, enum: [eq, ne, gt, gte, lt, lte, contains, in] }, value: {} } } }
               description: { type: string }
+    DataContentInput:
+      type: object
+      required: [kind]
+      description: What the rows of a data package are.
+      properties:
+        kind: { type: string, enum: [current, time_series, events], description: 'current: the newest state. time_series: values of many days. events: each row is one event.' }
+        time_column: { type: string, description: 'The date column that says when each row is from. Required for time_series and events.' }
     DataProductDefinitionInput:
       type: object
       description: >
@@ -8270,6 +8277,14 @@ components:
               type: { type: string, enum: [string, integer, number, boolean, date, datetime, any] }
               description: { type: string }
               include: { type: boolean, description: 'false leaves the column out; true includes a column the data map marks personal' }
+        content: { $ref: '#/components/schemas/DataContentInput' }
+        history:
+          type: [object, 'null']
+          description: One state per day, collected into a time series. null turns it off.
+          properties:
+            keep_months: { type: integer, minimum: 1, maximum: 120, default: 12 }
+            column: { type: string, default: snapshot_date, description: 'The column that says which day a row is from.' }
+            confirm_personal: { type: boolean, description: 'The owner agreed that the history also keeps personal data the source deletes later.' }
         filter:
           type: [object, 'null']
           properties:
@@ -36373,6 +36388,7 @@ paths:
                     retention: { type: string }
                     license: { type: string }
                     supersedes: { type: string }
+                content: { $ref: '#/components/schemas/DataContentInput' }
                 retentionPolicy:
                   type: object
                   properties:
@@ -36749,7 +36765,15 @@ paths:
       description: |
         A paginated read for a UI or an agent that wants to look rather than download. For anything
         larger, read the resource's CSV from its permanent address — that is what it is for, and it
-        answers byte ranges. A non-public package answers 404 to a caller its visibility does not admit.
+        answers byte ranges.
+
+        The window is over the rows that pass the search, and `total` counts those. `from` and `to`
+        are a period in the package's time column (`aimeat.content.timeColumn` of the descriptor; a
+        package that names none answers 400), `filter` is a condition, `orderby` an order. The search
+        is the one the OData feed runs. An option this route does not know, a column the table does not
+        have and a value that does not fit its column answer 400 INVALID_INPUT and no rows.
+        `format=csv` answers the whole table, so it takes none of them.
+        A non-public package answers 404 to a caller its visibility does not admit.
         The package's visibility is the one its publish recorded, never what a file under `datapkg/`
         written through the storage routes says. The rows pass the classification reader that
         `GET /v1/pub` runs on the same CSV: a resource whose label hides it from the caller (an agent's
@@ -36764,6 +36788,10 @@ paths:
         - { name: offset, in: query, required: false, schema: { type: integer, default: 0 } }
         - { name: limit, in: query, required: false, schema: { type: integer, default: 500, maximum: 5000 } }
         - { name: select, in: query, required: false, schema: { type: string }, description: 'Comma-separated field names.' }
+        - { name: from, in: query, required: false, schema: { type: string, format: date }, description: 'The first day of the period, included.' }
+        - { name: to, in: query, required: false, schema: { type: string, format: date }, description: 'The last day of the period, included.' }
+        - { name: filter, in: query, required: false, schema: { type: string }, example: "severity eq 'high' and open gt 10", description: 'field eq|ne|gt|ge|lt|le value, contains(field,''x''), startswith, endswith, joined by `and`; tolower(field) for a match in any case.' }
+        - { name: orderby, in: query, required: false, schema: { type: string }, example: 'date desc, name' }
         - name: format
           in: query
           required: false
@@ -36776,7 +36804,9 @@ paths:
           description: 'With format=csv only: an outside party''s key in the address, for a client that cannot send headers (Google Sheets). Accepted only when the share allows it (allow_url_key); otherwise 403 URL_KEY_NOT_ALLOWED.'
       responses:
         '200':
-          description: rows, total, and the Table Schema of what was returned; with format=csv the whole resource as text/csv
+          description: rows, total (the rows that pass the search), and the Table Schema of what was returned; with format=csv the whole resource as text/csv
+        '400':
+          description: INVALID_INPUT. An unknown search option, column or condition, or a period on a table with no time column
         '401':
           description: INVALID_PARTY_CREDENTIAL. A party credential that names no live party and key
         '403':
@@ -36875,6 +36905,18 @@ paths:
         that many months of them on each run; null or absent keeps every version. A version a live
         share pins or a contract reads is kept regardless.
 
+        `content { kind, time_column? }` says what the rows are: `current`, `time_series` or
+        `events`; the last two name the date column. `history { keep_months?, column?, confirm_personal? }`
+        collects one state per day into a time series: each run puts today's rows, with their day in
+        `column`, beside the earlier days of the version before, and leaves out the days older than
+        `keep_months` (12 by default). A product with a history also runs once a day when it has no clock
+        of its own, and keeps the 10 newest of the versions made since the history began. The earlier
+        days keep the audience they were read under, also when the source is opened later or the product
+        is deleted and defined again (409 AUDIENCE_WIDER_THAN_SOURCE). A personal column needs
+        `confirm_personal: true` from the owner or the owner's agent, not from an app; it holds for the
+        source column and the `keep_months` it was given for (409 HISTORY_PERSONAL_DATA). A run over the size of one stored file is 422 HISTORY_TOO_LARGE, and
+        nothing is written.
+
         `visibility` (private by default, members, organism:<id>, public) may not be wider than the
         narrowest source: 409 AUDIENCE_WIDER_THAN_SOURCE. A column the data map marks personal is
         left out unless `columns` includes it, and then a public product is 409 PERSONAL_DATA_PUBLIC
@@ -36898,7 +36940,7 @@ paths:
         '201':
           description: 'Defined. `{ definition, created: true, schedule }`'
         '400':
-          description: INVALID_INPUT, NO_CHANGE_SIGNAL, UNKNOWN_COLUMN, NOT_ROWS, NOT_PUBLISHABLE, UNION_COLUMNS_MISMATCH or JOIN_DUPLICATE_KEY; `details.source` names the source
+          description: INVALID_INPUT, NO_CHANGE_SIGNAL, UNKNOWN_COLUMN, NOT_ROWS, NOT_PUBLISHABLE, UNION_COLUMNS_MISMATCH, JOIN_DUPLICATE_KEY or HISTORY_COLUMN_TAKEN; `details.source` names the source
         '401':
           description: AUTH_REQUIRED
         '403':
@@ -36906,7 +36948,7 @@ paths:
         '404':
           description: NOT_FOUND or NO_DATA_MAP. A source names nothing the caller can reach
         '409':
-          description: AUDIENCE_WIDER_THAN_SOURCE or PERSONAL_DATA_PUBLIC
+          description: AUDIENCE_WIDER_THAN_SOURCE, PERSONAL_DATA_PUBLIC or HISTORY_PERSONAL_DATA
     delete:
       operationId: deleteDataProduct
       summary: Delete a data product and its schedules

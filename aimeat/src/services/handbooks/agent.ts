@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-23 — Data products: what the rows are (content), a collected history, and the search of a period.
  *   2026-12-22 — Data products: a run that would change the readers' columns (SHAPE_CHANGED), consumers, reads.
  *   2026-12-16 — Their own nodes: aimeat_own_node (federation phase C.1); what the networks offer (C.3).
  *   2026-12-16 — Publications to partners: aimeat_publication and aimeat_publication_follow (federation phase E).
@@ -767,7 +768,11 @@ Markdown; \`i18n\` { fi: { title, description, attribution }, en: {...} } gives 
 language, \`license\` (CC-BY-4.0, CC0-1.0 or proprietary) becomes a link to its deed and \`attribution\`
 says who to credit. \`define\` replaces the whole definition, so \`get\` it first, change the fields and
 \`run\` to publish the change. For numbers in place of rows (an overview, a dashboard), \`aggregate\`
-{ by, measures } counts them per group, and the readers never get the rows. A version keeps the
+{ by, measures } counts them per group, and the readers never get the rows. \`content\`
+{ kind: "current" | "time_series" | "events", time_column } says what the rows are, and \`history\` { keep_months } collects
+one state a day of a source that holds only its latest state, so ask for it when the person wants
+a trend. \`aimeat_datapackage_export\` searches: \`from\` and \`to\` for a period, \`filter\` and
+\`orderby\` for the rest, so read the days you need and not the whole table. A version keeps the
 columns its readers rely on: a \`run\` that would take a table or a column away, or change a type,
 publishes nothing and answers \`SHAPE_CHANGED\` with what changes and which of the owner's own apps
 and products read it (\`get\` lists them as \`consumers\`). Say that to the owner; \`run\` with \`accept_shape_change: true\` only when they agree. An app you build

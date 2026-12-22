@@ -22,6 +22,7 @@
  * @structure SourceTable · CombinedResource · Combined · combineSources · applyFilter · coerceTo · flatRow
  * @usage const combined = combineSources(definition, tables);
  * @version-history
+ *   2026-12-23 — NO_COLUMNS names the source's personal columns in its details, so a page can show them.
  *   2026-12-22 — A definition with `aggregate` answers its summary tables in place of the rows (./aggregate.ts).
  *   2026-12-22 — A combined resource says which column types were read off its rows, and the build which
  *     personal columns were left out, for the shape check (./shape.ts). A table whose rows are all
@@ -193,7 +194,7 @@ export function combineSources(def: DataProductDefinition, tables: SourceTable[]
         if (!o.cols.length) {
             throw new DataProductError('NO_COLUMNS', o.t.personal.size
                 ? `Source ${o.t.id} passes no columns: the data map marks ${[...o.t.personal].join(', ')} personal, and a personal column is left out unless \`columns\` names it with include: true.`
-                : `Source ${o.t.id} passes no columns after the mapping.`, 400, o.t.id);
+                : `Source ${o.t.id} passes no columns after the mapping.`, 400, o.t.id, { personal_columns: [...o.t.personal] });
         }
     }
     let resources: Array<{ name: string; rows: Row[]; cols: OutColumn[] }>;

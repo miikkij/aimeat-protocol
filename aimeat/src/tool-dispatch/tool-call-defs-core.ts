@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-23 -- aimeat_datapackage_export forwards from, to, filter and orderby to the rows read.
  *   2026-12-22 — aimeat_admin_owner_disable forwards stop_paid_contracts (Jouni, 2026-12-22).
  *   2026-12-16 — aimeat_capabilities_list with network: GET /v1/federation/network-directory (federation phase C.3).
  *   2026-12-15 -- aimeat_knowledge_get reads GET /v1/knowledge/:id/entries: the package with its entries and their
@@ -384,6 +385,10 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 limit: optionalNumber(input, 'limit'),
                 offset: optionalNumber(input, 'offset'),
                 select: select?.length ? select.join(',') : undefined,
+                from: optionalString(input, 'from'),
+                to: optionalString(input, 'to'),
+                filter: optionalString(input, 'filter'),
+                orderby: optionalString(input, 'orderby'),
             })}`);
         },
     },

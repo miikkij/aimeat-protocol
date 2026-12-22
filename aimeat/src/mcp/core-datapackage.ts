@@ -32,6 +32,8 @@
  *   import { registerCoreDataPackageTools } from './core-datapackage.js';
  *   registerCoreDataPackageTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-23 — aimeat_datapackage_export searches (from, to, filter, orderby) and its url answer says
+ *     what the rows are and which days they cover; aimeat_datapackage_publish takes `content`.
  *   2026-12-15 — aimeat_datapackage_publish files its publish request through askAfterPublish, the
  *     function POST /v1/datapackages uses, so a personal-data request is filed the same way on both
  *     (F-13af3a5d43). An agent's publish asks what it asked before.
@@ -93,7 +95,9 @@ import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { emitChange } from '../services/event-bus.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { publishPackage, openPackage, readRows, parseRef } from '../services/datapackage/store.js';
+import { publishPackage, openPackage, parseRef } from '../services/datapackage/store.js';
+import { readRows } from '../services/datapackage/search.js';
+import { contentView } from '../services/datapackage/content.js';
 import { lacksPackageReadScope, ownerAuthOf, DATAPACKAGE_READ_SCOPE, type DatapackageReader } from '../services/datapackage/audience.js';
 import { withdrawPackage, withdrawalOfRef, withdrawnMessage, DATAPACKAGE_WITHDRAW_SCOPE } from '../services/datapackage/withdraw.js';
 import { contractReadOfRef } from '../services/datapackage/contract-read.js';
@@ -197,7 +201,7 @@ export function registerCoreDataPackageTools(
             inputSchema: zodShapeFor('aimeat_datapackage_publish'),
             annotations: annotationsFor('aimeat_datapackage_publish'),
         },
-        async ({ name, changes, resources, title, description, license, sources, legal_basis, ai_provenance, ai_provenance_id, visibility }) => {
+        async ({ name, changes, resources, title, description, license, sources, legal_basis, ai_provenance, ai_provenance_id, visibility, content }) => {
             const bytes = Buffer.byteLength(JSON.stringify(resources ?? []), 'utf8');
             if (bytes > MAX_ROWS_BYTES) {
                 return errContent({
@@ -233,6 +237,7 @@ export function registerCoreDataPackageTools(
                     ...(sources?.length ? { sources } : {}),
                     ...(legal_basis ? { legalBasis: legal_basis } : {}),
                 },
+                ...(content ? { content } : {}),
                 declaredProvenance: toDeclaredProvenance(ai_provenance),
                 ...(ai_provenance_id ? { declaredProvenanceId: ai_provenance_id } : {}),
                 ...(gate.visibility !== undefined ? { visibility: gate.visibility } : {}),
@@ -289,7 +294,7 @@ export function registerCoreDataPackageTools(
             inputSchema: zodShapeFor('aimeat_datapackage_export'),
             annotations: annotationsFor('aimeat_datapackage_export'),
         },
-        async ({ ref, resource, format, limit, offset, select }) => {
+        async ({ ref, resource, format, limit, offset, select, from, to, filter, orderby }) => {
             // This session as a reader, with its roles and its current scopes: an agent of the owner
             // reads a private package of its owner only with storage:read, and every other package
             // on its audience (secaudit 2026-10 v41).
@@ -317,6 +322,10 @@ export function registerCoreDataPackageTools(
             }
             const csvUrl = opened.descriptorUrl.replace(/datapackage\.json$/, '') + res.path.split('/').map(encodeURIComponent).join('/');
 
+            const searched = [['from', from], ['to', to], ['filter', filter], ['orderby', orderby]].filter(([, v]) => v).map(([k]) => k);
+            if (format === 'url' && searched.length) {
+                return toolError('INVALID_INPUT', `format "url" gives the address of the whole table, so it takes no ${searched.join(', ')}. Use format "json" or "csv" to search.`);
+            }
             if (format === 'url') {
                 // The OData feed is what a spreadsheet program opens: the CSV keeps every value as it was
                 // published, so a cell that starts with =, +, - or @ may run as a formula in a spreadsheet
@@ -335,6 +344,9 @@ export function registerCoreDataPackageTools(
                     // The Table Schema IS the answer to "what columns does this have". An agent
                     // delivering this into another program reads it here rather than sampling rows.
                     schema: res.schema,
+                    // What the rows are, and the days they cover when the publisher named a time column.
+                    ...(opened.descriptor.aimeat.content ? { content: contentView(opened.descriptor.aimeat.content) } : {}),
+                    ...(res.period ? { period: res.period } : {}),
                     recipes: {
                         duckdb: `SELECT * FROM read_csv('${csvUrl}');`,
                         // MEASURED, not assumed: a bare pandas.read_csv() re-sniffs the types and
@@ -358,11 +370,13 @@ export function registerCoreDataPackageTools(
 
             const page = await readRows(store, readRef, config.nodeId, resource, {
                 offset: offset ?? 0, limit: limit ?? 500, ...(select?.length ? { select } : {}),
+                ...(from ? { from } : {}), ...(to ? { to } : {}), ...(filter ? { filter } : {}), ...(orderby ? { orderby } : {}),
             }, reader);
             if (!page) {
                 if (contract) return errContent({ code: 'NOT_FOUND', message: `Could not read ${resource} of ${ref}` });
                 return (await scopeRefusal(ref, reader)) ?? errContent({ code: 'NOT_FOUND', message: `Could not read ${resource} of ${ref}` });
             }
+            if ('refused' in page) return toolError('INVALID_INPUT', page.refused);
             // A contract's data read is charged after the rows were read and before they are sent, as REST
             // charges a row window; a refused charge sends no rows.
             if (contract) {

@@ -40,6 +40,7 @@
  *   cd aimeat && pnpm check:datapackage-pointer-reads          # the gate
  *   cd aimeat && pnpm check:datapackage-pointer-reads --list   # every finding, allowed or not
  * @version-history
+ *   v1.0.4 — 2026-12-23 — ALLOWED: a data product's collected history (dataproduct/history.ts).
  *   v1.1.1 — 2026-12-22 — ALLOWED: the read that asks whether a package exists before a failed change run is noted.
  *   v1.1.0 — 2026-12-14 — A second shape, pointer-withdrawal: the pointer's `.status` and `.withdrawnAt`.
  *     Four reads took the withdrawal from the pointer and went unseen because only `.visibility` was
@@ -231,6 +232,10 @@ export const ALLOWED: Record<string, Record<string, string>> = {
     'readPointer(ctx.deps, ctx.caller.ownerGhii, name)': 'Tells whether a data product\'s package exists (delete answer, failure note) and shows its pointer to the product\'s own caller; it opens nothing.',
     'pointer.visibility': 'Shown to the data product\'s own caller beside its definition; display only, no read decides on it.',
     'readPointer(deps, ownerGhii, before.name)': 'Tells whether a product\'s package exists before a failed change run is noted on it, for the product\'s own owner; it opens nothing.',
+  },
+  'src/services/dataproduct/history.ts': {
+    'readPointer(deps, ownerGhii, def.name)': 'Hands the pointer straight to trustedAudienceOf; the version a history goes on from and the audience of its earlier days are the record\'s.',
+    'readPointer(deps, ownerGhii, name)': 'Hands the pointer straight to trustedAudienceOf; the record says which version the package stands on before older ones are removed.',
   },
   'src/services/dataproduct/list-facts.ts': {
     'readPointer(deps, ownerGhii, name)': 'The owner\'s own list facts per data product (version, update time, freshness); display to the owner, it opens nothing.',

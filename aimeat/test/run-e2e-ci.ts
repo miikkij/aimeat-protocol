@@ -17,6 +17,7 @@
  *   2026-12-22 -- Add e2e-ext-time-limit.ts: an extension action ends at its time limit and never stops the node from answering.
  *   2026-12-22 -- e2e-federation-join.ts joins the list: an operator joins another node over MCP and REST, between two real nodes.
  *   2026-12-22 -- Add e2e-app-package-scope.ts: an app's permission for one data package opens that one only.
+ *   2026-12-23 -- Add e2e-dataproduct-history.ts: a data product collects a state per day, and its readers search a period.
  *   2026-12-22 -- Add e2e-dataproduct-figures.ts: a data product of figures gives its readers no rows.
  *   2026-12-22 -- Add e2e-dataproduct-contract.ts: a data product's shape changes only when somebody accepts it.
  *   2026-12-22 -- Add e2e-dataproduct-extension-audience.ts: what an extension action read decides the product's audience.
@@ -2195,6 +2196,7 @@ const ALL_SUITES = [
     // Which app a data product comes from and who reads it, told to each reader as far as it may know.
     'test/e2e-dataproduct-links.ts',
     'test/e2e-dataproduct-figures.ts',
+    'test/e2e-dataproduct-history.ts',
     // An app's permission for one data package opens that package and nothing else.
     'test/e2e-app-package-scope.ts',
     // A data package version keeps the labels of every item it was copied from: records, another package, a memory record, an extension run's reads (secaudit2026nov08b round 15).

@@ -16,6 +16,9 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-23 — A write whose `expectCurrent` no longer holds is refused with the code VERSION_MOVED, so a
+ *     data product that collects a history can build again on the newer version. The hooks on a new pointer
+ *     moved to ./latest-hooks.ts, so the order the modules load in does not matter.
  *   2026-12-15 — setVersionAudience and writeLatest take `expectCurrent`: an approval moves nothing when
  *     the package got a newer version after it was read, and the re-tiered files go back as on a
  *     withdrawal (change-prover, secaudit m13).
@@ -66,10 +69,11 @@ import {
 } from './contract.js';
 import { manifestRecordVisibility, entryRecordVisibility } from '../knowledge/audience.js';
 import { fileVisibilityOf, catalogueAudienceOf, catalogueEntryVisibilityOf, withAudienceTag } from './audience.js';
-import { recordPackageAudience, trustedAudienceOf, type RecordedVersionFacts } from './audience-record.js';
+import { recordPackageAudience, trustedAudienceOf, type HistoryOrigin, type RecordedVersionFacts } from './audience-record.js';
 import { saleTermsOf } from './sale-terms-record.js';
 import { invalidateDatasetFacts, catalogueKeyRoot } from './catalogue-facts.js';
 import { announcePublicDataset } from './announce.js';
+import { runLatestHooks } from './latest-hooks.js';
 
 /**
  * The storage, the config and, from ./store.ts, the MCP resource notifications a file write sends. A
@@ -136,7 +140,7 @@ export function versionFactsOf(descriptor: Pick<Descriptor, 'resources'>, descri
  *  by the time the record is written, nothing is written and the answer names the withdrawal. */
 export async function writeLatest(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, descriptorUrl: string, at: string,
-    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string },
+    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null },
 ): Promise<Awaited<ReturnType<typeof recordPackageAudience>>> {
     // The owner's confirmation of a public package from personal data stays with the package
     // (./personal-guard.ts): the one this publish carried, else the one the service recorded
@@ -159,7 +163,9 @@ export async function writeLatest(
     // The version's address and tables go on the record too, which the catalogue listing reads them from.
     // The withdrawal is asked again inside the record's compare-and-swap: the owner may have withdrawn
     // the package while this publish wrote its files. Refused, the pointer does not move.
-    const recorded = await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts, { restore: opts.restore, ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}) });
+    const recorded = await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts, {
+        restore: opts.restore, ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}), ...(opts.history !== undefined ? { history: opts.history } : {}),
+    });
     if (!recorded.ok) return recorded;
     await writeStorageFile(deps, ownerGhii, {
         key: latestKey(name),
@@ -169,26 +175,6 @@ export async function writeLatest(
     });
     await runLatestHooks(deps.storage, ownerGhii, name, pointer);
     return { ok: true };
-}
-
-/** Run every onLatestWritten hook for a pointer written (or withdrawn, ./withdraw.ts). A hook's failure is logged. */
-export async function runLatestHooks(storage: StoreDeps['storage'], ownerGhii: string, name: string, pointer: LatestPointer): Promise<void> {
-    for (const hook of latestHooks) {
-        try { await hook(storage, ownerGhii, name, pointer); }
-        catch (err) { logger.warn('datapackage: a hook on a new pointer failed', { owner: ownerGhii, package: name, error: String(err) }); }
-    }
-}
-
-type LatestHook = (storage: StoreDeps['storage'], ownerGhii: string, name: string, pointer: LatestPointer) => Promise<void>;
-const latestHooks: LatestHook[] = [];
-
-/**
- * Run `hook` after every new pointer writeLatest writes. The EXCHANGE projection registers here
- * (services/exchange/projection.ts), so a package on sale has its listing follow each new version
- * without this file importing the projection.
- */
-export function onLatestWritten(hook: LatestHook): void {
-    latestHooks.push(hook);
 }
 
 /** catalogueKeyRoot lives beside the catalogue facts now (./catalogue-facts.ts) and is re-exported here. */
@@ -312,8 +298,8 @@ export function licenseOf(descriptor: Descriptor): string | undefined {
  */
 export async function setVersionAudience(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string },
-): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN; withdrawnAt?: string }> {
+    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string; history?: HistoryOrigin | null },
+): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN | 'VERSION_MOVED'; withdrawnAt?: string }> {
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);
     if (!descriptorFile) return { ok: false, message: 'the version is not stored' };
@@ -349,13 +335,14 @@ export async function setVersionAudience(
         facts: versionFactsOf(descriptor, descriptorUrl),
         restore: !!opts.restore,
         ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
+        ...(opts.history !== undefined ? { history: opts.history } : {}),
     });
     if (!pointed.ok) {
         // Withdrawn, or moved to a newer version, while the files were re-tiered: they go back to the tier
         // and the tag they had, so the refused publish changes nothing (change-prover, secaudit m11, m13).
         for (const { file } of retiered) await putAt(file, file.visibility);
         await deps.storage.updateFileTagsByKey(ownerGhii, dKey, descriptorFile.tags ?? []);
-        if (pointed.movedTo !== undefined) return { ok: false, message: 'the data package got a new version after the request was made' };
+        if (pointed.movedTo !== undefined) return { ok: false, code: 'VERSION_MOVED', message: 'the data package got a new version after the request was made' };
         return { ok: false, code: PACKAGE_WITHDRAWN, withdrawnAt: pointed.withdrawnAt, message: `the data package was withdrawn on ${pointed.withdrawnAt}; its owner restores it by publishing it again` };
     }
     if (opts.catalogue) await upsertCatalogueEntry(deps, ownerGhii, descriptor, descriptorUrl, visibility);

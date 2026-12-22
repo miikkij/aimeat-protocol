@@ -2,6 +2,28 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-23",
+      "kind": "feature",
+      "id": "2026-12-23-search-a-data-product-and-let-it-collect-a-history",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Search a data product, and let it collect a history",
+        "fi": "Datatuotteesta voi hakea, ja se voi kerätä historiaa"
+      },
+      "body": {
+        "en": "A data product now says whether it holds the current state, a time series or events, and which days it covers. Search its rows by period and conditions on its page, over the API, from an app or through your own AI. When the source holds only the latest state, turn on Collect history: the server saves the state at most once a day and keeps it for 12 months or the time you choose. A history of personal data is collected only if you confirm it separately.",
+        "fi": "Datatuote kertoo nyt, onko sen sisältö nykytila, aikasarja vai tapahtumia, ja miltä ajalta tiedot ovat. Rivejä voi hakea ajanjaksolla ja ehdoilla datatuotteen sivulla, rajapinnasta, sovelluksesta ja oman tekoälyn kautta. Kun lähteessä on vain viimeisin tilanne, valitse Kerää historiaa: palvelin tallentaa tilanteen enintään kerran päivässä ja säilyttää sen 12 kuukautta tai valitsemasi ajan. Henkilötiedoista historiaa kerätään vain, jos vahvistat sen erikseen."
+      },
+      "summary": {
+        "en": "Search a data product by period and conditions, and let it collect one state a day.",
+        "fi": "Datatuotteesta voi hakea ajanjaksolla ja ehdoilla, ja se voi kerätä tilanteen joka päivältä."
+      }
+    },
+    {
       "date": "2026-12-22",
       "kind": "feature",
       "id": "2026-12-22-an-apps-page-shows-its-data-products-and-their-readers",

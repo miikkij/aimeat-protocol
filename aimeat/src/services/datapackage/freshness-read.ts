@@ -13,6 +13,8 @@
  * @structure packageFreshness · PackageFreshnessOpts · FreshnessDeps
  * @usage const f = await packageFreshness({ storage, config }, ownerGhii, name, { pointer });
  * @version-history
+ *   2026-12-23 — A product with a history and no clock of its own promises its daily run, so a reader sees
+ *     when the collecting has stopped.
  *   2026-12-22 — A product's failed run is told with its code, never with the error's own words, which
  *     can name a private source of the owner.
  *   2026-12-14 — A product's source package is left out of its freshness when the service recorded it
@@ -28,6 +30,7 @@ import { readPointer } from './version-audience.js';
 import { trustedAudienceOf } from './audience-record.js';
 import { freshnessOf, type Freshness, type FreshnessPromise } from './freshness.js';
 import { asDefinition, dataProductKey, failureForReaders, runsOnChange } from '../dataproduct/definition.js';
+import { dailyCron, zoneOf } from '../dataproduct/history-clock.js';
 import { logger } from '../../utils/logger.js';
 
 export interface PackageFreshnessOpts {
@@ -64,6 +67,8 @@ export async function packageFreshness(
     if (def) {
         producerKind = 'dataproduct';
         if (def.schedule?.cron) promise = { cron: def.schedule.cron, ...(def.schedule.timezone ? { timezone: def.schedule.timezone } : {}), source: 'dataproduct' };
+        // A history runs once a day when nothing else is said, and its readers are told when it stops.
+        else if (def.history && !onChange) promise = { cron: dailyCron(name), timezone: await zoneOf(deps, ownerGhii, def), source: 'dataproduct' };
     } else {
         let schedule = opts.schedule;
         if (schedule === undefined || producerKind === undefined) {

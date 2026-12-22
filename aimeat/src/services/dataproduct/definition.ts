@@ -30,6 +30,8 @@
  *   const out = normaliseDefinition(name, body);
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-23 — `content` (what the rows are, their time column) and `history` (one state per day, kept
+ *     12 months unless said otherwise; ./history.ts).
  *   2026-12-22 — `aggregate`: the summary tables a product publishes in place of its rows
  *     (normaliseAggregate; ./aggregate.ts counts them).
  *   2026-12-22 — ShapeChange, SourceShape and `sourceShapes`: what a run would change for the readers
@@ -43,7 +45,9 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9).
  */
 import type { FieldType, PackageI18n } from '../datapackage/contract.js';
-import { RESOURCE_NAME_RE, validateName } from '../datapackage/contract.js';
+import { RESOURCE_NAME_RE, validateName, type ContentKind } from '../datapackage/contract.js';
+import { readContent } from '../datapackage/content.js';
+import type { PersonalColumn } from '../datapackage/audience-record.js';
 import { parseAudience } from '../audience.js';
 import { isValidTimeZone } from '../display-prefs.js';
 
@@ -143,6 +147,27 @@ export interface CombineSpec {
     key?: { left: string; right: string | string[] };
 }
 
+/** What the rows are, and the date column that says when each is from (../datapackage/content.ts). */
+export interface ContentSpec { kind: ContentKind; time_column?: string }
+
+/** The history the product collects of itself: one state per day (./history.ts). */
+export interface HistorySpec {
+    /** How many months a day is kept. */
+    keep_months: number;
+    /** The column that names the day of each state. */
+    column: string;
+    /** The owner's confirmation that the history keeps personal data the source may delete later. */
+    confirm_personal?: boolean;
+    /**
+     * Who confirmed it, when, and what for: the personal columns, the source column each was read from
+     * (`origins`), and the longest time it was asked to be kept. Written by the node.
+     */
+    confirmed?: { by: string; at: string; keep_months: number; columns: string[]; origins: PersonalColumn[] };
+}
+
+export const HISTORY_MONTHS_DEFAULT = 12;
+export const HISTORY_COLUMN_DEFAULT = 'snapshot_date';
+
 export interface LastRun {
     at: string;
     ok: boolean;
@@ -219,6 +244,9 @@ export interface DataProductDefinition {
     /** How many earlier versions a run keeps (the package's retention policy, ../datapackage/retention.ts).
      *  Absent: every version stays. A version a share pins or a contract reads is kept regardless. */
     retention?: { keep: number; unit: 'versions' | 'months' } | null;
+    /** What the rows are. With a history the readers get a time series, and this says what one state is. */
+    content?: ContentSpec;
+    history?: HistorySpec | null;
     visibility: string;
     /** The owner's confirmation that a public product may carry a column the data map marks personal. */
     confirmPersonalPublic?: boolean;
@@ -359,6 +387,15 @@ export function normaliseDefinition(name: string, raw: Record<string, unknown>):
         retention = { keep, unit };
     } else if (raw.retention === null) retention = null;
 
+    const stated = readContent(raw.content);
+    if (typeof stated === 'string') return bad(stated);
+    const content: ContentSpec | undefined = stated && { kind: stated.kind, ...(stated.timeColumn ? { time_column: stated.timeColumn } : {}) };
+    const history = historyOf(raw.history);
+    if (typeof history === 'string') return bad(history);
+    if (history && content && content.kind !== 'current') {
+        return bad(`history collects the current state day by day, and content.kind "${content.kind}" says the rows have their own dates already. Leave history out, or set content.kind to "current".`);
+    }
+
     const visibility = str(raw.visibility) ?? 'private';
     if (!parseAudience(visibility)) return bad('visibility is private (the default), members, organism:<id> or public.');
 
@@ -380,9 +417,22 @@ export function normaliseDefinition(name: string, raw: Record<string, unknown>):
             ...(aggregate !== undefined ? { aggregate } : {}),
             ...(schedule !== undefined ? { schedule } : {}),
             ...(retention !== undefined ? { retention } : {}),
+            ...(content ? { content } : {}),
+            ...(history ? { history } : {}),
             ...(raw.confirm_personal_public === true || raw.confirmPersonalPublic === true ? { confirmPersonalPublic: true } : {}),
         },
     };
+}
+
+/** `history`: true, or { keep_months?, column?, confirm_personal? }; null, false or absent is none. */
+function historyOf(v: unknown): HistorySpec | null | string {
+    if (v === undefined || v === null || v === false) return null;
+    if (v !== true && (typeof v !== 'object' || Array.isArray(v))) return 'history is { keep_months?, column?, confirm_personal? }, or null for none.';
+    const h = (v === true ? {} : v) as Record<string, unknown>;
+    const months = h.keep_months ?? HISTORY_MONTHS_DEFAULT;
+    if (typeof months !== 'number' || !Number.isInteger(months) || months < 1 || months > 120) return 'history.keep_months is a whole number of months from 1 to 120 (12 when absent).';
+    if (h.column !== undefined && !str(h.column)) return 'history.column is the name of the column that says which day a row is from.';
+    return { keep_months: months, column: str(h.column) ?? HISTORY_COLUMN_DEFAULT, ...(h.confirm_personal === true ? { confirm_personal: true } : {}) };
 }
 
 /** `{ column, op, value }` as a filter, or a sentence naming what is wrong with `where`. */

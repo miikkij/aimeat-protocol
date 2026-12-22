@@ -34,6 +34,7 @@
  * @usage
  *   import { buildDescriptor, contentHashOf, descriptorKey } from './contract.js';
  * @version-history
+ *   2026-12-23 — `content` (what the rows are, the time column, collected history) and a table's `period`.
  *   v1.8.0 -- 2026-12-22 -- emitPackageChange: a change of a package is told on its own live domain too,
  *     which an app with datapackage:read:<name> hears. The name rule moved to utils/package-read-scope.ts.
  *   v1.7.1 -- 2026-12-15 -- PublishInput.confirmPersonalPublic says that from an app, an extension or an
@@ -90,6 +91,22 @@ export interface ResourceInput {
     description?: string;
 }
 
+/** What the rows of a package are: the latest state, values over time, or one event per row. */
+export const CONTENT_KINDS = ['current', 'time_series', 'events'] as const;
+export type ContentKind = typeof CONTENT_KINDS[number];
+
+/** What a producer states about its rows (./content.ts checks it against the tables). */
+export interface PackageContent {
+    kind: ContentKind;
+    /** The date or datetime column a search by period reads. Required for time_series and events. */
+    timeColumn?: string;
+    /** Present when a data product collects its own history: one state per day (dataproduct/history.ts). */
+    history?: { keepMonths: number; since: string };
+}
+
+/** The days the rows of one table cover: the first, the last, and how many different days have a row. */
+export interface ResourcePeriod { from: string; to: string; days: number }
+
 /** The words of a package in one language. Every field is optional: a reader falls back to the base field. */
 export interface PackageWords { title?: string; description?: string; attribution?: string }
 /** The words of a package per language, keyed by an ISO 639-1 code (fi, en, es ...). */
@@ -128,6 +145,8 @@ export interface AimeatBlock {
     /** The title, description and attribution per language (ISO 639-1), beside the base fields that
      *  every reader falls back to. Inside the content hash; absent on every version before 2026-11-02. */
     i18n?: PackageI18n;
+    /** What the rows are and which column says when. Inside the content hash; absent on every version before 2026-12-23. */
+    content?: PackageContent;
     /**
      * The addressable `aimeat.provenance/v1` record for THIS version, when one was minted — an agent
      * publishing is model-touched output and TARGET-058 says that gets declared rather than inferred.
@@ -152,6 +171,8 @@ export interface DescriptorResource {
     bytes: number;
     /** sha256 of the canonical bytes of THIS resource. */
     hash: string;
+    /** The days the rows cover, counted from the time column. Absent when the table has none or no dated row. */
+    period?: ResourcePeriod;
     title?: string;
     description?: string;
 }
@@ -183,6 +204,9 @@ export interface PublishInput {
     parameters?: Record<string, unknown>;
     provenance?: Pick<AimeatBlock, 'sources' | 'lineage' | 'transformations' | 'legalBasis' | 'consentStatus' | 'retention' | 'license' | 'supersedes' | 'sourcesFetchedAt' | 'attribution' | 'i18n'>;
     retentionPolicy?: AimeatBlock['retentionPolicy'];
+    /** What the rows are, `{ kind, time_column? }` as a caller sends it. publishPackage checks it (./content.ts);
+     *  `history` is taken from a data product build only. */
+    content?: PackageContent | { kind: string; time_column?: string };
     /** What the caller said about how this was made (TARGET-058). Threaded to provenanceForWrite. */
     declaredProvenance?: unknown;
     /** An existing provenance record the caller asks to attach instead of minting a new one. */
@@ -315,6 +339,8 @@ export function contentHashOf(descriptor: Omit<Descriptor, 'aimeat'> & { aimeat:
             // language and who to credit are part of what the version says.
             attribution: a.attribution,
             i18n: a.i18n,
+            // Absent before 2026-12-23, so no earlier hash moves.
+            content: a.content,
         },
     };
     return 'sha256:' + createHash('sha256').update(stableStringify(canonical)).digest('hex');

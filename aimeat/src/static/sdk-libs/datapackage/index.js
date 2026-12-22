@@ -30,6 +30,8 @@
  *   pkg.changes('Added the sentiment column');
  *   const out = await pkg.publish();                  // { packageId, contentHash, descriptorUrl }
  * @version-history
+ *   v1.4.0 — 2026-12-23 — rows() searches: from, to, filter and orderby; an unknown option is an Error.
+ *     content() says what the rows are.
  *   v1.0.0 — 2026-08-15 — Initial (TARGET-063 vaihe 1, B1).
  *   v1.1.0 — 2026-08-15 — Three session.fetch contract errors fixed against a real browser (see call()),
  *                         and parseTable() added so an app does not rebuild paste handling.
@@ -111,6 +113,10 @@ class DataPackageBuilder {
    *  they say where it came from and on what terms. */
   provenance(block) { this._provenance = Object.assign({}, this._provenance, block || {}); return this; }
 
+  /** What the rows are: `{ kind: 'current' | 'time_series' | 'events', time_column? }`. The last two name
+   *  the date column that says when each row is from, and a reader then searches by period. */
+  content(what) { this._content = what; return this; }
+
   /** How many old versions to keep, by count or by months. */
   retention(policy) { this._retentionPolicy = policy; return this; }
 
@@ -141,6 +147,7 @@ class DataPackageBuilder {
         resources: this._resources,
         provenance: this._provenance,
         ...(this._parameters ? { parameters: this._parameters } : {}),
+        ...(this._content ? { content: this._content } : {}),
         ...(this._retentionPolicy ? { retentionPolicy: this._retentionPolicy } : {}),
       })),
     });
@@ -186,6 +193,9 @@ function parseTable(text) {
       return row;
     });
 }
+
+/** What rows() reads (src/services/datapackage/search.ts has the same list). */
+const SEARCH_OPTIONS = ['from', 'to', 'filter', 'orderby', 'select', 'offset', 'limit'];
 
 const datapackage = {
   /** Start a package. `meta` is `{ name, title?, description? }`; the name is an address segment. */
@@ -266,17 +276,34 @@ const datapackage = {
     return call('/v1/datapackages/' + encodeURIComponent(p.owner) + '/' + encodeURIComponent(p.name) + q, { method: 'GET' });
   },
 
-  /** A window of rows, for a preview table. For the whole thing use the CSV address — it is
-   *  permanent, needs no session and answers byte ranges. */
+  /**
+   * The rows that pass a search, one window of them: `{ rows, total, schema }`, total being every row
+   * that passes. The options, all of them optional:
+   *
+   *   from, to    days, 'YYYY-MM-DD', both included. For a package that names a time column: open()
+   *               shows it at descriptor.aimeat.content.timeColumn, and the days it covers at
+   *               descriptor.resources[].period.
+   *   filter      "severity eq 'high' and open gt 10", "contains(tolower(name),'x')"
+   *   orderby     'date desc, name'
+   *   select      ['date', 'open']
+   *   offset, limit   the window (500 rows unless limit says, 5 000 at most)
+   *
+   * An option it does not know, and a condition the node cannot run, is an Error. For the whole table
+   * use the CSV address: it is permanent, needs no session and answers byte ranges.
+   */
   rows(ref, resource, opts) {
     const p = parseRef(ref);
     if (!p) return Promise.reject(new Error('rows() needs a reference like "pkg:owner/name"'));
     const o = opts || {};
+    // Refused here, because an option that never left the page would answer more rows than were asked for.
+    const unknown = Object.keys(o).filter(k => !SEARCH_OPTIONS.includes(k));
+    if (unknown.length) return Promise.reject(new Error('rows() does not know the option ' + unknown.join(', ') + '. It reads ' + SEARCH_OPTIONS.join(', ') + '; a condition goes into filter.'));
     const qs = [];
     if (p.version) qs.push('version=' + encodeURIComponent(p.version));
     if (o.offset != null) qs.push('offset=' + encodeURIComponent(o.offset));
     if (o.limit != null) qs.push('limit=' + encodeURIComponent(o.limit));
     if (o.select && o.select.length) qs.push('select=' + encodeURIComponent(o.select.join(',')));
+    for (const k of ['from', 'to', 'filter', 'orderby']) if (o[k]) qs.push(k + '=' + encodeURIComponent(o[k]));
     const q = qs.length ? ('?' + qs.join('&')) : '';
     return call('/v1/datapackages/' + encodeURIComponent(p.owner) + '/' + encodeURIComponent(p.name)
       + '/rows/' + encodeURIComponent(resource) + q, { method: 'GET' });

@@ -8330,6 +8330,67 @@
     }
   },
   "dataout": {
+    "content": {
+      "title": "Contenido",
+      "kind": {
+        "current": "Estado actual",
+        "time_series": "Serie temporal",
+        "events": "Eventos"
+      },
+      "hint": {
+        "current": "El estado más reciente.",
+        "time_series": "Valores de varios días.",
+        "events": "Cada fila es un evento."
+      },
+      "period": "Período",
+      "days": "{n} días",
+      "days_one": "{n} día",
+      "keep": "Período de conservación",
+      "months": "{n} meses",
+      "months_one": "{n} mes",
+      "pace": {
+        "day": "un estado al día",
+        "week": "un estado a la semana",
+        "month": "un estado al mes"
+      },
+      "timeColumn": "Columna de fecha",
+      "noDates": "Ninguna de las columnas que salen contiene fechas. En el paso 2, elige el tipo date para la columna que indica el día."
+    },
+    "search": {
+      "title": "Búsqueda",
+      "table": "Tabla",
+      "all": "Todo el período",
+      "own": "Elegir días",
+      "from": "Desde",
+      "to": "Hasta",
+      "add": "Agregar condición",
+      "remove": "Quitar condición",
+      "more": "Mostrar las siguientes {n}",
+      "copy": "Copiar la dirección de búsqueda",
+      "none": "Ninguna fila coincide con la búsqueda.",
+      "failed": "No se pudieron leer las filas. Inténtalo de nuevo en un momento.",
+      "notYet": "Las filas aparecen aquí cuando se publica la primera versión.",
+      "withdrawn": "El producto de datos está retirado, así que sus filas no se pueden leer.",
+      "dateOp": {
+        "ge": "a partir del",
+        "le": "hasta el"
+      }
+    },
+    "history": {
+      "title": "Historial",
+      "on": "Recopilar historial",
+      "daily": "se actualiza una vez al día",
+      "column": "fecha",
+      "note": {
+        "day": "El servidor guarda el estado una vez al día. Quien lo lee ve el historial como una serie temporal.",
+        "week": "El servidor guarda el estado una vez a la semana. Quien lo lee ve el historial como una serie temporal.",
+        "month": "El servidor guarda el estado una vez al mes. Quien lo lee ve el historial como una serie temporal."
+      },
+      "personal": "Las columnas {cols} contienen datos personales. El historial también conserva los datos que después se eliminan de la fuente.",
+      "personal_one": "La columna «{cols}» contiene datos personales. El historial también conserva los datos que después se eliminan de la fuente.",
+      "personalOn": "Recopilar también el historial de los datos personales",
+      "versions": "Mientras se recopila el historial, se conservan {n} versiones como máximo, porque cada versión contiene todo el historial."
+    },
     "fresh": {
       "fresh": "Al día",
       "late": "Con retraso",
@@ -8397,6 +8458,8 @@
       "returned": "Vuelta a las filas de la versión {version}."
     },
     "transform": {
+      "history": "un estado al día, con el día en la columna {column}, conservado durante {n} meses",
+      "history_one": "un estado al día, con el día en la columna {column}, conservado durante {n} mes",
       "renamed": "se cambió el nombre de {from} a {to}",
       "kept": "se conservaron las filas donde {column} {op} {value}",
       "opIn": "es uno de estos",
@@ -8489,6 +8552,7 @@
       "lastRun": "actualizado {when}",
       "tabsLabel": "Sobre el producto de datos",
       "tab": {
+        "data": "Datos",
         "shares": "Accesos y lectores",
         "versions": "Versiones",
         "columns": "Columnas",
@@ -8920,6 +8984,8 @@
       "needName": "Ponle al producto un nombre de dirección en el paso 3.",
       "publish": "Publicar",
       "why": {
+        "timeColumn": "Primero elige la columna de fecha.",
+        "history": "Confirma que se recopila también el historial de los datos personales, o desactiva Recopilar historial.",
         "sources": "Primero agrega una fuente y completa sus campos.",
         "columns": "Elige al menos una columna que salga.",
         "name": "Primero ponle un nombre al producto.",
@@ -9129,6 +9195,11 @@
       "sell": "Vender en EXCHANGE"
     },
     "err": {
+      "HISTORY_COLUMN_TAKEN": "El historial necesita una columna llamada {column} para el día, y la tabla ya tiene una. Ponle otro nombre a esa columna.",
+      "HISTORY_PERSONAL_DATA": "El historial conservaría datos personales de estas columnas: {columns}. Confirma que se pueden recopilar o deja fuera las columnas. No se guardó nada.",
+      "HISTORY_TOO_LARGE": "El historial de la tabla {table} ocupa {mb} MB, y una tabla admite {max} MB como máximo. No se publicó nada. Acorta el período de conservación o deja fuera columnas.",
+      "HISTORY_UNREADABLE": "No se pudo leer la versión anterior, así que su historial no puede continuar. No se publicó nada.",
+      "VERSION_MOVED": "Otra ejecución publicó una versión al mismo tiempo. Inténtalo de nuevo.",
       "SHARE_TOO_LONG": "La fecha de fin es posterior a lo que permite este servidor. Elige una fecha anterior.",
       "INVALID_RECIPIENT": "Escribe su cuenta como nombre@servidor. A una cuenta de este servidor le das acceso en «Acceso».",
       "PACKAGE_WITHDRAWN": "Este producto de datos está retirado. Publícalo de nuevo antes de compartirlo.",

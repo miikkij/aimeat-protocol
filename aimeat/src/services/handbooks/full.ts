@@ -8,6 +8,7 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-23) ADDITIVE: Data products: a collected history for a trend, and the search of a period.
  *   (2026-12-22) ADDITIVE: Data products: a run that would change the readers' columns, and an overview
  *     app built on one data product per app.
  *   (2026-12-14) ADDITIVE: Memory says which call writes the person's own memory (owner_scope true)
@@ -140,7 +141,12 @@ changes and which of their own apps and products read it, and run it with \`acce
 only when they agree. An overview that gathers figures from several of their apps is built the same
 way: one data product per app (with \`aggregate\` when the overview needs counts and not rows), and one
 app that reads those products (its data map names them in \`reads\`), never an app that reads another
-app's storage. The follow-ups work the same way:
+app's storage. When the person wants to see how something changes and the source holds only its latest
+state, offer \`history: { keep_months: 12 }\` in \`define\`: the node saves one state a day and readers
+get a time series. With personal data the node refuses until the person agrees
+(\`HISTORY_PERSONAL_DATA\`, then \`confirm_personal: true\`), because the history also keeps what is later
+deleted from the source. "What was it in November?" is \`aimeat_datapackage_export\` with \`from\` and
+\`to\`. The follow-ups work the same way:
 "What data do I offer?" and "Is any of my data out of date?" are \`aimeat_dataproduct\` action
 \`list\` (each product with its freshness: up to date, late, out of date or no schedule; who may use
 it, its live shares and its reads this week); "Who reads my data?" is \`aimeat_exposure_report\` (the

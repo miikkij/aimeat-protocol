@@ -14,6 +14,7 @@
  * @structure schemaOrgDataset
  * @usage const doc = schemaOrgDataset({ baseUrl, siteName, ownerName, descriptor, descriptorUrl, audience, landingUrl });
  * @version-history
+ *   2026-12-23 — temporalCoverage: the days the rows cover, when the version states a time column.
  *   v1.1.0 — 2026-11-01 — `license` is the licence deed's URL for a licence this node knows (WP10e A3).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D1.4).
  */
@@ -44,6 +45,10 @@ export function schemaOrgDataset(input: SchemaOrgInput): Record<string, unknown>
   const base = input.baseUrl.replace(/\/+$/, '');
   // schema.org `license` is a URL or a CreativeWork: the deed for a licence this node knows.
   const license = licenceUrlOf(licenseOf(d)) ?? licenseOf(d);
+  // The days every table together covers, as an ISO 8601 interval.
+  const periods = d.resources.flatMap(r => (r.period ? [r.period] : []));
+  const coverage = periods.length
+    ? `${periods.map(p => p.from).sort()[0]}/${periods.map(p => p.to).sort().at(-1)}` : undefined;
   const keywords = [...new Set(['data-package', d.name, ...d.resources.map(r => r.name)])];
   return {
     '@context': 'https://schema.org',
@@ -63,6 +68,7 @@ export function schemaOrgDataset(input: SchemaOrgInput): Record<string, unknown>
     creator: { '@type': 'Person', name: ownerName, url: `${base}/` },
     datePublished: d.created,
     ...(input.modified ? { dateModified: input.modified } : {}),
+    ...(coverage ? { temporalCoverage: coverage } : {}),
     includedInDataCatalog: { '@type': 'DataCatalog', name: input.siteName, url: `${base}/v1/catalogue/dcat` },
     variableMeasured: d.resources.flatMap(r => r.schema.fields.map(f => ({
       '@type': 'PropertyValue', name: d.resources.length > 1 ? `${r.name}.${f.name}` : f.name,

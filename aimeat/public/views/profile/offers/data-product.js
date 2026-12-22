@@ -4,14 +4,17 @@
  * SPDX-License-Identifier: MIT
  * @description One data product as its own page inside the Offers page (design canvas "Data ulos",
  *   board Tarjoama, the opened product): its version, its schedule and next run, the actions Share,
- *   Sell on EXCHANGE and Withdraw, the figures (rows, versions, shares, reads in seven days), and five
- *   tabs: Shares and readers, Versions, Columns, Connection and Origin. It reads the definition
+ *   Sell on EXCHANGE and Withdraw, the figures (rows, versions, shares, reads in seven days), and six
+ *   tabs: Data (what the rows are and a search of them), Shares and readers, Versions, Columns, Connection
+ *   and Origin. It reads the definition
  *   (GET /v1/dataproducts/{name}), the package (GET /v1/datapackages/{owner}/{name}), its versions and
  *   the owner's parties, whose shares of this package are the readers; it reads them again on every
  *   live update, never on a timer. Made of the component kit: the page passes data, never a class.
  * @structure ProductPage · SharesTab · OwnReaders · VersionsTab · ColumnsTab · OriginTab
  * @usage html`<${ProductPage} ctx=${ctx} name=${name} />`
  * @version-history
+ *   v1.5.0 — 2026-12-23 — The page opens on the Data tab (./data-search.js): what the rows are, the period
+ *     they cover, and a search of them.
  *   v1.4.0 — 2026-12-22 — The Origin tab names the owner's own apps and data products the data comes from.
  *   v1.3.0 — 2026-12-22 — An update stopped because it would change the readers' columns says what would
  *     change, and publishes it after a question that names who reads it; the owner's own apps and data
@@ -43,13 +46,14 @@ import { Action, Actions, Loud } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { renderPage } from './frame.js';
 import { ConnectSteps } from './data-connect.js';
+import { DataTab } from './data-search.js';
 import { ShareDialog } from './share-dialog.js';
 import { SellDialog } from './sell-dialog.js';
 import { Markdown } from '/components/Markdown.js';
 import { d, freshWord, scheduleWords, nextRunWords, versionNumber, productTitle, shortHash, audienceWord, errText, changesWords, readerName, shapeRefusalOf, shapeQuestion } from './data-model.js';
 import { wordsOf, licenceOf, versionNote, transformWords, purposeWords } from './data-words.js';
 
-const TABS = ['shares', 'versions', 'columns', 'connect', 'origin'];
+const TABS = ['data', 'shares', 'versions', 'columns', 'connect', 'origin'];
 
 /**
  * The live shares of this package: across the owner's parties, each with its party, and the shares to
@@ -157,7 +161,7 @@ function OriginTab({ def, descriptor, origins, onProduct }) {
 export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
   const owner = ctx.data.owner;
   const [state, setState] = useState(null);   // { def, schedule, pkg, versions, retention, shares, failed }
-  const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : 'shares');
+  const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : 'data');
   const [shareOpen, setShareOpen] = useState(!!openShare);
   const [sellOpen, setSellOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -249,6 +253,9 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
     { key: 'reads', n: num(reads7), label: d('product.figReads'), sub: '' },
   ]} />`;
   const body = {
+    data: !current ? html`<${Note} kind="quiet">${d('search.notYet')}<//>`
+      : withdrawn ? html`<${Note} kind="quiet">${d('search.withdrawn')}<//>`
+        : html`<${DataTab} owner=${owner} name=${name} pkg=${pkg} schedule=${schedule || def.schedule} />`,
     shares: html`<${SharesTab} shares=${shares} onRevoke=${revoke} busy=${busy} />
       <${OwnReaders} consumers=${state.consumers} onProduct=${(n) => ctx.pickView({ kind: 'product', name: n })} />`,
     versions: html`<${VersionsTab} versions=${versions} retention=${state.retention} />`,

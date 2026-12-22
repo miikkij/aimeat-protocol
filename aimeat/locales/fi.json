@@ -8333,6 +8333,67 @@
     }
   },
   "dataout": {
+    "content": {
+      "title": "Sisältö",
+      "kind": {
+        "current": "Nykytila",
+        "time_series": "Aikasarja",
+        "events": "Tapahtumat"
+      },
+      "hint": {
+        "current": "Viimeisin tilanne.",
+        "time_series": "Arvoja useilta päiviltä.",
+        "events": "Jokainen rivi on yksi tapahtuma."
+      },
+      "period": "Ajanjakso",
+      "days": "{n} päivää",
+      "days_one": "{n} päivä",
+      "keep": "Säilytysaika",
+      "months": "{n} kuukautta",
+      "months_one": "{n} kuukausi",
+      "pace": {
+        "day": "yksi tilanne päivässä",
+        "week": "yksi tilanne viikossa",
+        "month": "yksi tilanne kuukaudessa"
+      },
+      "timeColumn": "Aikasarake",
+      "noDates": "Missään mukaan otetussa sarakkeessa ei ole päivämääriä. Valitse vaiheessa 2 päivän kertovan sarakkeen tyypiksi date."
+    },
+    "search": {
+      "title": "Haku",
+      "table": "Taulu",
+      "all": "Koko jakso",
+      "own": "Valitse päivät",
+      "from": "Alkaen",
+      "to": "Päättyen",
+      "add": "Lisää ehto",
+      "remove": "Poista ehto",
+      "more": "Näytä seuraavat {n}",
+      "copy": "Kopioi hakuosoite",
+      "none": "Mikään rivi ei vastaa hakua.",
+      "failed": "Rivejä ei voitu lukea. Yritä hetken päästä uudelleen.",
+      "notYet": "Rivit näkyvät tässä, kun ensimmäinen versio on julkaistu.",
+      "withdrawn": "Datatuote on vedetty pois, joten sen rivejä ei voi lukea.",
+      "dateOp": {
+        "ge": "aikaisintaan",
+        "le": "viimeistään"
+      }
+    },
+    "history": {
+      "title": "Historia",
+      "on": "Kerää historiaa",
+      "daily": "päivittyy kerran päivässä",
+      "column": "päivä",
+      "note": {
+        "day": "Palvelin tallentaa tilanteen kerran päivässä. Lukija näkee historian aikasarjana.",
+        "week": "Palvelin tallentaa tilanteen kerran viikossa. Lukija näkee historian aikasarjana.",
+        "month": "Palvelin tallentaa tilanteen kerran kuukaudessa. Lukija näkee historian aikasarjana."
+      },
+      "personal": "Sarakkeet {cols} sisältävät henkilötietoja. Historiaan jää myös tieto, joka poistetaan myöhemmin lähteestä.",
+      "personal_one": "Sarake ”{cols}” sisältää henkilötietoja. Historiaan jää myös tieto, joka poistetaan myöhemmin lähteestä.",
+      "personalOn": "Kerää historiaa myös henkilötiedoista",
+      "versions": "Kun historiaa kerätään, versioita säilyy enintään {n}, koska jokaisessa versiossa on koko historia."
+    },
     "fresh": {
       "fresh": "Ajan tasalla",
       "late": "Myöhässä",
@@ -8400,6 +8461,8 @@
       "returned": "Palattiin version {version} riveihin."
     },
     "transform": {
+      "history": "yksi tilanne päivässä, päivä sarakkeessa {column}, säilytysaika {n} kuukautta",
+      "history_one": "yksi tilanne päivässä, päivä sarakkeessa {column}, säilytysaika {n} kuukausi",
       "renamed": "{from} nimettiin uudelleen: {to}",
       "kept": "mukaan otettiin rivit, joissa {column} {op} {value}",
       "opIn": "on jokin näistä",
@@ -8492,6 +8555,7 @@
       "lastRun": "päivitetty {when}",
       "tabsLabel": "Datatuotteen tiedot",
       "tab": {
+        "data": "Tiedot",
         "shares": "Jaot ja lukijat",
         "versions": "Versiot",
         "columns": "Sarakkeet",
@@ -8923,6 +8987,8 @@
       "needName": "Anna datatuotteelle osoitteen nimi vaiheessa 3.",
       "publish": "Julkaise",
       "why": {
+        "timeColumn": "Valitse ensin aikasarake.",
+        "history": "Vahvista, että historiaa kerätään myös henkilötiedoista, tai poista valinta Kerää historiaa.",
         "sources": "Lisää ensin lähde ja täytä sen kentät.",
         "columns": "Valitse vähintään yksi sarake, joka lähtee ulos.",
         "name": "Anna datatuotteelle ensin nimi.",
@@ -9132,6 +9198,11 @@
       "sell": "Myy EXCHANGEssa"
     },
     "err": {
+      "HISTORY_COLUMN_TAKEN": "Historia tarvitsee päivälle sarakkeen {column}, ja taulussa on jo samanniminen sarake. Anna sille toinen nimi.",
+      "HISTORY_PERSONAL_DATA": "Historiaan jäisi henkilötietoja näistä sarakkeista: {columns}. Vahvista, että niistä saa kerätä historiaa, tai jätä sarakkeet pois. Mitään ei tallennettu.",
+      "HISTORY_TOO_LARGE": "Taulun {table} historia on {mb} Mt, ja yhteen tauluun mahtuu enintään {max} Mt. Mitään ei julkaistu. Lyhennä säilytysaikaa tai jätä sarakkeita pois.",
+      "HISTORY_UNREADABLE": "Edellistä versiota ei voitu lukea, joten sen historiaa ei voi jatkaa. Mitään ei julkaistu.",
+      "VERSION_MOVED": "Toinen ajo julkaisi version samaan aikaan. Yritä uudelleen.",
       "SHARE_TOO_LONG": "Päättymispäivä on myöhemmin kuin tämä palvelin sallii. Valitse aiempi päivä.",
       "INVALID_RECIPIENT": "Kirjoita tili muodossa nimi@palvelin. Tämän palvelimen tilille annat pääsyn kohdassa Käyttöoikeus.",
       "PACKAGE_WITHDRAWN": "Datatuote on vedetty pois. Julkaise se uudelleen ennen kuin jaat sen.",

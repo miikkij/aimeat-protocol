@@ -28,6 +28,9 @@
  *   - GET  /v1/datapackages/:owner/:name/rows/:resource   a paginated row window, or ?format=csv the whole resource
  * @usage app.use(dataPackagesRouter(config, storage))
  * @version-history
+ *   2026-12-23 — The rows read searches: from, to, filter and orderby beside select, offset and limit
+ *     (services/datapackage/search.ts); an unknown option, and an unknown column in select, is 400. POST
+ *     takes `content` (what the rows are and their time column).
  *   2026-12-22 -- An app grant with datapackage:read:<name> reads that private package; the 403 of one
  *     without it names both words.
  *   2026-12-15 -- POST /v1/datapackages from an app grant that sends confirm_personal_public for a
@@ -98,7 +101,8 @@ import { resolveIdentity, ownerGhiiOf, localAccountName } from '../utils/gaii.js
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { inferSchema, validateRows, type ValidationIssue } from '../services/datapackage/table.js';
 import type { PublishInput, TableSchema } from '../services/datapackage/contract.js';
-import { publishPackage, openPackage, readRows, readAllRows, listPackages, listVersions, parseRef } from '../services/datapackage/store.js';
+import { publishPackage, openPackage, readAllRows, listPackages, listVersions, parseRef } from '../services/datapackage/store.js';
+import { readRows, SEARCH_OPTIONS, unknownSearchOptions } from '../services/datapackage/search.js';
 import { toCsv } from '../services/datapackage/table.js';
 import { packageReaderFor } from './package-reader.js';
 import { setPackageExchange } from '../services/exchange/datapackage.js';
@@ -221,6 +225,8 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             ...(body.parameters ? { parameters: body.parameters } : {}),
             ...(body.provenance ? { provenance: body.provenance } : {}),
             ...(body.retentionPolicy ? { retentionPolicy: body.retentionPolicy } : {}),
+            // What the rows are and which column says when (services/datapackage/content.ts).
+            ...(body.content ? { content: body.content } : {}),
             // Who reads it: public (default), members, organism:<id> or private. The service checks it
             // before any write (services/datapackage/audience.ts).
             ...(gate.visibility !== undefined ? { visibility: gate.visibility } : {}),
@@ -487,13 +493,23 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
         ]));
     });
 
-    /** A paginated row window. For anything larger, read the CSV from its permanent address — that
-     *  is what it is for, and it supports byte ranges. */
+    /** A window of the rows that pass the search: a period (from, to), conditions (filter), an order
+     *  (orderby) and columns (select), all of services/datapackage/search.ts. An option this route does
+     *  not know is refused. For the whole table, read the CSV from its permanent address: that is what
+     *  it is for, and it supports byte ranges. */
     router.get('/v1/datapackages/:owner/:name/rows/:resource', optionalAuth(), async (req, res) => {
         // `?format=csv` answers the whole resource as CSV: a stable address for a spreadsheet that
         // follows the newest version (or the version a share pins). Only it takes an outside party's
         // key in the address (`?key=`), and only for a share that allows it (plan D2.1 (c)).
         const csv = req.query.format === 'csv';
+        const unknown = unknownSearchOptions(Object.keys(req.query), ['format', 'version', 'key']);
+        if (unknown) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', unknown)); return; }
+        const asked = csv && SEARCH_OPTIONS.filter(o => req.query[o] !== undefined);
+        if (asked && asked.length) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+                `format=csv answers the whole table, so it takes no ${asked.join(', ')}. Search without format=csv, or filter the CSV after reading it.`));
+            return;
+        }
         const who = await readerOf(req, res, `rows/${req.params.resource as string}${csv ? '.csv' : ''}`, { urlKey: csv });
         if (!who) return;
         const ref = who.ref;
@@ -512,10 +528,14 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             res.type('text/csv; charset=utf-8').send(toCsv(all.rows, all.schema));
             return;
         }
+        const twice = SEARCH_OPTIONS.find(o => req.query[o] !== undefined && typeof req.query[o] !== 'string');
+        if (twice) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `${twice} is given more than once. Join conditions with \`and\` in one filter.`)); return; }
+        const word = (o: 'from' | 'to' | 'filter' | 'orderby') => (req.query[o] ? { [o]: String(req.query[o]) } : {});
         const select = typeof req.query.select === 'string' ? req.query.select.split(',').filter(Boolean) : undefined;
         const out = await readRows(store, ref, config.nodeId, req.params.resource as string, {
             offset: numberParam(req.query.offset),
             limit: numberParam(req.query.limit),
+            ...word('from'), ...word('to'), ...word('filter'), ...word('orderby'),
             ...(select?.length ? { select } : {}),
         }, who.reader);
         if (!out) {
@@ -523,6 +543,8 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No such resource in ${ref}`));
             return;
         }
+        // A refused search sent no rows, so it is neither metered nor counted as a read.
+        if ('refused' in out) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', out.refused)); return; }
         if (!(await who.charge())) return;
         who.served(out.rows.length);
         res.json(success(config.nodeId, {

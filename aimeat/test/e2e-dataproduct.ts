@@ -20,6 +20,7 @@
  *   file, and cannot read, run or delete A's definition; an agent without memory:write is refused; an
  *   agent with the words defines and previews over MCP.
  * @version-history
+ *   v1.4.2 — 2026-12-23 — A source whose every column is personal names those columns in the refusal.
  *   v1.4.1 — 2026-11-18 — The preview's sheet is ODPS v4.2.
  *   v1.4.0 — 2026-11-09 — W7/W8 (TARGET-094): a public package built unchanged from another names the
  *     original's page as canonical and leaves the dataset sitemap; one that is not a copy keeps its own
@@ -194,6 +195,8 @@ await test('D9.1c app: only the publishable families, the personal one left out 
     // A family the map marks personal hands on nothing until a column is named with include: true.
     const people = await define(A.token, N('ppl'), { sources: [{ kind: 'app', app: APP, key_prefix: `${appId}.people` }] });
     assert(people.status === 400 && people.body.error?.code === 'NO_COLUMNS' && people.text.includes('personal'), `people: ${show(people)}`);
+    const named = people.body.error?.details?.personal_columns;
+    assert(Array.isArray(named) && named.length > 0, `the refusal names the columns, so a page can offer them: ${show(people)}`);
 });
 
 await test('D9.1d extension: the action the node runs is the material', async () => {

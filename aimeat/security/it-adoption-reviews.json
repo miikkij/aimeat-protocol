@@ -120,7 +120,7 @@
       "digest": "sha256:616ba731e6469d9c26734d05"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -138,9 +138,11 @@
         "aimeat/src/services/app-space/touch.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts",
         "aimeat/src/services/packages/sale/package-place-purchase.ts",
-        "aimeat/src/services/packages/sale/package-seller-profile.ts"
+        "aimeat/src/services/packages/sale/package-seller-profile.ts",
+        "aimeat/src/services/dataproduct/history.ts",
+        "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:0cfe088da6ac83321f34f771"
+      "digest": "sha256:282c6721b66ccd422bedc359"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-16",
@@ -303,7 +305,7 @@
       "digest": "sha256:eb3d02d3c6ca0f3ede684590"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -333,7 +335,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:2a0359915ba924168605d7ef"
+      "digest": "sha256:ecd2837c067985d5d3dc8e6a"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -522,7 +524,9 @@
       "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
       "aimeat/src/services/packages/sale/package-place-purchase.ts": "1c52d718495d9736",
-      "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9"
+      "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9",
+      "aimeat/src/services/dataproduct/history.ts": "2dd526798341fe6d",
+      "aimeat/src/services/datapackage/retention.ts": "d2eb106c336a6e2c"
     },
     "06-ai-and-models.md": {
       "aimeat/src/services/ai/adapters/audio.ts": "254929d4cb5beacc",
@@ -695,7 +699,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "4c250f3db2dd4201",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "fb546618d2dc1fa0",
+      "aimeat/security/process-local-baseline.json": "22c6095d2ba2362e",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

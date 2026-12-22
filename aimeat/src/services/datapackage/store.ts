@@ -23,11 +23,13 @@
  *   value the closed union already has — `data-package` is not in it) so the package appears where a
  *   person and an agent look for knowledge. The catalogue points at the bytes; it never holds them,
  *   because a knowledge package is a collection of memory entries and memory does not carry files.
- * @structure publishPackage · openPackage · readRows · readAllRows · recordFailure · listPackages
+ * @structure publishPackage · openPackage · readAllRows · recordFailure · listPackages
  * @usage
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-23 — A version states what its rows are (`content`, ./content.ts) and each table's period, and
+ *     readAllRows answers the time column. readRows moved to ./search.ts, which searches.
  *   2026-12-15 — writeLatest's refusal can also name a newer version (an approval's `expectCurrent`); a
  *     publish passes none, so its refusal is still the withdrawal.
  *   2026-12-15 — A public package from personal data that an app, an extension or an unattended run
@@ -133,11 +135,12 @@ import { stableStringify } from '../../utils/stable-json.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import {
-    type Descriptor, type DescriptorResource, type LatestPointer, type PublishInput, type TableSchema,
+    type Descriptor, type DescriptorResource, type LatestPointer, type PackageContent, type PublishInput, type TableSchema,
     bare, bytesHash, contentHashOf, descriptorKey, latestKey, packageId, packageKeyRoot,
     publicUrl, resourceKey, resourcePath, validateName, RESOURCE_NAME_RE,
 } from './contract.js';
 import { inferSchema, toCsv, fromCsv, validateRows, type ValidationIssue } from './table.js';
+import { checkContent, periodOf, readContent, timeColumnOf } from './content.js';
 import { frictionlessLicence } from './licences.js';
 import { recordVersionReturn, readVersionReturns } from './version-returns.js';
 import { linkSourceImages } from './images.js';
@@ -149,7 +152,7 @@ import {
     writeLatest, upsertCatalogueEntry, setVersionAudience, readPointer, readTrustedVisibility,
     PACKAGE_WITHDRAWN, withdrawnPublishMessage, versionFactsOf,
 } from './version-audience.js';
-import { trustedAudienceOf } from './audience-record.js';
+import { recordStoredHistory, trustedAudienceOf, type HistoryOrigin } from './audience-record.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { signedInOnly } from '../../config/visibility.js';
@@ -181,6 +184,9 @@ function rehashHeldTo(held: AiProvenanceRecordRow[], bytes: Buffer): void {
 // Who produced a version, and whether its publish restores a withdrawn package (./produced-by.ts).
 export { type ProducedBy, restoresWithdrawn } from './produced-by.js';
 
+/** The package stands on another version than the one `expectCurrent` named: nothing was published. */
+export const VERSION_MOVED = 'VERSION_MOVED' as const;
+
 export type PublishResult =
     | { ok: true; descriptor: Descriptor; contentHash: string; descriptorUrl: string; unchanged: boolean;
         resources: Array<{ name: string; url: string; rowCount: number; bytes: number }>;
@@ -195,7 +201,7 @@ export type PublishResult =
          *  public version `previous`, and the caller files one publish request
          *  (./publish-ask.ts fileDatapackageAsk with `personal`). */
         personalAsk?: AskedPlacement }
-    | { ok: false; code: 'INVALID_INPUT' | 'QUALITY_GATE' | 'NOT_ORGANISM_MEMBER' | typeof PERSONAL_DATA_PUBLIC | typeof PACKAGE_WITHDRAWN; message: string; issues: ValidationIssue[] };
+    | { ok: false; code: 'INVALID_INPUT' | 'QUALITY_GATE' | 'NOT_ORGANISM_MEMBER' | typeof PERSONAL_DATA_PUBLIC | typeof PACKAGE_WITHDRAWN | typeof VERSION_MOVED; message: string; issues: ValidationIssue[] };
 
 /**
  * Build, check and store one version.
@@ -209,7 +215,11 @@ export async function publishPackage(
     deps: StoreDeps, ownerGhii: string, input: PublishInput, producedBy: ProducedBy,
     /** dryRun: check and build the version, store nothing (services/dataproduct preview). labelSource:
      *  the source items whose labels the version keeps (./source-labels.ts), recorded before any write. */
-    opts: { dryRun?: boolean; labelSource?: readonly ContentLabelTarget[] | null } = {},
+    opts: { dryRun?: boolean; labelSource?: readonly ContentLabelTarget[] | null;
+        /** The version these rows were built on (a data product's history): another one there refuses with VERSION_MOVED. */
+        expectCurrent?: string;
+        /** What the version's collected history was made of; null from a data product that collects none (./audience-record.ts). */
+        history?: HistoryOrigin | null } = {},
 ): Promise<PublishResult> {
     const { storage, config } = deps;
     const ownerName = localAccountName(ownerGhii);
@@ -315,10 +325,17 @@ export async function publishPackage(
         };
     }
 
+    // What the rows are, held against the tables they are stated of (./content.ts).
+    const stated = readContent(input.content);
+    const contentError = typeof stated === 'string' ? stated : checkContent(stated, prepared);
+    if (contentError || typeof stated === 'string') return { ok: false, code: 'INVALID_INPUT', message: contentError ?? '', issues: [] };
+    const history = producedBy.kind === 'dataproduct' ? (input.content as PackageContent | undefined)?.history : undefined;
+    const content = stated && history ? { ...stated, history } : stated;
+
     // ── 2. Serialise. Canonical CSV, hashed per resource. ──
     const bodies = prepared.map(p => {
         const data = toCsv(p.rows, p.schema);
-        return { ...p, data, hash: bytesHash(data) };
+        return { ...p, data, hash: bytesHash(data), period: periodOf(p.rows, timeColumnOf(content, p.schema)) };
     });
 
     const schemaSource: Descriptor['aimeat']['schemaSource'] =
@@ -335,6 +352,7 @@ export async function publishPackage(
         rowCount: b.rows.length,
         bytes: b.data.length,
         hash: b.hash,
+        ...(b.period ? { period: b.period } : {}),
         ...(b.title ? { title: b.title } : {}),
         ...(b.description ? { description: b.description } : {}),
     }));
@@ -375,6 +393,7 @@ export async function publishPackage(
             ...provenance,
             ...(supersedes ? { supersedes } : {}),
             ...(input.retentionPolicy ? { retentionPolicy: input.retentionPolicy } : {}),
+            ...(content ? { content } : {}),
         },
     };
     const contentHash = contentHashOf(withoutHash);
@@ -444,7 +463,10 @@ export async function publishPackage(
         // before, so the files kept the tier they were first written at (./version-audience.ts).
         // A withdrawn package lost its catalogue entry, so publishing it again writes the entry back.
         // A version stored only while the owner is asked moves nothing (./personal-guard.ts).
-        if (personalAsk?.storedOnly) return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: true, resources: resourceUrls, pruned: [], personalAsk };
+        if (personalAsk?.storedOnly) {
+            if (opts.history !== undefined) await recordStoredHistory(storage, ownerGhii, input.name, contentHash, opts.history);
+            return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: true, resources: resourceUrls, pruned: [], personalAsk };
+        }
         const moved = await setVersionAudience({ storage, config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, input.name, contentHash, visibility, {
             catalogue: ((await readTrustedVisibility(deps, ownerGhii, input.name)) ?? 'public') !== visibility
                 || !!(await trustedAudienceOf(storage, config.nodeId, ownerGhii, input.name, previous)).withdrawnAt,
@@ -452,8 +474,11 @@ export async function publishPackage(
             // Asked again inside the record's compare-and-swap: a withdrawal made since the ask above
             // holds against a publish that may not restore it (change-prover, secaudit m11).
             restore: restoresWithdrawn(producedBy),
+            ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
+            ...(opts.history !== undefined ? { history: opts.history } : {}),
         });
         if (!moved.ok) {
+            if (moved.code === VERSION_MOVED) return { ok: false, code: VERSION_MOVED, message: moved.message, issues: [] };
             return moved.code === PACKAGE_WITHDRAWN && moved.withdrawnAt
                 ? { ok: false, code: PACKAGE_WITHDRAWN, issues: [], message: withdrawnPublishMessage(packageId(ownerName, input.name), moved.withdrawnAt) }
                 : { ok: false, code: 'INVALID_INPUT', message: moved.message, issues: [] };
@@ -504,7 +529,10 @@ export async function publishPackage(
     await storeHeldProvenance(storage, held);
     // Stored only, while the owner is asked about a public package (./personal-guard.ts): the
     // pointer, the recorded audience and the catalogue stay on the public version until the approval.
-    if (personalAsk?.storedOnly) return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: false, resources: resourceUrls, pruned: [], personalAsk };
+    if (personalAsk?.storedOnly) {
+        if (opts.history !== undefined) await recordStoredHistory(storage, ownerGhii, input.name, contentHash, opts.history);
+        return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: false, resources: resourceUrls, pruned: [], personalAsk };
+    }
 
     // The product sheet is NOT stored: it is projected from the descriptor and the version's audience
     // when it is read (./odps-read.ts, GET /v1/datapackages/{owner}/{name}/odps), so it states the
@@ -515,7 +543,18 @@ export async function publishPackage(
         facts: versionFactsOf(descriptor, descriptorUrl),
         // Asked again inside the record's compare-and-swap (change-prover, secaudit m11).
         restore: restoresWithdrawn(producedBy),
+        ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
+        ...(opts.history !== undefined ? { history: opts.history } : {}),
     });
+    if (!pointed.ok && pointed.movedTo !== undefined) {
+        // Another run published since these rows were built. This version's files go, unless a publish of
+        // the same bytes made it a version meanwhile.
+        if (!pointed.known) {
+            for (const b of bodies) await storage.deleteStorageFile(ownerGhii, resourceKey(input.name, contentHash, b.name));
+            await storage.deleteStorageFile(ownerGhii, dKey);
+        }
+        return { ok: false, code: VERSION_MOVED, issues: [], message: 'The data package got a new version while this one was built. Nothing was published.' };
+    }
     if (!pointed.ok) {
         // The owner withdrew the package while this publish wrote its files. The record and the pointer
         // were not written, so no read names this version; its files, new under this content hash, are
@@ -672,39 +711,19 @@ export async function openPackage(
     };
 }
 
-/** Rows of one resource, paginated. The caller names the window; nothing here decides to send a
- *  whole table into somebody's context because it happened to fit. */
-export async function readRows(
-    deps: StoreDeps, ref: string, nodeId: string, resource: string, opts: { offset?: number; limit?: number; select?: string[] } = {},
-    reader?: DatapackageReader | null,
-): Promise<{ rows: Array<Record<string, unknown>>; total: number; schema: TableSchema } | null> {
-    const loaded = await loadResourceRows(deps, ref, nodeId, resource, reader);
-    if (!loaded) return null;
-    const { all, res } = loaded;
-    const offset = Math.max(0, opts.offset ?? 0);
-    const limit = Math.min(Math.max(1, opts.limit ?? 500), 5000);
-    let rows = all.slice(offset, offset + limit);
-    let schema = res.schema;
-    if (opts.select?.length) {
-        const keep = new Set(opts.select);
-        rows = rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => keep.has(k))));
-        schema = { ...res.schema, fields: res.schema.fields.filter(f => keep.has(f.name)) };
-    }
-    return { rows, total: all.length, schema };
-}
-
 /**
- * Every row of one resource, unwindowed. For the OData feed only: it applies $filter and $orderby to
- * the whole table and splits the answer into pages with @odata.nextLink, so a 5 000-row window here
- * would make a larger table look complete when it is not. The CSV is parsed whole in readRows too,
- * so this reads nothing more than a windowed read does.
+ * Every row of one resource, unwindowed, with the time column a search by period reads. A caller that
+ * sends rows on searches them and names a window (./search.ts readRows, and the OData feed, which
+ * splits the answer into pages with @odata.nextLink): nothing decides to send a whole table into
+ * somebody's context because it happened to fit.
  */
 export async function readAllRows(
     deps: StoreDeps, ref: string, nodeId: string, resource: string, reader?: DatapackageReader | null,
-): Promise<{ rows: Array<Record<string, unknown>>; total: number; schema: TableSchema } | null> {
+): Promise<{ rows: Array<Record<string, unknown>>; total: number; schema: TableSchema; timeColumn?: string } | null> {
     const loaded = await loadResourceRows(deps, ref, nodeId, resource, reader);
     if (!loaded) return null;
-    return { rows: loaded.all, total: loaded.all.length, schema: loaded.res.schema };
+    const timeColumn = timeColumnOf(loaded.content, loaded.res.schema);
+    return { rows: loaded.all, total: loaded.all.length, schema: loaded.res.schema, ...(timeColumn ? { timeColumn } : {}) };
 }
 
 /**
@@ -720,7 +739,7 @@ function classificationReaderOf(reader: DatapackageReader | null | undefined): R
 /** The parsed CSV of one resource of one package version, with the resource's descriptor entry. */
 async function loadResourceRows(
     deps: StoreDeps, ref: string, nodeId: string, resource: string, reader?: DatapackageReader | null,
-): Promise<{ all: Array<Record<string, unknown>>; res: DescriptorResource } | null> {
+): Promise<{ all: Array<Record<string, unknown>>; res: DescriptorResource; content?: PackageContent } | null> {
     const parsed = parseRef(ref, nodeId);
     const opened = await openPackage(deps, ref, nodeId, reader);
     if (!parsed || !opened) return null;
@@ -744,7 +763,8 @@ async function loadResourceRows(
     // reader outside this server (protectedRows) rather than holding them back (coherence review C4).
     if (!shown || await hiddenBySourceLabel(deps, content, parsed.ownerGhii, parsed.name, hash, { whole: false })) return null;
     const rows = await protectedRows(content, [target, ...await versionLabelSources(deps.storage, parsed.ownerGhii, parsed.name, hash)], fromCsv(shown.data, res.schema));
-    return rows ? { all: rows, res } : null;
+    const { content: stated } = opened.descriptor.aimeat;
+    return rows ? { all: rows, res, ...(stated ? { content: stated } : {}) } : null;
 }
 
 /** Every package one owner has, newest version each, with any recorded failure. */

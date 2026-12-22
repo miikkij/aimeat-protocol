@@ -39,6 +39,7 @@
  *   await reconcileOwnerOfferings(storage, ownerGhii, { appId: 'prh.html' });
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
+ *   2026-12-23 — onLatestWritten comes from datapackage/latest-hooks.ts, so this file loads in any order.
  *   2026-12-17 — The extension actions flagged for sale are read from the owner's own extensions, lean
  *     (schemas and terms, no action scripts) (security review portion 27, C5).
  *   v1.11.0 — 2026-12-13 — The fifth source: a sold AI function (projection-ai-function.ts), scoped by
@@ -98,7 +99,7 @@ import { dataListingRefusal } from '../data-intermediation/gate.js';
 import { desiredFromDataPackages } from './projection-datapackage.js';
 import { desiredFromAiFunctions } from './projection-ai-function.js';
 import { proposeDeliversData } from './datapackage.js';
-import { onLatestWritten } from '../datapackage/version-audience.js';
+import { onLatestWritten } from '../datapackage/latest-hooks.js';
 import { onFreshnessSwept } from '../datapackage/freshness-sweep.js';
 import { freshnessBrief } from '../datapackage/freshness.js';
 

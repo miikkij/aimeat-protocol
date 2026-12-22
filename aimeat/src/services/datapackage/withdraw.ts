@@ -32,6 +32,7 @@
  *   and a pointer with the withdrawal mark cleared brings no package back. The withdrawal is recorded
  *   on the record and on the pointer. A purge deletes the package's sale terms record too.
  * @version-history
+ *   2026-12-23 — runLatestHooks comes from ./latest-hooks.ts.
  *   v1.4.2 — 2026-12-22 — An owner whose storage is full withdraws a package, and its shares end: a
  *     pointer with no room for the mark stopped the withdrawal half way (security review portion 34).
  *   v1.4.1 — 2026-11-28 — The anonymous refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
@@ -51,7 +52,8 @@
  */
 import type { StoreDeps } from './store.js';
 import { parseRef } from './store.js';
-import { catalogueKeyRoot, runLatestHooks } from './version-audience.js';
+import { catalogueKeyRoot } from './version-audience.js';
+import { runLatestHooks } from './latest-hooks.js';
 import { datapackageReadable, fileVisibilityOf, type DatapackageReader } from './audience.js';
 import { trustedPackageOf, recordPackageWithdrawal } from './audience-record.js';
 import { saleTermsOf, deleteSaleTerms } from './sale-terms-record.js';

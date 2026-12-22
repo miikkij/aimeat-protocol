@@ -13,6 +13,7 @@
  * @structure registerDataProductTool(mcp, config, storage, caller)
  * @usage registerDataProductTool(mcp, config, storage, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   2026-12-23 — define and preview take `content` and `history`.
  *   v1.6.0 — 2026-12-22 — define and a draft preview pass `aggregate`.
  *   v1.5.0 — 2026-12-22 — run takes `accept_shape_change`, and a SHAPE_CHANGED refusal names the
  *     person's own apps and products that read what changes.
@@ -40,7 +41,7 @@ import type { Consumer } from '../services/dataproduct/data-links.js';
 import { describeProduct } from '../services/dataproduct/describe.js';
 import { sharedDataForCaller } from '../services/datapackage/shared-data.js';
 
-const DEFINITION_FIELDS = ['title', 'description', 'keywords', 'license', 'attribution', 'i18n', 'sources', 'combine', 'columns', 'filter', 'aggregate', 'schedule', 'retention', 'visibility', 'confirm_personal_public'] as const;
+const DEFINITION_FIELDS = ['title', 'description', 'keywords', 'license', 'attribution', 'i18n', 'sources', 'combine', 'columns', 'filter', 'aggregate', 'schedule', 'retention', 'content', 'history', 'visibility', 'confirm_personal_public'] as const;
 
 /** The person's own apps and products a refused shape change reaches, as REST's `details.consumers` lists them. */
 function readersOf(details: Record<string, unknown> | undefined): string {

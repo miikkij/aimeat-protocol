@@ -16,6 +16,7 @@
  * @structure runDataproductJob · runDataproductOnChange
  * @usage scheduler.registerKindExecutor('dataproduct', (job) => runDataproductJob(storage, config, job));
  * @version-history
+ *   2026-12-23 — The daily run of a history that also runs on a change is labelled on-change.
  *   2026-12-22 — A run after a source change that fails tells the owner (tellChangeRunFailed).
  *   v1.1.0 — 2026-11-01 — runDataproductOnChange: the run after a source change, as the definition's
  *     `runAs` maker through scheduleActor (WP9c). The shared half is runAsMaker.
@@ -49,7 +50,10 @@ async function runAsMaker(storage: Storage, config: AimeatConfig, maker: Maker, 
 export async function runDataproductJob(storage: Storage, config: AimeatConfig, job: ScheduledJobRecord): Promise<JobRunResult> {
     if (!job.ownerScope) throw new Error(`dataproduct job "${job.id}" has no ownerScope`);
     const name = String((job.input as { name?: unknown } | undefined)?.name ?? '');
-    await runAsMaker(storage, config, job, name, job.cron);
+    // A product with a history that runs on a source change also has a daily clock (./service.ts
+    // syncSchedule). Its readers are told what it promises them: a version when the source changes.
+    const def = asDefinition((await storage.getMemory(job.ownerScope, dataProductKey(name)))?.value);
+    await runAsMaker(storage, config, job, name, def && runsOnChange(def) ? ON_CHANGE : job.cron);
     return { reads: [dataProductKey(name)], writes: [dataProductKey(name), `datapkg/${name}/latest.json`] };
 }
 

@@ -5,6 +5,8 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-23 — aimeat_datapackage_export searches (from, to, filter, orderby); aimeat_datapackage_publish
+ *     takes `content`.
  *   2026-12-22 — aimeat_admin_federation_join: ask another AIMEAT node to become this node's peer, from chat.
  *   2026-12-22 — aimeat_board_read takes post_id and cursor, aimeat_board_post takes max_cost (security
  *     review portion 32, F-ea477821ed, F-b74aa5bba3).
@@ -139,6 +141,7 @@
 import { z } from 'zod';
 import { storedVisibilitySchema } from '../../utils/visibility-words.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { DataContentSchema } from '../../models/dataproduct-schemas.js';
 import { NODE_REPORTS, OWNER_REPORTS } from '../../models/tool-input-vocabulary.js';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere } from './types.js';
@@ -355,13 +358,14 @@ export const discoveryWorkBoardsTools = [
             sources: { type: 'array', description: 'Where the data came from: { url, title, retrievedAt }.', zod: z.array(z.object({
                 url: z.string().max(INPUT_LIMITS.url).optional(), title: z.string().max(INPUT_LIMITS.title).optional(), retrievedAt: z.string().max(INPUT_LIMITS.id).optional(),
             })) },
+            content: { type: 'object', description: 'What the rows are, for every reader: { kind: current | time_series | events, time_column? }. current is the newest state, time_series values of many days, events one row per event; the last two name the date column, and a reader then searches by period.', zod: DataContentSchema },
             legal_basis: { type: 'string', description: 'Why you may publish this — e.g. a public register, consent, a contract.' },
             visibility: { type: 'string', description: 'Who reads it: public (the default: anyone, at the permanent address), members (every account of this node), organism:<id> (the members of one organism you are in) or private (your owner only).', zod: z.string().regex(/^(private|members|public|organism:[A-Za-z0-9][A-Za-z0-9_-]{0,127})$/).max(INPUT_LIMITS.id) },
         },
     },
     {
         name: 'aimeat_datapackage_export',
-        description: 'Get one resource of a data package in the shape the target program expects. DEFAULT AND USUALLY RIGHT is format "url": the permanent CSV address (session-free for a public package; for a members, organism or private one it answers only a reader the audience or an EXCHANGE contract on the package admits, with that reader\'s credential, and `open_to_anyone` says which) plus the Table Schema and ready-made DuckDB / pandas / frictionless recipes — pass that address on rather than pulling rows through your context. For a spreadsheet program (Excel, Power BI), give the OData feed instead, /v1/odata/{owner}/{name}, which the answer names as `odata_url`: the CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula. format "csv" or "json" returns a WINDOW of rows inline, for a small table you have to reason over yourself; the answer says so when it truncated. `ref` is pkg:owner/name for the newest version or pkg:owner/name@sha256:... to pin one that can never change under you. The Table Schema names every column and its type, so you never have to be told the columns.' + DATA_PACKAGE_KIND,
+        description: 'Get one resource of a data package in the shape the target program expects. DEFAULT AND USUALLY RIGHT is format "url": the permanent CSV address (session-free for a public package; for a members, organism or private one it answers only a reader the audience or an EXCHANGE contract on the package admits, with that reader\'s credential, and `open_to_anyone` says which) plus the Table Schema and ready-made DuckDB / pandas / frictionless recipes — pass that address on rather than pulling rows through your context. For a spreadsheet program (Excel, Power BI), give the OData feed instead, /v1/odata/{owner}/{name}, which the answer names as `odata_url`: the CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula. format "csv" or "json" returns a WINDOW of rows inline, for a small table you have to reason over yourself; the answer says so when it truncated. Search instead of reading everything: from and to are days (for a package that names a time column; the url answer shows `content` and the `period` it covers), filter is a condition on any column, orderby sorts. `ref` is pkg:owner/name for the newest version or pkg:owner/name@sha256:... to pin one that can never change under you. The Table Schema names every column and its type, so you never have to be told the columns.' + DATA_PACKAGE_KIND,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Export Data Package', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -374,6 +378,10 @@ export const discoveryWorkBoardsTools = [
             limit: { type: 'number', description: 'Rows for csv/json (default 500, max 5000).', zod: z.number().int().positive().max(5000) },
             offset: { type: 'number', description: 'Row to start from, for csv/json.', zod: z.number().int().nonnegative() },
             select: { type: 'array', description: 'Only these columns.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
+            from: { type: 'string', description: 'The first day of the period, YYYY-MM-DD, included. For csv/json.', zod: z.string().max(INPUT_LIMITS.id) },
+            to: { type: 'string', description: 'The last day of the period, YYYY-MM-DD, included. For csv/json.', zod: z.string().max(INPUT_LIMITS.id) },
+            filter: { type: 'string', description: 'A condition: severity eq \'high\' and open gt 10. Operators eq, ne, gt, ge, lt, le, joined with and; contains(name,\'x\'), contains(tolower(name),\'x\'), startswith, endswith. For csv/json.', zod: z.string().max(INPUT_LIMITS.line) },
+            orderby: { type: 'string', description: 'Columns to sort by: date desc, name. For csv/json.', zod: z.string().max(INPUT_LIMITS.line) },
         },
     },
     {

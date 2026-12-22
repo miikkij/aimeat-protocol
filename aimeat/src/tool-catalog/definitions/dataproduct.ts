@@ -9,6 +9,7 @@
  * @structure dataProductTools · DATAPRODUCT_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-23 — define takes `content` and `history`.
  *   2026-12-22 — "get" and "list" name `origins`, and "list" `consumer_refs`.
  *   v1.6.0 — 2026-12-22 — `aggregate`: summary tables in place of the rows.
  *   v1.5.0 — 2026-12-22 — run takes `accept_shape_change`; "run" says what SHAPE_CHANGED means and "get"
@@ -25,6 +26,7 @@ import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 import {
     DataProductSourceSchema, DataProductCombineSchema, DataProductColumnsSchema, DataProductFilterSchema, DataProductAggregateSchema,
     DataProductScheduleSchema, DataProductRetentionSchema, DataProductVisibilitySchema, DataProductI18nSchema,
+    DataContentSchema, DataProductHistorySchema,
 } from '../../models/dataproduct-schemas.js';
 
 export const DATAPRODUCT_ACTIONS = ['define', 'get', 'list', 'shared', 'preview', 'run', 'delete', 'describe'] as const;
@@ -44,6 +46,7 @@ export const dataProductTools = [
             + 'A source may name `columns`: a list to keep, or { column: "dotted.path" } to flatten nested values. '
             + 'COMBINE: "tables" (each source its own resource; the default with one source), "union" (rows appended; the columns must match), "join" with key { left: "A.kunta", right: "B.kunta" } (a left join of the first source; unmatched rows kept with nulls; a right key on several rows is refused). '
             + 'columns [{ source, from, name?, type?, description?, include? }] maps the output; filter { column, op eq|ne|gt|gte|lt|lte|contains|in, value } keeps rows; aggregate { by?, measures, resource?, from?, timezone? } (or a list of them) publishes figures counted from the rows in place of the rows: by ["severity"] or [{ column: "createdAt", part: "day|week|month" }], measures [{ name, fn count|sum|avg|min|max|count_distinct, column?, where? }], e.g. { by: ["component"], measures: [{ name: "open", fn: "count", where: { column: "status", op: "eq", value: "open" } }] }. Use it when the person wants numbers (an overview, a dashboard, a KPI): the readers then never get the rows; schedule { cron, timezone? } rebuilds on a schedule ("0 6 * * 1" is Mondays at 06:00), { on: "change" } rebuilds when a source changes (a records space, an app\'s data, a memory key, a file or another package; at most once every five minutes; refused with NO_CHANGE_SIGNAL for a product with an extension source), null builds on demand only. '
+            + 'WHAT THE ROWS ARE: content { kind, time_column? } says it to every reader: current (the newest state), time_series (values of many days) or events (each row is one event); the last two name the date column, and readers then search by period. When the source keeps only the newest state and the person wants to see how it changes, use history { keep_months?, column? }: each run adds the state as the rows of its day (one state per day, a later run of the day replaces it), kept 12 months unless keep_months says otherwise, and the readers get a time series. The node then also runs the product once a day. A product with a history keeps its 10 newest versions, because each holds the whole history. With a personal column it is refused with HISTORY_PERSONAL_DATA until the person agrees that the history also keeps what the source deletes later (history.confirm_personal true); another source column or a longer keep_months asks again. '
             + 'WHO READS IT: visibility private (the default), members, organism:<id> or public; it may not be wider than its narrowest source (a private record, an organism workspace, or an extension action that read one of them, refuses public with AUDIENCE_WIDER_THAN_SOURCE). A column the data map marks personal is left out unless columns names it with include true, and then public is refused with PERSONAL_DATA_PUBLIC until the person confirms (confirm_personal_public true). '
             + 'Reading needs storage:read; define, run and delete need storage:write and memory:write; each source needs the permission its own read needs (organism:read, memory:read, ext:invoke, storage:read).',
         caller: 'agent',
@@ -69,6 +72,8 @@ export const dataProductTools = [
             aggregate: { type: 'object', description: 'For define: one summary, or a list of up to ten, each its own table: { by?, measures, resource?, from?, timezone? }. by: columns to group by, or { column, part: day | week | month, name? }; measures: { name, fn, column?, where? }. The product then publishes these tables and not its rows. from names the table to read when the product builds several. null removes it.', zod: DataProductAggregateSchema },
             schedule: { type: 'object', description: 'For define: { cron, timezone? } rebuilds the product on a schedule; { on: "change" } rebuilds it when a source changes; null builds on demand only.', zod: DataProductScheduleSchema },
             retention: { type: 'object', description: 'For define: { keep, unit? } keeps that many earlier versions (unit "versions", the default) or that many months of them; null or absent keeps every version. A version a share pins stays regardless.', zod: DataProductRetentionSchema },
+            content: { type: 'object', description: 'For define: { kind: current | time_series | events, time_column? }: what the rows are, and the date column that says when each is from (needed for time_series and events). Leave it out with history unless it is current.', zod: DataContentSchema },
+            history: { type: 'object', description: 'For define: { keep_months?, column?, confirm_personal? } collects one state per day into a time series; keep_months 1 to 120 (12 when absent), column the name of the day column (snapshot_date when absent). null turns it off: the next run then has the current state only.', zod: DataProductHistorySchema },
             visibility: { type: 'string', description: 'For define: private (the default), members, organism:<id> or public.', zod: DataProductVisibilitySchema },
             lang: { type: 'string', enum: ['en', 'fi', 'es'], description: 'For describe: the language of the draft (default en).' },
             accept_shape_change: { type: 'boolean', description: 'For run: the person agreed that this version takes a table or a column away from its readers, or changes a type. For this one run only.' },

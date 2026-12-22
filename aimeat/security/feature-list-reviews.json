@@ -225,7 +225,7 @@
       "digest": "sha256:ea74582dc774b69cafdd6e87"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:c0bb80ffb4a7a8d3173a6c04"
+      "digest": "sha256:f2845725ccae4651eb8a9024"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-22",
@@ -296,7 +296,7 @@
       "digest": "sha256:a6114b910b8c6acfbb74df84"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:0424ccbdf108700f82476b22"
+      "digest": "sha256:3b7d311a6af007481c514256"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-22",
@@ -440,6 +440,21 @@
     }
   },
   "promises": [
+    {
+      "quote": "A history with personal data starts only when you say so separately",
+      "holder": "aimeat/test/e2e-dataproduct-history.ts",
+      "holds": "H9. Personal data is collected only when the owner said so, and the definition says who and when"
+    },
+    {
+      "quote": "an app cannot say it for you",
+      "holder": "aimeat/test/e2e-dataproduct-history.ts",
+      "holds": "H10. An app does not confirm its own history, and keeps no confirmation it was not given"
+    },
+    {
+      "quote": "a search the node does not understand is refused instead of answered with too many rows",
+      "holder": "aimeat/test/e2e-dataproduct-history.ts",
+      "holds": "H3. A search the node cannot run is 400 with no row: an unknown option, column, value and period"
+    },
     {
       "quote": "a sign-in here with a password, a link, a code, a passkey, Google, Entra or SAML is refused with that server's name",
       "holder": "aimeat/test/unit/home-elsewhere-sign-in.test.ts",
@@ -1137,7 +1152,7 @@
       "aimeat/src/data/library-packs/sdk-app-space.ts": "af017914da615077",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b7fa2b7a5c7e4a2a",
       "aimeat/src/data/library-packs/sdk-datafile.ts": "e4dceb02237586ea",
-      "aimeat/src/data/library-packs/sdk-datapackage.ts": "05353d30cfb554e0",
+      "aimeat/src/data/library-packs/sdk-datapackage.ts": "0dbd5aa9af94853a",
       "aimeat/src/data/library-packs/sdk-decide.ts": "9ec6d0ab969e6504",
       "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
       "aimeat/src/data/library-packs/sdk-intake-connect.ts": "ba83c58e16ec89b1",
@@ -1254,7 +1269,7 @@
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2",
-      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "2d71239a746167ba",
+      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "c5baed7d89049bdf",
       "aimeat/src/services/finance/accountant-access.ts": "1a14860bb292378c",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "9ca5dbd61e50aac5",
       "aimeat/src/services/finance/buyer-lookup.ts": "f745a419c29bd607",

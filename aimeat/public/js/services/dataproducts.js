@@ -11,11 +11,12 @@
  *   sendShareLink is the one call site of the e-mailed share link: it asks the node to mail the share's
  *   one-time link, and says when the node sends no mail, so no link is ever claimed as sent.
  * @structure listProducts · getProduct · defineProduct · previewDraft · describeDraft · runProduct · deleteProduct ·
- *   getPackage · listVersions · listPackages · sharedData · withdrawPackage · sellPackage · listParties · getParty ·
+ *   getPackage · rowsAddress · searchRows · listVersions · listPackages · sharedData · withdrawPackage · sellPackage · listParties · getParty ·
  *   shareWithParty · revokeShare · createPartyKey · deletePartyKey · stopParty · resumeParty ·
  *   deleteParty · partyReads · createParty · sendShareLink · listSourceChoices
  * @usage import * as dp from '/js/services/dataproducts.js';
  * @version-history
+ *   v1.5.0 — 2026-12-23 — rowsAddress and searchRows: a table's rows by period, conditions and order.
  *   v1.4.0 — 2026-12-22 — runProduct takes `acceptShapeChange`.
  *   v1.3.0 — 2026-11-02 — sharedData: the owner's "Data you share" (WP11).
  *   v1.2.0 — 2026-11-01 — sendShareLink sends the one-time link (POST /v1/parties/{party}/invite) in the
@@ -56,6 +57,13 @@ export async function deleteProduct(name) { return data(await apiDelete(`/v1/dat
 
 /** `{ descriptor, freshness, latest, descriptor_url, odps_url }` of the newest version. */
 export async function getPackage(owner, name) { return data(await apiGet(`/v1/datapackages/${enc(owner)}/${enc(name)}`)); }
+/** The address of a search of one table (`from`, `to`, `filter`, `orderby`, `limit`); an empty option is left out. */
+export function rowsAddress(owner, name, table, search = {}) {
+  const q = Object.entries(search).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${enc(v)}`).join('&');
+  return `/v1/datapackages/${enc(owner)}/${enc(name)}/rows/${enc(table)}${q ? `?${q}` : ''}`;
+}
+/** `{ rows, total, schema }`: the first `limit` rows of a search address; `total` counts every row that passes. */
+export async function searchRows(address, limit) { return data(await apiGet(`${address}${address.includes('?') ? '&' : '?'}limit=${limit}`)); }
 /** `{ versions: [{ contentHash, at, current, changes, rowCount, in_use }], retention_policy }`. */
 export async function listVersions(owner, name) { return data(await apiGet(`/v1/datapackages/${enc(owner)}/${enc(name)}/versions`)); }
 export async function listPackages() { return data(await apiGet('/v1/datapackages')); }

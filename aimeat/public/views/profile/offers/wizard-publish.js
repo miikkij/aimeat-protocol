@@ -3,16 +3,19 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Steps 4, 5 and 6 of a new data product (design canvas "Data ulos", boards
- *   Vaihe4-Paivitys, Vaihe5-Kuka and Vaihe6-Valmis). Step 4: how often it updates (once, daily, weekly,
+ *   Vaihe4-Paivitys, Vaihe5-Kuka and Vaihe6-Valmis). Step 4: what the rows are (current state, time
+ *   series, events) and whether the server collects a history of the current state, how often it updates (once, daily, weekly,
  *   monthly; the day and the time), how many old versions stay, and what the three freshness words
  *   will mean to a reader for that interval. Step 5: who may use it (only me, one organism's members,
  *   signed-in accounts, everyone) with the licence, the named shares made at publish, and the sale on
  *   EXCHANGE with the sentence of this node's data intermediation setting. Step 6: what was made, the
  *   addresses and the steps per tool, each share's connection file with its key shown this once, and
  *   the ways on. Made of the component kit.
- * @structure stepSchedule · stepWho · stepDone · ShareQueue
+ * @structure collects · historyColumn · contentMissing · stepSchedule · stepWho · stepDone · ShareQueue
  * @usage const body = stepSchedule(s);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Step 4 asks what the rows are, with the time column of a time series or events,
+ *     and "Collect history" of the current state, with the confirmation personal data needs.
  *   v1.2.0 — 2026-11-01 — Step 6 says what became of each share's e-mailed link (LinkResult), and its
  *     connection steps follow the Power-BI-Excel board (WP9b).
  *   v1.1.0 — 2026-11-01 — Step 4 "When the source changes", refused next to the option for a product with
@@ -37,7 +40,7 @@ import { List, Row, Name, Who, Doors } from '/components/List.js';
 import { Mark, Code } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { Action, Actions, Loud } from '/components/Action.js';
-import { d, scheduleWords, cronFor, shareSentence, keyNote, audienceWord } from './data-model.js';
+import { d, scheduleWords, cronFor, paceOf, shareSentence, keyNote, audienceWord } from './data-model.js';
 import { SellFields } from './sell-dialog.js';
 import { partyNameOf, VisitorRead, LinkResult, SHARE_HOWS, isAccount } from './share-dialog.js';
 import { ConnectSteps } from './data-connect.js';
@@ -47,7 +50,73 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 /** The licences a product is offered under: two open ones, and "only on the terms of a contract". */
 const LICENCES = [['CC-BY-4.0', 'ccBy'], ['CC0-1.0', 'cc0'], ['proprietary', 'contract']];
 
-/* ── 4 How often ──────────────────────────────────────────────────────────────────────────── */
+/* ── 4 Content, how often, history ── */
+
+const CONTENT_KINDS = ['current', 'time_series', 'events'];
+const HISTORY_MONTHS = [3, 6, 12, 24, 60];
+/** How many versions stay while a history is collected (services/dataproduct/history.ts HISTORY_VERSIONS). */
+const HISTORY_VERSIONS = 10;
+
+const goingOut = (draft) => draft.columns.filter((c) => c.include);
+const outName = (c) => c.name || c.from;
+/** The columns that can say when a row is from. */
+const dateColumns = (draft) => [...new Set(goingOut(draft).filter((c) => ['date', 'datetime'].includes(c.type)).map(outName))];
+const personalColumns = (draft) => [...new Set(goingOut(draft).filter((c) => c.personal).map(outName))];
+export const collects = (draft) => draft.content.kind === 'current' && draft.history.on;
+
+/** The column the days of the history go in: the page's word for a date, with a number when it is taken. */
+export function historyColumn(draft) {
+  const base = d('history.column');
+  const taken = new Set(goingOut(draft).map(outName));
+  let name = base;
+  for (let i = 2; taken.has(name); i++) name = `${base}_${i}`;
+  return name;
+}
+
+/** Why step 4 is not ready, as a key under wizard.why, or null. */
+export function contentMissing(draft) {
+  if (draft.content.kind !== 'current' && !dateColumns(draft).includes(draft.content.timeColumn)) return 'timeColumn';
+  if (collects(draft) && personalColumns(draft).length && !draft.history.personal) return 'history';
+  return null;
+}
+
+/** What the rows are: one of three, and for two of them the column that says when. */
+function ContentSection({ draft, setDraft }) {
+  const { kind, timeColumn } = draft.content;
+  const dates = dateColumns(draft);
+  const pick = (next) => setDraft({ content: { kind: next, timeColumn: dates.includes(timeColumn) ? timeColumn : dates[0] || '' } });
+  return html`<${Section} id="wz-content" title=${d('content.title')} first=${true}>
+    <${Fields}>
+      <${Choice} boxed dot cols=${3} name="wz-content" ariaLabel=${d('content.title')} value=${kind} onChange=${pick}
+        options=${CONTENT_KINDS.map((k) => ({ value: k, label: d('content.kind.' + k), hint: d('content.hint.' + k) }))} />
+      ${kind === 'current' ? null : dates.length ? html`<${Fields} cols=${3}>
+        <${Select} label=${d('content.timeColumn')} value=${timeColumn} options=${dates.map((c) => [c, c])}
+          onChange=${(v) => setDraft((cur) => ({ content: { ...cur.content, timeColumn: v } }))} /><//>`
+        : html`<${Note} kind="aside" size="small">${d('content.noDates')}<//>`}
+    <//>
+  <//>`;
+}
+
+/** The history of the current state: collected or not, how long, and the word personal data needs. */
+function HistorySection({ draft, setDraft }) {
+  const h = draft.history;
+  const set = (patch) => setDraft((cur) => ({ history: { ...cur.history, ...patch } }));
+  const personal = personalColumns(draft);
+  return html`<${Section} id="wz-history" title=${d('history.title')}>
+    <${Fields}>
+      <${Check} checked=${h.on} onChange=${(on) => set({ on })}>${d('history.on')}<//>
+      <${Note}>${d('history.note.' + paceOf({ cron: cronFor(draft.schedule) }))}<//>
+      ${h.on ? html`<${Fields} cols=${3}>
+        <${Select} label=${d('content.keep')} value=${String(h.months)} options=${HISTORY_MONTHS.map((n) => [String(n), d('content.months', { n })])} onChange=${(v) => set({ months: Number(v) })} />
+      <//>` : null}
+      ${h.on && personal.length ? html`
+        <${Note} kind="aside" size="small" tone="irreversible">${d('history.personal', { n: personal.length, cols: personal.join(', ') })}<//>
+        <${Check} checked=${h.personal} onChange=${(v) => set({ personal: v })}>${d('history.personalOn')}<//>` : null}
+    <//>
+  <//>`;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────── */
 
 export function stepSchedule(s) {
   const { draft, setDraft } = s;
@@ -57,12 +126,14 @@ export function stepSchedule(s) {
   const onChange = sch.freq === 'change';
   // An extension's result has no change the server can see (the node answers NO_CHANGE_SIGNAL).
   const blind = draft.sources.some((src) => src.kind === 'extension');
-  const interval = { daily: 'day', weekly: 'week', monthly: 'month' }[sch.freq];
+  // A history with no pace of its own is collected once a day, and its readers are promised that.
+  const interval = { daily: 'day', weekly: 'week', monthly: 'month' }[sch.freq] || (collects(draft) ? 'day' : undefined);
   const days = sch.freq === 'weekly'
     ? [1, 2, 3, 4, 5, 6, 0].map((n) => [n, d('day.' + n)])
     : Array.from({ length: 28 }, (_, i) => [i + 1, String(i + 1)]);
   const keep = html`<${Select} label=${d('sched.keep')} value=${draft.keep} onChange=${(v) => setDraft({ keep: v })}
     options=${[['12', d('sched.keep12')], ['all', d('sched.keepAll')], ['6m', d('sched.keep6m')]]} />`;
+  const history = collects(draft);
   const paces = [
     ...['once', 'daily', 'weekly', 'monthly'].map((k) => ({ value: k, label: d('sched.' + k) })),
     { value: 'change', label: d('sched.change'), disabled: blind, ...(blind ? { title: d('sched.changeBlocked') } : {}) },
@@ -77,7 +148,8 @@ export function stepSchedule(s) {
     { k: d('fresh.stale'), state: 'danger', v: d('sched.freshStale.' + interval) },
   ] : [{ k: d('fresh.unscheduled'), state: 'off', v: d('sched.freshNone') }];
   return html`
-    <${Section} id="wz-pace" title=${d('sched.title')} count=${scheduleWords(onChange ? { on: 'change' } : cron ? { cron } : null)} first=${true}>
+    <${ContentSection} draft=${draft} setDraft=${setDraft} />
+    <${Section} id="wz-pace" title=${d('sched.title')} count=${history && sch.freq === 'once' ? d('history.daily') : scheduleWords(onChange ? { on: 'change' } : cron ? { cron } : null)}>
       <${Choice} label=${d('sched.pace')} value=${sch.freq} onChange=${(v) => set({ freq: v })} options=${paces} />
       ${blind ? html`<${Note} kind="aside" size="small">${d('sched.changeBlocked')}<//>` : null}
       ${onChange ? html`<${Fields} cols=${3}>${keep}<//><${Note}>${d('sched.changeNote')}<//>`
@@ -86,8 +158,10 @@ export function stepSchedule(s) {
           options=${days.map(([v, l]) => [String(v), l])} onChange=${(v) => set({ day: Number(v) })} />` : null}
         <${TextField} label=${d('sched.time')} type="time" size="short" value=${sch.time} onInput=${(v) => set({ time: v })} />
         ${keep}
-      <//>` : html`<${Note}>${d('sched.onceNote')}<//>`}
+      <//>` : history ? null : html`<${Note}>${d('sched.onceNote')}<//>`}
+      ${history ? html`<${Note}>${d('history.versions', { n: HISTORY_VERSIONS })}<//>` : null}
     <//>
+    ${draft.content.kind === 'current' ? html`<${HistorySection} draft=${draft} setDraft=${setDraft} />` : null}
     <${Section} id="wz-fresh" title=${d('sched.freshTitle')}>
       <${Facts} rows=${freshRows} />
       <${Note}>${onChange ? d('sched.changeNodeNote') : d('sched.nodeNote')}<//>

@@ -15,6 +15,9 @@
  * @structure DataWizard · definitionOf · slugOf · STEPS
  * @usage html`<${DataWizard} ctx=${ctx} />`
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The definition says what the rows are (`content`) and collects a history
+ *     (`history`) when step 4 asks for one. A source with nothing but personal columns reaches step 2.
+ *     The button row stands apart from the last section and from the reason under it.
  *   v1.3.0 — 2026-12-22 — Publish over a product that exists asks before it changes its readers' columns.
  *   v1.2.0 — 2026-11-01 — The definition carries the attribution and the words per language; a shut
  *     "Next" says why; "Publish" is shut, with the source named, while the audience is wider than the
@@ -32,6 +35,7 @@ import { swallowed } from '/js/swallowed.js';
 import * as dp from '/js/services/dataproducts.js';
 import { Tabs } from '/components/Tabs.js';
 import { Note } from '/components/Note.js';
+import { Stack } from '/components/Layout.js';
 import { Actions, Action, Loud } from '/components/Action.js';
 import { renderPage } from './frame.js';
 import { d, cronFor, errText, shapeRefusalOf, shapeQuestion } from './data-model.js';
@@ -41,7 +45,7 @@ import { getLocale } from '/js/i18n.js';
 const pageLang = () => { const l = String(getLocale() || 'en').slice(0, 2); return ['fi', 'es'].includes(l) ? l : 'en'; };
 import { stepSources, sourcesReady, sourceSpec } from './wizard-sources.js';
 import { stepColumns, stepPreview, columnsFromProbe } from './wizard-columns.js';
-import { stepSchedule, stepWho, stepDone, audienceLimit } from './wizard-publish.js';
+import { stepSchedule, stepWho, stepDone, audienceLimit, contentMissing, collects, historyColumn } from './wizard-publish.js';
 import { termsBody, EMPTY_SALE } from './sell-dialog.js';
 
 export const STEPS = ['sources', 'columns', 'preview', 'schedule', 'who', 'done'];
@@ -92,6 +96,8 @@ export function definitionOf(draft) {
     filter: f && f.column && f.value !== '' ? { column: f.column, op: f.op, value } : null,
     schedule: draft.schedule.freq === 'change' ? { on: 'change' } : cron ? { cron, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
     retention: KEEP[draft.keep] ?? null,
+    content: { kind: draft.content.kind, ...(draft.content.kind !== 'current' ? { time_column: draft.content.timeColumn } : {}) },
+    history: collects(draft) ? { keep_months: draft.history.months, column: historyColumn(draft), ...(draft.history.personal ? { confirm_personal: true } : {}) } : null,
     visibility,
     ...(draft.title.trim() ? { title: draft.title.trim() } : {}),
     ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
@@ -121,6 +127,7 @@ const EMPTY = {
   sources: [], combine: { mode: 'tables', left: '', right: '' }, columns: [], filter: { column: '', op: 'gte', value: '' },
   title: '', name: '', nameTouched: false, description: '', keywords: '', attribution: '', i18n: {},
   schedule: { freq: 'weekly', day: 1, time: '06:00' }, keep: '12',
+  content: { kind: 'current', timeColumn: '' }, history: { on: false, months: 12, personal: false },
   visibility: 'private', organism: '', license: '', shares: [], sell: { on: false, ...EMPTY_SALE },
 };
 
@@ -171,7 +178,19 @@ export function DataWizard({ ctx }) {
   /** Step 1 → 2: each source read as its own table, so step 2 knows every column. */
   const tryProbe = (advance = true) => tryRun(async () => {
     const body = { sources: draft.sources.map(sourceSpec), combine: { mode: 'tables' }, visibility: 'private' };
-    const out = await dp.previewDraft(name, body);
+    // A source whose every column is personal passes none by itself (NO_COLUMNS). Step 2 shows its
+    // columns too, each left out until the owner takes it, so the try asks again with them named.
+    const columns = [];
+    const ask = async () => {
+      try { return await dp.previewDraft(name, columns.length ? { ...body, columns } : body); }
+      catch (err) {
+        const { source, personal_columns: personal } = err?.response?.error?.details || {};
+        if (err?.code !== 'NO_COLUMNS' || !personal?.length || columns.some((c) => c.source === source)) throw err;
+        columns.push(...personal.map((from) => ({ source, from, include: true })));
+        return ask();
+      }
+    };
+    const out = await ask();
     setProbe(out);
     setDraft((cur) => ({ columns: columnsFromProbe(out, cur.sources, cur.columns) }));
     if (advance) go(1);
@@ -249,9 +268,9 @@ export function DataWizard({ ctx }) {
     { label: d('wizard.next.columns'), ok: sourcesReady(draft), why: d('wizard.why.sources'), run: () => tryProbe(true) },
     { label: d('wizard.next.preview'), ok: draft.columns.some((c) => c.include), why: d('wizard.why.columns'), run: () => tryPreview(2) },
     { label: d('wizard.next.schedule'), ok: !!draft.name && preview?.validation?.ok !== false, why: !draft.name ? d('wizard.why.name') : d('wizard.why.invalid'), run: () => go(3) },
-    { label: d('wizard.next.who'), ok: true, run: () => go(4) },
-    { label: d('wizard.publish'), ok: !!draft.name && (draft.visibility !== 'organism' || !!draft.organism) && !limit,
-      why: limit ? d('wizard.why.audience') : !draft.name ? d('wizard.why.name') : d('wizard.why.organism'), run: () => publish() },
+    { label: d('wizard.next.who'), ok: !contentMissing(draft), why: d('wizard.why.' + (contentMissing(draft) || 'timeColumn')), run: () => go(4) },
+    { label: d('wizard.publish'), ok: !!draft.name && (draft.visibility !== 'organism' || !!draft.organism) && !limit && !contentMissing(draft),
+      why: contentMissing(draft) ? d('wizard.why.' + contentMissing(draft)) : limit ? d('wizard.why.audience') : !draft.name ? d('wizard.why.name') : d('wizard.why.organism'), run: () => publish() },
   ][step];
   const back = step > 0 && step < 5 ? html`<${Action} small onClick=${() => go(step - 1)}>${d('wizard.back')}<//>` : null;
   const cancel = step < 5 ? html`<${Action} small soft onClick=${() => ctx.pickView({ kind: 'page', id: 'data' })}>${d('wizard.cancel')}<//>` : null;
@@ -264,11 +283,13 @@ export function DataWizard({ ctx }) {
         onSelect=${(v) => { const i = STEPS.indexOf(v); if (i <= reached && step < 5) go(i); }}
         items=${STEPS.map((k, i) => ({ value: k, label: `${i + 1} ${d(`wizard.${k}.tab`)}`, disabled: i > reached || (step === 5 && i < 5) }))} /></div>
       ${body}
+      ${error || next ? html`<${Stack} gap="medium" above="medium">
       ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
       ${next ? html`<${Actions}>
         <${Loud} control disabled=${!next.ok || busy} onClick=${next.run}>${busy ? d('wizard.working') : next.label}<//>
         ${back}${cancel}
       <//>
-      ${!next.ok && next.why ? html`<${Note} kind="aside" size="small">${next.why}<//>` : null}` : null}`,
+      ${!next.ok && next.why ? html`<${Note} kind="aside" size="small">${next.why}<//>` : null}` : null}
+      <//>` : null}`,
   });
 }

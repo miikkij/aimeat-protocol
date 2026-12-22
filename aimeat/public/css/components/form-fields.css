@@ -9,6 +9,8 @@
  *   that draws the kit writes them. Corners, frames, shadows and letter case read the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.12.0 — 2026-12-23 — Three fields in a row keep the column's 1.1rem between their rows on a narrow
+ *     screen, and a Check or a Hint in a form stands on the form's own gap.
  *   v1.11.1 — 2026-09-27 — The page text area's corner reads var(--shape-corner-control) instead of a
  *     literal 0 (the AIMEAT value, so AIMEAT is unchanged; a theme reaches it). check:shape-tokens.
  *   v1.11.0 — 2026-09-27 — A chapter form's hidden field (4px over, 6px under) and the grey line right
@@ -42,6 +44,7 @@
  */
 
 .og-fields { display: flex; flex-direction: column; gap: 1.1rem; }
+.og-fields:not(.og-fields--plain) > :is(.check, .poster-hint, .poster-aside) { margin: 0; }
 .og-fields--2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem; }
 .og-field { display: flex; flex-direction: column; gap: .4rem; }
 .og-label { font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: var(--shape-case-label); color: var(--accent-text); }
@@ -64,7 +67,7 @@
 .og-actions--apart { justify-content: space-between; }
 
 /* Three short fields side by side (an agent's crew). */
-.og-fields--3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.2rem; }
+.og-fields--3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 1.2rem; }
 /* Four short fields side by side, their feet level (an offer's price; formerly offers-poster.css .op-sell). */
 .og-fields--4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .9rem 1.2rem; align-items: end; }
 /* The plain labels (Fields `plain`): a dialog form in the app catalogue's face, each label plain bold

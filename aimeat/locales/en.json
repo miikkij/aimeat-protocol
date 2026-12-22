@@ -8019,6 +8019,67 @@
     }
   },
   "dataout": {
+    "content": {
+      "title": "Content",
+      "kind": {
+        "current": "Current state",
+        "time_series": "Time series",
+        "events": "Events"
+      },
+      "hint": {
+        "current": "The latest state.",
+        "time_series": "Values from several days.",
+        "events": "Each row is one event."
+      },
+      "period": "Period",
+      "days": "{n} days",
+      "days_one": "{n} day",
+      "keep": "Retention period",
+      "months": "{n} months",
+      "months_one": "{n} month",
+      "pace": {
+        "day": "one state a day",
+        "week": "one state a week",
+        "month": "one state a month"
+      },
+      "timeColumn": "Time column",
+      "noDates": "None of the columns that go out holds dates. On step 2, give the column that says the day the type date."
+    },
+    "search": {
+      "title": "Search",
+      "table": "Table",
+      "all": "Whole period",
+      "own": "Choose days",
+      "from": "From",
+      "to": "To",
+      "add": "Add condition",
+      "remove": "Remove condition",
+      "more": "Show the next {n}",
+      "copy": "Copy search address",
+      "none": "No row matches the search.",
+      "failed": "The rows could not be read. Try again in a moment.",
+      "notYet": "The rows show here once the first version is published.",
+      "withdrawn": "The data product is withdrawn, so its rows cannot be read.",
+      "dateOp": {
+        "ge": "on or after",
+        "le": "on or before"
+      }
+    },
+    "history": {
+      "title": "History",
+      "on": "Collect history",
+      "daily": "updates once a day",
+      "column": "date",
+      "note": {
+        "day": "The server saves the state once a day. Readers see the history as a time series.",
+        "week": "The server saves the state once a week. Readers see the history as a time series.",
+        "month": "The server saves the state once a month. Readers see the history as a time series."
+      },
+      "personal": "The columns {cols} contain personal data. The history also keeps data that is later deleted from the source.",
+      "personal_one": "The column “{cols}” contains personal data. The history also keeps data that is later deleted from the source.",
+      "personalOn": "Collect history of the personal data too",
+      "versions": "While history is collected, at most {n} versions are kept, because each version holds the whole history."
+    },
     "fresh": {
       "fresh": "Up to date", "late": "Late", "stale": "Out of date", "unscheduled": "No schedule", "unpublished": "Not published yet",
       "why": {
@@ -8042,6 +8103,8 @@
       "returned": "Back to the rows of version {version}."
     },
     "transform": {
+      "history": "one state a day, its day in the column {column}, kept for {n} months",
+      "history_one": "one state a day, its day in the column {column}, kept for {n} month",
       "renamed": "renamed {from} to {to}",
       "kept": "kept the rows where {column} {op} {value}",
       "opIn": "is one of",
@@ -8090,7 +8153,7 @@
       "share": "Share", "sell": "Sell on EXCHANGE", "sellEdit": "Change the sale", "withdraw": "Withdraw", "runNow": "Update now", "publishAgain": "Publish again", "onSale": "On EXCHANGE",
       "figRows": "Rows", "figVersions": "Versions", "figShares": "Shares", "figReads": "Reads in 7 days", "lastRun": "updated {when}",
       "tabsLabel": "About the data product",
-      "tab": { "shares": "Shares and readers", "versions": "Versions", "columns": "Columns", "connect": "Connection", "origin": "Origin" },
+      "tab": { "data": "Data", "shares": "Shares and readers", "versions": "Versions", "columns": "Columns", "connect": "Connection", "origin": "Origin" },
       "colWho": "Recipient", "colUntil": "Valid until", "until": "until {date}", "lastRead": "last read {when}", "notRead": "not read yet",
       "revoke": "End share", "revokeConfirm": "End {who}'s share? The next read is refused at once. Copies already taken cannot be called back.",
       "revoked": "{who}'s share has ended.", "revokeFailed": "The share was not ended. Try again.",
@@ -8302,6 +8365,8 @@
       "label": "New data product", "stepsLabel": "Steps", "back": "Back", "cancel": "Cancel", "working": "Working…", "failed": "That did not work. Read the message and try again.",
       "needName": "Give the product an address name in step 3.", "publish": "Publish",
       "why": {
+        "timeColumn": "Choose the time column first.",
+        "history": "Confirm that history is collected of the personal data too, or turn Collect history off.",
         "sources": "Add a source and fill in its fields first.",
         "columns": "Choose at least one column that goes out.",
         "name": "Give the product a name first.",
@@ -8386,6 +8451,11 @@
       "sellTitle": "EXCHANGE", "sell": "Sell on EXCHANGE"
     },
     "err": {
+      "HISTORY_COLUMN_TAKEN": "The history needs a column named {column} for the day, and the table already has one. Give that column another name.",
+      "HISTORY_PERSONAL_DATA": "The history would keep personal data in these columns: {columns}. Confirm that it may be collected, or leave the columns out. Nothing was saved.",
+      "HISTORY_TOO_LARGE": "The history of the table {table} is {mb} MB, and one table holds at most {max} MB. Nothing was published. Shorten the retention period or leave columns out.",
+      "HISTORY_UNREADABLE": "The previous version could not be read, so its history cannot be continued. Nothing was published.",
+      "VERSION_MOVED": "Another run published a version at the same time. Try again.",
       "SHARE_TOO_LONG": "The end is later than this server allows. Choose an earlier date.",
       "INVALID_RECIPIENT": "Write their account as name@their-server. For an account on this server, give access under Access.",
       "PACKAGE_WITHDRAWN": "This data product is withdrawn. Publish it again before you share it.",
