@@ -56,15 +56,16 @@ empty each other's database. Edit files with your editing tool, never with `sed`
 inline script. A commit subject is at most 72 characters, a body at most 600, says why, names no
 approver, and uses industry terms (endpoint, route, MCP tool).
 
-**Finished work reaches `main` through `pnpm ready`, and nobody is asked.** Three steps:
+**Finished work reaches `main` through `pnpm ready`, and nobody is asked.** The whole plan first,
+then one push: no step of a plan is pushed alone or waits for a run or for CI. Three steps:
 
 1. While developing, run only the suites of the area the change reaches.
 2. When it looks done: `git add` every new file, commit, then `pnpm check:fast` once with
    `pnpm exec vitest run --changed origin/main` beside it, and search the tests for every string
    you rewrote. Red: read every red line, fix them all, run once more.
 3. `pnpm ready` from `aimeat/`. It decides what runs, tests every waiting session's commits
-   together on this machine, and pushes to `main` when green. Start it once and wait; never run a
-   sweep or `pnpm gate` beside it.
+   together on this machine, and pushes to `main` when green. Start it once and go on working;
+   only a sweep or `pnpm gate` never runs beside it. Read CI's result once, at the end.
 
 ## When to stop
 
