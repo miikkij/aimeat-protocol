@@ -17,12 +17,14 @@
  *   before; a short log line reaches the logger unchanged, with its data.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-run-host-bounds.test.ts
  * @version-history
+ *   2026-12-22 — The abort comes once the host call it stops has started: a run starts in a thread, which
+ *     takes longer than the fixed wait before it.
  *   2026-12-18 — Initial (security review portion 26, FY1).
  */
 import { describe, it, expect, vi } from 'vitest';
 import { executeExtensionAction } from '../../src/services/extension/runtime.js';
 import type { ExtensionCtx, ExtensionLimits } from '../../src/services/extension/runtime.js';
-import { EXT_HOST_INFLIGHT_CHARS } from '../../src/services/extension/host-bounds.js';
+import { EXT_HOST_INFLIGHT_CHARS } from '../../src/services/extension/host-byte-gate.js';
 
 function makeCtx(overrides: Partial<ExtensionCtx> = {}): ExtensionCtx {
     return {
@@ -96,8 +98,10 @@ describe('ctx.buy and ctx.ai.fn end with the run', () => {
         // A seller run (ctx.buy) and an extension body (ctx.ai.fn) that never finish on their own.
         const forever = `export default async function() { await new Promise(() => {}); return {}; }`;
         const nested: Record<string, Promise<unknown>> = {};
+        const caller = new AbortController();
         const startNested = (name: string) => {
             nested[name] = executeExtensionAction(forever, makeCtx(), {}, limits()).catch((e: Error) => e.message);
+            if (Object.keys(nested).length === 2) setTimeout(() => caller.abort(), 200);
             return nested[name];
         };
         const ctx = makeCtx({
@@ -112,8 +116,6 @@ describe('ctx.buy and ctx.ai.fn end with the run', () => {
             await Promise.all([ctx.buy('bob/app', 'tool', {}), ctx.ai.fn('aifn:bob/f', {})]);
             return { never: true };
         }`;
-        const caller = new AbortController();
-        setTimeout(() => caller.abort(), 200);
         await expect(executeExtensionAction(script, ctx, {}, limits(), { signal: caller.signal })).rejects.toThrow('Extension run aborted');
         // Without the run's stop, each nested run went on to its own wall-clock deadline (a minute).
         const ended = await Promise.race([
@@ -125,17 +127,17 @@ describe('ctx.buy and ctx.ai.fn end with the run', () => {
 
     it('a run a plain host call starts does not inherit the stop (a background job keeps its own clock)', async () => {
         let later: Promise<unknown> | null = null;
+        const caller = new AbortController();
         const ctx = makeCtx({
             memory: { ...makeCtx().memory, get: async () => {
                 later = new Promise(r => setTimeout(r, 300)).then(() => executeExtensionAction(
                     `export default async function() { return { ran: true }; }`, makeCtx(), {}, limits()));
+                setTimeout(() => caller.abort(), 100);
                 return null;
             } },
         });
-        const caller = new AbortController();
         const run = executeExtensionAction(`export default async function(ctx) { await ctx.memory.get('k'); await new Promise(() => {}); }`,
             ctx, {}, limits(), { signal: caller.signal });
-        setTimeout(() => caller.abort(), 100);
         await expect(run).rejects.toThrow('Extension run aborted');
         expect(await later).toEqual({ ran: true });
     }, 30_000);

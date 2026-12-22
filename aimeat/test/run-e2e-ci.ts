@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-22 -- Add e2e-ext-time-limit.ts: an extension action ends at its time limit and never stops the node from answering.
  *   2026-12-22 -- Add e2e-app-package-scope.ts: an app's permission for one data package opens that one only.
  *   2026-12-22 -- Add e2e-dataproduct-figures.ts: a data product of figures gives its readers no rows.
  *   2026-12-22 -- Add e2e-dataproduct-contract.ts: a data product's shape changes only when somebody accepts it.
@@ -1220,6 +1221,8 @@ const ALL_SUITES = [
     // The operator's limits on extension load, set from the admin config: each refusal names its
     // setting, and the designed use keeps working under it (secaudit2026oct22, round 7).
     'test/e2e-ext-operator-limits.ts',
+    // limits.timeout_ms ends an action inside one long engine call, and the node answers others meanwhile.
+    'test/e2e-ext-time-limit.ts',
     // Subscriptions to an extension's plans and the card page route's refusals (Comicland v3 A-5, A-4).
     'test/e2e-subscriptions.ts',
     // AI provenance written into an exported file, as a marked copy (Comicland v3 A-8).

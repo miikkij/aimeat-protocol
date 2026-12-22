@@ -5,34 +5,29 @@
  * @description The one wrapper every host function of the extension sandbox is registered through:
  *   how a guest call crosses into the node and what it shares with the run's other calls. Moved out
  *   of runtime.ts by pure extraction at the line limit, with the bounds below added in the same change.
+ *   It runs in the sandbox thread (sandbox-thread-entry.ts), so a call past a bound never reaches the node.
  *
- *   EVERY HOST CALL, THE LOG INCLUDED, PASSES FOUR THINGS (security review portion 26, coherence Q1):
+ *   EVERY HOST CALL, THE LOG INCLUDED, PASSES THREE THINGS (security review portion 26, coherence Q1):
  *   - an undefined or null argument is refused, naming the ctx method and the position;
  *   - the call budget: maxApiCalls for every call, and for ctx.log a line budget of its own, past which
  *     a line is dropped and the run goes on (F-ecca487478, F-0f35dec821);
- *   - the run's byte gate (host-bounds.ts createHostByteGate): a call is weighed by its argument
+ *   - the run's byte gate (host-byte-gate.ts createHostByteGate): a call is weighed by its argument
  *     characters before any is copied out of the sandbox, and waits when the run's calls in flight
- *     already hold the budget (F-54b5ef2397);
- *   - the run's stop (its deadline or its caller's abort): a call still running then is answered with
- *     the stop at once, so the sandbox is torn down without waiting for it, and the nested run that
- *     ctx.buy or ctx.ai.fn starts inherits the stop through `runStop` (F-72efb1473b).
- * @structure GUEST_CALL_NAMES · HostBridge · LogBudget · EXTENSION_RUN_ABORTED · drainJobs ·
- *   newGuestPromise(vm) · registerAsyncHostFn(vm, name, fn, bridge, log?) · registerLogFn(vm, name, fn, bridge, budget) ·
- *   inheritedRunStop()
- * @usage registerAsyncHostFn(vm, '__memory_get', async (key) => ctx.memory.get(key), bridge);
+ *     already hold the budget (F-54b5ef2397).
+ *   A run that is stopped (its deadline or its caller's abort) ends with its thread, calls included.
+ * @structure GUEST_CALL_NAMES · HostBridge · LogBudget · drainJobs · newGuestPromise(vm) ·
+ *   registerAsyncHostFn(vm, name, fn, bridge, log?) · registerLogFn(vm, name, fn, bridge, budget)
+ * @usage registerAsyncHostFn(vm, '__memory_get', (key) => callHost('__memory_get', [key]), bridge);
  * @version-history
+ *   2026-12-22 — A host function answers JSON text, because it runs in the node's thread; the run's stop
+ *     moved to run-deadline.ts, and a stopped run ends with its thread.
  *   2026-12-22 — newGuestPromise: a host call no longer fails when the WASM memory grows while its
  *     promise is created.
  *   2026-12-18 — Initial: registerAsyncHostFn, registerLogFn and GUEST_CALL_NAMES moved from runtime.ts,
  *     with the byte gate, the run's stop, the log budget and the log size cap (security review portion 26).
  */
-import { AsyncLocalStorage } from 'node:async_hooks';
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle } from 'quickjs-emscripten';
-import { untilAborted } from './run-deadline.js';
-import { hostCallWeight, type HostByteGate } from './host-bounds.js';
-
-/** The message a run rejects with when its caller's signal aborts. */
-export const EXTENSION_RUN_ABORTED = 'Extension run aborted';
+import { hostCallWeight, type HostByteGate } from './host-byte-gate.js';
 
 /** Flush the guest microtask queue only while the runtime is still alive. */
 export function drainJobs(vm: QuickJSContext): void {
@@ -80,19 +75,16 @@ export const GUEST_CALL_NAMES: Record<string, string> = {
 };
 
 /**
- * What one run's host calls share, built once in runInSandbox and passed to every registration: the
- * call budget, the promises teardown waits for, the byte gate and the run's stop. Every host call,
- * the log included, goes through registerAsyncHostFn and so through all four.
+ * What one run's host calls share, built once per run and passed to every registration: the call
+ * budget, the promises teardown waits for and the byte gate. Every host call, the log included, goes
+ * through registerAsyncHostFn and so through all three.
  */
 export interface HostBridge {
     counter: { count: number };
     maxApiCalls: number;
     inflight: Set<Promise<unknown>>;
-    /** The characters of host calls in flight (host-bounds.ts createHostByteGate; F-54b5ef2397). */
+    /** The characters of host calls in flight (host-byte-gate.ts createHostByteGate; F-54b5ef2397). */
     gate: HostByteGate;
-    /** The run's deadline or its caller's abort. A host call still running then is answered with the
-     *  stop at once, and one waiting at the gate gives up, so nothing holds the sandbox past it. */
-    stop: AbortSignal;
 }
 
 /** The ctx.log lines of one run: counted against their own budget, which a run past it does not fail on. */
@@ -109,26 +101,10 @@ function guestChars(vm: QuickJSContext, h: QuickJSHandle): number {
     try { return vm.getNumber(len); } finally { len.dispose(); }
 }
 
-/** Host calls whose work waits on a nested run (ctx.buy's seller run, ctx.ai.fn's body): the run's stop goes with them. */
-const CARRIES_RUN_STOP = new Set(['__ext_buy', '__ai_fn']);
-
-/**
- * The run's stop, for a nested run that a host call starts and waits for (ctx.buy's seller run, an
- * extension body of ctx.ai.fn): executeExtensionAction joins it to its own signal, so the nested run
- * ends with the run that waits for it (F-72efb1473b). Every other host call runs with none, so a
- * background job a call queues does not inherit a stop that fires later.
- */
-const runStop = new AsyncLocalStorage<AbortSignal | undefined>();
-
-/** The stop of the run whose host call started this code, when that call waits for it; else undefined. */
-export function inheritedRunStop(): AbortSignal | undefined {
-    return runStop.getStore();
-}
-
 export function registerAsyncHostFn(
     vm: QuickJSContext,
     name: string,
-    fn: ((...args: string[]) => Promise<unknown>) | null,
+    fn: ((...args: string[]) => Promise<string>) | null,
     bridge: HostBridge,
     log?: LogBudget,
 ): void {
@@ -177,12 +153,11 @@ export function registerAsyncHostFn(
         const hostCall: Promise<void> = (async () => {
             let release: (() => void) | null = null;
             try {
-                release = await bridge.gate.acquire(weight, bridge.stop);
+                release = await bridge.gate.acquire(weight);
                 const args = held.map(h => vm.getString(h));
                 dropHeld();
-                const work = runStop.run(CARRIES_RUN_STOP.has(name) ? bridge.stop : undefined, () => fn(...args));
-                const result = await untilAborted(work, bridge.stop, () => new Error(EXTENSION_RUN_ABORTED));
-                if (vm.alive) promise.resolve(vm.newString(JSON.stringify(result ?? null)));
+                const answerJson = await fn(...args);
+                if (vm.alive) promise.resolve(vm.newString(answerJson));
             } catch (err: unknown) {
                 if (vm.alive) promise.reject(vm.newString(err instanceof Error ? err.message : String(err)));
             } finally {
@@ -203,8 +178,7 @@ export function registerAsyncHostFn(
 }
 
 /**
- * A ctx.log level, through the same bridge as every other host call: the gate weighs it and the run's
- * stop ends it. Its own budget counts the lines (the run's maxApiCalls of them); past it one warning
+ * A ctx.log level, through the same bridge as every other host call: the gate weighs it. Its own budget counts the lines (the run's maxApiCalls of them); past it one warning
  * says so and the rest are dropped without failing the run. The message is cut to LOG_MSG_MAX_CHARS,
  * and data whose JSON is longer than LOG_DATA_MAX_CHARS is replaced by its length (F-ecca487478,
  * F-0f35dec821).
@@ -225,6 +199,6 @@ export function registerLogFn(
             try { data = JSON.parse(dataJson) as Record<string, unknown>; } catch (err) { data = { unreadable: String(err).slice(0, 200) }; }
         }
         fn(line, data);
-        return null;
+        return 'null';
     }, bridge, budget);
 }

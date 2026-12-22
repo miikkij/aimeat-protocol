@@ -259,7 +259,7 @@ The rules for secrets (never returned, never logged, destination allowlisted) ar
 
 ## Extension Security
 
-Extensions run in a QuickJS sandbox compiled to WASM (`quickjs-emscripten`, `src/services/extension/runtime.ts`). The script has no file system and no Node.js APIs. Each limit is read in `src/config.ts`:
+Extensions run in a QuickJS sandbox compiled to WASM (`quickjs-emscripten`, `src/services/extension/runtime.ts`), in a worker thread apart from the node's own (`sandbox-thread.ts`). The script has no file system and no Node.js APIs. The node goes on answering requests while a script runs, and it ends the thread when the script is past its time limit inside an engine call that cannot be interrupted. Each limit is read in `src/config.ts`:
 
 | Env var | What it controls | Field |
 |---|---|---|

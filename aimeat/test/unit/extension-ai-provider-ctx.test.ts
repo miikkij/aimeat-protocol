@@ -15,6 +15,7 @@
  *   safeFetch is replaced by a recorder, the way outbound-read-cap.test.ts does it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-ai-provider-ctx.test.ts
  * @version-history
+ *   v1.1.3 — 2026-12-22 — The abort comes once the request is under way, however long the sandbox thread takes to start.
  *   v1.1.2 — 2026-12-14 — The abort case asserts no millisecond bound; a run that ignored the abort never rejects.
  *   v1.1.1 — 2026-10-25 — The storage stub answers getOwner: the run checks the account is not deactivated (secaudit2026oct22).
  *   v1.1.0 — 2026-10-10 — A provider call refused for plain http binds no secret to its host:port
@@ -188,10 +189,9 @@ describe('ctx.fetch in a provider run', () => {
 
 describe('executeExtensionAction with a signal', () => {
     it('a script awaiting a slow ctx.fetch rejects with "Extension run aborted" soon after the abort', async () => {
-        farSide = hangUntilAborted;
         const controller = new AbortController();
+        farSide = hangThenAbort(controller);
         const script = `export default async function (ctx) { await ctx.fetch('https://api.example-ai.com/slow'); return { done: true }; }`;
-        setTimeout(() => controller.abort(), 150);
         // The far side hangs until aborted, so a run that ignored the abort would never reject and the
         // test would pass its own 20 s limit; no millisecond bound (one measured the machine's load).
         await expect(executeExtensionAction(script, ctxWith(), {}, limits, { signal: controller.signal }))
@@ -201,13 +201,12 @@ describe('executeExtensionAction with a signal', () => {
     });
 
     it('a script that catches the aborted fetch and keeps going still rejects', async () => {
-        farSide = hangUntilAborted;
         const controller = new AbortController();
+        farSide = hangThenAbort(controller);
         const script = `export default async function (ctx) {
             try { await ctx.fetch('https://api.example-ai.com/slow'); } catch (e) { /* keeps going */ }
             let n = 0; for (;;) { n++; }
         }`;
-        setTimeout(() => controller.abort(), 100);
         await expect(executeExtensionAction(script, ctxWith(), {}, limits, { signal: controller.signal }))
             .rejects.toThrow(EXTENSION_RUN_ABORTED);
     });
@@ -258,9 +257,8 @@ describe('runExtensionActionAsSystem as a provider', () => {
     });
 
     it('passes the signal to the sandbox', async () => {
-        farSide = hangUntilAborted;
         const controller = new AbortController();
-        setTimeout(() => controller.abort(), 100);
+        farSide = hangThenAbort(controller);
         await expect(runExtensionActionAsSystem({ storage: storageFor('alice'), config },
             args('https://api.example-ai.com/v1', { signal: controller.signal }))).rejects.toThrow(EXTENSION_RUN_ABORTED);
     });
@@ -278,4 +276,12 @@ async function hangUntilAborted(_url: string, init: SafeFetchInit): Promise<Resp
     return new Promise<Response>((_, reject) => {
         (init.signal as AbortSignal).addEventListener('abort', () => reject(new Error('The operation was aborted')), { once: true });
     });
+}
+
+/** The same far side, whose caller aborts once the request is under way. */
+function hangThenAbort(controller: AbortController): typeof farSide {
+    return (url, init) => {
+        setTimeout(() => controller.abort(), 100);
+        return hangUntilAborted(url, init);
+    };
 }

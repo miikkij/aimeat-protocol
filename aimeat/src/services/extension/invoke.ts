@@ -197,7 +197,7 @@ export type ExtensionInvokeOutcome =
 
 /**
  * Whether a sandbox run ended by running out of time. QuickJS reports its interrupt as
- * `interrupted`; the older wording is kept so neither form falls through to EXTENSION_ERROR.
+ * `interrupted`; runtime.ts says `Script execution timed out` when it ended the thread itself.
  */
 function isSandboxTimeout(message: string): boolean {
   return message.includes('Script execution timed out') || /\binterrupted\b/.test(message);

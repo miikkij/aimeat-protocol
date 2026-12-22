@@ -81,6 +81,18 @@
       "count": 1,
       "reason": "The builder of ctx.ai.fn that the AI function service registers at boot (server-bootstrap/ai-functions.ts). Every process registers the same builder at its own boot, so a second process has its own and nothing differs."
     },
+    "src/services/extension/sandbox-thread-entry.ts :: map :: pending": {
+      "count": 1,
+      "reason": "The host calls one sandbox thread waits for. The thread runs one action at a time for the process that started it, and the answers come from that process, so a second process has threads of its own and nothing is shared."
+    },
+    "src/services/extension/sandbox-thread-entry.ts :: let :: nextId": {
+      "count": 1,
+      "reason": "The number of the next host call in this sandbox thread, matched only against the thread's own pending calls."
+    },
+    "src/services/extension/sandbox-thread.ts :: interval :: onMessage": {
+      "count": 1,
+      "reason": "Asks this process's own sandbox thread whether it still answers, from the run's time limit until the run ends. A run lives in one process, so no other process has anything to watch."
+    },
     "src/services/workflow/run-end.ts :: map :: WAITERS": {
       "count": 1,
       "reason": "Who in this process waits for a workflow run to end (an AI function whose body is a workflow). A run another process ends wakes no waiter here; the waiter reads the run's record every few seconds until its deadline, so the answer comes, only later."

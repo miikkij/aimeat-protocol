@@ -182,6 +182,8 @@ module.exports = {
                     '[.]d[.]ts$',
                     '^src/index[.]ts$',
                     '^src/types/',
+                    // The program of a worker thread: sandbox-thread.ts starts it by its URL.
+                    '^src/services/extension/sandbox-thread-entry[.]ts$',
                 ],
             },
             to: {},
@@ -214,7 +216,8 @@ module.exports = {
             from: { path: '^src/index[.]ts$' },
             to: {
                 path: '^src/',
-                pathNot: ['^src/(cli|static|types|generated)/', '/__tests__/', '[.]d[.]ts$', '^src/index[.]ts$'],
+                pathNot: ['^src/(cli|static|types|generated)/', '/__tests__/', '[.]d[.]ts$', '^src/index[.]ts$',
+                    '^src/services/extension/sandbox-thread-entry[.]ts$'],
                 reachable: false,
             },
         },
