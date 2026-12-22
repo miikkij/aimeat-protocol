@@ -18,6 +18,8 @@
  *   2026-12-22 — Security review portion 30: an app without an address of its own is served with an origin
  *     of its own (F-5f8a57e5fb); the draft origin clears a former holder's storage (F-b26db42550); an own
  *     domain whose label serves another app now answers not found, and its draft link opens the draft.
+ *     An app without an address opens in the page that holds the frame, where a person can sign in, and
+ *     its draft link opens the draft there; the published app had answered it.
  *   2026-12-16 — The app grant is checked against the app as served, so a grant minted under an access
  *     code the owner changed or removed opens nothing (security review portion 23, F-a87dd6fd14).
  *   v1.46.1 — 2026-12-14 — An app whose tool listing answers 404 to everyone (an access code, an
@@ -244,12 +246,14 @@ import { servedPageLocale, type Locale } from '../i18n.js';
 import { resolveServableApp, appIsRestricted, unlockRedirect } from './subdomain-app-gate.js';
 import { pageOriginRefused } from './page-open.js';
 import { originGrant, APP_ACCESS_COOKIE } from './origin-grant-cookie.js';
-import { markOriginOwner } from './origin-owner-cookie.js';
+import { markOriginOwner, ownerMark } from './origin-owner-cookie.js';
 import { nodeLabelAppOrigin } from '../services/subdomain/node-labels.js';
 import { relaxAppCspMeta } from './subdomain-app-html.js';
 import { apexServesSite } from '../services/subdomain/site-origin.js';
 import { siteOfOrigin } from '../services/subdomain/origin-site.js';
 import { withFrameShim } from '../utils/app-frame-assets.js';
+import { opensSharedFrame, sendSharedFrameHost } from './apps/inline-frame.js';
+import { appOriginScheme } from '../services/app/urls.js';
 import {
   RESERVED_SUBDOMAINS, SUBDOMAIN_RE, DRAFT_LABEL_SUFFIX, draftBaseLabel, ensureAppSubdomain,
 } from '../services/subdomain/names.js';
@@ -451,10 +455,12 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
  * bytes are served with the same CSP + badge + author-CSP relaxation a live app gets,
  * so the draft behaves identically to what it will once published — but nothing is
  * cached (no-store) and no download is counted.
+ * `shared`: the app has no address of its own, so the draft opens on the shared app host the way the live
+ * app does there, in the page that holds the frame or, for that frame, with the frame support script.
  */
 async function serveDraftPreview(
   req: Request, res: Response, storage: Storage, config: AimeatConfig,
-  siteTarget: string, token: string, csp: string, apexOrigin: string,
+  siteTarget: string, token: string, csp: string, apexOrigin: string, shared = false,
 ): Promise<void> {
   const slash = siteTarget.indexOf('/');
   const owner = slash > 0 ? siteTarget.slice(0, slash) : '';
@@ -480,9 +486,13 @@ async function serveDraftPreview(
     sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'No draft to preview'));
     return;
   }
+  if (shared && opensSharedFrame(req)) {
+    sendSharedFrameHost(res, `${bareOwner}/${filename}`, apexOrigin, await ownerMark(storage, { ownerName: bareOwner }));
+    return;
+  }
   // The draft origin is a label's origin too: it clears the former holder's storage once, as the app's
-  // own origin does (routes/origin-owner-cookie.ts).
-  await markOriginOwner(req, res, storage, config, { ownerName: bareOwner });
+  // own origin does (routes/origin-owner-cookie.ts). The shared host is nobody's.
+  if (!shared) await markOriginOwner(req, res, storage, config, { ownerName: bareOwner });
   res.setHeader('Content-Type', appContentType(draft.mimeType));
   res.setHeader('Content-Security-Policy', csp);
   res.setHeader('Cache-Control', 'no-store');       // a draft is never cached
@@ -491,11 +501,12 @@ async function serveDraftPreview(
     const relaxed = apexOrigin
       ? relaxAppCspMeta(draft.data as Buffer | Uint8Array | string, apexOrigin)
       : (draft.data as Buffer | Uint8Array | string);
-    const buf = applyServeMarks(relaxed, {
+    const marked = applyServeMarks(relaxed, {
       badge: servedBadgeOn(config),
       // This AIMEAT's name and address on the badge, in the page's language.
       badgeSite: { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) },
     });
+    const buf = shared ? withFrameShim(marked, { standalone: req.query.mode !== 'frame' }) : marked;
     res.setHeader('Content-Length', buf.length.toString());
     res.send(buf);
     return;
@@ -517,6 +528,9 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
   // eslint-disable-next-line aimeat/no-silent-catch -- no apex frame-ancestor
   try { apexOrigin = new URL(config.baseUrl).origin; } catch { /* no apex frame-ancestor */ }
   const csp = appCsp(apexOrigin);
+  // The shared app host's own origin, where an app without an address of its own opens.
+  const shared = appOriginScheme(config);
+  const sharedOrigin = config.appHost ? `${shared.scheme}://${config.appHost}${shared.portSuffix}` : '';
   // A company origin's own llms.txt and agent card, from its public facts (routes/company/public.ts).
   registerCompanyOriginDocs(router, config, storage);
   router.use(countApexDocs(config, storage)); // the node's own llms.txt, AGENTS.md, MCP card, UCP profile
@@ -773,6 +787,18 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       : (await findAppFilename(storage, { ownerName: bareOwner }, named)).filename;
     if (!filename || !isHtml(filename)) return next();
     const app = await resolveServableApp(storage, `${bareOwner}/${filename}`);
+    // An app that has no address of its own opens here with an origin of its own from the policy (appCsp
+    // sandboxed, the isolated frame's): its script reads no other app's storage, page or cookie. This
+    // host's own origin is in frame-ancestors, for the page that holds the frame.
+    const sandboxed = appCsp(apexOrigin, sharedOrigin, { sandboxed: true });
+    // Its draft link names this address too, because the draft origin needs the app's label. The token is
+    // the authorization, as on the draft origin, so the app's own gate below is not asked. The live app
+    // is never the answer to a draft link: it opened here as if it were the draft.
+    const draftToken = typeof req.query.preview === 'string' ? req.query.preview : '';
+    if (draftToken && !(app && await ensureAppSubdomain(storage, config, bareOwner, filename))) {
+      await serveDraftPreview(req, res, storage, config, `${bareOwner}/${filename}`, draftToken, sandboxed, apexOrigin, true);
+      return;
+    }
     if (!app) return next();
     const restricted = appIsRestricted(config, app);
     // On the shared host a grant cookie is scoped to this app's path, the only part of the address
@@ -793,18 +819,23 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       res.redirect(302, `${scheme}://${sub}.${config.appHost}${portSuffix}/${q >= 0 ? req.originalUrl.slice(q) : ''}`);
       return;
     }
-    // No per-app origin: the operator switched the app's address off. The app opens here, on an address
-    // it shares with every such app, so the document gets an origin of its own from the policy (appCsp
-    // sandboxed, the isolated frame's): its script reads no other app's storage, page or cookie.
+    // No per-app origin: the operator switched the app's address off, and the app opens here (`sandboxed`).
     if (restricted) {
       const grant = await originGrant(req, res, config, grantSpec);
       if (grant === 'refused') refuse();
       if (grant !== 'granted') return;
     }
+    // A browser gets the page that holds the app in its frame: only a document with a real origin can take
+    // the sign-in window's answer, and an opaque one never gets a grant by itself (src/static/app-frame.js).
+    if (opensSharedFrame(req) && /text\/html/i.test(app.mimeType)) {
+      sendSharedFrameHost(res, `${app.ownerName}/${app.filename}`, apexOrigin, await ownerMark(storage, app));
+      return;
+    }
     const discoverShared ={ baseUrl: config.baseUrl, toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config) };
-    // An opaque origin has no browser storage, so the app gets the frame's stand-in for as long as it is open.
-    const isolated = /text\/html/i.test(app.mimeType) ? { ...app, data: withFrameShim(app.data, { standalone: true }) } : app;
-    await serveApp(res, storage, isolated, appCsp(apexOrigin, '', { sandboxed: true }), apexOrigin,
+    // An opaque origin has no browser storage: the frame's page keeps it, and an app opened without that page
+    // gets a stand-in for as long as it is open.
+    const isolated = /text\/html/i.test(app.mimeType) ? { ...app, data: withFrameShim(app.data, { standalone: req.query.mode !== 'frame' }) } : app;
+    await serveApp(res, storage, isolated, sandboxed, apexOrigin,
       { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) }, discoverShared,
       await loadServedProvenance(storage, config, app.aiProvenanceId), // no subdomain available → serve on the shared host (no SSO)
       { config, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });

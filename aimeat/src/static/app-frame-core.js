@@ -19,6 +19,8 @@
  *   silentGrant(app, scope, opts) · consentWindow(app, scope, manage, redirectUri, onBlocked)
  * @usage import { silentGrant, consentWindow, frameSecret, bootName, fromFrame, FRAME_BOOT } from './app-frame-core.js';
  * @version-history
+ *   v1.4.0 — 2026-12-22 — consentWindow takes { node, unpublished, keep }, for the page that holds an app on
+ *     the shared app host and for a draft in the frame.
  *   v1.3.0 — 2026-12-21 — consentWindow passes `prompt` 'key' (the code key field) as it passes 'create'.
  *   v1.2.1 — 2026-11-22 — Comment only: the preview that uses this is appcat's viewer.js; the old
  *     catalogue's preview-host.js is removed.
@@ -124,12 +126,20 @@ function openWindow(url) {
  * `redirectUri` is the app's own address on the node, the one redirect the node binds to that app.
  * `onBlocked(retry, cancel)` runs when the browser stops the window: `retry` must be called from a
  * click on this page, `cancel` gives up.
+ * `opts.node` is the node's own origin when this page is on another address of it (the shared app host):
+ * the window opens there and the code comes from there. `opts.unpublished` says the frame holds code that
+ * is not the app's published version, as in silentGrant: the person always sees the consent page, and the
+ * grant's app space work is on the draft side. `opts.keep(data)` gets the whole answer, refresh token
+ * included, for this page alone.
+ * @param {{ node?: string, unpublished?: boolean, keep?: (data: any) => void }} [opts]
  */
-export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt) {
+export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt, opts) {
+  var node = (opts && opts.node) || '';
   return pkce().then(function (p) {
     var state = b64url(crypto.getRandomValues(new Uint8Array(16)).buffer);
-    var url = '/v1/app-grants/authorize?response_type=code&response_mode=web_message'
+    var url = node + '/v1/app-grants/authorize?response_type=code&response_mode=web_message'
       + (manage ? '&manage=1' : '')
+      + (opts && opts.unpublished ? '&bytes=unpublished' : '')
       + (prompt === 'create' || prompt === 'key' ? '&prompt=' + prompt : '')
       + '&app=' + encodeURIComponent(app)
       + '&scope=' + encodeURIComponent(scope || '')
@@ -149,7 +159,7 @@ export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt
         var done = false, timer = null;
         function finish(v) { done = true; window.removeEventListener('message', onGrant); if (timer) clearInterval(timer); resolve(v); }
         function onGrant(e) {
-          if (e.origin !== location.origin || e.source !== win) return;
+          if (e.origin !== (node || location.origin) || e.source !== win) return;
           var d = e.data || {};
           if (d.type !== 'aimeat_app_grant' || d.state !== state) return;
           if (d.revoked) { finish({ revoked: true }); return; }
@@ -159,7 +169,11 @@ export function consentWindow(app, scope, manage, redirectUri, onBlocked, prompt
             body: JSON.stringify({ grant_type: 'authorization_code', code: d.code, code_verifier: p.verifier, redirect_uri: redirectUri }),
           })
             .then(function (r) { return r.json(); })
-            .then(function (j) { finish(j && j.ok && j.data && j.data.access_token ? forFrame(j.data) : null); })
+            .then(function (j) {
+              var data = j && j.ok && j.data && j.data.access_token ? j.data : null;
+              if (data && opts && opts.keep) opts.keep(data);
+              finish(data ? forFrame(data) : null);
+            })
             .catch(function () { finish(null); });
         }
         window.addEventListener('message', onGrant);

@@ -15,6 +15,9 @@
  *   reportUngrantableScopes
  * @usage import { isAppOrigin, silentAppToken } from './app-origin.js';
  * @version-history
+ *   v1.6.0 — 2026-12-22 — The silent sign-in and the sign-out share askBridge, which stops waiting when the
+ *     browser refused the bridge frame. requestConsentPopup works without an app name and says why it gave
+ *     no grant (`tell`), for the bar in sign-in-notice.js. An opaque page with no frame page asks no bridge.
  *   v1.5.0 — 2026-12-21 — requestConsentPopup passes `prompt` 'key' too: the window opens on the code key field.
  *   v1.4.0 — 2026-10-31 — requestConsentPopup sends the app's language as `lang`, which the authorize
  *     route carries to the consent page (v27 P1: an English store path got a Finnish sign-in mail).
@@ -35,7 +38,7 @@ import { APEX_URL, appDeclaredScopes } from './config.js';
 import { parseJwt } from './crypto.js';
 import { emit } from './events.js';
 import { b64url, pkce } from './pkce.js';
-import { inIsolatedFrame, askFrameHost } from './app-frame.js';
+import { inIsolatedFrame, withoutFramePage, askFrameHost } from './app-frame.js';
 import { readLang } from '../_core/lang.js';
 
 // ── App-origin seamless SSO (H-2) ──
@@ -57,37 +60,57 @@ export function appScopeDrift(session) {
   return appDeclaredScopes().split(' ').filter(function (s) { return s && have.indexOf(s) < 0; });
 }
 
-export function silentAppToken() {
-  // The page around the isolated frame answers with the same shape the bridge does.
-  if (inIsolatedFrame()) return askFrameHost('login', { scope: appDeclaredScopes() }, 8000);
+/**
+ * Ask the node's bridge page in a hidden iframe, and resolve to the result it posts under `type`, or
+ * null when it gave none. The bridge says it is there ('aimeat_app_bridge') before it asks the node. A
+ * frame that has loaded and said nothing is one the browser refused (a CSP frame-ancestors that does
+ * not cover this address, a content blocker), so the wait ends there, inside the time a browser still
+ * lets a press open a window. A bridge that did say it is there gets the whole eight seconds.
+ * @param {string} query  the bridge page's query string
+ * @param {string} type  the message that carries the answer
+ * @returns {Promise<any>}
+ */
+function askBridge(query, type) {
   return new Promise(function (resolve) {
     var apexOrigin;
     try { apexOrigin = new URL(APEX_URL).origin; } catch { resolve(null); return; }
     if (location.origin === apexOrigin) { resolve(null); return; }
-    var settled = false, iframe = null, timer = null;
+    var settled = false, iframe = null, timer = null, refused = null, there = false;
     function finish(v) {
       if (settled) return; settled = true;
       window.removeEventListener('message', onMsg);
       if (timer) clearTimeout(timer);
+      if (refused) clearTimeout(refused);
       if (iframe && iframe.parentNode) iframe.parentNode.removeChild(iframe);
       resolve(v);
     }
     function onMsg(e) {
       if (e.origin !== apexOrigin) return;
       var d = e.data || {};
-      if (d.type !== 'aimeat_app_login') return;
-      // Return the FULL result (token on success, or { error:'consent_required', app, scope }) so the
-      // caller can launch the visible consent popup). null only when the bridge produced nothing.
+      if (d.type === 'aimeat_app_bridge') { there = true; return; }
+      if (d.type !== type) return;
       finish(d.result || null);
     }
     window.addEventListener('message', onMsg);
     iframe = document.createElement('iframe');
     iframe.style.display = 'none';
     iframe.setAttribute('aria-hidden', 'true');
-    iframe.src = apexOrigin + '/app-silent.html?scope=' + encodeURIComponent(appDeclaredScopes());
+    iframe.onload = function () {
+      refused = setTimeout(function () { if (!there) finish(null); }, 1000);
+    };
+    iframe.src = apexOrigin + '/app-silent.html?' + query;
     (document.body || document.documentElement).appendChild(iframe);
     timer = setTimeout(function () { finish(null); }, 8000);
   });
+}
+
+// The FULL result: the token on success, or { error:'consent_required', app, scope } so the caller can
+// launch the visible consent popup. null only when the bridge produced nothing.
+export function silentAppToken() {
+  // The page around the isolated frame answers with the same shape the bridge does.
+  if (inIsolatedFrame()) return askFrameHost('login', { scope: appDeclaredScopes() }, 8000);
+  if (withoutFramePage()) return Promise.resolve({ ok: false, error: 'no_frame_page' });
+  return askBridge('scope=' + encodeURIComponent(appDeclaredScopes()), 'aimeat_app_login');
 }
 
 /**
@@ -107,39 +130,17 @@ export function reportUngrantableScopes(r) {
 // End the shared apex session from an APP ORIGIN (frames the same-site apex bridge in ?mode=logout).
 export function apexLogout() {
   if (inIsolatedFrame()) return askFrameHost('logout', {}, 8000).then(function (r) { return !!(r && r.ok); });
-  return new Promise(function (resolve) {
-    var apexOrigin;
-    try { apexOrigin = new URL(APEX_URL).origin; } catch { resolve(false); return; }
-    if (location.origin === apexOrigin) { resolve(false); return; }
-    var settled = false, iframe = null, timer = null;
-    function finish(v) {
-      if (settled) return; settled = true;
-      window.removeEventListener('message', onMsg);
-      if (timer) clearTimeout(timer);
-      if (iframe && iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      resolve(v);
-    }
-    function onMsg(e) {
-      if (e.origin !== apexOrigin) return;
-      var d = e.data || {};
-      if (d.type !== 'aimeat_app_logout') return;
-      finish(!!(d.result && d.result.ok));
-    }
-    window.addEventListener('message', onMsg);
-    iframe = document.createElement('iframe');
-    iframe.style.display = 'none';
-    iframe.setAttribute('aria-hidden', 'true');
-    iframe.src = apexOrigin + '/app-silent.html?mode=logout';
-    (document.body || document.documentElement).appendChild(iframe);
-    timer = setTimeout(function () { finish(false); }, 8000);
-  });
+  if (withoutFramePage()) return Promise.resolve(false);
+  return askBridge('mode=logout', 'aimeat_app_logout').then(function (r) { return !!(r && r.ok); });
 }
 
 // ── App-grant consent popup (H-2, PKCE code flow; b64url/pkce live in ./pkce.js) ──
 // `prompt` 'create' is the OIDC registration hint: the window opens on the create-account form, for a
 // new person the app knows is new (signIn({ register: true })). 'key' opens it on the code key field
 // (signIn({ key: true })): the holder types the key in the node's window, never in the app.
-export async function requestConsentPopup(app, scopeStr, manage, prompt) {
+// With no `app` the node reads it from this page's own address (routes/app-grants.ts).
+// `tell('blocked' | 'failed')` hears why a null came back when the person did not choose it.
+export async function requestConsentPopup(app, scopeStr, manage, prompt, tell) {
   var hint = prompt === 'create' || prompt === 'key' ? prompt : '';
   // In the isolated frame the page around it opens the consent window and exchanges the code: a
   // window this frame opened could not hand the code back to an opaque origin. The page may take as
@@ -159,7 +160,7 @@ export async function requestConsentPopup(app, scopeStr, manage, prompt) {
     + (hint ? '&prompt=' + hint : '')
     // The app's language, so the consent page, its sign-in dialog and a mailed link speak it (v27 P1).
     + '&lang=' + encodeURIComponent(String(readLang(['en', 'fi', 'es'])))
-    + '&app=' + encodeURIComponent(app)
+    + (app ? '&app=' + encodeURIComponent(app) : '')
     + '&scope=' + encodeURIComponent(scope)
     + '&redirect_uri=' + encodeURIComponent(redirectUri)
     + '&code_challenge=' + encodeURIComponent(p.challenge)
@@ -173,6 +174,7 @@ export async function requestConsentPopup(app, scopeStr, manage, prompt) {
     // Popup blocked (no user activation / aggressive blocker). Fail LOUDLY so the app can react.
     try { console.warn('[aimeat-auth] consent popup blocked — app-origin sign-in needs a real user click (user activation). Synthetic/automated clicks cannot open the consent window.'); } catch { /* no console */ }
     emit('popup-blocked', { app: app });
+    if (tell) tell('blocked');
     return null;
   }
   var msg = await new Promise(function (resolve) {
@@ -195,6 +197,8 @@ export async function requestConsentPopup(app, scopeStr, manage, prompt) {
       body: JSON.stringify({ grant_type: 'authorization_code', code: msg.code, code_verifier: p.verifier, redirect_uri: redirectUri }),
     });
     var j = await resp.json();
-    return (j && j.ok && j.data && j.data.access_token) ? j.data : null;
-  } catch { return null; }
+    if (j && j.ok && j.data && j.data.access_token) return j.data;
+  } catch (e) { console.warn('[aimeat-auth] the grant could not be fetched:', e && /** @type {Error} */ (e).message); }
+  if (tell) tell('failed');
+  return null;
 }

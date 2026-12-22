@@ -13,15 +13,19 @@
  *       CSP `sandbox` directive, and with the frame support script (src/static/app-frame-shim.js,
  *       put in place by utils/app-frame-assets.ts withFrameShim) as the document's first script.
  *   `?mode=frame` is sandboxed on every node, so the address means the same thing wherever it is
- *   used. A node with an app origin never reaches this file (its apex redirects). A node one person
- *   uses answers 'plain' for `?mode=inline` for that person's own apps, and the frame for an app a
- *   package installed.
+ *   used. The apex of a node with an app origin never reaches this file (it redirects); the shared app
+ *   host serves the same page for an app that has no address of its own (routes/subdomains.ts). A node
+ *   one person uses answers 'plain' for `?mode=inline` for that person's own apps, and the frame for an
+ *   app a package installed.
  * @structure RunnableAnswer · runnableAnswer(config, storage, req, mode, app) · sendFrameHost(res) ·
- *   sandboxedCsp(config) · withFrameShim(body) · FRAME_HOST_CSP
+ *   opensSharedFrame(req) · sendSharedFrameHost(res, app, nodeOrigin, holder) · sandboxedCsp(config) ·
+ *   withFrameShim(body) · FRAME_HOST_CSP
  * @usage
  *   const answer = await runnableAnswer(config, storage, req, 'inline');
  *   if (answer === 'host') { sendFrameHost(res); return; }
  * @version-history
+ *   v1.2.0 — 2026-12-22 — opensSharedFrame and sendSharedFrameHost: an app on the shared app host opens in
+ *     the frame page, which can sign a person in (security review portion 30).
  *   v1.1.0 — 2026-10-04 — runnableAnswer takes the app: on a node one person uses, an app a package
  *     installed takes the isolated frame too. Fleet places ran without app origins and served bought
  *     apps with the owner's whole session, operator rights included.
@@ -33,6 +37,7 @@ import type { Storage } from '../../storage/interface.js';
 import { appIsolationMode } from '../../services/app/isolation.js';
 import { isPackageApp } from '../../services/packages/install/package-approvals.js';
 import { appCsp } from '../../utils/app-csp.js';
+import { escapeHtml } from '../../utils/html-escape.js';
 import { appFrameHostHtml, withFrameShim } from '../../utils/app-frame-assets.js';
 
 /** host: the page that holds the frame · sandboxed: the bytes in an opaque origin · plain: as before. */
@@ -90,6 +95,32 @@ export function sendFrameHost(res: Response): void {
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.status(200).send(appFrameHostHtml());
+}
+
+/**
+ * A browser opening an app on the shared app host (`apps.<apex>/<owner>/<file>`), which gets the page
+ * that holds the frame; `?mode=frame` is that page's own request for the bytes. A browser sends no
+ * Sec-Fetch headers to a plain-http address that is not localhost, and there Upgrade-Insecure-Requests
+ * is the header only a navigation carries.
+ */
+export function opensSharedFrame(req: Request): boolean {
+  if (req.query.mode === 'frame' || !appFrameHostHtml()) return false;
+  return isDocumentLoad(req) || (req.headers['sec-fetch-dest'] === undefined && req.headers['upgrade-insecure-requests'] === '1');
+}
+
+/**
+ * The same page on the shared app host. It carries the app's name and the node's own origin, because the
+ * consent window opens there; that origin may frame the page, as it may frame the app's bytes. `holder`
+ * names the account (routes/origin-owner-cookie.ts ownerMark) and goes into the key the page keeps the
+ * app's storage under, so a later account with the same name does not read what an earlier one's app left.
+ */
+export function sendSharedFrameHost(res: Response, app: string, nodeOrigin: string, holder: string): void {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Content-Security-Policy', FRAME_HOST_CSP.replace("frame-ancestors 'self'", `frame-ancestors 'self' ${nodeOrigin}`));
+  // One address answers with this page or with the bytes, by who asks.
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(200).send((appFrameHostHtml() ?? '').replace('<body>', () => `<body data-aimeat-app="${escapeHtml(app)}" data-aimeat-node="${escapeHtml(nodeOrigin)}" data-aimeat-holder="${escapeHtml(holder)}">`));
 }
 
 /** The CSP for the bytes in the frame: the app's usual policy with the `sandbox` directive in front. */

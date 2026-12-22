@@ -20,6 +20,9 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-22 — Authorize without `app` takes the app served at the redirect's own address, so a sign-in
+ *     works when the silent bridge gave no answer; `bytes=unpublished` on authorize and on the refresh marks
+ *     a draft in a frame, as it does on the silent sign-in (security review portion 30).
  *   2026-12-21 — Authorize takes `prompt=key` and the request answers it, so the page opens the sign-in
  *     on the code key field (signIn({ key: true }); services/owner/code-key-lookup.ts).
  *   2026-12-13 — POST /authorize-consent by a session on a personal access token records that token on
@@ -164,7 +167,7 @@ import { resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { issueJWT } from '../auth/jwt.js';
 import { ownerRefuses, recordIssuedAt } from '../auth/credential-age.js';
 import { readRefreshCookie, checkRefreshSession } from '../services/owner/session.js';
-import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, appRecordForAuthorize } from '../services/app/origin-target.js';
+import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, appRecordForAuthorize, appAtRedirect } from '../services/app/origin-target.js';
 import { servedDomain } from '../services/app-domains/registry.js';
 import { PORTFOLIO_GRANT_SCOPES, isPortfolioTarget, capPortfolioScopes } from '../services/app/grant-portfolio.js';
 import { portfolioReadHold } from '../services/portfolio/read-hold.js';
@@ -249,6 +252,7 @@ interface PendingRequest {
   responseMode: 'query' | 'web_message'; // web_message → consent page postMessages the code to the popup-opener app
   manage: boolean; // true → consent page always shows the management screen (gear); false → may auto-approve an existing grant
   originBound: boolean; // redirect_uri verified to be THE per-app subdomain mapped to this app → own-app auto-approve eligible
+  unpublished?: boolean; // the frame's page said the code is a draft: never bound, and the token is a draft's
   packageApp: boolean;  // a package installed this app: somebody else's code under the owner's name, never "own"
   prompt: '' | 'create' | 'key'; // OIDC prompt=create: the create-account form first; 'key': the code key field
   publishedByOther: string; // who published the live version when it is another account than the app's owner, else ''
@@ -271,6 +275,7 @@ interface AuthCode {
   own: boolean;         // origin-bound request approved by the app's own owner (parity with the silent bridge's `own`)
   /** The personal access token whose session approved, or null (services/owner/pat-approvals.ts). Absent on a code from before 2026-12-13. */
   viaPat?: string | null;
+  unpublished?: boolean; // PendingRequest.unpublished
   expiresAt: number;
 }
 
@@ -370,9 +375,11 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
   router.get('/v1/app-grants/authorize', async (req: Request, res: Response) => {
     // `alice/shop` names `alice/shop.html` (services/app/app-ref.ts). Settled first, so the redirect
     // binding, the subdomain check and the grant all read this one value.
-    const app = await resolveOwnerAppRef(storage, String(req.query.app ?? '').trim());
-    const responseType = String(req.query.response_type ?? 'code');
+    // Without `app` it is the app this node serves at the redirect's own address: the SDK leaves the name
+    // out when the silent bridge gave no answer to take it from. The binding below holds either way.
     const redirectUri = String(req.query.redirect_uri ?? '').trim();
+    const app = await resolveOwnerAppRef(storage, String(req.query.app ?? '').trim() || await appAtRedirect(config, storage, redirectUri));
+    const responseType = String(req.query.response_type ?? 'code');
     const state = String(req.query.state ?? '');
     const codeChallenge = String(req.query.code_challenge ?? '');
     const method = String(req.query.code_challenge_method ?? '');
@@ -456,6 +463,10 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       }
       originBound = true;
     }
+    // The page that holds the app in a frame says the code in it is not the published version (a draft), as
+    // it says on the silent sign-in: the person always sees the screen, and the token works on the draft side.
+    const unpublished = req.query.bytes === 'unpublished';
+    if (unpublished) originBound = false;
 
     const manage =String(req.query.manage ?? '') === '1';
     // An app a package installed is not the owner's own, whoever it is registered under: the consent
@@ -466,7 +477,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       requestId, app, appName: appRecord.manifest?.name || app.slice(slash + 1),
       appIcon: appRecord.manifest?.icon || '', appDescription: appRecord.manifest?.description || '',
       appOrigin: rd.origin, scopes: withAllowance(requested, await appAllowanceWords(storage, app)), redirectUri, state, codeChallenge,
-      codeChallengeMethod: method === 'plain' ? 'plain' : 'S256', responseMode, manage, originBound,
+      codeChallengeMethod: method === 'plain' ? 'plain' : 'S256', responseMode, manage, originBound, unpublished,
       packageApp, prompt: String(req.query.prompt ?? '') === 'create' ? 'create' : String(req.query.prompt ?? '') === 'key' ? 'key' : '',
       // Another account published the live version: the consent page asks the owner for new words (services/own-app-consent.ts).
       // A version another author's app published through its grant names that app (services/app/published-by-app.ts).
@@ -548,7 +559,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       code, app: pending.app, appName: pending.appName, appOrigin: pending.appOrigin,
       owner, gaii, scopes: grantedScopes, shown: pending.scopes, redirectUri: pending.redirectUri,
       state: pending.state, codeChallenge: pending.codeChallenge, codeChallengeMethod: pending.codeChallengeMethod,
-      own, viaPat, expiresAt: Date.now() + CODE_TTL_MS,
+      own, viaPat, unpublished: pending.unpublished, expiresAt: Date.now() + CODE_TTL_MS,
     }, Date.now() + CODE_TTL_MS);
     // The token revoked while the code was written: the code is taken back, and the exchange reads the
     // token again before it answers.
@@ -791,7 +802,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
         await endAppGrantApproval(storage, grantId);
         return res.status(401).json(error(config.nodeId, 'INVALID_GRANT', PAT_GONE));
       }
-      const { token, expiresIn } = await issueAccessToken({ gaii: ac.gaii, owner: ac.owner, scopes, grantId, app: ac.app, draft: await draftOrigin(redirectUri, ac.app) });
+      const { token, expiresIn } = await issueAccessToken({ gaii: ac.gaii, owner: ac.owner, scopes, grantId, app: ac.app, draft: ac.unpublished === true || await draftOrigin(redirectUri, ac.app) });
       // app + own + display_name: the same metadata the silent bridge returns, so the SDK's login
       // pill shows the same grant-gear state and the same name when the session came through the
       // visible consent flow instead. Without display_name the pill showed the full GHII until a
@@ -839,7 +850,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // memory:read for a portfolio — a record written before that cap existed still can, and this
       // stops it refreshing itself back into a wide token.
       const scopes = isPortfolioTarget(grant.app) ? capPortfolioScopes(grant.scopes) : grant.scopes;
-      const { token, expiresIn } = await issueAccessToken({ gaii: grant.gaii, owner: grant.owner, scopes, grantId: grant.grantId, app: grant.app, draft: await draftOrigin(String(req.headers.origin ?? ''), grant.app) });
+      const { token, expiresIn } = await issueAccessToken({ gaii: grant.gaii, owner: grant.owner, scopes, grantId: grant.grantId, app: grant.app, draft: req.body?.bytes === 'unpublished' || await draftOrigin(String(req.headers.origin ?? ''), grant.app) });
       return res.json(success(config.nodeId, {
         access_token: token, token_type: 'Bearer', expires_in: expiresIn,
         refresh_token: newRaw, scope: scopes.join(' '), grant_id: grant.grantId,

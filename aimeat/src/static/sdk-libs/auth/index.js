@@ -10,6 +10,8 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.14.0 — 2026-12-22 — A press on Sign In in an app never ends with nothing on the screen
+ *     (sign-in-notice.js); the bundle version moves.
  *   v1.13.0 — 2026-12-21 — On a node that refuses sign-in from an app's address, the password,
  *     registration and passkey calls refuse on an app's page and showLoginModal() opens signIn()
  *     (auth/app-sign-in.js, guarded in auth.js).

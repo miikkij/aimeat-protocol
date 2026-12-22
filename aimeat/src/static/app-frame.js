@@ -15,6 +15,11 @@
  *     - the page title.
  *   The node's session never leaves this page. The frame gets the app's grant and the app's own data.
  *
+ *   A node with an app host serves the same page for an app whose own address the operator switched off,
+ *   on the address such apps share (routes/subdomains.ts). No app's code has that origin, so the consent
+ *   page can hand the code to this page there, as it cannot to an opaque document. The session cookie
+ *   does not reach that address: the person signs in at their press, never silently.
+ *
  *   The page acts on a message only when it carries the frame's secret (app-frame-core.js fromFrame):
  *   every document the sandboxed frame loads has the origin 'null', a foreign page a link opened in
  *   it included. The secret and the app's storage reach the frame once, in its name at creation, and
@@ -28,6 +33,9 @@
  *   app-frame-core.js, shared with the App Catalog's preview.
  * @usage Served at /app-frame.js as a module; referenced by app-frame.html.
  * @version-history
+ *   v1.5.0 — 2026-12-22 — Holds an app on the shared app host too (security review portion 30): the node names
+ *     the app and its origin, the consent window opens on the node, and the grant given there is renewed
+ *     here. A draft's consent window says the code is unpublished, as the silent sign-in does.
  *   v1.4.0 — 2026-12-21 — The consent request's `prompt` 'key' reaches the consent window as 'create' does.
  *   v1.3.1 — 2026-10-07 — The storage area is picked by a constant, not by the message's value (code
  *     scanning alert 1699). The areas were null-prototype objects already, so nothing changes in use.
@@ -43,15 +51,26 @@
  *     own origin in the boot data.
  *   v1.0.0 — 2026-09-25 — Initial (audit A7-1: apps on shared nodes without an app origin).
  */
-import { silentGrant, consentWindow, frameSecret, bootName as nameFor, fromFrame, FRAME_BOOT } from './app-frame-core.js';
+import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor, fromFrame, FRAME_BOOT } from './app-frame-core.js';
 
 (function () {
   'use strict';
 
-  var match = /^\/v1\/apps\/([^/]+)\/([^/]+)$/.exec(location.pathname);
-  if (!match) return;
+  // On the shared app host the node names the app and its own origin on <body> (inline-frame.ts): the
+  // path there may leave out the file ending, and the sign-in window opens on the node. '' everywhere else.
+  var named = document.body.dataset || {};
+  var node = named.aimeatNode || '';
   var owner, file;
-  try { owner = decodeURIComponent(match[1]); file = decodeURIComponent(match[2]); } catch (e) { return; }
+  if (node) {
+    var cut = String(named.aimeatApp || '').indexOf('/');
+    if (cut <= 0) return;
+    owner = named.aimeatApp.slice(0, cut);
+    file = named.aimeatApp.slice(cut + 1);
+  } else {
+    var match = /^\/v1\/apps\/([^/]+)\/([^/]+)$/.exec(location.pathname);
+    if (!match) return;
+    try { owner = decodeURIComponent(match[1]); file = decodeURIComponent(match[2]); } catch (e) { return; }
+  }
   var app = owner + '/' + file;
 
   // The same flags as APP_FRAME_SANDBOX in src/utils/app-csp.ts, which the app's response carries as
@@ -67,7 +86,9 @@ import { silentGrant, consentWindow, frameSecret, bootName as nameFor, fromFrame
   var STORE_LIMIT = 1000000;
   // The node-wide choices an app follows until it makes one of its own.
   var FOLLOW = ['aimeat-lang', 'aimeat-theme', 'aimeat-palette'];
-  var KEYS = { ls: 'aimeat_frame_ls:' + app, ss: 'aimeat_frame_ss:' + app };
+  // On the shared app host the key carries the account behind the name too (inline-frame.ts, `holder`).
+  var kept = app + (named.aimeatHolder ? '|' + named.aimeatHolder : '');
+  var KEYS = { ls: 'aimeat_frame_ls:' + kept, ss: 'aimeat_frame_ss:' + kept };
 
   document.title = file;
 
@@ -208,10 +229,43 @@ import { silentGrant, consentWindow, frameSecret, bootName as nameFor, fromFrame
    * opens it.
    */
   function consent(scope, manage, prompt) {
-    return consentWindow(app, scope, manage, location.origin + location.pathname, showBar, prompt);
+    var redirect = node ? location.origin + '/' + encodeURIComponent(owner) + '/' + encodeURIComponent(file) : location.origin + location.pathname;
+    return consentWindow(app, scope, manage, redirect, showBar, prompt,
+      { node: node, unpublished: unpublished, keep: node ? function (data) { given = data; } : undefined });
+  }
+
+  /**
+   * The grant the person gave in the window, on the shared app host. The node's session cookie does not
+   * reach this address, so no grant comes without the person here; the one they gave is renewed with its
+   * refresh token, which stays on this page and is gone when the page closes.
+   */
+  var given = null;
+  function renewed() {
+    var was = given;
+    return fetch('/v1/app-grants/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ grant_type: 'refresh_token', refresh_token: was.refresh_token }, unpublished ? { bytes: 'unpublished' } : {})),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok || !j.data || !j.data.access_token) { given = null; return null; }
+        given = Object.assign({}, was, j.data);
+        return Object.assign({ ok: true }, forFrame(given));
+      })
+      .catch(function () { return { ok: false, error: 'failed' }; });
+  }
+
+  /** The app's own grant with no window: renewed on the shared app host, asked of the node elsewhere. */
+  function grant(scope) {
+    var opts = { unpublished: unpublished };
+    if (!given) return silentGrant(app, scope, opts);
+    return renewed().then(function (r) { return r || silentGrant(app, scope, opts); });
   }
 
   function signOut() {
+    // The node's session is on the node's own address, which this page cannot sign out of.
+    given = null;
+    if (node) return Promise.resolve({ ok: false, error: 'other_address' });
     // A person ends the node's session from an app with a click, and a click in the frame activates
     // this page too. An app that asks with no click just before is refused, which is what stops an app
     // signing its visitors out of the node on load. A browser without navigator.userActivation is not
@@ -273,16 +327,15 @@ import { silentGrant, consentWindow, frameSecret, bootName as nameFor, fromFrame
     if (!fromFrame(e, frame, secret)) return;
     if (d.type === 'aimeat_frame_store') { onStore(d); return; }
     if (d.type === 'aimeat_frame_title') { document.title = String(d.title || '').slice(0, 200) || file; return; }
-    var opts = { unpublished: unpublished };
     if (d.type === 'aimeat-request-auth') {
       // The older sandbox request (AIMEAT.auth.requestParentAuth): the app's own grant, never a session.
-      silentGrant(app, '', opts).then(function (r) {
-        send(e, { type: 'aimeat-auth', jwt: r && r.ok ? r.access_token : null, nodeUrl: location.origin });
+      grant('').then(function (r) {
+        send(e, { type: 'aimeat-auth', jwt: r && r.ok ? r.access_token : null, nodeUrl: node || location.origin });
       });
       return;
     }
     if (d.type !== 'aimeat_frame_req' || typeof d.id !== 'string') return;
-    if (d.op === 'login') silentGrant(app, String(d.scope || ''), opts).then(function (r) { reply(e, d.id, d.op, r); });
+    if (d.op === 'login') grant(String(d.scope || '')).then(function (r) { reply(e, d.id, d.op, r); });
     else if (d.op === 'consent') consent(String(d.scope || ''), !!d.manage, d.prompt === 'create' || d.prompt === 'key' ? d.prompt : '').then(function (r) { reply(e, d.id, d.op, r); });
     else if (d.op === 'logout') signOut().then(function (r) { reply(e, d.id, d.op, r); });
     else reply(e, d.id, d.op, null);

@@ -47,7 +47,8 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
- *   2026-12-22 — An own domain answers for its own app only (services/subdomain/origin-site.ts).
+ *   2026-12-22 — An own domain answers for its own app only (services/subdomain/origin-site.ts). An app
+ *     origin passes the two scripts of the page that holds an app in a frame.
  *   2026-12-14 — isOpenRoute folds the path with the shared routePathKey (middleware/route-path-key.ts,
  *     coherence R10); the patterns were already case-insensitive, so every answer is the same.
  *   v1.8.0 — 2026-12-14 — A library file of a cortex the node ships (GET /v1/cortex/:name/libs/:file)
@@ -285,6 +286,8 @@ export function isOpenRoute(method: string, rawPath: string): boolean {
 /** The paths an app origin serves in this mode: the app page itself, which asks for a grant. */
 const APP_ORIGIN_PAGE = /^\/([^/]+\/[^/]+\.html?)?$/i;
 
+const FRAME_PAGE_SCRIPT = /^\/app-frame(-core)?\.js$/;
+
 /**
  * The documents an app origin publishes about itself (routes/subdomain-origin-docs.ts and
  * routes/subdomain-webmcp.ts): llms.txt, robots.txt, the sitemaps, the markdown mirrors, AGENTS.md,
@@ -444,6 +447,8 @@ export function contentAccessGate(
       // content and are open on the apex too; the origin's own documents (llms.txt, AGENTS.md) are
       // outside /v1/ and stay closed.
       if (req.path.startsWith('/v1/') && isOpenRoute(req.method, req.path)) return next();
+      // The scripts of the page that holds an app on the shared app host (static/app-frame.js), the node's own code.
+      if (req.appOrigin && req.method === 'GET' && FRAME_PAGE_SCRIPT.test(req.path)) return next();
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found'));
       return;
     }

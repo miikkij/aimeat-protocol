@@ -14,7 +14,7 @@
  *   The single-label rule is load-bearing in both families: `a.b.apps.example` must NOT resolve, or
  *   a nested subdomain could stand in for the app one level up.
  * @structure PORTFOLIO_TARGET_PREFIX · isPortfolioTarget · appOriginHostFamily · appOfRequestOrigin ·
- *   resolveAppOriginTarget · resolveFrameAppTarget · appRecordForAuthorize
+ *   resolveAppOriginTarget · appAtRedirect · resolveFrameAppTarget · appRecordForAuthorize
  * @usage const resolved = await resolveAppOriginTarget(config, storage, req.query.origin);
  * @version-history
  *   2026-12-22 — An own domain binds to its own app only, whatever its label serves now (security review
@@ -218,6 +218,12 @@ export async function resolveAppOriginTarget(
   }
 
   return { ok: false, error: 'bad_origin' };
+}
+
+/** The app served at the address of a grant redirect, `owner/filename`, or '' when it is no app's own address. */
+export async function appAtRedirect(config: AimeatConfig, storage: Storage, redirectUri: string): Promise<string> {
+  const at = await resolveAppOriginTarget(config, storage, redirectUri);
+  return at.ok && at.family === 'app' ? at.target : '';
 }
 
 /**

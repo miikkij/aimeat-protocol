@@ -8,6 +8,7 @@
  *   and the token is posted ONLY to that exact origin — never broadcast.
  * @usage Served at /app-silent.js; referenced by /app-silent.html.
  * @version-history
+ *   v1.2.0 — 2026-12-22 — The page says it runs ('aimeat_app_bridge') before it asks the node.
  *   v1.0.0 — 2026-06-20 — Initial (H-2 seamless secure app SSO).
  *   v1.1.0 — 2026-07-07 — Add `?mode=logout`: end the shared apex session first-party so a keyholder's
  *     EXIT in any family app logs them out everywhere (apps cannot revoke the apex session cross-origin).
@@ -19,6 +20,10 @@
   try { if (location.ancestorOrigins && location.ancestorOrigins.length) appOrigin = location.ancestorOrigins[0]; } catch (e) { /* ignore */ }
   if (!appOrigin && document.referrer) { try { appOrigin = new URL(document.referrer).origin; } catch (e) { /* ignore */ } }
   if (!appOrigin) return; // cannot determine the parent → do nothing (never leak a token)
+  // Say that this page runs, before anything is asked: a frame the browser refused never says it, so
+  // the app stops waiting for an answer that cannot come (sdk-libs/auth/app-origin.js askBridge).
+  try { window.parent.postMessage({ type: 'aimeat_app_bridge' }, appOrigin); }
+  catch (e) { console.warn('[aimeat] the sign-in page could not answer the app:', e && e.message); }
 
   var params = new URLSearchParams(location.search);
 

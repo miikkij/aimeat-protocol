@@ -7,7 +7,8 @@
  *   real Host headers and an in-memory SQLite storage (security review portion 30).
  *   - F-9fb880f1e2, F-b26db42550: a legal page and a draft clear a former holder's browser storage.
  *   - F-5f8a57e5fb: an app whose every label is taken, and one whose address the operator switched off,
- *     still open and share no origin with another app.
+ *     still open and share no origin with another app. The second opens in the page that can sign a
+ *     person in, and its draft link opens the draft.
  *   - F-3543b5f2eb: a punycode label that reads as a node name is not assigned.
  *   - Coherence C2 and the transfer lead: no app starts on the node's own domain by a choice the
  *     operator made for something else.
@@ -49,12 +50,12 @@ let config: AimeatConfig;
 let server: http.Server;
 let base = '';
 
-async function publish(owner: string, filename: string, extra: Record<string, unknown> = {}): Promise<void> {
+async function publish(owner: string, filename: string, extra: Record<string, unknown> = {}, row: Record<string, unknown> = {}): Promise<void> {
     const data = Buffer.from(`<!doctype html><html><head><title>t</title></head><body>app of ${owner}: ${filename}</body></html>`);
     await storage.createApp({
         ownerGaii: `${owner}@${NODE}`, ownerName: owner, filename, versionNumber: 1,
         manifest: { name: filename.replace('.html', ''), description: 'd', version: '1.0.0', author: owner, category: 'tool', tags: [], ...extra } as never,
-        mimeType: 'text/html', size: data.length, data, createdAt: new Date().toISOString(),
+        mimeType: 'text/html', size: data.length, data, createdAt: new Date().toISOString(), ...row,
     } as never);
 }
 const label = async (owner: string, filename: string): Promise<string> => {
@@ -163,6 +164,112 @@ describe('an app with no free label, or none at all (F-5f8a57e5fb)', () => {
         expect(support, 'the storage stand-in runs before the app').toBeGreaterThan(-1);
         expect(support).toBeLessThan(res.body.indexOf('app of alice'));
         expect(await storage.listSubdomainSites(), 'switched off stays switched off').toHaveLength(1);
+    });
+
+    // What a browser sends when a person opens the address, on https or localhost, and on plain http.
+    const OPENS = { accept: 'text/html', 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate' };
+    const OPENS_ON_HTTP = { accept: 'text/html', 'upgrade-insecure-requests': '1' };
+    const visit = (path: string, headers: Record<string, string> = OPENS) => hostRequest(base, path, APPS, { headers });
+    const switchOff = async (owner: string, filename: string) => {
+        await publish(owner, filename);
+        await storage.updateSubdomainSite(await label(owner, filename), { enabled: false });
+    };
+    const saveDraft = async (filename: string, body: string) => {
+        const html = Buffer.from(body);
+        await storage.saveAppDraft({ ownerGaii: `alice@${NODE}`, ownerName: 'alice', filename, manifest: {}, mimeType: 'text/html', size: html.length, data: html, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as never);
+    };
+    const draftLink = async (filename: string, sub = 'alice') =>
+        `/alice/${filename}?preview=${encodeURIComponent(await generateDraftToken({ sub: `${sub}@${NODE}`, filename } as never))}`;
+
+    it('a browser gets the node\'s page around such an app, where a person can sign in, and none of the app\'s code', async () => {
+        await switchOff('alice', 'quiet.html');
+        for (const [how, headers] of [['a secure address', OPENS], ['plain http', OPENS_ON_HTTP]] as const) {
+            const page = await visit('/alice/quiet.html', headers);
+            expect(page.status, how).toBe(200);
+            expect(page.body, how).toContain('src="/app-frame.js"');
+            expect(page.body, how).toContain('data-aimeat-app="alice/quiet.html"');
+            expect(page.body, how).toContain(`data-aimeat-node="https://${APEX}"`);
+            expect(page.body, how).not.toContain('app of alice');
+            const csp = page.header('content-security-policy') ?? '';
+            expect(csp, how).toContain("script-src 'self';");
+            expect(csp, how).toMatch(new RegExp(`frame-ancestors 'self' https://${APEX.replaceAll('.', '\\.')}(;|$)`));
+            expect(csp, 'the page itself has a real origin').not.toMatch(/(^|; )sandbox /);
+        }
+        // The name without its ending names the same app: the consent page is asked for the file.
+        expect((await visit('/alice/quiet')).body).toContain('data-aimeat-app="alice/quiet.html"');
+        // The frame that page builds: the app's bytes, opaque, and framed by that page.
+        const bytes = await visit('/alice/quiet.html?mode=frame', { ...OPENS, 'sec-fetch-dest': 'iframe' });
+        expect(bytes.body).toContain('app of alice: quiet.html');
+        expect(bytes.body).toContain('data-aimeat-frame-support');
+        expect(bytes.body, 'this one waits for its page').not.toContain('__AIMEAT_NO_FRAME_PAGE__=true');
+        const csp = bytes.header('content-security-policy') ?? '';
+        expect(csp).toMatch(/^sandbox [^;]*allow-scripts/);
+        expect(csp).not.toContain('allow-same-origin');
+        expect(csp.split('frame-ancestors ')[1]).toContain(`https://${APPS}`);
+    });
+
+    it('the page keeps an app\'s data under the account behind the name, so a later holder of the name starts empty', async () => {
+        const holder = async () => /data-aimeat-holder="([^"]+)"/.exec((await visit('/alice/quiet.html')).body)?.[1];
+        await switchOff('alice', 'quiet.html');
+        const first = await holder();
+        expect(first).toBeTruthy();
+        expect(await holder(), 'USE: the same account keeps its data').toBe(first);
+        await storage.deleteOwner('alice');
+        await storage.createOwner({ name: 'alice', displayName: 'alice', publicKey: 'pk2', roles: ['owner'], createdAt: new Date().toISOString() } as never);
+        expect(await holder()).not.toBe(first);
+    });
+
+    it('a protected app shows neither its page nor its bytes there without a grant', async () => {
+        await publish('alice', 'quiet.html', {}, { accessCode: 'open-sesame' });
+        await storage.updateSubdomainSite(await label('alice', 'quiet.html'), { enabled: false });
+        const refused = await visit('/alice/quiet.html');
+        expect(refused.status).toBe(302);
+        expect(refused.header('location')).toContain(`https://${APEX}/v1/apps/alice/quiet.html`);
+        const bytes = await visit('/alice/quiet.html?mode=frame', { accept: '*/*' });
+        expect(bytes.status).toBe(404);
+        expect(bytes.body).not.toContain('app of alice');
+    });
+
+    it('its draft link opens the draft, isolated the same way, and never the published app', async () => {
+        await switchOff('alice', 'quiet.html');
+        await saveDraft('quiet.html', '<!doctype html><p>the next version');
+        const link = await draftLink('quiet.html');
+        const plain = await visit(link, { accept: 'text/html' });
+        expect(plain.status).toBe(200);
+        expect(plain.body).toContain('the next version');
+        expect(plain.body, 'the published app answered the draft link').not.toContain('app of alice');
+        expect(plain.header('content-security-policy')).toMatch(/^sandbox [^;]*allow-scripts/);
+        expect(plain.header('content-security-policy')).not.toContain('allow-same-origin');
+        expect(plain.header('cache-control')).toBe('no-store');
+        const page = await visit(link);
+        expect(page.body).toContain('data-aimeat-app="alice/quiet.html"');
+        const bytes = await visit(`${link}&mode=frame`, { ...OPENS, 'sec-fetch-dest': 'iframe' });
+        expect(bytes.body).toContain('the next version');
+        expect(bytes.body).toContain('data-aimeat-frame-support');
+        // USE: the address without the token is the published app, as before.
+        expect((await visit('/alice/quiet.html', { accept: 'text/html' })).body).toContain('app of alice: quiet.html');
+    });
+
+    it('a draft link that does not hold says so, and shows neither version', async () => {
+        await switchOff('alice', 'quiet.html');
+        const noDraft = await visit(await draftLink('quiet.html'), { accept: 'application/json' });
+        expect(noDraft.status).toBe(404);
+        await saveDraft('quiet.html', '<p>the next version');
+        for (const path of ['/alice/quiet.html?preview=not-a-token', await draftLink('quiet.html', 'bob'), (await draftLink('other.html')).replace('other.html?', 'quiet.html?')]) {
+            for (const headers of [OPENS, { accept: '*/*' }]) {
+                const r = await visit(path, headers);
+                expect(r.status, path).toBe(403);
+                expect(r.body, path).not.toMatch(/app of alice|the next version|app-frame/);
+            }
+        }
+    });
+
+    it('USE: an app that has its address is still sent to it, its draft link included', async () => {
+        await publish('alice', 'loud.html');
+        const own = await label('alice', 'loud.html');
+        expect((await visit('/alice/loud.html')).header('location')).toBe(`https://${own}.${APPS}/`);
+        await saveDraft('loud.html', '<p>next');
+        expect((await visit(await draftLink('loud.html'))).header('location')).toMatch(new RegExp(`^https://${own}\\.`));
     });
 });
 

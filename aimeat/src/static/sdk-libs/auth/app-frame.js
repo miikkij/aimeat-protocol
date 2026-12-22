@@ -7,10 +7,11 @@
  *   carry the same three requests the app-origin bridge makes (the silent sign-in, the visible
  *   consent, the node sign-out), sent to the parent page instead of to a hidden bridge iframe, which a
  *   frame with an opaque origin could not use: the bridge would inherit the sandbox.
- * @structure inIsolatedFrame() · frameHost() · postToFrameHost(message, timeoutMs, accept) ·
+ * @structure inIsolatedFrame() · withoutFramePage() · frameHost() · postToFrameHost(message, timeoutMs, accept) ·
  *   parentAuth(timeoutMs) · askFrameHost(op, payload, timeoutMs)
  * @usage import { inIsolatedFrame, askFrameHost, parentAuth } from './app-frame.js';
  * @version-history
+ *   v1.3.0 — 2026-12-22 — withoutFramePage(): an opaque document with nobody to ask.
  *   v1.2.0 — 2026-10-05 — Secaudit 2026-10, WEB-1: every request carries the frame's secret
  *     (window.__AIMEAT_FRAME__.secret, which the frame support script took from the boot data), and
  *     the answer comes back on a MessagePort of this document, so the page never answers by posting
@@ -32,6 +33,15 @@ export function inIsolatedFrame() {
     var f = /** @type {any} */ (window).__AIMEAT_FRAME__;
     return !!(f && f.host) && window.parent !== window;
   } catch { return false; }
+}
+
+/**
+ * True when this document has the opaque origin the frame support script marks and no page of the
+ * node's around it to ask. No bridge frame may load under such a document and no window can answer it.
+ * @returns {boolean}
+ */
+export function withoutFramePage() {
+  return !!(/** @type {any} */ (window).__AIMEAT_FRAME__) && !inIsolatedFrame();
 }
 
 var sequence = 0;

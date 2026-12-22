@@ -12999,7 +12999,8 @@ paths:
         popup-opener (so the user stays in the app); the default `query` mode full-redirects.
       tags: [Auth]
       parameters:
-        - { in: query, name: app, required: true, schema: { type: string }, description: '"owner/filename"' }
+        - { in: query, name: app, required: false, schema: { type: string }, description: '"owner/filename". Without it, the app this node serves at the address of `redirect_uri`; `INVALID_APP` when that is no app''s own address.' }
+        - { in: query, name: bytes, required: false, schema: { type: string, enum: [unpublished] }, description: '`unpublished` when the page that holds the app in a frame shows its draft. The request is then never `origin_bound`, so the person always sees the consent screen, and the token''s app space work is on the draft side.' }
         - { in: query, name: response_type, required: true, schema: { type: string, enum: [code] } }
         - { in: query, name: redirect_uri, required: true, schema: { type: string } }
         - { in: query, name: scope, required: true, schema: { type: string }, description: Space/comma-separated grantable scopes }
@@ -13165,6 +13166,7 @@ paths:
                 code_verifier: { type: string }
                 redirect_uri: { type: string }
                 refresh_token: { type: string }
+                bytes: { type: string, enum: [unpublished], description: 'On a refresh, from the page that shows an app''s draft in a frame: the token''s app space work is on the draft side.' }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }

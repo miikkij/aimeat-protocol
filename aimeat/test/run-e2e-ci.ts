@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-22 -- Add e2e-app-shared-host.ts: sign-in and draft link of an app with no address of its own.
  *   2026-12-22 -- Add e2e-party-access-ends.ts: where an outside party's access ends (security review portion 30).
  *   2026-12-21 -- Add e2e-operator-anchor.ts: the operator makes a person's anchor and moves their agent onto a key (port 28993).
  *   2026-12-21 -- Add e2e-extension-script-paths.ts: one manifest through both install routes, a named refusal's status.
@@ -1129,6 +1130,9 @@ const ALL_SUITES = [
     // Self-spawns on suitePort(31300): an app's sign-in leaves the browser's session on the node in
     // place (F-231e46f9b2).
     'test/e2e-app-silent-session.ts',
+    // Self-spawns with the app origin ON (28577): an app whose own address the operator switched off signs
+    // a person in and opens its draft on the shared app host (security review portion 30).
+    'test/e2e-app-shared-host.ts',
     // Self-spawns with the portfolio origin ON (28461): the owner's welcome page reads their memory only
     // when its writer may read memory or the owner allowed it (audit H-9).
     'test/e2e-portfolio-read-hold.ts',

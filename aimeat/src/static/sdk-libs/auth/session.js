@@ -14,6 +14,9 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
+ *   v1.12.0 — 2026-12-22 — A press on Sign In on an app origin always shows something: the node's window or
+ *     a bar that says why there is none (sign-in-notice.js). It did nothing when the silent bridge gave no
+ *     answer, and when the page's own silent restore was still running.
  *   v1.11.0 — 2026-12-11 — A renewal that got no answer about the session (the network, a 5xx, a 429)
  *     keeps the stored session and asks again in 30 s; only the node's refusal ends it
  *     (refresh-failure.js). generatedPassword moved to generated-password.js (800-line ceiling).
@@ -89,6 +92,7 @@ import { forgetLastIdentity, offlineIdentity } from './last-identity.js';
 import { generatedPassword } from './generated-password.js';
 import { refreshFailure, sessionRefused, RENEW_RETRY_MS } from './refresh-failure.js';
 import { noteConsentAsk, clearConsentAsk, pendingConsent } from './consent-ask.js';
+import { visibleGrant } from './sign-in-notice.js';
 
 // The app-origin helpers moved to ./app-origin.js on 2026-09-04 (pure extraction, 800-line ceiling).
 // Re-exported from here because pill.js and the SDK's consumers import them from './session.js'.
@@ -98,7 +102,7 @@ export { isAppOrigin, apexLogout, requestConsentPopup };
 /** @type {any} */ let currentSession = null;
 /** @type {any} */ let refreshTimer = null;
 /** @type {any} */ let ownerRefreshInFlight = null; // shared promise so concurrent owner refreshes don't each rotate
-/** @type {any} */ let _appOriginLoginInFlight = null;
+/** @type {any} */ let _appOriginLoginInFlight = null, _bridgeAnswer = null, _appOriginAsking = false; // the run, its bridge answer, whether a press asked
 /** @type {any} */ let focusRefreshInFlight = null;
 /** @type {any} */ let loginInFlight = null; // one stored-session restore shared by overlapping login() calls
 
@@ -189,39 +193,32 @@ export function _buildAppSession(accessToken, appId, own, displayName, restored)
 // Shared in-flight promise so concurrent callers reuse a single silent bridge instead of two iframes.
 export function restoreSessionFromAppOrigin(interactive, prompt) {
   if (currentSession) return Promise.resolve(currentSession);
-  if (_appOriginLoginInFlight) return _appOriginLoginInFlight;
-  _appOriginLoginInFlight = (async function () {
-    var r = await silentAppToken();
+  // A press while the page's own silent restore runs waits for its answer, then asks the person. It used
+  // to get the silent restore's promise, so the press ended with no window and no message.
+  var silent = interactive && !_appOriginAsking ? _appOriginLoginInFlight : null;
+  if (_appOriginLoginInFlight && !silent) return _appOriginLoginInFlight;
+  _appOriginAsking = !!interactive;
+  var run = _appOriginLoginInFlight = (async function () {
+    if (silent && await silent) return currentSession;
+    var r = _bridgeAnswer = silent ? _bridgeAnswer : await silentAppToken();
     var grant = (r && r.ok && r.access_token) ? r : null;
-    var appId = (r && r.app) || null;
-    var own = !!(r && r.own);
     // invalid_scope → the page's <meta name="aimeat-scopes"> names a word this node cannot grant,
     // and the node refuses the WHOLE list for it: the visible authorize answers 400 INVALID_SCOPE
-    // too, so a popup could only show that refusal. None is opened; the words are named instead,
-    // because Sign In used to do nothing and say nothing. (This comment used to read invalid_scope
-    // as "the stored grant lacks a scope". The node answers that case with consent_required and
-    // reason app_updated, which the popup below does handle.)
-    if (!grant && r && r.error === 'invalid_scope') {
-      reportUngrantableScopes(r);
-      return null;
-    }
+    // too, so a popup could only show that refusal. None is opened; the words are named instead.
+    if (!grant && r && r.error === 'invalid_scope') reportUngrantableScopes(r);
     if (!grant) noteConsentAsk(r); // an updated app asking for more is not a signed-out page
-    // consent_required → not granted yet, or the app now asks for more than was granted;
-    // login_required → not logged into the apex. Both take the same visible popup, on a user gesture.
-    if (!grant && interactive && r && r.app
-      && (r.error === 'consent_required' || r.error === 'login_required')) {
-      appId = r.app;
-      grant = await requestConsentPopup(r.app, r.scope, false, prompt);
-      // login_required hits OWN apps too — the token exchange reports own/app itself, so trust it.
-      own = !!(grant && grant.own);
-      if (grant && grant.app) appId = grant.app;
-    }
-    if (!grant || !grant.access_token) return null;
+    // Every other answer, no answer included, takes the visible road on a user gesture: the node's
+    // window, or a bar that says why there is none (sign-in-notice.js).
+    if (!grant && interactive) grant = await visibleGrant(r, prompt, installGrant);
     // A click asked for it (signIn) → a sign-in; nobody did (login() on boot, the pill) → a restore.
-    return _buildAppSession(grant.access_token, appId, own, grant.display_name, !interactive);
+    return grant ? installGrant(grant, !interactive) : null;
   })();
-  _appOriginLoginInFlight.finally(function () { _appOriginLoginInFlight = null; });
-  return _appOriginLoginInFlight;
+  run.finally(function () { if (_appOriginLoginInFlight === run) _appOriginLoginInFlight = null; });
+  return run;
+}
+
+function installGrant(grant, restored) {
+  return _buildAppSession(grant.access_token, grant.app, grant.own, grant.display_name, restored);
 }
 
 /** Renew the session 5 minutes before its token expires, or in `soonMs` when given (a retry). */
