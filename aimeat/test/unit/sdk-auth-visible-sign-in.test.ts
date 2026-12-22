@@ -9,6 +9,7 @@
  *   press with no window and no message, and so did a press while the page's own restore was running.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-visible-sign-in.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The browser's language is English here: on a Finnish machine the bar spoke Finnish.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -110,6 +111,8 @@ beforeAll(async () => {
         open: (url: string) => { opened.push(url); return popup; },
     };
     g.window.parent = g.window;
+    // Node's own navigator.language is the machine's locale, and the bar's words follow it.
+    Object.defineProperty(g, 'navigator', { value: { language: 'en-US' }, configurable: true, writable: true });
     g.fetch = async (url: string, init: any) => ({ ok: true, status: 200, json: async () => (String(url).endsWith('/v1/app-grants/token') ? exchange() : { ok: true, data: { body: init?.body } }) });
     // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     ({ auth } = await import('../../src/static/sdk-libs/auth/auth.js') as any);

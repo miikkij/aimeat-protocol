@@ -8,6 +8,7 @@
  *   renewed here, and the frame never holds the refresh token.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-frame-shared-host.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The browser's language is English here: on a Finnish machine the bar spoke Finnish.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -37,6 +38,8 @@ async function open(path: string, dataset: Record<string, string>): Promise<void
     g.location = { origin: HERE, pathname: u.pathname, search: u.search, hash: '' };
     g.document = { title: '', body: { dataset, appendChild(c: any) { frame = c; } }, createElement: el, getElementById: () => null };
     g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+    // Node's own navigator.language is the machine's locale, and the bar's words follow it.
+    Object.defineProperty(g, 'navigator', { value: { language: 'en-US' }, configurable: true, writable: true });
     g.window = {
         localStorage: g.localStorage, sessionStorage: { getItem: () => null, setItem() {} }, screen: {},
         addEventListener: (t: string, fn: any) => { if (t === 'message') listeners.push(fn); },
