@@ -24,6 +24,8 @@
  * @structure SuiteResult · suiteTimeLimitMs() · NO_RUNNER_NODE_BASE · runLane() · midnightJobsWaitMs() · runTest() · endTree()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   v1.7.0 -- 2026-12-22 -- Every suite starts with helpers/fetch-after-block.ts: a suite whose process
+ *     stood still for seconds sent its next request on a connection the node had closed ("fetch failed").
  *   v1.6.0 -- 2026-12-06 -- No suite starts in the minute before or after 00:00 UTC
  *     (midnightJobsWaitMs), when the node's daily allowance changes every balance; e2e-concurrency
  *     read the allowance as a double-spend.
@@ -335,7 +337,7 @@ export function runTest(suitePath: string, name: string, target: RunnerTarget, s
         // environment, so any pin it cannot see is a place where the two can disagree about what is
         // being tested: e2e-x402-testnet skips when the off-chain double is in use, could not see
         // that it was, and so ran its real-network acceptance cases against the double.
-        const child = spawn('node', ['--import', 'tsx', suitePath], {
+        const child = spawn('node', ['--import', 'tsx', '--import', './test/helpers/fetch-after-block.ts', suitePath], {
             env: { ...process.env, ...pinnedEnv(target, name), ...perSuiteCoverageEnv(name), E2E_BASE: baseUrl ?? target.baseUrl },
             stdio: ['ignore', 'pipe', 'pipe'],
             cwd: process.cwd(),
