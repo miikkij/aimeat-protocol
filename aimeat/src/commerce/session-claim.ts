@@ -32,6 +32,10 @@
  *   await claimSessionForCompletion(storage, session, key);   // throws SESSION_NOT_OPEN
  *   const refusal = invoiceRailRefusal(handler?.id, sellables); if (refusal) throw refusal;
  * @version-history
+ *   v1.5.0 — 2026-12-22 — The claim refuses a completion whose copy is older than the stored session
+ *     (SESSION_CHANGED), takes a session a card page paid after its expiry, and keeps who is about to
+ *     charge; rememberCardPage keeps the page's seller (security review portion 34, F-97c72e4d33,
+ *     F-4a8f4b62e6, F-4abec88323).
  *   v1.4.0 — 2026-11-28 — Every write of the session sets its ttlHours from sessionRecordTtlHours
  *     (commerce/session-record.ts): an unfinished session keeps its lifetime, a completing one has none;
  *     changeOpenSession and expireOverdueSession write through updateMemoryRecord, so the lifetime
@@ -55,24 +59,47 @@ import { putRecord } from './platform-fee.js';
 import { INVOICE_HANDLER_ID } from './invoice-handler.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
 import { sessionRecordTtlHours } from './session-record.js';
+import { stableStringify } from '../utils/stable-json.js';
 
 const NOT_OPEN = (status: string) => new CommerceError('SESSION_NOT_OPEN', 409,
   status === 'completing'
     ? 'This checkout is being completed by another request right now. Read the session again in a moment to see how it ended.'
     : `Checkout session is ${status}; only open sessions can change`);
 
+/** What a completion decided on in the copy it read: the seller, the lines, the price and the payments refunded so far. */
+const decidedOn = (s: CheckoutSessionRecord): string => stableStringify([
+  s.sellerGhii, s.currency, s.total, s.pacingMorsels ?? 0, s.items, s.refundedTrackingCodes ?? [], s.collectAttempt ?? 0,
+]);
+
+/** What the claim is made with: who will charge, and whether a session past its expiry may be claimed. */
+export interface ClaimOptions {
+  /** A card page of this checkout paid the session after it expired (commerce/late-card-page.ts). */
+  late?: boolean;
+  /** The charge this completion is about to make, kept so a stopped completion can be reported (commerce/session-close.ts). */
+  charging?: CheckoutSessionRecord['charging'];
+}
+
 /**
  * Move the stored session from `open` to `completing`, or throw SESSION_NOT_OPEN. The swap is on the
  * record's version, so of two completions that both loaded an open session, one wins and the other
  * is refused before it charges anything.
+ *
+ * The copy the completion read must still say what the stored session says about the seller, the lines,
+ * the price and the refunded payments. Between the read and the claim another completion can collect,
+ * fail to deliver, refund and open the session again; a completion that went on with its old copy did
+ * not know of the refund, and took the refunded payment as payment (security review portion 34,
+ * F-97c72e4d33). That one is refused with SESSION_CHANGED, having charged nothing.
  */
-export async function claimSessionForCompletion(storage: Storage, session: CheckoutSessionRecord, key: string): Promise<void> {
+export async function claimSessionForCompletion(storage: Storage, session: CheckoutSessionRecord, key: string, opts: ClaimOptions = {}): Promise<void> {
   const stored = await storage.getMemory(session.buyerGhii, key);
   const current = stored?.value as unknown as CheckoutSessionRecord | undefined;
   if (!stored || !current) throw new CommerceError('SESSION_NOT_FOUND', 404, `Checkout session not found: ${session.id}`);
-  if (current.status !== 'open') throw NOT_OPEN(current.status);
+  if (current.status !== 'open' && !(opts.late && current.status === 'expired')) throw NOT_OPEN(current.status);
+  if (decidedOn(current) !== decidedOn(session)) {
+    throw new CommerceError('SESSION_CHANGED', 409, 'This checkout changed while this request was completing it, so nothing was charged. Read the checkout again, then complete it.');
+  }
   const now = new Date().toISOString();
-  const claimed: CheckoutSessionRecord = { ...current, status: 'completing', updatedAt: now };
+  const claimed: CheckoutSessionRecord = { ...current, status: 'completing', updatedAt: now, charging: opts.charging };
   // A completing session has no lifetime: it may carry a collected payment's tracking code
   // (commerce/session-record.ts). A refusal below puts the lifetime back with `open`.
   const record = {
@@ -135,13 +162,20 @@ export async function changeOpenSession(
  * card page's idempotency key is built from it, and opening the page again gives the same page.
  */
 export async function rememberCardPage(storage: Storage, session: CheckoutSessionRecord, stripeSession: string): Promise<void> {
-  await changeOpenSession(storage, session, `commerce.session.${session.id}`, cur => (
-    { ...cur, cardPages: [...(cur.cardPages ?? []).filter(id => id !== stripeSession), stripeSession].slice(-20) }));
+  await changeOpenSession(storage, session, `commerce.session.${session.id}`, cur => {
+    const cardPages = [...(cur.cardPages ?? []).filter(id => id !== stripeSession), stripeSession].slice(-20);
+    // The page is on this seller's Stripe also after the buyer moves the cart to another seller.
+    const sellers = { ...(cur.cardPageSellers ?? {}), [stripeSession]: session.sellerGhii };
+    return { ...cur, cardPages, cardPageSellers: Object.fromEntries(cardPages.filter(id => sellers[id]).map(id => [id, sellers[id]!])) };
+  });
 }
 
-/** Put a claimed session back to `open`, after a refusal that moved no money (or refunded it). */
+/**
+ * Put a claimed session back to `open`, after a refusal that moved no money (or refunded it). One past
+ * its expiry reads as expired again at the next read (expireOverdueSession).
+ */
 export async function releaseSessionClaim(storage: Storage, session: CheckoutSessionRecord, key: string): Promise<void> {
-  const reopened: CheckoutSessionRecord = { ...session, status: 'open', updatedAt: new Date().toISOString() };
+  const reopened: CheckoutSessionRecord = { ...session, status: 'open', charging: undefined, collectedTrackingCode: undefined, updatedAt: new Date().toISOString() };
   await putRecord(storage, session.buyerGhii, key, reopened, sessionRecordTtlHours(reopened));
 }
 
@@ -159,6 +193,11 @@ export async function releaseAfterRefund(storage: Storage, session: CheckoutSess
 /** The refusal when a collect answered a payment this checkout already refunded, or null. */
 export function refundedPaymentRefusal(session: CheckoutSessionRecord, trackingCode: string): PaymentError | null {
   if (!(session.refundedTrackingCodes ?? []).includes(trackingCode)) return null;
+  // A payment of a card page that did not fit the checkout any more (commerce/session-card-page.ts); it
+  // may have come back or be with the seller, and the caller says which.
+  if (session.returnedPayments?.[trackingCode]) {
+    return new PaymentError('PAYMENT_REFUNDED', 402, 'This payment does not complete the checkout: the checkout had changed when it was paid. Open the card page again to pay.');
+  }
   return new PaymentError('PAYMENT_REFUNDED', 402,
     'This payment was refunded because the order could not be delivered. Pay again to complete this checkout: open the card page again or use another payment method.');
 }

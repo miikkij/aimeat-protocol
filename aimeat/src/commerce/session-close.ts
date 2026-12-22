@@ -1,0 +1,306 @@
+/**
+ * @file src/commerce/session-close.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The end of a checkout whose lines are delivered: the completion write with the sale's
+ *   bookings, and what follows it (the counters, the feed rows of both sides, the income voucher). And
+ *   the checkouts whose completion stopped before that end.
+ *
+ *   WHY. A completion claims the session (`completing`), charges, delivers and then writes. An error in
+ *   the last writes, or a stop of the process, left the session `completing` for ever: the buyer had
+ *   paid and could neither try again nor remove it, and the seller had no order and no notice (security
+ *   review portion 34, F-4abec88323).
+ *
+ *   DELIVERED AND NOT WRITTEN. The last writes are kept on the claimed session (`closing`) before they
+ *   are made. When they fail, they are made once more; when that fails too, or the process stopped, the
+ *   hourly sweep makes them, and so does the buyer's next completion request. They are made only while
+ *   the session is `completing`, so they are made once.
+ *
+ *   PAID, AND NOBODY KNOWS WHETHER IT WAS DELIVERED. The process stopped during the delivery. A refund
+ *   could take back money for goods the buyer has, so the node decides nothing: the seller, the buyer
+ *   and the operator are told, and the payment is kept as an undelivered one for the seller.
+ *
+ *   STOPPED WHILE CHARGING. No payment is on the session. A card or a stablecoin payment may exist, so
+ *   it is kept as a possible payment for the seller (possible-payment.ts), and the session opens again,
+ *   which by then means that it reads as expired. A paid card page then completes it when the page
+ *   comes back (session-card-page.ts).
+ * @structure closeCheckout · finishClosing · sweepStoppedCheckouts · announceSale · bookCheckoutIncome ·
+ *   STOPPED_AFTER_MS
+ * @usage
+ *   const done = await closeCheckout(storage, config, key, { completed, order, bookings });
+ *   await sweepStoppedCheckouts(storage, config);   // hourly, services/app/member-sweep.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-22 — Initial: the end of completeSession, moved, and the stopped completions
+ *     (security review portion 34, F-4abec88323).
+ */
+import type { AimeatConfig } from '../config.js';
+import type { Storage } from '../storage/interface.js';
+import type { CheckoutSessionRecord, PendingPayment } from './types.js';
+import { CommerceError } from './errors.js';
+import { putRecord } from './platform-fee.js';
+import { settlePurchase, type BookingStep } from './settle-purchase.js';
+import { isMoneyCurrency } from './money.js';
+import { SESSION_KEY_PREFIX, sessionRecordTtlHours } from './session-record.js';
+import { STRIPE_HANDLER_ID, checkoutChargeKey } from './stripe-handler.js';
+import { X402_HANDLER_ID } from './x402-handler.js';
+import { recordPossiblePayment } from './possible-payment.js';
+import { tellOperatorOfPayment, quoted } from './payment-record.js';
+import { recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
+import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
+import { recordAccountEvent } from '../services/account/events.js';
+import { recordPurchase } from '../services/visibility/visibility-counter.js';
+import { emitChange } from '../services/event-bus.js';
+import { notify } from '../services/notify.js';
+import { localAccountName } from '../utils/gaii.js';
+import { logger } from '../utils/logger.js';
+
+type Closing = NonNullable<CheckoutSessionRecord['closing']>;
+
+/** How long a completion may take before its session counts as stopped. A delivery is a running tool at most. */
+export const STOPPED_AFTER_MS = 60 * 60_000;
+/** How long the last writes of a delivered checkout may wait before the sweep makes them. */
+const CLOSE_AFTER_MS = 5 * 60_000;
+
+/**
+ * The completion write and the sale's bookings commit together (commerce/settle-purchase.ts): a
+ * completion that cannot be written leaves no fee and no share booked. Written only while the stored
+ * session is `completing`, so of two that try, one does it.
+ */
+async function writeClosing(storage: Storage, config: AimeatConfig, key: string, closing: Closing): Promise<void> {
+  const { completed, order } = closing;
+  await settlePurchase(storage, config, {
+    from: 'paid',
+    deliver: async () => {
+      const written = await updateMemoryRecord(storage, completed.buyerGhii, key, rec => {
+        const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
+        if (cur?.status !== 'completing') return UNCHANGED;
+        // A completed session is the buyer's purchase record and is kept (ttlHours null).
+        return { value: completed as unknown as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: sessionRecordTtlHours(completed) };
+      });
+      if (!written) throw new CommerceError('SESSION_NOT_OPEN', 409, 'This checkout was completed by another request. Read it again to see how it ended.');
+      // The seller's orders-received copy, under THEIR GHII (readable without touching buyer data). It
+      // carries the seller's view of each result, never a buyer's one-time token (secrets audit
+      // 2026-10-09, S-3).
+      await putRecord(storage, completed.sellerGhii, `commerce.order.${completed.id}`, order);
+    },
+    steps: closing.bookings as BookingStep[],
+  });
+}
+
+/** Close a checkout whose lines are delivered. Throws the write's own error when it fails twice; the sweep then finishes it. */
+export async function closeCheckout(storage: Storage, config: AimeatConfig, key: string, claimed: CheckoutSessionRecord, closing: Closing): Promise<CheckoutSessionRecord> {
+  try {
+    await updateMemoryRecord(storage, claimed.buyerGhii, key, rec => {
+      const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
+      return cur?.status === 'completing' ? { value: { ...cur, closing } as unknown as Record<string, unknown> } : UNCHANGED;
+    });
+  } catch (err) {
+    logger.error('[commerce] the last writes of a delivered checkout could not be kept beforehand', { session: claimed.id, error: String(err) });
+  }
+  try {
+    await writeClosing(storage, config, key, closing);
+  } catch (first) {
+    if (first instanceof CommerceError) throw first;
+    logger.error('[commerce] a delivered checkout could not be written as completed; trying once more', { session: claimed.id, trackingCode: closing.completed.receipt?.trackingCode, error: String(first) });
+    await writeClosing(storage, config, key, closing);
+  }
+  await announceSale(storage, config, closing.completed);
+  return closing.completed;
+}
+
+/** Make the kept last writes of a delivered checkout. Null when it has none, or another request made them. */
+export async function finishClosing(storage: Storage, config: AimeatConfig, session: CheckoutSessionRecord): Promise<CheckoutSessionRecord | null> {
+  if (session.status !== 'completing' || !session.closing) return null;
+  try {
+    await writeClosing(storage, config, `${SESSION_KEY_PREFIX}${session.id}`, session.closing);
+  } catch (err) {
+    if (err instanceof CommerceError && err.code === 'SESSION_NOT_OPEN') return null;
+    throw err;
+  }
+  await announceSale(storage, config, session.closing.completed);
+  return session.closing.completed;
+}
+
+/**
+ * The amount as a feed row shows it. Money is 6-decimal micros here, and a row that said "24900000"
+ * would be worse than no row. A free session says so, with its pacing.
+ */
+function formatCheckoutAmount(total: number, currency: string, pacing: number): string {
+  const paced = pacing > 0 ? ` · pacing ${pacing} morsels` : '';
+  if (total <= 0) return `free${paced}`;
+  return `${(total / 1_000_000).toFixed(2)} ${currency.toUpperCase()}${paced}`;
+}
+
+/** What follows a completed checkout: the counters, a feed row for each side, and the seller's income voucher. */
+async function announceSale(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<void> {
+  // A payment this checkout could not return earlier has now paid for the order.
+  if (done.receipt && done.total > 0 && !done.undelivered) await settleUndeliveredPayment(storage, done.sellerGhii, done.id, done.receipt.trackingCode);
+  // Counted for the seller under the channel it came from. Without an attribution (the buyer opted
+  // out, or the door gave nothing to go on) it counts as `none`: in the totals, under no channel.
+  recordPurchase(storage, config, {
+    sellerGhii: done.sellerGhii, channel: done.attribution?.channel ?? 'none',
+    family: done.attribution?.family ?? null, via: done.attribution?.via ?? 'page',
+    amount: done.total, currency: done.currency,
+  });
+
+  // BOTH sides get a row. Money moved in two directions and each party experienced a different
+  // event: one paid, one was paid. A single row on the buyer's feed would leave the seller — the
+  // person whose income it is — to find out by looking.
+  const what = done.items.map(i => i.title).filter(Boolean).join(', ').slice(0, 120);
+  const amount = formatCheckoutAmount(done.total, done.currency, done.receipt?.pacing?.morsels ?? 0);
+  void recordAccountEvent(storage, {
+    ownerGhii: done.buyerGhii, kind: 'payment_sent', actorGaii: done.buyerGhii,
+    subject: done.id, link: `/v1/profile?tab=wallet&checkout=${encodeURIComponent(done.id)}`,
+    data: { amount, what, who: localAccountName(done.sellerGhii) },
+  }, config);
+  void recordAccountEvent(storage, {
+    ownerGhii: done.sellerGhii, kind: 'payment_received', actorGaii: done.buyerGhii,
+    subject: done.id, link: `/v1/profile?tab=wallet&order=${encodeURIComponent(done.id)}`,
+    data: { amount, what, who: done.buyerOwner ?? localAccountName(done.buyerGhii) },
+  }, config);
+  void recordAccountEvent(storage, {
+    ownerGhii: done.buyerGhii, kind: 'checkout_completed', actorGaii: done.buyerGhii,
+    subject: done.id, link: `/v1/profile?tab=wallet&checkout=${encodeURIComponent(done.id)}`,
+    data: { amount, what },
+  }, config);
+  await bookCheckoutIncome(storage, done);
+  // A part that was not delivered: the answer says so, and the buyer may not be the one who read it (an
+  // agent completed, or the seller's webhook did).
+  if (done.undelivered) {
+    const { refund, message, amount: owed } = done.undelivered;
+    await notify(storage, done.buyerGhii, {
+      type: 'purchase_part_undelivered',
+      title: 'A part of your purchase was not delivered',
+      body: message,
+      i18n: {
+        key: refund === 'refunded' ? 'purchase_part_refunded' : refund === 'nothing_captured' ? 'purchase_part_free' : 'purchase_part_held',
+        vars: {
+          items: done.undelivered.items.map(i => i.title).filter(Boolean).join(', ').slice(0, 200),
+          amount: `${(owed / 1_000_000).toFixed(2)} ${done.currency}`, session: done.id,
+        },
+      },
+      link: `/v1/profile?tab=wallet&checkout=${encodeURIComponent(done.id)}`,
+    });
+  }
+  emitChange('agent-tasks');
+}
+
+/**
+ * Bookkeeping: a completed MONEY checkout books an income voucher (tosite) for the seller.
+ * Best-effort — a voucher failure must never fail the checkout (the money already moved);
+ * the books can be reconciled from the payable entries. Amounts here are 6-decimal micros,
+ * vouchers are cents. No VAT breakdown is known at checkout level: the voucher lands on the
+ * accountant's unclassified list (TILIT puutelista) for classification.
+ */
+export async function bookCheckoutIncome(storage: Storage, done: CheckoutSessionRecord): Promise<void> {
+  if (!isMoneyCurrency(done.currency) || done.total <= 0 || !done.receipt) return;
+  try {
+    const { bookVoucher } = await import('../services/finance/vouchers.js');
+    await bookVoucher(storage, done.sellerGhii, {
+      date: new Date().toISOString().slice(0, 10),
+      description: `Checkout ${done.id}: ${done.items.map((i) => i.title).filter(Boolean).join(', ').slice(0, 200) || 'sale'}`,
+      direction: 'income', source: 'checkout',
+      amountMinor: Math.round(done.total / 10_000),
+      currency: done.currency,
+      counterparty: done.buyerOwner ?? null,
+      trackingCode: done.receipt.trackingCode,
+      externalRef: `checkout:${done.id}`,
+    });
+    emitChange('finance', done.sellerGhii);
+  } catch (e) {
+    logger.error(`checkout voucher booking failed for session ${done.id}: ${(e as Error).message}`);
+  }
+}
+
+/** Tell everybody about a checkout that stopped after its payment and before its delivery was written. */
+async function tellStopped(storage: Storage, config: AimeatConfig, s: CheckoutSessionRecord): Promise<void> {
+  await recordUndeliveredPayment({ config, storage }, {
+    session: s, trackingCode: s.collectedTrackingCode!, rail: s.charging?.handler ?? 'unknown', stopped: true,
+    refund: { outcome: 'failed', detail: 'Not tried: the server stopped during the delivery, so it does not know whether the buyer received the order.' },
+    reason: 'The server stopped while it completed this checkout.',
+  });
+  await notify(storage, s.buyerGhii, {
+    type: 'payment_unfinished',
+    title: 'A purchase you paid for did not finish',
+    body: `The server stopped while it completed your purchase, after your payment. The seller was told, and they deliver the order or return the payment. Checkout reference: ${s.id}.`,
+    i18n: { key: 'payment_unfinished_buyer', vars: { session: s.id } },
+    link: `/v1/profile?tab=wallet&checkout=${encodeURIComponent(s.id)}`,
+  });
+}
+
+/** The card charge a stopped completion may have made, as the next completion asks about it (commerce/collect-payment.ts). */
+function chargeToAsk(s: CheckoutSessionRecord): PendingPayment | undefined {
+  const by = s.charging;
+  if (s.total <= 0 || by?.handler !== STRIPE_HANDLER_ID || !by.instrument) return s.pendingPayment;
+  return {
+    handler: by.handler, instrument: by.instrument, amount: s.total, currency: s.currency, at: s.updatedAt,
+    chargeKey: checkoutChargeKey(s.id, by.instrument, by.attempt),
+    ...(by.attempt ? { attempt: by.attempt } : {}), ...(by.saveForLater ? { saveForLater: true } : {}),
+  };
+}
+
+/** Keep the payment a stopped completion may have made, for a rail that charges inside the completion. */
+async function keepPossibleCharge(storage: Storage, config: AimeatConfig, s: CheckoutSessionRecord): Promise<void> {
+  const by = s.charging;
+  const card = by?.handler === STRIPE_HANDLER_ID ? chargeToAsk(s) : undefined;
+  if (s.total <= 0 || !by || (!card && by.handler !== X402_HANDLER_ID)) return;
+  const reason = 'The server stopped while it was charging.';
+  await recordPossiblePayment({ config, storage }, {
+    reference: s.id, sellerGhii: s.sellerGhii, buyer: s.buyerGhii, amount: s.total, currency: s.currency, rail: by.handler,
+    possible: card
+      ? { chargeKey: card.chargeKey, description: `AIMEAT checkout ${s.id}`, amountMicros: s.total, currency: s.currency, reason }
+      : { nonce: by.nonce ?? '', payer: by.payer ?? '', payTo: '', amountMicros: s.total, asset: 'stablecoin', network: config.x402Network, reason },
+  });
+}
+
+/**
+ * End the completions that stopped: finish the delivered ones, tell people about the paid ones whose
+ * delivery nobody knows, and open the ones that never collected. Runs every hour. Answers what it did.
+ */
+export async function sweepStoppedCheckouts(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<{ closed: number; told: number; reopened: number }> {
+  const out = { closed: 0, told: 0, reopened: 0 };
+  // Every session in `completing`, on the whole node: only the ones being completed now, and stopped ones.
+  const rows = await storage.listAllMemoryByKeyShape(SESSION_KEY_PREFIX, '', { valueEquals: { field: 'status', value: 'completing' } });
+  for (const row of rows) {
+    const s = row.value as unknown as CheckoutSessionRecord;
+    const age = now - Date.parse(s?.updatedAt ?? '');
+    if (!s?.id || s.stoppedAt || !(age > CLOSE_AFTER_MS)) continue;
+    try {
+      if (s.closing) {
+        if (await finishClosing(storage, config, s)) out.closed++;
+        continue;
+      }
+      if (age <= STOPPED_AFTER_MS) continue;
+      const paid = !!s.collectedTrackingCode && s.total > 0;
+      // Claimed on the record as it is now: a completion that ended meanwhile is left alone, and people
+      // are told once.
+      let mine = false;
+      await updateMemoryRecord(storage, row.ownerGaii, row.key, rec => {
+        const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
+        mine = !!cur && cur.status === 'completing' && !cur.closing && !cur.stoppedAt && cur.updatedAt === s.updatedAt;
+        if (!mine) return UNCHANGED;
+        const next: CheckoutSessionRecord = paid
+          ? { ...cur!, stoppedAt: new Date(now).toISOString() }
+          : { ...cur!, status: 'open', charging: undefined, pendingPayment: chargeToAsk(cur!), updatedAt: new Date(now).toISOString() };
+        return { value: next as unknown as Record<string, unknown>, ttlHours: sessionRecordTtlHours(next) };
+      });
+      if (!mine) continue;
+      logger.error('[commerce] a checkout stopped while it was being completed', { session: s.id, seller: s.sellerGhii, buyer: s.buyerGhii, trackingCode: s.collectedTrackingCode, charging: s.charging?.handler });
+      if (paid) { await tellStopped(storage, config, s); out.told++; }
+      else { await keepPossibleCharge(storage, config, s); out.reopened++; }
+    } catch (err) {
+      logger.error('[commerce] a stopped checkout could not be ended; the next hour tries again', { session: s.id, error: String(err) });
+      if (s.closing) {
+        await tellOperatorOfPayment({ config, storage }, {
+          sellerGhii: s.sellerGhii, reference: s.id,
+          subject: `A delivered checkout cannot be written: ${s.id}`,
+          body: [
+            `The buyer paid checkout ${quoted(s.id, 200)} and received the order, and the server cannot write the completed sale. The seller, ${s.sellerGhii}, does not see the order yet.`,
+            '', `- What the server answered: ${quoted(String(err))}`, '', 'It tries again every hour.',
+          ],
+        });
+      }
+    }
+  }
+  return out;
+}

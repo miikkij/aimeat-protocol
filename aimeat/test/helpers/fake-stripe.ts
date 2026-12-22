@@ -1,0 +1,138 @@
+/**
+ * @file test/helpers/fake-stripe.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A Stripe that keeps books in this process, for the unit tests of the commerce core. It
+ *   answers the calls the node makes, in Stripe's own shapes: hosted card pages, PaymentIntents, the read
+ *   of an intent, refunds and the search of intents by metadata. It keeps the two rules the money tests
+ *   depend on: a repeated Idempotency-Key answers the first request's result, and a card page goes on
+ *   saying `paid` after its charge was refunded.
+ *
+ *   A test makes it silent with `fail`: `lost` does the work and then answers nothing, as a request that
+ *   reached Stripe and timed out; `down` answers 503 and does nothing.
+ *   Nothing leaves the process. The test puts `stripe.fetch` in place of safeFetch.
+ * @structure FakeStripe · fakeStripe
+ * @usage
+ *   const stripe = fakeStripe();
+ *   vi.mock('../../src/utils/url-validator.js', async orig => ({ ...(await orig<object>()), safeFetch: (u: string, i: RequestInit) => stripe.fetch(u, i) }));
+ * @version-history
+ *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
+ */
+type Obj = Record<string, unknown>;
+
+export interface Charge { id: string; amount: number; amount_refunded: number; refunded: boolean }
+export interface Intent { id: string; status: string; amount: number; currency: string; metadata: Record<string, string>; description: string; charge: Charge }
+export interface Page { id: string; amount: number; currency: string; metadata: Record<string, string>; paid: boolean; intent: Intent | null }
+/** One call the fake answers in another way: `lost` does the work and never answers, `down` is a 503. */
+export interface Failure { match: RegExp; how: 'lost' | 'down' | 'refuse'; times: number }
+
+export interface FakeStripe {
+  fetch(url: string, init: RequestInit): Promise<Response>;
+  intents: Map<string, Intent>;
+  pages: Map<string, Page>;
+  /** Every request, in order: the method, the path and the form. */
+  calls: Array<{ method: string; path: string; form: Record<string, string>; key: string | null }>;
+  failures: Failure[];
+  /** Pay a page the node opened, as a person does on Stripe. */
+  payPage(id: string): Page;
+  /** Refund a payment in the seller's own Stripe. */
+  refundByHand(intent: string, amount?: number): void;
+  /** What the cards paid and did not get back, in minor units. */
+  held(): number;
+  reset(): void;
+}
+
+export function fakeStripe(): FakeStripe {
+  let n = 0;
+  const intents = new Map<string, Intent>();
+  const pages = new Map<string, Page>();
+  const answered = new Map<string, { status: number; body: unknown }>();
+  const calls: FakeStripe['calls'] = [];
+  const failures: Failure[] = [];
+
+  const metadataOf = (form: Record<string, string>): Record<string, string> => Object.fromEntries(
+    Object.entries(form).flatMap(([k, v]) => { const m = /^metadata\[(.+)\]$/.exec(k); return m ? [[m[1]!, v]] : []; }));
+  const newIntent = (amount: number, currency: string, metadata: Record<string, string>, description: string): Intent => {
+    n++;
+    const intent: Intent = { id: `pi_${n}`, status: 'succeeded', amount, currency, metadata, description, charge: { id: `ch_${n}`, amount, amount_refunded: 0, refunded: false } };
+    intents.set(intent.id, intent);
+    return intent;
+  };
+  const shown = (i: Intent): Obj => ({ id: i.id, status: i.status, amount: i.amount, currency: i.currency, metadata: i.metadata, description: i.description, payment_method: 'pm_1', latest_charge: { ...i.charge, payment_method_details: { card: { funding: 'debit' } } } });
+  const giveBack = (i: Intent, amount: number): void => {
+    i.charge.amount_refunded += amount;
+    i.charge.refunded = i.charge.amount_refunded >= i.charge.amount;
+  };
+
+  const act = (method: string, path: string, form: Record<string, string>): { status: number; body: unknown } => {
+    if (method === 'POST' && path === 'checkout/sessions') {
+      n++;
+      const page: Page = { id: `cs_page_${n}`, amount: Number(form['line_items[0][price_data][unit_amount]']), currency: form['line_items[0][price_data][currency]']!, metadata: metadataOf(form), paid: false, intent: null };
+      pages.set(page.id, page);
+      return { status: 200, body: { id: page.id, url: `https://checkout.stripe.test/${page.id}` } };
+    }
+    const read = /^checkout\/sessions\/([^/?]+)/.exec(path);
+    if (method === 'GET' && read) {
+      const page = pages.get(decodeURIComponent(read[1]!));
+      if (!page) return { status: 404, body: { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such checkout.session' } } };
+      return { status: 200, body: { id: page.id, payment_status: page.paid ? 'paid' : 'unpaid', amount_total: page.amount, currency: page.currency, metadata: page.metadata, payment_intent: page.intent ? shown(page.intent) : null } };
+    }
+    if (method === 'GET' && path.startsWith('payment_intents/search')) {
+      const query = new URLSearchParams(path.split('?')[1]).get('query') ?? '';
+      const wanted = /^metadata\['aimeat_renewal'\]:'(.*)'$/.exec(query)?.[1]?.replace(/\\(.)/g, '$1');
+      return { status: 200, body: { data: [...intents.values()].filter(i => i.metadata.aimeat_renewal === wanted).map(shown) } };
+    }
+    const one = /^payment_intents\/([^/?]+)(\?.*)?$/.exec(path);
+    if (method === 'GET' && one) {
+      const intent = intents.get(decodeURIComponent(one[1]!));
+      return intent ? { status: 200, body: shown(intent) } : { status: 404, body: { error: { type: 'invalid_request_error' } } };
+    }
+    if (method === 'POST' && path === 'customers') { n++; return { status: 200, body: { id: `cus_${n}` } }; }
+    if (method === 'POST' && path === 'payment_intents') {
+      if (form.payment_method === 'pm_declined') return { status: 402, body: { error: { type: 'card_error', code: 'card_declined', message: 'Your card was declined.' } } };
+      return { status: 200, body: shown(newIntent(Number(form.amount), form.currency!, metadataOf(form), form.description ?? '')) };
+    }
+    if (method === 'POST' && path === 'refunds') {
+      const intent = intents.get(form.payment_intent!);
+      const amount = Number(form.amount);
+      if (!intent || intent.charge.amount_refunded + amount > intent.charge.amount) return { status: 400, body: { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'Charge has already been refunded.' } } };
+      giveBack(intent, amount);
+      return { status: 200, body: { id: `re_${++n}`, status: 'succeeded' } };
+    }
+    return { status: 404, body: { error: { type: 'invalid_request_error', message: `the fake Stripe has no ${method} ${path}` } } };
+  };
+
+  return {
+    intents, pages, calls, failures,
+    async fetch(url, init) {
+      const path = url.replace('https://api.stripe.com/v1/', '');
+      const method = String(init.method ?? 'GET');
+      const form = Object.fromEntries(new URLSearchParams(String(init.body ?? '')));
+      const key = (init.headers as Record<string, string> | undefined)?.['Idempotency-Key'] ?? null;
+      calls.push({ method, path, form, key });
+      const failure = failures.find(f => f.times > 0 && f.match.test(`${method} ${path}`));
+      if (failure) failure.times--;
+      if (failure?.how === 'down') return new Response('<html>503</html>', { status: 503 });
+      if (failure?.how === 'refuse') return new Response(JSON.stringify({ error: { type: 'invalid_request_error', message: 'refused' } }), { status: 400 });
+      const before = key ? answered.get(key) : undefined;
+      const answer = before ?? act(method, path, form);
+      if (key) answered.set(key, answer);
+      if (failure?.how === 'lost') throw new Error('The operation was aborted due to timeout');
+      return new Response(JSON.stringify(answer.body), { status: answer.status });
+    },
+    payPage(id) {
+      const page = pages.get(id);
+      if (!page) throw new Error(`no card page ${id}`);
+      page.paid = true;
+      page.intent ??= newIntent(page.amount, page.currency, { ...page.metadata }, 'card page');
+      return page;
+    },
+    refundByHand(id, amount) {
+      const intent = intents.get(id);
+      if (!intent) throw new Error(`no payment ${id}`);
+      giveBack(intent, amount ?? intent.charge.amount - intent.charge.amount_refunded);
+    },
+    held: () => [...intents.values()].reduce((sum, i) => sum + i.charge.amount - i.charge.amount_refunded, 0),
+    reset() { intents.clear(); pages.clear(); answered.clear(); calls.length = 0; failures.length = 0; },
+  };
+}

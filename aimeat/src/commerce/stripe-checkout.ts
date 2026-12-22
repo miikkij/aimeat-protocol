@@ -20,11 +20,15 @@
  *   an operator's own Stripe account, and after the buyer's one-press confirmation on another seller's
  *   (commerce/card-adult-ask.ts). A line that renews (auto_renew) keeps the card for the renewals
  *   (setup_future_usage off_session).
- * @structure STRIPE_CHECKOUT_HANDLER_ID · stripeExpiresAt · openStripeCheckout · stripeCheckoutHandler
+ * @structure STRIPE_CHECKOUT_HANDLER_ID · stripeExpiresAt · openStripeCheckout · CardPageFacts · readCardPage ·
+ *   stripeCheckoutHandler
  * @usage
  *   const { url } = await openStripeCheckout(config, session, psp, returnUrl);
  *   registerPaymentHandler(stripeCheckoutHandler(config));
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A page whose payment was refunded in full is not payment (PAYMENT_REFUNDED); an
+ *     error of Stripe or of the seller's key on the read is a 502, never "not paid"; readCardPage; the
+ *     page's metadata names the node (security review portion 34, F-7c6074e12b, F-4a8f4b62e6).
  *   v1.0.4 — 2026-11-28 — The card page's expiry stays under 24 hours (stripeExpiresAt): a session
  *     lifetime of a day or more made Stripe refuse every card page, as it refused the membership
  *     bought without an account on real Stripe test mode.
@@ -38,8 +42,8 @@
  */
 import type { PaymentHandler, CheckoutSessionRecord } from './types.js';
 import { PaymentError } from './payment-handlers.js';
-import { stripePaymentHandler, stripeApi, sellerKey, stripeIdempotencyKey, cardFundingOf, recordCreditCardAdult, isStripeTestMode } from './stripe-handler.js';
-import { microsToStripeMinor } from './money.js';
+import { stripePaymentHandler, stripeApi, StripeAnswerError, sellerKey, stripeIdempotencyKey, cardFundingOf, recordCreditCardAdult, isStripeTestMode } from './stripe-handler.js';
+import { microsToStripeMinor, stripeMinorToMicros } from './money.js';
 
 type EncryptionConfig = { encryptionKey: string | null; totpSecretEncryptionKey: string | null };
 
@@ -77,7 +81,7 @@ function withParams(url: string, params: Record<string, string>): string {
  * gave up. The amount is the session's own total, never a number the caller sends.
  */
 export async function openStripeCheckout(
-  config: EncryptionConfig & { baseUrl: string },
+  config: EncryptionConfig & { baseUrl: string; nodeId?: string },
   session: CheckoutSessionRecord,
   psp: unknown,
   returnUrl: string,
@@ -102,6 +106,9 @@ export async function openStripeCheckout(
     client_reference_id: session.id,
     'metadata[aimeat_session]': meta.aimeat_session,
     'metadata[aimeat_buyer]': meta.aimeat_buyer,
+    // Which node opened the page. A seller can use one Stripe account on two nodes, and both get the
+    // webhook: a page whose checkout is gone is refunded only by the node that opened it.
+    ...(config.nodeId ? { 'metadata[aimeat_node]': config.nodeId } : {}),
     'payment_intent_data[metadata][aimeat_session]': meta.aimeat_session,
     'payment_intent_data[description]': `AIMEAT checkout ${session.id}`,
     // The AIMEAT session's expiry, inside the window Stripe takes (stripeExpiresAt).
@@ -114,6 +121,59 @@ export async function openStripeCheckout(
     throw new PaymentError('PSP_ERROR', 502, 'The card payment provider did not give a payment page. Try again shortly.');
   }
   return { url: cs.url, stripeSession: cs.id };
+}
+
+/** One card page as Stripe answers it: who and what it is for, whether it was paid, and whether that was refunded. */
+export interface CardPageFacts {
+  /** The purchase the page was opened for, and its buyer, as the node wrote them when it opened the page. */
+  reference: string;
+  buyer: string;
+  /** The node that opened the page, for a page opened since 2026-12-22. */
+  node: string | null;
+  paid: boolean;
+  /** The whole payment went back to the card. */
+  refunded: boolean;
+  /** What was paid, in micros of `currency`. */
+  amount: number;
+  currency: string;
+  /** The payment's id at Stripe, which a refund names. Null when Stripe did not give one. */
+  payment: string | null;
+  intent: Record<string, unknown> | null;
+  raw: Record<string, unknown>;
+}
+
+/**
+ * Read one card page back from Stripe on the seller's own key. Null when Stripe has no such page. Any
+ * other error is on Stripe's or the seller's side and is a 502: it does not say that nobody paid.
+ */
+export async function readCardPage(config: EncryptionConfig, psp: unknown, stripeSession: string): Promise<CardPageFacts | null> {
+  let cs: Record<string, unknown>;
+  try {
+    cs = await stripeApi(sellerKey(config, { psp }), 'GET',
+      `checkout/sessions/${encodeURIComponent(stripeSession)}?expand[]=payment_intent.latest_charge`);
+  } catch (err) {
+    if (err instanceof StripeAnswerError && err.httpStatus === 404) return null;
+    if (err instanceof StripeAnswerError && err.statusCode < 500) throw new StripeAnswerError(502, err.message, err.httpStatus, err.unknown);
+    throw err;
+  }
+  const meta = (cs.metadata ?? {}) as Record<string, unknown>;
+  const intent = (typeof cs.payment_intent === 'object' && cs.payment_intent ? cs.payment_intent : null) as Record<string, unknown> | null;
+  const charge = (typeof intent?.latest_charge === 'object' && intent.latest_charge ? intent.latest_charge : null) as Record<string, unknown> | null;
+  // A charge refunded in part is still a payment: the seller gave a part of the money back and kept the
+  // rest, and the buyer gets what they paid for.
+  const back = typeof charge?.amount_refunded === 'number' ? charge.amount_refunded : 0;
+  const took = typeof charge?.amount === 'number' ? charge.amount : null;
+  return {
+    reference: String(meta.aimeat_session ?? ''),
+    buyer: String(meta.aimeat_buyer ?? ''),
+    node: typeof meta.aimeat_node === 'string' ? meta.aimeat_node : null,
+    paid: cs.payment_status === 'paid',
+    refunded: charge?.refunded === true || (took !== null && took > 0 && back >= took),
+    amount: typeof cs.amount_total === 'number' ? stripeMinorToMicros(cs.amount_total) : 0,
+    currency: String(cs.currency ?? '').toUpperCase(),
+    payment: intent ? String(intent.id) : (typeof cs.payment_intent === 'string' ? cs.payment_intent : null),
+    intent, raw: cs,
+  };
 }
 
 /**
@@ -132,21 +192,22 @@ export function stripeCheckoutHandler(config: EncryptionConfig): PaymentHandler 
         throw new PaymentError('PAYMENT_INSTRUMENT_REQUIRED', 402,
           'Pay on the card page first: POST /v1/commerce/checkout-sessions/{id}/card gives its address, and the person comes back with stripe_session, which completes this checkout.');
       }
-      const cs = await stripeApi(sellerKey(config, seller), 'GET',
-        `checkout/sessions/${encodeURIComponent(instrument)}?expand[]=payment_intent.latest_charge`);
-      const meta = (cs.metadata ?? {}) as Record<string, unknown>;
+      const page = await readCardPage(config, seller?.psp, instrument);
       // Every fact is read back from Stripe; nothing the caller sent says the session was paid.
-      if (meta.aimeat_session !== reference) {
+      if (!page || page.reference !== reference) {
         throw new PaymentError('PAYMENT_MISMATCH', 409, 'That card payment was made for another checkout.');
       }
-      if (cs.payment_status !== 'paid') {
+      if (!page.paid) {
         throw new PaymentError('PAYMENT_NOT_CAPTURED', 402, 'The card payment is not finished yet. Finish it on the card page, then try again.');
       }
-      if (cs.amount_total !== microsToStripeMinor(amount) || String(cs.currency).toUpperCase() !== currency.toUpperCase()) {
+      // Stripe goes on saying `paid` after the seller refunded the payment (F-7c6074e12b).
+      if (page.refunded) {
+        throw new PaymentError('PAYMENT_REFUNDED', 402, 'This card payment was refunded, so it does not pay for this. Start again and pay on a new card page.');
+      }
+      if (microsToStripeMinor(page.amount) !== microsToStripeMinor(amount) || page.currency !== currency.toUpperCase()) {
         throw new PaymentError('PAYMENT_MISMATCH', 409, 'The card payment was for a different amount than this checkout. Open the card page again.');
       }
-      const intent = (typeof cs.payment_intent === 'object' && cs.payment_intent ? cs.payment_intent : null) as Record<string, unknown> | null;
-      const intentId = intent ? String(intent.id) : String(cs.payment_intent ?? '');
+      const { intent, raw: cs, payment: intentId } = page;
       if (!intentId) throw new PaymentError('PSP_ERROR', 502, 'The card payment provider did not say which payment this was.');
       // A buyer with no account yet (`guest:…`, commerce/membership-guest.ts) has nobody to record the check on.
       if (!buyerGhii.startsWith('guest:')) {

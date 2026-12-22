@@ -16,6 +16,9 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-22 — A paid extension call with a quantity above 1 is refused 400 INVALID_ITEM, as an app tool's
+ *     is (requireOneUnit): it was charged that many times and gave one call (security review portion 34,
+ *     F-f13c246be9). The choice of a line's price in the checkout's currency is one function, priceLineIn.
  *   2026-12-16 — An app-tool line item of an app the operator hid is refused 404 APP_NOT_FOUND for
  *     another owner (services/app/purchase-gate.ts appSaleRefused), as the catalog and the shopping
  *     feed leave the tool out (security review portion 22, C2).
@@ -77,6 +80,7 @@ import { listPaymentHandlers } from './payment-handlers.js';
 import { publicManifestTools } from './app-tool-catalog.js';
 import { servedAsPublic } from '../services/closed-node-level.js';
 import { integerMicros, percentFee, moneyPricesOf } from './money.js';
+import { readPsp } from './psp-record.js';
 import { readSplit } from './beneficiary-split.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
@@ -116,6 +120,29 @@ export interface SellableRef {
   quantity?: number;
   /** Requested settlement currency; resolvers reject currencies they cannot price. */
   currency?: string;
+}
+
+/**
+ * Refuse a quantity above 1 for a line that delivers one thing whatever its quantity says. The checkout
+ * multiplies the price by the quantity, so a resolver that does not deliver the quantity and does not
+ * refuse it charges that many times for one delivery (security review portion 34, F-f13c246be9). Every
+ * checkout hands the quantity to the resolver when it opens and again before it charges.
+ */
+export function requireOneUnit(ref: Pick<SellableRef, 'quantity'>, message: string): void {
+  if ((ref.quantity ?? 1) > 1) throw new CommerceError('INVALID_ITEM', 400, message);
+}
+
+/**
+ * The unit price of a line in the checkout's currency, in whole micros: one of the declared money prices
+ * must be in it, else `missing` is the refusal, and some payment handler of this node must settle it.
+ */
+export function priceLineIn(prices: ReadonlyArray<{ amount: number; currency: string }>, currency: string, missing: string): number {
+  const price = prices.find((m) => m.currency === currency);
+  if (!price) throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, missing);
+  if (!listPaymentHandlers().some((h) => h.currencies.includes(currency))) {
+    throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `No payment handler on this node settles ${currency}`);
+  }
+  return integerMicros(price.amount);
 }
 
 export interface SellableResolver {
@@ -181,16 +208,8 @@ export function offerSellableResolver(): SellableResolver {
         // settle this currency. The seller's own PSP credentials (commerce.psp) are attached if
         // present; the handler decides whether it needs them (Stripe does; invoice does not). Funds
         // land on the seller.
-        const moneyPrice = moneyPrices.find((m) => m.currency === currency);
-        if (!moneyPrice) {
-          throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `This offer has no ${currency} price; it is sold in ${moneyPrices.map((m) => m.currency).join(' and ')}`);
-        }
-        if (!listPaymentHandlers().some((h) => h.currencies.includes(currency))) {
-          throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `No payment handler on this node settles ${currency}`);
-        }
-        const pspRec = await storage.getMemory(sellerGhii, 'commerce.psp');
-        psp = pspRec?.value ?? undefined;
-        unitPrice = integerMicros(moneyPrice.amount);
+        unitPrice = priceLineIn(moneyPrices, currency, `This offer has no ${currency} price; it is sold in ${moneyPrices.map((m) => m.currency).join(' and ')}`);
+        psp = await readPsp(storage, sellerGhii);
       } else if (!isSelf && toll <= 0 && !(normalizeOfferPacing(offer).tollMorsels)) {
         // Neither a money price nor a pacing amount: the offer is for its owner, as before.
         throw new CommerceError('OFFER_NOT_FOR_SALE', 422, 'This offer declares neither a money price nor a pacing amount, so it is not offered to other owners');
@@ -230,9 +249,7 @@ export function appToolSellableResolver(): SellableResolver {
       const appId = await resolveToolManifestId(storage, sellerOwner, `${sellerOwner}@${config.nodeId}`, appRef.slice(slash + 1));
       const toolName = ref.tool ?? ref.offer_id ?? '';
       if (!toolName) throw new CommerceError('INVALID_ITEM', 400, 'App-tool line items need a tool name');
-      if ((ref.quantity ?? 1) > 1) {
-        throw new CommerceError('INVALID_ITEM', 400, 'App-tool purchases are one call per line item; add multiple line items for multiple calls');
-      }
+      requireOneUnit(ref, 'App-tool purchases are one call per line item; add multiple line items for multiple calls');
 
       const sellerGhii = `${sellerOwner}@${config.nodeId}`;
       const rec = await storage.getMemory(sellerGhii, appToolsKey(appId));
@@ -290,16 +307,8 @@ export function appToolSellableResolver(): SellableResolver {
         // Every money price the tool declares, from `priceMoney` and `pricesMoney` both. Reading
         // `priceMoney` alone refused a tool sold only in `pricesMoney`, and the second currency of a
         // tool sold in two, while the catalog and the 402 named those prices.
-        const moneyPrice = moneyPrices.find((m) => m.currency === currency);
-        if (!moneyPrice) {
-          throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `This tool has no ${currency} price`);
-        }
-        if (!listPaymentHandlers().some((h) => h.currencies.includes(currency))) {
-          throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `No payment handler on this node settles ${currency}`);
-        }
-        const pspRec = await storage.getMemory(sellerGhii, 'commerce.psp');
-        psp = pspRec?.value ?? undefined;
-        unitPrice = integerMicros(moneyPrice.amount);
+        unitPrice = priceLineIn(moneyPrices, currency, `This tool has no ${currency} price`);
+        psp = await readPsp(storage, sellerGhii);
       }
 
       const actionId = tool.action_id;
@@ -389,6 +398,8 @@ export function extCallSellableResolver(): SellableResolver {
       if (!extName || !actionId) {
         throw new CommerceError('INVALID_ITEM', 400, 'ext-call items need app: "<extName>" and tool: "<actionId>"');
       }
+      // One line pays for one token, and one token is one call (F-f13c246be9).
+      requireOneUnit(ref, 'A paid extension call is one call per line item; add multiple line items for multiple calls');
       const ext = await storage.getExtension(extName);
       if (!ext || ext.status !== 'active') {
         throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${extName}" is not installed/active`);
@@ -403,16 +414,10 @@ export function extCallSellableResolver(): SellableResolver {
       const payMoney = action.commercial?.payMoney;
       if (!payMoney) throw new CommerceError('TOOL_NOT_FOR_SALE', 422, `Action "${actionId}" declares no money price`);
       const currency = ref.currency && ref.currency !== 'morsel' ? ref.currency : payMoney.currency;
-      if (currency !== payMoney.currency) {
-        throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `This call is priced in ${payMoney.currency}, not ${currency}`);
-      }
-      if (!listPaymentHandlers().some((h) => h.currencies.includes(currency))) {
-        throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `No payment handler on this node settles ${currency}`);
-      }
+      const unitPrice = priceLineIn([payMoney], currency, `This call is priced in ${payMoney.currency}, not ${currency}`);
       const sellerOwner = ext.installedBy;
       const sellerGhii = `${sellerOwner}@${config.nodeId}`;
-      const pspRec = await storage.getMemory(sellerGhii, 'commerce.psp');
-      const unitPrice = integerMicros(payMoney.amount);
+      const psp = await readPsp(storage, sellerGhii);
       // A split that names its payees per call (one series' creators, out of one extension's sales)
       // cannot be booked here: the call that names them has not run. Its share rides on the token.
       const split = await readSplit(storage, sellerGhii, extName, actionId);
@@ -421,7 +426,7 @@ export function extCallSellableResolver(): SellableResolver {
         kind: 'ext-call', agentGaii: extName, agentName: extName, offerId: actionId,
         title: `${extName} · ${actionId}`, sellerOwner, sellerGhii,
         // The pacing of the call is charged where the call runs (the paywall), not here, or it would be charged twice.
-        unitPrice, tollMorsels: 0, psp: pspRec?.value ?? undefined,
+        unitPrice, tollMorsels: 0, psp,
         ...(sharesAtUse ? { sharesAtUse: true } : {}),
         // Payment already settled by the time fulfill runs (collect → fulfill). Mint the one-time
         // token bound to this buyer + ext + action; the buyer replays it to the raw endpoint.

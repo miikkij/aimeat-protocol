@@ -27,6 +27,8 @@
  *   // provider signs q.accepts[0] → X-PAYMENT
  *   const r = await settleBeneficiaryPayout(storage, config, { ...same, payload });
  * @version-history
+ *   2026-12-22 — A settlement answered as failed with a transaction hash is a possible payout too, not a
+ *     failure that asks the provider to sign again (security review portion 34, F-c409b47272).
  *   2026-10-27 — A settle that throws is kept as a possible payout (beneficiary-payout-hold.ts): the
  *     answer is X402_SETTLE_UNKNOWN, the covered entries leave the quote until the provider sends
  *     notArrivedNonce, and the beneficiary is notified (secaudit2026oct26,
@@ -172,15 +174,22 @@ export async function settleBeneficiaryPayout(
   }
   // A settle that throws (a timeout, a network failure, a non-2xx answer) has an UNKNOWN outcome: the
   // transfer may have gone out. The node keeps it and the provider is told not to sign again yet.
-  let settled: Awaited<ReturnType<typeof facilitator.settle>>;
+  let settled: Awaited<ReturnType<typeof facilitator.settle>> | null = null;
+  let unanswered: string | null = null;
   try {
     settled = await facilitator.settle(args.payload, quote.requirements);
+    // "Failed" with a transaction hash is a transfer that was sent and not seen confirmed: it can still
+    // arrive (security review portion 34, F-c409b47272, as the checkout's x402-handler.ts reads it).
+    if (!settled.success && settled.transaction) unanswered = `failed after the transfer ${settled.transaction} was sent: ${settled.errorReason ?? 'unknown reason'}`;
   } catch (err) {
+    unanswered = err instanceof Error ? err.message : String(err);
+  }
+  if (!settled || unanswered !== null) {
     const auth = args.payload.payload.authorization;
     await keepPayoutHold(storage, {
       provider: args.providerGhii, beneficiary: args.beneficiaryGhii, currency: quote.currency, amount: quote.amount,
       nonce: auth.nonce, payer: auth.from ?? '', payTo: quote.payTo, network: quote.requirements.network,
-      trackingCodes: quote.entries.map(e => e.trackingCode), reason: err instanceof Error ? err.message : String(err),
+      trackingCodes: quote.entries.map(e => e.trackingCode), reason: unanswered ?? 'no answer',
     });
     return {
       ok: false, reason: 'X402_SETTLE_UNKNOWN',

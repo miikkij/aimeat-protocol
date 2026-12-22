@@ -2,9 +2,15 @@
  * @file src/commerce/possible-payment.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An x402 settlement whose outcome is not known: the facilitator's /settle call timed
- *   out, failed on the network or answered a server error, so the stablecoin transfer from the buyer
- *   to the seller may or may not have been sent.
+ * @description A payment whose outcome is not known: the payment provider was asked to take it and did
+ *   not say whether it did. Two kinds reach this file.
+ *
+ *   A STABLECOIN PAYMENT (x402). The facilitator's /settle call timed out, failed on the network,
+ *   answered a server error, or answered "failed" together with the hash of a transfer it had sent.
+ *   The transfer from the buyer to the seller may or may not have been confirmed.
+ *
+ *   A CARD PAYMENT (Stripe, commerce/stripe-handler.ts). Stripe did not answer the charge in time, or
+ *   answered a server error, and gave no answer when it was asked again with the same idempotency key.
  *
  *   WHY. The checkout treated any collect error as "nothing was taken": the session opened again and
  *   nothing kept the proof's nonce or payer. If the transfer had gone out, the buyer had paid the
@@ -13,35 +19,43 @@
  *   x402-facilitator.settle-error-releases-claim-without-reconciliation; developer decision
  *   2026-10-25). Now the handler throws PossiblePaymentError, and the checkout (and the A2A route)
  *   keeps a "possible payment" record under the seller, notifies the seller in their language and
- *   tells the operator, and the buyer is told not to pay again yet.
+ *   tells the operator, and the buyer is told not to pay again yet. The card handler had the same
+ *   defect until 2026-12-22 (security review portion 34, F-8e15f49456, F-c409b47272).
  *
- *   NOT DONE HERE. Asking the facilitator, or the chain, whether the nonce settled, and closing the
- *   record from that answer, is later work; until then the seller and the operator check it by hand.
+ *   ASKED AGAIN. A card payment can be asked about: Stripe answers a repeated idempotency key with the
+ *   first charge. The error carries `pending`, what to send again, and commerce/collect-payment.ts
+ *   sends it before the buyer's next payment. When the answer comes, resolvePossiblePayment closes the
+ *   record. A stablecoin payment is not asked about here: asking the facilitator, or the chain, whether
+ *   the nonce settled is later work, and until then the seller and the operator check it by hand.
  *
  *   THE RECORD. `commerce.possible.{reference}` under the seller's GHII: the checkout session id, or
- *   `a2a:<work id>` on the A2A route. `commerce.` is a service-owned prefix (utils/reserved-keys.ts),
- *   so no memory route can rewrite it, and the seller reads it with GET /v1/memory/<key>.
- * @structure POSSIBLE_PREFIX · PossiblePayment · PossiblePaymentError · recordPossiblePayment · recordPossiblePaymentOf
+ *   `a2a:<work id>` on the A2A route; one record for each payment (payment-record.ts). `commerce.` is a
+ *   service-owned prefix (utils/reserved-keys.ts), so no memory route can rewrite it, and the seller
+ *   reads it with GET /v1/memory/<key>.
+ * @structure POSSIBLE_PREFIX · StablecoinPossiblePayment · CardPossiblePayment · PossiblePayment ·
+ *   PossiblePaymentError · recordPossiblePayment · recordPossiblePaymentOf · resolvePossiblePayment
  * @usage
  *   try { settled = await facilitator.settle(p, r); } catch (e) { throw new PossiblePaymentError(reference, {...}); }
  *   if (err instanceof PossiblePaymentError) await recordPossiblePayment(ctx, { reference, sellerGhii, buyer, amount, currency, rail, possible: err.possible });
  * @version-history
+ *   2026-12-22 -- A card payment too (CardPossiblePayment, code PAYMENT_OUTCOME_UNKNOWN), a stablecoin
+ *     transfer's hash, one record for each payment, and resolvePossiblePayment (security review portion
+ *     34, F-8e15f49456, F-c409b47272).
  *   2026-11-10 -- The seller's notice opens the wallet (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.0.0 -- 2026-10-25 -- Initial (secaudit2026oct22, lead 4432).
  */
-import type { CheckoutSessionRecord, PaymentContext } from './types.js';
+import type { CheckoutSessionRecord, PaymentContext, PendingPayment } from './types.js';
+import type { Storage } from '../storage/interface.js';
 import { PaymentError } from './payment-handlers.js';
-import { putRecord } from './platform-fee.js';
+import { keepPaymentRecord, changePaymentRecord, tellOperatorOfPayment, plainText, quoted } from './payment-record.js';
 import { logger } from '../utils/logger.js';
-import { findOperatorGhii } from '../services/operators.js';
-import { sendDirectMessage } from '../services/message/send.js';
 import { notify } from '../services/notify.js';
 
 /** Key prefix of the possible-payment record under the seller's GHII. */
 export const POSSIBLE_PREFIX = 'commerce.possible.';
 
-/** What the node knows of a settlement it did not hear back about. */
-export interface PossiblePayment {
+/** What the node knows of a stablecoin settlement it did not hear back about. */
+export interface StablecoinPossiblePayment {
   /** The proof's single-use EIP-3009 nonce: what the facilitator and the chain know the transfer by. */
   nonce: string;
   /** The buyer's wallet address the proof pays from. */
@@ -53,20 +67,45 @@ export interface PossiblePayment {
   /** USDC or EURC. */
   asset: string;
   network: string;
+  /** The hash of the transfer, when the facilitator named one. */
+  transaction?: string;
   /** What the facilitator call answered instead: the timeout or the error. */
   reason: string;
 }
 
+/** What the node knows of a card charge it did not hear back about. */
+export interface CardPossiblePayment {
+  /** The charge's idempotency key: what the provider knows the request by. */
+  chargeKey: string;
+  /** What the charge carries in its description, which the seller finds it by in their Stripe. */
+  description: string;
+  amountMicros: number;
+  currency: string;
+  /** What the provider answered instead: the timeout or the error. */
+  reason: string;
+}
+
+export type PossiblePayment = StablecoinPossiblePayment | CardPossiblePayment;
+
+const isCard = (p: PossiblePayment): p is CardPossiblePayment => 'chargeKey' in p;
+const idOf = (p: PossiblePayment): string => (isCard(p) ? p.chargeKey : p.nonce);
+/** The payment a stored record is about. */
+const paymentOf = (r: Record<string, unknown>): unknown => r.chargeKey ?? r.nonce;
+
 /**
- * The facilitator did not answer the settlement, so whether money moved is not known. Status 502,
- * code X402_SETTLE_UNKNOWN; the message is the buyer's, in plain words, with the reference.
+ * The provider did not say whether money moved. Status 502, code X402_SETTLE_UNKNOWN for a stablecoin
+ * and PAYMENT_OUTCOME_UNKNOWN for a card; the message is the buyer's, in plain words, with the reference.
+ * `pending` is what to send again to learn the outcome, for a rail that can be asked.
  */
 export class PossiblePaymentError extends PaymentError {
-  constructor(public reference: string, public possible: PossiblePayment) {
-    super('X402_SETTLE_UNKNOWN', 502,
-      'The payment service did not answer in time, so it is not known whether your stablecoin payment went through. '
-      + `Do not pay again yet. The seller and the people who run this server were told, with the reference ${reference}, `
-      + 'and they can check whether the payment arrived.');
+  constructor(public reference: string, public possible: PossiblePayment, public pending?: PendingPayment) {
+    super(isCard(possible) ? 'PAYMENT_OUTCOME_UNKNOWN' : 'X402_SETTLE_UNKNOWN', 502, isCard(possible)
+      ? 'The card payment provider did not answer in time, so it is not known whether the card was charged. '
+        + 'Do not pay in another way yet. Try again in a minute: this server first asks about the same payment, so the card is charged at most once. '
+        + `The seller and the people who run this server were told, with the reference ${reference}.`
+      : 'The payment service did not answer in time, so it is not known whether your stablecoin payment went through. '
+        + `Do not pay again yet. The seller and the people who run this server were told, with the reference ${reference}, `
+        + 'and they can check whether the payment arrived.');
   }
 }
 
@@ -94,76 +133,114 @@ export function recordPossiblePaymentOf(ctx: PaymentContext, session: CheckoutSe
 /**
  * Keep and announce a possible payment. Writes the record under the seller's GHII, logs at error
  * level, tells the operator and notifies the seller. Never throws: the buyer's answer must still go
- * out if any of these fail, and each failure is logged.
+ * out if any of these fail, and each failure is logged. The same payment recorded again updates its
+ * record and tells nobody a second time.
  */
 export async function recordPossiblePayment(ctx: PaymentContext, input: PossiblePaymentInput): Promise<void> {
-  const { reference, sellerGhii, buyer, rail, possible } = input;
+  const { reference, sellerGhii, rail, possible } = input;
+  const buyer = plainText(input.buyer, 300);
   const money = `${(input.amount / 1_000_000).toFixed(2)} ${input.currency}`;
+  const reason = plainText(possible.reason, 300);
   const record = {
     type: 'aimeat:PossiblePayment',
-    about: 'The payment service did not answer when this payment was settled, so it is not known whether the money moved. '
-      + 'Check your payout address for a transfer from the payer with this nonce. If it arrived, deliver the order or return the payment; '
-      + 'if not, nothing is owed. The buyer was told not to pay again until this is checked.',
+    about: isCard(possible)
+      ? 'The card payment provider did not say whether this charge was made. Look for it in your Stripe by its description. '
+        + 'If it was made, deliver the order or refund the payment; if not, nothing is owed. When the buyer tries again, the node asks about the same charge first and closes this record from the answer.'
+      : 'The payment service did not answer when this payment was settled, so it is not known whether the money moved. '
+        + 'Check your payout address for a transfer from the payer with this nonce. If it arrived, deliver the order or return the payment; '
+        + 'if not, nothing is owed. The buyer was told not to pay again until this is checked.',
     reference,
     buyer,
     seller: sellerGhii,
     amount: input.amount,
     currency: input.currency,
     rail,
-    payer: possible.payer,
-    payTo: possible.payTo,
-    nonce: possible.nonce,
-    asset: possible.asset,
-    network: possible.network,
-    reason: possible.reason.slice(0, 300),
+    ...(isCard(possible)
+      ? { chargeKey: possible.chargeKey, description: possible.description }
+      : {
+        payer: possible.payer, payTo: possible.payTo, nonce: possible.nonce, asset: possible.asset, network: possible.network,
+        ...(possible.transaction ? { transaction: plainText(possible.transaction, 200) } : {}),
+      }),
+    reason,
     status: 'unconfirmed',
     createdAt: new Date().toISOString(),
   };
-  logger.error('[commerce] x402 settlement outcome unknown: possible payment kept for the seller', {
-    reference, seller: sellerGhii, buyer, amount: input.amount, currency: input.currency, nonce: possible.nonce, payer: possible.payer, reason: record.reason,
+  logger.error('[commerce] payment outcome unknown: possible payment kept for the seller', {
+    reference, seller: sellerGhii, buyer, amount: input.amount, currency: input.currency, rail, payment: idOf(possible), reason,
+    ...(isCard(possible) ? {} : { payer: possible.payer, transaction: possible.transaction }),
   });
 
+  let key = `${POSSIBLE_PREFIX}${reference}`;
   try {
-    await putRecord(ctx.storage, sellerGhii, `${POSSIBLE_PREFIX}${reference}`, record);
+    const kept = await keepPaymentRecord(ctx.storage, sellerGhii, POSSIBLE_PREFIX, reference, idOf(possible), paymentOf, record);
+    key = kept.key;
+    if (!kept.first) return;
   } catch (err) {
-    logger.error('[commerce] the possible-payment record could not be stored', { reference, nonce: possible.nonce, error: String(err) });
+    logger.error('[commerce] the possible-payment record could not be stored', { reference, payment: idOf(possible), error: String(err) });
   }
 
-  try {
-    const operator = await findOperatorGhii(ctx.storage, ctx.config);
-    if (operator) {
-      await sendDirectMessage({ storage: ctx.storage, config: ctx.config, peers: new Map() }, {
-        senderGhii: operator,
-        recipientGhii: operator,
-        subject: `Possible payment, not confirmed: ${reference}`,
-        body: [
-          `The x402 payment service did not answer when **${money}** was settled, so it is not known whether the money moved to the seller.`,
-          '',
-          `- Reference: \`${reference}\``,
-          `- Buyer: ${buyer || 'unknown'}, paying from ${possible.payer}`,
-          `- Seller: ${sellerGhii}, payout address ${possible.payTo}`,
-          `- ${possible.asset} on ${possible.network}, proof nonce \`${possible.nonce}\``,
-          `- What the payment service answered: ${record.reason}`,
-          '',
-          `The seller has the record under \`${POSSIBLE_PREFIX}${reference}\` and was notified. The buyer was told not to pay again until it is checked. `
-            + 'Look for the transfer with this nonce at the payment service or on the chain.',
-        ].join('\n'),
-        kind: 'system-fault',
-        skipContactGate: true,
-        sendLimit: 'exempt',
-      });
+  await tellOperatorOfPayment(ctx, {
+    sellerGhii, reference,
+    subject: `Possible payment, not confirmed: ${reference}`,
+    body: isCard(possible)
+      ? [
+        `The card payment provider did not say whether a charge of **${money}** was made, so it is not known whether the money moved to the seller.`,
+        '',
+        `- Reference: ${quoted(reference, 200)}`,
+        `- Buyer: ${buyer ? quoted(buyer) : 'unknown'}`,
+        `- Seller: ${sellerGhii}, on their own Stripe account`,
+        `- The charge's description: ${quoted(possible.description)}`,
+        `- What the provider answered: ${quoted(reason)}`,
+        '',
+        `The seller has the record under ${quoted(key, 300)} and was notified. When the buyer tries again, the node asks about the same charge first.`,
+      ]
+      : [
+        `The x402 payment service did not confirm that **${money}** was settled, so it is not known whether the money moved to the seller.`,
+        '',
+        `- Reference: ${quoted(reference, 200)}`,
+        `- Buyer: ${buyer ? quoted(buyer) : 'unknown'}, paying from ${quoted(possible.payer, 100)}`,
+        `- Seller: ${sellerGhii}, payout address ${possible.payTo}`,
+        `- ${possible.asset} on ${possible.network}, proof nonce ${quoted(possible.nonce, 100)}`,
+        ...(possible.transaction ? [`- The transfer the payment service named: ${quoted(possible.transaction, 200)}`] : []),
+        `- What the payment service answered: ${quoted(reason)}`,
+        '',
+        `The seller has the record under ${quoted(key, 300)} and was notified. The buyer was told not to pay again until it is checked. `
+          + 'Look for the transfer with this nonce at the payment service or on the chain.',
+      ],
+  });
+
+  // notify() is best-effort and never throws. The wallet lists the purchases and sales and the payout
+  // rails; without a link a press did nothing.
+  await notify(ctx.storage, sellerGhii, isCard(possible)
+    ? {
+      type: 'payment_possible',
+      title: `A payment of ${money} may have arrived`,
+      body: `The card payment provider did not say whether a buyer's card was charged. Look in your Stripe for a payment with the description "${possible.description}". If it is there, deliver the order or refund it. Reference: ${reference}.`,
+      i18n: { key: 'payment_possible_card', vars: { amount: money, description: possible.description, reference } },
+      link: '/v1/profile?tab=wallet',
     }
-  } catch (err) {
-    logger.warn('[commerce] the operator could not be told about a possible payment', { reference, error: String(err) });
-  }
+    : {
+      type: 'payment_possible',
+      title: `A payment of ${money} may have arrived`,
+      body: `The payment service did not answer when a buyer paid you, so it is not known whether the money arrived. Check your payout address for a transfer from ${possible.payer}. If it arrived, deliver the order or return the payment. Reference: ${reference}.`,
+      i18n: { key: 'payment_possible', vars: { amount: money, payer: possible.payer, reference } },
+      link: '/v1/profile?tab=wallet',
+    });
+}
 
-  // notify() is best-effort and never throws.
-  await notify(ctx.storage, sellerGhii, {
-    type: 'payment_possible',
-    title: `A payment of ${money} may have arrived`,
-    body: `The payment service did not answer when a buyer paid you, so it is not known whether the money arrived. Check your payout address for a transfer from ${possible.payer}. If it arrived, deliver the order or return the payment. Reference: ${reference}.`,
-    i18n: { key: 'payment_possible', vars: { amount: money, payer: possible.payer, reference } },
-    // The wallet lists the purchases and sales and the payout rails; without a link a press did nothing.
-    link: '/v1/profile?tab=wallet',
-  });
+/**
+ * The provider answered about a possible card payment: `charged` (with the payment's tracking code) or
+ * `not_charged`. Closes its record, when there is one. Never throws: the answer decides the purchase,
+ * and a record that could not be closed is logged.
+ */
+export async function resolvePossiblePayment(
+  storage: Storage, sellerGhii: string, reference: string, chargeKey: string, answer: { charged: boolean; trackingCode?: string },
+): Promise<void> {
+  try {
+    await changePaymentRecord(storage, sellerGhii, POSSIBLE_PREFIX, reference, chargeKey, paymentOf, cur => (cur.status === 'unconfirmed'
+      ? { ...cur, status: answer.charged ? 'charged' : 'not_charged', ...(answer.trackingCode ? { trackingCode: answer.trackingCode } : {}), resolvedAt: new Date().toISOString() }
+      : null));
+  } catch (err) {
+    logger.warn('[commerce] the record of a possible payment could not be closed', { reference, error: String(err) });
+  }
 }

@@ -40,6 +40,9 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-22 — A deactivated seller opens no purchase, and a page paid after that goes back; a refund ends
+ *     a purchase of an app that moved to another owner; the seller's feed names the sale (security review
+ *     portion 34, F-c8c06bc260, F-6a0a95e1f2, coherence C10).
  *   2026-12-17 — A card page paid while it was open and brought back after the purchase's day is marked paid
  *     (commerce/late-card-page.ts, the party purchase's rule); it was refused as expired with the money kept.
  *     An open purchase with a card page is swept three days after its day (secaudit portion 28, coherence C1).
@@ -64,9 +67,11 @@ import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { sellerKeyMode } from './stripe-handler.js';
-import { latePurchase, expiredAfterCollect, openPurchaseStale } from './late-card-page.js';
+import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from './late-card-page.js';
+import { sellerMaySell, requireSellerOpen } from './seller-open.js';
 import { sellerMoneyMode } from './seller-money-mode.js';
-import { readAppProducts, listProductAppsOf, type AppProduct } from '../services/app/products.js';
+import { recordAccountEvent } from '../services/account/events.js';
+import { readAppProducts, type AppProduct } from '../services/app/products.js';
 import { resolveOwnerAppRef, appDisplayName, appNotFoundMessage } from '../services/app/app-ref.js';
 import { appKeySegment, equalAppId, canonicalAppId } from '../services/app/record-keys.js';
 import { formerRefsOf } from '../services/app/transfer/former-names.js';
@@ -218,6 +223,8 @@ export async function openProductPurchase(
   const sold = await readSoldProduct(storage, config, a.appRef, a.product);
   if (!sold.open) throw new CommerceError('SALE_NOT_OPEN', 409, `${appDisplayName(sold.filename)} has not opened its sale yet.`);
   if (await appInCustody(storage, config.nodeId, sold.appId)) throw new CommerceError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);
+  // A deactivated seller opens no sale (commerce/seller-open.ts). What was bought before stays open to its holder.
+  await requireSellerOpen(storage, sold.sellerGhii, { what: appDisplayName(sold.filename) });
   if (a.ref !== undefined && !REF_RE.test(a.ref)) throw new CommerceError('INVALID_INPUT', 400, 'ref must be 1 to 200 printable characters with no space.');
   const email = typeof a.email === 'string' ? a.email.trim() : '';
   const now = new Date();
@@ -274,10 +281,29 @@ export async function completeProductPurchase(
     throw new CommerceError('PAYMENT_MISMATCH', 409, 'This seller takes card payments; the test money rail does not complete this purchase.');
   }
   const owner = localAccountName(sellerGhii);
+  const buyerRef = `${BUYER_PREFIX}${canonicalAppId(p.appId)}`;
+  // The seller's account was deactivated after the page was opened: a payment made on it goes back.
+  const closed = await sellerMaySell(storage, sellerGhii, { what: p.title, paid: handlerId === STRIPE_CHECKOUT_HANDLER_ID });
+  if (closed) {
+    return refuseAfterPaidPage({ config, storage }, {
+      purchase: { id: p.id, amount: p.amount, currency: p.currency, title: p.title, cardPages: p.cardPages },
+      instrument, buyerRef, seller: { ghii: sellerGhii, owner, psp }, refusal: closed, log: 'product-sale',
+      claim: async trackingCode => {
+        let mine = false;
+        await updateRecord(storage, NS_PRODUCT_PURCHASE, keyOf(p.appId, id), parse, cur => {
+          mine = !!cur && cur.status === 'open';
+          return mine ? { ...cur!, status: 'refunded' as const, trackingCode, refundedAt: new Date().toISOString() } : UNCHANGED;
+        }, { tag: 'app-product' });
+        return mine;
+      },
+      // The purchase record keeps no text: whoever holds its id reads that it opens nothing.
+      note: async () => {},
+    });
+  }
   let collected: Awaited<ReturnType<typeof handler.collect>>;
   try {
     collected = await handler.collect({ config, storage }, {
-      buyerGhii: `${BUYER_PREFIX}${canonicalAppId(p.appId)}`, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument,
+      buyerGhii: buyerRef, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument,
       seller: { ghii: sellerGhii, owner, psp },
     });
   } catch (err) {
@@ -300,6 +326,15 @@ export async function completeProductPurchase(
     };
   }, { tag: 'app-product' });
   const now = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(p.appId, id)))?.value) ?? p;
+  // The seller hears of the sale, as of every other one (session-close.ts announceSale): once, from the
+  // completion that marked it paid. The buyer has no account here to tell.
+  if (mine) {
+    void recordAccountEvent(storage, {
+      ownerGhii: sellerGhii, kind: 'payment_received', actorGaii: sellerGhii, subject: p.id,
+      link: '/v1/profile?tab=wallet',
+      data: { amount: `${(p.amount / 1_000_000).toFixed(2)} ${p.currency}${test ? ' (test)' : ''}`, what: p.title.slice(0, 120), who: 'a buyer without an account' },
+    }, config);
+  }
   return { already: !mine, view: view(now, sellerInTestMode(config, psp)) };
 }
 
@@ -419,23 +454,24 @@ async function scan(storage: Storage, prefix: string): Promise<Array<{ key: stri
 }
 
 /**
- * End every purchase one of `refs` paid for, among the apps of `sellerGhii`. Answers how many ended.
- * Only the apps the seller authors are read, so a payment reference cannot reach another seller's sale.
+ * End every purchase one of `refs` paid for, among the sales `sellerGhii` made. Answers how many ended.
+ * Only that account's sales are read, so a payment reference cannot reach another seller's. They are
+ * found by the account's own key prefix, under the name the app had when it was sold: an app that moved
+ * to another owner keeps its earlier sales there, and the list of the account's apps of today left them
+ * out, so a refunded purchase went on opening the app (security review portion 34, F-6a0a95e1f2).
  */
 export async function endProductPurchasesByCharge(storage: Storage, sellerGhii: string, refs: string[]): Promise<number> {
   const wanted = new Set(refs.filter(r => typeof r === 'string' && r));
   if (!wanted.size) return 0;
   let ended = 0;
-  for (const appId of await listProductAppsOf(storage, localAccountName(sellerGhii))) {
-    for (const row of await scan(storage, prefixOf(appId))) {
-      if (!row.p || row.p.status !== 'paid' || !row.p.trackingCode || !wanted.has(row.p.trackingCode)) continue;
-      try {
-        await updateRecord(storage, NS_PRODUCT_PURCHASE, row.key, parse, cur => (cur && cur.status === 'paid'
-          ? { ...cur, status: 'refunded' as const, refundedAt: new Date().toISOString() } : UNCHANGED), { tag: 'app-product' });
-        ended++;
-      } catch (err) {
-        logger.error('product-sale: a refunded purchase could not be ended', { app: appId, purchase: row.p.id, error: String(err) });
-      }
+  for (const row of await scan(storage, accountPurchasePrefix(localAccountName(sellerGhii)))) {
+    if (!row.p || row.p.status !== 'paid' || !row.p.trackingCode || !wanted.has(row.p.trackingCode)) continue;
+    try {
+      await updateRecord(storage, NS_PRODUCT_PURCHASE, row.key, parse, cur => (cur && cur.status === 'paid'
+        ? { ...cur, status: 'refunded' as const, refundedAt: new Date().toISOString() } : UNCHANGED), { tag: 'app-product' });
+      ended++;
+    } catch (err) {
+      logger.error('product-sale: a refunded purchase could not be ended', { app: row.p.appId, purchase: row.p.id, error: String(err) });
     }
   }
   return ended;

@@ -447,6 +447,9 @@ a call — the app becomes a seller on the same commerce core (TARGET-034):
    agent TASK (`session.fulfillment.taskIds[0]`) and the deliverable arrives
    through the seller's task flow. The receipt shows the charge either way. A
    failed capability invoke refunds automatically and leaves the session open.
+   In a checkout with several items, an item that fails after another was
+   delivered gives back its own price only: the session is completed, and
+   `session.undelivered.message` says what is missing.
 4. **402 = price tag:** an unpaid call to a priced surface answers HTTP 402
    with the x402-style `accepts` array — the machine-readable "how to pay"
    (also on `err.accepts` in the browser library).

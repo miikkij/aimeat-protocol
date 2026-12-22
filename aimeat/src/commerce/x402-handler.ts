@@ -27,6 +27,8 @@
  * @structure X402_HANDLER_ID · x402PaymentHandler
  * @usage registerPaymentHandler(x402PaymentHandler(config, facilitator));
  * @version-history
+ *   2026-12-22 -- A settlement answered as failed with a transaction hash is a possible payment, stored
+ *     with the hash, not a refusal that asks for a second one (security review portion 34, F-c409b47272).
  *   2026-10-25 -- A /settle call that throws (timeout, network, non-2xx) is a possible payment, not a
  *     refusal: collect throws PossiblePaymentError (X402_SETTLE_UNKNOWN) with the proof's nonce and
  *     payer, which the checkout keeps for the seller and the operator (possible-payment.ts;
@@ -110,15 +112,23 @@ export function x402PaymentHandler(config: AimeatConfig, facilitator: X402Facili
       // A settle that throws (a timeout, a network failure, a non-2xx answer) has an UNKNOWN outcome:
       // the transfer may have been sent. It is not a refusal, so it is not reported as one; the
       // checkout keeps the possible payment for the seller and the operator (possible-payment.ts).
+      const unknown = (reason: string, transaction?: string): PossiblePaymentError => {
+        const auth = payload.payload.authorization;
+        return new PossiblePaymentError(reference, {
+          nonce: auth.nonce, payer: auth.from ?? '', payTo, amountMicros: amount,
+          asset: asset.symbol, network: network.id, reason, ...(transaction ? { transaction } : {}),
+        });
+      };
       let settled: Awaited<ReturnType<typeof facilitator.settle>>;
       try {
         settled = await facilitator.settle(payload, requirements);
       } catch (err) {
-        const auth = payload.payload.authorization;
-        throw new PossiblePaymentError(reference, {
-          nonce: auth.nonce, payer: auth.from ?? '', payTo, amountMicros: amount,
-          asset: asset.symbol, network: network.id, reason: err instanceof Error ? err.message : String(err),
-        });
+        throw unknown(err instanceof Error ? err.message : String(err));
+      }
+      // "Failed" with a transaction hash is a transfer that was sent and that the service did not see
+      // confirmed: it can still be confirmed on the chain (security review portion 34, F-c409b47272).
+      if (!settled.success && settled.transaction) {
+        throw unknown(`failed after the transfer was sent: ${settled.errorReason ?? 'unknown reason'}`, settled.transaction);
       }
       if (!settled.success) {
         // A reused nonce (replay) or an onchain error both land here — the buyer must sign a fresh proof.

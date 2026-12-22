@@ -17,9 +17,18 @@
  *   seller's payable book entry for the receipt (the money already sits on their Stripe balance);
  *   refund reverses the intent. Amounts are 6-decimal micro-units everywhere and convert to Stripe
  *   minor units ONLY here, at the settlement rail, through the money chokepoint.
- * @structure STRIPE_HANDLER_ID · stripeIdempotencyKey · stripePaymentHandler · stripeApi (module-local)
+ *
+ *   AN ANSWER THAT DID NOT COME IS NOT A REFUSAL. A charge, a hold and a refund are asked again once
+ *   with the same idempotency key, which Stripe answers with the first request's result. When Stripe
+ *   still does not say, a charge or a hold throws PossiblePaymentError (possible-payment.ts), and the
+ *   caller keeps the payment for the seller and asks again before the next charge.
+ * @structure STRIPE_HANDLER_ID · StripeAnswerError · stripeIdempotencyKey · stripePaymentHandler · stripeApi
  * @usage registerPaymentHandler(stripePaymentHandler(config));
  * @version-history
+ *   2026-12-22 — A charge Stripe does not answer is asked again with the same key and then a possible
+ *     payment, not "not paid"; chargeSaved with `again` looks for the earlier charge first; a capture
+ *     that was not answered is read back; no answer, 401, 403, 409 and 429 are 502 (security review portion
+ *     34, F-8e15f49456).
  *   2026-12-12 — chargeSaved puts the renewal's reference in the payment's metadata (aimeat_renewal), beside
  *     its description, so the seller's Stripe names the package and the buyer it renewed.
  *   2026-12-01 — sellerKeyMode: whether the seller's stored key charges in Stripe's test mode
@@ -56,11 +65,12 @@
  *   v1.0.0 — 2026-07-28 — Promoted into core from the removed ee/ module, stripped of the Connect
  *     platform path: every seller charges on their own credentials (single edition, no fork).
  */
-import { createHash } from 'node:crypto';
-import type { PaymentHandler, PaymentContext } from './types.js';
+import { createHash, randomUUID } from 'node:crypto';
+import type { PaymentHandler, PaymentContext, PendingPayment } from './types.js';
 import { sellerIsOperator, askBuyerCardAdult, type CardPaymentFacts } from './card-adult-ask.js';
 import { openPspSecret } from './psp-secrets.js';
 import { PaymentError } from './payment-handlers.js';
+import { PossiblePaymentError } from './possible-payment.js';
 import { bookPayable } from './payable-book.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
@@ -107,11 +117,27 @@ const STRIPE_SELLER_SIDE = 'The card payment could not be made, because the sell
 const STRIPE_REFUSED = 'The card payment provider refused this payment. Check the card details, or try another card.';
 /** What the buyer reads when Stripe's answer could not be read. */
 const STRIPE_UNREADABLE = 'The card payment provider gave an answer this server could not read. Try again shortly.';
+/** What the buyer reads when Stripe did not answer, or answered that another request is still at work. */
+const STRIPE_NO_ANSWER = 'The card payment provider did not answer. Try again shortly.';
+
+/**
+ * Stripe's answer to one request, when it was not a success. `httpStatus` is the status Stripe sent
+ * (0 when it sent none). `unknown` says that Stripe may have done what was asked: no answer in time, a
+ * server error, an answer that could not be read, or a request with the same idempotency key still at
+ * work. A caller that moves money asks again with the same key and never reads it as "not done"
+ * (security review portion 34, F-8e15f49456).
+ */
+export class StripeAnswerError extends PaymentError {
+  constructor(statusCode: number, message: string, public httpStatus: number, public unknown: boolean) {
+    super('PSP_ERROR', statusCode, message);
+  }
+}
 
 /**
  * One raw Stripe REST call through safeFetch (Rule 10: all non-constant outbound HTTP). Params are
  * form-encoded, bracket notation included. Stripe's own 4xx becomes a 422 the buyer can act on; an
- * auth failure or 5xx becomes a 502, because it is the seller's or Stripe's problem, not the call's.
+ * auth failure, a rate limit, a 5xx or no answer becomes a 502, because it is the seller's or Stripe's
+ * problem, not the call's.
  */
 export async function stripeApi(
   key: string, method: string, path: string, params?: Record<string, string>, version?: string, idempotencyKey?: string,
@@ -122,24 +148,36 @@ export async function stripeApi(
   // Stripe answers a repeated key with the first request's result instead of acting twice, so a
   // retry after a timeout, or a second completion of the same checkout, charges once (QA audit S8-04).
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-  const res = await safeFetch(`https://api.stripe.com/v1/${path}`, {
-    method,
-    headers,
-    body: params ? new URLSearchParams(params).toString() : undefined,
-    signal: AbortSignal.timeout(15_000),
-  });
-  // Read the body as TEXT first: Stripe answers JSON, but a proxy or an outage answers HTML, and
-  // swallowing that into an empty object would report "Stripe failed" with no reason at all.
-  const raw = await res.text();
+  let res: Awaited<ReturnType<typeof safeFetch>>;
+  let raw: string;
+  try {
+    res = await safeFetch(`https://api.stripe.com/v1/${path}`, {
+      method,
+      headers,
+      body: params ? new URLSearchParams(params).toString() : undefined,
+      signal: AbortSignal.timeout(15_000),
+    });
+    // Read the body as TEXT first: Stripe answers JSON, but a proxy or an outage answers HTML, and
+    // swallowing that into an empty object would report "Stripe failed" with no reason at all.
+    raw = await res.text();
+  } catch (err) {
+    // A timeout or a broken connection: Stripe may have the request. A plain error here had no status,
+    // and a caller that reads a missing status as a refusal took it for "not paid".
+    logger.warn(`[stripe] ${path} did not answer`, { method, error: redactKeyShaped(err instanceof Error ? err.message : String(err)) });
+    throw new StripeAnswerError(502, STRIPE_NO_ANSWER, 0, true);
+  }
   let body: { error?: { message?: string; type?: string; code?: string } } | null = null;
   try {
     body = JSON.parse(raw) as { error?: { message?: string; type?: string; code?: string } };
   } catch (parseErr) {
     logger.error(`[stripe] non-JSON body from ${path} (${res.status}): ${redactKeyShaped(raw.slice(0, 200))} — ${String(parseErr)}`);
-    if (res.ok) throw new PaymentError('PSP_ERROR', 502, STRIPE_UNREADABLE);
+    if (res.ok) throw new StripeAnswerError(502, STRIPE_UNREADABLE, res.status, true);
   }
   if (!res.ok) {
-    const status = res.status === 401 ? 502 : (res.status >= 400 && res.status < 500 ? 422 : 502);
+    // 401 and 403 are about the seller's key, 429 is Stripe asking this server to wait, and 409 another
+    // request with the same idempotency key at work. None of them is an answer about the payment.
+    const status = [401, 403, 409, 429].includes(res.status) ? 502 : (res.status >= 400 && res.status < 500 ? 422 : 502);
+    const unknown = res.status >= 500 || res.status === 409;
     const err = body?.error;
     // Stripe's text for anything but a card refusal describes the SELLER's account and key
     // ("Invalid API Key provided: sk_live_****abcd"), and the buyer is the one reading this
@@ -147,19 +185,47 @@ export async function stripeApi(
     // writes for the cardholder ("Your card was declined."), so it passes, redacted.
     logger.warn(`[stripe] ${path} answered ${res.status}`, { type: err?.type, code: err?.code, reason: redactKeyShaped(err?.message ?? '') });
     if (err?.type === 'card_error' && err.message) {
-      throw new PaymentError('PSP_ERROR', status, redactKeyShaped(err.message));
+      throw new StripeAnswerError(status, redactKeyShaped(err.message), res.status, unknown);
     }
-    throw new PaymentError('PSP_ERROR', status, status === 502 ? STRIPE_SELLER_SIDE : STRIPE_REFUSED);
+    throw new StripeAnswerError(status, res.status === 409 || res.status === 429 ? STRIPE_NO_ANSWER : status === 502 ? STRIPE_SELLER_SIDE : STRIPE_REFUSED, res.status, unknown);
   }
   return body as unknown as Record<string, unknown>;
 }
 
+/** How long the second request of askTwice waits after the first. */
+const ASK_AGAIN_MS = 500;
+
 /**
- * The Idempotency-Key of one charge: what it is for (`checkout`, `renewal`, `hold`), the node's own
- * reference for it, and, where the buyer supplies the card, a digest of that card token. The same
- * checkout paid with the same card gets the same key, so it is charged once however often the
- * request arrives; another card is a new attempt, so a declined card does not block a second one.
+ * A request that moves money, sent again once with the same idempotency key when Stripe did not say
+ * what came of it: Stripe answers the second one with the first one's result. Still unknown after
+ * that, the StripeAnswerError of the second request is thrown with `unknown` set.
  */
+async function askTwice(send: () => Promise<Record<string, unknown>>): Promise<Record<string, unknown>> {
+  try {
+    return await send();
+  } catch (err) {
+    if (!(err instanceof StripeAnswerError) || !err.unknown) throw err;
+    await new Promise<void>(resolve => { setTimeout(resolve, ASK_AGAIN_MS); });
+    try {
+      return await send();
+    } catch (second) {
+      // A second answer that is about this server or the seller's key (a rate limit, a refused key)
+      // says nothing of the first request.
+      if (second instanceof StripeAnswerError && second.statusCode >= 500) second.unknown = true;
+      throw second;
+    }
+  }
+}
+
+/** The error a charge ends with: a possible payment when Stripe never said what came of it, else the error as it is. */
+function chargeError(err: unknown, a: { reference: string; description: string; chargeKey: string; amount: number; currency: string; pending?: PendingPayment }): unknown {
+  if (!(err instanceof StripeAnswerError) || !err.unknown) return err;
+  return new PossiblePaymentError(a.reference, {
+    chargeKey: a.chargeKey, description: a.description, amountMicros: a.amount, currency: a.currency,
+    reason: err.httpStatus ? `Stripe answered ${err.httpStatus}` : 'Stripe did not answer in time',
+  }, a.pending);
+}
+
 /**
  * The funding type of the card that paid a PaymentIntent (`credit`, `debit`, `prepaid`, `unknown`),
  * from its expanded `latest_charge`; null when the intent was not expanded or no card paid.
@@ -205,9 +271,38 @@ export async function recordCreditCardAdult(
   }
 }
 
+/**
+ * The Idempotency-Key of one charge: what it is for (`checkout`, `renewal`, `hold`), the node's own
+ * reference for it, and, where the buyer supplies the card, a digest of that card token. The same
+ * checkout paid with the same card gets the same key, so it is charged once however often the
+ * request arrives; another card is a new attempt, so a declined card does not block a second one.
+ */
 export function stripeIdempotencyKey(kind: string, reference: string, instrument?: string): string {
   const card = instrument ? `-${createHash('sha256').update(instrument).digest('hex').slice(0, 16)}` : '';
   return `aimeat-${kind}-${reference}${card}`.slice(0, 255);
+}
+
+/** The idempotency key of a checkout's card charge; `attempt` is counted after a refunded try, so the retry is a new charge. */
+export function checkoutChargeKey(reference: string, instrument: string, attempt?: number): string {
+  return stripeIdempotencyKey('checkout', attempt ? `${reference}-r${attempt}` : reference, instrument);
+}
+
+/**
+ * The payment an earlier renewal charge of `reference` made, or null when Stripe knows none: found by
+ * the reference in its metadata, succeeded, in this amount and not refunded. A search that fails is
+ * thrown, because "not found" is what lets the caller charge.
+ */
+async function chargeOfRenewal(key: string, reference: string, stripeAmount: number): Promise<string | null> {
+  const wanted = reference.slice(0, 500);
+  const query = `metadata['aimeat_renewal']:'${wanted.replace(/[\\']/g, m => `\\${m}`)}'`;
+  const found = await stripeApi(key, 'GET', `payment_intents/search?limit=20&expand[]=data.latest_charge&query=${encodeURIComponent(query)}`);
+  const hit = (Array.isArray(found.data) ? found.data as Array<Record<string, unknown>> : []).find(p => {
+    const charge = p.latest_charge as { refunded?: unknown } | string | null | undefined;
+    const refunded = typeof charge === 'object' && !!charge && charge.refunded === true;
+    return p.status === 'succeeded' && p.amount === stripeAmount && !refunded
+      && (p.metadata as Record<string, unknown> | undefined)?.aimeat_renewal === wanted;
+  });
+  return hit ? String(hit.id) : null;
 }
 
 /**
@@ -239,7 +334,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       // bank at this first charge, with the buyer present, that later ones will come.
       // A retry after a refunded attempt is a new charge: Stripe answers a repeated key with the first
       // (refunded) intent. A retry after a timeout keeps the key and gets the first charge's result.
-      const chargeKey = stripeIdempotencyKey('checkout', attempt ? `${reference}-r${attempt}` : reference, instrument);
+      const chargeKey = checkoutChargeKey(reference, instrument, attempt);
       const customer = saveForLater
         ? String((await stripeApi(key, 'POST', 'customers', { description: `AIMEAT buyer, checkout ${reference}` }, undefined, `${chargeKey}-customer`)).id)
         : null;
@@ -247,7 +342,8 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       // checkout, commerce/ucp-guest-checkout.ts): Stripe takes it as payment_method_data, under the
       // preview version its agentic commerce guide names, and clones the buyer's card from it.
       const isSpt = instrument.startsWith('spt_');
-      const intent = await stripeApi(key, 'POST', 'payment_intents', {
+      const description = `AIMEAT checkout ${reference}`;
+      const intent = await askTwice(() => stripeApi(key, 'POST', 'payment_intents', {
         amount: String(stripeAmount),
         currency: currency.toLowerCase(),
         ...(isSpt ? { 'payment_method_data[shared_payment_granted_token]': instrument } : { payment_method: instrument }),
@@ -259,11 +355,20 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
           'automatic_payment_methods[enabled]': 'true',
           'automatic_payment_methods[allow_redirects]': 'never',
         }),
-        description: `AIMEAT checkout ${reference}`,
+        description,
         ...(customer ? { customer, setup_future_usage: 'off_session' } : {}),
         // The charge comes back with the card's funding type, which a credit card's adult check reads.
         'expand[]': 'latest_charge',
-      }, isSpt ? SPT_STRIPE_VERSION : undefined, chargeKey);
+      }, isSpt ? SPT_STRIPE_VERSION : undefined, chargeKey)).catch((err: unknown) => {
+        // Not answered twice: the charge may exist. The error carries what to send again to learn it.
+        throw chargeError(err, {
+          reference, description, chargeKey, amount, currency,
+          pending: {
+            handler: STRIPE_HANDLER_ID, instrument, amount, currency, chargeKey, at: new Date().toISOString(),
+            ...(attempt ? { attempt } : {}), ...(saveForLater ? { saveForLater } : {}),
+          },
+        });
+      });
       if (intent.status !== 'succeeded') {
         throw new PaymentError('PAYMENT_NOT_CAPTURED', 402, `Stripe payment intent status: ${String(intent.status)}`);
       }
@@ -274,26 +379,33 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
     // An automatic renewal: the card saved at the first payment, charged with the buyer not present.
     // A card that needs the buyer to confirm (requires_action) is a failure here: the owner is told and
     // renews by hand, which is the rule for any failed renewal.
-    async chargeSaved(_ctx, { amount, currency, reference, saved, seller }) {
-      if (!saved.customer || !saved.payment_method) {
+    async chargeSaved(_ctx, { amount, currency, reference, saved, seller, again }) {
+      const { customer, payment_method: method } = saved;
+      if (!customer || !method) {
         throw new PaymentError('NO_SAVED_PAYMENT', 402, 'No card was kept for this renewal.');
       }
       const stripeAmount = microsToStripeMinor(amount);
       if (stripeAmount < 1) throw new PaymentError('AMOUNT_TOO_SMALL', 422, 'Card charge below one minor unit');
-      const intent = await stripeApi(sellerKey(config, seller), 'POST', 'payment_intents', {
+      const key = sellerKey(config, seller);
+      // An earlier run did not hear what came of this charge: it is looked for first.
+      const made = again ? await chargeOfRenewal(key, reference, stripeAmount) : null;
+      if (made) return { trackingCode: made };
+      const description = `AIMEAT renewal ${reference}`;
+      const chargeKey = stripeIdempotencyKey('renewal', reference);
+      const intent = await askTwice(() => stripeApi(key, 'POST', 'payment_intents', {
         amount: String(stripeAmount),
         currency: currency.toLowerCase(),
-        customer: saved.customer,
-        payment_method: saved.payment_method,
+        customer,
+        payment_method: method,
         off_session: 'true',
         confirm: 'true',
-        description: `AIMEAT renewal ${reference}`,
+        description,
         // The same reference as metadata, as a checkout's card page carries aimeat_session, so the
         // seller's Stripe names what the charge renewed where its tools filter by metadata.
         'metadata[aimeat_renewal]': reference.slice(0, 500),
         // The renewal's reference names the period, so the daily job that retries a charge Stripe
         // accepted but the node timed out on gets the first charge back instead of a second one.
-      }, undefined, stripeIdempotencyKey('renewal', reference));
+      }, undefined, chargeKey)).catch((err: unknown) => { throw chargeError(err, { reference, description, chargeKey, amount, currency }); });
       if (intent.status !== 'succeeded') {
         throw new PaymentError('PAYMENT_NOT_CAPTURED', 402, `Stripe payment intent status: ${String(intent.status)}`);
       }
@@ -308,12 +420,17 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       });
     },
 
-    async refund(_ctx, { amount, trackingCode, seller }) {
+    async refund(_ctx, { amount, trackingCode, seller, refundKey }) {
       try {
-        await stripeApi(sellerKey(config, seller), 'POST', 'refunds', {
+        const key = sellerKey(config, seller);
+        // The key makes a repeated request answer the first refund. Without a caller's own key it covers
+        // this call only: Stripe keeps a refusal under a key for a day, and a seller who tops up their
+        // balance and tries again must reach a new one.
+        const once = stripeIdempotencyKey('refund', refundKey ?? randomUUID());
+        await askTwice(() => stripeApi(key, 'POST', 'refunds', {
           payment_intent: trackingCode,
           amount: String(microsToStripeMinor(amount)),
-        });
+        }, undefined, once));
         return { outcome: 'refunded' };
       } catch (err) {
         // Contract: refund must not throw. It answers `failed`, and the session service stores the
@@ -322,6 +439,12 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         logger.error(`[stripe] refund failed for ${trackingCode}: ${reason}`);
         return { outcome: 'failed', detail: `Stripe refused or did not answer the refund: ${reason}`.slice(0, 300) };
       }
+    },
+
+    async stillHeld(_ctx, { trackingCode, seller }) {
+      const intent = await stripeApi(sellerKey(config, seller), 'GET', `payment_intents/${encodeURIComponent(trackingCode)}?expand[]=latest_charge`);
+      const charge = intent.latest_charge as { refunded?: unknown } | string | null | undefined;
+      return intent.status === 'succeeded' && !(typeof charge === 'object' && !!charge && charge.refunded === true);
     },
 
     // ── Hold rail: authorize (manual capture) → capture | release ──
@@ -347,7 +470,10 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       // a preview feature limited to US/CA sellers, so this branch is untested from the EU —
       // it is here so an agent that HAS one is not turned away by a parameter name.
       const isSpt = instrument.startsWith('spt_');
-      const intent = await stripeApi(sellerKey(config, seller), 'POST', 'payment_intents', {
+      const key = sellerKey(config, seller);
+      const description = `AIMEAT hold ${reference}`;
+      const chargeKey = stripeIdempotencyKey('hold', reference, instrument);
+      const intent = await askTwice(() => stripeApi(key, 'POST', 'payment_intents', {
         amount: String(stripeAmount),
         currency: currency.toLowerCase(),
         ...(isSpt
@@ -357,8 +483,8 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         'capture_method': 'manual',
         'automatic_payment_methods[enabled]': 'true',
         'automatic_payment_methods[allow_redirects]': 'never',
-        description: `AIMEAT hold ${reference}`,
-      }, undefined, stripeIdempotencyKey('hold', reference, instrument));
+        description,
+      }, undefined, chargeKey)).catch((err: unknown) => { throw chargeError(err, { reference, description, chargeKey, amount, currency }); });
       if (intent.status !== 'requires_capture') {
         throw new PaymentError('HOLD_NOT_PLACED', 402, `Stripe payment intent status: ${String(intent.status)}`);
       }
@@ -366,9 +492,18 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
     },
 
     async capture(_ctx, { amount, trackingCode, seller }) {
-      const captured = await stripeApi(sellerKey(config, seller), 'POST', `payment_intents/${trackingCode}/capture`, {
-        amount_to_capture: String(microsToStripeMinor(amount)),
-      });
+      const key = sellerKey(config, seller);
+      let captured: Record<string, unknown>;
+      try {
+        captured = await stripeApi(key, 'POST', `payment_intents/${trackingCode}/capture`, {
+          amount_to_capture: String(microsToStripeMinor(amount)),
+        });
+      } catch (err) {
+        // Not answered: the intent itself says whether this capture, or an earlier try of it, went through.
+        if (!(err instanceof StripeAnswerError) || !err.unknown) throw err;
+        captured = await stripeApi(key, 'GET', `payment_intents/${encodeURIComponent(trackingCode)}`);
+        if (captured.status === 'requires_capture') throw err;
+      }
       if (captured.status !== 'succeeded') {
         throw new PaymentError('CAPTURE_FAILED', 402, `Stripe capture status: ${String(captured.status)}`);
       }

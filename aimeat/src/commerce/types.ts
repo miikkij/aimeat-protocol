@@ -12,6 +12,9 @@
  *   CheckoutSessionRecord · PaymentContext · PaymentResult · RefundOutcome · PaymentHandler
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
+ *   2026-12-22 — CheckoutSessionRecord: pendingPayment, returnedPayments, undelivered, closing and
+ *     stoppedAt; PendingPayment and UndeliveredLines; chargeSaved takes `again` and refund takes
+ *     `refundKey` (security review portion 34).
  *   2026-11-27 — Sellable.platformFee (false: no fee on the line) and the collect's trackingCode on
  *     FulfillArgs.payment (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  *   2026-10-27 — CheckoutSessionRecord.cardPages, the card pages the node opened (secaudit2026oct26).
@@ -167,6 +170,33 @@ export interface PacingReceipt {
   trackingCode: string;
 }
 
+/**
+ * A charge whose outcome the payment provider did not give: what to send again to learn it. A repeated
+ * request with the same idempotency key gets the first charge's answer, so nothing is charged twice.
+ */
+export interface PendingPayment {
+  handler: string;
+  /** The payment method the charge named; the idempotency key is built from it. */
+  instrument: string;
+  attempt?: number;
+  amount: number;
+  currency: string;
+  saveForLater?: boolean;
+  /** The charge's idempotency key, which the possible-payment record is stored under. */
+  chargeKey: string;
+  at: string;
+}
+
+/** The part of an order that was paid and not delivered, and what happened to its money. */
+export interface UndeliveredLines {
+  items: CheckoutLineItem[];
+  /** The money of those lines, in micros of the session's currency. */
+  amount: number;
+  refund: RefundOutcome['outcome'];
+  /** Why the first of them failed, and what happened to the money, in words for the buyer. */
+  message: string;
+}
+
 export interface CheckoutReceipt {
   /** The money handler that collected, or 'none' for a session with nothing to pay in money. */
   handler: string;
@@ -214,9 +244,37 @@ export interface CheckoutSessionRecord {
   collectAttempt?: number;
   /**
    * The Stripe Checkout Session ids of the card pages the node opened for this checkout, newest last.
-   * The webhook completion takes only one of these (commerce/stripe-checkout-complete.ts).
+   * A completion takes only one of these (commerce/session-card-page.ts, stripe-checkout-complete.ts).
+   * An empty list says that no page was opened; absent, the checkout is older than 2026-12-22.
    */
   cardPages?: string[];
+  /** A card charge whose outcome the provider did not give, asked about before anything else is charged (commerce/collect-payment.ts). */
+  pendingPayment?: PendingPayment;
+  /**
+   * The charge a `completing` session is about to make: its handler, and what the charge is known by (a
+   * card's payment method and attempt, a stablecoin proof's nonce and payer). Read when the completion
+   * stopped before it said what came of the charge (commerce/session-close.ts).
+   */
+  charging?: { handler: string; instrument?: string; attempt?: number; saveForLater?: boolean; nonce?: string; payer?: string };
+  /** The seller each card page was opened for, when the cart moved to another seller later the page is still theirs. */
+  cardPageSellers?: Record<string, string>;
+  /**
+   * Payments on this checkout's card pages that will not complete it, by tracking code: when the node
+   * began to return each, and how that ended (commerce/session-card-page.ts).
+   */
+  returnedPayments?: Record<string, { at: string; outcome?: RefundOutcome['outcome'] }>;
+  /**
+   * The lines a completed checkout could not deliver, and their money. `items` and `total` then hold
+   * the delivered lines only (commerce/session-fulfil.ts).
+   */
+  undelivered?: UndeliveredLines;
+  /**
+   * The last writes of a completion whose lines are delivered, kept until they are made, so a stopped
+   * completion is finished instead of left open (commerce/session-close.ts).
+   */
+  closing?: { completed: CheckoutSessionRecord; order: CheckoutSessionRecord; bookings: unknown[] };
+  /** When the seller and the buyer were told that this completion stopped after its payment (commerce/session-close.ts). */
+  stoppedAt?: string;
   /** Buyer: bare owner name + owner GHII (the balance holder) + the acting principal for attribution. */
   buyerOwner: string;
   buyerGhii: string;
@@ -359,6 +417,12 @@ export interface PaymentHandler {
     reference: string;
     saved: SavedPayment;
     seller?: { ghii: string; owner: string; psp?: unknown };
+    /**
+     * An earlier charge of this reference had an unknown outcome (PossiblePaymentError): the handler
+     * first looks for it at the provider by the reference, and answers it when it was made. The
+     * provider forgets an idempotency key after a day, so the key alone does not cover a later run.
+     */
+    again?: boolean;
   }): Promise<{ trackingCode: string }>;
   /** Pay one recipient their share of an already-collected amount. */
   payout(ctx: PaymentContext, args: {
@@ -378,7 +442,21 @@ export interface PaymentHandler {
     amount: number;
     trackingCode: string;
     seller?: { ghii: string; owner: string; psp?: unknown };
+    /**
+     * Names this one refund, for a caller that may ask for it twice (a card page brought back by the
+     * webhook and by the person): the provider then answers the second request with the first refund.
+     */
+    refundKey?: string;
   }): Promise<RefundOutcome>;
+  /**
+   * OPTIONAL: whether a collected payment is still with the seller, not refunded in full. Asked before
+   * a payment found again is taken as payment (commerce/collect-payment.ts). Throws when the provider
+   * does not answer.
+   */
+  stillHeld?(ctx: PaymentContext, args: {
+    trackingCode: string;
+    seller?: { ghii: string; owner: string; psp?: unknown };
+  }): Promise<boolean>;
   /**
    * OPTIONAL hold rail (the covered-bid / escrow-by-deferred-capture primitives). `authorize`
    * places a hold on the buyer's instrument WITHOUT moving money; `capture` settles up to the

@@ -24,14 +24,20 @@
  *   payment back first: paid, the purchase is marked failed on its version (so a second return refunds
  *   nothing again), the payment goes back (refundCollected), or the seller holds it as undelivered
  *   (recordUndeliveredPayment), and the refusal is answered with what happened to the money. A page
- *   not paid, or another rail, answers the refusal as it is.
- * @structure LATE_CARD_PAGE_MS · latePurchase() · expiredAfterCollect() · openPurchaseStale() ·
- *   PaidPageRefusal · refuseAfterPaidPage()
+ *   not paid, or another rail, answers the refusal as it is. A page Stripe does not answer about is
+ *   neither: that error is thrown, and the next try asks again.
+ *
+ *   A CHECKOUT SESSION follows the same rule through commerce/session-card-page.ts, because it can hold
+ *   several pages and stay open after one of them was refunded.
+ * @structure LATE_CARD_PAGE_MS · latePurchase() · temporaryFailure() · CardPageNotSettled ·
+ *   expiredAfterCollect() · openPurchaseStale() · PaidPageRefusal · refuseAfterPaidPage()
  * @usage
  *   const late = latePurchase(p.expiresAt, handlerId); if (late.refuse) throw EXPIRED;
  *   try { collected = await handler.collect(...) } catch (err) { if (expiredAfterCollect(late, err)) throw EXPIRED; throw err; }
  *   if (priceChanged) await refuseAfterPaidPage(ctx, { purchase, instrument, buyerRef, seller, refusal, claim, note, log });
  * @version-history
+ *   2026-12-22 — temporaryFailure: an error with no status, or a status of 500 or more, is never a refusal,
+ *     in expiredAfterCollect and in refuseAfterPaidPage (security review portion 34, F-c03d392a61, F-ad5de6d00f).
  *   2026-12-17 — refuseAfterPaidPage: the place purchase's refund of a paid page it refuses, as one step
  *     the guest membership uses too (secaudit portion 28, F-a8df76e4cb, C1).
  *   v1.0.0 — 2026-12-17 — Initial: party-buy.ts's rule as one function, used by the guest membership,
@@ -56,11 +62,31 @@ export function latePurchase(expiresAt: string, handlerId: string, now = Date.no
   return { late, refuse: late && handlerId !== STRIPE_CHECKOUT_HANDLER_ID };
 }
 
+/**
+ * Whether an error says nothing about the purchase: a status of 500 or more, or no status at all (a
+ * timeout, a storage fault). A later try can succeed, so it is never answered as a refusal, and a
+ * webhook that meets it asks Stripe to send the event again (stripe-checkout-complete.ts).
+ */
+export function temporaryFailure(err: unknown): boolean {
+  const e = err as { statusCode?: unknown; status?: unknown } | null;
+  const status = typeof e?.statusCode === 'number' ? e.statusCode : typeof e?.status === 'number' ? e.status : 500;
+  return status >= 500;
+}
+
+/**
+ * A paid card page the webhook could not settle now: the provider did not answer, the node failed, or
+ * another request is completing the same purchase. The webhook route answers 500, and Stripe sends the
+ * event again for up to three days (F-ad5de6d00f). An answer of 200 ended the tries.
+ */
+export class CardPageNotSettled extends Error {
+  constructor(public purchase: string, public why: string) {
+    super(`The paid card page of ${purchase} is not settled yet (${why}); Stripe sends the event again.`);
+  }
+}
+
 /** Whether a collect that threw on a late purchase answers as expired: a refusal, not a provider failure. */
 export function expiredAfterCollect(check: LateCheck, err: unknown): boolean {
-  const e = err as { statusCode?: unknown; status?: unknown } | null;
-  const status = typeof e?.statusCode === 'number' ? e.statusCode : typeof e?.status === 'number' ? e.status : 402;
-  return check.late && status < 500;
+  return check.late && !temporaryFailure(err);
 }
 
 /** Whether a sweep removes an open purchase: past its expiry, and past the retry window when it has a card page. */
@@ -101,7 +127,10 @@ export async function refuseAfterPaidPage(ctx: PaymentContext, a: PaidPageRefusa
     trackingCode = (await handler.collect(ctx, {
       buyerGhii: a.buyerRef, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument: a.instrument, seller: a.seller,
     })).trackingCode;
-  } catch {
+  } catch (err) {
+    // Stripe did not say whether the page was paid: the person, or the webhook, tries again. Answered as
+    // the refusal, a paid page was dropped with no refund and no record (F-c03d392a61).
+    if (temporaryFailure(err)) throw err;
     throw refusal;
   }
   // One return refunds: the purchase is claimed on its version first.
