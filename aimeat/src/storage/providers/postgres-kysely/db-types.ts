@@ -1296,6 +1296,8 @@ export interface OutboundContact {
   ghii: string | null;
   id: string;
   links: Generated<Json>;
+  /** When a mail to the contact last started. Migration 0175. */
+  mailedAt: string | null;
   name: string;
   notes: string | null;
   optOutAt: string | null;

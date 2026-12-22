@@ -14,6 +14,8 @@
  *   const notifier = new MailboxNotificationService(config, storage, emailService);
  *   void notifier.notify(personalNodeId, mailboxItem);
  * @version-history
+ *   v1.7.1 -- 2026-12-23 -- A mail that did not go out ends its window with its count, so the next mail that
+ *     goes out starts a whole one (security review portion 37, change-prover).
  *   v1.7.0 -- 2026-12-22 -- The mail notice is an owner mail through mail-gate.ts: it goes to the address
  *     the account has confirmed and to no other. Both time limits are taken before the send and given
  *     back when nothing went out; the mail limit is kept in the node's storage and a reconnect does not
@@ -344,14 +346,12 @@ export class MailboxNotificationService {
   private async sendEmail(personalNodeId: string, account: GHIIRecord | null, payload: MailboxPushPayload, locale: string): Promise<boolean> {
     if (!this.email?.enabled) return false;
 
-    // One mail per personal node inside email.rate_limit_min, taken before the send. A call that finds
-    // the place taken, and a send that did not go out, give their count back, so only a sent mail holds it.
+    // One mail per personal node inside email.rate_limit_min, taken before the send. A send that did
+    // not go out clears the counter, its window included: a window that began at a failed mail would end
+    // too early for the next one. A call that finds the place taken leaves its count, which clears too.
     const windowMs = this.config.emailRateLimitMin * 60_000;
     const limited = windowMs > 0;
-    if (limited && (await mailNotices.bump(personalNodeId, { windowMs })).count > 1) {
-      await mailNotices.release(personalNodeId);
-      return false;
-    }
+    if (limited && (await mailNotices.bump(personalNodeId, { windowMs })).count > 1) return false;
 
     let sent = false;
     try {
@@ -378,7 +378,7 @@ export class MailboxNotificationService {
       getStats()?.incrementTyped('mailbox_notif_failed', 'email');
       return false;
     } finally {
-      if (limited && !sent) await mailNotices.release(personalNodeId);
+      if (limited && !sent) await mailNotices.clear(personalNodeId);
     }
   }
 

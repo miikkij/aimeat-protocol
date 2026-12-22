@@ -184,9 +184,13 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
     this.db.prepare('UPDATE outbound_contacts SET bounceCount = 0, suppressedAt = NULL, updatedAt = ? WHERE id = ?').run(at, id);
   },
 
+  async markOutboundContactMailed(this: SqliteStorage, id: string, at: string): Promise<boolean> {
+    return this.db.prepare('UPDATE outbound_contacts SET mailedAt = ? WHERE id = ? AND removedAt IS NULL').run(at, id).changes > 0;
+  },
+
   async removeOutboundContact(this: SqliteStorage, id: string, emailHash: string, at: string): Promise<void> {
     const gone = this.db.prepare(`DELETE FROM outbound_contacts WHERE id = ? AND optedOut = 0 AND bounceCount = 0 AND suppressedAt IS NULL
-      AND NOT EXISTS (SELECT 1 FROM outbound_messages m WHERE m.contactId = outbound_contacts.id AND m.channel = 'email' AND m.status = 'sent')`).run(id);
+      AND mailedAt IS NULL AND NOT EXISTS (SELECT 1 FROM outbound_messages m WHERE m.contactId = outbound_contacts.id AND m.channel = 'email' AND m.status = 'sent')`).run(id);
     if (gone.changes > 0) return;
     // The hash stands where the address was, so the unique index of owner and address still holds.
     this.db.prepare(`UPDATE outbound_contacts SET name = '', email = ?, emailHash = ?, ghii = NULL, tags = '[]', links = '[]',

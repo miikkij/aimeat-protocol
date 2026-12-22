@@ -27,6 +27,8 @@
  *   try { if (!await places.take(bookOwner, companyId)) refuse(); ... places.sharedWentOut(); }
  *   finally { await places.giveBack(); }
  * @version-history
+ *   v1.0.1 — 2026-12-23 — Every place taken moves the end of the running sends' window, so the count of
+ *     the sends under way does not start again beside them (security review portion 37, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial: the place is taken before the send, a company is counted by its id
  *     and the shared sender has a ceiling per account (security review portion 37, F-db2cc5bd75,
  *     F-84e4a6d553).
@@ -43,7 +45,10 @@ import { windowCounter } from '../ephemeral-claims.js';
 export const SHARED_SENDER_ALLOWANCES = 10;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Longer than the slowest send; a place a stopped process left behind is gone after it. */
+/**
+ * Longer than the slowest send, counted from the latest place taken. A place a stopped process left
+ * behind is gone when the account has started no send for this long.
+ */
 const IN_FLIGHT_MS = 10 * 60 * 1000;
 
 const inFlight = windowCounter('mail-daily-in-flight');
@@ -73,7 +78,7 @@ export function dailyPlaces(config: AimeatConfig, storage: Storage): DailyPlaces
       // The account's own count holds its companies' sends too, so a company's send is in both.
       let counted = 0;
       for (const k of companyId ? [own, key] : [own]) {
-        const after = await inFlight.bump(k, { windowMs: IN_FLIGHT_MS });
+        const after = await inFlight.bump(k, { windowMs: IN_FLIGHT_MS, sliding: true });
         running.push(k);
         if (k === key) counted = after.count;
       }

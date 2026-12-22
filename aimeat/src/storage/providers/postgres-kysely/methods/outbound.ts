@@ -177,9 +177,14 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     await this.db.updateTable('OutboundContact').set({ bounceCount: 0, suppressedAt: null, updatedAt: at }).where('id', '=', id).execute();
   },
 
+  async markOutboundContactMailed(this: PostgresKyselyStorage, id: string, at: string): Promise<boolean> {
+    const r = await this.db.updateTable('OutboundContact').set({ mailedAt: at }).where('id', '=', id).where('removedAt', 'is', null).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+
   async removeOutboundContact(this: PostgresKyselyStorage, id: string, emailHash: string, at: string): Promise<void> {
     const gone = await this.db.deleteFrom('OutboundContact').where('id', '=', id)
-      .where('optedOut', '=', false).where('bounceCount', '=', 0).where('suppressedAt', 'is', null)
+      .where('optedOut', '=', false).where('bounceCount', '=', 0).where('suppressedAt', 'is', null).where('mailedAt', 'is', null)
       .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM "OutboundMessage" m WHERE m."contactId" = "OutboundContact"."id" AND m."channel" = 'email' AND m."status" = 'sent')`)
       .executeTakeFirst();
     if (Number(gone.numDeletedRows ?? 0) > 0) return;

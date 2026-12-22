@@ -175,6 +175,7 @@
     "0171_push_device_state.sql": "981269a821b6a0e58e7d7f9b69464483259a61893f21a52b8728c3554d4aa25d",
     "0172_memory_totals_notices.sql": "35b262f06c5a7095a204904539e04a271cf2123585a629feec735ee8dec810ec",
     "0173_board_subscription_state.sql": "3a9d62ddad26b22e1f7957de6659ffe5ec3811cdedc432ad5508e63e552a96d3",
-    "0174_outbound_contact_marks.sql": "75b8aeba51526cd4ba7dec9473cac47685ab9e837c1652bafedc307bbe4a1ac0"
+    "0174_outbound_contact_marks.sql": "75b8aeba51526cd4ba7dec9473cac47685ab9e837c1652bafedc307bbe4a1ac0",
+    "0175_outbound_contact_mailed.sql": "c5c1ad7cf4a862f2f0b57a229b40eb77001a63df503f9bb4b444dbae5bae4e27"
   }
 }

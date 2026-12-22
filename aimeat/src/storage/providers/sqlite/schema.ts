@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-23 — outbound_contacts.mailedAt (migration 0175).
  *   2026-12-22 — outbound_contacts.optOutBy and removedAt, outbound_messages.companyId (migration 0174).
  *   2026-12-22 — The peer columns moved to schema-columns-peers.ts unchanged (max-file-lines).
  *   2026-12-22 — board_subscriptions.appGrantId and failureCount, and the reply index of board_posts (migration 0173).
@@ -727,6 +728,8 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('outbound_messages', 'companyId', 'TEXT');
   safeAddColumn('outbound_contacts', 'optOutBy', 'TEXT');
   safeAddColumn('outbound_contacts', 'removedAt', 'TEXT');
+  // When a mail to the contact last started. Mirrors Postgres 0175.
+  safeAddColumn('outbound_contacts', 'mailedAt', 'TEXT');
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_outbound_messages_company
       ON outbound_messages(ownerGhii, organismId, createdAt);

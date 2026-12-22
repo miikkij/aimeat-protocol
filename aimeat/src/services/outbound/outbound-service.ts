@@ -27,6 +27,8 @@
  *   v1.24.1 — 2026-12-23 — An invoice sent with no text of its own gets the words of the invoice's mail, in the
  *     invoice's language; it was Finnish for every seller.
  *   2026-12-23 — The invoice mail's ready words write the due date as Finnish does (22.12.2026).
+ *   2026-12-23 — A send marks its contact before the mail leaves, so a contact removed meanwhile keeps the
+ *     unsubscribe link of that mail, and one removed before it gets no mail (security review portion 37, change-prover).
  *   2026-12-22 — Security review portion 37. The unsubscribe and the bounce stop belong to the address in the
  *     owner's book and outlive the contact; the sender lifts only the opt-out they set; each write names
  *     its columns (F-f3b36c806e, F-7c897d908f, F-92d77d46cd, F-5c0bfa907d, F-9d2e9651e2). A send takes its
@@ -721,6 +723,11 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
         ...disclosureHeaders(aiDisclosure, config),
         ...(input.kind === 'marketing' ? listUnsubscribeHeaders(unsubscribeUrl) : {}),
       };
+      // From here a removal of the contact keeps the token of the link in this mail. A contact removed
+      // while the message was composed is no recipient any more.
+      if (!await storage.markOutboundContactMailed(contact.id, new Date().toISOString())) {
+        throw new OutboundError('NOT_FOUND', 404, 'Contact not found');
+      }
       // THE ORDER IS THE FEATURE. The caller's own mailbox first, then the company's server, then
       // the node's shared sender. A message a person sends is theirs, and it should look like it in
       // the recipient's inbox and in their own Sent folder; a company's server is the next best

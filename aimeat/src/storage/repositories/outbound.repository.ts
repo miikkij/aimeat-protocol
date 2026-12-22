@@ -55,8 +55,13 @@ export interface OutboundRepository {
   /** Forget the bounces and the stop. */
   clearOutboundBounce(id: string, at: string): Promise<void>;
   /**
-   * Remove a contact from the book. When the address opted out or bounced, or a message went out to it
-   * (its unsubscribe link has to keep working), the row stays with an empty card and the marks, and
+   * A mail to this contact is about to leave. From here on a removal keeps the row, because the mail
+   * carries its unsubscribe link. False when the contact is no longer in the book: nothing may leave.
+   */
+  markOutboundContactMailed(id: string, at: string): Promise<boolean>;
+  /**
+   * Remove a contact from the book. When the address opted out or bounced, or a mail to it left or is
+   * on its way (its unsubscribe link has to keep working), the row stays with an empty card and the marks, and
    * only the token lookup and reviveOutboundContact see it. Otherwise the row is deleted.
    */
   removeOutboundContact(id: string, emailHash: string, at: string): Promise<void>;

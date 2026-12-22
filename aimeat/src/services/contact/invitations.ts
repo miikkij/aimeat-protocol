@@ -12,6 +12,8 @@
  * @structure ContactInvitationError · createContactInvitation · pendingContactInvitation · cancelContactInvitation
  * @usage const { invitation, acceptUrl, emailSent } = await createContactInvitation(storage, config, { inviterName, email, message });
  * @version-history
+ *   2026-12-23 — One person's invitations are checked and written one at a time, so requests that arrive
+ *     together stay inside both limits (security review portion 37, change-prover).
  *   2026-12-22 — cancelContactInvitation: the sender withdraws their own open invitation, by its id or
  *     by its address, and the refusals name it. One person sends one address at most
  *     CONTACT_INVITE_MAX_PER_ADDRESS_DAY invitations a day, because a cancelled one no longer stops the
@@ -37,6 +39,7 @@ import { sendMail } from '../mail-gate.js';
 import { contactInviteEmail } from '../email/templates.js';
 import { takeEmailLookup } from '../email/lookup-limit.js';
 import { isValidEmail } from '../../utils/email-validator.js';
+import { RunLock } from '../workflow/engine-lock.js';
 
 /** How many invitations with no organism one person may have open at once. */
 export const CONTACT_INVITE_MAX_PENDING_PER_INVITER = 50;
@@ -47,6 +50,18 @@ export const CONTACT_INVITE_MAX_PENDING_PER_INVITER = 50;
  */
 export const CONTACT_INVITE_MAX_PER_ADDRESS_DAY = 5;
 const DAY_MS = 86_400_000;
+
+const locks = new WeakMap<Storage, RunLock>();
+
+/** Run `fn` while no other invitation of this person is checked or written, in any process of the node. */
+function inInviterOrder<T>(storage: Storage, config: AimeatConfig, inviterName: string, fn: () => Promise<T>): Promise<T> {
+  let lock = locks.get(storage);
+  if (!lock) {
+    lock = new RunLock(storage, config);
+    locks.set(storage, lock);
+  }
+  return lock.run(`contact-invite.${inviterName}`, fn);
+}
 
 /** A refusal the caller maps to its own error shape (HTTP envelope / MCP text). */
 export class ContactInvitationError extends Error {
@@ -152,6 +167,37 @@ export async function createContactInvitation(
     if (existing.ghii === inviterGhii) throw new ContactInvitationError(400, 'INVALID_INPUT', 'That address is your own account');
     throw new ContactInvitationError(409, 'ALREADY_HERE', 'That address already has an account here: add them as a contact instead');
   }
+  const { invitation, rawToken } = await inInviterOrder(storage, config, input.inviterName,
+    () => recordInvitation(storage, input, cleanEmail, emailHash));
+  const { message } = invitation;
+
+  const acceptUrl = `${config.baseUrl}/v1/invite?token=${rawToken}`;
+  const inviter = await storage.getGHII(inviterGhii);
+  const inviterName = inviter?.displayName || input.inviterName;
+
+  const emailSvc = nodeContext().email;
+  let emailSent = false;
+  if (emailSvc?.enabled) {
+    const { subject, html, text } = contactInviteEmail({
+      inviterName, acceptUrl, message,
+      // Deliberately NOT formatForPerson, and the refusal above is the reason: this door answers
+      // ALREADY_HERE to any address with a verified account, so by the time a message is built the
+      // recipient provably has no account here and therefore no stored preference. The ISO date is
+      // the one form that is unambiguous to a reader we know nothing about.
+      expiresLabel: invitation.expiresAt.slice(0, 10),
+    }, input.locale);
+    emailSent = await sendMail(emailSvc, {
+      kind: 'third-party', to: cleanEmail,
+      count: { uncounted: 'Counted as an address lookup (takeEmailLookup) before the address is read, and at most CONTACT_INVITE_MAX_PENDING_PER_INVITER open at once.' },
+    }, { form: 'html', subject, html, text }) === 'sent';
+  }
+  return { invitation, rawToken, acceptUrl, emailSent };
+}
+
+/** The two limits and the one open invitation, then the row. Called in the inviter's order. */
+async function recordInvitation(
+  storage: Storage, input: ContactInvitationInput, cleanEmail: string, emailHash: string,
+): Promise<{ invitation: InvitationRecord; rawToken: string }> {
   const sent = await ownInvitationsTo(storage, input.inviterName, cleanEmail);
   if (sent[0] && isOpen(sent[0])) {
     throw new ContactInvitationError(409, 'ALREADY_INVITED',
@@ -197,26 +243,5 @@ export async function createContactInvitation(
     meta: { kind: 'contact' },
   };
   await storage.createInvitation(invitation);
-
-  const acceptUrl = `${config.baseUrl}/v1/invite?token=${rawToken}`;
-  const inviter = await storage.getGHII(inviterGhii);
-  const inviterName = inviter?.displayName || input.inviterName;
-
-  const emailSvc = nodeContext().email;
-  let emailSent = false;
-  if (emailSvc?.enabled) {
-    const { subject, html, text } = contactInviteEmail({
-      inviterName, acceptUrl, message,
-      // Deliberately NOT formatForPerson, and the refusal above is the reason: this door answers
-      // ALREADY_HERE to any address with a verified account, so by the time a message is built the
-      // recipient provably has no account here and therefore no stored preference. The ISO date is
-      // the one form that is unambiguous to a reader we know nothing about.
-      expiresLabel: invitation.expiresAt.slice(0, 10),
-    }, input.locale);
-    emailSent = await sendMail(emailSvc, {
-      kind: 'third-party', to: cleanEmail,
-      count: { uncounted: 'Counted as an address lookup (takeEmailLookup) before the address is read, and at most CONTACT_INVITE_MAX_PENDING_PER_INVITER open at once.' },
-    }, { form: 'html', subject, html, text }) === 'sent';
-  }
-  return { invitation, rawToken, acceptUrl, emailSent };
+  return { invitation, rawToken };
 }
