@@ -16522,7 +16522,7 @@
   "notiftext.package_renewed.title": "Se renovó el servicio de actualizaciones de {name}",
   "notiftext.package_renewed.body": "Se cobraron {amount} a tu tarjeta, y las versiones nuevas siguen llegando durante {days} días más.",
   "notiftext.payment_not_delivered.title": "Se cobró un pago de {amount} y el pedido no se entregó",
-  "notiftext.payment_not_delivered.body": "No se pudo entregar el pedido y el pago no volvió al comprador, así que lo tienes tú. Devuelve el pago al comprador o entrega el pedido. Cuando hayas devuelto el dinero, abre la entrada commerce.undelivered.{session} en la página Memoria y cambia su campo status a returned. Después el comprador puede volver a pagar. Referencia del pedido: {session}.",
+  "notiftext.payment_not_delivered.body": "No se pudo entregar el pedido y el pago no volvió al comprador, así que lo tienes tú. Devuelve el pago al comprador o entrega el pedido. Devuelve en Stripe los pagos con tarjeta: no basta con cambiar la entrada en la página Memoria. Cuando hayas devuelto un pago hecho de otra forma, abre la entrada commerce.undelivered.{session} en la página Memoria y cambia su campo status a returned. Después el comprador puede volver a pagar. Referencia del pedido: {session}.",
   "notiftext.payment_not_returned_buyer.title": "Tu pago con tarjeta no completó la compra",
   "notiftext.payment_not_returned_buyer.body": "No se pudo completar la compra y el pago todavía no ha vuelto a ti. El vendedor tiene constancia de él. Ponte en contacto con el vendedor y dale la referencia del pedido {session}.",
   "notiftext.payment_returned_buyer.title": "Se devolvió tu pago con tarjeta",

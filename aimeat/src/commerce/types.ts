@@ -190,6 +190,8 @@ export interface PendingPayment {
     saved?: SavedPayment;
     /** A part of it went back to the buyer already. `amount` is then what is left. */
     partly?: boolean;
+    /** The buyer was told that the seller recorded it as returned, so the next try may take a new payment. */
+    told?: boolean;
   };
   /**
    * The seller the charge was made for, and a digest of the payment key it was made with: the key names

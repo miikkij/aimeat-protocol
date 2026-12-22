@@ -18,7 +18,8 @@
  *   seller in person can change the record, and an app or an agent only with the permissions for the
  *   owner's reserved records. The operator gets a node message of kind `system-fault`, and the seller a
  *   notification. The record carries `status: 'open'`. The seller sets it to `returned` when they sent
- *   the money back, and the payment then pays for nothing (recordSaysReturned, commerce/collect-payment.ts).
+ *   the money back on a rail the node cannot ask; a card payment is returned at Stripe, whose answer
+ *   decides (recordSaysReturned, commerce/collect-payment.ts).
  *   When a later try delivers the order with the same payment, settleUndeliveredPayment closes the record.
  * @structure RefundOutcome (re-export) · UNDELIVERED_PREFIX · refundCollected · refundSentence ·
  *   recordUndeliveredPayment · recordSaysReturned · noteWhatIsLeft · settleUndeliveredPayment
@@ -27,6 +28,8 @@
  *   if (refund.outcome === 'failed' || refund.outcome === 'not_possible') await recordUndeliveredPayment(ctx, {...});
  *   throw new CommerceError('FULFILLMENT_FAILED', 502, `... ${refundSentence(refund, session.id)}`);
  * @version-history
+ *   2026-12-22 — The record and the seller's notice say where a payment is returned: a card payment at Stripe,
+ *     any other by the record (security review portion 34, change-prover).
  *   2026-12-22 — The seller's word: a record they set to `returned` is read before its payment is used
  *     (recordSaysReturned), the record says how, and it holds what is left after a part went back
  *     (noteWhatIsLeft) (security review portion 34, change-prover).
@@ -41,6 +44,7 @@
  */
 import type { CheckoutSessionRecord, PaymentContext, PaymentHandler, RefundOutcome } from './types.js';
 import type { Storage } from '../storage/interface.js';
+import { getPaymentHandler } from './payment-handlers.js';
 import { keepPaymentRecord, readPaymentRecord, changePaymentRecord, tellOperatorOfPayment, plainText, quoted } from './payment-record.js';
 import { logger } from '../utils/logger.js';
 import { notify } from '../services/notify.js';
@@ -133,9 +137,12 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
       ? 'A checkout collected this payment and the server stopped before the sale was written, so it is not known whether the buyer received the order. '
         + 'The seller holds the money. Ask the buyer; deliver what is missing, or return the payment.'
       : 'A checkout collected this payment and could not deliver the order, and the payment was not returned. '
-        + 'The seller holds the money. Return it to the buyer, or deliver the order. When the money is back with the buyer, '
-        + 'the seller sets status of this record to "returned", signed in as themselves (the Memory page, or POST /v1/memory with this key): '
-        + 'the payment then no longer pays for the checkout, and the buyer can pay again. The node writes it by itself when the payment provider says so.',
+        + 'The seller holds the money. Return it to the buyer, or deliver the order. '
+        + (getPaymentHandler(rail)?.holds
+          ? 'Return it in the seller\'s account at the payment provider (Stripe): the node asks the provider, and writes "returned" here by itself. '
+            + 'A status set here by hand does not settle it while the provider says that the seller has the money. It does when the seller\'s payment key has changed and the provider can no longer be asked.'
+          : 'This server cannot see a payment of this kind go back. When the money is back with the buyer, '
+            + 'the seller sets status of this record to "returned", signed in as themselves (the Memory page, or POST /v1/memory with this key). The buyer can then pay again.'),
     sessionId: session.id,
     trackingCode,
     buyer,
@@ -196,7 +203,7 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
   } : {
     type: 'payment_not_delivered',
     title: `A payment of ${money} was taken and the order was not delivered`,
-    body: `The order could not be delivered and the payment did not go back to the buyer, so you hold it. Return the payment to the buyer or deliver the order. When you have returned the money, open the entry ${key} on the Memory page and change its status to returned. The buyer can then pay again. Checkout reference: ${session.id}.`,
+    body: `The order could not be delivered and the payment did not go back to the buyer, so you hold it. Return the payment to the buyer or deliver the order. Return a card payment in Stripe: changing the entry on the Memory page does not settle it. When you have returned a payment made in another way, open the entry ${key} on the Memory page and change its status to returned. The buyer can then pay again. Checkout reference: ${session.id}.`,
     i18n: { key: 'payment_not_delivered', vars: { amount: money, session: session.id } },
     // The wallet lists the purchases and sales; without a link a press did nothing.
     link: '/v1/profile?tab=wallet',
@@ -205,8 +212,8 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
 
 /**
  * Whether the seller's record of a payment says that its money is back with the buyer: the node wrote so
- * after a refund, or the seller set `status` to `returned` themselves, which is the only way to say it for
- * a payment the node cannot look up (a stablecoin transfer). Never throws: a record that cannot be read
+ * after a refund, or the seller set `status` to `returned` themselves. It settles a payment only where the
+ * provider cannot be asked (a stablecoin transfer); collect-payment.ts askHeld decides. Never throws: a record that cannot be read
  * says nothing, and that is logged.
  */
 export async function recordSaysReturned(storage: Storage, sellerGhii: string, sessionId: string, trackingCode: string): Promise<boolean> {

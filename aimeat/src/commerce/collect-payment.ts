@@ -45,14 +45,21 @@
  *   seller made by hand and a dispute they lost are money that went back. When a part went back, the rest is
  *   returned and the whole price is charged once; while the rest cannot go back, nothing is charged, and
  *   each later try starts with it. A dispute the bank has not decided stops both the use and the refund.
- *   The seller's own word counts too: a record they set to `returned` (undelivered-payment.ts) says it for a
- *   rail the node cannot ask, and for money sent back in another way. A payment is then taken again.
+ *
+ *   THE SELLER'S OWN WORD: a record they set to `returned` (undelivered-payment.ts). Where the provider can be
+ *   asked, the provider decides: when it says that the seller still has the money, nothing is charged,
+ *   delivered or refunded, and the buyer reads both answers. Where it cannot be asked (a stablecoin
+ *   transfer, an account the seller's key no longer opens), the word is taken. The buyer reads it once, in
+ *   the refusal EARLIER_PAYMENT_RETURNED, before a new payment is taken (`told`).
  * @structure CollectArgs · Collected · EarlierPaymentHeldError · heldPayment · paysFor · collectPayment ·
  *   settleHeldPayments
  * @usage
  *   try { paid = await collectPayment(ctx, handler, args, { pending: record.pendingPayments, session }); }
  *   catch (err) { if (err instanceof PossiblePaymentError || err instanceof EarlierPaymentHeldError) keep err.pending on the record; throw err; }
  * @version-history
+ *   v1.4.0 — 2026-12-22 — The provider's answer decides over the seller's record where it can be asked, and
+ *     the buyer is told once before a payment is replaced on the seller's word alone (security review portion
+ *     34, change-prover).
  *   v1.3.0 — 2026-12-22 — A held payment counts for what is left of it, less partial refunds and lost
  *     disputes, and the seller's record that says `returned` is taken as the answer (security review
  *     portion 34, change-prover).
@@ -96,10 +103,11 @@ type PaidFor = Pick<CheckoutSessionRecord, 'sellerGhii' | 'currency'> & { total:
 /** What the provider says now of one payment that was not settled. */
 type Answer =
   | { is: 'made'; pending: PendingPayment; payment: { trackingCode: string; saved?: SavedPayment; handler: PaymentHandler }; seller: Seller }
-  | { is: 'returned'; pending: PendingPayment; trackingCode: string }
+  /** `word`: only the seller's record says so, and the provider cannot be asked. */
+  | { is: 'returned'; pending: PendingPayment; trackingCode: string; word?: boolean }
   | { is: 'not_made'; pending: PendingPayment }
-  /** The seller has it, and it can be neither used nor returned from here: another payment key, no handler, or an open dispute. */
-  | { is: 'stuck'; pending: PendingPayment; disputed?: boolean }
+  /** The seller has it, and it can be neither used nor returned from here: another payment key, no handler, an open dispute, or a seller's record that says the opposite of the provider. */
+  | { is: 'stuck'; pending: PendingPayment; why?: 'disputed' | 'two_answers' }
   | { is: 'unknown'; pending: PendingPayment };
 
 /**
@@ -108,12 +116,15 @@ type Answer =
  */
 export class EarlierPaymentHeldError extends PaymentError {
   constructor(reference: string, held: PendingPayment, public pending: PendingPayment[], why: WhyHeld) {
-    super('EARLIER_PAYMENT_HELD', why === 'no_answer' ? 502 : 409, heldSentence(reference, held, why));
+    super(why === 'said_returned' ? 'EARLIER_PAYMENT_RETURNED' : 'EARLIER_PAYMENT_HELD', why === 'no_answer' ? 502 : 409, heldSentence(reference, held, why));
   }
 }
 
-/** Why a payment is still with its seller. */
-type WhyHeld = 'not_returned' | 'stuck' | 'disputed' | 'no_answer';
+/**
+ * Why nothing new is charged. `two_answers`: the seller's record says returned and the provider says held.
+ * `said_returned`: only the seller's word says so, and the buyer reads it once before they pay again.
+ */
+type WhyHeld = 'not_returned' | 'stuck' | 'disputed' | 'two_answers' | 'said_returned' | 'no_answer';
 
 /** What the buyer reads: which payment it is, that nothing new was charged, and every way on from here. */
 function heldSentence(reference: string, held: PendingPayment, why: WhyHeld): string {
@@ -121,13 +132,22 @@ function heldSentence(reference: string, held: PendingPayment, why: WhyHeld): st
   if (why === 'no_answer') {
     return `An earlier payment of ${money} for this checkout is with the seller, and the payment provider does not answer about it now. Nothing new was charged. Try again in a minute.`;
   }
-  const what = held.taken?.partly
-    ? `An earlier payment for this checkout went back to you in part, and ${money} of it is still with the seller. It could not be returned now.`
-    : why === 'disputed'
-      ? `Your bank was asked to return an earlier payment of ${money} for this checkout, and it has not decided yet.`
-      : `An earlier payment of ${money} for this checkout is with the seller, and it could not be returned now.`;
-  const next = why === 'disputed'
-    ? 'Complete this checkout again after the decision: the payment then pays for it, or you pay again. '
+  if (why === 'said_returned') {
+    return `The seller recorded that your earlier payment of ${money} for this checkout went back to you. This server cannot check that. Nothing was charged now. `
+      + 'If the money is with you, pay for this checkout again: that is a new payment of the whole price. '
+      + `If it is not, first contact the seller, or the people who run this server, with the reference ${reference}.`;
+  }
+  // A payment the provider answers for is settled there. For any other, the seller's record settles it.
+  const asked = why !== 'stuck' && !!getPaymentHandler(held.handler)?.holds;
+  const what = why === 'two_answers'
+    ? `The seller recorded that an earlier payment for this checkout went back to you, but the payment provider says that the seller still has ${money} of it.`
+    : held.taken?.partly
+      ? `An earlier payment for this checkout went back to you in part, and ${money} of it is still with the seller. It could not be returned now.`
+      : why === 'disputed'
+        ? `Your bank was asked to return an earlier payment of ${money} for this checkout, and it has not decided yet.`
+        : `An earlier payment of ${money} for this checkout is with the seller, and it could not be returned now.`;
+  const next = why === 'disputed' || why === 'two_answers'
+    ? why === 'disputed' ? 'Complete this checkout again after the decision: the payment then pays for it, or you pay again. ' : ''
     : held.taken?.partly
       ? 'A payment that went back in part does not pay for this checkout. Complete it again later: the rest is returned first, and then you pay the whole price once. '
       : why === 'not_returned'
@@ -135,7 +155,9 @@ function heldSentence(reference: string, held: PendingPayment, why: WhyHeld): st
         : '';
   return `${what} Nothing new was charged, so that you do not pay twice. ${next}`
     + `Or contact the seller, or the people who run this server, with the reference ${reference}: the seller has a record of the payment. `
-    + `When the money is back with you, the seller sets status to "returned" in their record ${UNDELIVERED_PREFIX}${reference}, and this checkout then takes a new payment. `
+    + (asked
+      ? 'The seller returns it in their account at the payment provider (Stripe), and this checkout then takes a new payment. '
+      : `When the money is back with you, the seller sets status to "returned" in their record ${UNDELIVERED_PREFIX}${reference}, and this checkout then takes a new payment. `)
     + 'If you do not want to wait, a new checkout for the same items takes a new payment, and the seller still owes you this one.';
 }
 
@@ -186,39 +208,73 @@ async function ask(ctx: PaymentContext, args: CollectArgs, pending: PendingPayme
 }
 
 /**
- * Ask what the seller still holds of a payment: their own record first, then the provider. Never a request
- * that could charge. The entry it answers with has what is left, so the caller compares and returns that.
+ * Ask what the seller still holds of a payment. The provider decides when it can be asked; the seller's own
+ * record does when it cannot (a stablecoin transfer, an account the seller's key no longer opens). When the
+ * record says returned and the provider says held, the payment is neither used nor returned: the seller may
+ * have sent the money in another way, so a refund could pay it back twice. Never a request that could charge.
+ * The entry it answers with has what is left, so the caller compares and returns that.
  */
 async function askHeld(ctx: PaymentContext, reference: string, pending: PendingPayment, taken: NonNullable<PendingPayment['taken']>): Promise<Answer> {
   const trackingCode = taken.trackingCode;
-  // The one answer for a rail that cannot look (a stablecoin transfer), for a payment on an account the
-  // seller's key no longer opens, and for money the seller sent back in another way than by a refund.
-  if (await saysReturned(ctx, pending.seller.ghii, reference, trackingCode)) return { is: 'returned', pending, trackingCode };
+  const said = await saysReturned(ctx, pending.seller.ghii, reference, trackingCode);
+  /** The seller's word, or `otherwise` when they said nothing. */
+  const word = (otherwise: Answer): Answer => (said ? { is: 'returned', pending, trackingCode, word: true } : otherwise);
   const handler = getPaymentHandler(pending.handler);
-  if (!handler) return { is: 'stuck', pending };
+  if (!handler) return word({ is: 'stuck', pending });
   const psp = await readPsp(ctx.storage, pending.seller.ghii);
   const seller: Seller = { ghii: pending.seller.ghii, owner: pending.seller.owner, psp };
   const made = (p: PendingPayment): Answer => ({ is: 'made', pending: p, payment: { trackingCode, saved: taken.saved, handler }, seller });
-  if (!handler.holds) return made(pending);
+  if (!handler.holds) return word(made(pending));
   // A seller who changed their payment key: the payment is on the account the earlier one opens.
-  if (sellerAccountMark(ctx.config, psp) !== pending.seller.account) return { is: 'stuck', pending };
+  if (sellerAccountMark(ctx.config, psp) !== pending.seller.account) return word({ is: 'stuck', pending });
   try {
     const now = await handler.holds(ctx, { trackingCode, seller });
     if (!now.held) return { is: 'returned', pending, trackingCode };
     const left = now.left === undefined ? pending : { ...pending, amount: now.left, taken: { ...taken, partly: true } };
     // Not used and not returned while the bank decides: a delivery now could end without the money.
-    return now.disputed ? { is: 'stuck', pending: left, disputed: true } : made(left);
+    if (now.disputed) return { is: 'stuck', pending: left, why: 'disputed' };
+    return said ? { is: 'stuck', pending: left, why: 'two_answers' } : made(left);
   } catch (err) {
     logger.warn('[commerce] the provider did not say whether the seller still holds an earlier payment', { reference, seller: seller.ghii, trackingCode: taken.trackingCode, error: String(err) });
-    return { is: refused(err) ? 'stuck' : 'unknown', pending };
+    return refused(err) ? word({ is: 'stuck', pending }) : { is: 'unknown', pending };
   }
 }
 
-/** The seller's record of a payment says its money went back. The seller's word is taken, and logged. */
+/** Whether the seller's record of a payment says that its money went back. Logged: the payment is not used then. */
 async function saysReturned(ctx: PaymentContext, sellerGhii: string, reference: string, trackingCode: string): Promise<boolean> {
   const said = await recordSaysReturned(ctx.storage, sellerGhii, reference, trackingCode);
   if (said) logger.warn('[commerce] an earlier payment is not used: the seller\'s record says that its money went back', { reference, seller: sellerGhii, trackingCode });
   return said;
+}
+
+/**
+ * The refusal the buyer reads once before a new payment replaces one that only the seller's word calls
+ * returned, or null. They were told that completing again charges nothing more, and a card would be charged
+ * with no step of theirs in between. `pending` is the purchase's list, with those payments marked as told.
+ */
+function tellOnce(reference: string, answers: Answer[], pending: PendingPayment[]): EarlierPaymentHeldError | null {
+  const word = answers.filter(a => a.is === 'returned' && a.word && !a.pending.taken?.told).map(a => a.pending);
+  if (!word.length) return null;
+  const told = pending.map(p => (word.includes(p) ? { ...p, taken: { ...p.taken!, told: true } } : p));
+  return new EarlierPaymentHeldError(reference, word[0]!, told, 'said_returned');
+}
+
+/** The entry of a payment made for the purchase as it is now, for a refusal that names it. */
+function entryOf(ctx: PaymentContext, handler: PaymentHandler, args: CollectArgs, session: CheckoutSessionRecord, trackingCode: string): PendingPayment {
+  const seller = { ghii: session.sellerGhii, owner: session.sellerOwner, psp: args.seller?.psp };
+  return heldPayment(ctx, { handler: handler.id, seller, amount: args.amount, currency: args.currency, trackingCode });
+}
+
+/**
+ * Refuse a payment the provider just answered as held (a repeated charge, a card page) when the seller's
+ * record of it says returned. It goes on the purchase's list, beside `others`, so the next try asks again.
+ */
+async function refuseTwoAnswers(
+  ctx: PaymentContext, handler: PaymentHandler, args: CollectArgs, session: CheckoutSessionRecord, trackingCode: string, others: PendingPayment[],
+): Promise<void> {
+  if (!await saysReturned(ctx, session.sellerGhii, args.reference, trackingCode)) return;
+  const held = entryOf(ctx, handler, args, session, trackingCode);
+  throw new EarlierPaymentHeldError(args.reference, held, [...others, held], 'two_answers');
 }
 
 /** Keep the seller's record of a payment that stays with them: what is left of it, or a new record when there is none. */
@@ -281,7 +337,7 @@ async function settleOthers(ctx: PaymentContext, session: CheckoutSessionRecord,
   const seen = new Set<string | undefined>([keep]);
   for (const a of answers) {
     if (a.is === 'stuck') {
-      await recordHeld(ctx, session, a.pending, { outcome: 'not_possible', detail: a.disputed ? 'The buyer\'s bank has not decided about this payment yet.' : 'This server cannot reach the payment with the seller\'s present payment settings.' });
+      await recordHeld(ctx, session, a.pending, { outcome: 'not_possible', detail: a.why === 'disputed' ? 'The buyer\'s bank has not decided about this payment yet.' : 'This server cannot reach the payment with the seller\'s present payment settings.' });
       still.push(a.pending);
     }
     if (a.is === 'made' && !seen.has(a.payment.trackingCode)) {
@@ -324,7 +380,8 @@ export async function collectPayment(
     // The card page is read before anything goes back: it may be the payment the seller holds.
     const page = await handler.collect(ctx, args);
     const own = answers.find(a => a.pending.taken?.trackingCode === page.trackingCode);
-    const pays = own ? own.is === 'made' && !own.pending.taken?.partly : !await saysReturned(ctx, session.sellerGhii, args.reference, page.trackingCode);
+    const pays = !own || (own.is === 'made' && !own.pending.taken?.partly);
+    if (!own) await refuseTwoAnswers(ctx, handler, args, session, page.trackingCode, pendings);
     const stillHeld = await settleOthers(ctx, session, answers, pays ? page.trackingCode : undefined);
     if (pays) return { ...page, handler, ...(own ? { wasHeld: true } : {}), stillHeld };
     // The page's payment went back, or a part of it did and the rest goes back now: it is no payment.
@@ -335,6 +392,8 @@ export async function collectPayment(
 
   const payment = answers.find((a): a is Extract<Answer, { is: 'made' }> => a.is === 'made'
     && paysFor(a.pending, { sellerGhii: session.sellerGhii, currency: args.currency, total: args.amount }));
+  const tell = payment ? null : tellOnce(args.reference, answers, pendings);
+  if (tell) throw tell;
   const still = await settleOthers(ctx, session, answers, payment?.payment.trackingCode);
   if (payment) return { ...payment.payment, ...(payment.pending.taken ? { wasHeld: true } : {}), stillHeld: still };
   if (still.length) throw new EarlierPaymentHeldError(args.reference, still[0]!, still, whyHeld(answers, still[0]!));
@@ -349,13 +408,14 @@ export async function collectPayment(
 }
 
 /**
- * The buyer's new payment. When the provider answers with one that went back, by its own word or by the
- * seller's, a new charge, because the buyer asked to pay. Of one that went back in part, the rest first.
+ * The buyer's new payment. When the provider answers with one that went back, a new charge, because the buyer
+ * asked to pay. Of one that went back in part, the rest first. One the provider says is held, and the
+ * seller's record says is returned, delivers nothing and is followed by no charge.
  */
 async function collectNew(ctx: PaymentContext, handler: PaymentHandler, args: CollectArgs, session: CheckoutSessionRecord): Promise<Collected> {
   const collect = async (a: CollectArgs): Promise<Collected> => {
     const made = { ...await handler.collect(ctx, a), handler };
-    if (await saysReturned(ctx, session.sellerGhii, args.reference, made.trackingCode)) throw new ReturnedPaymentError(made.trackingCode);
+    await refuseTwoAnswers(ctx, handler, args, session, made.trackingCode, []);
     return made;
   };
   try {
@@ -372,8 +432,7 @@ async function collectNew(ctx: PaymentContext, handler: PaymentHandler, args: Co
 
 /** Return what is left of a repeated charge that is not on the purchase's list. Throws EarlierPaymentHeldError when it stays. */
 async function returnRest(ctx: PaymentContext, handler: PaymentHandler, args: CollectArgs, session: CheckoutSessionRecord, trackingCode: string): Promise<void> {
-  const seller = { ghii: session.sellerGhii, owner: session.sellerOwner, psp: args.seller?.psp };
-  const held = heldPayment(ctx, { handler: handler.id, seller, amount: args.amount, currency: args.currency, trackingCode });
+  const held = entryOf(ctx, handler, args, session, trackingCode);
   const answers = [await askHeld(ctx, args.reference, held, held.taken!)];
   if (answers[0]!.is === 'unknown') throw new EarlierPaymentHeldError(args.reference, held, [held], 'no_answer');
   const still = await settleOthers(ctx, session, answers, undefined);
@@ -396,6 +455,8 @@ export async function settleHeldPayments(ctx: PaymentContext, session: CheckoutS
   for (const p of all) if (p.taken) answers.push(await askHeld(ctx, session.id, p, p.taken));
   const pays = session.total > 0 ? answers.find(a => a.is === 'made' && paysFor(a.pending, session))?.pending ?? null : null;
   if (pays) return { pays, pending: all, refusal: null };
+  const tell = session.total > 0 ? tellOnce(session.id, answers, all) : null;
+  if (tell) return { pays: null, pending: tell.pending, refusal: tell };
   const silent = answers.filter(a => a.is === 'unknown').map(a => a.pending);
   const still = [...silent, ...await settleOthers(ctx, session, answers, undefined)];
   const pending = [...others, ...still];
@@ -405,6 +466,6 @@ export async function settleHeldPayments(ctx: PaymentContext, session: CheckoutS
 /** Why a payment is still with its seller: the refund did not go through, it cannot be reached from here, its bank decides, or nobody answers. */
 function whyHeld(answers: Answer[], held: PendingPayment): WhyHeld {
   const a = answers.find(x => x.pending === held);
-  if (a?.is === 'stuck') return a.disputed ? 'disputed' : 'stuck';
+  if (a?.is === 'stuck') return a.why ?? 'stuck';
   return a?.is === 'unknown' ? 'no_answer' : 'not_returned';
 }

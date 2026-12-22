@@ -24,6 +24,7 @@ import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { homeSignIn } from './helpers/home-sign-in.js';
+import { sameJson } from './helpers/same-json.js';
 import { NODE_ID, BASE, appGrantToken, assert, auth, harness, json } from './helpers/purpose-kit.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -54,7 +55,7 @@ async function copyOf(token: string, key: string): Promise<Copy | null> {
     return d.exists ? { value: d.value, version: d.version, visibility: d.visibility, tags: d.tags ?? [] } : null;
 }
 const both = async (key: string) => ({ owner: await copyOf(alice.token, key), agent: await copyOf(bot.token, key) });
-const same = (a: unknown, b: unknown, msg: string) => assert(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`);
+const same = (a: unknown, b: unknown, msg: string) => assert(sameJson(a, b), `${msg}: ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`);
 
 /** The same key at the owner and at the agent, with equal versions, so a version check cannot tell them apart. */
 async function twoCopies(name: string): Promise<{ key: string; owner: Copy; agent: Copy }> {

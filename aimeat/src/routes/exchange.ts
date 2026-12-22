@@ -512,11 +512,9 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   /** Decide a proposal (services/exchange/proposals.ts, which aimeat_exchange_proposal_decide runs too). */
-  async function decide(req: Request, res: Response, decision: ProposalDecision) {
-    const owner = req.auth!.owner;
-    const done = await decideProposal({ storage, config }, {
-      id: typeof req.params.id === 'string' ? req.params.id : '', owner, principal: resolveIdentity(req.auth!, config.nodeId), decision,
-    });
+  async function decide(auth: NonNullable<Request['auth']>, id: string, res: Response, decision: ProposalDecision) {
+    const owner = auth.owner;
+    const done = await decideProposal({ storage, config }, { id, owner, principal: resolveIdentity(auth, config.nodeId), decision });
     if (!done.ok) return res.status(done.status).json(error(config.nodeId, done.code, done.message));
     if (done.notice) await notify(owner, done.notice.to, done.notice.subject, done.notice.body);
     return res.json(success(config.nodeId, {
@@ -525,13 +523,13 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
   }
 
   /** POST /v1/exchange/proposals/:id/accept — the COUNTERPARTY accepts → supersede (archive old + mint new). */
-  router.post('/v1/exchange/proposals/:id/accept', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req, res, 'accept'));
+  router.post('/v1/exchange/proposals/:id/accept', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req.auth!, req.params.id as string, res, 'accept'));
 
   /** POST /v1/exchange/proposals/:id/decline — the counterparty declines (no change). */
-  router.post('/v1/exchange/proposals/:id/decline', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req, res, 'decline'));
+  router.post('/v1/exchange/proposals/:id/decline', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req.auth!, req.params.id as string, res, 'decline'));
 
   /** POST /v1/exchange/proposals/:id/withdraw — the PROPOSER withdraws their own pending proposal. */
-  router.post('/v1/exchange/proposals/:id/withdraw', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req, res, 'withdraw'));
+  router.post('/v1/exchange/proposals/:id/withdraw', requireAuth(), requireScope('exchange:write'), (req: Request, res: Response) => decide(req.auth!, req.params.id as string, res, 'withdraw'));
 
   /** GET /v1/exchange/entitlements/history — the caller-owner's PAST (archived/superseded) contracts as consumer. */
   router.get('/v1/exchange/entitlements/history', requireAuth(), requireScope('exchange:read'), async (req: Request, res: Response) => {

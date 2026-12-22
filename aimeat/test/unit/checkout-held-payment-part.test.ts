@@ -11,6 +11,8 @@
  * @structure a part went back · a dispute · the seller's record · the card page
  * @usage cd aimeat && pnpm exec vitest run test/unit/checkout-held-payment-part.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The provider decides over the seller's record, and the buyer is told before a new
+ *     payment (round 5). "On a card" asserted a second charge before.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34, change-prover round 4).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -142,11 +144,45 @@ describe('the seller\'s record says that the money went back', () => {
     return s.id;
   };
 
-  it('on a rail the node cannot ask: the seller sets it in person, and the buyer pays again, once', async () => {
+  it('on a rail the node cannot ask: the buyer reads it once with nothing charged, and then pays again, once', async () => {
     const id = await coinHeld();
     expect(await say(id, 'returned')).toMatchObject({ ok: true });
+    const r = await pay(id, 'proof-2', 'unit.coin');
+    expect(r).toMatchObject({ ok: false, code: 'EARLIER_PAYMENT_RETURNED', status: 409 });
+    expect(r.message).toMatch(/seller recorded that your earlier payment of 5\.00 EUR.*went back to you.*Nothing was charged now.*a new payment of the whole price/s);
+    expect(r.message).toContain(id);
+    expect([collected, shop.delivered]).toEqual([1, []]);
     expect(await pay(id, 'proof-2', 'unit.coin')).toMatchObject({ ok: true });
     expect([collected, shop.delivered]).toEqual([2, ['book']]);
+  });
+
+  it('on that rail, and the buyer goes to the card page: told once before a page opens', async () => {
+    const id = await coinHeld();
+    await say(id, 'returned');
+    const open = async () => settleBeforeCardPage({ config: shop.config, storage: shop.storage }, await shop.read(id), 'https://shop.test/back');
+    await expect(open()).rejects.toMatchObject({ code: 'EARLIER_PAYMENT_RETURNED', statusCode: 409 });
+    expect((await open()).paid).toBeUndefined();
+  });
+
+  it('a word the seller takes back after the buyer was told: the held payment pays', async () => {
+    const id = await coinHeld();
+    await say(id, 'returned');
+    expect(await pay(id, 'proof-2', 'unit.coin')).toMatchObject({ code: 'EARLIER_PAYMENT_RETURNED' });
+    await say(id, 'open');
+    expect(await pay(id, 'proof-2', 'unit.coin')).toMatchObject({ ok: true });
+    expect(collected).toBe(1);
+  });
+
+  it('on a card whose seller has a new key: told once, and then the card is charged', async () => {
+    const id = await held();
+    const psp = (await shop.storage.getMemory(ALICE, 'commerce.psp'))!;
+    await shop.storage.setMemory({ ...psp, value: { provider: 'stripe', secretKey: 'sk_test_another' }, version: psp.version + 1 });
+    expect(await pay(id)).toMatchObject({ ok: false, code: 'EARLIER_PAYMENT_HELD' });
+    await say(id, 'returned');
+    expect(await pay(id, 'pm_other')).toMatchObject({ ok: false, code: 'EARLIER_PAYMENT_RETURNED' });
+    expect(stripe.intents.size).toBe(1);
+    expect(await pay(id, 'pm_other')).toMatchObject({ ok: true });
+    expect([stripe.intents.size, shop.delivered]).toEqual([2, ['book']]);
   });
 
   it('the answer to a changed checkout tells the seller where to say it', async () => {
@@ -157,6 +193,7 @@ describe('the seller\'s record says that the money went back', () => {
     expect(r.message).toContain(`the seller sets status to "returned" in their record commerce.undelivered.${id}`);
     expect(String((await records())[0]!.about)).toContain('"returned"');
     await say(id, 'returned');
+    expect(await pay(id, 'proof-2', 'unit.coin')).toMatchObject({ code: 'EARLIER_PAYMENT_RETURNED' });
     expect(await pay(id, 'proof-2', 'unit.coin')).toMatchObject({ ok: true });
     expect(collected).toBe(2);
   });
@@ -176,11 +213,43 @@ describe('the seller\'s record says that the money went back', () => {
     expect(collected).toBe(1);
   });
 
-  it('on a card: the same card is charged again, also when Stripe repeats the first charge', async () => {
+  it.each(['pm_card', 'pm_other'])('on a card Stripe can be asked about (%s): nothing is charged or delivered, and the buyer reads both answers', async (card) => {
     const id = await held();
+    expect(String((await records())[0]!.about)).toMatch(/Return it in the seller's account at the payment provider.*set here by hand does not settle it/s);
     await say(id, 'returned');
-    expect(await pay(id)).toMatchObject({ ok: true });
-    expect([stripe.intents.size, shop.delivered]).toEqual([2, ['book']]);
+    for (let i = 0; i < 2; i++) {
+      const r = await pay(id, card);
+      expect(r).toMatchObject({ ok: false, code: 'EARLIER_PAYMENT_HELD', status: 409 });
+      expect(r.message).toMatch(/seller recorded that an earlier payment.*went back to you, but the payment provider says that the seller still has 5\.00 EUR of it.*Nothing new was charged.*returns it in their account at the payment provider \(Stripe\).*a new checkout/s);
+      expect(r.message).not.toMatch(/sets status/);
+    }
+    expect([stripe.held(), stripe.intents.size, shop.delivered]).toEqual([500, 1, []]);
+    stripe.refundByHand(first());
+    expect(await pay(id, card)).toMatchObject({ ok: true });
+    expect([stripe.held(), stripe.intents.size, shop.delivered]).toEqual([500, 2, ['book']]);
+  });
+
+  it('on a card whose payment is not on the checkout\'s list any more: a repeated charge is refused the same way', async () => {
+    const id = await held();
+    await shop.edit(id, cur => ({ ...cur, pendingPayments: undefined }));
+    await say(id, 'returned');
+    expect(await pay(id)).toMatchObject({ ok: false, code: 'EARLIER_PAYMENT_HELD' });
+    expect([stripe.intents.size, shop.delivered]).toEqual([1, []]);
+    expect((await shop.read(id)).pendingPayments).toHaveLength(1);
+  });
+
+  it('on a paid card page: the same page delivers nothing, and no new page opens', async () => {
+    const s = await shop.open(['book']);
+    const page = await shop.page(s);
+    stripe.payPage(page);
+    shop.broken.set('book', 'the press stopped');
+    refuseRefunds(1);
+    await pay(s.id, page, PAGE);
+    shop.broken.clear();
+    await say(s.id, 'returned');
+    expect(await pay(s.id, page, PAGE)).toMatchObject({ ok: false, code: 'EARLIER_PAYMENT_HELD' });
+    await expect(settleBeforeCardPage({ config: shop.config, storage: shop.storage }, await shop.read(s.id), 'https://shop.test/back')).rejects.toMatchObject({ code: 'EARLIER_PAYMENT_HELD' });
+    expect([stripe.held(), stripe.intents.size, shop.delivered]).toEqual([500, 1, []]);
   });
 });
 

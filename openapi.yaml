@@ -43786,7 +43786,7 @@ paths:
         '404':
           description: SESSION_NOT_FOUND
         '409':
-          description: SESSION_NOT_OPEN, NOTHING_TO_PAY, or EARLIER_PAYMENT_HELD (an earlier payment of this checkout is with the seller, does not pay for it as it is now, and could not be returned; the message says what to do)
+          description: SESSION_NOT_OPEN, NOTHING_TO_PAY, or EARLIER_PAYMENT_HELD (an earlier payment of this checkout is with the seller, does not pay for it as it is now, and could not be returned; the message says what to do), or EARLIER_PAYMENT_RETURNED (only the seller's word says that an earlier payment went back; answered once, and the next call opens the page)
         '502':
           description: EARLIER_PAYMENT_HELD - the payment provider does not answer about an earlier payment of this checkout; try again in a minute
   /v1/commerce/subscriptions:
@@ -43905,9 +43905,13 @@ paths:
         (502 with the same code while the payment provider does not answer about it). It pays only while
         the whole price is still with the seller: when the seller refunded a part by hand, the rest is
         returned and the price is charged once, and while the buyer's bank has not decided a dispute the
-        answer is 409. A payment the provider cannot be asked about, or one returned in another way, is
-        settled by the seller's own word: they set `status` to `returned` in their memory record
-        `commerce.undelivered.{session id}`, and the next completion takes a new payment. A checkout that changed while this
+        answer is 409. Where the payment provider can be asked (Stripe), its answer decides: when the
+        seller's record says that the payment went back and the provider says that the seller has it, the
+        answer is 409 EARLIER_PAYMENT_HELD with both facts, and nothing is charged or delivered. Where it
+        cannot be asked (a stablecoin transfer, a seller who changed their payment key), the seller sets
+        `status` to `returned` in their memory record `commerce.undelivered.{session id}`. The buyer then
+        gets 409 EARLIER_PAYMENT_RETURNED once, with the amount and the reference and nothing charged,
+        and the next completion takes a new payment. A checkout that changed while this
         request was completing it answers 409 SESSION_CHANGED and charges nothing. A
         retry whose payment is the one that was refunded (the same card page, or the same charge
         answered again) is refused with 402 PAYMENT_REFUNDED; paying again completes it, and a card

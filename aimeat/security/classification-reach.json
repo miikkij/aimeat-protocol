@@ -101,6 +101,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A node-written payables ledger: read-to-update and owner listing."
     },
+    "src/commerce/payment-record.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-22 (security review portion 34), the node's own read: the seller's record of one payment (commerce.undelivered.*), read by the next completion of the same checkout to learn whether the seller marked the money as returned. No content goes to the caller."
+    },
     "src/commerce/platform-fee-writers.ts": {
       "reads": {
         "listAllMemoryPages": 1

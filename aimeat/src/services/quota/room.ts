@@ -113,6 +113,7 @@ export function fileRoom({ storage, config }: Deps, holder: string, adds: number
 
 /** The bytes this process is adding for one holder: every write under way, the ones that hold no lock, and the ones just done. */
 interface UnderWay { all: number; unlocked: number; done: Array<{ at: number; bytes: number }> }
+// process-local: a second process counts its own writes. EDGE_VALUES of free room, and the lock near the quota, hold both together.
 const underWay = new Map<string, UnderWay>();
 /** How long a write that is done is remembered: longer than any write takes from its measurement to its end. */
 const DONE_MS = 60_000;
@@ -126,7 +127,9 @@ function enter(ask: Pick<RoomAsk, 'store' | 'holder' | 'adds'>): { now: UnderWay
   const id = `${ask.store}:${ask.holder}`;
   const now = underWay.get(id) ?? { all: 0, unlocked: 0, done: [] };
   underWay.set(id, now);
-  while (now.done.length && now.done[0]!.at <= performance.now() - DONE_MS) now.done.shift();
+  const since = performance.now() - DONE_MS;
+  const kept = now.done.findIndex(d => d.at > since);
+  if (kept !== 0) now.done.splice(0, kept < 0 ? now.done.length : kept);
   now.all += ask.adds;
   return { now, leave: () => { now.all -= ask.adds; now.done.push({ at: performance.now(), bytes: ask.adds }); } };
 }

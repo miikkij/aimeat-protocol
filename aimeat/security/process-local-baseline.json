@@ -1,6 +1,10 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/services/quota/room.ts :: map :: underWay": {
+      "count": 1,
+      "reason": "The bytes this process is adding for one holder now or added in the last minute, so an ordinary write takes no lock. A second process counts its own; a write near the quota takes the holder's lock in storage and asks again there, which holds both. Only a file sent over the network by two processes at the same moment can take the same last room (2026-12-22)."
+    },
     "src/services/company/company-smtp.ts :: map :: TOKEN_SOURCES": {
       "count": 1,
       "reason": "The Entra ID access tokens of companies that sign in to their own mail server with an app registration, kept until shortly before they expire. A second process fetches its own token once; nothing breaks (2026-12-20)."
