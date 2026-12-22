@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:53368b74a44325db4b1efcb4"
+      "digest": "sha256:3d42b8bdbd29b60542febffa"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-22",
@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:d9fbf2870b80ecc867f48454"
+      "digest": "sha256:9ce9b857d3dfe2c27eb7c0c1"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-22",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:d377b8687fc4506ea8b87b14"
+      "digest": "sha256:bdcb62b88e42d32d4cc19f5c"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-22",
@@ -148,10 +148,10 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:3d8a6ded7150cdcbfb28636d"
+      "digest": "sha256:defe19418772f38df6e7704f"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:c1d59c8d1a046a7716271d92"
+      "digest": "sha256:b7838304e3078c1e7f25a169"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-21",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:daabb830158c9c53ed79af3a"
+      "digest": "sha256:ea74582dc774b69cafdd6e87"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-22",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:425c247b9e9f398279b37e31"
+      "digest": "sha256:c0bb80ffb4a7a8d3173a6c04"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-22",
@@ -275,10 +275,10 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:2a6c7ab217fbb598f7cdc7c3"
+      "digest": "sha256:7a9b370d9f986f9c91ca7dd8"
     },
     "14. Economy, marketplace and payments": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/tool-catalog/definitions/commerce.ts",
         "aimeat/src/tool-catalog/definitions/exchange.ts",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:eed84af7fe70d6d8dd27242e"
+      "digest": "sha256:a6114b910b8c6acfbb74df84"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-22",
@@ -801,9 +801,14 @@
       "holds": "10c. A line input larger than one memory value is refused 413 QUOTA_EXCEEDED"
     },
     {
-      "quote": "a new one counts toward the account's memory key limit and quota (413 `QUOTA_EXCEEDED`)",
-      "holder": "aimeat/test/unit/checkout-session-record.test.ts",
-      "holds": "a new session past the account key limit is refused 413"
+      "quote": "You can buy when your memory is full",
+      "holder": "aimeat/test/unit/checkout-full-memory.test.ts",
+      "holds": "is opened, changed and paid, and the seller, whose memory is full too, has the order"
+    },
+    {
+      "quote": "the checkouts a full account opens in 24 hours hold at most two memory values together",
+      "holder": "aimeat/test/unit/checkout-full-memory.test.ts",
+      "holds": "a full account opens two memory values of checkouts in a day, then is refused in words that say what to do"
     },
     {
       "quote": "opening checkouts is counted per account at the memory write rate (429 `RATE_LIMITED`)",
@@ -928,7 +933,7 @@
       "aimeat/src/services/consent/organism-member.ts": "fe4af1ef7a155cdb",
       "aimeat/src/services/consent/write.ts": "3b51f3f6fcb9bb9a",
       "aimeat/src/routes/consent.ts": "70e28e2387a4ad34",
-      "aimeat/src/routes/app-grants.ts": "4e04e8c882e995f4",
+      "aimeat/src/routes/app-grants.ts": "0e5d0c38c930afcd",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
       "aimeat/src/services/publish-gate.ts": "cd5ee0a0b03ff157",
       "aimeat/src/services/internet-opening/opening-door.ts": "41a835d8a373d62d",
@@ -954,7 +959,7 @@
       "aimeat/src/services/group-shares.ts": "ce429683ca7eb46f",
       "aimeat/src/routes/sharing-groups.ts": "1cc9beabd748b2ce",
       "aimeat/src/services/db/data-wallet-db-service.ts": "cf2aec965e6cbd47",
-      "aimeat/src/routes/parties.ts": "9498a48235a10e5b",
+      "aimeat/src/routes/parties.ts": "040ad92462335653",
       "aimeat/src/routes/account-events.ts": "8d72e9e3074424b0",
       "aimeat/src/routes/permissions.ts": "cbf84ba6e47bd9d9"
     },
@@ -962,8 +967,8 @@
       "aimeat/src/routes/memory.ts": "7f04e5dd4346b09f",
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
-      "aimeat/src/routes/storage-files.ts": "1c709d65c9208424",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
+      "aimeat/src/routes/storage-files.ts": "11835baadafb86ee",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6293c7d2d768fdd3",
       "aimeat/src/services/memory-bin-sweep.ts": "f52473451c0130f9",
       "aimeat/src/services/schema-lock-rule.ts": "cdd24287062eb450",
       "aimeat/src/services/librarian.ts": "49bd69ef98a000db",
@@ -1003,7 +1008,7 @@
       "aimeat/src/services/knowledge/package-import.ts": "c585e3ef02995979",
       "aimeat/src/services/knowledge/package-links.ts": "5a87a3b7dcd501e0",
       "aimeat/src/services/knowledge/package-read.ts": "4f9cae89a676470a",
-      "aimeat/src/services/knowledge/package-write.ts": "e918c5087bb154b7",
+      "aimeat/src/services/knowledge/package-write.ts": "e2108bfef60b3987",
       "aimeat/src/services/knowledge/publish-ask.ts": "1b743e7f5fc92eee",
       "aimeat/src/services/knowledge/restrict-audience-keep.ts": "a02ed75567223728",
       "aimeat/src/services/knowledge/review-reach.ts": "9f91f2540d55f3a9",
@@ -1021,9 +1026,9 @@
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60",
       "aimeat/src/services/agent/task-start-write.ts": "12935df1560a57a5",
       "aimeat/src/services/agent/stop.ts": "e6ff42364f838313",
-      "aimeat/src/services/agent/proposals.ts": "b16f75f1d3d51cfa",
+      "aimeat/src/services/agent/proposals.ts": "d688ed6ac18ba4ab",
       "aimeat/src/services/task/start-op.ts": "59eb972531f2bbc6",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6293c7d2d768fdd3",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/tool-catalog/definitions/crew.ts": "73e3f27180c8eb0e",
       "aimeat/src/routes/agent-tasks/completion.ts": "02998bcb50a287ce",
@@ -1071,7 +1076,7 @@
       "aimeat/src/tool-catalog/definitions/packages.ts": "b4fdc5fc425ce562",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",
       "aimeat/src/routes/signals.ts": "9fc40b4ea0c3fdf4",
-      "aimeat/src/routes/commerce-ucp.ts": "61be124c31e96974",
+      "aimeat/src/routes/commerce-ucp.ts": "1b04911d6ad2781f",
       "aimeat/src/routes/commerce-acp.ts": "13367056cc82591d",
       "aimeat/src/services/packages/sale/package-grant-keys.ts": "4d12a77ca4529334",
       "aimeat/src/services/packages/sale/package-grant-key-migration.ts": "ca0356afbf8f65f3"
@@ -1105,7 +1110,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
       "aimeat/src/routes/apps/read.ts": "994b315e2cab9cb4",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "05f19c3e8c349423",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "7a1d381f664d635d",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
@@ -1148,7 +1153,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "5258302e5ac0b9a5",
+      "aimeat/src/data/library-packs/sdk.ts": "e776504fd8e3bf39",
       "aimeat/src/data/library-packs/translations.ts": "80082f90fca63207",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
@@ -1210,7 +1215,7 @@
       "aimeat/src/services/notifications/operator-alerts.ts": "c17d211b703b9040",
       "aimeat/src/services/notifications/push-devices.ts": "dee6729c8c5160dc",
       "aimeat/src/services/notifications/push-send.ts": "2375117d35176f19",
-      "aimeat/src/services/notifications/recipient-words.ts": "75bc4beba5d8cbad",
+      "aimeat/src/services/notifications/recipient-words.ts": "be5e735aefd98343",
       "aimeat/src/services/notifications/retention.ts": "20388a33e06b95a2",
       "aimeat/src/services/notifications/settings.ts": "c56720b64472bff0",
       "aimeat/src/services/notifications/sweeps.ts": "b6e674d6d473c2db",
@@ -1227,18 +1232,18 @@
       "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
     },
     "14. Economy, marketplace and payments": {
-      "aimeat/src/tool-catalog/definitions/commerce.ts": "d1efdcb6b729001e",
-      "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
+      "aimeat/src/tool-catalog/definitions/commerce.ts": "11b299c76639c840",
+      "aimeat/src/tool-catalog/definitions/exchange.ts": "b2b8c180f258d8be",
       "aimeat/src/routes/commerce-webhooks.ts": "eb7d6fb62c9695f2",
       "aimeat/src/services/morsel.ts": "d09683980cbcdf61",
-      "aimeat/src/routes/commerce.ts": "4bd8fa2185f54525",
-      "aimeat/src/routes/exchange.ts": "12cb29d56551dfc4",
+      "aimeat/src/routes/commerce.ts": "cbeb9bd3bf5fe3c7",
+      "aimeat/src/routes/exchange.ts": "ba5842592bf302bd",
       "aimeat/src/routes/commerce-beneficiaries.ts": "79763bbb87c6c7a0",
       "aimeat/src/routes/disputes.ts": "719eaf81aa8d592f",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/services/trust.ts": "e55c6af6aab06fe2",
       "aimeat/src/routes/agents/purchase-limit.ts": "82611e1a35a3d719",
-      "aimeat/src/commerce/session-record.ts": "b210bdf087127315"
+      "aimeat/src/commerce/session-record.ts": "6467bf634bb33c34"
     },
     "15. Bookkeeping and business": {
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
