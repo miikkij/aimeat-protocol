@@ -33,6 +33,8 @@
  * @structure pageHostRouter(config, storage) — GET /p/_/holder.js · GET/HEAD /p/:token/{*path} (the holder, index.html, the page's files)
  * @usage app.use(pageHostRouter(config, storage)); // only answers on the page host
  * @version-history
+ *   v1.2.1 — 2026-12-22 — A refusal is readable in the frame that asked: it kept the node-wide
+ *     X-Frame-Options, so the browser showed "refused to connect" and the reason was never seen.
  *   v1.2.0 - 2026-12-11 - An app of this node may frame the holder and the page: both policies name
  *     `*.<appHost>` in frame-ancestors beside the apex. An app showed a page's raw fields instead.
  *   v1.1.2 — 2026-10-27 — A file only the page owner's family may open is served for the published page
@@ -178,6 +180,10 @@ export function pageHostRouter(config: AimeatConfig, storage: Storage): Router {
 
     const serve = async (req: Request, res: Response): Promise<void> => {
         if (!req.pageOrigin || !csp) { sendText(res, 404, 'Not found'); return; }
+        // Set before the first refusal: with the node-wide X-Frame-Options left on it, the browser
+        // showed "refused to connect" in place of the words. The page's policy names both frames a
+        // refusal is read in, the viewer's and the holder's; an answer that serves something sets its own.
+        common(res, csp);
         let claims: PageFrameClaims;
         try {
             claims = await verifyPageFrameToken(String(req.params.token ?? ''));
@@ -224,10 +230,8 @@ export function pageHostRouter(config: AimeatConfig, storage: Storage): Router {
             res.send(holder);
             return;
         }
-        // The same headers on the page and on every file of it: a file the frame navigates to is as
-        // sandboxed as the page.
-        common(res, csp);
-
+        // The page and every file of it keep the page's policy set above: a file the frame navigates
+        // to is as sandboxed as the page.
         if (isPage) {
             // The machine-readable marks ride on the page (the AI-Disclosure and Link headers, and in
             // the document its meta, link and JSON-LD), as on an app; the visible label is the strip

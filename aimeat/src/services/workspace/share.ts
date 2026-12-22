@@ -25,6 +25,8 @@
  *   const share = await readShareMetaOf(storage, config, orgId, ws);
  *   if (!isDocPublicAt(share, 'docs', docId)) …
  * @version-history
+ *   v1.10.2 — 2026-12-22 — A target is read by share-target.ts, for a space of any name. An HTML page of
+ *     a space with a space in its name was shared with no end date, and an end for it was refused.
  *   v1.10.1 — 2026-12-13 — isDocPublicAt reads only the share's own entries: a space named after a
  *     key every object inherits (constructor) read as shared with no entry (F-2a3ddeb8d8).
  *   v1.10.0 — 2026-12-13 — A share names at most SHARE_MAX_DOCS pages and SHARE_MAX_SPACES spaces, and
@@ -74,7 +76,6 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { ShareAccess, ShareMeta, ResolvedShare } from '../../routes/organisms/share-types.js';
 import { readWorkspaceMetaRecord, findWorkspaceRegistration } from './meta-read.js';
-import { findWorkspaceRecord } from './write.js';
 import { hashPassword } from '../password.js';
 import { shareAccessDefault } from '../content-defaults.js';
 import { newIcsKey } from '../calendar-feed.js';
@@ -86,6 +87,7 @@ import { logger } from '../../utils/logger.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import type { PublishGateInput } from '../publish-requests/door.js';
 import { newlyOpened, withholdOpening, fileShareAsk, shareCapRefusal, shareEndPassed } from './share-gate.js';
+import { isShareTarget, pageRecordAt, pagesSharedBy } from './share-target.js';
 import { capByOf } from '../classification/audience-cap.js';
 import { closedNodeLevel, closedNodeWarnings } from '../closed-node-level.js';
 
@@ -200,9 +202,6 @@ export type SetShareResult =
 const isBoolMap = (m: unknown): m is Record<string, boolean> =>
     !!m && typeof m === 'object' && !Array.isArray(m) && Object.values(m).every(v => typeof v === 'boolean');
 
-/** A target an end date may name: the whole workspace, a space, or a page. */
-const UNTIL_KEY_RE = /^(\*|space:[^/\s]{1,200}|[^/\s]{1,200}\/[^/\s]{1,200})$/;
-
 /**
  * The most pages and spaces one share names (F-2fb3bb847e). The maps had no limit, so one call stored
  * a share record of any size the request body allowed, outside the memory ceilings, and every public
@@ -214,14 +213,12 @@ const UNTIL_KEY_RE = /^(\*|space:[^/\s]{1,200}|[^/\s]{1,200}\/[^/\s]{1,200})$/;
 export const SHARE_MAX_DOCS = 5000;
 export const SHARE_MAX_SPACES = 500;
 
-/** The page value at `<space>/<id>`, published copy first, for the HTML default. Null when it is not there. */
-async function pageValueOf(storage: Storage, objectTypes: ReadonlyArray<Record<string, unknown>>, orgId: string, ws: string, docKey: string): Promise<unknown> {
-    const slash = docKey.indexOf('/');
-    const type = docKey.slice(0, slash), id = docKey.slice(slash + 1);
-    const ot = objectTypes.find(o => o && o.name === type && typeof o.namespace === 'string');
-    if (!ot) return null;
-    const base = `organism.${orgId}.w.${ws}.${ot.namespace as string}.${id}`;
-    return (await findWorkspaceRecord(storage, `${base}.latest`))?.value ?? (await findWorkspaceRecord(storage, `${base}.draft`))?.value ?? null;
+/** Does `<space>/<id>` open an HTML page, its published copy read first? Decides the HTML default. */
+async function opensHtmlPage(storage: Storage, objectTypes: ReadonlyArray<Record<string, unknown>>, orgId: string, ws: string, docKey: string): Promise<boolean> {
+    for (const page of await pagesSharedBy(storage, orgId, ws, objectTypes, docKey)) {
+        if (isHtmlPageValue((await pageRecordAt(storage, page.base))?.value)) return true;
+    }
+    return false;
 }
 
 /**
@@ -296,7 +293,7 @@ async function setWorkspaceShareOnce(
         const entries = Object.entries(body.until as Record<string, unknown>);
         if (entries.length > 500) return refuse(400, 'INVALID_INPUT', 'until names at most 500 targets in one call');
         for (const [k, d] of entries) {
-            if (!UNTIL_KEY_RE.test(k)) return refuse(400, 'INVALID_INPUT', `until: "${k}" is not a target; use "*", "space:<name>" or "<space>/<id>"`);
+            if (!isShareTarget(k)) return refuse(400, 'INVALID_INPUT', `until: "${k}" is not a target; use "*", "space:<name>" or "<space>/<id>"`);
             if (d === null) { untilIn[k] = null; continue; }
             const t = typeof d === 'string' ? Date.parse(d) : NaN;
             if (!Number.isFinite(t)) return refuse(400, 'INVALID_INPUT', `until: "${k}" needs an ISO date such as 2027-01-31, or null`);
@@ -334,8 +331,7 @@ async function setWorkspaceShareOnce(
         (objectTypes ??= ((await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId))?.value as { objectTypes?: Array<Record<string, unknown>> } | undefined)?.objectTypes ?? []);
     for (const [k, v] of Object.entries(docsIn)) {
         if (v !== true || k in untilIn || until[k] || prev.docs[k] === true) continue;
-        if (!/^[^/\s]+\/[^/\s]+$/.test(k)) continue;
-        if (isHtmlPageValue(await pageValueOf(storage, await spacesDeclared(), orgId, ws, k))) until[k] = defaultEnd;
+        if (await opensHtmlPage(storage, await spacesDeclared(), orgId, ws, k)) until[k] = defaultEnd;
     }
     const next: ResolvedShare = {
         public: typeof body.public === 'boolean' ? body.public : prev.public,
@@ -431,11 +427,11 @@ async function setWorkspaceShareOnce(
     }
     // The address to hand out: the one page this call shared, else the workspace's viewer.
     const sharedNow = Object.entries(docsIn).filter(([, v]) => v === true).map(([k]) => k);
-    const page = sharedNow.length === 1 ? sharedNow[0].split('/') : null;
-    const onePage = page && page.length === 2 ? publicViewerPath(orgId, ws, page[0], page[1]) : null;
+    const pages = sharedNow.length === 1 ? await pagesSharedBy(storage, orgId, ws, await spacesDeclared(), sharedNow[0]) : [];
+    const onePage = pages.length === 1 ? publicViewerPath(orgId, ws, pages[0].space, pages[0].id) : null;
     // An HTML page also has an address that shows it alone in the whole browser window (the viewer's
     // view=page): only the page and its AI label at the bottom-left, as full screen shows it.
-    const alone = onePage && isHtmlPageValue(await pageValueOf(storage, await spacesDeclared(), orgId, ws, sharedNow[0])) ? `${onePage}&view=page` : null;
+    const alone = onePage && await opensHtmlPage(storage, await spacesDeclared(), orgId, ws, sharedNow[0]) ? `${onePage}&view=page` : null;
     // A new feed key is in this answer and in no later one: only its hash is kept.
     return {
         ok: true,
@@ -443,7 +439,7 @@ async function setWorkspaceShareOnce(
             organism_id: orgId, ws, share: redactShareOf(next),
             viewer_url: `${config.baseUrl}${onePage ?? publicViewerPath(orgId, ws)}`,
             ...(alone ? { window_url: `${config.baseUrl}${alone}` } : {}),
-            ...(page && until[sharedNow[0]] ? { ends_at: until[sharedNow[0]] } : {}),
+            ...(sharedNow.length === 1 && until[sharedNow[0]] ? { ends_at: until[sharedNow[0]] } : {}),
             ...(feedKey ? { ics_key: feedKey.key, ics_url: `/v1/organisms/${orgId}/workspace/public/records?ws=${encodeURIComponent(ws)}&space=<space>&format=ics&key=${feedKey.key}` } : {}),
             ...(requested.publishRequest ? { publish_request: requested.publishRequest } : {}),
             ...(requested.warnings ? { warnings: requested.warnings } : closedNodeWarnings(closed.warning)),

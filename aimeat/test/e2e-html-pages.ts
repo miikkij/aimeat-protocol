@@ -14,6 +14,9 @@
  *   form-action, the holder's frame-src against a navigation) was proven in a real browser on the
  *   sandbox and is not repeated here; this suite asserts the headers that make the browser do it.
  * @version-history
+ *   v1.6.0 — 2026-12-22 — A space named in ordinary words (a space, an ä, a slash): its HTML page opens
+ *     for a member and by its share, with the 90-day end; every suite before used the name `pages`,
+ *     and such a page answered 404. A refusal of the page host is readable in its frame.
  *   2026-12-15 — Rule 2b: after the two refused end dates, GET workspace/share reads the 90-day end as it was.
  *   v1.5.0 - 2026-12-11 - On a node without an app host the holder names no app family in
  *     frame-ancestors and the frame route answers app_frame: false.
@@ -238,6 +241,61 @@ await test('a forged token is 404, and the page host answers nothing but the fra
   assert(api.status === 404, `api on the page host: ${api.status}`);
   const root = await page('/', 'document');
   assert(root.status === 302 && root.header('location') === `${new URL(BASE).origin}/`, `root: ${root.status} ${root.header('location')}`);
+});
+
+await test('a refusal of the page host is readable in the frame that asked, at the holder and at the page', async () => {
+  for (const path of ['/p/not.a.token/', '/p/not.a.token/index.html']) {
+    const r = await page(path, 'iframe');
+    assert(r.status === 404 && /expired/.test(r.body), `${path}: ${r.status} ${r.body.slice(0, 80)}`);
+    // With X-Frame-Options the browser shows "refused to connect" in place of these words.
+    assert(r.header('x-frame-options') === null, `${path}: X-Frame-Options ${r.header('x-frame-options')}`);
+    const csp = r.header('content-security-policy') ?? '';
+    assert(csp.includes(`frame-ancestors ${PAGE_ORIGIN} ${new URL(BASE).origin}`) && /^sandbox /.test(csp), `${path}: ${csp}`);
+  }
+});
+
+console.log('\nA space named in ordinary words');
+
+await test('an HTML page of a space whose name has a space, an ä and a slash opens for a member and by its share', async () => {
+  const space = 'Koulutukset ä / 2026';
+  const w = await call(`/v1/organisms/${orgId}/workspaces`, { token: A.token, body: {
+    name: 'Koulutukset',
+    manifest: { manifestVersion: '1', name: 'Koulutukset', kind: 'project', objectTypes: [
+      { name: space, namespace: 'shared.trainings', schemaRef: 'schema:page@1', mode: 'document', backing: 'memory', writeRole: 'member' },
+    ] },
+  } });
+  assert(w.status === 201, `workspace: ${w.status} ${JSON.stringify(w.body.error)}`);
+  const ws2 = w.body.data.ws as string;
+  const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, { token: A.token, body: { ws: ws2, space, value: { title: 'Koulutus', html: PAGE_HTML, files: { 'kuva.png': imageUrl } } } });
+  assert(d.status === 200, `draft: ${d.status} ${JSON.stringify(d.body.error)}`);
+  const id = d.body.data.id as string;
+  const p = await call(`/v1/organisms/${orgId}/publish`, { token: A.token, body: { ws: ws2, namespace: 'shared.trainings', id } });
+  assert(p.status === 200, `publish: ${p.status} ${JSON.stringify(p.body.error)}`);
+  const opens = async (url: string, who: string) => {
+    const base = new URL(url).pathname;
+    const holder = await page(base, 'iframe');
+    assert(holder.status === 200, `${who}, holder: ${holder.status} ${holder.body.slice(0, 80)}`);
+    const shown = await page(`${base}index.html`, 'iframe');
+    assert(shown.status === 200 && shown.body.includes('Kvartaali 4'), `${who}, page: ${shown.status} ${shown.body.slice(0, 80)}`);
+    const pic = await page(`${base}kuva.png`, 'image');
+    assert(pic.status === 200, `${who}, picture: ${pic.status}`);
+  };
+  const f = await call(`/v1/organisms/${orgId}/workspace/documents/${encodeURIComponent(space)}/${id}/frame?ws=${ws2}`, { token: A.token, body: {} });
+  assert(f.status === 200, `frame: ${f.status} ${JSON.stringify(f.body.error)}`);
+  await opens(f.body.data.frame_url, 'member');
+
+  // Shared: the HTML page gets its 90 days here too, and an end of its own can be set.
+  const target = `${space}/${id}`;
+  const s = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws2}`, { token: A.token, method: 'PUT', body: { docs: { [target]: true } } });
+  assert(s.status === 200, `share: ${s.status} ${JSON.stringify(s.body.error)}`);
+  const days = (Date.parse(s.body.data.share.until?.[target]) - Date.now()) / 86_400_000;
+  assert(days > 89 && days <= 90, `the default end: ${JSON.stringify(s.body.data.share.until)}`);
+  assert(new URL(s.body.data.viewer_url).searchParams.get('type') === space && new URL(s.body.data.viewer_url).searchParams.get('id') === id, `viewer_url: ${s.body.data.viewer_url}`);
+  const e = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws2}`, { token: A.token, method: 'PUT', body: { until: { [target]: '2099-12-31', [`space:${space}`]: '2099-12-31' } } });
+  assert(e.status === 200 && e.body.data.share.until[target]?.startsWith('2099-12-31'), `an end of its own: ${e.status} ${JSON.stringify(e.body.error ?? e.body.data.share.until)}`);
+  const pub = await call(`/v1/organisms/${orgId}/workspace/public/document?ws=${ws2}&type=${encodeURIComponent(space)}&id=${id}`);
+  assert(pub.status === 200, `public read: ${pub.status} ${JSON.stringify(pub.body.error)}`);
+  await opens(pub.body.data.document.frame_url, 'visitor');
 });
 
 console.log('\nMembers and outsiders');

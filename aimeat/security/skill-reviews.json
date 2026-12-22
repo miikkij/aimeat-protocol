@@ -521,7 +521,7 @@
       "digest": "sha256:9d0ac2a7eb58eddb4352c351"
     },
     "node:aimeat-html-page": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/html-page.ts",
         "aimeat/src/services/page/frame.ts",
@@ -529,7 +529,7 @@
         "aimeat/src/services/workspace/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:24e030ed204878ec96ba2a5e",
+      "digest": "sha256:4c09f3a6af155fd5b4d6e51e",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -1154,9 +1154,9 @@
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/page/frame.ts": "51e6ff81e7d9ce73",
-      "aimeat/src/services/workspace/share.ts": "62bb70ac6fab798a",
+      "aimeat/src/services/workspace/share.ts": "7af7adb45a7985f6",
       "aimeat/src/services/workspace/opened.ts": "589f61bfaeecb8f6",
-      "aimeat/src/routes/page-host.ts": "7148857250a9f369"
+      "aimeat/src/routes/page-host.ts": "57bf87ea06724c1d"
     },
     "node:agent-avatar": {
       "aimeat/src/services/agent/avatar.ts": "ddef30c305433b5b",

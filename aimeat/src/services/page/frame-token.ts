@@ -19,6 +19,9 @@
  *   const token = await generatePageFrameToken({ org, ws, sp: 'docs', ns: 'shared.docs', id, r: 'latest', k: 'pub' });
  *   const claims = await verifyPageFrameToken(token);   // throws PageFrameTokenError on a bad or expired token
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A space's name, its namespace and a page's id are taken as the manifest and
+ *     the record have them. They were held to letters, digits and `. _ : -` here and nowhere else, so
+ *     an HTML page stopped opening when its space was renamed to a name with a space in it.
  *   v1.0.0 — 2026-10-16 — Initial (HTML pages in workspaces).
  *   v1.1.0 — 2026-11-04 — Signed with the page frame purpose's own key (auth/node-signer.ts); a token
  *     signed before, with the node key, verifies as before until it expires (codebase analysis
@@ -55,6 +58,7 @@ export interface PageFrameClaims {
     k: 'pub' | 'mem';
 }
 
+/** The form of an organism's and a workspace's id, which the node makes. */
 const ID_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 
 export async function generatePageFrameToken(claims: PageFrameClaims, ttlSeconds: number = PAGE_FRAME_TTL_SECONDS): Promise<string> {
@@ -85,8 +89,13 @@ export async function verifyPageFrameToken(token: string): Promise<PageFrameClai
         throw new PageFrameTokenError(`Page frame token does not verify: ${(err as Error).message}`);
     }
     if (p.typ !== 'pageframe') throw new PageFrameTokenError('Not a page frame token');
-    const str = (k: string) => (typeof p[k] === 'string' && ID_RE.test(p[k] as string) ? p[k] as string : null);
-    const org = str('org'), ws = str('ws'), sp = str('sp'), ns = str('ns'), id = str('id');
+    const text = (k: string) => (typeof p[k] === 'string' && p[k] ? p[k] as string : null);
+    const nodeId = (k: string) => { const v = text(k); return v && ID_RE.test(v) ? v : null; };
+    // The space's name, its namespace and the page's id are people's words: the manifest takes any
+    // text, and the signature above says the node wrote these. A rule here that the manifest does not
+    // have makes a token the node minted open nothing, as every page of a space named "Training
+    // materials" did.
+    const org = nodeId('org'), ws = nodeId('ws'), sp = text('sp'), ns = text('ns'), id = text('id');
     if (!org || !ws || !sp || !ns || !id) throw new PageFrameTokenError('Page frame token names no page');
     if (p.r !== 'latest' && p.r !== 'draft') throw new PageFrameTokenError('Page frame token names no copy');
     if (p.k !== 'pub' && p.k !== 'mem') throw new PageFrameTokenError('Page frame token names no reader');

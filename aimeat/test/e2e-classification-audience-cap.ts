@@ -22,6 +22,9 @@
  *   on for every owner, and turns it off and restores the policy at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=classification-audience-cap
  * @version-history
+ *   2026-12-22 — A page of a space with a slash in its name is held to its own label when it is shared,
+ *     and so is each page of a target that fits two spaces. Red on the code before the change: the
+ *     share was stored with 200.
  *   2026-12-14 — A consent to everyone (recipient "*") is held to the label cap of each record it opens:
  *     POST /v1/consent by the owner, aimeat_consent_grant by an agent and an approved consent request
  *     answer 409 LABEL_CAPS_AUDIENCE and store nothing; kept: a "*" consent on a record whose label
@@ -203,6 +206,51 @@ await test('WHOLE SPACE: sharing a space whole is refused (409) when one of its 
     assert(String(wider.body.error.message).includes('item/r1'), `the refusal names the page: ${wider.body.error.message}`);
     const after = await call('GET', `/v1/organisms/${orgId}/workspace/share?${q({ ws: sws })}`, alice.token);
     assert(after.body?.data?.share?.access === 'organism', `the access changed: ${JSON.stringify(after.body?.data?.share)}`);
+});
+
+await test('SPACE NAMES: a Confidential page is held to its label (409) in a space whose name has a slash and a space; an unlabelled one is shared', async () => {
+    const name = 'Ohjeet / 2026';
+    const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, alice.token, { name: 'Named spaces', manifest: {
+        manifestVersion: '1', name: 'Named spaces', kind: 'project',
+        objectTypes: [{ name, namespace: 'shared.items', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:item@1' }],
+    } });
+    assert(w.status === 201, `workspace: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    const nws = w.body.data.ws as string;
+    const p = await call('POST', `/v1/organisms/${orgId}/workspace/records/publish`, alice.token, { ws: nws, namespace: 'shared.items', records: [{ id: 'r1', value: { name: 'secret' } }, { id: 'r2', value: { name: 'plain' } }] });
+    assert(p.status === 200 && p.body.data.published === 2, `publish: ${p.status} ${JSON.stringify(p.body?.data ?? p.body?.error)}`);
+    const l = await setLabel(alice.token, { kind: 'memory', key: `organism.${orgId}.w.${nws}.shared.items.r1` }, CONF);
+    assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
+    const path = `/v1/organisms/${orgId}/workspace/share?${q({ ws: nws })}`;
+    capped(await call('PUT', path, alice.token, { access: 'open', docs: { [`${name}/r1`]: true } }), 'share the Confidential page');
+    const after = await call('GET', path, alice.token);
+    assert(after.status === 200 && after.body.data.share.docs?.[`${name}/r1`] !== true, `the page was shared: ${JSON.stringify(after.body?.data?.share ?? after.body?.error)}`);
+    const plain = await call('PUT', path, alice.token, { access: 'open', docs: { [`${name}/r2`]: true } });
+    assert(plain.status === 200 && plain.body.data.share.docs[`${name}/r2`] === true, `POSITIVE CONTROL, the unlabelled page: ${plain.status} ${JSON.stringify(plain.body?.error)}`);
+});
+
+await test('TWO SPACES: a target that fits two spaces is held to the label of the page it opens (409), and its link opens the page that is stored', async () => {
+    const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, alice.token, { name: 'Nested names', manifest: {
+        manifestVersion: '1', name: 'Nested names', kind: 'project',
+        objectTypes: [
+            { name: 'a', namespace: 'shared.items', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:item@1' },
+            { name: 'a/b', namespace: 'shared.others', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:item@1' },
+        ],
+    } });
+    assert(w.status === 201, `workspace: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    const nws = w.body.data.ws as string;
+    // Both are pages of `a`: the share's target `a/b/r1` also reads as the page r1 of `a/b`, which holds none.
+    const p = await call('POST', `/v1/organisms/${orgId}/workspace/records/publish`, alice.token, { ws: nws, namespace: 'shared.items', records: [{ id: 'b/r1', value: { name: 'secret' } }, { id: 'b/r2', value: { name: 'plain' } }] });
+    assert(p.status === 200 && p.body.data.published === 2, `publish: ${p.status} ${JSON.stringify(p.body?.data ?? p.body?.error)}`);
+    const l = await setLabel(alice.token, { kind: 'memory', key: `organism.${orgId}.w.${nws}.shared.items.b/r1` }, CONF);
+    assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
+    const path = `/v1/organisms/${orgId}/workspace/share?${q({ ws: nws })}`;
+    capped(await call('PUT', path, alice.token, { access: 'open', docs: { 'a/b/r1': true } }), 'share the Confidential page');
+    const after = await call('GET', path, alice.token);
+    assert(after.status === 200 && after.body.data.share.docs?.['a/b/r1'] !== true, `the page was shared: ${JSON.stringify(after.body?.data?.share ?? after.body?.error)}`);
+    const plain = await call('PUT', path, alice.token, { access: 'open', docs: { 'a/b/r2': true } });
+    assert(plain.status === 200 && plain.body.data.share.docs['a/b/r2'] === true, `POSITIVE CONTROL, the unlabelled page: ${plain.status} ${JSON.stringify(plain.body?.error)}`);
+    const link = new URL(plain.body.data.viewer_url as string).searchParams;
+    assert(link.get('type') === 'a' && link.get('id') === 'b/r2', `the link names another page: ${plain.body.data.viewer_url}`);
 });
 
 await test('ENDED SHARE: a page or a space whose end has passed and whose label rose since is held to its label when it is opened again (409); an unlabelled one opens', async () => {

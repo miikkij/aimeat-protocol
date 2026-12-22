@@ -19,6 +19,9 @@
  *   const opened = newlyOpened(prev, next, Date.now());
  *   if (opened.length && ask) { const held = withholdOpening(prev, next, opened, untilIn); ... }
  * @version-history
+ *   2026-12-22 — sharedPagesRefusal reads a page's space from the manifest (share-target.ts), so a page
+ *     of a space with a slash in its name is held to its own label, and a target that fits two spaces
+ *     to the label of each page it opens; both were skipped.
  *   2026-11-01 — A target whose end date has passed is not open (openTargets, newlyOpened) and was not
  *     handed out (shareCapRefusal), as the viewer reads it (isDocPublicAt): giving it a new end or
  *     removing its end opens it again, so an agent without publish:public files a publish request and
@@ -50,6 +53,7 @@ import { effectiveLabels } from '../classification/effective.js';
 import { memoryTarget, targetId } from '../classification/label-rows.js';
 import { classificationActiveFor, policyFor } from '../classification/policy.js';
 import { spacePrefixesOf, spaceRowAt } from './record-key.js';
+import { pagesSharedBy } from './share-target.js';
 
 /** A target as `until` names it: `*` (the workspace), `space:<name>`, or `<space>/<id>` (a page). */
 type ShareTarget = string;
@@ -250,17 +254,16 @@ async function sharedPagesRefusal(
 ): Promise<{ ok: false; status: 409; code: string; message: string } | null> {
   const pages = Object.entries(next.docs).filter(([k, v]) => liveAt(next, k, v, nowMs) && !liveAt(prev, k, prev.docs[k], nowMs)).map(([k]) => k);
   for (const page of pages) {
-    const [space, id] = page.split('/');
-    const ns = (manifest?.objectTypes ?? []).find(o => o && o.name === space)?.namespace;
-    if (typeof ns !== 'string' || !space || !id) continue;
     // A page already handed out with its whole space or the workspace was at the old level, unless
     // its own entry had ended, which closed it whatever its space was (isDocPublicAt).
     const ownEnded = prev.docs[page] === true && shareEndPassed(prev.until[page], nowMs);
-    const from = wasStored && !ownEnded && (liveAt(prev, '*', prev.public, nowMs) || liveAt(prev, `space:${space}`, prev.spaces[space], nowMs))
-      ? audienceOfShareAccess(prev.access) : null;
-    const target = memoryTarget(`organism:${orgId}`, `organism.${orgId}.w.${ws}.${ns}.${id}`);
-    const refused = capRefusalOf(await audienceCapOf(ctx, target, to, { from, by, where: 'workspace share' }));
-    if (refused) return refused;
+    for (const { space, base } of await pagesSharedBy(ctx.storage, orgId, ws, manifest?.objectTypes, page)) {
+      const from = wasStored && !ownEnded && (liveAt(prev, '*', prev.public, nowMs) || liveAt(prev, `space:${space}`, prev.spaces[space], nowMs))
+        ? audienceOfShareAccess(prev.access) : null;
+      const target = memoryTarget(`organism:${orgId}`, base);
+      const refused = capRefusalOf(await audienceCapOf(ctx, target, to, { from, by, where: 'workspace share' }));
+      if (refused) return refused;
+    }
   }
   return null;
 }
