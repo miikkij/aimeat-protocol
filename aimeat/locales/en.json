@@ -15755,6 +15755,10 @@
   "notiftext.app_mail_read_consent.allow": "Allow reading: {app}",
   "notiftext.app_mail_read_consent_more.title": "Reading your mail now takes a permission of its own",
   "notiftext.app_mail_read_consent_more.body": "These apps have permission to publish and send through the accounts you have connected: {apps}. Until now that permission also let them read your mail. Reading has its own permission now: allow it for each app that should keep reading your mail. There is a button here for {shown} of them. The others can ask you for it themselves, and the Access page shows every app and what it may do.",
+  "notiftext.crew_tool_limit.title": "{agent}: a tool limit was reached",
+  "notiftext.crew_tool_limit.body": "The run went on without more calls. Tool and calls per run: {tools}. The limits are on the agent's Crew tab. You are told once for each published version.",
+  "notiftext.crew_tool_limit_unnamed.title": "{agent}: a tool limit was reached",
+  "notiftext.crew_tool_limit_unnamed.body": "The run went on without more calls. The tool and its limit are on the agent's Crew tab. You are told once for each published version.",
   "notiftext.agent_mail_read_consent.title": "Your agents need their own permission to read mail",
   "notiftext.agent_mail_read_consent.body": "These agents have a mailbox of their own connected here, and permission to publish and send through it: {agents}. Until now that permission also let them read the mail in it. Reading has its own permission now: allow it here, or on the Agents page, for each agent that should keep reading its mail.",
   "notiftext.agent_mail_read_consent.allow": "Allow reading: {agent}",
@@ -27862,6 +27866,10 @@
             "atLeast": "at least {usd} ({priced} of {calls} calls priced)",
             "limitLine": "Run limit in the definition: {limit}.",
             "limitNotHonoured": "This agent's runtime has not said that it stops a run at the limit, so nothing stops a run yet.",
+            "toolLimitLine": "Tool limits in the definition, calls per run: {limits}.",
+            "toolLimitNotHonoured": "This agent's runtime has not said that it limits tool calls, so nothing limits them yet.",
+            "toolLimitReached": "Tool limit reached",
+            "toolLimitUse": "{tool}: {used} of {limit} calls used, {refused} refused",
             "outcome": {
               "ok": "Done",
               "failed": "Failed",
@@ -27978,6 +27986,10 @@
             "runLimitCalls": "Run limit: LLM calls",
             "runLimitHint": "The largest of the last runs used {tokens} tokens and {calls} LLM calls.",
             "runLimitNoRuns": "This agent has reported no runs yet, so there is nothing to compare a limit with.",
+            "toolLimits": "Tool limits",
+            "toolLimitsHint": "How many times one run may call the tool, all members together. An empty field means no limit.",
+            "toolLimitsNoTools": "No member has a tool yet, so there is nothing to limit.",
+            "toolLimitGone": "No member has this tool. Empty the field to remove the limit.",
             "offers": "Offers (JSON)",
             "offersHint": "What this agent sells on the Exchange, as a list of offer objects with an id.",
             "signals": "Signals (JSON)",
@@ -36860,6 +36872,19 @@
         "ex1": "An agent whose runs use about 60,000 tokens: a limit of 300,000 tokens stops a run that loops, and normal runs never reach it.",
         "ex2": "An agent that searches the web: a limit of 30 LLM calls stops a run that keeps searching.",
         "tip": "Look at the usage of the last runs on this tab and set the limit well above the largest normal run. The limit does not make a run cheaper: when runs are too big, change the definition."
+      },
+      "tool_limits": {
+        "title": "Tool limits",
+        "short": "How many times one run of this agent may call each tool. When a limit is reached, the run goes on without that tool.",
+        "what": "Some tools cost money or time on every call, such as a web search. A tool limit says how many times one run may call that tool. The number covers the whole run, all members of the crew together. When it is reached, the agent's runtime refuses further calls to that tool, and the members work with what they already have. The run does not fail for the limit. The run's result says which limit was reached, the run gets a mark on this tab, and you get one notification for each published version of the definition. Your AIMEAT stores the limits as you write them, and the runtime counts the calls.",
+        "range": "A whole number above zero for each tool. There is no default: an empty field means that tool has no limit.",
+        "lowLabel": "Lower",
+        "low": "The run spends less on the tool. A limit below what the work needs leaves the result with less material.",
+        "highLabel": "Higher",
+        "high": "Normal runs never reach it, and a run that keeps calling the same tool still stops doing so.",
+        "ex1": "An agent that searches the web calls the tool web about three times in a run: a limit of 5 stops a run that keeps searching, and it writes its answer from the results it has.",
+        "ex2": "An agent reads your orders from another system: a limit of 10 on that tool keeps one run from sending the system hundreds of requests.",
+        "tip": "To stop the whole run at a number of tokens or LLM calls, use the run limit. A tool limit only takes one tool out of use for the rest of the run."
       }
     },
     "schedule": {

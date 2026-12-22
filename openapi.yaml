@@ -744,7 +744,9 @@ components:
         model profile, process, listen_for, tags, capabilities, skills, offers and signals. The node
         checks only that it is an object; the rules are the runtime's validator. Fields the runtime
         acts on, such as `required_outcome` and `run_budget` {tokens, model_calls} (the most one run
-        may use, set by the owner, no default), are stored as written.
+        may use, set by the owner, no default) and `tool_limits` {<tool id>: calls} (how many times
+        one run may call that tool, all its agents together, set by the owner, no default), are stored
+        as written.
       additionalProperties: true
     CrewDefEnvelope:
       type: object
@@ -807,7 +809,8 @@ components:
             The feature names the program on that computer declared (X-AIMEAT-Features), verbatim;
             empty when it declared none, when there is no computer, and for a reader the connector
             list refuses (an app grant, an ecosystem app). `run_budget` means the runtime stops
-            a run at the definition's `run_budget`, so a page offers that field only then.
+            a run at the definition's `run_budget`, and `tool_limits` that it refuses a tool's calls
+            past the definition's `tool_limits`, so a page offers each field only then.
     CrewRunCost:
       type: object
       description: >-
@@ -869,6 +872,23 @@ components:
               model_calls:
                 type: integer
                 nullable: true
+              tool_limits:
+                type: object
+                description: >-
+                  By tool id. Present only on a run where a tool limit refused at least one call. The
+                  run went on without that tool, so its `outcome` does not say it.
+                additionalProperties:
+                  type: object
+                  required: [limit, used, refused]
+                  properties:
+                    limit:
+                      type: integer
+                      description: The calls the definition's `tool_limits` allowed
+                    used:
+                      type: integer
+                    refused:
+                      type: integer
+                      description: The calls the runtime refused past the limit
               cost:
                 nullable: true
                 description: Only with wallet:read; null when the ledger holds no call of this run
@@ -920,6 +940,16 @@ components:
           description: Whether the agent holds a connector tunnel right now
         crew_runtime:
           $ref: '#/components/schemas/CrewRuntime'
+        node_features:
+          type: array
+          items:
+            type: string
+          description: >-
+            What this node does for a crew runtime, so the runtime does not do it as well.
+            `tool_limit_notice`: the node notifies the owner, once per published revision, when a run
+            in the runtime's rollup (`recent[]`) carries `tool_limits` with a refused call and
+            `tool_limits_notice` {by: "node", revision}, where `revision` is the live one. A run
+            without `tool_limits_notice` is the runtime's own to tell.
         consumption:
           nullable: true
           description: What the last runs used; null when the runtime has written no rollup yet
@@ -90859,7 +90889,9 @@ paths:
         unpublished draft, the kept revisions, what the runtime last reported loading
         (`crews.runtime.<agent>`), and whether the agent is on the connector tunnel right now.
         `consumption` gives what the last runs used (tokens, model calls, their median, and the
-        ledger's price for a caller with `wallet:read`) beside the definition's `run_budget`.
+        ledger's price for a caller with `wallet:read`) beside the definition's `run_budget`, and on a
+        run where one of the definition's `tool_limits` refused a call, which tool it was.
+        `node_features` names what this node does for a crew runtime.
         An owner session for any of their agents, or an agent session for itself or a same-owner
         sibling (a chat session over MCP is one). The same call is `aimeat_crew_get` over MCP.
       tags: [Agent Crew]

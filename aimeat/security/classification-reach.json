@@ -1851,6 +1851,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: LLM-choice settings and the agent's published LLM catalogue."
     },
+    "src/services/crews/tool-limit-notice.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-22 (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli), the node's own read: the agent's run rollup and its live definition are read to decide whether a tool limit was reached; only the limited tools' ids and the limits the owner set go into the notification, and only to the owner of both records."
+    },
     "src/services/cultivar/store.ts": {
       "reads": {
         "getMemory": 3,

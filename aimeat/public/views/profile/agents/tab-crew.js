@@ -18,6 +18,8 @@
  *   - TabCrew — load, actions (validate / try / publish / draft / restore), the header and the
  *     form-or-JSON body; sections live in ./crew-editor.js, templates in ./crew-templates.js
  * @version-history
+ *   v1.23.0 -- 2026-12-22 -- The tool limits in the Run part when the runtime declares `tool_limits`, and
+ *     a mark on a run where one refused a call (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   v1.22.0 -- 2026-12-20 -- The usage of the last runs under the live line (crew-consumption.js, from
  *     `consumption` of GET .../crew), and the run limit in the Run part when the runtime declares
  *     `run_budget` (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
@@ -196,7 +198,10 @@ export default function TabCrew({ agentName, showToast }) {
   const published = state?.published || null;
   const runtime = state?.runtime || null;
   // Only the runtime stops a run at its limit, so the field is offered when the runtime says it does.
-  const limitOffered = Array.isArray(state?.crew_runtime?.features) && state.crew_runtime.features.includes('run_budget');
+  // The same for the tool limits: only the runtime refuses a call past one.
+  const declares = (feature) => Array.isArray(state?.crew_runtime?.features) && state.crew_runtime.features.includes(feature);
+  const limitOffered = declares('run_budget');
+  const toolLimitsOffered = declares('tool_limits');
 
   const edit = (next) => {
     setDoc(next);
@@ -370,7 +375,8 @@ export default function TabCrew({ agentName, showToast }) {
         ${!online && html`<${Note} kind="aside" size="small">${t(`${K}.offlineHint`)}<//>`}
 
         ${/* What the last runs used, beside the definition that made them. */''}
-        <${CrewConsumption} consumption=${state?.consumption || null} runtimeHonoursLimit=${limitOffered} />
+        <${CrewConsumption} consumption=${state?.consumption || null} runtimeHonoursLimit=${limitOffered}
+          toolLimits=${published?.doc?.tool_limits} runtimeHonoursToolLimits=${toolLimitsOffered} />
 
         ${/* Which model this agent thinks with. Above the definition because it is one line and it
               decides how everything below it will actually be carried out. */''}
@@ -421,7 +427,7 @@ export default function TabCrew({ agentName, showToast }) {
           ` : html`
             <${IdentitySection} doc=${doc} onChange=${edit} errors=${errors} />
             <${CrewSection} doc=${doc} onChange=${edit} errors=${errors} runtimeTools=${menu?.tools} decideTools=${decideTools} />
-            <${RunSection} doc=${doc} onChange=${edit} errors=${errors} limitOffered=${limitOffered} largest=${state?.consumption?.largest || null} />
+            <${RunSection} doc=${doc} onChange=${edit} errors=${errors} limitOffered=${limitOffered} toolLimitsOffered=${toolLimitsOffered} largest=${state?.consumption?.largest || null} />
             <${ContractSection} doc=${doc} onChange=${edit} errors=${errors} />
           `}<//>
 

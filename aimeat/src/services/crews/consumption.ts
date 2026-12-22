@@ -29,10 +29,17 @@
  *   use, set by the owner (crewaimeat spec doc-mxjmoayizfx0, section 11). The node stores it verbatim,
  *   as it stores required_outcome, and acts on nothing in it: the runtime stops the run. This module
  *   only hands it back beside the numbers, and a run the budget stopped reads outcome `budget`.
- * @structure RUN_BUDGET_FEATURE · RUN_STATS_KEY() · RunConsumption · CrewConsumption · median() ·
- *   readCrewConsumption()
+ *
+ *   THE TOOL LIMITS. A definition may carry `tool_limits` {<tool id>: calls}: how many times one run
+ *   may call that tool, all its agents together (same spec, section 12). The runtime refuses the calls
+ *   past the limit and the run goes on, so its outcome does not change. The runtime writes on such a
+ *   run, and only on such a run, what was refused; `runs[].tool_limits` carries it.
+ * @structure RUN_BUDGET_FEATURE · RUN_STATS_KEY() · ToolLimitUse · toolLimitsOf() · recentRunsOf() ·
+ *   RunConsumption · CrewConsumption · median() · readCrewConsumption()
  * @usage const consumption = await readCrewConsumption(storage, agent, { nodeId, priceVisible, budget, reader });
  * @version-history
+ *   v1.1.0 -- 2026-12-22 -- `runs[].tool_limits` on a run whose tool limit refused a call
+ *     (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   v1.0.0 -- 2026-12-20 -- Initial (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  */
 import type { Storage, AgentRecord, AgentUsageEvent } from '../../storage/interface.js';
@@ -58,6 +65,9 @@ export interface RunCost {
   priced_calls: number;
 }
 
+/** One tool's limit in one run: the calls allowed, the calls made, and the calls refused past the limit. */
+export interface ToolLimitUse { limit: number; used: number; refused: number }
+
 export interface RunConsumption {
   at: string | null;
   /** The task the run did; the ledger's runId. */
@@ -69,6 +79,8 @@ export interface RunConsumption {
   duration_s: number | null;
   tokens: number | null;
   model_calls: number | null;
+  /** By tool id. Present only on a run where a tool limit refused at least one call. */
+  tool_limits?: Record<string, ToolLimitUse>;
   /** Only for a caller with wallet:read; null when the ledger has no call of this run. */
   cost?: RunCost | null;
 }
@@ -91,6 +103,28 @@ export interface CrewConsumption {
 const count = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
 const seconds = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The runs of a stored rollup as the runtime wrote them, oldest first, at most the last MAX_RUNS. */
+export function recentRunsOf(rollup: unknown): Record<string, unknown>[] {
+  const recent = isObject(rollup) && Array.isArray(rollup.recent) ? rollup.recent : [];
+  return recent.filter(isObject).slice(-MAX_RUNS);
+}
+
+/**
+ * The `tool_limits` of one stored run, by tool id: only the tools whose limit refused a call, with
+ * whole counts. Null when there is none, so a run without refused calls stays as it was.
+ */
+export function toolLimitsOf(run: Record<string, unknown>): Record<string, ToolLimitUse> | null {
+  if (!isObject(run.tool_limits)) return null;
+  const out: [string, ToolLimitUse][] = [];
+  for (const [id, use] of Object.entries(run.tool_limits)) {
+    if (!isObject(use)) continue;
+    const limit = count(use.limit), used = count(use.used), refused = count(use.refused);
+    if (limit !== null && used !== null && refused !== null && refused > 0) out.push([id, { limit, used, refused }]);
+  }
+  return out.length ? Object.fromEntries(out) : null;
+}
 
 /** The middle value of the numbers given (the mean of the two middle ones for an even count); null for none. */
 export function median(values: readonly (number | null)[]): number | null {
@@ -121,22 +155,23 @@ export async function readCrewConsumption(
   // The rollup is the agent's own record, read as every agent-authored statistic is (the Quality tab):
   // through the caller's classification reader.
   const rec = stored ? await presentMemory(opts.reader, stored) : null;
-  const value = rec?.value && typeof rec.value === 'object' && !Array.isArray(rec.value) ? rec.value as Record<string, unknown> : null;
+  const value = isObject(rec?.value) ? rec.value : null;
   if (!value) return null;
-  const recent = Array.isArray(value.recent) ? value.recent : [];
-  const runs: RunConsumption[] = recent
-    .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r))
-    .slice(-MAX_RUNS)
+  const runs: RunConsumption[] = recentRunsOf(value)
     .reverse()
-    .map(r => ({
-      at: text(r.at),
-      task: text(r.task),
-      path: text(r.path),
-      outcome: text(r.outcome),
-      duration_s: seconds(r.duration_s),
-      tokens: count(r.tokens_total),
-      model_calls: count(r.llm_requests),
-    }));
+    .map((r) => {
+      const limited = toolLimitsOf(r);
+      return {
+        at: text(r.at),
+        task: text(r.task),
+        path: text(r.path),
+        outcome: text(r.outcome),
+        duration_s: seconds(r.duration_s),
+        tokens: count(r.tokens_total),
+        model_calls: count(r.llm_requests),
+        ...(limited ? { tool_limits: limited } : {}),
+      };
+    });
 
   if (opts.priceVisible) {
     // The ledger is keyed by the paying owner's GHII, as routes/ledger.ts reads it.

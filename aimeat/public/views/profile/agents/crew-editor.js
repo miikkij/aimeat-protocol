@@ -14,6 +14,11 @@
  *     bundle, and its verbs behind a "pick verbs" toggle
  *   - IdentitySection · CrewSection · RunSection · ContractSection
  * @version-history
+ *   v1.20.0 -- 2026-12-22 -- The Run part offers the tool limits (`tool_limits`, one number per tool the
+ *     definition's agents have, question mark crew.tool_limits) when the agent's runtime declares the
+ *     feature, with the validator's lines at the field. A line about a part of a field
+ *     (`run_budget.tokens: …`, `tool_limits.web: …`) sits under its field, not among the general ones
+ *     (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   v1.19.0 -- 2026-12-20 -- The Run part offers the run limit (`run_budget` tokens and LLM calls, with
  *     its question mark crew.run_budget) when the agent's runtime declares the feature; the hint names
  *     the largest recent run and fills in nothing; the validator's run_budget lines anchor to Run
@@ -86,13 +91,14 @@ const CONTRACT_FIELDS = new Set(['offers', 'signals']);
 
 /**
  * Group the validator's lines by where they point. The prefix grammar is
- * `<field>[<index>] (<name>): <problem>`; anything that does not parse stays general.
+ * `<field>[<index>] (<name>): <problem>` or `<field>.<part>: <problem>`, where a part may hold a colon
+ * of its own (`tool_limits.mcp:orders: …`); anything that does not parse stays general.
  * Lines are never rewritten — only sorted into buckets.
  */
 export function anchorErrors(lines) {
-  const out = { general: [], identity: [], run: [], contract: [], agents: new Map(), tasks: new Map(), problemTaskIndexes: new Set() };
+  const out = { general: [], identity: [], run: [], toolLimits: [], contract: [], agents: new Map(), tasks: new Map(), problemTaskIndexes: new Set() };
   for (const line of Array.isArray(lines) ? lines : []) {
-    const m = /^([a-z_]+)(?:\[(\d+)\])?(?:\s*\([^)]*\))?\s*:/.exec(String(line));
+    const m = /^([a-z_]+)(?:\[(\d+)\]|\.\S+)?(?:\s*\([^)]*\))?\s*:/.exec(String(line));
     if (!m) { out.general.push(line); continue; }
     const field = m[1];
     const idx = m[2] !== undefined ? parseInt(m[2], 10) : null;
@@ -103,7 +109,8 @@ export function anchorErrors(lines) {
       if (!out.tasks.has(idx)) out.tasks.set(idx, []);
       out.tasks.get(idx).push(line);
       out.problemTaskIndexes.add(idx);
-    } else if (IDENTITY_FIELDS.has(field)) out.identity.push(line);
+    } else if (field === 'tool_limits') out.toolLimits.push(line);
+    else if (IDENTITY_FIELDS.has(field)) out.identity.push(line);
     else if (RUN_FIELDS.has(field)) out.run.push(line);
     else if (CONTRACT_FIELDS.has(field)) out.contract.push(line);
     else out.general.push(line);
@@ -375,7 +382,7 @@ export function CrewSection({ doc, onChange, errors, runtimeTools, decideTools }
 const LISTEN = ['tasks', 'messages', 'records', 'dms'];
 const LISTEN_KEY = { tasks: 'listenTasks', messages: 'listenMessages', records: 'listenRecords', dms: 'listenDms' };
 
-export function RunSection({ doc, onChange, errors, limitOffered = false, largest = null }) {
+export function RunSection({ doc, onChange, errors, limitOffered = false, toolLimitsOffered = false, largest = null }) {
   const set = (patch) => onChange({ ...doc, ...patch });
   const listen = new Set(Array.isArray(doc.listen_for) ? doc.listen_for : []);
   const toggleListen = (k) => {
@@ -385,7 +392,7 @@ export function RunSection({ doc, onChange, errors, limitOffered = false, larges
     set({ listen_for: list.length ? list : undefined });
   };
   return html`
-    <${Part} title=${t(`${K}.sections.run`)} lines=${errors.run}>
+    <${Part} title=${t(`${K}.sections.run`)} lines=${toolLimitsOffered ? errors.run : [...errors.run, ...errors.toolLimits]}>
       <${Fields}>
         <${Fields} cols=${3}>
           <${TextField} id="crew-llm" label=${t(`${K}.fields.llmProfile`)} help="crew.llm_profile"
@@ -403,6 +410,7 @@ export function RunSection({ doc, onChange, errors, limitOffered = false, larges
         <${Check} checked=${!!doc.memory} help="crew.memory" onChange=${on => set({ memory: on })}>${t(`${K}.fields.memory`)}<//>
         <${Check} checked=${!!doc.discover} onChange=${on => set({ discover: on })}>${t(`${K}.fields.discover`)}<//>
         ${limitOffered && html`<${RunLimitFields} doc=${doc} set=${set} largest=${largest} />`}
+        ${toolLimitsOffered && html`<${ToolLimitFields} doc=${doc} set=${set} lines=${errors.toolLimits} />`}
       <//>
     <//>
   `;
@@ -433,6 +441,54 @@ function RunLimitFields({ doc, set, largest }) {
         value=${cur.model_calls ?? ''} onInput=${v => put('model_calls', v)} />
     <//>
     <${Note}>${hint}<//>
+  `;
+}
+
+/**
+ * The tools a limit can be set for: every tool the definition's agents have, each once, and after
+ * them a limited tool no agent has any more (`gone`), so its limit stays visible and removable.
+ */
+export function limitableTools(doc) {
+  const agents = Array.isArray(doc?.agents) ? doc.agents : [];
+  const had = [...new Set(agents.flatMap(a => (Array.isArray(a?.tools) ? a.tools : [])).filter(id => typeof id === 'string' && id))];
+  const gone = Object.keys(toolLimitsIn(doc)).filter(id => !had.includes(id));
+  return [...had.map(id => ({ id, gone: false })), ...gone.map(id => ({ id, gone: true }))];
+}
+
+const toolLimitsIn = (doc) => (doc?.tool_limits && typeof doc.tool_limits === 'object' && !Array.isArray(doc.tool_limits) ? doc.tool_limits : {});
+
+/** `tool_limits` after one field was typed in: a whole number above 0 sets it, anything else removes it. */
+export function withToolLimit(doc, id, raw) {
+  const n = raw === '' ? NaN : Math.floor(Number(raw));
+  // Set in place, so a number typed back to what it was gives the same document again.
+  const next = { ...toolLimitsIn(doc), [id]: n };
+  if (!(Number.isFinite(n) && n > 0)) delete next[id];
+  return Object.keys(next).length ? next : undefined;
+}
+
+/**
+ * The tool limits (`tool_limits` {<tool id>: calls}): how many times one run may call a tool, all its
+ * agents together. Offered only when the agent's runtime declares the feature `tool_limits`, because
+ * only the runtime refuses a call; the node stores the field as written. No value is filled in for the
+ * person. The validator's line about one tool sits under that tool's field, any other above them.
+ */
+function ToolLimitFields({ doc, set, lines }) {
+  const cur = toolLimitsIn(doc);
+  const tools = limitableTools(doc);
+  const at = (id) => lines.filter(l => String(l).startsWith(`tool_limits.${id}:`));
+  const placed = new Set(tools.flatMap(({ id }) => at(id)));
+  return html`
+    <${Field} label=${t(`${K}.fields.toolLimits`)} help="crew.tool_limits" group
+      hint=${t(tools.length ? `${K}.fields.toolLimitsHint` : `${K}.fields.toolLimitsNoTools`)}>
+      <${ErrorLines} lines=${lines.filter(l => !placed.has(l))} />
+      ${tools.length > 0 && html`
+        <${Fields} cols=${2}>
+          ${tools.map(({ id, gone }) => html`
+            <${TextField} key=${id} id=${`crew-tool-limit-${id}`} label=${id} type="number" min="1" step="1"
+              hint=${gone ? t(`${K}.fields.toolLimitGone`) : undefined} message=${at(id).join(' ')} error
+              value=${cur[id] ?? ''} onInput=${v => set({ tool_limits: withToolLimit(doc, id, v) })} />`)}
+        <//>`}
+    <//>
   `;
 }
 

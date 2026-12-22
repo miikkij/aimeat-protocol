@@ -36,6 +36,8 @@
  *   v1.6.0 — 2026-11-21 — The core scheduled jobs' seeding counts in the boot seeding's settled signal
  *     (boot-seed-lock.ts trackBootSeed), which GET /v1/build answers and the E2E runner waits for, and
  *     scheduler.start() waits for it, so the jobs it loads are this build's.
+ *   v1.7.0 — 2026-12-22 — A memory-write listener for a crew runtime's run rollup sends the owner's
+ *     tool-limit notice (services/crews/tool-limit-notice.ts).
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -55,6 +57,7 @@ import { startMessageRetryJob } from '../services/message/delivery.js';
 import { startTrackedResponseReconciler, evaluateTrackedKey } from '../services/tracked-response.js';
 import { rebuildTrackRegistry, isTracked } from '../services/track-registry.js';
 import { onMemoryWrittenEvent, isRemoteEvent } from '../services/event-bus.js';
+import { isRunStatsKey, tellToolLimitReached } from '../services/crews/tool-limit-notice.js';
 import { seedCoreScheduledJobs } from '../services/job-seeding.js';
 import { backfillExtensionJobOwnerScope } from '../services/extension/schedules.js';
 import { backfillDependencyMap } from '../services/dependency-map.js';
@@ -164,4 +167,12 @@ export function startBackgroundJobs(deps: BackgroundJobDeps): void {
       .catch(err => logger.warn('tracked-response reactive evaluate failed', { error: String(err) }));
   }));
   startTrackedResponseReconciler(config, storage, peers);
+
+  // A crew runtime's run rollup: tell the owner the first time a tool limit of their definition
+  // refused a call (services/crews/tool-limit-notice.ts). This process's writes only, as above.
+  onMemoryWrittenEvent(evt => runAsNode(config.nodeId, () => {
+    if (isRemoteEvent(evt) || !isRunStatsKey(evt.key)) return;
+    tellToolLimitReached({ storage, config }, evt.ownerGaii, evt.key)
+      .catch(err => logger.warn('tool limit notice failed', { agent: evt.ownerGaii, error: String(err) }));
+  }));
 }

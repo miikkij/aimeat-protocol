@@ -9,6 +9,7 @@
  * @structure holdWriteBuffersForErasure
  * @usage const releases: Array<() => void> = []; try { await holdWriteBuffersForErasure(account, storage, releases); … } finally { for (const r of releases) r(); }
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The tool limit notices (services/crews/tool-limit-notice.ts).
  *   v1.0.0 — 2026-12-16 — Moved out of services/owner/erasure.ts by pure extraction, when that file
  *     passed the 800-line limit; the order of the holds is unchanged.
  */
@@ -30,6 +31,7 @@ import { holdContentIntakeForErasure } from '../content/intake.js';
 import { holdContentRiskForErasure } from '../content/risk-intake.js';
 import { holdVisibilityForErasure } from '../visibility/visibility-counter.js';
 import { holdBehaviourForErasure } from '../visibility/behaviour-counter.js';
+import { holdToolLimitNoticesForErasure } from '../crews/tool-limit-notice.js';
 
 /**
  * Hold every write buffer for the account, pushing each release into `releases` as it is taken, so the
@@ -55,4 +57,5 @@ export async function holdWriteBuffersForErasure(
   releases.push(await holdTelemetryForErasure(account));
   releases.push(await holdVisibilityForErasure(account));
   releases.push(await holdBehaviourForErasure(account, storage));
+  releases.push(await holdToolLimitNoticesForErasure(account));
 }

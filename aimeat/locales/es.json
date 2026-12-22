@@ -16527,6 +16527,10 @@
   "notiftext.app_mail_read_consent.allow": "Permitir lectura: {app}",
   "notiftext.app_mail_read_consent_more.title": "Ahora, leer tu correo requiere un permiso aparte",
   "notiftext.app_mail_read_consent_more.body": "Estas aplicaciones tienen permiso para publicar y enviar a través de las cuentas que conectaste: {apps}. Hasta ahora, ese permiso también les permitía leer tu correo. Ahora leer el correo tiene su propio permiso: dáselo a cada aplicación que deba seguir leyendo tu correo. Aquí hay un botón para {shown} de ellas. Las demás pueden pedírtelo por su cuenta, y en la página Acceso ves todas tus aplicaciones y lo que puede hacer cada una.",
+  "notiftext.crew_tool_limit.title": "{agent}: se alcanzó el límite de una herramienta",
+  "notiftext.crew_tool_limit.body": "La ejecución siguió sin más llamadas. Herramienta y llamadas por ejecución: {tools}. Los límites están en la pestaña Crew del agente. Recibes un solo aviso por cada versión publicada.",
+  "notiftext.crew_tool_limit_unnamed.title": "{agent}: se alcanzó el límite de una herramienta",
+  "notiftext.crew_tool_limit_unnamed.body": "La ejecución siguió sin más llamadas. La herramienta y su límite están en la pestaña Crew del agente. Recibes un solo aviso por cada versión publicada.",
   "notiftext.agent_mail_read_consent.title": "Tus agentes necesitan su propio permiso para leer el correo",
   "notiftext.agent_mail_read_consent.body": "Estos agentes tienen aquí su propia cuenta de correo conectada y permiso para publicar y enviar a través de ella: {agents}. Hasta ahora, ese permiso también les permitía leer el correo de esa cuenta. Ahora leer el correo tiene su propio permiso: dáselo aquí, o en la página Agentes, a cada agente que deba seguir leyendo su correo.",
   "notiftext.agent_mail_read_consent.allow": "Permitir lectura: {agent}",
@@ -28788,6 +28792,10 @@
             "atLeast": "al menos {usd} ({priced} de {calls} llamadas con precio)",
             "limitLine": "Límite por ejecución en la definición: {limit}.",
             "limitNotHonoured": "El entorno de ejecución de este agente no ha dicho que detenga la ejecución en el límite, así que todavía nada la detiene.",
+            "toolLimitLine": "Límites por herramienta en la definición, en llamadas por ejecución: {limits}.",
+            "toolLimitNotHonoured": "El entorno de ejecución de este agente no ha dicho que limite las llamadas a las herramientas, así que todavía nada las limita.",
+            "toolLimitReached": "Límite de herramienta alcanzado",
+            "toolLimitUse": "{tool}: {used} de {limit} llamadas usadas, {refused} rechazadas",
             "outcome": {
               "ok": "Hecha",
               "failed": "Fallida",
@@ -28904,6 +28912,10 @@
             "runLimitCalls": "Límite por ejecución: llamadas al LLM",
             "runLimitHint": "La mayor de las últimas ejecuciones usó {tokens} tokens y {calls} llamadas al LLM.",
             "runLimitNoRuns": "Este agente todavía no ha informado de ninguna ejecución, así que no hay nada con qué comparar un límite.",
+            "toolLimits": "Límites por herramienta",
+            "toolLimitsHint": "Cuántas veces puede llamar a la herramienta una ejecución, entre todos los miembros. Un campo vacío significa que no hay límite.",
+            "toolLimitsNoTools": "Ningún miembro tiene todavía una herramienta, así que no hay nada que limitar.",
+            "toolLimitGone": "Ningún miembro tiene esta herramienta. Vacía el campo para quitar el límite.",
             "offers": "Ofertas (JSON)",
             "offersHint": "Lo que este agente vende en Exchange, como una lista de objetos de oferta con un id.",
             "signals": "Señales (JSON)",
@@ -37788,6 +37800,19 @@
         "ex1": "Un agente cuyas ejecuciones usan unos 60 000 tokens: un límite de 300 000 tokens detiene una ejecución en bucle, y las normales nunca llegan a él.",
         "ex2": "Un agente que busca en la web: un límite de 30 llamadas al LLM detiene una ejecución que no deja de buscar.",
         "tip": "Mira en esta pestaña el uso de las últimas ejecuciones y pon el límite muy por encima de la ejecución normal más grande. El límite no abarata la ejecución: si las ejecuciones son demasiado grandes, cambia la definición."
+      },
+      "tool_limits": {
+        "title": "Límites por herramienta",
+        "short": "Cuántas veces puede llamar a cada herramienta una ejecución de este agente. Al llegar al límite, la ejecución sigue sin esa herramienta.",
+        "what": "Algunas herramientas cuestan dinero o tiempo en cada llamada, como una búsqueda en la web. El límite dice cuántas veces puede llamar a esa herramienta una ejecución. El número vale para toda la ejecución, entre todos los miembros del crew. Al llegar a él, el entorno de ejecución del agente rechaza las llamadas siguientes a esa herramienta, y los miembros trabajan con lo que ya tienen. La ejecución no falla por el límite. El resultado dice qué límite se alcanzó, la ejecución queda marcada en esta pestaña y recibes un solo aviso por cada versión publicada de la definición. Tu AIMEAT guarda los límites tal como los escribes, y el entorno de ejecución cuenta las llamadas.",
+        "range": "Un número entero mayor que cero para cada herramienta. No hay valor por defecto: con el campo vacío, la herramienta no tiene límite.",
+        "lowLabel": "Más bajo",
+        "low": "La ejecución gasta menos en la herramienta. Un límite por debajo de lo que necesita el trabajo deja el resultado con menos material.",
+        "highLabel": "Más alto",
+        "high": "Las ejecuciones normales nunca llegan a él, y una que repite la misma herramienta deja de hacerlo igualmente.",
+        "ex1": "Un agente que busca en la web llama a la herramienta web unas tres veces por ejecución: un límite de 5 detiene una búsqueda que no termina, y el agente escribe su respuesta con los resultados que ya tiene.",
+        "ex2": "Un agente lee tus pedidos de otro sistema: con un límite de 10 en esa herramienta, una ejecución no puede enviarle cientos de solicitudes.",
+        "tip": "Para detener toda la ejecución al llegar a una cantidad de tokens o de llamadas al LLM, usa el límite por ejecución. El límite de una herramienta solo la deja sin uso hasta el final de la ejecución."
       }
     },
     "schedule": {

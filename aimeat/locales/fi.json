@@ -16530,6 +16530,10 @@
   "notiftext.app_mail_read_consent.allow": "Salli lukeminen: {app}",
   "notiftext.app_mail_read_consent_more.title": "Sähköpostin lukemiseen tarvitaan nyt oma oikeus",
   "notiftext.app_mail_read_consent_more.body": "Näillä sovelluksilla on oikeus julkaista ja lähettää liittämiesi tilien kautta: {apps}. Tähän asti sama oikeus salli niiden myös lukea sähköpostiasi. Nyt lukemiseen tarvitaan oma oikeus. Salli se jokaiselle sovellukselle, jonka haluat jatkossakin lukevan sähköpostiasi. Tässä on painike {shown} sovellukselle. Muut voivat pyytää oikeutta sinulta itse, ja Pääsy-sivulla näet kaikki sovelluksesi ja sen, mitä kukin saa tehdä.",
+  "notiftext.crew_tool_limit.title": "{agent}: työkalun käyttöraja tuli täyteen",
+  "notiftext.crew_tool_limit.body": "Ajo jatkui ilman uusia kutsuja. Työkalu ja kutsut ajoa kohden: {tools}. Rajat ovat agentin Crew-välilehdellä. Saat tästä yhden ilmoituksen jokaista julkaistua versiota kohden.",
+  "notiftext.crew_tool_limit_unnamed.title": "{agent}: työkalun käyttöraja tuli täyteen",
+  "notiftext.crew_tool_limit_unnamed.body": "Ajo jatkui ilman uusia kutsuja. Työkalu ja sen käyttöraja näkyvät agentin Crew-välilehdellä. Saat tästä yhden ilmoituksen jokaista julkaistua versiota kohden.",
   "notiftext.agent_mail_read_consent.title": "Agenttisi tarvitsevat nyt oman oikeuden sähköpostin lukemiseen",
   "notiftext.agent_mail_read_consent.body": "Näillä agenteilla on täällä oma sähköpostitili ja oikeus julkaista ja lähettää sen kautta: {agents}. Tähän asti sama oikeus salli niiden myös lukea tilin sähköpostia. Nyt lukemiseen tarvitaan oma oikeus. Salli se täällä tai Agentit-sivulla jokaiselle agentille, jonka haluat jatkossakin lukevan sähköpostiaan.",
   "notiftext.agent_mail_read_consent.allow": "Salli lukeminen: {agent}",
@@ -28791,6 +28795,10 @@
             "atLeast": "vähintään {usd} ({priced}/{calls} kutsua hinnoiteltu)",
             "limitLine": "Ajon raja määrittelyssä: {limit}.",
             "limitNotHonoured": "Agentin ajoympäristö ei ole ilmoittanut pysäyttävänsä ajoa rajaan, joten mikään ei vielä pysäytä ajoa.",
+            "toolLimitLine": "Työkalujen käyttörajat määrittelyssä, kutsua ajoa kohden: {limits}.",
+            "toolLimitNotHonoured": "Agentin ajoympäristö ei ole ilmoittanut rajaavansa työkalujen kutsuja, joten mikään ei vielä rajaa niitä.",
+            "toolLimitReached": "Työkalun käyttöraja täynnä",
+            "toolLimitUse": "{tool}: {used}/{limit} kutsua käytetty, {refused} estetty",
             "outcome": {
               "ok": "Valmis",
               "failed": "Epäonnistui",
@@ -28907,6 +28915,10 @@
             "runLimitCalls": "Ajon raja: LLM-kutsut",
             "runLimitHint": "Viimeisistä ajoista suurin käytti {tokens} tokenia ja {calls} LLM-kutsua.",
             "runLimitNoRuns": "Agentti ei ole vielä ilmoittanut yhtään ajoa, joten rajaa ei voi verrata mihinkään.",
+            "toolLimits": "Työkalujen käyttörajat",
+            "toolLimitsHint": "Kuinka monta kertaa yksi ajo saa kutsua työkalua, kaikki jäsenet yhteensä. Jos kenttä on tyhjä, rajaa ei ole.",
+            "toolLimitsNoTools": "Yhdelläkään jäsenellä ei ole vielä työkalua, joten rajattavaa ei ole.",
+            "toolLimitGone": "Yhdelläkään jäsenellä ei ole tätä työkalua. Poista raja tyhjentämällä kenttä.",
             "offers": "Tarjoukset (JSON)",
             "offersHint": "Mitä tämä agentti myy Exchangessa: lista tarjousolioita, joilla on id.",
             "signals": "Signaalit (JSON)",
@@ -37791,6 +37803,19 @@
         "ex1": "Agentin ajo käyttää noin 60 000 tokenia. 300 000 tokenin raja pysäyttää kiertämään jääneen ajon, eikä tavallinen ajo saavuta sitä.",
         "ex2": "Agentti hakee verkosta. 30 LLM-kutsun raja pysäyttää ajon, joka ei lopeta hakemista.",
         "tip": "Katso tältä välilehdeltä viimeisten ajojen kulutus ja aseta raja selvästi suurimman tavallisen ajon yläpuolelle. Raja ei tee ajosta halvempaa: jos ajot ovat liian suuria, muuta määrittelyä."
+      },
+      "tool_limits": {
+        "title": "Työkalujen käyttörajat",
+        "short": "Kuinka monta kertaa agentin yksi ajo saa kutsua kutakin työkalua. Kun raja tulee täyteen, ajo jatkuu ilman tätä työkalua.",
+        "what": "Joidenkin työkalujen jokainen kutsu maksaa tai vie aikaa, esimerkiksi verkkohaku. Käyttöraja kertoo, montako kertaa yksi ajo saa kutsua työkalua. Luku koskee koko ajoa, kaikkia jäseniä yhteensä. Kun raja tulee täyteen, agentin ajoympäristö estää työkalun uudet kutsut, ja jäsenet jatkavat niillä tiedoilla, jotka niillä jo on. Ajo ei epäonnistu rajan takia. Ajon tulos kertoo, mikä raja tuli täyteen, ajo saa merkinnän tälle välilehdelle, ja sinä saat yhden ilmoituksen jokaista määrittelyn julkaistua versiota kohden. AIMEATisi tallentaa rajat sellaisina kuin kirjoitat ne, ja ajoympäristö laskee kutsut.",
+        "range": "Positiivinen kokonaisluku kullekin työkalulle. Oletusta ei ole: jos kenttä on tyhjä, työkalulla ei ole rajaa.",
+        "lowLabel": "Pienempi",
+        "low": "Ajo käyttää työkalua vähemmän. Jos raja on pienempi kuin työ tarvitsee, tulokseen jää vähemmän aineistoa.",
+        "highLabel": "Suurempi",
+        "high": "Tavallinen ajo ei saavuta rajaa, ja samaa työkalua toistuvasti kutsuva ajo lopettaa kutsumisen silti.",
+        "ex1": "Verkosta hakeva agentti kutsuu työkalua web noin kolme kertaa ajossa. Raja 5 pysäyttää jatkuvan hakemisen, ja agentti kirjoittaa vastauksen niistä tuloksista, jotka se on jo saanut.",
+        "ex2": "Agentti lukee tilauksiasi toisesta järjestelmästä. Kun työkalun raja on 10, yksi ajo ei voi lähettää järjestelmään satoja pyyntöjä.",
+        "tip": "Jos haluat pysäyttää koko ajon tiettyyn määrään tokeneita tai LLM-kutsuja, käytä ajon rajaa. Työkalun käyttöraja poistaa käytöstä vain yhden työkalun ajon loppuun asti."
       }
     },
     "schedule": {

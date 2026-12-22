@@ -29,6 +29,7 @@
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-22 — The record of the tool-limit notice its owner got goes with it (services/crews/tool-limit-notice.ts).
  *   2026-12-15 — Its open work with another server is told to that server as cancelled after the deletion (federation phase 5.3, change-prover run).
  *   2026-12-13 — The open Agent v2 tasks the agent asked for are cancelled by deleteAgent, and their
  *     workers are told (v2-tasks-ops.ts announceTasksCancelled).
@@ -58,6 +59,7 @@ import { standingWorkOf, noticeStandingWork } from '../agent/standing-work.js';
 import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
 import { forgetAgentAccess } from '../agent/refusals.js';
 import { retireAgentNotices } from '../notifications/agent-gone.js';
+import { forgetToolLimitNotice } from '../crews/tool-limit-notice.js';
 import { evictAgentTelemetry } from '../telemetry-buffer.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
@@ -196,6 +198,7 @@ export async function removeAgent(
     const schedulesOff = await turnOffSchedulesFor(storage, ownerGhiiOf(agent.gaii), agent.gaii);
     evictAgentTelemetry(agent.gaii);
     await forgetAgentAccess(storage, ownerGhiiOf(agent.gaii), agent.name);
+    await forgetToolLimitNotice(storage, ownerGhiiOf(agent.gaii), agent.name);
     // Its open questions leave the bell: a button that calls the agent's address goes, and a notice
     // with nothing left to press reads as outdated (services/notifications/agent-gone.ts). A new
     // agent under the same name never receives what an old button gave.

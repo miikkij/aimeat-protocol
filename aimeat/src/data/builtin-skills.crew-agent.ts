@@ -12,6 +12,8 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-22 -- Section 3: the definition's `tool_limits`, proposed only to a runtime that declares it,
+ *     and its mark on a run (services/crews/consumption.ts).
  *   2026-12-21 -- Section 1: an agent whose crew file is on the person's computer is proposed with
  *     `crew_file: true` and no crew_def (crewfive recommendation 08).
  *   2026-12-20 -- Scopes: a connected crew runtime counts each tool's words into the proposal (scope_check,
@@ -379,7 +381,12 @@ asks why an agent costs what it does, start there. A definition may carry \`run_
 model_calls}, the most one run may use: the owner chooses it, there is no default, and only a runtime
 whose \`crew_runtime.features\` names \`run_budget\` stops a run at it, so propose one only then, well
 above \`consumption.largest\`. A run the limit stopped reads outcome \`budget\`. A limit stops a runaway
-run; a run that is too big every time needs its definition changed. Edit the document, then \`aimeat_crew_validate\` (the agent's own runtime answers, and
+run; a run that is too big every time needs its definition changed. A definition may also carry
+\`tool_limits\` {<tool id>: calls}, how many times one run may call that tool, all its agents together:
+\`{"web": 5}\`, with the id written as in \`agents[].tools\`. The owner chooses the number, there is no
+default, and you propose it only when \`crew_runtime.features\` names \`tool_limits\`. When a limit is
+reached the run goes on without that tool and does not fail for it; \`consumption.runs[].tool_limits\`
+says on such a run how many calls were used and refused. Edit the document, then \`aimeat_crew_validate\` (the agent's own runtime answers, and
 its messages go to the owner unchanged), \`aimeat_crew_try\` (one run with a prompt, nothing
 stored), \`aimeat_crew_publish\` (live within seconds, the last ten revisions stay restorable).
 \`aimeat_crew_draft\` keeps half-finished edits. A try proves one run; a stored eval set proves the

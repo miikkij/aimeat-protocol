@@ -26,6 +26,8 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-22 — crewState answers `node_features`: the node sends the tool-limit notice
+ *     (tool-limit-notice.ts; wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   2026-12-20 — crewState answers `consumption`: the last runs' tokens, model calls, median and the
  *     ledger's price for a caller with wallet:read, and the live definition's `run_budget` beside them
  *     (consumption.ts; wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
@@ -63,6 +65,7 @@ import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { agentGaiiFromIdentifier, isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { readCrewConsumption, type CrewConsumption } from './consumption.js';
+import { NODE_CREW_FEATURES } from './tool-limit-notice.js';
 import { readerForCaller } from '../classification/reader.js';
 import { browserDomainsError } from './browser-domains.js';
 import { nodeContext } from '../node/context.js';
@@ -259,7 +262,7 @@ function unreadableVerdict(agent: AgentRecord, result: unknown): CrewRefusal {
 
 /** Everything the Crew tab shows, in one read, plus whether the agent is on the tunnel now. */
 export async function crewState(deps: CrewDeps, caller: CrewCaller, identifier: string): Promise<
-  | ({ ok: true; agent: string; gaii: string; key: string; online: boolean; crew_runtime: CrewRuntimeView; consumption: CrewConsumption | null; version_window: number; try_timeout_ms: number } & CrewState)
+  | ({ ok: true; agent: string; gaii: string; key: string; online: boolean; crew_runtime: CrewRuntimeView; node_features: readonly string[]; consumption: CrewConsumption | null; version_window: number; try_timeout_ms: number } & CrewState)
   | CrewRefusal
 > {
   const target = await resolveCrewAgent(deps, caller, identifier);
@@ -281,6 +284,8 @@ export async function crewState(deps: CrewDeps, caller: CrewCaller, identifier: 
     online: !!mgr && mgr.isConnected(agent.gaii),
     // Whether a crew runtime runs the agent at all; `online` says only whether it is on the tunnel now.
     crew_runtime: viewForReader(crewRuntime, callerSeesComputers(caller.roles)),
+    // What this node does for a crew runtime, so the runtime does not do it too.
+    node_features: NODE_CREW_FEATURES,
     // What the last runs used, as the runtime reported them, and the price where the ledger has it.
     consumption,
     ...state,

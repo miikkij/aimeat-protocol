@@ -26,6 +26,10 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=crew-runtime
  * @version-history
+ *   v1.6.0 -- 2026-12-22 -- The tool limits: a published `tool_limits` reads back as written over REST,
+ *     MCP and the CLI handler; a run whose limit refused a call carries the mark and the others do not;
+ *     the owner gets one notice per published revision for a run the runtime left to the node, none for
+ *     a run it did not, and another owner gets none (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   v1.5.0 -- 2026-12-20 -- What the last runs used: the Crew read and aimeat_crew_get carry the
  *     runtime's tokens and calls, their median, the ledger's price as exact, a floor or unknown, and a
  *     published run_budget as written; a runtime that never declared run_budget is not offered it; a
@@ -102,6 +106,9 @@ const STANDARD = ['memory:read', 'memory:write', 'storage:read', 'storage:write'
 const narrow = await makeAgent(BASE, a, STANDARD, 'narrow-seat');
 // A crewaimeat computer whose program says it stops a run at the definition's run_budget.
 const budgetSeat = await makeAgent(BASE, a, ['*'], 'budget-seat');
+// A crewaimeat computer whose program counts the calls of the definition's tool_limits. The agent has
+// no notifications:send: the owner's notice must not depend on it.
+const limitSeat = await makeAgent(BASE, a, ['memory:read', 'memory:write'], 'limit-seat');
 // A sibling that may read definitions and not the wallet: it gets the usage without prices.
 const reader = await makeAgent(BASE, a, ['memory:read'], 'usage-reader');
 
@@ -120,6 +127,7 @@ const daemons = [
     await openDaemon(fresh.token, 'inst-fresh-crew', 'Fresh crew computer', 'crew_def', null),
     await openDaemon(narrow.token, 'inst-narrow', 'Narrow computer', 'crew_def', enrolAs(narrow.token)),
     await openDaemon(budgetSeat.token, 'inst-budget', 'Budget computer', 'crew_def,run_budget', crewaimeat),
+    await openDaemon(limitSeat.token, 'inst-limit', 'Limit computer', 'crew_def,tool_limits', crewaimeat),
 ];
 
 const rowOf = async (name: string) => ((await json(`/v1/agents?owner=${a.name}`, { headers: authA })).body?.data?.agents as any[] ?? [])
@@ -378,6 +386,83 @@ await test('a caller without wallet:read gets the tokens and calls and no price'
     assert(c.runs.every((x: any) => !('cost' in x)) && !('usd' in c.median), `no price anywhere: ${JSON.stringify(c)}`);
     // The ledger route refuses the same caller, so the Crew read gives nothing the ledger would not.
     expectRefusal(await json('/v1/ledger/usage/runs', { headers: { Authorization: `Bearer ${reader.token}` } }), 403);
+});
+
+// ── 9. The tool limits, the mark on a run, and the owner's notice ───────────
+const LIMITS = { web: 5, 'mcp:orders': 3 };
+const authLimit = { Authorization: `Bearer ${limitSeat.token}` };
+const limitDef = (goal: string) => ({
+    ...defFor('limit-seat'),
+    agents: [{ role: 'Watcher', goal, backstory: 'You watch.', allow_delegation: false, tools: ['web', 'mcp:orders'] }],
+    tool_limits: LIMITS,
+});
+/** One run as crewaimeat's rollup holds it; `limited` says what its limits refused, `left` leaves the notice to the node. */
+const runOf = (n: number, limited?: Record<string, unknown>, left?: number) => ({
+    at: `2026-12-22T0${n}:00:00+00:00`, task: `t-limit-${n}-${stamp}`, path: 'model', duration_s: 40, llm_requests: 3, tokens_total: 30000, outcome: 'ok',
+    ...(limited ? { tool_limits: limited } : {}), ...(left ? { tool_limits_notice: { by: 'node', revision: left } } : {}),
+});
+const WEB_FULL = { web: { limit: 5, used: 5, refused: 3 } };
+const writeRuns = async (recent: unknown[]) => {
+    const w = await json('/v1/memory', { method: 'POST', headers: authLimit, body: JSON.stringify({ key: 'agents.limit-seat.statistics.custom.runs', value: { window_days: 30, updated: '2026-12-22T09:00:00+00:00', recent }, visibility: 'owner' }) });
+    assert(w.status === 201 || w.status === 200, `rollup write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+};
+const limitNotices = async (auth = authA) => ((await json('/v1/notifications', { headers: auth })).body?.data?.notifications as any[] ?? [])
+    .filter(n => n.type === 'agent_tool_limit');
+/** The notices once there are at least `n`. The node sends one after the write has answered. */
+const noticesAt = async (n: number) => {
+    for (let i = 0; i < 40; i++) {
+        const got = await limitNotices();
+        if (got.length >= n) return got;
+        await new Promise(r => setTimeout(r, 100));
+    }
+    return limitNotices();
+};
+
+await test('a published tool_limits reads back as written over REST, MCP and the CLI handler', async () => {
+    const pub = await post('limit-seat', 'publish', { doc: limitDef('watch') });
+    assert(pub.status === 200 && pub.body.data.revision === 1, `publish: ${pub.status} ${JSON.stringify(pub.body?.error ?? pub.body?.data)}`);
+    const r = await crewRead('limit-seat');
+    assert(sameJson(r.body.data.published.doc, limitDef('watch')), `stored: ${JSON.stringify(r.body.data.published.doc)}`);
+    assert(r.body.data.crew_runtime.features.includes('tool_limits'), `features: ${JSON.stringify(r.body.data.crew_runtime)}`);
+    const got = await callTool(await openSession(BASE, limitSeat.token), 'aimeat_crew_get', { target_agent_name: 'limit-seat' });
+    assert(sameJson(got.data?.published?.doc?.tool_limits, LIMITS), `aimeat_crew_get: ${got.text.slice(0, 300)}`);
+    const cli = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_crew_get');
+    const out = await cli!.handler({ client: new AimeatClient(BASE, limitSeat.token), config: {} as never, agentPath: 'e2e' },
+        { target_agent_name: 'limit-seat' }) as any;
+    assert(sameJson(out?.data?.published?.doc?.tool_limits, LIMITS), `CLI handler: ${JSON.stringify(out).slice(0, 300)}`);
+    // A runtime that never declared the feature is not offered it.
+    assert(!(await crewRead('budget-seat')).body.data.crew_runtime.features.includes('tool_limits'), 'budget-seat never declared it');
+});
+
+await test('the runtime reads as the agent itself that the node sends the notice', async () => {
+    const r = await crewRead('limit-seat', authLimit);
+    assert(r.status === 200 && r.body.data.node_features?.includes('tool_limit_notice'), `node_features: ${r.status} ${JSON.stringify(r.body?.data?.node_features)}`);
+});
+
+await test('a run whose limit refused a call carries the mark, and the other runs stay as they were', async () => {
+    await writeRuns([runOf(1), runOf(2, { web: { limit: 5, used: 5, refused: 0 } }), runOf(3, { ...WEB_FULL, 'mcp:orders': 'broken' })]);
+    const runs = (await crewRead('limit-seat')).body.data.consumption.runs;
+    assert(sameJson(runs[0].tool_limits, WEB_FULL) && runs[0].outcome === 'ok', `marked: ${JSON.stringify(runs[0])}`);
+    assert(!('tool_limits' in runs[1]) && !('tool_limits' in runs[2]), `unmarked: ${JSON.stringify(runs.slice(1))}`);
+});
+
+await test('the owner gets one notice per revision, only for a run the runtime left to the node', async () => {
+    // The write above had a refused call and no tool_limits_notice: the runtime tells that itself. Here
+    // a run of a revision that is not live is not told either.
+    await writeRuns([runOf(3, WEB_FULL), runOf(4, WEB_FULL, 9)]);
+    await writeRuns([runOf(3, WEB_FULL), runOf(4, WEB_FULL, 9), runOf(5, WEB_FULL, 1)]);
+    const first = await noticesAt(1);
+    assert(first.length === 1, `one notice: ${JSON.stringify(first)}`);
+    assert(first[0].title.includes('limit-seat') && first[0].body.includes('web (5)') && !first[0].body.includes('mcp:orders'), `words: ${first[0].title} | ${first[0].body}`);
+    assert(first[0].source?.kind === 'agent' && first[0].link.includes('agent=limit-seat'), `sender and link: ${JSON.stringify(first[0])}`);
+    // More runs of the same revision say nothing new; the next revision does.
+    await writeRuns([runOf(5, WEB_FULL, 1), runOf(6, WEB_FULL, 1)]);
+    const pub = await post('limit-seat', 'publish', { doc: limitDef('watch more') });
+    assert(pub.status === 200 && pub.body.data.revision === 2, `publish 2: ${pub.status} ${JSON.stringify(pub.body?.error ?? pub.body?.data)}`);
+    await writeRuns([runOf(6, WEB_FULL, 1), runOf(7, WEB_FULL, 2)]);
+    const second = await noticesAt(2);
+    assert(second.length === 2, `one more for revision 2, none for the runs between: ${JSON.stringify(second)}`);
+    assert((await limitNotices(authB)).length === 0, 'the other owner got nothing');
 });
 
 for (const d of daemons) d.close();

@@ -4,6 +4,28 @@
     {
       "date": "2026-12-22",
       "kind": "feature",
+      "id": "2026-12-22-limit-how-often-an-agent-may-use-a-tool",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Limit how often an agent may use a tool",
+        "fi": "Rajaa, montako kertaa agentti saa käyttää työkalua"
+      },
+      "body": {
+        "en": "On an agent's Crew tab you set how many times one run may call a tool, such as web search. When the limit is reached, the run goes on without the tool, the run gets a mark that says which tool it was, and you get one notification for each published version. The fields show for an agent whose computer runs a crewaimeat version that counts the calls.",
+        "fi": "Agentin Crew-välilehdellä asetat, montako kertaa yksi ajo saa kutsua työkalua, esimerkiksi verkkohakua. Kun raja täyttyy, ajo jatkuu ilman työkalua, ajo saa merkinnän siitä, mikä työkalu oli kyseessä, ja sinä saat yhden ilmoituksen jokaista julkaistua versiota kohden. Kentät näkyvät agentille, jonka tietokoneella toimii kutsut laskeva crewaimeatin versio."
+      },
+      "summary": {
+        "en": "Set how many times one run may call a tool; when the limit is reached, the run goes on without it.",
+        "fi": "Aseta, montako kertaa yksi ajo saa kutsua työkalua. Kun raja täyttyy, ajo jatkuu ilman sitä."
+      }
+    },
+    {
+      "date": "2026-12-22",
+      "kind": "feature",
       "id": "2026-12-22-an-app-shows-another-apps-figures-with-permission-for-one-data-product",
       "highlight": false,
       "audience": [

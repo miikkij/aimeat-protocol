@@ -13,9 +13,16 @@
  *
  *   A run limit the definition carries is shown even when the runtime has not said it acts on it,
  *   with a line that says so, so the person never reads a limit that nothing enforces as a working one.
- * @structure CrewConsumption({ consumption, runtimeHonoursLimit }) · usd() · priceOf()
- * @usage html`<${CrewConsumption} consumption=${state.consumption} runtimeHonoursLimit=${has} />`
+ *   The same goes for the tool limits (`tool_limits`), also before the first run.
+ *
+ *   A run where a tool limit refused a call has a tag beside its outcome and a line that says which
+ *   tool. The run went on and its outcome is usually Done, so the tag is a grey one, never a status.
+ * @structure CrewConsumption({ consumption, runtimeHonoursLimit, toolLimits, runtimeHonoursToolLimits }) · usd() · priceOf()
+ * @usage html`<${CrewConsumption} consumption=${state.consumption} runtimeHonoursLimit=${has}
+ *   toolLimits=${published.doc.tool_limits} runtimeHonoursToolLimits=${hasTools} />`
  * @version-history
+ *   v1.1.0 -- 2026-12-22 -- The definition's tool limits, and the mark on a run where one refused a call
+ *     (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   v1.0.0 -- 2026-12-20 -- Initial (wish-agentin-crew-v-lilehti-n-ytt-ajojen-kulutuksen-ja-ajon-katon).
  */
 import { h } from 'preact';
@@ -56,12 +63,26 @@ function limitText(budget) {
   return parts.join(', ');
 }
 
-export function CrewConsumption({ consumption, runtimeHonoursLimit }) {
+/** The tool limits the definition sets: "web 5, mcp:orders 3". */
+function toolLimitText(limits) {
+  return Object.entries(limits).filter(([, n]) => typeof n === 'number').map(([id, n]) => `${id} ${num(n)}`).join(', ');
+}
+
+/** What the tool limits refused in one run: "web: 5 of 5 calls used, 3 refused". */
+function refusedText(limited) {
+  return Object.entries(limited)
+    .map(([tool, u]) => t(`${K}.toolLimitUse`, { tool, used: num(u.used), limit: num(u.limit), refused: num(u.refused) })).join(' · ');
+}
+
+export function CrewConsumption({ consumption, runtimeHonoursLimit, toolLimits, runtimeHonoursToolLimits }) {
   const c = consumption;
   const budget = budgetOf(c?.budget);
+  const limits = toolLimitText(budgetOf(toolLimits) || {});
   return html`
     <${Split} above="none">
       <${SubHeading} desc=${t(`${K}.intro`)}>${t(`${K}.title`)}<//>
+      ${limits && html`
+        <${Note}>${t(`${K}.toolLimitLine`, { limits })}${runtimeHonoursToolLimits ? '' : ' ' + t(`${K}.toolLimitNotHonoured`)}<//>`}
       ${!c || !c.runs?.length ? html`<${Note} kind="quiet">${t(`${K}.empty`)}<//>` : html`
         <${FigureStrip} items=${[
           { key: 'tokens', n: c.median.tokens === null ? '—' : num(Math.round(c.median.tokens)), label: t(`${K}.medianTokens`, { n: c.runs.length }) },
@@ -73,7 +94,8 @@ export function CrewConsumption({ consumption, runtimeHonoursLimit }) {
         <${List} cols="name-state" keepCols>
           ${c.runs.map((r, i) => html`
             <${Row} key=${r.task || r.at || i}>
-              <${Name} meta=${`${r.tokens === null ? '—' : num(r.tokens)} ${t(`${K}.tokensLc`)} · ${r.model_calls === null ? '—' : num(r.model_calls)} ${t(`${K}.callsLc`)}${c.price_visible ? ` · ${priceOf(r)}` : ''}`}>
+              <${Name} meta=${`${r.tokens === null ? '—' : num(r.tokens)} ${t(`${K}.tokensLc`)} · ${r.model_calls === null ? '—' : num(r.model_calls)} ${t(`${K}.callsLc`)}${c.price_visible ? ` · ${priceOf(r)}` : ''}`}
+                desc=${r.tool_limits ? refusedText(r.tool_limits) : undefined} tag=${r.tool_limits ? html`<${Mark} tone="dim">${t(`${K}.toolLimitReached`)}<//>` : undefined}>
                 ${r.at ? dateTime(r.at) : (r.task || '—')}
               <//>
               <${Who}>${r.outcome === 'budget'
