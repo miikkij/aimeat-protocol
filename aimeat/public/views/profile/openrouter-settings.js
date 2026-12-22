@@ -23,6 +23,8 @@
  *   components/ModelPicker.js · openrouter/pricing.js · openrouter/budget-panel.js
  * @usage import { OpenRouterSettings } from './openrouter-settings.js';
  * @version-history
+ *   v3.23.0 -- 2026-12-22 -- A key held after a change of address is said, with the button that allows it and the
+ *     one that removes it; the panel said that the key was ready (security review portion 31).
  *   v3.22.2 -- 2026-11-27 -- The OpenRouter key and credits links draw the external Glyph after their words instead of ↗.
  *   v3.22.1 -- 2026-10-13 -- The 410 switch is legacyOr in js/services/ai-connection.js, shared with the other screens of
  *     the connection. On the provider path a removal reads the connection again, since a retired one can stay.
@@ -93,11 +95,12 @@ import { t } from '/js/i18n.js';
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import { useConfirm } from '/components/Modal.js';
 import {
-  legacyOr, readConnection, saveConnection, saveConnectionCapabilities, testConnection, removeConnection, listModels,
+  legacyOr, readConnection, saveConnection, saveConnectionCapabilities, testConnection, removeConnection, listModels, allowHeldKey,
 } from '/js/services/ai-connection.js';
 import { VoiceRecorder } from '/components/VoiceRecorder.js';
 import { swallowed } from '/js/swallowed.js';
 import { ModelPicker } from '/components/ModelPicker.js';
+import { heldWords, stayAt } from './ai/held-key.js';
 import { AiAppsBudgetPanel } from './openrouter/budget-panel.js';
 import { FoldSection } from '/components/FoldSection.js';
 import { Box } from '/components/Box.js';
@@ -142,6 +145,8 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
 
   // connection
   const [hasApiKey, setHasApiKey] = useState(false);
+  // What the node does not send since the connection's address changed (ai/held-key.js), else null.
+  const keyHeld = current?.auth?.key_held || null;
   const [apiKey, setApiKey] = useState('');
   const [provider, setProvider] = useState('openrouter');
   const [baseUrl, setBaseUrl] = useState('');
@@ -270,15 +275,21 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
       const body = { provider, baseUrl };
       if (apiKey) body.apiKey = apiKey;
       let resp;
+      let held = false;
       if (viaProviders) {
         await saveConnection(current, { provider, baseUrl, apiKey });
         resp = { ok: true };
-        setCurrent((await readConnection()).current);
+        const now = await readConnection();
+        setCurrent(now.current);
+        // A changed address keeps the saved key back, so the panel no longer has a key in use.
+        setHasApiKey(now.settings.hasApiKey);
+        held = !!now.settings.keyHeld;
       } else resp = await apiPut('/v1/openrouter/settings', body);
       if (resp.ok === false) {
         flash(setConnMsg, resp.error?.message || t('profile.openrouter.saveFailed'), true);
       } else {
-        flash(setConnMsg, apiKey ? t('profile.openrouter.keySaved') : t('profile.openrouter.providerSaved'));
+        flash(setConnMsg, apiKey ? t('profile.openrouter.keySaved')
+          : held ? t('aipage.providerSavedKeyHeld') : t('profile.openrouter.providerSaved'));
         if (apiKey) setHasApiKey(true);
         setApiKey('');
         // Refetch after every save: the list comes from the just-saved base URL + key, so switching
@@ -289,6 +300,23 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
       flash(setConnMsg, e.message, true);
     }
     setSavingKey(false);
+  }
+
+  /** Let the key saved for the connection's old address go to the one it has now. */
+  async function allowKey() {
+    setSavingKey(true);
+    try {
+      await allowHeldKey(current);
+      flash(setConnMsg, t('aipage.pv.keyAllowed'));
+    } catch (e) { flash(setConnMsg, e.message, true); }
+    // Read again after a refusal too: the address may have changed once more.
+    try {
+      const now = await readConnection();
+      setCurrent(now.current);
+      setHasApiKey(now.settings.hasApiKey);
+    } catch (e) { swallowed('openrouter-settings: allowKey', e); }
+    setSavingKey(false);
+    stayAt('ai-panel-key');
   }
 
   /** Node 4.0.0: the connection's capabilities take the change; with no connection there is nothing to save to. */
@@ -409,13 +437,13 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   return html`
     <${Space} below="large">
       <${FoldSection} num="" title=${t('profile.openrouter.title')} open=${!collapsed} onToggle=${() => setCollapsed(!collapsed)}
-        sub=${html`<${Mark} kind="status" tone=${hasApiKey ? 'fine' : 'off'}>${hasApiKey ? t('profile.openrouter.statusReady') : t('profile.openrouter.statusNoKey')}<//>`}>
+        sub=${html`<${Mark} kind="status" tone=${hasApiKey ? 'fine' : keyHeld?.own ? 'attention' : 'off'}>${hasApiKey ? t('profile.openrouter.statusReady') : keyHeld?.own ? t('aipage.pv.keyHeld') : t('profile.openrouter.statusNoKey')}<//>`}>
         <${Box}>
 
           <!-- ── 0. Why an own key — the motivation the panel never carried. A brand-new person
                arrives here from the chat's payer line without knowing what OpenRouter is; the
                three sentences answer why, what it costs, and what to pick first. -->
-          ${!hasApiKey && html`
+          ${!hasApiKey && !keyHeld?.own && html`
             <${Card} tone="section">
               <${Note} kind="lead">${t('profile.openrouter.whyLead')}<//>
               <${Note}>${t('profile.openrouter.whyCost')}<//>
@@ -440,7 +468,7 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
                   placeholder=${t('profile.openrouter.baseUrl_hint')}
                   onInput=${setBaseUrl} />`}
 
-              <${Stack}>
+              <${Stack} id="ai-panel-key" focusLabel=${t('profile.openrouter.apiKey')}>
                 <${TextField} unmanaged label=${t('profile.openrouter.apiKey')}
                   placeholder=${hasApiKey ? t('profile.openrouter.apiKeyMasked') : t('profile.openrouter.apiKeyPlaceholder')}
                   value=${apiKey} onInput=${setApiKey}
@@ -456,6 +484,12 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
                         ${t('profile.openrouter.delete')}
                       <//>`}`} />
                 ${connMsg && html`<${Note} kind="message" error=${connMsg.error}>${connMsg.text}<//>`}
+                ${keyHeld && html`
+                  <${Note}>${heldWords(keyHeld)}<//>
+                  <${Actions}>
+                    <${Action} small onClick=${allowKey} disabled=${savingKey}>${t('aipage.pv.allowKey')}<//>
+                    ${keyHeld.own && html`<${Action} small tone="danger" onClick=${handleDelete}>${t('profile.openrouter.delete')}<//>`}
+                  <//>`}
                 ${isOpenRouter && html`
                   <${Actions}>
                     <${Action} small soft href="https://openrouter.ai/keys" newTab>${t('profile.openrouter.getKeyLink')} <${Glyph} name="external" /><//>

@@ -12,6 +12,13 @@
  *   secConsumers
  * @usage import { renderPage } from './ai/page.js';
  * @version-history
+ *   v1.46.1 -- 2026-12-22 -- The head and the strip say that the own key waits for the person while it is
+ *     held; they said that everything runs on it. The sentences about a stored limit or app list that is
+ *     not valid come from limit-problems.js, with a button where no field shows the value.
+ *   v1.46.0 -- 2026-12-22 -- The connection says when its saved key is held after a change of address, with
+ *     the button that allows it and the one that removes it; its closed row says so too, and says "no
+ *     key" for a server of one's own that has none, where it said "key stored" (security review portion 31).
+ *     A stored budget, app limit or app list that is not valid is said beside it.
  *   v1.45.0 -- 2026-11-27 -- Usability round 3, the full page: the connection stays open while there is no
  *     key and is a closed row with one; budget (02), what spends (02.1), models (03) and fine-tuning (04,
  *     its four parts inside) are closed rows whose words say their state (`ctx.folds`); the rail and the
@@ -100,9 +107,10 @@ import { Check } from '/components/Check.js';
 import { Label } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { Action, Loud, Actions } from '/components/Action.js';
-import { Row as Line } from '/components/Layout.js';
+import { Row as Line, Stack } from '/components/Layout.js';
 import { x, money, compact, dateWord, crumb, pageLinks } from './frame.js';
 import { creditEur, topupHref } from '/js/ai-credit.js';
+import { appUsageName } from '/js/services/ai-app-usage.js';
 import { money as fmtMoney } from '/js/format.js';
 
 /** The allowance left on the node's key: euros of AI credit on a node the store sold, else dollars. */
@@ -118,6 +126,8 @@ const creditWords = (usd) => {
   return allowanceMoney(usd);
 };
 
+import { heldWords } from './held-key.js';
+import { LimitProblems } from './limit-problems.js';
 import { appRow } from './rows.js';
 import { secProviders, secRouting, secPolicy } from './providers.js';
 import { secRoles, roleTitle } from './roles-section.js';
@@ -258,6 +268,9 @@ export function renderPage(ctx) {
     ${ctx.extras || null}`;
 }
 
+/** Whether the owner's own key is saved and not sent, because the address of its provider changed. */
+const ownKeyHeld = (s) => !!s?.keyHeld?.own && !s.hasApiKey;
+
 /** The head: the title, its tags and line, the loud action and the doors, as SettingsPage props. */
 function mast(ctx) {
   const s = ctx.settings;
@@ -268,6 +281,8 @@ function mast(ctx) {
     ? [ctx.chat?.allowance_low ? { label: x('chipAllowanceLow'), tone: 'coral' } : null]
     // A tag says only what the strip and the head's paragraph do not: the strip has the payer, the
     // allowance and the day's budget, and the paragraph says there is no own key (round 3).
+    : ownKeyHeld(s)
+    ? [{ label: x('provider.' + (s.provider || 'openrouter')) }]
     : keyed
     ? [{ label: s.provider === 'openrouter' ? x('chipOwnKey') : x('chipOwnProvider'), tone: 'sun' }, { label: x('provider.' + (s.provider || 'openrouter')) }]
     : [
@@ -275,7 +290,7 @@ function mast(ctx) {
       ctx.chat?.allowance_low ? { label: x('chipAllowanceLow'), tone: 'coral' } : null, { label: x('provider.openrouter') }];
   // On a customer's node the allowance is what the buyer paid for, not a starter gift (UX review C).
   const bought = customerNode();
-  const desc = !s ? '' : keyed ? x('desc', { host: ctx.host }) : x(bought ? 'descNoKeyBought' : 'descNoKey', { host: ctx.host, n: allowanceMoney(ctx.chat?.allowance_remaining_usd || 0) });
+  const desc = !s ? '' : ownKeyHeld(s) ? x('descKeyHeld') : keyed ? x('desc', { host: ctx.host }) : x(bought ? 'descNoKeyBought' : 'descNoKey', { host: ctx.host, n: allowanceMoney(ctx.chat?.allowance_remaining_usd || 0) });
   // A buyer on the node's key buys more credit in the store, so that is the loud action, there at all
   // times (v28 #19). The key, OpenRouter's pages and the rest are in Lisäasetukset (v31 K58).
   if (simpleView(ctx)) {
@@ -313,10 +328,11 @@ function strip(ctx) {
   }
   const rl = ctx.rl;
   // Who pays, in words a person reads: "the server" rather than its host name (localhost said nothing).
-  const payer = ctx.keyed ? x('stripOwnKey') : x('stripServerPays');
+  const held = ownKeyHeld(s);
+  const payer = held ? x('stripKeyHeld') : ctx.keyed ? x('stripOwnKey') : x('stripServerPays');
   return html`<${FigureStrip} items=${[
-    { key: 'pays', n: payer, tone: 'coral', label: x('stripPays'),
-      sub: ctx.keyed ? x('stripPaysSub', { provider: x('provider.' + (s.provider || 'openrouter')), host: ctx.host }) : (ctx.chat ? x(customerNode() ? 'stripAllowanceBought' : 'stripAllowance', { n: allowanceMoney(ctx.chat.allowance_remaining_usd || 0) }) : '') },
+    { key: 'pays', n: payer, tone: 'coral', label: held ? x('keyLabel') : x('stripPays'),
+      sub: held ? x('stripKeyHeldSub') : ctx.keyed ? x('stripPaysSub', { provider: x('provider.' + (s.provider || 'openrouter')), host: ctx.host }) : (ctx.chat ? x(customerNode() ? 'stripAllowanceBought' : 'stripAllowance', { n: allowanceMoney(ctx.chat.allowance_remaining_usd || 0) }) : '') },
     { key: 'today', n: u ? money(u.spent_today_usd) : '…', label: x('stripToday'), sub: u ? x('stripTodaySub', { n: money(u.daily_budget_usd) }) : '' },
     { key: 'month', n: r ? money(r.cost) : '…', label: x('stripMonth'), sub: r ? x('stripMonthSub', { calls: r.calls, apps: r.apps.length }) : '' },
     { key: 'roles', n: rl.view ? String(rl.roles.length) : '…', label: x('rl.title'), tone: rl.waiting ? 'coral' : undefined,
@@ -333,7 +349,13 @@ function secConnection(ctx, num = '01', fold = null) {
   const simple = simpleView(ctx);
   const d = ctx.conn;   // the draft: provider, baseUrl, apiKey
   const isOr = d.provider === 'openrouter';
-  const count = ctx.keyed ? x('secConnectionSub', { provider: x('provider.' + (s.provider || 'openrouter')) }) : x('secConnectionNone');
+  // The section's closed row: the provider, and whether its key is used, held after a change of address,
+  // or not there (a server of one's own that needs none).
+  const held = s.keyHeld;
+  const keyState = held?.own ? x('pv.keyHeld') : x('secConnectionNone');
+  const providerName = x('provider.' + (s.provider || 'openrouter'));
+  const count = !ctx.keyed ? x('secConnectionNone')
+    : s.hasApiKey ? x('secConnectionSub', { provider: providerName }) : `${providerName} · ${keyState}`;
   // A buyer with no key of their own: the AI credit is the first choice and the one chosen, and the
   // key field shows only after they pick a service of their own (Jouni's review of v33, K60).
   const creditFirst = simple && !ctx.keyed;
@@ -343,13 +365,15 @@ function secConnection(ctx, num = '01', fold = null) {
     ${['openrouter', 'lmstudio', 'custom'].map((p) => html`<${Check} radio inline name="ai-provider" key=${p} checked=${own && d.provider === p} onChange=${() => { if (creditFirst) ctx.setOwnAi(true); ctx.setProvider(p); }}>${x('providerChoice.' + p)}<//>`)}
     ${own && !isOr ? html`<${TextField} box type="url" value=${d.baseUrl} placeholder="https://…/v1" ariaLabel=${x('baseUrl')} onInput=${(v) => ctx.setConn({ baseUrl: v })} />` : null}`;
   const keyDoors = ctx.keyed ? html`
+    ${held ? html`<${Action} small disabled=${ctx.busy === 'conn'} onClick=${() => ctx.allowKey()}>${x('pv.allowKey')}<//>` : null}
     <${Action} small soft disabled=${ctx.busy === 'test'} onClick=${() => ctx.testConnection()}>${ctx.busy === 'test' ? x('testing') : x('testConnection')}<//>
-    ${s.hasApiKey ? html`<${Action} small soft tone="danger" onClick=${() => ctx.removeKey()}>${x('removeKey')}<//>` : null}` : null;
-  const key = html`
+    ${s.hasApiKey || held?.own ? html`<${Action} small soft tone="danger" onClick=${() => ctx.removeKey()}>${x('removeKey')}<//>` : null}` : null;
+  const key = html`<${Stack} gap="none" id="ai-conn-key" focusLabel=${x('keyLabel')}>
     <${TextField} box unmanaged value=${d.apiKey} placeholder=${s.hasApiKey ? x('keyMasked') : 'sk-or-v1-…'} ariaLabel=${x('keyLabel')}
       onInput=${(v) => ctx.setConn({ apiKey: v })}
       actions=${html`<${Action} small disabled=${ctx.busy === 'conn'} onClick=${() => ctx.saveConnection()}>${x('save')}<//>`} />
-    ${msg(ctx.connMsg)}`;
+    ${msg(ctx.connMsg)}
+  <//>`;
   return html`
     ${/* "No own key" is said once on the page, in the head's paragraph: the section's count and the
           bold lead under it said it again. With a key the section is a closed row (fold). */''}
@@ -358,7 +382,8 @@ function secConnection(ctx, num = '01', fold = null) {
       ${creditFirst ? html`<${Note} kind="lead">${x('simple.noKey')}<//>` : null}
       <${Facts} rows=${[
         { k: x('providerLabel'), v: providers, sub: creditFirst ? null : x('providerHint') },
-        own ? { k: x('keyLabel'), v: key, sub: s.hasApiKey ? x('keyStoredHint') : x('keyHint'), actions: keyDoors } : null,
+        own ? { k: x('keyLabel'), v: key, ...(held ? { state: 'attention' } : {}),
+          sub: heldWords(held) || (s.hasApiKey ? x('keyStoredHint') : x('keyHint')), actions: keyDoors } : null,
       ].filter(Boolean)} />
       ${!ctx.keyed && !simple ? html`<${Note} kind="quiet">${x('noKeyBody', { host: ctx.host })}<//>` : null}
     <//>`;
@@ -388,6 +413,7 @@ function secBudget(ctx, num = '07', fold = null) {
   const budgetValue = html`
     <${FactLine} sub=${x('dailyBudgetSub', { def: money(ctx.aiSettings?.defaults?.daily_budget_usd ?? 1), month: r ? money(r.cost) : money(0), perDay: money(perDay) })}>${x('dailyBudgetBody', { n: money(budget), today: money(spent) })}<//>
     <${Meter} quota pct=${pct} figure=${`${money(spent)} / ${money(budget)} · ${pct} %`} />
+    <${LimitProblems} settings=${ctx.aiSettings} fields=${['daily_budget_usd']} />
     ${budgetDoors}
     ${msg(ctx.budgetMsg)}`;
   const capDoors = editing
@@ -400,6 +426,7 @@ function secBudget(ctx, num = '07', fold = null) {
         { key: 'budget', k: html`<${HelpLabel} term="ai.daily_budget" label=${x('dailyBudget')}>${x('dailyBudget')}<//>`, v: budgetValue },
         { k: x('monthLabel'), v: r && r.days ? x('monthBody', { cost: money(r.cost), calls: r.calls, tokens: compact(r.tokens), apps: r.apps.length, big: r.apps.filter((a) => a.cost >= 0.1).length }) : x('monthNone'), sub: x('monthSub') },
       ]} />
+      <${LimitProblems} settings=${ctx.aiSettings} fields=${['app_quotas', 'app_allowlist']} onFixed=${ctx.loadUsage} />
       ${rows.length ? html`
         <${Label} block>${x('whatSpent', { shown: shown.length, total: rows.length })}<//>
         <${List} cols="name-n-n-cap-n" keepCols apart head=${[x('colApp'), { label: x('colMonth'), num: true }, { label: x('colToday'), num: true }, { label: html`<${HelpLabel} term="ai.app_daily_cap" label=${x('colCap')}>${x('colCap')}<//>`, num: true }, { label: x('colCalls'), num: true }]}>
@@ -419,7 +446,7 @@ function chart(ctx, history, r) {
   const apps = history.apps || [];
   const metric = ctx.metric;
   const pick = (m) => (metric === 'tokens' ? m.tokens : metric === 'seconds' ? m.audio_seconds : m.cost_usd) || 0;
-  const datasets = apps.map((app, i) => ({ label: app, data: history.days.map((d) => pick((d.per_app && d.per_app[app]) || {})), backgroundColor: colorForIndex(i) }));
+  const datasets = apps.map((app, i) => ({ label: appUsageName(app), data: history.days.map((d) => pick((d.per_app && d.per_app[app]) || {})), backgroundColor: colorForIndex(i) }));
   const yFormat = metric === 'tokens' ? ((v) => compact(v)) : metric === 'seconds' ? ((v) => `${Math.round(v)} s`) : ((v) => money(v));
   return html`
     <${Box}>
@@ -434,7 +461,7 @@ function chart(ctx, history, r) {
 /* ── 07 ───────────────────────────────────────────────────────────────────────────────────────── */
 
 function secConsumers(ctx, num = '08', fold = null) {
-  const top = (ctx.roll?.apps || []).filter((a) => !a.app.includes(':')).slice(0, 3).map((a) => a.app);
+  const top = (ctx.roll?.apps || []).filter((a) => !a.app.includes(':')).slice(0, 3).map((a) => appUsageName(a.app));
   const chat = ctx.chat;
   // What the own key never reaches here, as the server says it (own_key.not_covered, services/
   // own-key-coverage.ts). Without the server's answer the crews' row is still shown: no runtime takes

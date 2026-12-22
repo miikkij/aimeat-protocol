@@ -14,6 +14,7 @@
  *   - parseJwtPayload/sleep: internal helpers (unverified JWT expiry check, backoff delay)
  *
  * @version-history
+ *   v1.10.1 -- 2026-12-22 -- A saved AI key that is held is said in its own shared words (refusalWordCode).
  *   v1.11.0 -- 2026-12-22 -- A write refused for a full quota throws with the page's own words and figures
  *     (quotaFullText in refusal-words.js, from error.details.quota).
  *   v1.10.0 -- 2026-12-13 -- A visitor from another server (session `federated`) is not sent to the
@@ -284,10 +285,10 @@ async function operatorServiceWords(code) {
 async function sharedRefusalWords(code, details) {
   if (!code) return '';
   try {
-    const [{ t }, { refusalVars, quotaFullText }] = await Promise.all([import('/js/i18n.js'), import('/js/refusal-words.js')]);
+    const [{ t }, { refusalVars, refusalWordCode, quotaFullText }] = await Promise.all([import('/js/i18n.js'), import('/js/refusal-words.js')]);
     const full = quotaFullText(details);
     if (full) return full;
-    const key = `refusal.${code}`;
+    const key = `refusal.${refusalWordCode(code, details)}`;
     const s = t(key, refusalVars(details));
     return s && s !== key && !/\{[a-zA-Z_]+\}/.test(s) ? s : '';
   } catch (err) {

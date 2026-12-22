@@ -12,6 +12,7 @@
  *   - AiUsageTab (default)  — the tab component
  * @usage Registered in views/admin.js NAV_GROUPS; rendered with the shared admin tab props.
  * @version-history
+ *   v2.0.1 — 2026-12-22 — The row of the apps past a day's 200 names reads "Other apps".
  *   v2.0.0 — 2026-09-27 — Library components only: the period and the cost⇄tokens switch are filter
  *     Tabs, the chart stands in a Box with its name, the table headings are SubHeadings; no class
  *     written.
@@ -31,6 +32,7 @@ import { SubHeading } from '/components/SubHeading.js';
 import { Row, Stack } from '/components/Layout.js';
 import * as api from '/js/services/admin.js';
 import { swallowed } from '/js/swallowed.js';
+import { appUsageName } from '/js/services/ai-app-usage.js';
 
 const usd = (n) => { const v = Number(n) || 0; return '$' + (v < 1 ? v.toFixed(4) : v.toFixed(2)); };
 function fmtCompact(n) {
@@ -107,7 +109,7 @@ export default function AiUsageTab() {
 
   const labels = days.map((d) => d.date.slice(5));
   const datasets = apps.map((app, i) => ({
-    label: app,
+    label: appUsageName(app),
     data: days.map((d) => {
       const m = (d.per_app && d.per_app[app]) || {};
       return (isTokens ? m.tokens : m.cost_usd) || 0;
@@ -120,7 +122,7 @@ export default function AiUsageTab() {
   const appRows = apps.map((app) => {
     const m = (data.per_app && data.per_app[app]) || { cost_usd: 0, tokens: 0, calls: 0 };
     const share = totalCost > 0 ? Math.round((m.cost_usd / totalCost) * 100) : 0;
-    return [app, { text: usd(m.cost_usd), mono: true }, { text: num(m.tokens || 0), mono: true }, { text: num(m.calls || 0), mono: true }, { text: share + '%', mono: true }];
+    return [appUsageName(app), { text: usd(m.cost_usd), mono: true }, { text: num(m.tokens || 0), mono: true }, { text: num(m.calls || 0), mono: true }, { text: share + '%', mono: true }];
   });
   const userRows = (data.per_user || []).map((u) => [
     { text: u.owner_gaii, mono: true },

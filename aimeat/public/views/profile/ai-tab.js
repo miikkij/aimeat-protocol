@@ -16,6 +16,16 @@
  * @structure AiSettingsTab() — state + handlers (each a legacy call, and the provider call on a 410) → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'ai' (alias 'generator')
  * @version-history
+ *   v1.11.0 — 2026-12-22 — A save of the daily budget or the app limits made from settings that changed
+ *     meanwhile replaces nothing: the page says so, reads them again and keeps the typed numbers, and the
+ *     next press saves. A live update keeps typed numbers too, and Cancel gives them up.
+ *   v1.10.1 — 2026-12-22 — A stored app limit that is not a number is an empty field (capDraftsOf), so the
+ *     next save is not refused over it.
+ *   v1.10.0 — 2026-12-22 — The Connection section knows a key held after a change of address: the save says
+ *     it, allowKey allows it there, and the section follows every read of the providers, so a change made
+ *     elsewhere shows without a reload. A settingsUrl opens the sections around the providers
+ *     (security review portion 31, browser check). Stored app limits that are not an object of limits
+ *     give no rows; the page names them (js/services/ai-app-usage.js).
  *   v1.9.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.9.0 — 2026-11-24 — `folds`, `toggleFold` and `openFold`: which parts of the page's "Fine-tuning"
  *     section are open (ai/page.js v1.44.0); all shut until opened.
@@ -48,16 +58,21 @@
  *     caps table shows what spent, eight rows first; the chat's payer is read from the server
  *     instead of promised.
  */
-import { useState, useEffect, useCallback } from 'preact/hooks';
+import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { t } from '/js/i18n.js';
 import { useConfirm } from '/components/Modal.js';
 import { swallowed } from '/js/swallowed.js';
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import {
   legacyOr, legacyGone, readConnection, saveConnection as saveConnectionTo, testConnection as testConnectionOf, removeConnection,
+  connectionOf, settingsOf, followDraft, allowHeldKey,
 } from '/js/services/ai-connection.js';
 import { renderPage } from './ai/page.js';
 import { x, rollup } from './ai/frame.js';
+import { stayAt } from './ai/held-key.js';
+import {
+  appLimitsOf, budgetDraftAfter, budgetDraftOf, capDraftsAfter, capDraftsOf, changedMeanwhileWords, settingsSave,
+} from '/js/services/ai-app-usage.js';
 import { useProviders } from './ai/use-providers.js';
 import { useRoles } from './ai/use-roles.js';
 import { refusalMessage } from '/js/refusal-words.js';
@@ -94,13 +109,17 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
   const [capsMsg, setCapsMsg] = useState(null);
 
   const toast = (m, isErr) => showToast?.(m, !!isErr);
-  const pv = useProviders({ confirm, toast });
+  // The providers section is a closed row in "Fine-tuning", or under the simple view's fold.
+  const reveal = () => { openFold('ai-params'); openFold('ai-providers'); setAdvancedOpen(true); };
+  const pv = useProviders({ confirm, toast, reveal });
   const rl = useRoles({ confirm, toast, reloadProviders: pv.load });
   const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
   const host = window.location.hostname;
 
-  const keyedFor = (s) => !!(s && (s.hasApiKey || (s.provider && s.provider !== 'openrouter')));
+  const keyedFor = (s) => !!(s && (s.hasApiKey || s.keyHeld?.own || (s.provider && s.provider !== 'openrouter')));
 
+  // The settings the fields of the budget and the limits were last filled from.
+  const formRead = useRef(null);
   const loadUsage = useCallback(async () => {
     const [u, a, h] = await Promise.all([
       apiGet('/v1/ai/usage').catch((e) => { swallowed('ai: usage', e); return null; }),
@@ -108,7 +127,14 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
       apiGet('/v1/ai/usage/history?days=30').catch((e) => { swallowed('ai: history', e); return null; }),
     ]);
     if (u?.ok !== false && u?.data) setUsage(u.data);
-    if (a?.ok !== false && a?.data) { setAiSettings(a.data); setBudgetDraft(String(a.data.daily_budget_usd ?? 1)); setCaps(Object.fromEntries(Object.entries(a.data.app_quotas || {}).map(([app, v]) => [app, v?.daily_usd != null ? String(v.daily_usd) : '']))); }
+    if (a?.ok !== false && a?.data) {
+      // This runs at every live update too: what the person is typing stays.
+      const was = formRead.current;
+      formRead.current = a.data;
+      setAiSettings(a.data);
+      setBudgetDraft((typed) => budgetDraftAfter(typed, was, a.data));
+      setCaps((typed) => capDraftsAfter(typed, was, a.data));
+    }
     if (h?.ok !== false && h?.data) setHistory(h.data);
   }, []);
 
@@ -119,6 +145,21 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
     setSettings(r.settings);
     setConnState({ provider: r.settings.provider, baseUrl: r.settings.baseUrl, apiKey: '' });
   };
+
+  // The Connection section shows one of the providers, so it follows every read of them: a key allowed,
+  // removed or saved in the providers section, and a change made in another window or by an agent. What
+  // the person chose or typed in the section stays.
+  const shown = useRef(null);
+  shown.current = settings;
+  useEffect(() => {
+    if (!legacyGone() || !pv.view || !shown.current) return;
+    const now = connectionOf(pv.view);
+    const next = settingsOf(now);
+    const was = shown.current;
+    setCurrent(now);
+    setSettings(next);
+    setConnState((c) => followDraft(c, was, next));
+  }, [pv.view]);
 
   const load = useCallback(async () => {
     try {
@@ -149,6 +190,8 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
   const saveConnection = async () => {
     setBusy('conn');
     const flash = flashFor(setConnMsg);
+    // A saved key that stays with the old address: the save says so, and the key's row why.
+    let held = false;
     try {
       await legacyOr(async () => {
         const body = {};
@@ -163,12 +206,27 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
         const r = await readConnection();
         setCurrent(r.current);
         setSettings(r.settings);
+        held = !!r.settings.keyHeld;
       });
       setConnState((c) => ({ ...c, apiKey: '' }));
-      flash(conn.apiKey ? x('keySaved') : x('providerSaved'));
+      flash(conn.apiKey ? x('keySaved') : x(held ? 'providerSavedKeyHeld' : 'providerSaved'));
       pv.load();
     } catch (e) { flash(errText(e, x('saveFailed')), true); }
     setBusy(false);
+  };
+
+  /** Let the key saved for the connection's old address go to the address it has now. */
+  const allowKey = async () => {
+    setBusy('conn');
+    const flash = flashFor(setConnMsg);
+    try {
+      await allowHeldKey(current);
+      flash(x('pv.keyAllowed'));
+    } catch (e) { flash(errText(e, x('saveFailed')), true); }
+    // Read again after a refusal too: the address may have changed once more. The section follows.
+    await pv.load();
+    setBusy(false);
+    stayAt('ai-conn-key');
   };
 
   const testConnection = async () => {
@@ -223,18 +281,26 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
     }, { danger: true });
   };
 
+  /** A refused save of the budget or the limits. Changed meanwhile, in a chat or another window: the
+   *  settings are read again and the typed numbers stay, so pressing Save again saves them. */
+  const saveRefused = async (e, flash) => {
+    const changed = changedMeanwhileWords(e);
+    flash(changed || errText(e, x('saveFailed')), true);
+    if (changed) await loadUsage();
+  };
+
   const saveBudget = async () => {
     const n = Number(budgetDraft);
     const flash = flashFor(setBudgetMsg);
     if (!Number.isFinite(n) || n < 0 || n > 1000) { flash(x('budgetRange'), true); return; }
     setBusy('budget');
     try {
-      const r = await apiPost('/v1/ai/settings', { daily_budget_usd: n });
+      const r = await apiPost('/v1/ai/settings', settingsSave({ daily_budget_usd: n }, aiSettings));
       if (r?.ok === false) throw r;
       setBudgetEditing(false);
       flash(x('budgetSaved', { n: n.toFixed(2) }));
       await loadUsage();
-    } catch (e) { flash(errText(e, x('saveFailed')), true); }
+    } catch (e) { await saveRefused(e, flash); }
     setBusy(false);
   };
 
@@ -251,25 +317,29 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
     }
     setBusy('caps');
     try {
-      const r = await apiPost('/v1/ai/settings', { app_quotas });
+      const r = await apiPost('/v1/ai/settings', settingsSave({ app_quotas }, aiSettings));
       if (r?.ok === false) throw r;
       setCapsEditing(false);
       flash(x('capsSaved', { n: Object.keys(app_quotas).length }));
       await loadUsage();
-    } catch (e) { flash(errText(e, x('saveFailed')), true); }
+    } catch (e) { await saveRefused(e, flash); }
     setBusy(false);
   };
+
+  // Cancel gives up what was typed; without it the numbers would stay in the closed form's fields.
+  const editBudget = (on) => { setBudgetEditing(on); if (!on) setBudgetDraft(budgetDraftOf(aiSettings)); };
+  const editCaps = (on) => { setCapsEditing(on); if (!on) setCaps(capDraftsOf(aiSettings)); };
 
   const ctx = {
     settings, aiSettings, usage, history, chat, conn,
     budgetEditing, budgetDraft, capsEditing, caps, showAllApps, metric, busy, advancedOpen, setAdvancedOpen, folds, toggleFold, openFold,
     connMsg, budgetMsg, capsMsg,
     keyed: keyedFor(settings), host,
-    quotas: aiSettings?.app_quotas || {},
-    roll: history ? rollup(history, usage, aiSettings?.app_quotas) : null,
+    quotas: appLimitsOf(aiSettings),
+    roll: history ? rollup(history, usage, appLimitsOf(aiSettings)) : null,
     navigate, ConfirmUI, pv, rl, extras,
-    setConn, setProvider, saveConnection, testConnection, removeKey, ownAi, setOwnAi,
-    setBudgetEditing, setBudgetDraft, saveBudget, setCapsEditing, setCap, saveCaps, setShowAllApps, setMetric,
+    setConn, setProvider, saveConnection, allowKey, testConnection, removeKey, ownAi, setOwnAi,
+    setBudgetEditing: editBudget, setBudgetDraft, saveBudget, setCapsEditing: editCaps, setCap, saveCaps, setShowAllApps, setMetric, loadUsage,
   };
   return renderPage(ctx);
 }

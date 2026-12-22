@@ -12,6 +12,7 @@
  * @structure LivingTab (default export) — templates list/editor + deploy + instances list/viewer
  * @usage html`<${LivingTab} session=${session} showToast=${showToast} />`
  * @version-history
+ *   v1.28.1 -- 2026-12-22 -- A saved AI key that is held is said as one, not as a missing key.
  *   v1.28.0 -- 2026-11-27 -- Why a document stopped is a sentence in the person's language
  *     (stopSentence); the server's English reason stays in the mark's title and one line under the
  *     opened document's facts. The documents and the templates lists have a head row.
@@ -109,6 +110,7 @@ import { listOrganisms, listWorkspaces } from '/js/services/organisms.js';
 import * as offersService from '/js/services/offers.js';
 import { buildCatalogue } from '/js/services/notebook-plan.js';
 import { swallowed } from '/js/swallowed.js';
+import { isKeyHeld } from '/js/refusal-words.js';
 import { dateTime as fmtDateTime } from '/js/format.js';
 
 /** A section's pulse phase says a state, so it is the Status: done is fine, a failure danger, a
@@ -237,7 +239,7 @@ export default function LivingTab({ session, showToast }) {
       });
       setNeed('');
     } catch (e) {
-      showToast(e.code === 'NO_OPENROUTER_KEY' ? t('profile.notebook.needKey') : (e.message || t('profile.error')), true);
+      showToast(e.code === 'NO_OPENROUTER_KEY' && !isKeyHeld(e) ? t('profile.notebook.needKey') : (e.message || t('profile.error')), true);
     } finally { setAuthoring(false); }
   }
   const patchEditing = (patch) => setEditing(e => ({ ...e, ...patch }));
@@ -322,7 +324,7 @@ export default function LivingTab({ session, showToast }) {
       showToast(t('profile.living.pulseDone').replace('{n}', String(r.results.length)));
       await reopen();
     } catch (e) {
-      showToast(e.code === 'NO_OPENROUTER_KEY' ? t('profile.notebook.needKey') : (e.message || t('profile.error')), true);
+      showToast(e.code === 'NO_OPENROUTER_KEY' && !isKeyHeld(e) ? t('profile.notebook.needKey') : (e.message || t('profile.error')), true);
     } finally { setPulsing(false); }
   }
 

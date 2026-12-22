@@ -15,6 +15,8 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-22 — Deleting an extension part binds the keys of the AI providers it served to its hosts
+ *     (services/ai/key-binding.ts; security review portion 31, F-203609c363).
  *   2026-12-21 — An extension part asks extensionInstallRefusal (node-wide and per-owner, with the
  *     installer's operator standing) and a cortex part cortexInstallRefusal, the ceilings a direct
  *     install asks, for a new name only, before the first write and on a dry run (security review
@@ -104,7 +106,8 @@ import { aggregateExtensionNow } from '../capabilities/aggregator.js';
 import YAML from 'yaml';
 import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { currentNodeId, localAccountName } from '../../utils/gaii.js';
+import { bindExtensionProviderKeys } from '../ai/key-binding.js';
 import { parseBundledCrews } from '../app/bundled-crews.js';
 import { validateCortexAgents } from '../../models/crew-def-schemas.js';
 import { publishApp } from '../app/publish.js';
@@ -809,7 +812,11 @@ export async function deleteComponent(
         // A bare name is written down with its holder, as uninstallExtension and removeCortex do, so
         // the next account's install of the name goes to `<installer>/<name>` and never reaches what
         // the apps and the ext:<name> memory of this one named (secaudit2026oct26).
-        const holder = (await storage.getExtension(registeredAs))?.installedBy;
+        const installed = await storage.getExtension(registeredAs);
+        const holder = installed?.installedBy;
+        // An AI provider's key stays with the hosts of the manifest it was given for, as uninstallExtension keeps it.
+        const nodeId = pkg?.config.nodeId ?? currentNodeId();
+        if (nodeId) await bindExtensionProviderKeys(storage, nodeId, installed ?? null);
         const deleted = await storage.deleteExtension(registeredAs);
         if (deleted && holder) await releaseBareName(storage, 'extension', registeredAs, holder);
         // A rolled-back install frees the place its name reserved (install/quotas.ts).

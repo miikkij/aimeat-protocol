@@ -14,9 +14,10 @@
  *
  *   - Row({ gap = 'small', wrap, align = 'center', justify, above, below }): parts side by side.
  *     align = 'center' | 'start' | 'end' | 'baseline' | 'stretch'; justify = 'between' | 'end'.
- *   - Stack({ gap = 'small', above, below, list, narrow }): parts under each other; `list` makes them
- *     the items of a list (ul/li, no bullets) that a screen reader hears as a list; `narrow` keeps a
- *     page of settings forms to 60rem.
+ *   - Stack({ gap = 'small', above, below, list, narrow, id, focusLabel }): parts under each other;
+ *     `list` makes them the items of a list (ul/li, no bullets) that a screen reader hears as a list;
+ *     `narrow` keeps a page of settings forms to 60rem; `focusLabel` lets code focus the part by its
+ *     `id` and names it to a screen reader.
  *   - Split({ above = 'medium', pad = 'medium', gap, below }): a part under a hairline (a panel's
  *     last actions, a group inside it); `gap` stacks its parts; `heavy`: the part starts a new
  *     thing, under the heavy rule of the poster face (.poster-row--thing) in place of the hairline
@@ -35,6 +36,8 @@
  * @structure Row · Stack · Split · Space · Beside · Columns · Touch
  * @usage html`<${Row} wrap>…<//>` · html`<${Stack} gap="large">…<//>` · html`<${Split}><${Actions}>…<//><//>`
  * @version-history
+ *   v1.13.0 — 2026-12-22 — Stack `id` and `focusLabel`: a part that code may focus after a press removed
+ *     its own button (the key of an AI provider); additive.
  *   v1.12.0 — 2026-11-08 — Beside `start` renders the side part before the main part in the DOM, so the
  *     reading order matches what is seen (the Contexts page's list); the CSS order is unchanged, so no
  *     page using `start` looks different.
@@ -84,14 +87,17 @@ export function Row({ gap = 'small', wrap, align, justify, above, below, childre
     JUSTIFY.has(justify) && `layout-row--justify-${justify}`, step('gap', gap), step('above', above), step('below', below))}>${children}</div>`;
 }
 
-export function Stack({ gap = 'small', above, below, list, narrow, children }) {
+export function Stack({ gap = 'small', above, below, list, narrow, id, focusLabel, children }) {
   // narrow (added by the fix pass): a page of settings forms kept to 60rem, so its lines stay short on
   // a wide screen (main's message rules page, .inbox-org).
   const cls = cx('layout-stack', list && 'layout-list', narrow && 'layout-stack--narrow', step('gap', gap), step('above', above), step('below', below));
   // list (added by the fix pass): the parts are the items of a list, so a screen reader hears a
   // list of n items (main's Living ledger, ul.pf-ld-ledger); no bullets, the same look as a stack.
   if (list) return html`<ul class=${cls}>${toChildArray(children).map((c, i) => html`<li key=${c?.key ?? i}>${c}</li>`)}</ul>`;
-  return html`<div class=${cls}>${children}</div>`;
+  // focusLabel (added 2026-12-22): code may give the part the keyboard's place (el.focus()), when a press
+  // took its own button away; the label is what a screen reader then says. Tab passes it by.
+  if (focusLabel) return html`<div class=${cls} id=${id} role="group" aria-label=${focusLabel} tabIndex="-1">${children}</div>`;
+  return html`<div class=${cls} id=${id}>${children}</div>`;
 }
 
 export function Split({ above = 'medium', pad = 'medium', gap, below, heavy, side, children }) {

@@ -16,10 +16,13 @@
  *   can carry (how many options, how much text), and where the content goes.
  *
  *   NO KEY IS EVER SHOWN. The node says only whether one is saved.
- * @structure DecideProviders({ view, onSaved }) · providerTitle(view, id) · toProviderBody(draft)
+ * @structure DecideProviders({ view, onSaved }) · providerTitle(view, id) · toProviderBody(draft) ·
+ *   providerLines(p) · savedWords(answer)
  * @usage import { DecideProviders } from './decide-providers.js';
  *   html`<${DecideProviders} view=${settings.providers} onSaved=${load} />`
  * @version-history
+ *   v1.15.0 — 2026-12-22 — A provider whose address changed says that its saved key is not sent there, with a
+ *     button that allows it and a field for a new key (security review portion 31, F-e3659c17ab).
  *   v1.14.1 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.14.0 — 2026-10-02 — The question marks that explain the price and what a provider can carry: decide.price_per_mtok on the price field, decide.provider_limits on the limits heading (components/HelpTip.js); the limits' grey line goes, the explanation carries it.
  *   v1.13.0 — 2026-09-26 — Every part is a kit component (Touch keeps every control 44px; BoxList and BoxLine for the providers, their address never translated; the form in the dashed field Box with TextField, Select, Check and Fields; SubHeading; Note with a refusal kept one problem per line; Action; Layout): the part writes no class (page group G8).
@@ -63,6 +66,8 @@ import { Note } from '/components/Note.js';
 import { Action, Actions } from '/components/Action.js';
 import { Stack, Space, Touch } from '/components/Layout.js';
 import { parseUrl } from '/js/parse-url.js';
+import { swallowed } from '/js/swallowed.js';
+import { heldWords, stayAt } from './ai/held-key.js';
 
 const EMPTY = { id: '', title: '', kind: 'hosted', url: '', model: '', takesKey: true, apiKey: '', maxOptions: '', context: '', price: '' };
 
@@ -178,14 +183,36 @@ function ProviderForm({ draft, busy, msg, onChange, onSave, onCancel }) {
 
 /** One provider's lines: kind, source and model; what it carries and costs; whether a request leaves
  *  the machine; its address (never translated). */
-function providerLines(p) {
-  const key = p.source === 'owner' && p.auth?.type === 'key' ? ` · ${p.auth.has_key ? t('decideProviders.keySaved') : t('decideProviders.keyMissing')}` : '';
+export function providerLines(p) {
+  const key = p.source === 'owner' && p.auth?.type === 'key'
+    ? ` · ${p.auth.key_held ? t('aipage.pv.keyHeld') : p.auth.has_key ? t('decideProviders.keySaved') : t('decideProviders.keyMissing')}` : '';
   return [
     `${t(`decideProviders.kind.${p.kind === 'local' ? 'local' : 'hosted'}`)} · ${t(`decideProviders.source.${p.source}`)} · ${p.model}`,
     `${t('decideProviders.carries', { options: num(p.limits.max_choice_options), chars: num(roundChars(p.limits.context_tokens * 4)) })} · ${priceText(p)}${key}`,
     t(p.leaves === false ? 'decideProviders.stays' : 'decideProviders.leaves'),
     { text: p.url, keep: true },
   ];
+}
+
+/** What the page says once a provider is saved: that its saved key waits, when its address changed. */
+export function savedWords(answer) {
+  return answer?.data?.provider?.auth?.key_held ? 'aipage.providerSavedKeyHeld' : 'decideProviders.saved';
+}
+
+/** The part of a row the key is kept in, which stays when a press took its button away (stayAt). */
+const keyPartId = (id) => `decide-provider-key-${id}`;
+
+/** Under a row's actions: a new key's field while the saved one is held, and what a press did. */
+function KeyPart({ p, busy, msg, onSaveKey }) {
+  const [key, setKey] = useState('');
+  return html`
+    <${Stack} id=${keyPartId(p.id)} focusLabel=${t('aipage.keyLabel')}>
+      ${p.auth.key_held && html`
+        <${TextField} box unmanaged ariaLabel=${t('aipage.keyLabel')} placeholder=${t('aipage.pv.keyPlaceholder')}
+          value=${key} disabled=${busy} onInput=${setKey}
+          actions=${html`<${Action} small disabled=${busy || !key.trim()} onClick=${async () => { if (await onSaveKey(key.trim())) setKey(''); }}>${t('decideCard.keySave')}<//>`} />`}
+      <${Said} msg=${msg} at=${`row:${p.id}`} />
+    <//>`;
 }
 
 export function DecideProviders({ view, onSaved }) {
@@ -196,13 +223,14 @@ export function DecideProviders({ view, onSaved }) {
   // A success message is kept as its locale KEY, so it follows a language switch. `at` is where the
   // press happened, and the message is drawn there: a refusal a screen away from its button reads as
   // nothing happening. `okAt` is where a success lands when the place pressed is gone afterwards.
+  // `okKey` may be a function of the node's answer.
   const act = async (fn, okKey, at, okAt = at) => {
     setBusy(true);
     setMsg(null);
     let done = false;
     try {
-      await fn();
-      setMsg({ key: okKey, error: false, at: okAt });
+      const answer = await fn();
+      setMsg({ key: typeof okKey === 'function' ? okKey(answer) : okKey, error: false, at: okAt });
       await onSaved?.();
       done = true;
     } catch (err) {
@@ -218,7 +246,7 @@ export function DecideProviders({ view, onSaved }) {
   const save = async () => {
     const id = draft.id.trim();
     if (!id) { setMsg({ key: 'decideProviders.idMissing', error: true, at: 'form' }); return; }
-    if (await act(() => apiPut(`/v1/ai/decide/providers/${encodeURIComponent(id)}`, toProviderBody(draft)), 'decideProviders.saved', 'form', `row:${id}`)) setDraft(null);
+    if (await act(() => apiPut(`/v1/ai/decide/providers/${encodeURIComponent(id)}`, toProviderBody(draft)), savedWords, 'form', `row:${id}`)) setDraft(null);
   };
   const cancel = () => { setDraft(null); setMsg(m => (m && m.at === 'form' ? null : m)); };
 
@@ -228,6 +256,16 @@ export function DecideProviders({ view, onSaved }) {
   if (!view) return null;
   const list = view.providers || [];
   const remove = (p) => act(() => apiDelete(`/v1/ai/decide/providers/${encodeURIComponent(p.id)}`), 'decideProviders.removed', `row:${p.id}`, 'list');
+  const putKey = async (p, body, okKey) => {
+    const done = await act(() => apiPut(`/v1/ai/decide/providers/${encodeURIComponent(p.id)}/key`, body), okKey, `row:${p.id}`);
+    // Read again after a refusal too: the address may have changed once more since the page was read.
+    if (!done) await Promise.resolve(onSaved?.()).catch(err => swallowed('decide-providers: read again', err));
+    stayAt(keyPartId(p.id));
+    return done;
+  };
+  const allowKey = (p) => putKey(p, { confirm_hosts: p.auth.key_held.sends_to }, 'aipage.pv.keyAllowed');
+  const saveKey = (p, key) => putKey(p, { api_key: key }, 'decideCard.keySaved');
+  const ownWithKey = (p) => p.source === 'owner' && p.auth?.type === 'key';
 
   return html`
     <${Touch} id="decide-providers">
@@ -244,8 +282,14 @@ export function DecideProviders({ view, onSaved }) {
           <${BoxLine} key=${p.id} column
             name=${`${p.title}${p.id === view.default ? ` · ${t('decideProviders.isDefault')}` : ''}`}
             meta=${providerLines(p)}
-            doors=${p.source === 'owner' ? html`<${Action} small soft disabled=${busy} onClick=${() => remove(p)}>${t('decideProviders.remove')}<//>` : null}
-            after=${html`<${Said} msg=${msg} at=${`row:${p.id}`} />`} />`)}
+            doors=${p.source === 'owner' ? html`
+              ${p.auth?.key_held && html`<${Action} small disabled=${busy} onClick=${() => allowKey(p)}>${t('aipage.pv.allowKey')}<//>`}
+              <${Action} small soft disabled=${busy} onClick=${() => remove(p)}>${t('decideProviders.remove')}<//>` : null}
+            after=${ownWithKey(p)
+              ? html`<${KeyPart} p=${p} busy=${busy} msg=${msg} onSaveKey=${(key) => saveKey(p, key)} />`
+              : html`<${Said} msg=${msg} at=${`row:${p.id}`} />`}>
+            ${p.auth?.key_held && html`<${Note} kind="state" tone="attention" role="status">${heldWords(p.auth.key_held)}<//>`}
+          <//>`)}
       <//>
       <${Said} msg=${msg} at="list" />
 

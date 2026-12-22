@@ -29,6 +29,7 @@
  *   (PageStart id "usage") gives the prompt that has one's own AI read the same reports.
  * @usage Registered in views/profile.js as the `usage` tab; menu entry in landing-page.cards.js.
  * @version-history
+ *   v1.14.1 -- 2026-12-22 -- The report by app names the row of the apps past a day's 200 names "Other apps".
  *   v1.14.0 -- 2026-12-05 -- The report list has the value report (what the person's AI made and the
  *     time counted as saved, with where each minute comes from) and the data report (what data
  *     passed through); both were readable by an AI and on no page. usage/value-report.js draws them.
@@ -85,6 +86,7 @@ import { Select } from '/components/Select.js';
 import { money, date as fmtDate } from '/js/format.js';
 import { apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { appUsageName } from '/js/services/ai-app-usage.js';
 import { useOpenItem } from '/js/open-item.js';
 import { ValueReport, DataReport, valueStrip, dataStrip } from './usage/value-report.js';
 
@@ -252,7 +254,7 @@ export default function UsageTab() {
   const troubled = (g) => ((Number(g.refusals) || 0) + (Number(g.errors) || 0) > 0 ? 0 : 1);
   const ordered = current.kind === 'spend' ? groups : [...groups].sort((a, b) => troubled(a) - troubled(b));
   const rows = ordered.map(g => (current.kind === 'spend'
-    ? [report === 'day' ? dayOf(g.key) : g.key, usd(g.cost_usd), compact(g.total_tokens), compact(g.calls)]
+    ? [report === 'day' ? dayOf(g.key) : report === 'app' ? appUsageName(g.key) : g.key, usd(g.cost_usd), compact(g.total_tokens), compact(g.calls)]
     : [g.key, compact(g.calls), compact(g.refusals), compact(g.errors), ms(g.duration_ms_avg),
         // A row with no measured answer (a web request, a call from before the measurement) stays empty.
         ...(withAnswerSize ? [g.answer_chars_max ? compact(g.answer_chars_max) : ''] : [])]));

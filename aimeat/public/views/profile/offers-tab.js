@@ -10,6 +10,7 @@
  *   router, the builder, billing, rating, and a delivery's content.
  * @structure default OffersTab({ session, showToast }) — state, loads, handlers, the ctx bag, render
  * @version-history
+ *   v2.8.2 -- 2026-12-22 -- The need search says a saved AI key that is held as one, not as a missing key.
  *   v2.8.1 -- 2026-12-12 -- saveBilling passes who may buy (buyersWithoutAccount) and the daily limit for
  *     one such buyer on to setOfferBilling; the selling editor's two new fields were dropped here.
  *   v2.8.0 -- 2026-11-27 -- Ask, build, the need search, the price and visibility, and a rating say a refusal in
@@ -51,7 +52,7 @@ import { useConfirm } from '/components/Modal.js';
 import { Note } from '/components/Note.js';
 import * as offersService from '/js/services/offers.js';
 import { swallowed } from '/js/swallowed.js';
-import { refusalText, runOutcomeWords } from '/js/refusal-words.js';
+import { isKeyHeld, refusalText, runOutcomeWords } from '/js/refusal-words.js';
 import { openTabAt } from './landing-page.helpers.js';
 import { buildModel } from './offers/model.js';
 import { renderOffersView } from './offers/cover.js';
@@ -202,7 +203,7 @@ export default function OffersTab({ session, showToast }) {
     catch (e) {
       setAiResult(null);
       const code = e?.code;
-      if (code === 'NO_API_KEY') showToast(t('profile.offers.aiNoKey'), true);
+      if (code === 'NO_API_KEY' && !isKeyHeld(e)) showToast(t('profile.offers.aiNoKey'), true);
       else if (code === 'QUOTA_EXHAUSTED' || code === 'APP_QUOTA_EXHAUSTED' || code === 'AGENT_QUOTA_EXHAUSTED') showToast(t('profile.offers.aiQuota'), true);
       else refused(e, 'offers.refusal.searchFailed', undefined, 'offers.refusal.ai.');
     }

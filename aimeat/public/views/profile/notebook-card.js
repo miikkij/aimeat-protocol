@@ -15,6 +15,8 @@
  * @usage html`<${NoteCard} note=${note} showToast=${showToast} orgNames=${orgNames} settings=${settings}
  *                autoEnrich=${auto} onChanged=${loadInbox} onOrgsChanged=${loadOrgNames} onDelete=${handleDelete} />`
  * @version-history
+ *   v1.20.1 -- 2026-12-22 -- A saved AI key that is held is said as one, with the key settings open at its
+ *     allow button; the panel told the person to add a key.
  *   v1.20.1 -- 2026-12-22 -- An AI step's result that could not be stored in the note says why (a full memory).
  *   v1.20.0 -- 2026-11-27 -- One way on per note (Suggest placement); Enrich, Split and Delete are in
  *     the More menu (CardMenu inline): four equal buttons stood on every note.
@@ -107,6 +109,7 @@ import { Markdown } from '/components/Markdown.js';
 import { OpenRouterSettings } from './openrouter-settings.js';
 import { NEW, NB_STEPS, relTime, firstLine, noteText } from './notebook-helpers.js';
 import { swallowed } from '/js/swallowed.js';
+import { isKeyHeld } from '/js/refusal-words.js';
 
 /**
  * The tone of a plan step's kind tag, as main's badges drew them: a step that goes to an agent in the
@@ -199,7 +202,7 @@ export default function NoteCard({ note, showToast, orgNames, settings, autoEnri
       if (overrideText && overrideText.trim()) edit.markdown = overrideText.trim();
       setSuggest({ result, edit });
     } catch (e) {
-      setSortError({ message: e.message || t('profile.error'), code: e.code });
+      setSortError({ message: e.message || t('profile.error'), code: e.code, held: isKeyHeld(e) });
     } finally { stopStepTimer(); setSorting(false); }
   }
 
@@ -285,7 +288,7 @@ export default function NoteCard({ note, showToast, orgNames, settings, autoEnri
         await runStepsBatch({ priorEnrichments: existing, plan, offersFeed }, plan.steps, handled, true);
       }
     } catch (e) {
-      setEnrichError({ message: e.message || t('profile.error'), code: e.code });
+      setEnrichError({ message: e.message || t('profile.error'), code: e.code, held: isKeyHeld(e) });
     } finally { setPlanning(false); }
   }
 
@@ -548,8 +551,8 @@ export default function NoteCard({ note, showToast, orgNames, settings, autoEnri
     <${Card} tone="section"><${Stack} gap="medium">
       <${Note} kind="message" error>${title}: ${err.message}<//>
       ${err.code === 'NO_OPENROUTER_KEY' && html`
-        <${Note} kind="meta">${t('profile.notebook.needKey')}<//>
-        <${OpenRouterSettings} onSettingsChange=${() => {}} />`}
+        ${!err.held && html`<${Note} kind="meta">${t('profile.notebook.needKey')}<//>`}
+        <${OpenRouterSettings} onSettingsChange=${() => {}} startOpen=${!!err.held} />`}
       <${FormActions}>
         <${Action} small onClick=${retry}>${t('profile.notebook.tryAgain')}<//>
         <${Action} tone="text" onClick=${dismiss}>${t('profile.notebook.dismiss')}<//>

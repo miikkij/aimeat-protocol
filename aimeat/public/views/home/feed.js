@@ -11,6 +11,10 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-22: ai_key_changed says what happened to which provider's key, for which agent, and who did
+ *     it; it always said "You set your AI key", a removal included (security review portion 31, C8). A
+ *     decision provider's key is named as one, and a row with no provider keeps the old sentence. The
+ *     provider is named by its title, and ai_settings_changed says what changed in the page's language.
  *   2026-12-23: account_backed_up, filed under access: a backup was made for an approved computer.
  *   2026-12-23: operator_acted for an operator's reading of the calls you sent to a capability
  *     (security review portion 45, F-ce81faa3cd).
@@ -335,15 +339,20 @@ export function line(item) {
       return tr('home.feed.aiSpendDaily', 'AI cost you {amount} on {day}.')
         .replace('{amount}', d.amount || '').replace('{day}', d.day || '');
     case 'ai_key_changed':
-      return tr('home.feed.aiKeyChanged', 'You set your AI key.');
+      return aiKeyLine(d);
     case 'ai_settings_changed':
       // `by` is the agent or app that applied the change with a confirm token; absent, the person did.
       // The name is the part of the identity before '#', the agent's own name.
+      // A provider is changed by an agent holding the account's security permission, with no token.
+      if (d.by && d.changed === 'provider') {
+        return tr('home.feed.aiProviderChangedBy', '{who} changed your AI providers in your name.')
+          .replace('{who}', String(d.by).split('#')[0]);
+      }
       if (d.by) {
         return tr('home.feed.aiSettingsChangedBy', '{who} changed your AI settings with your confirmation: {changed}.')
-          .replace('{who}', String(d.by).split('#')[0]).replace('{changed}', d.changed || '');
+          .replace('{who}', String(d.by).split('#')[0]).replace('{changed}', aiChangedWords(d.changed));
       }
-      return tr('home.feed.aiSettingsChanged', 'You changed your AI settings: {changed}.').replace('{changed}', d.changed || '');
+      return tr('home.feed.aiSettingsChanged', 'You changed your AI settings: {changed}.').replace('{changed}', aiChangedWords(d.changed));
 
     // Consent
     case 'consent_granted':
@@ -358,6 +367,60 @@ export function line(item) {
       // to silence, not to damage.
       return '';
   }
+}
+
+/** The AI settings as ai_settings_changed names them (settings-trail.ts AiSettingsChange, routes/ai.ts). */
+const AI_CHANGED = {
+  provider: ['home.feed.aiChanged.provider', 'AI provider'],
+  'provider model': ['home.feed.aiChanged.providerModel', 'a provider\'s model'],
+  'model rules': ['home.feed.aiChanged.modelRules', 'model policy'],
+  'image rules': ['home.feed.aiChanged.imageRules', 'rules for AI pictures and videos'],
+  routing: ['home.feed.aiChanged.routing', 'routing'],
+  roles: ['home.feed.aiChanged.roles', 'roles'],
+  models: ['home.feed.aiChanged.models', 'models'],
+  budget: ['home.feed.aiChanged.budget', 'daily budget'],
+  'budget and models': ['home.feed.aiChanged.budgetAndModels', 'daily budget and models'],
+  quotas: ['home.feed.aiChanged.quotas', 'daily limits of the apps'],
+  allowlist: ['home.feed.aiChanged.allowlist', 'apps that may use AI'],
+};
+
+/** What changed, in the person's language. A row may name several, and a name with no words of its own is shown as it is. */
+function aiChangedWords(changed) {
+  return String(changed || '').split(', ')
+    .map((name) => (Object.hasOwn(AI_CHANGED, name) ? tr(...AI_CHANGED[name]) : name)).join(', ');
+}
+
+/**
+ * A changed AI key (services/ai/settings-trail.ts recordAiKeyChanged): set, removed, or allowed at a
+ * provider's new address; `agent` when it is one agent's own key; `by` when an agent did it in the
+ * person's name. A row written before 2026-12-22 has none of these and keeps its sentence.
+ */
+function aiKeyLine(d) {
+  const lines = {
+    set: ['home.feed.aiKeySet', 'You saved an AI key for {provider}.'],
+    setBy: ['home.feed.aiKeySetBy', '{who} saved an AI key for {provider} in your name.'],
+    setAgent: ['home.feed.aiKeySetAgent', 'You gave {agent} its own AI key: {provider}.'],
+    setAgentBy: ['home.feed.aiKeySetAgentBy', '{who} gave {agent} its own AI key in your name: {provider}.'],
+    removed: ['home.feed.aiKeyRemoved', 'You removed the AI key for {provider}.'],
+    removedBy: ['home.feed.aiKeyRemovedBy', '{who} removed the AI key for {provider} in your name.'],
+    removedAgent: ['home.feed.aiKeyRemovedAgent', 'You removed {agent}\'s own AI key: {provider}.'],
+    removedAgentBy: ['home.feed.aiKeyRemovedAgentBy', '{who} removed {agent}\'s own AI key in your name: {provider}.'],
+    confirmed: ['home.feed.aiKeyConfirmed', 'You allowed the saved AI keys at the new address of {provider}.'],
+    confirmedBy: ['home.feed.aiKeyConfirmedBy', '{who} allowed the saved AI keys at the new address of {provider} in your name.'],
+  };
+  const line = lines[`${d.action || ''}${d.agent ? 'Agent' : ''}${d.by ? 'By' : ''}`];
+  if (!line || !d.provider) return tr('home.feed.aiKeyChanged', 'You set your AI key.');
+  // `decide` is the decision model's key, which is TypeSafe's; `decide:<id>` is a decision provider the
+  // person added themselves.
+  const own = /^decide:(.+)$/.exec(d.provider);
+  // The provider's title as the person wrote it; the id in a row written before the title was kept.
+  // `openrouter` is also an agent's own OpenRouter key (services/agent/ai-keys.ts), which has no record.
+  const name = d.title || (own ? own[1] : d.provider === 'openrouter' ? 'OpenRouter' : d.provider);
+  const provider = d.provider === 'decide' ? 'TypeSafe'
+    : own ? tr('home.feed.aiKeyDecisionProvider', '{provider} (decision model)').replace('{provider}', name) : name;
+  return tr(line[0], line[1])
+    .replace('{who}', String(d.by || '').split('#')[0]).replace('{agent}', d.agent || '')
+    .replace('{provider}', provider);
 }
 
 /** The events whose `data.agent` is an agent's short name (services/agent-task-fanout.ts and friends). */

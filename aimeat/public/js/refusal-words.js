@@ -9,13 +9,15 @@
  *   with two exceptions that are already in the person's language: a 402 INSUFFICIENT_MORSELS, whose
  *   message api.js writes from the locale, and a 400 VALIDATION_ERROR, whose per-field messages the
  *   server writes in the request's language (js/field-errors.js).
- * @structure refusalCode(err) · quotaFullText(details) · quotaEntriesText(quota) ·
- *   uploadRefusalText(resp, fallback) · refusalText(err, prefix, fallbackKey, vars) · refusalVars(details) · refusalMessage(err, fallback)
- *   · runOutcomeWords(outcome)
+ * @structure refusalCode(err) · refusalWordCode(code, details) · isKeyHeld(err) · quotaFullText(details) ·
+ *   quotaEntriesText(quota) · uploadRefusalText(resp, fallback) · refusalText(err, prefix, fallbackKey, vars) ·
+ *   refusalVars(details) · refusalMessage(err, fallback) · runOutcomeWords(outcome)
  * @usage
  *   import { refusalText } from '/js/refusal-words.js';
  *   catch (e) { showToast(refusalText(e, 'contacts.refusal.', 'contacts.refusal.addFailed'), true); }
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A call refused over a saved AI key that is held (details.reason KEY_HELD) is said
+ *     in refusal.KEY_HELD, not in the words of a missing key.
  *   v1.2.0 — 2026-12-22 — quotaFullText: a full memory, file store or app space in the reader's language with
  *     its figures, on every page (api.js says it too); uploadRefusalText, the same for a presigned upload;
  *     quotaEntriesText, the same for the entries of an import that did not fit.
@@ -40,8 +42,21 @@ export function refusalCode(err) {
   return String(err?.code || err?.error?.code || err?.response?.error?.code || '');
 }
 
+/**
+ * The name a refusal has among the words: its code, or KEY_HELD when the refused call had a saved AI
+ * key the node does not send because the address of its provider changed (error.details.reason). The
+ * code is a missing key's then, and its words tell the person to add a key they have.
+ * @param {string} code
+ * @param {any} details
+ * @returns {string}
+ */
+export const refusalWordCode = (code, details) => (details?.reason === 'KEY_HELD' ? 'KEY_HELD' : code);
+
 /** The refusal's details, from an `ok: false` envelope or from what api.js threw. */
 const detailsOf = (err) => err?.error?.details ?? err?.response?.error?.details;
+
+/** Whether a call was refused because the saved AI key waits for the person to allow it. */
+export const isKeyHeld = (err) => detailsOf(err)?.reason === 'KEY_HELD';
 
 /** The words of `key`, or '' when the locale has none (t() answers the key itself then). */
 function wordsOf(key, vars) {
@@ -129,8 +144,9 @@ export function refusalText(err, prefix, fallbackKey, vars) {
   const full = quotaFullText(detailsOf(err));
   if (full) return full;
   if (code) {
+    const word = refusalWordCode(code, detailsOf(err));
     for (const p of [...(Array.isArray(prefix) ? prefix : [prefix]), 'refusal.']) {
-      const own = wordsOf(p + code, vars);
+      const own = wordsOf(p + word, vars);
       if (own) return own;
     }
   }
@@ -174,7 +190,7 @@ export function refusalMessage(err, fallback) {
   const details = detailsOf(err);
   const full = quotaFullText(details);
   if (full) return full;
-  const filled = code ? wordsOf(`refusal.${code}`, refusalVars(details)) : '';
+  const filled = code ? wordsOf(`refusal.${refusalWordCode(code, details)}`, refusalVars(details)) : '';
   const shared = /\{[a-zA-Z_]+\}/.test(filled) ? '' : filled;
   if (shared && code !== 'INSUFFICIENT_MORSELS') return shared;
   if (typeof err === 'string') return err || fallback || t('refusal.generic');

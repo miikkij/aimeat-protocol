@@ -19,6 +19,8 @@
  * @structure DecideCard — the collapsible card, mounted on the AI models page
  * @usage import { DecideCard } from './decide-card.js'; html`<${DecideCard} />`
  * @version-history
+ *   v1.18.2 — 2026-12-22 — The first line says when the chosen provider's saved key is not used because its
+ *     address changed (security review portion 31, F-e3659c17ab).
  *   v1.18.1 — 2026-12-03 — A failed key test is said by its code in the reader's words (keyTestWords); it showed the server's English sentence.
  *   v1.18.0 — 2026-10-02 — The question marks that explain the two policy switches: decide.store_state, decide.public_opt_out on their Checks (components/HelpTip.js). The policy's description stays.
  *   v1.17.0 — 2026-09-26 — Every part is a kit component (Touch keeps every control 44px, FoldSection, TextField, Check in BoxList and BoxLine rows, the verdict as the row's doors, SubHeading, Note, Action, Layout): the card writes no class; the anchor #decide-card and ?open=decide-card are unchanged (page group G8).
@@ -221,6 +223,7 @@ export function DecideCard() {
   // a local default the key fields are empty and the model answers all the same.
   const chosen = (settings?.providers?.providers || []).find(p => p.id === settings.providers.default) || null;
   const payer = !settings ? ''
+    : chosen?.auth?.key_held ? t('decideCard.payerOwnProviderHeld')
     : chosen && chosen.kind === 'local' ? t('decideCard.payerLocal', { provider: chosen.title })
       : chosen && chosen.source === 'owner' ? (chosen.auth?.has_key || chosen.auth?.type === 'none'
         ? t('decideCard.payerOwnProvider', { provider: chosen.title }) : t('decideCard.payerOwnProviderNoKey', { provider: chosen.title }))

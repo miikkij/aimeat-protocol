@@ -8,6 +8,7 @@
  * @structure PAGE_KIT_ENTRIES
  * @usage import { PAGE_KIT_ENTRIES } from './entries-page-kit.js';
  * @version-history
+ *   v1.4.2 — 2026-12-22 — Layout's Stack: id and focusLabel.
  *   v1.4.1 — 2026-11-15 — Catalogue summaries name a component, actions and a part, not doors.
  *   v1.4.0 — 2026-09-27 — What appcat added: Tabs' line, glyph, caption and fill; Layout's step 'part'
  *     and Space inset.
@@ -167,7 +168,7 @@ export const PAGE_KIT_ENTRIES: UiEntryWritten[] = [
         summary: 'How the parts of a page stand beside and under each other, so a page writes no utility class: a row, a stack, a part under a hairline, plain space, a main part with a side part, parts of the same weight in columns, and a part whose every control is a thumb\'s size. Every space is a named step of one scale: none 0, tight .25rem, small .5rem, medium .75rem, large 1rem, section 1.5rem, and part 1.875rem above or below only.',
         module: '/components/Layout.js', sheet: '/css/components/layout.css',
         data: {
-            shape: 'Row({ gap, wrap, align, justify, above, below, children }) · Stack({ gap, above, below, list, narrow, children }) · Split({ above, pad, gap, below, heavy, side, children }) · Space({ above, below, inset, children }) · Beside({ side, narrow, wide, start, stick, align, rule, above, pad, below, id, children }) · Columns({ children }) · Touch({ id, tabs, children })',
+            shape: 'Row({ gap, wrap, align, justify, above, below, children }) · Stack({ gap, above, below, list, narrow, id, focusLabel, children }) · Split({ above, pad, gap, below, heavy, side, children }) · Space({ above, below, inset, children }) · Beside({ side, narrow, wide, start, stick, align, rule, above, pad, below, id, children }) · Columns({ children }) · Touch({ id, tabs, children })',
             fields: {
                 'gap, above, below, pad': 'a step of the scale: \'none\' | \'tight\' | \'small\' | \'medium\' | \'large\' | \'section\'; the space between the parts, above, below, and inside under a split\'s rule',
                 'above, below \'part\'': 'the step \'part\', 1.875rem, for above and below only: the space between the parts of one section\'s readout (a chart, then a table, then a list)',
@@ -175,6 +176,7 @@ export const PAGE_KIT_ENTRIES: UiEntryWritten[] = [
                 wrap: 'Row: the parts wrap onto more lines', align: 'Row: \'center\' (the default) | \'start\' | \'end\' | \'baseline\' | \'stretch\'; Beside: \'end\' lines the two parts up at their foot',
                 justify: 'Row: \'between\' | \'end\'', list: 'Stack: the parts are the items of a list (no bullets), which a screen reader hears as a list',
                 narrow: 'Stack: kept to 60rem, for a page of settings forms; Beside: the side part is 18rem',
+                focusLabel: 'Stack: code may focus the part by its id after a press removed its own button, and a screen reader then says this label',
                 heavy: 'Split: the part starts a new thing, under the poster face\'s heavy rule instead of the hairline',
                 side: 'Split: the line at the part\'s start and the part indented, a quieter extra part that belongs to what is above it; Beside: the side part',
                 wide: 'Beside: the side part takes two fifths', rule: 'Beside: the heavy rule over it', id: 'the anchor a page scrolls to',

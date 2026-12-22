@@ -14,6 +14,13 @@
  * @structure AiAppsBudgetPanel (default export of the section) · fmtCompact
  * @usage <${AiAppsBudgetPanel} />
  * @version-history
+ *   v1.19.0 — 2026-12-22 — A save of the daily budget or the app limits made from settings that changed
+ *     meanwhile replaces nothing: the panel says so, reads them again and keeps the typed numbers, and the
+ *     next press saves (security review portion 31, round 6).
+ *   v1.18.1 — 2026-12-22 — A stored app limit that is not a number is an empty field, so the next save clears
+ *     it; the sentences about stored values that are not valid come from ai/limit-problems.js.
+ *   v1.18.0 — 2026-12-22 — The row that sums the apps past a day's 200 names reads "Other apps" and takes no
+ *     limit; a stored budget, app limit or app list that is not valid is said here (security review portion 31).
  *   v1.17.0 — 2026-09-26 — Every part is a component that gets data (component plan, page group G4): the split
  *     (Split), the title (Label), the daily budget bar (Meter quota fill, with `early` putting back main's warn
  *     colour from 60 %), the fields (TextField), the per-app fold (Tab fold, open at first as the details element
@@ -43,13 +50,17 @@
  *   v1.0.0 — 2026-08-01 — Extracted from openrouter-settings.js v2.0.0, translated, seconds metric added.
  */
 import { h } from 'preact';
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
 import { UsageChart, colorForIndex } from '/components/UsageChart.js';
 import { swallowed } from '/js/swallowed.js';
+import {
+  appUsageName, budgetDraftAfter, budgetDraftOf, capDraftsAfter, changedMeanwhileWords, OTHER_APPS, settingsSave,
+} from '/js/services/ai-app-usage.js';
+import { LimitProblems } from '../ai/limit-problems.js';
 import { Action, Loud } from '/components/Action.js';
 import { Label } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
@@ -89,6 +100,9 @@ export function AiAppsBudgetPanel() {
   const [history, setHistory] = useState(null);  // GET /v1/ai/usage/history — per-day series + rollups
   const [metric, setMetric] = useState('cost');  // 'cost' | 'tokens' | 'seconds'
 
+  // The settings the fields of the budget and the limits were last filled from.
+  const formRead = useRef(null);
+
   useEffect(() => { reload(); }, []);
 
   async function reload() {
@@ -100,12 +114,20 @@ export function AiAppsBudgetPanel() {
     if (hist && hist.ok !== false && hist.data) setHistory(hist.data);
     if (u && u.ok !== false && u.data) setUsage(u.data);
     if (s && s.ok !== false && s.data) {
+      const was = formRead.current;
+      formRead.current = s.data;
       setSettings(s.data);
-      setBudgetInput(String(s.data.daily_budget_usd ?? 1));
-      const q = s.data.app_quotas || {};
-      setCaps(Object.fromEntries(Object.entries(q).map(([app, v]) =>
-        [app, (v && v.daily_usd != null) ? String(v.daily_usd) : ''])));
+      setBudgetInput((typed) => budgetDraftAfter(typed, was, s.data));
+      setCaps((typed) => capDraftsAfter(typed, was, s.data));
     }
+  }
+
+  /** A refused save. Changed meanwhile, in a chat or another window: the settings are read again and the
+   *  typed numbers stay, so pressing Save again saves them. */
+  async function saveRefused(e, say) {
+    const changed = changedMeanwhileWords(e);
+    say({ text: changed || e.message || t('profile.openrouter.budget.saveFailed'), error: true });
+    if (changed) await reload();
   }
 
   async function saveCaps() {
@@ -122,13 +144,11 @@ export function AiAppsBudgetPanel() {
       app_quotas[app] = { daily_usd: n };
     }
     try {
-      const r = await apiPost('/v1/ai/settings', { app_quotas });
+      const r = await apiPost('/v1/ai/settings', settingsSave({ app_quotas }, settings));
       if (r.ok === false) throw new Error(r.error?.message || t('profile.openrouter.budget.saveFailed'));
       setCapsMsg({ text: t('profile.openrouter.budget.capsSaved') });
       await reload();
-    } catch (e) {
-      setCapsMsg({ text: e.message || t('profile.openrouter.budget.saveFailed'), error: true });
-    }
+    } catch (e) { await saveRefused(e, setCapsMsg); }
     setSavingCaps(false);
   }
 
@@ -140,14 +160,12 @@ export function AiAppsBudgetPanel() {
       setSaving(false); return;
     }
     try {
-      const r = await apiPost('/v1/ai/settings', { daily_budget_usd: n });
+      const r = await apiPost('/v1/ai/settings', settingsSave({ daily_budget_usd: n }, settings));
       if (r.ok === false) throw new Error(r.error?.message || t('profile.openrouter.budget.saveFailed'));
       setMessage({ text: t('profile.openrouter.budget.budgetSaved') });
       setEditing(false);
       await reload();
-    } catch (e) {
-      setMessage({ text: e.message || t('profile.openrouter.budget.saveFailed'), error: true });
-    }
+    } catch (e) { await saveRefused(e, setMessage); }
     setSaving(false);
   }
 
@@ -177,13 +195,14 @@ export function AiAppsBudgetPanel() {
           <${Loud} control onClick=${saveBudget} disabled=${saving}>
             ${saving ? '…' : t('profile.openrouter.save')}
           <//>
-          <${Action} small onClick=${() => setEditing(false)}>${t('profile.openrouter.cancel')}<//>
+          <${Action} small onClick=${() => { setEditing(false); setBudgetInput(budgetDraftOf(settings)); }}>${t('profile.openrouter.cancel')}<//>
         ` : html`
           <${Action} small onClick=${() => setEditing(true)}>${t('profile.openrouter.budget.change')}<//>
         `}
       <//>
 
       ${message && html`<${Note} kind="message" error=${message.error}>${message.text}<//>`}
+      <${LimitProblems} settings=${settings} fields=${['daily_budget_usd', 'app_quotas', 'app_allowlist']} onFixed=${reload} />
 
       ${appNames.length > 0 && html`
         <${Stack}>
@@ -203,13 +222,13 @@ export function AiAppsBudgetPanel() {
                 const s = usage.per_app[app] || { cost_usd: 0, calls: 0 };
                 return html`
                 <${ListRow} key=${app}>
-                  <${Name}>${app}<//>
+                  <${Name}>${appUsageName(app)}<//>
                   <${Num}>$${(s.cost_usd || 0).toFixed(4)}<//>
                   <${Num}>
-                    <${TextField} type="number" size="short" min="0" max="1000" step="0.10"
+                    ${app !== OTHER_APPS && html`<${TextField} type="number" size="short" min="0" max="1000" step="0.10"
                       ariaLabel=${`${t('profile.openrouter.budget.colCap')}: ${app}`}
                       value=${caps[app] ?? ''} placeholder=${budget.toFixed(2)}
-                      onInput=${v => setCaps(c => ({ ...c, [app]: v }))} />
+                      onInput=${v => setCaps(c => ({ ...c, [app]: v }))} />`}
                   <//>
                   <${Num}>${s.calls || 0}<//>
                 <//>`;
@@ -229,7 +248,7 @@ export function AiAppsBudgetPanel() {
         const chartApps = history.apps || [];
         const pick = (m) => (metric === 'tokens' ? m.tokens : metric === 'seconds' ? m.audio_seconds : m.cost_usd) || 0;
         const datasets = chartApps.map((app, i) => ({
-          label: app,
+          label: appUsageName(app),
           data: history.days.map((d) => pick((d.per_app && d.per_app[app]) || {})),
           backgroundColor: colorForIndex(i),
         }));

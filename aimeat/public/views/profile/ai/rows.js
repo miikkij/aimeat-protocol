@@ -7,6 +7,8 @@
  * @structure appRow
  * @usage import { appRow } from './rows.js';
  * @version-history
+ *   v2.1.0 -- 2026-12-22 -- The row that sums the apps past a day's 200 names reads "Other apps" and takes
+ *     no limit; a stored limit that is not a number is shown as none (security review portion 31).
  *   v2.0.0 -- 2026-09-28 -- AI roles (wish-tekoalyn-roolit): the six fixed model roles leave the page, and
  *     with them the role row, its model picker and the measured transcription (roleRow, roleOpen,
  *     describe, sttPanel). A capability's model is set on its provider; what a model is for is a role
@@ -33,17 +35,20 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { Row, Name, Num } from '/components/List.js';
 import { TextField } from '/components/TextField.js';
+import { appUsageName, OTHER_APPS } from '/js/services/ai-app-usage.js';
 import { x, money, compact } from './frame.js';
 
 export function appRow(ctx, row, editing) {
-  const cap = ctx.quotas?.[row.app]?.daily_usd;
+  // A stored limit that is not a number is no limit to the calls (services/ai/app-limits.ts).
+  const stored = ctx.quotas?.[row.app]?.daily_usd;
+  const cap = typeof stored === 'number' ? stored : null;
   const draft = ctx.caps?.[row.app];
   return html`
     <${Row} key=${row.app}>
-      <${Name} meta=${[row.tokens ? x('tokensN', { n: compact(row.tokens) }) : '', row.seconds ? x('secondsN', { n: Math.round(row.seconds) }) : ''].filter(Boolean).join(' · ')}>${row.app}<//>
+      <${Name} meta=${[row.tokens ? x('tokensN', { n: compact(row.tokens) }) : '', row.seconds ? x('secondsN', { n: Math.round(row.seconds) }) : ''].filter(Boolean).join(' · ')}>${appUsageName(row.app)}<//>
       <${Num}>${money(row.cost)}<//>
       <${Num} dim>${money(row.today)}<//>
-      ${editing
+      ${editing && row.app !== OTHER_APPS
         ? html`<${Num}><${TextField} type="number" size="short" min="0" max="1000" step="0.10" value=${draft ?? ''} placeholder=${x('noCap')} ariaLabel=${x('colCap')} onInput=${(v) => ctx.setCap(row.app, v)} /><//>`
         : cap != null ? html`<${Num} strong>${money(cap)}<//>` : html`<${Num} dim>${x('noCap')}<//>`}
       <${Num} dim>${row.calls}<//>

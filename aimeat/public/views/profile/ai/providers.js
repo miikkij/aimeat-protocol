@@ -13,6 +13,15 @@
  *   classifierRow · regionRows · secRouting · secPolicy
  * @usage import { secProviders, secRouting, secPolicy } from './ai/providers.js';
  * @version-history
+ *   v1.16.0 — 2026-12-22 — The row of a provider of the node says that agents' keys for it are held, and
+ *     has the button that allows them (security review portion 31).
+ *   v1.15.1 — 2026-12-22 — The button that allows a held key has an id, so the focus can go to it.
+ *   v1.15.0 — 2026-12-22 — A line for a held key has a button that opens the provider at its key, a row
+ *     says when only an agent's key is held, what a press on the key did is said at the key field, and
+ *     the button that allows a saved key no longer carries the address, which overflowed the panel
+ *     (security review portion 31, browser check).
+ *   v1.14.0 — 2026-12-22 — A provider whose address changed says that its saved keys are not sent there,
+ *     with one button that allows them (security review portion 31, F-e3659c17ab).
  *   v1.13.0 — 2026-11-30 — An opened provider with more than one capability in use has Save all at the
  *     foot of its panel: every changed capability editor in one write, beside each capability's own
  *     Save. A model row puts its id in the field under the list and Use takes it (ModelPicker v1.2.0).
@@ -76,10 +85,11 @@ import { Mark, Marks, Code, Label } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { Hint } from '/components/Hint.js';
 import { Action, Loud, Actions } from '/components/Action.js';
-import { Row as Line, Space } from '/components/Layout.js';
+import { Row as Line, Space, Stack } from '/components/Layout.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { x, dateWord } from './frame.js';
 import { CAPS, CATALOGUED, PROVIDER_TYPES, slug, capPatchOf, testableCapOf, untestedIn } from './use-providers.js';
+import { allowKeyId, heldWords, keyWords, providerIdIn } from './held-key.js';
 import { ModelPicker } from '/components/ModelPicker.js';
 import { t } from '/js/i18n.js';
 
@@ -90,14 +100,6 @@ const enabledCaps = (p) => CAPS.filter((c) => p.capabilities?.[c]?.enabled);
 const named = (term, words) => html`<${HelpLabel} term=${term} label=${words}>${words}<//>`;
 /** A capability's row name; the 'embed' capability carries the ai.embeddings explanation. */
 const capName = (c) => (c === 'embed' ? named('ai.embeddings', x('cap.embed')) : x('cap.' + c));
-
-/** What the row says about the key: set, missing, the node's, or none needed. */
-function keyWords(p) {
-  if (p.source === 'node') return x('pv.keyNode');
-  if (p.auth?.type === 'none') return x('pv.keyNone');
-  if (p.auth?.type === 'env') return x('pv.keyEnv');
-  return p.auth?.has_key ? x('pv.keySet') : x('pv.keyMissing');
-}
 
 /** One line on whether it works: the worst health among its capabilities. */
 function healthWords(p) {
@@ -134,8 +136,9 @@ export function secProviders(ctx, num, plain = false) {
 
 /**
  * What is off, above the providers: one line per capability, with what stopped it, and Test now when
- * a test turns it on. The person is already on the page the node's `fix` sends them to, so the line
- * is the first half of that sentence (`off.<reason>`) and the button is the second.
+ * a test turns it on, or a button that opens the provider its settingsUrl names (KEY_HELD). The person is
+ * already on the page the node's `fix` sends them to, so the line is the first half of that sentence
+ * (`off.<reason>`) and the button is the second.
  */
 function offLines(ctx) {
   const pv = ctx.pv;
@@ -144,12 +147,14 @@ function offLines(ctx) {
   const rows = pv.off.map((o) => {
     const p = o.testProvider ? pv.find(o.testProvider.id) : null;
     const what = o.reason === 'UNTESTED' && !p ? 'off.UNTESTED_ANY' : 'off.' + o.reason;
+    const toOpen = p ? null : pv.owned.find((v) => v.id === providerIdIn(o.settingsUrl));
     return {
       key: 'off-' + o.cap,
       k: x('cap.' + o.cap),
       state: 'attention',
       v: x(what, { cap: x('cap.' + o.cap), provider: p ? p.title : '' }),
-      actions: p ? testNow(p, o.testProvider.capability) : null,
+      actions: p ? testNow(p, o.testProvider.capability)
+        : toOpen ? html`<${Action} small onClick=${() => pv.showKey(toOpen)}>${x('pv.openProvider')}<//>` : null,
     };
   }).concat(pv.failing.map((f) => ({
     key: 'failing-' + f.cap,
@@ -169,12 +174,16 @@ function providerRow(ctx, p) {
   // Test now on the collapsed row only: an opened row has its own test at the foot of the panel.
   const testable = open ? null : testableCapOf(p);
   const meta = [x('ptype.' + p.type), own ? '' : x('pv.fromNode')].filter(Boolean).join(' · ');
+  // A provider of the node has no panel, so its row itself says that agents' keys for it are held and
+  // allows them (the owner's own provider says it at its key, providerOpen).
+  const held = own ? null : p.auth?.key_held;
   return html`
     <${Row} key=${p.id} open=${open} id=${'ai-provider-' + p.id}>
       <${Name} meta=${meta} warn=${!!p.problem}>${p.title}<//>
-      <${Desc} sub=${p.problem || p.data_statement || ''}>${caps.length ? caps.map((c) => x('cap.' + c)).join(' · ') : x('pv.noCaps')}<//>
-      <${Who} sub=${healthWords(p)} warn=${own && p.auth?.type === 'key' && !p.auth?.has_key}>${keyWords(p)}<//>
+      <${Desc} sub=${p.problem || heldWords(held) || p.data_statement || ''}>${caps.length ? caps.map((c) => x('cap.' + c)).join(' · ') : x('pv.noCaps')}<//>
+      <${Who} sub=${healthWords(p)} warn=${!!held || (own && p.auth?.type === 'key' && (!p.auth?.has_key || !!p.auth?.key_held))}>${keyWords(p)}<//>
       <${Doors}>
+        ${held ? html`<${Action} small row id=${allowKeyId(p.id)} disabled=${pv.busy === 'key'} onClick=${() => pv.allowKey(p.id, held.sends_to)}>${x('pv.allowKey')}<//>` : null}
         ${testable ? html`<${Action} small row disabled=${pv.busy === 'test'} onClick=${() => pv.testNow(p, testable)}>${x('pv.testNow')}<//>` : null}
         ${own ? html`<${Action} small row onClick=${() => pv.toggle(p.id)}>${open ? x('close') : x('change')}<//>` : null}
       <//>
@@ -189,14 +198,25 @@ function providerOpen(ctx, p) {
     : PROVIDER_TYPES[p.type] || [];
   const on = enabledCaps(p);
   const rows = [];
+  // Saved keys that stay with the address they were given for (services/ai/key-binding.ts): the sentence
+  // names both addresses, and one button allows them at the new one.
+  const held = p.auth?.key_held;
+  const hasKey = p.auth?.has_key || held?.own;
   if (p.auth?.type === 'key') {
     rows.push({
       k: x('keyLabel'),
-      v: html`<${TextField} box unmanaged value=${pv.keyDraft} placeholder=${p.auth.has_key ? x('keyMasked') : x('pv.keyPlaceholder')} ariaLabel=${x('keyLabel')}
-        onInput=${(v) => pv.setKeyDraft(v)}
-        actions=${html`<${Action} small disabled=${pv.busy === 'key'} onClick=${() => pv.saveKey(p.id)}>${x('save')}<//>`} />`,
-      sub: p.auth.has_key ? x('pv.keyStoredHint') : x('pv.keyHint'),
-      actions: p.auth.has_key ? html`<${Action} small soft tone="danger" onClick=${() => pv.removeKey(p.id)}>${x('pv.removeKey')}<//>` : null,
+      // What a press on the key did is said here, beside the press, and not at the foot of the panel.
+      v: html`<${Stack} gap="none" id=${'ai-key-' + p.id} focusLabel=${x('keyLabel')}>
+        <${TextField} box unmanaged value=${pv.keyDraft} placeholder=${p.auth.has_key ? x('keyMasked') : x('pv.keyPlaceholder')} ariaLabel=${x('keyLabel')}
+          onInput=${(v) => pv.setKeyDraft(v)}
+          actions=${html`<${Action} small disabled=${pv.busy === 'key'} onClick=${() => pv.saveKey(p.id)}>${x('save')}<//>`} />
+        ${msg(pv.keyMsg)}
+      <//>`,
+      ...(held ? { state: 'attention' } : {}),
+      sub: heldWords(held) || (p.auth.has_key ? x('pv.keyStoredHint') : x('pv.keyHint')),
+      actions: hasKey || held ? html`
+        ${held ? html`<${Action} small id=${allowKeyId(p.id)} disabled=${pv.busy === 'key'} onClick=${() => pv.allowKey(p.id, held.sends_to)}>${x('pv.allowKey')}<//>` : null}
+        ${hasKey ? html`<${Action} small soft tone="danger" onClick=${() => pv.removeKey(p.id)}>${x('pv.removeKey')}<//>` : null}` : null,
     });
   }
   for (const c of serves) {

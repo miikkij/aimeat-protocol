@@ -13,6 +13,19 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.9.1 — 2026-12-22 — A line or a settingsUrl that opens a provider also gives its control the focus: the
+ *     key field, the button that allows a held key, or the test's select. A provider with no key opens at
+ *     its key and not at a test that cannot run.
+ *   v1.9.0 — 2026-12-22 — `reveal`: a settingsUrl, Test now and showKey open the closed sections around
+ *     the providers first, since v1.44.0 of the page they did not and the opened provider was not on the
+ *     page. showKey opens a provider at its key; keyMsg is what a press on the key did, beside it, and
+ *     the keyboard's place stays there (security review portion 31, browser check).
+ *   v1.8.2 — 2026-12-22 — A capability that is off because a saved key is held (KEY_HELD) is named above the
+ *     providers, as one without a key is (security review portion 31, F-e3659c17ab).
+ *   v1.8.1 — 2026-12-22 — A saved model policy keeps the lists for single apps and agents, and a policy
+ *     changed meanwhile is not replaced (policy-draft.js; security review portion 31).
+ *   v1.8.0 — 2026-12-22 — allowKey: the saved keys of a provider whose address changed are allowed at the
+ *     new one (security review portion 31, F-e3659c17ab).
  *   v1.7.3 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.7.2 — 2026-12-02 — Test now scrolls the opened provider's test and its message into view
  *     (scrollToTest, shared with the arrival by a settingsUrl): the result landed below the model
@@ -49,6 +62,8 @@ import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import { listingOf } from '/js/services/ai-connection.js';
 import { readPolicy, writePolicy } from '/js/services/classification.js';
 import { x } from './frame.js';
+import { policyBase, policyBody, policyDraftOf, policyModels } from './policy-draft.js';
+import { keyControl, providerIdIn, stayAt, waitsForKey } from './held-key.js';
 
 /**
  * The Content Classifier's choice as the routing editor's select holds it: "<type>:<provider id>",
@@ -112,21 +127,27 @@ const flashFor = (setter) => (text, error = false) => {
 const errText = (e, fallback) => refusalMessage(e, fallback);
 
 /**
- * Bring the opened provider's test into view (the capability select, with the test's message right
- * under it), or the providers section when no provider is open. The page draws a panel only once its
- * data has arrived, so the target is looked for until it is there, for five seconds at most.
- * @param {boolean} provider true for the opened provider's test, false for the providers section
+ * Bring a part of the page into view once it is drawn: a panel is drawn only when its data has arrived,
+ * so the part is looked for until it is there, for five seconds at most. A control gets the focus as well,
+ * so the keyboard goes on from it; in the middle of the window it is clear of the page's fixed header.
+ * @param {() => HTMLElement|null} find @param {'center'|'start'} block
  */
-function scrollToTest(provider) {
+function scrollWhenDrawn(find, block) {
   let tries = 0;
   const timer = setInterval(() => {
-    const el = provider ? document.querySelector(`[aria-label="${CSS.escape(x('pv.testCap'))}"]`) : document.getElementById('ai-providers');
+    const el = find();
     if (el || ++tries > 50) {
       clearInterval(timer);
-      el?.scrollIntoView({ block: provider ? 'center' : 'start' });
+      el?.scrollIntoView({ block });
+      if (el?.matches('input, select, button')) el.focus({ preventScroll: true });
     }
   }, 100);
 }
+/** The opened provider's test: the capability select, with the test's message right under it. */
+const scrollToTest = () => scrollWhenDrawn(() => document.querySelector(`[aria-label="${CSS.escape(x('pv.testCap'))}"]`), 'center');
+/** The opened provider's key field, or the button that allows its held key (ai/providers.js draws them). */
+const scrollToKey = (id) => scrollWhenDrawn(() => keyControl(id), 'center');
+const scrollToProviders = () => scrollWhenDrawn(() => document.getElementById('ai-providers'), 'start');
 
 /** A provider as the PUT body takes it back: its fields, with the capabilities as the record keeps them. */
 function bodyOf(p, capabilities) {
@@ -220,10 +241,11 @@ export function untestedIn(pv, list, cap, onlyTested) {
 /** Why a capability is off, worth a line above the providers. Text is the AI, so any reason is. For
  *  the others only what the person set up and is not working (a test, a key, a retired model): one
  *  nobody set up is not news, since most people never add speech or pictures. */
-const SET_UP_BUT_OFF = ['UNTESTED', 'NO_KEY', 'RETIRED_MODEL'];
+const SET_UP_BUT_OFF = ['UNTESTED', 'NO_KEY', 'KEY_HELD', 'RETIRED_MODEL'];
 const worthALine = (cap, s) => s && s.on === false && s.reason !== 'APP_NOT_ALLOWED' && (cap === 'text' || SET_UP_BUT_OFF.includes(s.reason));
 
-export function useProviders({ confirm, toast }) {
+/** `reveal` opens the closed sections around the providers, so a panel this hook opens is on the page. */
+export function useProviders({ confirm, toast, reveal = () => {} }) {
   const [asked] = useState(askedFor);
   const landed = useRef(false);
   const [view, setView] = useState(null);
@@ -244,6 +266,7 @@ export function useProviders({ confirm, toast }) {
   const [policyDraft, setPolicyDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [keyMsg, setKeyMsg] = useState(null);
   const [addMsg, setAddMsg] = useState(null);
   const [routeMsg, setRouteMsg] = useState(null);
   const [policyMsg, setPolicyMsg] = useState(null);
@@ -267,7 +290,9 @@ export function useProviders({ confirm, toast }) {
       apiGet('/v1/ai/policy').catch((e) => { swallowed('ai: policy', e); return null; }),
     ]);
     if (v && v.ok !== false && v.data) { setView(v.data); setError(null); } else setError(errText(v, x('pv.loadFailed')));
-    if (p && p.ok !== false && p.data) setPolicy(p.data);
+    if (!p || p.ok === false || !p.data) return null;
+    setPolicy(p.data);
+    return p.data;
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -302,6 +327,7 @@ export function useProviders({ confirm, toast }) {
   const toggle = (id) => {
     setOpenId((cur) => (cur === id ? null : id));
     setKeyDraft('');
+    setKeyMsg(null);
     setModelDraft(modelDraftsOf(find(id)));
   };
   /** Open one provider's panel (never close it), with its test set to a capability. */
@@ -309,13 +335,17 @@ export function useProviders({ confirm, toast }) {
     if (openId !== p.id) toggle(p.id);
     if (cap) setTestCap(cap);
   };
+  /** Open one provider at its key, from the line that says its saved key is not used. */
+  const showKey = (p) => { reveal(); openAt(p); scrollToKey(p.id); };
 
   // Arriving by a settingsUrl lands ON the provider, open at its test, or on the providers section.
   // Once, when the providers first arrive: a later reload must not pull the page back.
   useEffect(() => {
     if (landed.current || !view || !asked.open) return;
     landed.current = true;
-    const id = asked.open.startsWith('ai-provider-') ? asked.open.slice('ai-provider-'.length) : null;
+    const id = providerIdIn('?open=' + encodeURIComponent(asked.open));
+    // The sections around the providers are closed until the person opens them, so they open first.
+    reveal();
     const p = id ? (view.providers || []).find((x) => x.id === id && x.source === 'owner') : null;
     if (p) {
       setOpenId(p.id);
@@ -326,10 +356,12 @@ export function useProviders({ confirm, toast }) {
     }
     // The page draws its sections only once its own settings have arrived as well, so the target is
     // looked for until it is there, for five seconds at most. With a provider the target is its test
-    // (the capability select), at the foot of the opened panel, the only one open; else the
-    // providers section.
-    scrollToTest(!!p);
-  }, [view, asked]);
+    // (the capability select), at the foot of the opened panel, the only one open, or its key when the
+    // key is held or missing, since that is what stopped the call; else the providers section.
+    if (!p) scrollToProviders();
+    else if (waitsForKey(p) && !asked.test) scrollToKey(p.id);
+    else scrollToTest();
+  }, [view, asked, reveal]);
 
   /** What is off and worth a line above the providers, in the capabilities' order. */
   const off = caps ? CAPS.filter((c) => worthALine(c, caps[c])).map((c) => ({ cap: c, ...caps[c] })) : [];
@@ -381,7 +413,7 @@ export function useProviders({ confirm, toast }) {
   };
 
   const saveKey = async (id) => {
-    const flash = flashFor(setMsg);
+    const flash = flashFor(setKeyMsg);
     if (!keyDraft.trim()) { flash(x('pv.keyEmpty'), true); return; }
     setBusy('key');
     try {
@@ -392,6 +424,23 @@ export function useProviders({ confirm, toast }) {
       await load();
     } catch (e) { flash(errText(e, x('saveFailed')), true); }
     setBusy(false);
+  };
+
+  /** Let the keys saved for another address go to `hosts`, the ones the page showed (auth.key_held). */
+  const allowKey = async (id, hosts) => {
+    // Beside the key in an opened provider; a provider of the node has no panel, so there it is a toast.
+    const flash = openId === id ? flashFor(setKeyMsg) : toast;
+    setBusy('key');
+    try {
+      const r = await apiPut(`/v1/ai/providers/${id}/key`, { confirm_hosts: hosts });
+      if (r?.ok === false) throw r;
+      flash(x('pv.keyAllowed'));
+    } catch (e) { flash(errText(e, x('saveFailed')), true); }
+    // Read again after a refusal too: the address may have changed once more since the page was read.
+    await load();
+    setBusy(false);
+    // The pressed button is gone once the key is allowed.
+    stayAt('ai-key-' + id);
   };
 
   const removeKey = (id) => {
@@ -533,36 +582,42 @@ export function useProviders({ confirm, toast }) {
   /* ── Model policy ── */
   const editPolicy = (on) => {
     if (!on) { setPolicyDraft(null); return; }
-    const p = policy?.policy || {};
-    setPolicyDraft({ mode: p.mode || 'open', allow: (p.allow || []).join('\n'), appliesTo: { owner: true, chat: true, agents: true, apps: true, ...(p.appliesTo || {}) } });
+    setPolicyDraft(policyDraftOf(policy?.policy));
   };
   const setPolicyField = (patch) => setPolicyDraft((d) => ({ ...d, ...patch }));
   const savePolicy = async () => {
     const flash = flashFor(setPolicyMsg);
-    const allow = policyDraft.allow.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
-    if (policyDraft.mode === 'custom' && !allow.length) { flash(x('pol.allowNeeded'), true); return; }
+    if (policyDraft.mode === 'custom' && !policyModels(policyDraft).length) { flash(x('pol.allowNeeded'), true); return; }
     setBusy('policy');
     try {
-      const r = await apiPut('/v1/ai/policy', { policy: { mode: policyDraft.mode, ...(policyDraft.mode === 'custom' ? { allow } : {}), appliesTo: policyDraft.appliesTo } });
+      const r = await apiPut('/v1/ai/policy', policyBody(policyDraft));
       if (r?.ok === false) throw r;
       editPolicy(false);
       // The models each capability may use follow the policy: the pickers ask again.
       setModels({});
       flash(x('pol.saved'));
       await load();
-    } catch (e) { flash(errText(e, x('saveFailed')), true); }
+    } catch (e) {
+      flash(errText(e, x('saveFailed')), true);
+      // Changed meanwhile, in a chat or another window: what the person chose stays in the editor, on
+      // the policy as it is now, so pressing Save again saves it.
+      if (refusalCode(e) === 'VERSION_CONFLICT') {
+        const now = await load();
+        if (now) setPolicyDraft((d) => (d ? { ...d, base: policyBase(now.policy) } : d));
+      }
+    }
     setBusy(false);
   };
 
   /** Test now: the provider opens at that capability's test, which runs, so its answer shows there. */
   // The panel opens at its foot, below the model list: the test and its message are scrolled into
   // view, or the result lands out of sight and the button seems to do nothing.
-  const testNow = (p, cap) => { openAt(p, cap); scrollToTest(true); test(p, false, cap).then(() => scrollToTest(true)); };
+  const testNow = (p, cap) => { reveal(); openAt(p, cap); scrollToTest(); test(p, false, cap).then(() => scrollToTest()); };
 
   return {
     view, policy, classifier, decideProviders, ccDraft, setCcDraft, error, providers, owned, openId, adding, draft, keyDraft, modelDraft, testCap, models,
-    routeDraft, rulesDraft, policyDraft, busy, msg, addMsg, routeMsg, policyMsg, off, failing,
-    load, toggle, setAdding, setDraft, toggleDraftCap, add, setKeyDraft, saveKey, removeKey,
+    routeDraft, rulesDraft, policyDraft, busy, msg, keyMsg, addMsg, routeMsg, policyMsg, off, failing,
+    load, toggle, showKey, setAdding, setDraft, toggleDraftCap, add, setKeyDraft, saveKey, allowKey, removeKey,
     setModelDraft: (c, patch) => setModelDraft((d) => ({ ...d, [c]: { ...(d[c] || capDraftOf(null)), ...patch } })), saveCap, changedCaps, saveAllCaps, setTestCap, test, testNow, remove, find,
     editRouting, setRoute, setRule, saveRouting, editPolicy, setPolicyField, savePolicy,
   };

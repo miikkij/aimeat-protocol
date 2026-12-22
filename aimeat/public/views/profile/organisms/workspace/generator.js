@@ -10,6 +10,7 @@
  * @structure WorkspaceGenerator
  * @usage import { WorkspaceGenerator } from '/views/profile/organisms/workspace/generator.js';
  * @version-history
+ *   v1.9.2 -- 2026-12-22 -- A saved AI key that is held is said as one, not as a missing key.
  *   v1.9.1 -- 2026-11-28 -- The generator prompt and the fix prompt copy under common.copyForAi ("Copy
  *     the prompt for your AI"), the one name of a prompt copy.
  *   v1.9.0 -- 2026-09-26 -- Every part is a library component that takes data: the section Card, the
@@ -41,6 +42,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { copyToClipboard } from '/js/utils.js';
+import { isKeyHeld } from '/js/refusal-words.js';
 import * as orgService from '/js/services/organisms.js';
 import { OpenRouterSettings } from '/views/profile/openrouter-settings.js';
 import { Card } from '/components/Card.js';
@@ -89,7 +91,7 @@ export function WorkspaceGenerator({ orgId, wsId, showToast, onApplied, onOpenSe
       setPasteText(raw);                  // show the generated JSON in the box
       await validateAndApply(raw, true);
     } catch (e) {
-      setGenFail(e?.code === 'NO_API_KEY'
+      setGenFail(e?.code === 'NO_API_KEY' && !isKeyHeld(e)
         ? (t('organisms.noAiKey') || 'Set up your OpenRouter key above, or copy the prompt to your own AI chat.')
         : ((e && e.message) || (t('organisms.generateError') || 'Generation failed')));
     } finally { setGenBusy(false); }

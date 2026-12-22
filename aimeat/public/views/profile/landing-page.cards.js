@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — AI spending names the row of the apps past a day's 200 names "Other apps".
  *   2026-12-23 — "Rules for your AI" (learned-rules) in Information, after Contexts.
  *   2026-12-23 — "Past conversations" (past-chats) in Activity, after the chat sessions.
  *   2026-12-23 — "Shared matters" (matters) in Activity, before Ask someone who knows.
@@ -109,6 +110,7 @@ import { UsageChart, colorForIndex } from "/components/UsageChart.js";
 import { minidenticon } from "/lib/minidenticons.min.js";
 import { PresencePill } from "./landing-page.modals.js";
 import { swallowed } from '/js/swallowed.js';
+import { appUsageName } from '/js/services/ai-app-usage.js';
 import { SideMenuItem } from '/components/SideMenu.js';
 import { Card, CardGrid } from '/components/Card.js';
 import { Box } from '/components/Box.js';
@@ -408,7 +410,7 @@ export function AiSpendCard() {
   const { days, apps = [], windows } = data;
   const labels = days.map((d) => d.date.slice(5));
   const datasets = apps.map((app, i) => ({
-    label: app,
+    label: appUsageName(app),
     data: days.map((d) => (d.per_app && d.per_app[app] ? d.per_app[app].cost_usd : 0) || 0),
     backgroundColor: colorForIndex(i),
   }));
@@ -439,7 +441,7 @@ export function AiSpendCard() {
             const pct = totalCost > 0 ? Math.round((m.cost_usd / totalCost) * 100) : 0;
             return html`
               <${Row} key=${app}>
-                <${Name} before=${appDot(colorForIndex(apps.indexOf(app)))}>${app}<//>
+                <${Name} before=${appDot(colorForIndex(apps.indexOf(app)))}>${appUsageName(app)}<//>
                 <${Num}>${fmtUsd(m.cost_usd)}<//>
                 <${Num} quiet>${pct}%<//>
               <//>`;

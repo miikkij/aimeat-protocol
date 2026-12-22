@@ -46,8 +46,12 @@
  *   context_length, input and output modalities), which components/ModelPicker.js and
  *   views/profile/openrouter/pricing.js read. A local or custom server's models are not in the
  *   catalogue, so for those it answers an empty list and the pickers take a typed model id.
- * @structure legacyOr · legacyGone · isGone · CONNECTION_IDS · connectionOf · settingsOf ·
- *   readConnection · saveConnection · testConnection · removeConnection · saveConnectionCapabilities ·
+ *
+ *   A HELD KEY. After a change of address the node does not send the key saved for the old one: has_key is
+ *   false and auth.key_held says why (services/ai/key-binding.ts). The key is still stored, so it counts
+ *   as the connection's key here, a retired connection loses it too, and allowHeldKey() lets it be used.
+ * @structure legacyOr · legacyGone · isGone · CONNECTION_IDS · connectionOf · settingsOf · followDraft ·
+ *   readConnection · saveConnection · allowHeldKey · testConnection · removeConnection · saveConnectionCapabilities ·
  *   listModels · listingOf
  * @usage
  *   import { legacyOr, readConnection } from '/js/services/ai-connection.js';
@@ -55,6 +59,9 @@
  *     async () => (await apiGet('/v1/openrouter/settings')).data,
  *     async () => (await readConnection()).settings);
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A key held back after a change of address is known: settingsOf() answers it as
+ *     keyHeld, allowHeldKey() allows it, and a retired connection an agent keeps a key for loses the
+ *     owner's held key as well (security review portion 31). followDraft().
  *   v1.1.2 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.1.1 — 2026-11-01 — The 410 the legacy routes answered is remembered for the tab's session, so a
  *     4.x node is asked once per tab, not on every page load (WP10e B15); a 3.x node is asked as before.
@@ -206,6 +213,9 @@ async function nodeModels() {
 /** Whether a provider is in use: migrated (the node pools it), or with a capability in the pool. */
 const inUse = (p) => !!p && (!!p.migrated_from || Object.values(p.capabilities || {}).some((c) => c && c.pool));
 
+/** Whether the owner has a key stored for provider `p`: one the node may send, or one it holds back. */
+const hasStoredKey = (p) => !!(p?.auth?.has_key || p?.auth?.key_held?.own);
+
 /**
  * The owner's connection among the providers of GET /v1/ai/providers, or null: the migrated one, then
  * one in use or with a key, then a local or custom one that needs no key, then any. A connection
@@ -214,13 +224,14 @@ const inUse = (p) => !!p && (!!p.migrated_from || Object.values(p.capabilities |
  */
 export function connectionOf(view) {
   const own = (view?.providers || []).filter((p) => p.source === 'owner' && CONNECTION_IDS.includes(p.id));
-  return own.find((p) => p.migrated_from) || own.find((p) => inUse(p) || p.auth?.has_key)
+  return own.find((p) => p.migrated_from) || own.find((p) => inUse(p) || hasStoredKey(p))
     || own.find((p) => p.auth?.type === 'none') || own[0] || null;
 }
 
 /**
  * The connection in the field names GET /v1/openrouter/settings answered. No connection reads as
- * OpenRouter with no key, as the old route answered an owner who had saved nothing.
+ * OpenRouter with no key, as the old route answered an owner who had saved nothing. `hasApiKey` is a key
+ * the node sends; `keyHeld` is what it does not send since the address changed (auth.key_held), else null.
  * @param {any|null} p a provider from GET /v1/ai/providers
  */
 export function settingsOf(p) {
@@ -230,6 +241,7 @@ export function settingsOf(p) {
     provider: p ? p.id : 'openrouter',
     baseUrl: p && p.type !== 'openrouter' ? (p.base_url || '') : '',
     hasApiKey: !!(p && p.auth && p.auth.has_key),
+    keyHeld: p?.auth?.key_held || null,
     model: cap('text').model || null,
     visionModel: cap('vision').model || null,
     sttModel: cap('transcription').model || null,
@@ -239,6 +251,18 @@ export function settingsOf(p) {
     top_p: params.top_p ?? null,
     max_tokens: params.max_tokens ?? null,
   };
+}
+
+/**
+ * The draft of the connection's form after the connection was read again: it follows the connection
+ * while the person changed nothing in it, and keeps what they chose or typed.
+ * @param {{ provider: string, baseUrl: string, apiKey: string }} draft
+ * @param {{ provider?: string, baseUrl?: string }|null} was the settings the form showed
+ * @param {{ provider: string, baseUrl: string }} now the settings as read again
+ */
+export function followDraft(draft, was, now) {
+  const untouched = draft.provider === (was?.provider || 'openrouter') && draft.baseUrl === (was?.baseUrl || '');
+  return untouched ? { ...draft, provider: now.provider, baseUrl: now.baseUrl } : draft;
 }
 
 /** The providers view, the connection in it, and the connection as settings. Throws as apiGet does. */
@@ -295,7 +319,7 @@ async function retire(p) {
   let keep;
   try { keep = await agentsKeepKeyFor(p.id); } catch (err) { swallowed('ai-connection: agents\' keys', err); keep = true; }
   if (!keep) { await apiDelete(`/v1/ai/providers/${p.id}`); return; }
-  if (p.auth?.has_key) await apiDelete(`/v1/ai/providers/${p.id}/key`);
+  if (hasStoredKey(p)) await apiDelete(`/v1/ai/providers/${p.id}/key`);
   const capabilities = {};
   for (const [c, v] of Object.entries(p.capabilities || {})) if (v) capabilities[c] = { ...capConfigOf(v), pool: false };
   await apiPut(`/v1/ai/providers/${p.id}`, bodyOf(p, capabilities));
@@ -332,6 +356,17 @@ export async function saveConnection(current, { provider, baseUrl, apiKey }) {
   if (apiKey) await apiPut(`/v1/ai/providers/${id}/key`, { api_key: apiKey });
   await testUntested(id);
   return id;
+}
+
+/**
+ * Let the keys saved for the connection's old address go to the one it has now, which is the one the
+ * screen showed (auth.key_held.sends_to). What the changed address left untested is tested once, as after
+ * a saved key. Throws the node's refusal: 409 KEY_HOSTS_CHANGED when the address changed again.
+ * @param {any} current the connection as readConnection() found it
+ */
+export async function allowHeldKey(current) {
+  await apiPut(`/v1/ai/providers/${current.id}/key`, { confirm_hosts: current.auth?.key_held?.sends_to || [] });
+  await testUntested(current.id);
 }
 
 /**
