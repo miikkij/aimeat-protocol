@@ -46,6 +46,7 @@
  *       same read through with no restart of the connector.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=basic-agents-first-task
  * @version-history
+ *   v1.2.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.2.0 — 2026-10-02 — The chat's proposal asks for `resident` and is stored and approved as spawn,
  *     with the correction in both answers, and carries ai:use since the owner's default is the node.
  *   v1.1.0 — 2026-10-02 — An agent a chat proposed with no scopes, approved, and run to done; the
@@ -55,11 +56,12 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify } from 'yaml';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -176,14 +178,7 @@ await test('setup: an owner, one connected agent, and the connector daemon', asy
   daemon.stdout?.on('data', (d) => { daemonOut += d.toString(); });
   daemon.stderr?.on('data', (d) => { daemonOut += d.toString(); });
 
-  const file = join(home, 'serve.json');
-  const start = Date.now();
-  let disc: any = null;
-  while (!disc && Date.now() - start < 30_000) {
-    if (existsSync(file)) { try { disc = JSON.parse(readFileSync(file, 'utf-8')); } catch { /* mid-write */ } }
-    if (!disc) await sleep(150);
-  }
-  assert(!!disc, `serve.json did not appear\n--- daemon output ---\n${daemonOut}`);
+  const disc = await waitForDaemon(daemon, home, () => daemonOut);
   daemonBase = `http://127.0.0.1:${disc.port}`;
   daemonSecret = disc.secret;
   const row = await waitOnline(`${firstAgent}#${ownerName}@${NODE_ID}`);

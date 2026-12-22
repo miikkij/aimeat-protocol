@@ -24,6 +24,7 @@
 //     stays up. A request with no secret is refused with 401 as well.
 //
 // Version history:
+//   2026-12-22 — The daemons' start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
 //   2026-12-15 — An odd proposal decision is refused INVALID_INPUT naming `decision` (the CLI value check, as on MCP).
 //   2026-11-14 — board_members over /local/call also accepts SCOPE_DENIED: PATCH /v1/boards/:id/members
 //     admits an agent of the board's owner holding social:members, so the daemon's agent, which lacks
@@ -53,12 +54,13 @@ import { registerOwner } from './helpers/owner-login.js';
 import { createHash } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify } from 'yaml';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { sameJson } from './helpers/same-json.js';
 
@@ -149,18 +151,6 @@ function spawnDaemon(home: string): { child: ChildProcess; stderr: () => string 
   return { child, stderr: () => errBuf };
 }
 
-async function waitForDiscovery(home: string, timeoutMs = 30_000): Promise<any> {
-  const file = join(home, 'serve.json');
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (existsSync(file)) {
-      try { return JSON.parse(readFileSync(file, 'utf-8')); } catch { /* mid-write */ }
-    }
-    await sleep(150);
-  }
-  throw new Error(`serve.json did not appear in ${home} within ${timeoutMs}ms`);
-}
-
 async function waitForExit(child: ChildProcess, timeoutMs = 10_000): Promise<boolean> {
   if (child.exitCode !== null) return true;
   return new Promise((resolveExit) => {
@@ -191,9 +181,7 @@ await test('Register owner + agent and lay down the connector home', async () =>
 
 await test('Daemon starts and writes the discovery file (tunnel transport)', async () => {
   daemon1 = spawnDaemon(home1);
-  const disc = await waitForDiscovery(home1).catch((err) => {
-    throw new Error(`${err.message}\n--- daemon output ---\n${daemon1!.stderr()}`);
-  });
+  const disc = await waitForDaemon(daemon1.child, home1, daemon1.stderr);
   assert(disc.schema_version === 3, `schema_version: ${disc.schema_version}`);
   assert(disc.pid === daemon1!.child.pid, `pid ${disc.pid} != child pid ${daemon1!.child.pid}`);
   assert(typeof disc.port === 'number' && disc.port > 0, `port: ${disc.port}`);
@@ -1184,9 +1172,7 @@ await test('Daemon degrades to direct transport and still serves the proxy', asy
     `tunnel off: expected tunnel_enabled false, got ${listed.status} ${JSON.stringify(listed.body?.data ?? listed.body?.error)}`);
   writeConnectorHome(home2, 'degbot', acc2.ownerName, NODE2_BASE, acc2.agentToken);
   daemon2 = spawnDaemon(home2);
-  const disc = await waitForDiscovery(home2).catch((err) => {
-    throw new Error(`${err.message}\n--- daemon output ---\n${daemon2!.stderr()}`);
-  });
+  const disc = await waitForDaemon(daemon2.child, home2, daemon2.stderr);
   assert(disc.agents[0].transport === 'direct', `transport: ${disc.agents[0].transport} (expected direct)\n--- daemon output ---\n${daemon2!.stderr()}`);
   const lb2 = `http://127.0.0.1:${disc.port}`;
   loopbackSecrets.set(lb2, disc.secret);
@@ -1226,9 +1212,7 @@ await test('Two owners each with `concierge` both load: two identities, neither 
   writeFileSync(join(home3, 'tokens', `concierge@${acc3b.ownerName}.token`), acc3b.agentToken, 'utf-8');
 
   daemon3 = spawnDaemon(home3);
-  const disc = await waitForDiscovery(home3).catch((err) => {
-    throw new Error(`${err.message}\n--- daemon stderr ---\n${daemon3!.stderr()}`);
-  });
+  const disc = await waitForDaemon(daemon3.child, home3, daemon3.stderr);
   lb3 = `http://127.0.0.1:${disc.port}`;
   loopbackSecrets.set(lb3, disc.secret);
 
@@ -1555,9 +1539,7 @@ await test('A second two-agent daemon starts, both agents online', async () => {
   writeConnectorHome(home4, 'concierge', acc4a.ownerName, BASE, acc4a.agentToken);
   writeFileSync(join(home4, 'tokens', `concierge@${acc4b.ownerName}.token`), acc4b.agentToken, 'utf-8');
   daemon4 = spawnDaemon(home4);
-  const disc = await waitForDiscovery(home4).catch((err) => {
-    throw new Error(`${err.message}\n--- daemon stderr ---\n${daemon4!.stderr()}`);
-  });
+  const disc = await waitForDaemon(daemon4.child, home4, daemon4.stderr);
   lb4 = `http://127.0.0.1:${disc.port}`;
   loopbackSecrets.set(lb4, disc.secret);
   const st = await json(lb4, '/local/status');

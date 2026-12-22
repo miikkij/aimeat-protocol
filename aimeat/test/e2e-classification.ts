@@ -21,6 +21,7 @@
  *   review a label suggestion or a policy proposal, a non-operator does not move the switch.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification
  * @version-history
+ *   2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), which has one limit for every suite.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: a loosening refused over the connector leaves the switch at 'all' on read.
  *   2026-11-13 — The connector daemon's start limit follows AIMEAT_E2E_SERVER_READY_MS, as the node's
@@ -65,7 +66,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify } from 'yaml';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -73,6 +74,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
 import { sameJson } from './helpers/same-json.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -183,20 +185,6 @@ function writeConnectorHome(home: string, agents: Array<{ agent: string; owner: 
     writeFileSync(join(home, 'tokens', `${a.agent}@${a.owner}.token`), a.token, 'utf-8');
     writeFileSync(join(home, 'agents', a.agent, 'config.yaml'), yamlStringify({ agent: a.agent, owner: a.owner, node_url: BASE, primary: a.primary }), 'utf-8');
   }
-}
-
-/** The daemon is a cold process, as the node is: its limit follows the node's start limit when the
- *  run raises that for a loaded machine (AIMEAT_E2E_SERVER_READY_MS, test/run-e2e-server.ts). */
-const DAEMON_READY_MS = Math.max(40_000, Number(process.env.AIMEAT_E2E_SERVER_READY_MS ?? 0) || 0);
-
-async function waitForDiscovery(home: string, timeoutMs = DAEMON_READY_MS): Promise<any> {
-  const file = join(home, 'serve.json');
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (existsSync(file)) { try { return JSON.parse(readFileSync(file, 'utf-8')); } catch { /* mid-write */ } }
-    await sleep(150);
-  }
-  throw new Error(`serve.json did not appear in ${home} within ${timeoutMs}ms`);
 }
 
 async function connectorTool(client: Client, name: string, args: Record<string, unknown>) {
@@ -468,7 +456,7 @@ await test('The connector daemon starts with the agent and the operator\'s agent
   daemon = spawn('node', [...nodeEntryArgs(), 'connect', 'serve', '--http'], { cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
   daemon.stdout?.on('data', (d) => { daemonOut += d.toString(); });
   daemon.stderr?.on('data', (d) => { daemonOut += d.toString(); });
-  const disc = await waitForDiscovery(home).catch((err) => { throw new Error(`${err.message}\n${daemonOut.slice(-2000)}`); });
+  const disc = await waitForDaemon(daemon, home, () => daemonOut);
   assert(disc.agents?.length === 2, `both agents registered: ${JSON.stringify(disc.agents)}`);
   loopback = `http://127.0.0.1:${disc.port}`;
   daemonSecret = String(disc.secret ?? '');

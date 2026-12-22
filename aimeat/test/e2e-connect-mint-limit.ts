@@ -23,16 +23,18 @@
  *       (first try after 60 s), without a restart.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-mint-limit
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.0.0 — 2026-10-31 — Initial.
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify } from 'yaml';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -90,20 +92,12 @@ const gaiiOf = (name: string) => `${name}#${ownerName}@${NODE_ID}`;
 const statusRows = async (): Promise<any[]> => (await json(daemonBase, '/local/status')).body?.data?.agents ?? [];
 
 async function startDaemon(): Promise<void> {
-  const file = join(home, 'serve.json');
-  rmSync(file, { force: true });
   daemon = spawn('node', [...nodeEntryArgs(), 'connect', 'serve', '--http'], {
     cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   daemon.stdout?.on('data', (d) => { daemonOut += d.toString(); });
   daemon.stderr?.on('data', (d) => { daemonOut += d.toString(); });
-  const start = Date.now();
-  let disc: any = null;
-  while (!disc && Date.now() - start < 30_000) {
-    if (existsSync(file)) { try { disc = JSON.parse(readFileSync(file, 'utf-8')); } catch { /* mid-write */ } }
-    if (!disc) await sleep(150);
-  }
-  assert(!!disc, `serve.json did not appear\n--- daemon output ---\n${daemonOut}`);
+  const disc = await waitForDaemon(daemon, home, () => daemonOut);
   daemonBase = `http://127.0.0.1:${disc.port}`;
   daemonSecret = disc.secret;
 }

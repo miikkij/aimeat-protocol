@@ -23,6 +23,7 @@
  *   bogus level · spoofed principal · attach-by-id · non-carrying tool · shell path · patch · scope gate
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-provenance-connector
  * @version-history
+ *   2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   2026-12-15 — A patch with ai_provenance over the connector MCP and the shell path stores the declared
  *     level on the merged record; without provenance:write it is refused and the record is unchanged.
  *   2026-11-15 — Audit L018: a catalog tool declaring ai_provenance that the connector does not expose fails the test.
@@ -38,11 +39,12 @@ import * as ed from '@noble/ed25519';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify } from 'yaml';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { registerOwner } from './helpers/owner-login.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -110,18 +112,6 @@ function spawnDaemon(home: string): { child: ChildProcess; output: () => string 
   child.stdout?.on('data', (d) => { buf += d.toString(); });
   child.stderr?.on('data', (d) => { buf += d.toString(); });
   return { child, output: () => buf };
-}
-
-async function waitForDiscovery(home: string, timeoutMs = 40_000): Promise<any> {
-  const file = join(home, 'serve.json');
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (existsSync(file)) {
-      try { return JSON.parse(readFileSync(file, 'utf-8')); } catch { /* mid-write */ }
-    }
-    await sleep(150);
-  }
-  throw new Error(`serve.json did not appear in ${home} within ${timeoutMs}ms`);
 }
 
 /**
@@ -196,9 +186,7 @@ await test('Register owner + a declaring agent + an agent without provenance:wri
 
 await test('`aimeat connect serve --http` starts and both agents register', async () => {
   daemon = spawnDaemon(home);
-  const disc = await waitForDiscovery(home).catch((err) => {
-    throw new Error(`${err.message}\n--- daemon output ---\n${daemon!.output()}`);
-  });
+  const disc = await waitForDaemon(daemon.child, home, daemon.output);
   assert(disc.agents.length === 2, `agents: ${JSON.stringify(disc.agents)}`);
   loopbackBase = `http://127.0.0.1:${disc.port}`;
   daemonSecret = String(disc.secret ?? '');

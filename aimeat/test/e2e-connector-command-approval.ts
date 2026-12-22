@@ -17,6 +17,7 @@
  *   The trust record is a file of this suite's own (AIMEAT_COMMAND_TRUST_FILE), outside the home.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connector-command-approval
  * @version-history
+ *   v1.1.2 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.1.1 — 2026-11-20 — 1 waits for the row's request_id as well as its waiting status: the server
  *     writes them in two steps, and the full sweep on GitHub read the row between them (setup race,
  *     not a product defect).
@@ -31,6 +32,7 @@ import { stringify as yamlStringify } from 'yaml';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -65,8 +67,6 @@ async function waitFor<T>(what: string, fn: () => Promise<T | null | undefined |
 }
 
 async function startDaemon(): Promise<void> {
-  const file = join(home, 'serve.json');
-  rmSync(file, { force: true });
   daemon = spawn('node', [...nodeEntryArgs(), 'connect', 'serve', '--http'], {
     cwd: process.cwd(),
     env: { ...process.env, AIMEAT_HOME: home, AIMEAT_COMMAND_TRUST_FILE: trustFile },
@@ -74,10 +74,7 @@ async function startDaemon(): Promise<void> {
   });
   daemon.stdout?.on('data', (d) => { daemonOut += d.toString(); });
   daemon.stderr?.on('data', (d) => { daemonOut += d.toString(); });
-  const disc = await waitFor('serve.json', async () => {
-    if (!existsSync(file)) return null;
-    try { return JSON.parse(readFileSync(file, 'utf-8')); } catch { return null; }
-  });
+  const disc = await waitForDaemon(daemon, home, () => daemonOut);
   daemonBase = `http://127.0.0.1:${disc.port}`;
   daemonSecret = disc.secret;
 }

@@ -19,6 +19,9 @@
  *   /local/notices/next, the last two without a wake of their own.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-wake-report
  * @version-history
+ *   v1.2.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon, and a wake that must come
+ *     with WAKE_MS: a `pnpm ready` run was red at a fixed 30 s on a loaded machine and green alone. A
+ *     daemon that does not start ends the suite with its one reason. No assertion on a report changes.
  *   v1.2.0 — 2026-12-21 — v2 turns and tasks, a v2 task's cancel and a mark on the agent's message reach
  *     /local/notices/next and the wake report (suositus 12 part D; red before: no wake, no route).
  *   v1.1.0 — 2026-12-20 — An inbound message is pushed live (`agent.message`); the stop rule holds it
@@ -28,15 +31,18 @@
  */
 import net from 'node:net';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify } from 'yaml';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** How long a wake or a notice that MUST come may take. It ends at the delivery, so only a failure waits it out. */
+const WAKE_MS = 60_000;
 const stamp = Date.now();
 const home = resolve(process.cwd(), `test/.tmp-wake-home-${stamp}`);
 
@@ -100,15 +106,26 @@ await test('Setup: an owner message waits for an agent, and the daemon starts be
   daemon = spawn(process.execPath, [...nodeEntryArgs(), 'connect', 'serve', '--http'], { cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
   daemon.stdout?.on('data', d => { out += d; });
   daemon.stderr?.on('data', d => { out += d; });
-  for (let i = 0; i < 200 && !loop; i++) {
-    await sleep(150);
-    try { const disc = JSON.parse(readFileSync(join(home, 'serve.json'), 'utf-8')); loop = `http://127.0.0.1:${disc.port}`; secret = disc.secret; } catch { /* not yet */ }
-  }
-  assert(loop, `no serve.json within 30 s\n${out}`);
+  const disc = await waitForDaemon(daemon, home, () => out);
+  loop = `http://127.0.0.1:${disc.port}`;
+  secret = disc.secret;
 });
 
+// Read through a function: at the top level TypeScript narrows `daemon` to its initial null,
+// because the assignment happens inside a test callback.
+const stopDaemon = (): void => { daemon?.kill(); };
+async function end(): Promise<never> {
+  stopDaemon();
+  await sleep(500);
+  relay.close();
+  rmSync(home, { recursive: true, force: true });
+  return finish();
+}
+// Every test below talks to the daemon, so without one the setup's failure is the whole result.
+if (!loop) await end();
+
 await test('The first backlog wakes the agent once and reports the message as new', async () => {
-  const r = await park(8000);
+  const r = await park(WAKE_MS);
   assert(r.status === 200 && r.body.data.woke === true, `wake: ${r.status} ${JSON.stringify(r.body)}`);
   const w = r.body.data.wake;
   // A new agent may also hold a task of its own (the node's first test task): counted under `task`.
@@ -120,7 +137,7 @@ await test('The first backlog wakes the agent once and reports the message as ne
 for (let round = 1; round <= 3; round++) {
   await test(`Cut ${round}: the unread message wakes the agent again, once, reported as not new`, async () => {
     cut();
-    const r = await park(15000);
+    const r = await park(WAKE_MS);
     assert(r.status === 200, `no wake after the reconnect: ${r.status}\n${out.slice(-600)}`);
     const w = r.body.data.wake;
     assert(w.source === 'backlog' && w.new === 0 && w.kinds.message.backlog === 1 && w.kinds.message.new === 0, `report: ${JSON.stringify(w)}`);
@@ -146,7 +163,7 @@ await test('Another owner cannot write to the agent, and learns nothing of what 
 });
 
 await test('A live task is reported as a live, new task', async () => {
-  const waiter = park(8000);
+  const waiter = park(WAKE_MS);
   await sleep(300);
   const created = await json(`/v1/agents/${agentName}/tasks`, {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
@@ -167,7 +184,7 @@ await test('A live task is reported as a live, new task', async () => {
 // (204) and the message reached the daemon only in the next backlog, up to an hour later.
 
 await test('An owner message written while the connector is connected wakes the agent at once, as a live, new message', async () => {
-  const waiter = park(8000);
+  const waiter = park(WAKE_MS);
   await sleep(300);
   const sent = await json(`/v1/agents/${agentName}/messages`, {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
@@ -191,7 +208,7 @@ await test('The owner asking for changes on a task wakes the agent with the mess
   });
   assert(proposed.status === 200, `propose: ${proposed.status} ${JSON.stringify(proposed.body).slice(0, 200)}`);
   await park(300); // whatever the proposal itself sent
-  const waiter = park(8000);
+  const waiter = park(WAKE_MS);
   await sleep(300);
   const asked = await json(`/v1/agents/${agentName}/tasks/${liveTaskId}/request-changes`, {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
@@ -218,7 +235,7 @@ await test('A message to a stopped agent does not wake it; the start brings it i
   assert(quiet.status === 204, `a stopped agent was woken: ${JSON.stringify(quiet.body)}`);
   const started = await json(`/v1/agents/${agentName}/start`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: '{}' });
   assert(started.status === 200, `start: ${started.status}`);
-  const r = await park(8000);
+  const r = await park(WAKE_MS);
   assert(r.status === 200 && r.body.data.wake.kinds.message.backlog >= 1 && r.body.data.wake.kinds.message.new >= 1, `after the start: ${JSON.stringify(r.body?.data?.wake)}`);
 });
 
@@ -229,7 +246,7 @@ await test('A message to a stopped agent does not wake it; the start brings it i
 let v2TaskId = '';
 
 await test('A v2 task assigned to the agent wakes it as v2, and its notice waits on /local/notices/next', async () => {
-  const waiter = park(8000);
+  const waiter = park(WAKE_MS);
   await sleep(300);
   const made = await json('/v1/agents/v2/tasks', {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
@@ -250,7 +267,7 @@ await test('A v2 task assigned to the agent wakes it as v2, and its notice waits
 });
 
 await test('A v2 turn to the agent wakes it as v2, with the turn\'s id on the notice', async () => {
-  const waiter = park(8000);
+  const waiter = park(WAKE_MS);
   await sleep(300);
   const sent = await json('/v1/agents/v2/messages', {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
@@ -269,7 +286,7 @@ await test('The caller cancelling the v2 task reaches the agent as v2.task.updat
   assert(cancel.status === 200, `cancel: ${cancel.status} ${JSON.stringify(cancel.body?.error)}`);
   // The node marks the update with the task's state, so it is not taken for the assignment the
   // daemon acknowledged under the task id; before, the node skipped it as already acknowledged.
-  const n = await nextNotice(4000);
+  const n = await nextNotice(WAKE_MS);
   assert(n.status === 200 && n.body.data.kind === 'v2.task.updated' && n.body.data.event.taskId === v2TaskId && n.body.data.event.status === 'cancelled',
     `notice: ${n.status} ${JSON.stringify(n.body)}\n${out.slice(-400)}`);
   assert((await park(500)).status === 204, 'an update woke the agent on its own');
@@ -281,12 +298,12 @@ await test('A mark on a message the agent wrote reaches it as a reaction notice,
   const dmId = dm.body.data.message?.id ?? dm.body.data.message_id;
   const marked = await json(`/v1/messages/${encodeURIComponent(dmId)}/reactions`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ reaction: '✓' }) });
   assert(marked.status === 201, `react: ${marked.status} ${JSON.stringify(marked.body?.error)}`);
-  const n = await nextNotice(4000);
+  const n = await nextNotice(WAKE_MS);
   assert(n.status === 200 && n.body.data.kind === 'dm.reaction' && n.body.data.event.reaction === '✓' && n.body.data.event.reactorGhii === ownerGhii,
     `notice: ${n.status} ${JSON.stringify(n.body)}`);
   assert((await park(500)).status === 204, 'a mark woke the agent on its own');
   // The update and the mark were counted, and the next wake carries them.
-  const waiter = park(8000);
+  const waiter = park(WAKE_MS);
   await sleep(300);
   await json(`/v1/agents/${agentName}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ direction: 'inbound', content: 'Anything else?' }) });
   const w = (await waiter).body?.data?.wake;
@@ -295,11 +312,4 @@ await test('A mark on a message the agent wrote reaches it as a reaction notice,
   assert(!/does not handle/.test(out), `the daemon logged one of these as unknown:\n${out.slice(-600)}`);
 });
 
-// Read through a function: at the top level TypeScript narrows `daemon` to its initial null,
-// because the assignment happens inside a test callback.
-const stopDaemon = (): void => { daemon?.kill(); };
-stopDaemon();
-await sleep(500);
-relay.close();
-rmSync(home, { recursive: true, force: true });
-finish();
+await end();

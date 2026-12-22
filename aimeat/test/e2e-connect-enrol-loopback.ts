@@ -27,6 +27,7 @@
  *     - an agent approved while the connector is stopped comes up on it when it starts again, with
  *       its own key, and nobody presses Attach.
  * @version-history
+ *   v1.1.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.1.0 — 2026-10-08 — An agent approved while the connector is down is taken on at its next start.
  *   v1.0.0 — 2026-10-02 — Initial.
  */
@@ -38,6 +39,7 @@ import { join, resolve } from 'node:path';
 import { stringify as yamlStringify, parse as yamlParse } from 'yaml';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -114,21 +116,12 @@ async function waitOnline(gaii: string, timeoutMs = 20_000): Promise<any> {
 
 /** Start `aimeat connect serve` on the temp home and wait for its serve.json. */
 async function startDaemon(): Promise<void> {
-  const file = join(home, 'serve.json');
-  rmSync(file, { force: true });
   daemon = spawn('node', [...nodeEntryArgs(), 'connect', 'serve', '--http'], {
     cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   daemon.stdout?.on('data', (d) => { daemonOut += d.toString(); });
   daemon.stderr?.on('data', (d) => { daemonOut += d.toString(); });
-
-  const start = Date.now();
-  let disc: any = null;
-  while (!disc && Date.now() - start < 30_000) {
-    if (existsSync(file)) { try { disc = JSON.parse(readFileSync(file, 'utf-8')); } catch { /* mid-write */ } }
-    if (!disc) await sleep(150);
-  }
-  assert(!!disc, `serve.json did not appear\n--- daemon output ---\n${daemonOut}`);
+  const disc = await waitForDaemon(daemon, home, () => daemonOut);
   daemonBase = `http://127.0.0.1:${disc.port}`;
   daemonSecret = disc.secret;
 }

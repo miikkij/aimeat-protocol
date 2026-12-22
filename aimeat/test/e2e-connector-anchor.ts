@@ -12,6 +12,7 @@
  *   owner deletes it like an agent.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-connector-anchor
  * @version-history
+ *   2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts) before its row is read.
  *   2026-12-21 — Initial (crewfive recommendation 09).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -20,6 +21,7 @@ import { join, resolve } from 'node:path';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { mintAgentToken } from '../src/cli/connect/agent-key.js';
 
@@ -170,6 +172,7 @@ await test('the connector starts with the anchor alone, and its row lists it und
   daemon = spawn(process.execPath, [...nodeEntryArgs(), 'connect', 'serve', '--http'], { cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
   daemon.stdout?.on('data', (d) => { out += d; });
   daemon.stderr?.on('data', (d) => { out += d; });
+  await waitForDaemon(daemon, home, () => out);
   let row: any = null;
   for (let i = 0; i < 200 && !row; i++) {
     await sleep(150);

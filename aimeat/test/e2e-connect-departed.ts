@@ -18,6 +18,7 @@
  *     - the record is on disk: a daemon started again on the same home still names the agent;
  *     - an agent created again under the same name and attached to the daemon is not reported.
  * @version-history
+ *   v1.0.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.0.0 — 2026-10-12 — Initial.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-departed
@@ -25,6 +26,7 @@
 import * as ed from '@noble/ed25519';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner as registerPasswordOwner } from './helpers/owner-login.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { createHash } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -103,17 +105,6 @@ function spawnDaemon(home: string): Daemon {
   child.stderr?.on('data', (d) => { buf += d.toString(); });
   return { child, output: () => buf };
 }
-async function waitForDiscovery(home: string, d: Daemon, timeoutMs = 30_000): Promise<any> {
-  const file = join(home, 'serve.json');
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (existsSync(file)) {
-      try { return JSON.parse(readFileSync(file, 'utf-8')); } catch { /* mid-write */ }
-    }
-    await sleep(150);
-  }
-  throw new Error(`serve.json did not appear in ${home} within ${timeoutMs}ms\n--- daemon output ---\n${d.output().slice(-1500)}`);
-}
 async function waitForExit(child: ChildProcess, timeoutMs = 10_000): Promise<boolean> {
   if (child.exitCode !== null) return true;
   return new Promise((done) => {
@@ -124,7 +115,7 @@ async function waitForExit(child: ChildProcess, timeoutMs = 10_000): Promise<boo
 /** Start a daemon on `home` and make it the one `json()` talks to. */
 async function startDaemon(home: string): Promise<Daemon> {
   const d = spawnDaemon(home);
-  const disc = await waitForDiscovery(home, d);
+  const disc = await waitForDaemon(d.child, home, d.output);
   loopback = `http://127.0.0.1:${disc.port}`;
   secret = disc.secret;
   return d;

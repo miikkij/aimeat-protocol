@@ -15,6 +15,7 @@
  *   agent, each act in the account's own history; a wrong password is refused and makes nothing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=operator-anchor
  * @version-history
+ *   2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts) before its rows are read.
  *   2026-12-21 — The admin password's acts on the operator's own account.
  *   2026-12-21 — Initial (crewfive recommendation 09, phase B, option A).
  */
@@ -26,6 +27,7 @@ import { randomBytes } from 'node:crypto';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
@@ -167,6 +169,7 @@ try {
         daemon = spawn(process.execPath, [...nodeEntryArgs(), 'connect', 'serve', '--http'], { cwd: process.cwd(), env: { ...process.env, AIMEAT_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
         daemon.stdout?.on('data', (d) => { daemonOut += d; });
         daemon.stderr?.on('data', (d) => { daemonOut += d; });
+        await waitForDaemon(daemon, home, () => daemonOut);
         let row: any = null;
         for (let i = 0; i < 200 && !row; i++) {
             await sleep(150);
