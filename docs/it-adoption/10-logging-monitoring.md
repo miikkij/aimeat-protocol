@@ -42,6 +42,7 @@ Faults: an MCP tool that failed inside the node logs `[mcp-fault]`, a REST reque
 | Usage rows (trail, AI usage, operator actions) | 90 days in the report tables, then moved to the archive. No scheduled job deletes them; an operator deletes archived rows before a chosen date with `POST /v1/admin/usage/archive/prune`. Hourly figures are kept 30 days | `AIMEAT_USAGE_HOT_DAYS`, `AIMEAT_USAGE_HOUR_ROLLUP_DAYS` | `aimeat/.env.example`, `aimeat/src/services/config/schema-runtime.ts`, `aimeat/src/routes/admin/usage.ts` |
 | AI job logs | 30 days | `AIMEAT_AI_JOB_LOG_RETENTION_DAYS` | `aimeat/.env.example` |
 | Workflow and action run log | 30 days | `AIMEAT_EXECUTION_LOG_RETENTION_DAYS` | `aimeat/src/config/data-access.ts` |
+| Capability call log (who called, the input, the error) | 365 days, or 0 to keep all | `AIMEAT_CAPABILITY_LOG_RETENTION_DAYS` (0 to 3650) | `aimeat/src/services/capabilities/log-prune.ts` |
 | Decision records | 365 days | `AIMEAT_DECIDE_RETENTION_DAYS` | `aimeat/.env.example` |
 | Publish history of connections (posts, videos, calendar events an AI sent) | 365 days after a finished entry's last change; one still held or queued stays | `AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS` (30 to 3650) | `aimeat/src/services/connections/publish-prune.ts` |
 | App audit log | keep all, older entries archived per year | `AIMEAT_APP_AUDIT_KEEP` (0 keeps all) | `aimeat/.env.example` |

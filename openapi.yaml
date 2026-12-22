@@ -13668,6 +13668,10 @@ paths:
         scope or maker is the account. In a record the person keeps, a part another person wrote says
         `someone else` as its author. A flag (an agent's `flags_against`, `flags_against_content`)
         gives its reason, description, status and time, never who filed it.
+
+        Since 2026-12-22 it includes `capability_calls` (the call log lines the person, their agents and
+        their apps left in capabilities, within the node's log retention) and `capability_vouches`, and
+        `capabilities` holds the ones the person's agents made as well.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -24618,7 +24622,9 @@ paths:
         (a notification, whose buttons the owner's browser runs with the owner's session; POST
         /v1/notifications sends one). An app grant, or an agent writing into the owner's namespace, is
         also refused with 403 RESERVED_KEY for a key the node reads to decide what it does (its AI
-        settings, the spend cap, a payout record). A key under `agents.` names the agent by its name:
+        settings, the spend cap, a payout record). A stored AI job and its day log (`ai.jobs.`) are
+        refused the same way in every namespace, an agent's own included; the AI job endpoints start,
+        list and cancel a job. A key under `agents.` names the agent by its name:
         `agents.joker.offers`. One that has the identity there (`agents.joker#alice@node.offers`)
         is refused with 400 AGENT_KEY_NOT_A_NAME for every principal, because nothing reads a record
         stored under that address; the message gives the address to use. PUT and PATCH
@@ -26771,7 +26777,10 @@ paths:
             Refused: the caller lacks `ai:use`, the app is not on the owner's allowlist, the model
             policy refused (`AI_MODEL_NOT_ALLOWED` with `error.details.allowed`, `layer`, `source`;
             `AI_MODEL_POLICY_EMPTY` with `error.details.layers`), or a file in `files` is classified
-            so that no model may read it (`CLASSIFIED`, before anything is spent).
+            so that no model may read it (`CLASSIFIED`, before anything is spent). `SCOPE_DENIED` with
+            `error.details.required_scopes` [`storage:read`]: an app without that scope named a
+            `storage_key` in `files` that it did not make itself with an AI call, whether or not the
+            file exists; a `data_url` needs no other scope.
           content:
             application/json:
               schema:
@@ -27937,7 +27946,12 @@ paths:
             `SCOPE_DENIED` — `on_done` is set and the caller is not the owner in person and does not
             hold `ext:invoke`; or `prompt_key`, an `input_keys` entry or `audio_key` names a record
             or file the owner or another of their agents keeps private, and the caller is an agent
-            without `memory:read-as-owner` (the message says where the owner grants it).
+            without `memory:read-as-owner` (the message says where the owner grants it); or an app
+            without `storage:read` names an `audio_key` it did not make itself; or `result_key` holds a
+            record that no AI job or AI schedule wrote, and the caller is an app without `memory:write`
+            that did not write it, or an agent without `memory:write-as-owner` in its owner's space. The
+            last two carry `error.details.required_scopes`. The record is asked again when the answer is
+            written, and the job then fails with the same code.
             `ACCESS_DENIED` or `CONSENT_REQUIRED` — `result_key` is an
             `organism.*` key the caller may not write, as POST /v1/memory would answer. Refused at
             the start, before the model is called.
@@ -29211,7 +29225,7 @@ paths:
                   description: Provider-specific size string, e.g. "1024x1024". Passed through untouched.
                 storage_key:
                   type: string
-                  description: Where to store it. Defaults to ai-images/<timestamp>-<random>.<ext>.
+                  description: Where to store it. Defaults to ai-images/<timestamp>-<random>.<ext>. An app that holds only ai:use names a new key or a picture it made itself; another file's key needs storage:write.
                 public:
                   type: boolean
                   default: false
@@ -29256,7 +29270,7 @@ paths:
                           width: { type: integer, nullable: true, description: 'Pixel width from the file''s header; null when it could not be read.' }
                           height: { type: integer, nullable: true, description: 'Pixel height from the file''s header; null when it could not be read.' }
                           model: { type: string }
-                          visibility: { type: string, enum: [public, private] }
+                          visibility: { type: string, description: 'The level the picture was stored at: public or private; members when a closed node stores a picture asked public; the level the file had while a request to make it public waits for the owner.' }
                           url: { type: string }
                           download_url: { type: string, description: 'A private picture only: a signed address that loads without a sign-in.' }
                           download_expires_in_seconds: { type: integer }
@@ -29291,8 +29305,12 @@ paths:
             `publish_request` (request_id, status awaiting_owner, kind file, approve_url, next_step).
             `url` is the public address the owner's approval opens. A request that could not be
             filed leaves the picture private with `warnings` (PUBLISH_NOT_ASKED) and answers 200.
+            When `storage_key` already holds a public file, that file stays as it is and the new
+            picture waits in the request, with visibility public.
+        '413':
+          description: QUOTA_EXCEEDED - the account's file storage is full; asked before the provider is paid, and again when the picture is stored
         '403':
-          description: The caller lacks ai:use; or PUBLISH_NOT_ALLOWED - public was asked by a caller with no owner on this node to ask (a visitor from another node), and nothing was spent; or GEN_RULE_BYPASS_REFUSED - gen_rules_bypass from someone other than the owner in person, or for a rule the node requires, and nothing was spent
+          description: The caller lacks ai:use; or SCOPE_DENIED with error.details.required_scopes - an app without storage:read named a stored reference or mask it did not make itself, or an app without storage:write named a storage_key that holds a file it did not make itself, and nothing was spent; or FORBIDDEN - storage_key is a key only an app's own endpoints or the owner's pages write; or PUBLISH_NOT_ALLOWED - public was asked by a caller with no owner on this node to ask (a visitor from another node), and nothing was spent; or GEN_RULE_BYPASS_REFUSED - gen_rules_bypass from someone other than the owner in person, or for a rule the node requires, and nothing was spent
         '400':
           description: INVALID_BODY (including a reference that is not a picture, or a mask without references or not a PNG), FILES_TOO_LARGE, PROMPT_TOO_LONG, NO_IMAGE_MODEL when neither the owner nor the node has named one, or a role refusal (AI_ROLE_UNKNOWN, AI_ROLE_NOT_DECLARED, AI_ROLE_LACKS_CAPABILITY)
         '404':
@@ -29645,7 +29663,7 @@ paths:
         '424':
           $ref: '#/components/responses/ProviderKeyRefused'
         '403':
-          description: Missing ai:use scope, app not allowlisted, or provider host not allowlisted
+          description: Missing ai:use scope, app not allowlisted, or provider host not allowlisted; or SCOPE_DENIED with error.details.required_scopes [storage:read] when an app without that scope names a storage_key it did not make itself with an AI call (audio_base64 needs no other scope)
           content:
             application/json:
               schema:
@@ -84991,7 +85009,7 @@ paths:
       operationId: capabilitiesList
       tags: [Capabilities]
       summary: List and search capabilities
-      description: Returns all public active capabilities, a signed-in account's own, and, for a person or agent whose home node shares a network with this node, the active ones for that network and for the tags of their home node's credential (federation phase C.2). Supports search, tag filtering, callable filtering, and pagination.
+      description: Returns all public active capabilities, a signed-in account's own, and, for a person or agent whose home node shares a network with this node, the active ones for that network and for the tags of their home node's credential (federation phase C.2). Supports search, tag filtering, callable filtering, and pagination. Another account's row comes in its public form, as GET /v1/capabilities/{id} describes it.
       parameters:
         - name: search
           in: query
@@ -85013,7 +85031,12 @@ paths:
           schema: { type: integer, default: 1 }
         - name: per_page
           in: query
-          schema: { type: integer, default: 20 }
+          description: At most 500 rows a page, and at most 100 without an account; a larger number gets the most.
+          schema: { type: integer, default: 20, minimum: 1, maximum: 500 }
+        - name: status
+          in: query
+          description: One status only. Without an account the list holds published rows (active, deprecated or disabled; active when none is named), and any other status answers an empty list.
+          schema: { type: string }
         - name: view
           in: query
           description: "list: each row without inputSchema, outputSchema, usage, exports and examples; GET /v1/capabilities/{id} gives them."
@@ -85041,6 +85064,10 @@ paths:
         `ext:<name>[@<version>][:<action>]`, the name in lowercase letters, digits and hyphens, the
         action id in letters, digits, hyphens and underscores. Any other ref is 400 INVALID_INPUT, and
         PUT checks a changed source the same way. Invoke resolves the extension and the action first.
+
+
+        An `id` that starts with ext:, action:, cortex:, app-tool: or offering: is the node's own: the
+        node makes those entries from their source. Sent here it is 400 INVALID_INPUT.
       security:
         - BearerAuth: []
       requestBody:
@@ -85254,7 +85281,9 @@ paths:
                       description: >-
                         How many runs one caller gets per period on someone else's AI. Past it,
                         `refuse` is 429 FUNCTION_QUOTA with `details { limit, used, period }`;
-                        `caller-pays` runs it on the caller's own AI. Only with a payer other than caller.
+                        `caller-pays` runs it on the caller's own AI. Only with a payer other than caller,
+                        or with a workflow or extension body that runs as its owner, whose model calls
+                        the owner pays.
                       properties:
                         perCaller: { type: integer, minimum: 1, maximum: 1000000 }
                         period: { type: string, enum: [day, month] }
@@ -85319,6 +85348,15 @@ paths:
         served only to its owner, the owner's agents and apps, and the operator. Everyone else gets
         404 NOT_FOUND, the same answer as for an id that does not exist. The MCP tool
         aimeat_capabilities_get answers the same way.
+
+
+        A reader outside the owner's side gets the public form: `webhookUrl`, `operatorOverride`,
+        `rejectionReason` and `stats.lastError` are null, and `has_webhook` says whether the capability
+        calls a webhook. `stats.lastError` stays for an AI function, where it is a code, and when the
+        owner's side reported the text itself (POST /v1/capabilities/{id}/telemetry; the owner's side
+        reads `stats.lastErrorReported: true` beside it). An AI function's `function.paid_by`
+        names who pays for a run: a workflow or extension body that runs as its owner is paid by the
+        owner, whatever `payers` declares.
       parameters:
         - name: id
           in: path
@@ -85357,11 +85395,13 @@ paths:
         other type is 400 INVALID_INPUT.
 
 
-        The owner, or their agent holding `capability:write`, on a capability stored under the
-        caller's own identity (403 FORBIDDEN otherwise, unless the operator's override applies).
+        The owner, or their agent holding `capability:write`, on any capability of the same account:
+        one the owner made, or one an agent of theirs made (403 FORBIDDEN otherwise, unless the
+        operator's override applies).
 
 
-        A `source` that differs from the stored one is normalised and checked as POST checks it, so
+        An entry the node made from its source (id ext:, action:, cortex:, app-tool: or offering:) keeps
+        that source: another one is 400 SOURCE_FIXED. A `source` that differs from the stored one is normalised and checked as POST checks it, so
         an extension ref outside ext:<name>[@<version>][:<action>] is 400 INVALID_INPUT. A source
         equal to the stored one passes untouched. The source changes through `source` only.
 
@@ -85423,7 +85463,14 @@ paths:
                     morsels: { type: number, minimum: 0, deprecated: true }
                     perUnit: { type: string, maxLength: 200 }
                 trustRequired: { type: [number, 'null'] }
-                redactedFields: { type: array, items: { type: string, maxLength: 1024 } }
+                redactedFields:
+                  type: array
+                  maxItems: 50
+                  description: >-
+                    Field names, or dotted paths, blanked in the call log of a successful invocation; `*`
+                    keeps only a hash. A changed list that is longer, or holds an entry that is no string
+                    of 1 to 200 characters, is 400 INVALID_INPUT, as on POST.
+                  items: { type: string, maxLength: 200 }
                 tags: { type: array, items: { type: string, maxLength: 200 } }
                 deprecationMessage: { type: [string, 'null'], maxLength: 2048 }
                 replacedBy: { type: [string, 'null'], maxLength: 256 }
@@ -85435,14 +85482,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '400':
-          description: INVALID_INPUT, a changed source that POST would refuse, a webhookUrl that is neither a string nor null, or a changed visibility other than private, owner or public (the stored word sent back unchanged passes). INVALID_WEBHOOK_URL, a changed webhook that is no URL on an allowlist node.
+          description: INVALID_INPUT, a changed source that POST would refuse, a webhookUrl that is neither a string nor null, or a changed visibility other than private, owner or public (the stored word sent back unchanged passes). SOURCE_FIXED, another source for an entry the node made. INVALID_WEBHOOK_URL, a changed webhook that is no URL on an allowlist node.
         '403':
           description: Not the owner or their agent, the agent lacks capability:write, or not the capability's owner. PUBLIC_DISABLED, a change to public visibility on a self_only node by a non-operator. WEBHOOKS_DISABLED or WEBHOOK_DOMAIN_NOT_ALLOWED, a changed webhook the node's policy refuses.
     delete:
       operationId: capabilityDelete
       tags: [Capabilities]
       summary: Delete own manual capability
-      description: The owner, or their agent holding `capability:write`, on a capability stored under the caller's own identity.
+      description: The owner, or their agent holding `capability:write`, on any capability of the same account, one an agent made included.
       security:
         - BearerAuth: []
       parameters:
@@ -85531,7 +85578,9 @@ paths:
                     For an AI function: a development run. No cache is read or written, a workflow
                     body runs as a sandbox run, and `function.trace` lists every function the run
                     called, top first, with its version, body, model, model calls, cost, the names of
-                    the fields it sent and, for a prompt, the messages the model got.
+                    the fields it sent and, for a prompt, the messages the model got. A function whose
+                    body is an extension action has no dry run, because the action does its work for
+                    real: 409 NO_DRY_RUN.
                 compare_version:
                   type: string
                   description: >-
@@ -85585,7 +85634,9 @@ paths:
         '403':
           description: MCP_CAPABILITY_NEEDS_APPROVAL (another account's capability over a server where each person signs in with their own account waits for the caller's account to allow it, as the node setting mcp.capability_use_approval decides; the message names the request and the setting's label on the admin Config page, and details names the setting and its value), MCP_CAPABILITY_NOT_YOURS, or another refusal the remote call gives. FUNCTION_BOUND_USE_ONLY, an AI function this caller may use only through the app or workspace workflow it is bound to. OPENNESS_CLOSED, a model or payer choice on a closed function.
         '409':
-          description: For an AI function, DATA_OWNER_POLICY (someone else pays and the function's model is not one the caller's AI settings allow for their data), CONTENT_HELD (the function reads outside content and its input looks like instructions to an AI; nothing ran), CALL_NOT_DECLARED, FUNCTION_CYCLE, DEPTH_EXCEEDED or COST_CEILING.
+          description: For an AI function, DATA_OWNER_POLICY (someone else pays and the function's model is not one the caller's AI settings allow for their data), CONTENT_HELD (the function reads outside content and its input looks like instructions to an AI; nothing ran), CALL_NOT_DECLARED, FUNCTION_CYCLE, DEPTH_EXCEEDED, COST_CEILING or NO_DRY_RUN (a dry run of an extension body).
+        '502':
+          description: For a webhook capability, WEBHOOK_ERROR (the webhook answered with an error, with something that is not JSON, or with more than 16 MB). For an AI function, OUTPUT_SHAPE.
         '429':
           description: FUNCTION_QUOTA, the caller used the runs the function's quota gives per day or month on its owner's AI; details { limit, used, period }. RATE_LIMITED, many runs were counted at the same moment; details.retry_after_seconds.
         '404':
@@ -85621,10 +85672,12 @@ paths:
                 error:
                   type: string
                   maxLength: 2048
-                  description: The error text. Kept to its first 500 characters, and only from the capability's owner.
+                  description: The error text. Kept to its first 500 characters, and only from the capability's owner's side.
       responses:
         '204':
           description: Recorded
+        '404':
+          description: NOT_FOUND, no such capability, or one this caller may not reach.
 
   /v1/admin/capabilities:
     get:
@@ -85799,6 +85852,9 @@ paths:
             `RESERVED_KEY` — an `ai` schedule's `input_keys` or `output_key` names a record this node
             keeps for itself, such as an AI key, a payout setting or a spend limit. An edit
             (PATCH) that puts one into `input` is refused the same way.
+            `SCOPE_DENIED` also when an `ai` or `function` schedule's `output_key` holds a record no AI job or AI
+            schedule wrote, and the caller is an app without `memory:write` or an agent without
+            `memory:write-as-owner`; the fire asks its maker the same.
           content:
             application/json:
               schema:

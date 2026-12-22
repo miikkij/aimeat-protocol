@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:03e2cdc008c2c6197c5680d9"
+      "digest": "sha256:27462a4b084348c739f67705"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-23",
@@ -989,7 +989,7 @@
       "aimeat/src/services/librarian.ts": "49bd69ef98a000db",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",
       "aimeat/src/routes/content.ts": "d08ccb790176e192",
-      "aimeat/src/services/open-items.ts": "9f8036c9748e2f72"
+      "aimeat/src/services/open-items.ts": "622386133f0ffe60"
     },
     "6. Organisms, workspaces and knowledge": {
       "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "406c9e9b6b2968b7",

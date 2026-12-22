@@ -88,7 +88,7 @@
         "why": "UNREVIEWED"
       },
       "src/services/capabilities/invoke.ts": {
-        "count": 2,
+        "count": 1,
         "why": "UNREVIEWED"
       },
       "src/services/connect-tunnel/forward.ts": {
@@ -429,9 +429,9 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/capabilities/record.ts": {
+      "src/services/capabilities/redaction.ts": {
         "count": 1,
-        "why": "UNREVIEWED"
+        "why": "The list holds the names of input fields to blank out in the call log, and * means every field. No permission word is read here."
       },
       "src/services/chat/agent.ts": {
         "count": 2,

@@ -145,11 +145,11 @@
       "digest": "sha256:68954076f49a700eb0bffd77"
     },
     "node:aimeat-open-items": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:a9e45bedd3d283e0d703702f"
+      "digest": "sha256:0ab10dc646b788e37ad6b6f2"
     },
     "node:aimeat-recurring-work": {
       "reviewedOn": "2026-12-24",
@@ -810,12 +810,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:816b2aabb301d4bf236e18a3",
+      "digest": "sha256:04623fca75db78cb4950ce50",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -837,13 +837,13 @@
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:2d8c88cace382401fe2e163a",
+      "digest": "sha256:ebb821b422e3dcc8293611cf",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -883,7 +883,7 @@
   },
   "fileDigests": {
     "node:aimeat-open-items": {
-      "aimeat/src/services/open-items.ts": "9f8036c9748e2f72"
+      "aimeat/src/services/open-items.ts": "622386133f0ffe60"
     },
     "node:aimeat-first-conversation": {
       "aimeat/src/services/model-recommendation.ts": "6fcabd4bfc91255b"
@@ -1253,7 +1253,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "11e95d1e54078fea"
+      "aimeat/test/run-e2e-ci.ts": "d69fcbaf764042e0"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
@@ -1262,7 +1262,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "f78ce481f9c4608d",
-      "aimeat/test/run-e2e-ci.ts": "11e95d1e54078fea"
+      "aimeat/test/run-e2e-ci.ts": "d69fcbaf764042e0"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
