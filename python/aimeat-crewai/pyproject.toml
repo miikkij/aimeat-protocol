@@ -67,39 +67,14 @@ Issues = "https://github.com/miikkij/aimeat-protocol/issues"
 Changelog = "https://github.com/miikkij/aimeat-protocol/blob/main/python/aimeat-crewai/CHANGELOG.md"
 
 [tool.uv]
-# Versions forced over what a dependency asks for, in uv.lock only (the CI test job installs from
-# it); the published package's own requirements above are unchanged. Each line says why, and goes
-# when the dependency's own pin moves past it.
-#
-# crewai (1.15.17, and 1.15.28, the newest on 2026-10-16) pins mcp~=1.28.1, and every mcp before
-# 1.30.0 carries GHSA-84m7-p3x7-pcfv (moderate: the StreamableHTTP SERVER transport keeps sessions
-# without a bound). This package and crewai use mcp as a client only, so the newer minor release is
-# safe for what they run. Kept below 2, which is a new major line. An override replaces the whole
-# requirement, so the [ws] extra that mcpadapt asks for is repeated here.
-#
-# crewai-cli (1.15.17, and 1.15.28, the newest on 2026-10-22) pins uv~=0.11.6, and every uv before
-# 0.13.4 trusts the emSign ECC Root CA - G3 in its bundled CA store (GHSA-hq85-5cpj-mr62, critical:
-# compromised intermediate keys allow a certificate for any host name). crewai-cli runs uv only as a
-# subprocess for its `crewai install` and `crewai run` commands, which no crew of this package calls.
-#
-# crewai (1.15.17) pins opentelemetry-api, -sdk and -exporter-otlp-proto-http at ~=1.42.0, and every
-# opentelemetry-api up to 1.45.0 parses a W3C tracestate header without a bound
-# (GHSA-xcq7-p3pf-p88h, moderate). The sdk and the exporter require their own api version exactly,
-# so the three move together. Kept below 2. 1.45.1 still parses a traceparent header in quadratic
-# time (Dependabot #243), fixed in 1.45.2.
-override-dependencies = [
-    "mcp[ws]>=1.30.0,<2",
-    "uv>=0.13.4",
-    "opentelemetry-api>=1.45.2,<2",
-    "opentelemetry-sdk>=1.45.2,<2",
-    "opentelemetry-exporter-otlp-proto-http>=1.45.2,<2",
-]
-#
 # The lock is resolved for Python 3.11.5 and newer only. Every soupsieve before 4.0.0 carries ReDoS
 # and recursion advisories (Dependabot #239-#242), and the fixed releases need Python 3.11.5, so a
 # lock that also covered 3.11.0-3.11.4 kept soupsieve 2.10 for them. The published package still
 # says >=3.11 above; a pip install on an early 3.11 patch resolves on its own.
-environments = ["python_full_version >= '3.11.5'"]
+#
+# It ends below 3.14 because crewai itself does (requires-python <3.14). Without that bound uv
+# also resolves for PyPy 3.14 on Windows, where mcp's pywin32 has no wheel, and an upgrade fails.
+environments = ["python_full_version >= '3.11.5' and python_full_version < '3.14'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aimeat_crewai"]
