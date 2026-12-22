@@ -37,8 +37,10 @@ router.post('/v1/complete', rateLimit({}), async (req: Req) => {
   await sendMail();
 });
 
-// Planted: mails, and no rate limiter.
+// Planted: mails, and no rate limiter. A crew definition's tool limit in a name is not one.
+function forgetToolLimitNotice(): void { return; }
 router.post('/v1/no-limiter', async (req: Req) => {
+  forgetToolLimitNotice();
   if (req.owner?.disabledAt) return;
   if (twoStepCovers()) return;
   await sendMail();
