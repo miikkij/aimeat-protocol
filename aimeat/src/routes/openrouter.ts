@@ -14,6 +14,8 @@
  *   - POST /v1/openrouter/test — test API key validity
  *   - POST /v1/openrouter/complete — run AI completion for generator step
  * @version-history
+ *   v1.22.3 -- 2026-12-22 -- GET /v1/openrouter/models sends the saved key only to the host it was given for (security review portion 31).
+ *   v1.22.2 -- 2026-12-22 -- A key saved here is stored with the host it is given for (security review portion 31).
  *   v1.22.1 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.22.0 -- 2026-10-18 -- PUT /v1/openrouter/settings merges into `openrouter.settings` on the
  *     record's version (updatePrivateRecord), the way POST /v1/ai/settings does
@@ -106,7 +108,8 @@ import { requireAuth, requireRole } from '../auth/middleware.js';
 import { aiCallLimit } from '../middleware/ai-call-limit.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { encrypt, decrypt, getEncryptionKey } from '../services/encryption.js';
+import { encrypt, getEncryptionKey } from '../services/encryption.js';
+import { heldKeyMessage, keyHostsOf, olderKeyHosts, openStoredKey } from '../services/ai/key-binding.js';
 import { updatePrivateRecord } from '../services/private-record.js';
 import { logger } from '../utils/logger.js';
 import { recordAccountEvent } from '../services/account/events.js';
@@ -329,7 +332,8 @@ export function openrouterRouter(config: AimeatConfig, storage: Storage): Router
         const encKey = requireEncryption(res);
         if (!encKey) return;
         const encrypted = encrypt(apiKey, encKey);
-        await upsertMemory(gaii, 'openrouter.apikey', { encrypted }, ['openrouter', 'secret']);
+        // With the host it is given for (services/ai/key-binding.ts): it goes nowhere else.
+        await upsertMemory(gaii, 'openrouter.apikey', { encrypted, hosts: [new URL(effectiveBaseUrl).host.toLowerCase()] }, ['openrouter', 'secret']);
         // A key is what lets this account spend money on inference. Its arrival and its removal are
         // both worth a durable line; the key itself is never in the row.
         void recordAccountEvent(storage, {
@@ -501,7 +505,13 @@ export function openrouterRouter(config: AimeatConfig, storage: Storage): Router
       if (encrypted) {
         const encKey = requireEncryption(res);
         if (!encKey) return;
-        decryptedKey = decrypt(encrypted, encKey);
+        // Only for the address the list is asked from (services/ai/key-binding.ts). A key with no hosts
+        // yet is bound to the ones its copies went to, else to this address.
+        const sendTo = { type: 'openai-compatible', baseUrl };
+        const hosts = await keyHostsOf(storage, gaii, sendTo) ?? [];
+        decryptedKey = await openStoredKey(storage, () => encKey, gaii, 'openrouter.apikey', sendTo,
+          async () => await olderKeyHosts(storage, gaii, apiKeyRecord!) ?? hosts) ?? undefined;
+        if (!decryptedKey) return res.status(400).json(error(config.nodeId, 'NO_API_KEY', heldKeyMessage('the AI provider', hosts)));
       } else if (provider === 'openrouter') {
         return res.status(400).json(error(config.nodeId, 'NO_API_KEY', 'No AI key is set up yet. Add yours in Settings & Controls > AI models and this will work.'));
       }

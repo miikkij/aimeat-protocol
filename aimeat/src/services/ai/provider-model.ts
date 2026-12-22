@@ -8,9 +8,10 @@
  *
  *   WHY NOT THE MEMORY API. The provider record (`ai.providers.<id>`) is under a reserved prefix
  *   (utils/reserved-keys.ts): a caller that could write it could point the owner's key at another
- *   address. This function changes only the model of one capability and writes through
- *   putOwnerAiProvider, so the record's checks (its shape, the provider type, the catalogue, the
- *   health of a changed model) are the ones the settings page goes through.
+ *   address. This function changes only the model of one capability. The provider with the new model is
+ *   held to the checks the settings page goes through (checkOwnerProvider), and only that capability is
+ *   written, on the record's version (updateOwnerProviderCapability). A capability the owner switched
+ *   off stays off, and the proposal and the answer say so (`capability_state`).
  *
  *   THE CHECKS, in this order, before anything is written:
  *   1. The operator's lock (ai.models_locked): the operator chooses the model, so a person's choice is
@@ -30,20 +31,29 @@
  * @structure ProviderModelInput · ProviderModelActor · ProviderModelResult · modelRulesCheck() ·
  *   providerModelWarnings() · setProviderModel()
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A capability that is switched off keeps its state when its model changes, and
+ *     the proposal says so. The change is written to that capability alone, on the record's version
+ *     (F-6fd820fed0), and a confirmed proposal whose capability the owner changed meanwhile answers a
+ *     new proposal. The answer says when a saved key is held for another address (auth.key_held)
+ *     (security review portion 31).
  *   v1.0.0 — 2026-11-20 — Initial: the model of one capability, by the owner or by an agent's
  *     confirmed proposal (wish-ai-tarjoajan-malli-valitaan-listasta-ja-vaihdetaan-chatissa).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError } from './errors.js';
-import { providersForOwner, putOwnerAiProvider, catalogCheck, ownerKeyIds } from './provider-store.js';
-import { TYPE_CAPABILITIES, providerView, type AiProvider, type ProviderCapabilityConfig } from './providers.js';
+import { providersForOwner, updateOwnerProviderCapability, checkOwnerProvider, catalogCheck, providerViewWithKeys } from './provider-store.js';
+import { providerKeyRecords } from './key-binding.js';
+import { TYPE_CAPABILITIES, type AiProvider, type ProviderCapabilityConfig } from './providers.js';
 import { providerIdOf } from './provider-common.js';
 import { modelsLocked } from './node-model-rules.js';
 import { loadPolicyDecision } from './policy-gate.js';
 import { isAllowed, blockingLayer, parseModelRef, refOf, type CallerClass } from './policy.js';
 import { catalogModel } from './catalog/store.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
+import {
+  assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,
+  type ProposalRefusal, type SettingsActor,
+} from './settings-proposal.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
 import { isFixedType, type AiCapability } from './types.js';
 
@@ -58,14 +68,19 @@ export interface ProviderModelInput {
   model: string;
 }
 
-export type ProviderModelActor = { kind: 'owner' } | { kind: 'agent'; principal: string; confirmToken?: string };
+export type ProviderModelActor = SettingsActor;
+
+/** Whether calls may use the capability of this provider. */
+export type CapabilitySwitch = 'on' | 'off' | 'not set up';
 
 interface ModelFacts { model: string | null; name?: string; price?: { in_per_mtok?: number; out_per_mtok?: number }; status?: string }
 
 export type ProviderModelResult =
-  | { mode: 'proposal'; provider: string; capability: AiCapability; current: ModelFacts; proposed: ModelFacts; warnings: string[];
+  | { mode: 'proposal'; refused?: ProposalRefusal; provider: string; capability: AiCapability; current: ModelFacts; proposed: ModelFacts;
+      capability_state: { current: CapabilitySwitch; after: CapabilitySwitch }; warnings: string[];
       confirm_token: string; expires_in_seconds: number; instructions: string }
-  | { mode: 'applied'; provider: Record<string, unknown>; capability: AiCapability; previous: ModelFacts; model: ModelFacts; warnings: string[] };
+  | { mode: 'applied'; provider: Record<string, unknown>; capability: AiCapability; previous: ModelFacts; model: ModelFacts;
+      capability_state: { current: CapabilitySwitch; after: CapabilitySwitch }; warnings: string[] };
 
 /** The input as the route and the tool receive it; refuses what it cannot read. */
 function readInput(raw: unknown): ProviderModelInput {
@@ -95,12 +110,26 @@ function factsOf(type: string, model: string | null | undefined): ModelFacts {
   };
 }
 
+const stateOf = (cfg: ProviderCapabilityConfig | undefined): CapabilitySwitch => (!cfg ? 'not set up' : cfg.enabled === false ? 'off' : 'on');
+
+/**
+ * The capability with the new model. One the owner has set up keeps its state: on stays on, off stays
+ * off, and its other settings stay. One the provider did not have is switched on and joins the owner's
+ * pool, as the page's save does (use-providers.js saveCap).
+ */
+function withModel(cur: ProviderCapabilityConfig | undefined, model: string): ProviderCapabilityConfig {
+  if (!cur) return { enabled: true, model, pool: true } as ProviderCapabilityConfig;
+  return { ...cur, model, ...(cur.enabled === false ? {} : { pool: true }) };
+}
+
+/** What a proposal is made against: the capability's model and whether it is switched on. */
+const shownOf = (cfg: ProviderCapabilityConfig | undefined): Record<string, unknown> => ({ model: cfg?.model ?? null, state: stateOf(cfg) });
+
 /** The provider as PUT /v1/ai/providers/:id reads it, with one capability's model changed. */
 function bodyWith(p: AiProvider, capability: AiCapability, model: string): Record<string, unknown> {
   const caps: Record<string, ProviderCapabilityConfig> = {};
   for (const [c, cfg] of Object.entries(p.capabilities) as [AiCapability, ProviderCapabilityConfig][]) if (cfg) caps[c] = { ...cfg };
-  // A capability with a model joins the owner's pool, as the page's save does (use-providers.js saveCap).
-  caps[capability] = { ...(caps[capability] ?? {}), enabled: true, model, pool: true } as ProviderCapabilityConfig;
+  caps[capability] = withModel(caps[capability], model);
   return {
     title: p.title, type: p.type,
     ...(p.type === 'local' || p.type === 'openai-compatible' ? { baseUrl: p.baseUrl } : {}),
@@ -187,12 +216,11 @@ export async function setProviderModel(
       'The operator of this node chooses the model, so a provider\'s model cannot be changed. Ask the operator to change it.',
       { next: { description: 'Read the model rules', method: 'GET', url: '/v1/ai/policy' } });
   }
+  const notFound = () => new AiCompletionError('NOT_FOUND', 404, `You have no provider of your own with the id "${input.provider}". The node's own providers take no model from you.`,
+    { next: { description: 'List your AI providers', method: 'GET', url: '/v1/ai/providers' } });
   const { owner } = await providersForOwner(storage, config, ownerGhii);
   const p = owner.find(x => x.id === input.provider);
-  if (!p) {
-    throw new AiCompletionError('NOT_FOUND', 404, `You have no provider of your own with the id "${input.provider}". The node's own providers take no model from you.`,
-      { next: { description: 'List your AI providers', method: 'GET', url: '/v1/ai/providers' } });
-  }
+  if (!p) throw notFound();
   if (!TYPE_CAPABILITIES[p.type].includes(input.capability)) {
     throw new AiCompletionError('INVALID_PROVIDER', 400, `A ${p.type} provider does not serve ${input.capability}. It serves ${TYPE_CAPABILITIES[p.type].join(', ')}.`);
   }
@@ -208,30 +236,56 @@ export async function setProviderModel(
     throw new AiCompletionError('AI_MODEL_NOT_ALLOWED', 403, `${rules.nobody.message} Choose one of the allowed models.`,
       { model: rules.nobody.ref, capability: input.capability, allowed: rules.nobody.allowed, next: NEXT_MODELS });
   }
-  const warnings = [...checked.warnings.filter(s => s.startsWith(`capabilities.${input.capability}.`)), ...rules.warnings];
-  const previous = factsOf(p.type, p.capabilities[input.capability]?.model);
   const next = factsOf(p.type, model);
   const bound = { provider: p.id, capability: input.capability, model };
+  /** What the change does to the capability as `cur` has it, said in the proposal and in the answer. */
+  const standing = (cur: ProviderCapabilityConfig | undefined) => {
+    const state = { current: stateOf(cur), after: stateOf(withModel(cur, model)) };
+    return {
+      capability_state: state,
+      warnings: [
+        ...checked.warnings.filter(s => s.startsWith(`capabilities.${input.capability}.`)), ...rules.warnings,
+        ...(state.after === 'off' ? [`${input.capability} is switched off on this provider and stays off, so calls do not use it. The owner switches it on on the AI models page.`] : []),
+        ...(state.current === 'not set up' ? [`${input.capability} is not set up on this provider yet. This change switches it on.`] : []),
+      ],
+    };
+  };
+  const propose = async (cur: ProviderCapabilityConfig | undefined, principal: string, refused?: ProposalRefusal): Promise<ProviderModelResult> => ({
+    mode: 'proposal', ...(refused ? { refused } : {}), provider: p.id, capability: input.capability,
+    current: factsOf(p.type, cur?.model), proposed: next, ...standing(cur),
+    confirm_token: await proposalToken(principal, ACTION, bound, shownOf(cur)),
+    expires_in_seconds: 600,
+    instructions: 'Show this change to the owner: the current and the new model, with their prices per million tokens. To apply EXACTLY this change, call again with the same provider, capability and model plus confirm_token.',
+  });
 
+  let seen: string | undefined;
   if (actor.kind === 'agent') {
-    if (!actor.confirmToken) {
-      return {
-        mode: 'proposal', provider: p.id, capability: input.capability, current: previous, proposed: next, warnings,
-        confirm_token: await mintConfirmToken(actor.principal, ACTION, bound),
-        expires_in_seconds: 600,
-        instructions: 'Show this change to the owner: the current and the new model, with their prices per million tokens. To apply EXACTLY this change, call again with the same provider, capability and model plus confirm_token.',
-      };
-    }
-    try {
-      await verifyConfirmToken(actor.confirmToken, actor.principal, ACTION, bound);
-    } catch (e) {
-      if (e instanceof ConfirmTokenError) throw new AiCompletionError(e.code, 403, e.message);
-      throw e;
-    }
+    if (!actor.confirmToken) return propose(p.capabilities[input.capability], actor.principal);
+    seen = await confirmedState(actor.confirmToken, actor.principal, ACTION, bound);
   }
-  const saved = await putOwnerAiProvider(storage, config, ownerGhii, p.id, body);
+  // Everything a save of the whole provider is held to, on the provider with the new model.
+  await checkOwnerProvider(storage, config, ownerGhii, p.id, body);
+  let before: ProviderCapabilityConfig | undefined;
+  let saved: AiProvider | null;
+  try {
+    saved = await updateOwnerProviderCapability(storage, config, ownerGhii, p.id, input.capability, cur => {
+      assertStillAsProposed(seen, shownOf(cur));
+      before = cur;
+      return withModel(cur, model);
+    });
+  } catch (e) {
+    // What the owner changed after the proposal stays; the answer is a new proposal (settings-proposal.ts).
+    if (!(e instanceof ChangedSinceProposal) || actor.kind !== 'agent') throw e;
+    const now = (await providersForOwner(storage, config, ownerGhii)).owner.find(x => x.id === p.id);
+    if (!now) throw notFound();
+    return propose(now.capabilities[input.capability], actor.principal, PROPOSAL_REFUSAL);
+  }
+  if (!saved) throw notFound();
   // The owner confirmed in the chat, outside the node: the row is the person's record of who applied it.
   await recordAiSettingsApplied(storage, ownerGhii, actor.kind === 'agent' ? actor.principal : null, 'provider model');
-  const hasKey = (await ownerKeyIds(storage, ownerGhii)).has(saved.id);
-  return { mode: 'applied', provider: providerView(saved, hasKey), capability: input.capability, previous, model: next, warnings };
+  const provider = await providerViewWithKeys(storage, ownerGhii, saved, await providerKeyRecords(storage, ownerGhii, saved.id));
+  return {
+    mode: 'applied', provider, capability: input.capability,
+    previous: factsOf(p.type, before?.model), model: next, ...standing(before),
+  };
 }

@@ -37,6 +37,8 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   2026-12-22 — A run whose account is erased stops, sends no further item and does not write its record
+ *     again (ai/account-watch.ts; security review portion 31).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v1.7.1 — 2026-10-25 — A run an agent started or resumed reads the owner's records with a reader for
  *     that agent (caller.readerAs), so its clearance and the labels' audience apply (secaudit2026oct22).
@@ -71,6 +73,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { upsertPrivateRecord } from '../private-record.js';
 import { emitChange } from '../event-bus.js';
+import { watchAccount } from '../ai/account-watch.js';
 import { canonicalAiAppId } from '../ai/app-id.js';
 import type { JevQuestion } from './limits.js';
 import { decideForOwner, ruleCallerKind, type DecideCaller } from './service.js';
@@ -237,6 +240,14 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
       roles: [...caller.readerAs.roles], scopes: [...caller.readerAs.scopes],
     })
     : systemReader({ storage, config }, caller.gaii);
+  // One watch for the whole run (ai/account-watch.ts): a decision watches its own call only, so the
+  // item after an erasure would start with no account and be recorded under the freed name, and the
+  // run's own record would be written there again.
+  const account = watchAccount(storage, caller.gaii);
+  const keep = async (): Promise<void> => {
+    noteWarnings(run, reader);
+    if (!(await account.gone())) await save(storage, caller.gaii, run);
+  };
 
   const one = async (item: RunItem): Promise<void> => {
     if (flag.stop) return;
@@ -276,6 +287,7 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
       state = rec.value;
     }
     for (let attempt = 0; ; attempt++) {
+      if (await account.gone()) flag.stop = true;
       if (flag.stop) return;
       try {
         // A run that names a rule sends each state and nothing else, exactly as a single call does.
@@ -320,8 +332,7 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
       await one(item);
       if (++sinceSave >= SAVE_EVERY) {
         sinceSave = 0;
-        noteWarnings(run, reader);
-        await save(storage, caller.gaii, run).catch(err =>
+        await keep().catch(err =>
           logger.warn('[decide] run progress save failed; it is saved again at the end', { id: run.id, error: String(err) }));
       }
     })));
@@ -331,8 +342,7 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
     logger.error('[decide] run failed', { id: run.id, error: String(err) });
   } finally {
     active.delete(run.id);
-    noteWarnings(run, reader);
-    await save(storage, caller.gaii, run).catch(err =>
+    await keep().catch(err =>
       logger.error('[decide] run final save failed', { id: run.id, error: String(err) }));
   }
 }

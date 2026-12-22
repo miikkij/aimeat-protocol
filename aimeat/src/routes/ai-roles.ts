@@ -17,6 +17,10 @@
  *     GET /v1/ai/roles
  *     PUT /v1/ai/roles
  * @version-history
+ *   v1.2.0 — 2026-12-22 — Security review portion 31. PUT decides the caller in aiSettingsActor, so an
+ *     agent holding account:security proposes a change of its owner's roles as over MCP; it had written
+ *     to its own namespace (F-bbe1948e32). The binding keys are resolved after the caller check
+ *     (F-b684bcd262).
  *   v1.1.2 — 2026-11-20 — PUT takes binding keys named without `.html` (services/app/app-ref-inputs.ts).
  *   v1.1.1 — 2026-11-04 — The payer is the request's caller's (`callerOf(req).payer`), the answer
  *     aiPayerOf gave (codebase analysis 2026-11-03, item B1).
@@ -27,12 +31,10 @@ import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
-import { isOwnerPrincipal } from '../auth/account-security.js';
 import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { success, error } from '../middleware/envelope.js';
-import { resolveIdentity, isForeignPrincipal } from '../utils/gaii.js';
-import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { callerOf } from '../middleware/caller.js';
+import { aiSettingsActor } from '../middleware/ai-settings-caller.js';
 import { AiCompletionError } from '../services/ai/errors.js';
 import { setRoles } from '../services/ai/roles.js';
 import { aiRolesView, appRolesView, knownRoleProviders } from '../services/ai/roles-view.js';
@@ -49,7 +51,6 @@ export function aiRolesRouter(config: AimeatConfig, storage: Storage): Router {
     if (e instanceof AiCompletionError) return res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
     return res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', (e as Error).message));
   };
-  const owner = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
 
   // ── GET /v1/ai/roles ──
   router.get('/v1/ai/roles', requireAuth(), requireScope('ai:use'), async (req: Request, res: Response) => {
@@ -68,32 +69,20 @@ export function aiRolesRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── PUT /v1/ai/roles ── the owner applies; an agent proposes and then confirms
   router.put('/v1/ai/roles', requireAuth(), requireScope(ROLES_WRITE_SCOPE), async (req: Request, res: Response) => {
-    const auth = req.auth!;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    // `alice/shop#writer` as a binding key names `alice/shop.html` (services/app/app-ref-inputs.ts).
-    await normalizeAppRefInput('aimeat_ai_role_set', body, appRefCtxFor(storage, config.nodeId, auth.owner));
-    // One shape, the one the MCP twins send: { roles?, bindings?, confirm_token? }.
-    const input = { ...(body.roles !== undefined ? { roles: body.roles } : {}), ...(body.bindings !== undefined ? { bindings: body.bindings } : {}) };
     try {
-      if (isOwnerPrincipal(auth)) {
-        const gaii = owner(req);
-        return res.json(success(config.nodeId, await setRoles(storage, gaii, input, await knownRoleProviders(storage, config, gaii), { kind: 'owner' })));
-      }
-      const caller = callerOf(req, config.nodeId, storage);
-      const principal = caller.principal;
-      const { payer, agent } = caller.payer;
-      if (isForeignPrincipal(auth) || auth.roles.includes('app') || !agent) {
-        return res.status(403).json(error(config.nodeId, 'OWNER_ONLY',
-          'Only the owner, or an agent of theirs proposing a change the owner confirms, may change the AI roles or bind an app\'s role.'));
-      }
-      if (!scopeIsCovered(auth.scopes ?? [], ROLES_WRITE_SCOPE)) {
-        return res.status(403).json(error(config.nodeId, 'SCOPE_DENIED',
-          `Proposing a change to the AI roles needs the ${ROLES_WRITE_SCOPE} permission, which the owner grants to an agent that administers the account.`));
-      }
-      const token = typeof body.confirm_token === 'string' && body.confirm_token ? body.confirm_token : undefined;
-      res.json(success(config.nodeId, await setRoles(storage, payer, input, await knownRoleProviders(storage, config, payer), {
-        kind: 'agent', principal, ...(token ? { confirmToken: token } : {}),
-      })));
+      const who = aiSettingsActor(req, config.nodeId, storage, {
+        ownerOnly: 'Only the owner, or an agent of theirs proposing a change the owner confirms, may change the AI roles or bind an app\'s role.',
+        scope: ROLES_WRITE_SCOPE,
+        scopeDenied: `Proposing a change to the AI roles needs the ${ROLES_WRITE_SCOPE} permission, which the owner grants to an agent that administers the account.`,
+      }, body.confirm_token);
+      if ('refusal' in who) return res.status(403).json(error(config.nodeId, who.refusal.code, who.refusal.message));
+      // `alice/shop#writer` as a binding key names `alice/shop.html` (services/app/app-ref-inputs.ts).
+      // After the caller check, because it reads the database once per key.
+      await normalizeAppRefInput('aimeat_ai_role_set', body, appRefCtxFor(storage, config.nodeId, req.auth!.owner));
+      // One shape, the one the MCP twins send: { roles?, bindings?, confirm_token? }.
+      const input = { ...(body.roles !== undefined ? { roles: body.roles } : {}), ...(body.bindings !== undefined ? { bindings: body.bindings } : {}) };
+      res.json(success(config.nodeId, await setRoles(storage, who.owner, input, await knownRoleProviders(storage, config, who.owner), who.actor)));
     } catch (e) { fail(res, e); }
   });
 

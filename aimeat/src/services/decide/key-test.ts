@@ -10,18 +10,27 @@
  *
  *   THE CALL IS FIXED TEXT ABOUT NOTHING. It carries no one's data, so there is nothing to scrub, and
  *   it is not a decision about anything, so it leaves no decision record. It is still a paid call on
- *   somebody's key, so it is metered like any other: on the owner's budget when the owner asked, and
- *   in the log when the operator asked about the node's key.
+ *   somebody's key, so it is metered like any other: on the owner's budget when the owner asked, from
+ *   their allowance too when the node's key paid, and in the log when the operator asked about the
+ *   node's key.
  * @structure testDecideKey(storage, config, { gaii, which })
  * @usage const r = await testDecideKey(storage, config, { gaii, which: 'mine' });
  * @version-history
+ *   2026-12-22 — The stored keys are read for the address the test calls (services/ai/key-binding.ts).
+ *   v1.1.3 — 2026-12-22 — On a node that gives no allowance the test runs on the node's key as before,
+ *     and nothing is debited; it is refused only when an allowance was given and is spent.
+ *   v1.1.2 — 2026-12-22 — A test the node's key pays is debited from the account's allowance, and
+ *     refused 402 when the allowance is spent, as a decision is (settlement.ts). A test answered after
+ *     its account was erased leaves no usage row (security review portion 31).
  *   v1.1.1 — 2026-09-23 — Through the generic System One client (systemone-client.ts).
  *   v1.1.0 — 2026-09-20 — `which: 'agent'`: the key that would pay for one agent.
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { getTodayUsage, recordAiUsage } from '../ai/completion.js';
+import { getTodayUsage } from '../ai/completion.js';
+import { watchAccount } from '../ai/account-watch.js';
+import { assertNodeMayPay, settleDecideCall } from './settlement.js';
 import { logger } from '../../utils/logger.js';
 import { callSystemOne, SystemOneError } from './systemone-client.js';
 import { readOwnDecideKey } from './settings.js';
@@ -54,8 +63,9 @@ export async function testDecideKey(
   }
   // `agent` tests the key that would pay for THAT agent, down the same order a real call takes:
   // its own, the owner's, the node's. The answer's key_source says which one it was.
-  const agentKey = opts.which === 'agent' && opts.agent ? await readAgentKey(storage, config, opts.gaii, opts.agent, 'decide') : null;
-  const own = !agentKey && opts.which !== 'node' ? await readOwnDecideKey(storage, config, opts.gaii) : null;
+  const url = config.decideBaseUrl;
+  const agentKey = opts.which === 'agent' && opts.agent ? await readAgentKey(storage, config, opts.gaii, opts.agent, 'decide', url) : null;
+  const own = !agentKey && opts.which !== 'node' ? await readOwnDecideKey(storage, config, opts.gaii, url) : null;
   const key = agentKey ?? own ?? config.decideInstanceKey.trim();
   const scope: 'agent' | 'own' | 'node' = agentKey ? 'agent' : own ? 'own' : 'node';
   if (!key) {
@@ -67,20 +77,25 @@ export async function testDecideKey(
     };
   }
 
+  // The node's key pays for this account's test: a spent allowance is refused 402. An account that was
+  // never given one, on a node that gives none, still learns whether the key works.
+  const standing = scope === 'node' && opts.which !== 'node' ? await assertNodeMayPay(storage, config, opts.gaii, 'decide-test') : null;
+
+  const account = watchAccount(storage, opts.gaii);
   try {
     // The key chain belongs to the configured provider, so that is the one tested.
     const res = await callSystemOne({
-      url: config.decideBaseUrl, key, providerName: 'TypeSafe',
+      url, key, providerName: 'TypeSafe',
       request: { model: config.decideModel, state: PROBE.state, questions: PROBE.questions },
       policy: { maxRetries: 0 },
     });
     const costUsd = (res.usage.input_tokens / 1_000_000) * config.decidePricePerMtok;
     if (opts.which !== 'node') {
-      await recordAiUsage(storage, opts.gaii, await getTodayUsage(storage, opts.gaii), {
+      await settleDecideCall(storage, config, account, opts.gaii, {
+        scope, noAllowance: standing?.unlimited, usageToday: await getTodayUsage(storage, opts.gaii), source: 'ai-decide-test',
         costUsd, tokens: res.usage.input_tokens, appId: 'decide-key-test', model: res.model, provider: 'typesafe',
         promptTokens: res.usage.input_tokens, completionTokens: res.usage.output_tokens,
-        source: 'ai-decide-test', apiKeyScope: scope,
-      }, config).catch(err => logger.warn('[decide] key test usage record failed', { error: String(err) }));
+      });
     } else {
       logger.info('[decide] operator tested the node key', { model: res.model, requestId: res.requestId, inputTokens: res.usage.input_tokens });
     }

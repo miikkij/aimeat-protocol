@@ -22,8 +22,14 @@
  *   writeDecideSettings · clearOwnDecideKey · decideSettingsView
  * @usage
  *   const policy = await readDecidePolicy(storage, gaii);
- *   const own = await readOwnDecideKey(storage, config, gaii); // string | null, never logged
+ *   const own = await readOwnDecideKey(storage, config, gaii, provider.url); // string | null, never logged
  * @version-history
+ *   v1.4.1 — 2026-12-22 — readOwnDecideKey asks for the address the request goes to (security review portion 31).
+ *   v1.4.0 — 2026-12-22 — When the provider in use is one of the owner's own with a key, the answer speaks of
+ *     that key: usable, it is enough without a TypeSafe key; held after a change of address, the reason
+ *     names both addresses (security review portion 31, F-e3659c17ab).
+ *   v1.3.2 — 2026-12-22 — The owner's key set or removed writes the ai_key_changed account event, naming
+ *     the agent that did it in their name (security review portion 31, coherence C8).
  *   v1.3.1 — 2026-09-24 — A provider that needs no key of the owner's is read by takesNoOwnerKey
  *     (providers.ts), in the view and in the availability answer alike: the built-in laya and von
  *     now name an optional variable, and still count as needing none.
@@ -38,15 +44,17 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
+import { encrypt, getEncryptionKey } from '../encryption.js';
 import { upsertPrivateRecord } from '../private-record.js';
 import { emitChange } from '../event-bus.js';
 import { PII_CLASSES, type PiiClass } from './scrub.js';
 import { DecideError } from './errors.js';
 import { agentAiView } from '../agent/ai-keys.js';
+import { recordAiKeyChanged } from '../ai/settings-trail.js';
 import { gateSettingOf, type GateSetting } from './gate.js';
 import { DECIDE_SETUP_ORDER, type SetupStep } from './setup-order.js';
-import { planProviderChoice, providersView, selectProvider, takesNoOwnerKey, writeProviderChoice } from './providers.js';
+import { openDecisionModelKey, type HeldKey } from '../ai/key-binding.js';
+import { ownerProviderKeyState, planProviderChoice, providersView, selectProvider, takesNoOwnerKey, writeProviderChoice } from './providers.js';
 import { logger } from '../../utils/logger.js';
 
 export const DECIDE_KEY_RECORD = 'decide.apikey';
@@ -126,17 +134,20 @@ export async function writeDecidePolicy(storage: Storage, gaii: string, input: P
   return next;
 }
 
-/** The owner's own key, decrypted, or null. The caller never logs or returns it. */
-export async function readOwnDecideKey(storage: Storage, config: AimeatConfig, gaii: string): Promise<string | null> {
-  const rec = await storage.getMemory(gaii, DECIDE_KEY_RECORD);
-  const encrypted = (rec?.value as { encrypted?: unknown } | undefined)?.encrypted;
-  if (typeof encrypted !== 'string' || !encrypted) return null;
-  const encKey = getEncryptionKey(config);
-  if (!encKey) {
-    throw new DecideError('ENCRYPTION_NOT_CONFIGURED', 503,
-      'Encryption key not configured. Set AIMEAT_ENCRYPTION_KEY or AIMEAT_TOTP_ENCRYPTION_KEY.');
-  }
-  return decrypt(encrypted, encKey);
+/**
+ * The owner's own key, decrypted, or null. `sendTo` is the address the request goes to; the key is for
+ * the node's configured provider and no other (services/ai/key-binding.ts). The caller never logs or
+ * returns it.
+ */
+export async function readOwnDecideKey(storage: Storage, config: AimeatConfig, gaii: string, sendTo: string): Promise<string | null> {
+  return openDecisionModelKey(storage, config, () => {
+    const encKey = getEncryptionKey(config);
+    if (!encKey) {
+      throw new DecideError('ENCRYPTION_NOT_CONFIGURED', 503,
+        'Encryption key not configured. Set AIMEAT_ENCRYPTION_KEY or AIMEAT_TOTP_ENCRYPTION_KEY.');
+    }
+    return encKey;
+  }, gaii, DECIDE_KEY_RECORD, sendTo);
 }
 
 /** The key as it would be stored and the node key that would encrypt it, checked, or the refusal. */
@@ -152,10 +163,14 @@ function checkOwnDecideKey(config: AimeatConfig, apiKey: unknown): { key: string
   return { key: apiKey.trim(), encKey };
 }
 
-export async function writeOwnDecideKey(storage: Storage, config: AimeatConfig, gaii: string, apiKey: unknown): Promise<void> {
+/** `acting.by` names the agent that changes the key in the owner's name, for the owner's account event. */
+export async function writeOwnDecideKey(
+  storage: Storage, config: AimeatConfig, gaii: string, apiKey: unknown, acting: { by?: string } = {},
+): Promise<void> {
   const { key, encKey } = checkOwnDecideKey(config, apiKey);
   await upsert(storage, gaii, DECIDE_KEY_RECORD,
     { encrypted: encrypt(key, encKey), set_at: new Date().toISOString() }, ['decide', 'secret']);
+  await recordAiKeyChanged(storage, gaii, { action: 'set', provider: 'decide', by: acting.by });
 }
 
 /**
@@ -167,7 +182,9 @@ export async function writeOwnDecideKey(storage: Storage, config: AimeatConfig, 
  * The choice is written first of the three, because it is the one write that reads the store again
  * (the providers this owner can use) and so the one that could still refuse.
  */
-export async function writeDecideSettings(storage: Storage, config: AimeatConfig, gaii: string, body: Record<string, unknown>): Promise<void> {
+export async function writeDecideSettings(
+  storage: Storage, config: AimeatConfig, gaii: string, body: Record<string, unknown>, acting: { by?: string } = {},
+): Promise<void> {
   let policy: PolicyInput | undefined;
   if (body.policy !== undefined) {
     const p = body.policy;
@@ -189,14 +206,15 @@ export async function writeDecideSettings(storage: Storage, config: AimeatConfig
   if (choice) await planProviderChoice(storage, config, gaii, choice);
 
   if (choice) await writeProviderChoice(storage, config, gaii, choice);
-  if (body.api_key !== undefined) await writeOwnDecideKey(storage, config, gaii, body.api_key);
+  if (body.api_key !== undefined) await writeOwnDecideKey(storage, config, gaii, body.api_key, acting);
   if (policy) await writeDecidePolicy(storage, gaii, policy);
 }
 
-export async function clearOwnDecideKey(storage: Storage, gaii: string): Promise<boolean> {
+export async function clearOwnDecideKey(storage: Storage, gaii: string, acting: { by?: string } = {}): Promise<boolean> {
   const rec = await storage.getMemory(gaii, DECIDE_KEY_RECORD);
   if (!rec) return false;
   await storage.deleteMemory(gaii, DECIDE_KEY_RECORD);
+  await recordAiKeyChanged(storage, gaii, { action: 'removed', provider: 'decide', by: acting.by });
   emitChange('ai-decisions', gaii);
   return true;
 }
@@ -206,8 +224,14 @@ export async function clearOwnDecideKey(storage: Storage, gaii: string): Promise
  * The one answer every surface gives (the settings door, the library's isAvailable(), the appdev
  * overview), so an app is not built for a model its owner cannot reach.
  */
-export function decideAvailability(config: AimeatConfig, hasOwnKey: boolean, keylessProvider = false): { available: boolean; reason: string | null } {
+export function decideAvailability(
+  config: AimeatConfig, hasOwnKey: boolean, keylessProvider = false, ownProviderKey: { hasKey: boolean; held?: HeldKey } | null = null,
+): { available: boolean; reason: string | null } {
   if (!config.decideEnabled) return { available: false, reason: 'The operator has turned the decision model off on this server.' };
+  // An owner's own provider with a key answers on that key alone: a TypeSafe key neither replaces it
+  // nor is needed beside it.
+  if (ownProviderKey?.held) return { available: false, reason: ownProviderKey.held.message };
+  if (ownProviderKey?.hasKey) return { available: true, reason: null };
   // A provider that takes no key (a local decision model) answers without anyone's key.
   if (keylessProvider || hasOwnKey || config.decideInstanceKey.trim()) return { available: true, reason: null };
   // An instruction, not a bare error: what to set, where, and what comes next.
@@ -234,9 +258,11 @@ export async function decideSettingsView(storage: Storage, config: AimeatConfig,
   ]);
   const hasOwnKey = typeof (keyRec?.value as { encrypted?: unknown } | undefined)?.encrypted === 'string';
   const effective = providers.providers.find(p => p.id === (providers.this_agent ?? providers.default));
-  const keyless = takesNoOwnerKey(effective?.auth as { type?: unknown; optional?: unknown } | undefined);
+  const auth = effective?.auth as { type?: unknown; optional?: unknown; has_key?: boolean; key_held?: HeldKey } | undefined;
+  const keyless = takesNoOwnerKey(auth);
+  const ownProviderKey = effective?.source === 'owner' && auth?.type === 'key' ? { hasKey: !!auth.has_key, held: auth.key_held } : null;
   // An agent with a key of its own can ask even when the owner and the node have none.
-  const { available, reason } = decideAvailability(config, hasOwnKey || !!mine?.decide.has_key, keyless);
+  const { available, reason } = decideAvailability(config, hasOwnKey || !!mine?.decide.has_key, keyless, ownProviderKey);
   return {
     providers,
     setup_order: DECIDE_SETUP_ORDER,
@@ -267,5 +293,6 @@ export async function decideAvailableFor(storage: Storage, config: AimeatConfig,
     }),
   ]);
   return decideAvailability(config, typeof (keyRec?.value as { encrypted?: unknown } | undefined)?.encrypted === 'string',
-    takesNoOwnerKey(provider?.auth));
+    takesNoOwnerKey(provider?.auth),
+    provider?.source === 'owner' && provider.auth.type === 'key' ? await ownerProviderKeyState(storage, gaii, provider) : null);
 }

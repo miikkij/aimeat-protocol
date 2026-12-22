@@ -20,6 +20,9 @@
  * @structure agentAiKeysRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-22 — The GET says when an agent's key for a provider of the node is held (security review portion 31).
+ *   2026-12-22 — The account event of a key set or removed names the agent that did it for its owner
+ *     (account:security), when one did (security review portion 31, coherence C8).
  *   2026-12-16 — `:name` is read with agentGaiiFromIdentifier, so an agent's own GET
  *     /v1/agents/me/ai-keys answers its settings; it answered 404 "No such agent" (security review
  *     portion 20, coherence C1).
@@ -36,6 +39,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { requireOwnerPrincipal, isOwnerPrincipal } from '../auth/account-security.js';
 import { aiCallLimit } from '../middleware/ai-call-limit.js';
+import { aiSettingsOwner } from '../middleware/ai-settings-caller.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity, agentGaiiFromIdentifier, parseGAII } from '../utils/gaii.js';
 import { AiCompletionError, completeForOwner } from '../services/ai/completion.js';
@@ -82,7 +86,7 @@ export function agentAiKeysRouter(config: AimeatConfig, storage: Storage): Route
       gateSettingOf(storage, t.ownerGhii, t.agent),
       decisionStats(storage, t.ownerGhii, { principal: t.agentGaii, groupBy: 'principal' }),
       decisionStats(storage, t.ownerGhii, { principal: t.agentGaii, groupBy: 'rule' }),
-      agentProviderKeys(storage, t.ownerGhii, t.agent),
+      agentProviderKeys(storage, t.ownerGhii, t.agent, config),
     ]);
     const none = { decisions: 0, outcomes: { act: 0, ask: 0, stop: 0 }, gateStops: 0, overridden: 0, confirmed: 0, costUsd: 0, lastAt: null };
     const unkeyed = ({ key, ...g }: (typeof perRule)[number]) => [key, g] as const;
@@ -111,6 +115,7 @@ export function agentAiKeysRouter(config: AimeatConfig, storage: Storage): Route
     try {
       const t = await target(req);
       if (!t) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such agent.'));
+      const { acting } = aiSettingsOwner(req, config.nodeId, storage);
       // Every part is validated by its writer before it writes, and the parts are independent, so a
       // refusal of one leaves the ones before it written and says which one was refused.
       for (const model of MODELS as AgentAiModel[]) {
@@ -119,7 +124,7 @@ export function agentAiKeysRouter(config: AimeatConfig, storage: Storage): Route
         if (!part || typeof part !== 'object' || Array.isArray(part)) {
           throw new AgentAiKeyError('INVALID_BODY', 400, `${model} is an object: { api_key, key_env }.`);
         }
-        await writeAgentKey(storage, config, t.ownerGhii, t.agent, model, { apiKey: part.api_key, env: part.key_env });
+        await writeAgentKey(storage, config, t.ownerGhii, t.agent, model, { apiKey: part.api_key, env: part.key_env }, acting);
       }
       // A key per provider (System 2, V3): { "<provider id>": { api_key } | null }.
       if (body.providers !== undefined) {
@@ -128,7 +133,7 @@ export function agentAiKeysRouter(config: AimeatConfig, storage: Storage): Route
         }
         for (const [id, part] of Object.entries(body.providers as Record<string, unknown>)) {
           const apiKey = part === null ? null : (part as { api_key?: unknown } | undefined)?.api_key;
-          await setAgentProviderKey(storage, config, t.ownerGhii, t.agent, id, apiKey);
+          await setAgentProviderKey(storage, config, t.ownerGhii, t.agent, id, apiKey, acting);
         }
       }
       if (body.daily_usd !== undefined) await writeAgentCap(storage, t.ownerGhii, t.agent, body.daily_usd);
@@ -143,7 +148,7 @@ export function agentAiKeysRouter(config: AimeatConfig, storage: Storage): Route
       const t = await target(req);
       const model = req.params.model as string;
       if (!t || !MODELS.includes(model)) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such agent or model.'));
-      await clearAgentKey(storage, t.ownerGhii, t.agent, model as AgentAiModel);
+      await clearAgentKey(storage, t.ownerGhii, t.agent, model as AgentAiModel, aiSettingsOwner(req, config.nodeId, storage).acting);
       res.json(success(config.nodeId, await view(t)));
     } catch (e) { fail(res, e); }
   });

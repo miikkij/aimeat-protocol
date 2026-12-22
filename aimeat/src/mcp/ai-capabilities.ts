@@ -11,6 +11,8 @@
  *   storage and the call is paid by the owner, in the agent's name, as the REST route does.
  * @structure registerAiCapabilityTools(mcp, storage, config, getAgentGaii)
  * @version-history
+ *   2026-12-22 — aimeat_ai_transcribe checks the recording's stored size and counts the call before it reads
+ *     the bytes, as POST /v1/ai/transcribe does (security review portion 31, F-6e0370d5a2).
  *   2026-12-16 — The caller class comes from aiCallerOfPrincipal, the rule REST reads: the node chat's own agent is planned as the chat, so the owner's policy switch for the chat binds its calls through these four tools (security review portion 16, F-8dcb7321c5).
  *   2026-11-08 — aimeat_ai_transcribe reads the audio with { storage, config }, so a package file asks the labels its version keeps (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   2026-11-04 — The payer is the session principal's caller facts (`principalCaller(gaii).payer`), the
@@ -39,7 +41,7 @@ import { aiCapabilitiesView } from '../services/ai/capabilities.js';
 import { queryModels } from '../services/ai/catalog/query.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { embedForOwner } from '../services/ai/embed.js';
-import { readCallerAudio } from '../services/ai/call-files.js';
+import { assertStoredAudioSize, countCallBeforeFiles, readCallerAudio } from '../services/ai/call-files.js';
 import { readerForAgent, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -85,10 +87,12 @@ export function registerAiCapabilityTools(
     try {
       // The caller's own storage, never another namespace: the lookup /v1/ai/transcribe makes.
       const reader = readerForAgent({ storage, config }, getAgentGaii());
+      await assertStoredAudioSize({ storage, config }, getAgentGaii(), storage_key);
+      const limit = await countCallBeforeFiles(config, w.payer);
       const audio = await readCallerAudio({ storage, config }, reader, getAgentGaii(), storage_key, { ...(filename ? { filename } : {}) });
       if (!audio) return toolError('NOT_FOUND', 'No such file in your storage.');
       const r = await transcribeForOwner(storage, config, w.payer, {
-        audio,
+        audio, limit,
         ...(language ? { language } : {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}),
         ...(role ? { role } : {}),
         ...(app_id ? { appId: app_id } : {}), caller: w.caller, ...(w.agent ? { agent: w.agent } : {}),

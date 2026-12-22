@@ -20,10 +20,14 @@
  *   inputs and asks.
  * @structure
  *   - AI_PROVIDER_TYPES / parseModelRef() / refOf() — the `<type>:<model id>` reference
- *   - OwnerAiPolicy / normaliseOwnerPolicy() — the owner's record, validated
+ *   - OwnerAiPolicy / normaliseOwnerPolicy() / withStoredLists() — the owner's record, validated, and
+ *     the lists a change leaves as they are
  *   - RecommendedModels / parseRecommendedModels() — the operator's list per capability
  *   - effectivePolicy() / blockingLayer() / isAllowed() / firstAllowed() — the decision
  * @version-history
+ *   v1.3.0 — 2026-12-22 — A change that leaves `apps` or `agents` out keeps the stored lists
+ *     (withStoredLists), and an entry with no `allow` list is a named problem instead of left out in
+ *     silence. A stored record reads as before (security review portion 31).
  *   v1.0.0 — 2026-09-28 — Initial (V2 of the System 2 plan).
  *   v1.2.0 — 2026-11-07 — effectivePolicy() takes the operator's list (ai.allowed_models) as the first
  *     layer, `node`, binding every caller (Jouni, 2026-11-07).
@@ -122,7 +126,9 @@ function refList(value: unknown, field: string, problems: PolicyProblem[]): stri
   return [...new Map(out.map(r => [norm(r), r])).values()];
 }
 
-function scopedLists(value: unknown, field: string, problems: PolicyProblem[]): Record<string, { allow: string[] }> {
+/** `{ allow: [] }` removes a name's list. An entry with no list is a mistake, and is a problem: until
+ *  2026-12-22 it was left out in silence. A stored record (`stored`) still reads without it. */
+function scopedLists(value: unknown, field: string, problems: PolicyProblem[], stored: boolean): Record<string, { allow: string[] }> {
   if (value === undefined || value === null) return {};
   if (typeof value !== 'object' || Array.isArray(value)) { problems.push({ field, message: 'must be an object of { allow: [...] }' }); return {}; }
   const out: Record<string, { allow: string[] }> = {};
@@ -130,17 +136,33 @@ function scopedLists(value: unknown, field: string, problems: PolicyProblem[]): 
   if (entries.length > 100) problems.push({ field, message: 'at most 100 entries' });
   for (const [name, entry] of entries) {
     if (!name || name.length > 200) { problems.push({ field: `${field}.${name}`, message: 'a name of 1-200 characters' }); continue; }
-    const allow = refList((entry as { allow?: unknown } | null)?.allow, `${field}.${name}.allow`, problems);
+    const given = (entry as { allow?: unknown } | null)?.allow;
+    if (given === undefined && !stored) {
+      problems.push({ field: `${field}.${name}`, message: 'must be { allow: [model references] }; { allow: [] } removes its list' });
+      continue;
+    }
+    const allow = refList(given, `${field}.${name}.allow`, problems);
     if (allow.length) out[name] = { allow };
   }
   return out;
 }
 
+/** Which of the lists for single apps and agents a change names; the others stay as they are stored. */
+export function withStoredLists<P extends Pick<OwnerAiPolicy, 'apps' | 'agents'>>(input: unknown, policy: P, stored: OwnerAiPolicy): P {
+  const given = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  return {
+    ...policy,
+    ...(given.apps === undefined ? { apps: stored.apps } : {}),
+    ...(given.agents === undefined ? { agents: stored.agents } : {}),
+  };
+}
+
 /**
  * Validate an owner's policy input. Returns the record to store, or the problems, all of them at
- * once, so an AI fixing its call gets every field in one answer.
+ * once, so an AI fixing its call gets every field in one answer. `apps` and `agents` left out come
+ * back empty here; the writer puts the stored ones in their place (withStoredLists).
  */
-export function normaliseOwnerPolicy(input: unknown): { policy: OwnerAiPolicy } | { problems: PolicyProblem[] } {
+export function normaliseOwnerPolicy(input: unknown, opts: { stored?: boolean } = {}): { policy: OwnerAiPolicy } | { problems: PolicyProblem[] } {
   const problems: PolicyProblem[] = [];
   const v = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const mode = v.mode ?? 'open';
@@ -158,8 +180,8 @@ export function normaliseOwnerPolicy(input: unknown): { policy: OwnerAiPolicy } 
     if (typeof appliesIn[key] !== 'boolean') problems.push({ field: `appliesTo.${key}`, message: 'true or false' });
     else appliesTo[key] = appliesIn[key] as boolean;
   }
-  const apps = scopedLists(v.apps, 'apps', problems);
-  const agents = scopedLists(v.agents, 'agents', problems);
+  const apps = scopedLists(v.apps, 'apps', problems, opts.stored === true);
+  const agents = scopedLists(v.agents, 'agents', problems, opts.stored === true);
   if (problems.length) return { problems };
   return {
     policy: {
@@ -171,7 +193,7 @@ export function normaliseOwnerPolicy(input: unknown): { policy: OwnerAiPolicy } 
 
 /** A stored record read back leniently: anything unreadable is the open policy, never an error. */
 export function readOwnerPolicy(value: unknown): OwnerAiPolicy {
-  const r = normaliseOwnerPolicy(value);
+  const r = normaliseOwnerPolicy(value, { stored: true });
   return 'policy' in r ? { ...r.policy, updatedAt: (value as { updatedAt?: string } | undefined)?.updatedAt } : OPEN_POLICY;
 }
 

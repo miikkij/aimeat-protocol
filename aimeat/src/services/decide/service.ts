@@ -56,6 +56,15 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-22 — The stored keys are read for the address the decision goes to (services/ai/key-binding.ts).
+ *   2026-12-22 — An app in custody is refused (423 APP_IN_CUSTODY), as its completions are, and the
+ *     ledger names an ecosystem app as who asked (security review portion 31, C3, remark 14). A
+ *     provider on an environment key asks the allowance before the call, and a spent OpenRouter key
+ *     no longer stops a decision, which another vendor's key pays (C9). A provider key held after a
+ *     change of address is refused with both addresses and `reason: 'KEY_HELD'` (F-e3659c17ab).
+ *   2026-12-22 — A decision answered after its account was erased stores nothing and ends with
+ *     ACCOUNT_GONE (ai/account-watch.ts), also when the provider refused it. What a call costs is settled in settlement.ts, which the key
+ *     test uses too (security review portion 31).
  *   2026-12-16 — A decision is held against the asking agent's daily cap from the call until it is
  *     metered (agent/ai-keys.ts holdAgentCap), so decisions side by side no longer all pass the cap
  *     (security review portion 19, F-a30c7e0db6).
@@ -102,8 +111,9 @@ import type {
   Storage, AiDecisionRow, AiDecisionAnswer, AiDecisionQuestion, AiDecisionReview,
   AiDecisionKeyScope, AiDecisionOutcome, AiDecisionStatsGroup, AiDecisionStatsGroupBy,
 } from '../../storage/interface.js';
-import { assertAppAllowed, assertWithinBudget, getTodayUsage, recordAiUsage, AiCompletionError, PROVIDER_KEY_REFUSED_STATUS } from '../ai/completion.js';
-import { nodeKeyStanding, debitAllowance } from '../ai/allowance.js';
+import { assertAppAllowed, assertWithinBudget, getTodayUsage, AiCompletionError, PROVIDER_KEY_REFUSED_STATUS } from '../ai/completion.js';
+import { watchAccount } from '../ai/account-watch.js';
+import { assertNodeMayPay, settleDecideCall } from './settlement.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
@@ -112,7 +122,7 @@ import { createScrubber } from './scrub.js';
 import { checkDecideRequest, DEFAULT_DECIDE_LIMITS, type JevQuestion } from './limits.js';
 import { callSystemOne, SystemOneError, type SystemOneAnswer } from './systemone-client.js';
 import {
-  selectProvider, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, envKeyOf,
+  selectProvider, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
   type DecisionProvider, type ProviderChosenBy,
 } from './providers.js';
 import { takeSlot } from './pacer.js';
@@ -124,6 +134,8 @@ import { evaluateRule, fieldsOutside, type DecisionRule } from './rule-validate.
 import { gateSettingOf, gateApplies, openGateItem } from './gate.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
 import { noticeBareNameMatch } from '../ai/app-name-notice.js';
+import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
+import { principalCaller } from '../caller-facts.js';
 
 export interface DecideCaller {
   /** The resolved identity whose account pays and owns the record. */
@@ -333,11 +345,11 @@ function toRecordAnswer(a: SystemOneAnswer, back: Map<string, string> | undefine
  * owner's allowance lasts. With none of the three, the answer is an instruction, not a bare error.
  */
 async function resolveDecideKey(
-  storage: Storage, config: AimeatConfig, gaii: string, agent: string | null,
+  storage: Storage, config: AimeatConfig, gaii: string, agent: string | null, sendTo: string,
 ): Promise<{ key: string; scope: AiDecisionKeyScope }> {
-  const agentKey = agent ? await readAgentKey(storage, config, gaii, agent, 'decide') : null;
+  const agentKey = agent ? await readAgentKey(storage, config, gaii, agent, 'decide', sendTo) : null;
   if (agentKey) return { key: agentKey, scope: 'agent' };
-  const own = await readOwnDecideKey(storage, config, gaii);
+  const own = await readOwnDecideKey(storage, config, gaii, sendTo);
   if (own) return { key: own, scope: 'own' };
   const nodeKey = config.decideInstanceKey.trim();
   if (!nodeKey) {
@@ -347,11 +359,7 @@ async function resolveDecideKey(
   }
   // The same answer as every other call on the node's key: the allowance, then the operator's mode
   // and daily limits once it is spent (ai-allowance.ts nodeKeyStanding; secaudit 2026-10, AI-1).
-  const standing = await nodeKeyStanding(storage, config, gaii);
-  if (!standing.mayPay) {
-    throw new DecideError('QUOTA_EXHAUSTED', 402,
-      standing.message ?? 'Your allowance on this node is used up. Add more, or set your own TypeSafe key in AI settings.');
-  }
+  await assertNodeMayPay(storage, config, gaii, 'decide');
   return { key: nodeKey, scope: 'node' };
 }
 
@@ -366,14 +374,22 @@ async function resolveProviderKey(
   if (provider.auth.type === 'env') {
     // The operator's variable. An optional one left unset sends no key; a required one is refused.
     const key = envKeyOf(provider);
+    // It spends as the node's, so the allowance answers first. A local model costs nothing.
+    if (key && provider.kind !== 'local') await assertNodeMayPay(storage, config, gaii, 'provider');
     return key ? { key, scope: 'node' } : { key: null, scope: 'none' };
   }
   if (provider.source === 'owner') {
-    const key = await readOwnerProviderKey(storage, config, gaii, provider.id);
+    const key = await readOwnerProviderKey(storage, config, gaii, provider);
+    // Saved for another host than the provider sends to now: the way on is to allow it, not to add one.
+    const held = key ? undefined : (await ownerProviderKeyState(storage, gaii, provider)).held;
+    if (held) {
+      throw new DecideError('NO_API_KEY', 400, held.message,
+        { provider: provider.id, reason: 'KEY_HELD', given_for: held.given_for, sends_to: held.sends_to });
+    }
     if (!key) throw new DecideError('NO_API_KEY', 400, `Your decision provider '${provider.id}' has no key. The owner adds it with PUT /v1/ai/decide/providers/${provider.id} and an api_key.`);
     return { key, scope: 'own' };
   }
-  return resolveDecideKey(storage, config, gaii, agent);
+  return resolveDecideKey(storage, config, gaii, agent, provider.url);
 }
 
 function mapProviderError(e: SystemOneError, scope: AiDecisionKeyScope, provider: DecisionProvider): DecideError {
@@ -422,6 +438,8 @@ export async function decideForOwner(
   // POST /v1/ai/decide, the rule try route and aimeat_decide all arrive here: one count per account,
   // before anything is read, sent or recorded.
   await requireAiCallTurnOnNode(config, caller.gaii, caller.limit);
+  // The model answers after a while, and the account can be erased meanwhile (ai/account-watch.ts).
+  const account = watchAccount(storage, caller.gaii);
   const limits = {
     ...DEFAULT_DECIDE_LIMITS,
     maxRequestTokens: config.decideMaxRequestTokens,
@@ -459,6 +477,11 @@ export async function decideForOwner(
   const prefsRec = await storage.getMemory(caller.gaii, 'openrouter.settings');
   const prefs = (prefsRec?.value as Record<string, unknown>) ?? {};
   assertAppAllowed(prefs, caller.appId, caller.gaii);
+  // An app in custody makes no AI call until it is given on, the decision model included
+  // (services/app/transfer/custody-gate.ts, as completion.ts asks it). By the name as given: the budget's
+  // name (canonicalAiAppId) has no `.html`, and the app's identity is kept under its file name.
+  const custodyRef = callerIn.appRef ?? callerIn.appId;
+  if (custodyRef && await appInCustody(storage, config.nodeId, custodyRef)) throw new DecideError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);
   // Another author's app let in by its file name alone: the owner is told once (secaudit2026oct26).
   if (caller.appId) void noticeBareNameMatch(storage, caller.gaii, prefs, caller.appId);
   const usageToday = await getTodayUsage(storage, caller.gaii);
@@ -557,6 +580,7 @@ export async function decideForOwner(
     });
   } catch (e) {
     capHeld.release();
+    await account.mustBeThere();
     if (e instanceof SystemOneError) {
       if (scope === 'node' && (e.code === 'JEV_UNAUTHORIZED' || e.code === 'JEV_FORBIDDEN')) {
         logger.error('[decide] a provider refused the node key', { provider: provider.id, requestId: e.requestId });
@@ -572,18 +596,15 @@ export async function decideForOwner(
   const costUsd = local ? 0 : (inputTokens / 1_000_000) * provider.pricePerMtok;
   try {
     for (const [id, a] of Object.entries(res.answers)) answers[id] = toRecordAnswer(a, optionBack.get(id));
-    if (!local && scope !== 'none') {
-      try {
-        await recordAiUsage(storage, caller.gaii, usageToday, {
-          costUsd, tokens: inputTokens, appId: caller.appId, model: res.model, provider: provider.id,
-          promptTokens: inputTokens, completionTokens: res.usage.output_tokens, source: 'ai-decide', apiKeyScope: scope,
-          ...(agent ? { agent } : {}),
-        }, config);
-      } catch (err) {
-        logger.warn('[decide] usage record failed; the decision was made and paid for', { gaii: caller.gaii, error: String(err) });
-      }
-      if (scope === 'node') await debitAllowance(storage, config, caller.gaii, costUsd);
-    }
+    // The app the credential names, never a body's app_id: an ecosystem app is the asker in the ledger.
+    const verifiedApp = caller.appRef ?? principalCaller(caller.principal).payer.ecoApp;
+    // Erased while the model worked: this throws, so no open item and no decision is stored either.
+    await settleDecideCall(storage, config, account, caller.gaii, {
+      scope: local ? 'none' : scope, usageToday, source: 'ai-decide',
+      costUsd, tokens: inputTokens, appId: caller.appId, model: res.model, provider: provider.id,
+      promptTokens: inputTokens, completionTokens: res.usage.output_tokens,
+      ...(agent ? { agent } : {}), ...(verifiedApp ? { verifiedApp } : {}),
+    });
   } finally {
     // The spend is metered (or failed to be): the hold ends.
     capHeld.release();

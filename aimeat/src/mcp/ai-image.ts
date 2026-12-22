@@ -15,6 +15,8 @@
  *   import { registerAiImageTool } from './ai-image.js';
  *   registerAiImageTool(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-22 — A call with input pictures is counted before they are read (countCallBeforeFiles;
+ *     security review portion 31, F-6e0370d5a2).
  *   2026-11-08 — The input pictures are read with { storage, config }, so a package file asks the labels its version keeps (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   2026-11-04 — The asking agent is the session principal's caller facts (`principalCaller(gaii).payer`),
  *     the answer aiPayerOf gave (codebase analysis 2026-11-03, item B1).
@@ -45,8 +47,8 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveAppOwnerScope } from '../services/app/lifecycle.js';
-import { generateForOwner } from '../services/ai/image.js';
-import { readImageInputs } from '../services/ai/call-files.js';
+import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
+import { countCallBeforeFiles, readImageInputs } from '../services/ai/call-files.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { AiCompletionError } from '../services/ai/completion.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
@@ -84,7 +86,11 @@ export function registerAiImageTool(
             try {
                 // The pictures the model works from: the agent's own files, or pictures it made with
                 // this tool before (which live in the owner's storage), under the agent's reader.
-                const inputs = reference_images !== undefined || mask !== undefined
+                // The call is counted before they are read, as on POST /v1/ai/image.
+                const hasInputs = reference_images !== undefined || mask !== undefined;
+                if (hasInputs) readImagePrompt(prompt);
+                const limit = hasInputs ? await countCallBeforeFiles(config, gaii) : undefined;
+                const inputs = hasInputs
                     ? await readImageInputs({ storage, config }, readerForAgent({ storage, config }, getAgentGaii()), getAgentGaii(), { references: reference_images, mask }, gaii)
                     : undefined;
                 const r = await generateForOwner(storage, config, gaii, {
@@ -98,6 +104,7 @@ export function registerAiImageTool(
                     ...(role ? { role } : {}),
                     ...(inputs?.references.length ? { references: inputs.references } : {}),
                     ...(inputs?.mask ? { mask: inputs.mask } : {}),
+                    ...(limit ? { limit } : {}),
                 });
                 const base = config.baseUrl.replace(/\/+$/, '');
                 // The service builds the URL that actually loads for the visibility's audience —

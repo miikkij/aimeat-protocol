@@ -7,6 +7,7 @@
  *   test/unit/cli-tool-param-forwarding.test.ts proves each one leaves the process.
  * @structure aiModelCliTools[] — registered by tool-dispatch/index.ts
  * @version-history
+ *   v1.7.0 — 2026-12-22 — aimeat_ai_provider_key_allow over PUT /v1/ai/providers/:id/key { confirm_hosts }.
  *   v1.6.0 — 2026-11-20 — aimeat_ai_provider_model_set over PUT /v1/ai/providers/:id/model.
  *   v1.5.0 — 2026-10-31 — aimeat_ai_gen_rules and aimeat_ai_gen_rules_set over GET and PUT /v1/ai/gen-rules.
  *   v1.4.0 — 2026-10-05 — Each definition writes its `name` literally beside the catalog spread, so
@@ -62,6 +63,15 @@ export const aiModelCliTools: ConnectCliToolDefinition[] = [
     // Written out for the static analysis (check:field-reach reads a literal name).
     name: 'aimeat_ai_providers',
     handler: ({ client }) => client.get('/v1/ai/providers'),
+  },
+  {
+    ...def('aimeat_ai_provider_key_allow'),
+    // Written out for the static analysis (check:field-reach reads a literal name).
+    name: 'aimeat_ai_provider_key_allow',
+    handler: ({ client }, input) => client.put(
+      `/v1/ai/providers/${encodeURIComponent(requiredString(input, 'provider'))}/key`,
+      { confirm_hosts: requiredArray(input, 'hosts') },
+    ),
   },
   {
     ...def('aimeat_ai_provider_test'),

@@ -8,6 +8,8 @@
  *   roles, the ones they have bound, and the ones that asked for an unbound role.
  * @structure aiRolesView · appRolesView · knownRoleProviders
  * @version-history
+ *   v1.3.0 — 2026-12-22 — Another account's app that this account may not open shows as gone, through
+ *     the app read gate (security review portion 31, F-d478a751d8).
  *   v1.2.0 — 2026-09-28 — appRolesView: an app sees only its own roles, not the owner's roles nor
  *     other apps' bindings (it had seen them all through GET /v1/ai/roles).
  *   v1.1.0 — 2026-09-28 — The lifecycle and the fit: an app no longer published is `gone`; a role or a
@@ -19,7 +21,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { providersForOwner } from './provider-store.js';
-import { appAiMetaOf } from './policy-store.js';
+import { accountMayOpenApp, appAiMetaOf } from './policy-store.js';
 import { readRoles, rolesWithLegacy, readRolesUsed, readRoleRequests, bindingKey, type OwnerRole } from './roles.js';
 import type { AppAiRole } from '../app/ai-roles.js';
 import { roleFit, type RoleFit } from './roles-fit.js';
@@ -97,20 +99,22 @@ export async function aiRolesView(storage: Storage, config: AimeatConfig, gaii: 
         ...(bound && olderThan(used[key] ?? bound.boundAt, STALE_DAYS) ? { stale: true } : {}),
       };
     });
-    if (list.length) apps.push({ app, ...(await appExists(storage, app) ? {} : { gone: true }), roles: list });
+    if (list.length) apps.push({ app, ...(await appExists(storage, gaii, app) ? {} : { gone: true }), roles: list });
   }
   return { roles, apps };
 }
 
 /**
- * Whether the app at `<owner>/<file>.html` is still published, read fresh: appAiMetaOf keeps an app's
- * meta for a minute, and a removed app should show as removed when the owner looks.
+ * Whether the app at `<owner>/<file>.html` is still published for this account, read fresh: appAiMetaOf
+ * keeps an app's meta for a minute, and a removed app should show as removed when the owner looks. An
+ * app of another account that this one may not open answers as one that is gone (F-d478a751d8).
  */
-async function appExists(storage: Storage, app: string): Promise<boolean> {
+async function appExists(storage: Storage, gaii: string, app: string): Promise<boolean> {
   const slash = app.indexOf('/');
   if (slash <= 0) return false;
   try {
-    return !!(await storage.getAppByOwnerName(app.slice(0, slash), app.slice(slash + 1)));
+    const record = await storage.getAppByOwnerName(app.slice(0, slash), app.slice(slash + 1));
+    return !!record && await accountMayOpenApp(storage, gaii, record);
   } catch (err) {
     logger.warn('[ai] could not read an app for its AI roles', { app, error: String(err) });
     return true;

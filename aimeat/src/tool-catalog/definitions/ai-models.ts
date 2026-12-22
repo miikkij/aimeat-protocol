@@ -7,6 +7,13 @@
  *   and the shell dispatch (src/tool-dispatch/tool-call-defs-ai-models.ts) all read their name,
  *   description and input from here.
  * @version-history
+ *   2026-12-22 — aimeat_ai_provider_key_allow: the keys saved for a provider's older address are allowed at
+ *     the one it has now (security review portion 31).
+ *   2026-12-22 — aimeat_ai_policy_set says that `apps` or `agents` left out keeps the stored lists and that
+ *     `{}` clears them; aimeat_ai_capabilities names the reason KEY_HELD (security review portion 31).
+ *   2026-12-22 — The five confirm tools say what `refused` means (the owner changed the setting after the
+ *     proposal); aimeat_ai_provider_model_set says a switched-off capability stays off; aimeat_ai_providers
+ *     names auth.key_held (security review portion 31).
  *   2026-12-21 — aimeat_ai_models names an image model's limits.prompt, the prompt limit per model.
  *   2026-11-20 — aimeat_ai_provider_model_set: one capability's model of the owner's own provider,
  *     propose-then-confirm, checked against the operator's lock, the catalogue and the model rules.
@@ -42,6 +49,11 @@ import { type AimeatToolDefinition, agentEverywhere } from './types.js';
 /** The `role` parameter of every tool that makes an AI call, in one wording (services/ai/roles.ts). */
 export const AI_ROLE_PARAM = 'The AI role to run as: one of your roles (aimeat_ai_roles), or for an app a role it declares and you bound. A named model or provider wins over it.';
 
+/** What every propose-then-confirm tool for an AI setting answers when the owner changed it meanwhile
+ *  (services/ai/settings-proposal.ts). */
+const CHANGED_MEANWHILE = 'If the owner changed the setting after the proposal, nothing is applied: the answer has refused '
+  + '(CHANGED_SINCE_PROPOSAL) and a new proposal to show them. ';
+
 export const aiModelTools = [
   {
     name: 'aimeat_ai_policy_set',
@@ -56,10 +68,11 @@ export const aiModelTools = [
     description: 'Read or change which AI models the owner\'s calls may use, with PROPOSE-THEN-CONFIRM. '
       + 'With no policy: returns the current policy and the node\'s recommended models. With a policy and no confirm_token: '
       + 'changes NOTHING and returns the current and proposed policy with a single-use token (10 min) bound to exactly that '
-      + 'policy; show the change to the owner. With the token: applies it. Modes: open (no limit), recommended (the node\'s '
+      + 'policy; show the change to the owner. With the token: applies it. ' + CHANGED_MEANWHILE + 'Modes: open (no limit), recommended (the node\'s '
       + 'list per capability, following its updates), custom (allow: your own list). Every reference is <type>:<model id>, '
       + 'e.g. openrouter:anthropic/claude-opus-5.5. appliesTo switches say whose calls it covers (owner, chat, agents, apps); '
-      + 'apps and agents tighten it for one app (owner/file.html) or one agent. Every layer only tightens. '
+      + 'apps and agents tighten it for one app (owner/file.html) or one agent; leave apps or agents out to keep the '
+      + 'lists as they are, {} clears all of them, and {allow: []} clears one. Every layer only tightens. '
       + 'Suggest mode recommended when the owner has a provider and no policy.',
     input: {
       policy: { type: 'object', description: '{ mode: open|recommended|custom, allow?: [refs], appliesTo?: {owner, chat, agents, apps}, apps?: {"owner/file.html": {allow}}, agents?: {name: {allow}} }. Omit to read.' },
@@ -94,7 +107,7 @@ export const aiModelTools = [
     description: 'Change which generation rules apply to the owner\'s AI images and videos, with PROPOSE-THEN-CONFIRM. '
       + 'With gen_rules and no confirm_token: changes NOTHING and returns the current and proposed rules with a single-use '
       + 'token (10 min) bound to exactly that change; show it to the owner. With the same gen_rules plus the token: applies it. '
-      + 'gen_rules: { rules?: { "<rule id>": true | false | null }, exceptions?: [{ rule, app: "<owner>/<file>.html" or an ecosystem app\'s "eco:<name>" | agent: '
+      + CHANGED_MEANWHILE + 'gen_rules: { rules?: { "<rule id>": true | false | null }, exceptions?: [{ rule, app: "<owner>/<file>.html" or an ecosystem app\'s "eco:<name>" | agent: '
       + '"<name>", reason }] }. rules is merged (null: follow the node again); exceptions, when given, replaces the list. A rule '
       + 'the node requires cannot be switched off or exempted. Read the rules first (aimeat_ai_gen_rules).',
     input: {
@@ -114,11 +127,34 @@ export const aiModelTools = [
       + 'OpenRouter, a local server, any OpenAI-compatible address, or an installed extension of theirs), and the node\'s. For each: its type, which '
       + 'capabilities it serves (text, vision, files, image, speech, transcription, embed) with which model, whether the '
       + 'node may pick it by capability alone (pool), whether it is tested and working (health), where the data goes, and '
-      + 'whether a key is set (never the key). Also the owner\'s routing: the ordered providers per capability and the '
+      + 'whether a key is set (never the key). auth.key_held says a saved key is not sent, because the provider\'s '
+      + 'address changed after the key was saved: the owner sets it again or allows the new address on the AI models page, '
+      + 'or an agent with account:security allows it with aimeat_ai_provider_key_allow after their yes. Also the owner\'s routing: the ordered providers per capability and the '
       + 'rules, and openrouter_region: where OpenRouter calls are processed (EU, US or any country), what the operator '
       + 'allows and what applies to the owner now. Read this before naming a provider or model in a call, and to explain a refusal. A key is set only by the '
       + 'owner on the AI models page, never through a tool.',
     input: {},
+  },
+  {
+    name: 'aimeat_ai_provider_key_allow',
+    caller: 'agent',
+    visibility: agentEverywhere,
+        annotations: { title: 'Allow Saved AI Keys at a New Address', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        // Where a saved key is sent is a matter of the account: the word PUT /v1/ai/providers/:id/key asks.
+        scope: 'account:security',
+        surfaces: ['agent', 'admin'],
+    description: 'Let the keys already saved for an AI provider go to the address it has now. A key goes only to the '
+      + 'address it was saved for, so after a change of address it is held: aimeat_ai_providers shows auth.key_held with '
+      + 'given_for (where the key was allowed), sends_to (where it would go now), and whether the owner\'s own key or '
+      + 'their agents\' keys are held. Tell the owner both addresses and call this only after their yes. hosts is '
+      + 'auth.key_held.sends_to exactly as you showed it: when the provider sends to other hosts by now, the answer is '
+      + 'KEY_HOSTS_CHANGED and nothing is allowed. Works for the owner\'s own providers and, for the keys of the '
+      + 'owner\'s agents, for the node\'s providers. It never sees or sets a key. Answers { confirmed }: false when no '
+      + 'key was held. Needs account:security, which your owner gives you on its own.',
+    input: {
+      provider: { type: 'string', description: 'The provider id, from aimeat_ai_providers.', required: true },
+      hosts: { type: 'array', description: 'The hosts to allow: auth.key_held.sends_to of that provider.', required: true, zod: z.array(z.string().min(1).max(255)).min(1).max(20) },
+    },
   },
   {
     name: 'aimeat_ai_provider_test',
@@ -152,7 +188,7 @@ export const aiModelTools = [
     description: 'Read or change which provider answers each AI capability and the rules for moving to the next, with '
       + 'PROPOSE-THEN-CONFIRM. With no routing: returns the current routing and the providers. With a routing and no '
       + 'confirm_token: changes NOTHING and returns the current and proposed routing with a single-use token (10 min) '
-      + 'bound to exactly that change; show it to the owner. With the token: applies it. routing: { defaults?: '
+      + 'bound to exactly that change; show it to the owner. With the token: applies it. ' + CHANGED_MEANWHILE + 'routing: { defaults?: '
       + '{ "<capability>": ["<provider id>", ...] } (first is the default, the rest are fallbacks), rules?: { fallback, '
       + 'maxAttempts (1-5), onlyTested, extendToPool, fallbackOn: [timeout, rate_limit, server_error, unavailable, auth], '
       + 'fallbackMayLeaveMachine, speechVoiceMayChange, maxCostPerCallUsd, freeModelLastResort (true, false, or null for '
@@ -183,6 +219,7 @@ export const aiModelTools = [
       + 'provider gets when it names none), with PROPOSE-THEN-CONFIRM. Without confirm_token: changes NOTHING and '
       + 'returns the current and the proposed model with their prices per million tokens, any warnings, and a '
       + 'single-use token (10 min) bound to exactly that change; show it to the owner. With the token: applies it. '
+      + CHANGED_MEANWHILE + 'A capability the owner switched off gets the model and stays off; capability_state says so. '
       + 'Refused when the operator locks the models (AI_MODELS_LOCKED), when the catalogue says the model does not '
       + 'serve the capability (INVALID_PROVIDER), and when the model rules (the operator\'s list and the owner\'s '
       + 'policy) allow it for nobody (AI_MODEL_NOT_ALLOWED, with the allowed models). A model some callers may not use '
@@ -207,7 +244,7 @@ export const aiModelTools = [
     description: 'CALL THIS FIRST before you plan anything that uses AI: an app, an automation or your own work. Answers, '
       + 'per capability (text, vision, files, image, speech, transcription, embed), whether it is on for you right now, '
       + 'the model and provider a call would use, its price from the model catalogue, and a one-line howTo. For a '
-      + 'capability that is off: the reason (NO_MODEL, NO_PROVIDER_SUPPORTS, NO_KEY, POLICY_EMPTY, BUDGET_EXHAUSTED, '
+      + 'capability that is off: the reason (NO_MODEL, NO_PROVIDER_SUPPORTS, NO_KEY, KEY_HELD, POLICY_EMPTY, BUDGET_EXHAUSTED, '
       + 'RETIRED_MODEL, UNTESTED, APP_NOT_ALLOWED), agentFix (what you can do), fix (the sentence to tell the owner, in their language) '
       + 'and settingsUrl (the link that opens their AI settings where it is fixed). Also the '
       + 'owner\'s model policy, today\'s budget, and the guide skill (aimeat-ai-capabilities). Spends nothing.',
@@ -306,7 +343,7 @@ export const aiModelTools = [
     description: 'Change the owner\'s AI roles, or bind an app\'s AI role to one of them, with PROPOSE-THEN-CONFIRM. With '
       + 'roles, bindings or both and no confirm_token: changes NOTHING and returns the current and proposed change with a '
       + 'single-use token (10 min) bound to exactly that change; show it to the owner. With the same change plus the '
-      + 'token: applies it. roles: { "<role id>": { title, purpose?, capabilities: { "<capability>": [{ provider, '
+      + 'token: applies it. ' + CHANGED_MEANWHILE + 'roles: { "<role id>": { title, purpose?, capabilities: { "<capability>": [{ provider, '
       + 'model? }, ...] }, local?, maxCostPerCallUsd? } or null to remove } (an id is lower-case letters, digits and '
       + '"-"; the first provider is tried first, at most 5; the built-in reasoning and execution cannot be removed). '
       + 'bindings: { "<owner>/<file>.html#<role name>": "<your role id>" or null to unbind }. Binding an app\'s role is '

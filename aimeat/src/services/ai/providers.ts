@@ -36,6 +36,8 @@
  *   PROVIDER_PREFIX · fixedBaseUrlOf · typeAllowed · parseAiProvider · nodeAiProviders ·
  *   ownerProviderRecords · providerTarget · providerView
  * @version-history
+ *   2026-12-22 — A stored record that names another id than its key is no provider, and an address is text (security review portion 31).
+ *   2026-12-22 — legacy.ownKey: the owner decides the migrated provider's key (security review portion 31, F-b59ec4d154).
  *   2026-11-01 — The node's own OpenRouter provider exists only when nodeOpenRouterKey gives a key: none on the own-key choice (ai.region_mode own).
  *   v1.0.0 — 2026-09-28 — Initial (V3 of the System 2 plan).
  *   v1.0.1 — 2026-09-28 — ownerProviderRecords answers in id order, the same on every backend (V5).
@@ -171,9 +173,10 @@ export interface AiProvider {
   /**
    * Set while the record follows the owner's legacy `openrouter.settings` and `openrouter.apikey`
    * (the lazy migration, provider-store.ts): the versions it was written from and the legacy
-   * provider name. Editing the provider through PUT /v1/ai/providers/:id removes it.
+   * provider name. Editing the provider through PUT /v1/ai/providers/:id removes it. `ownKey`: the
+   * owner set or removed the provider's key themselves, so only its models follow the legacy settings.
    */
-  legacy?: { settingsVersion: number | null; keyVersion: number | null; provider: 'openrouter' | 'lmstudio' | 'custom' };
+  legacy?: { settingsVersion: number | null; keyVersion: number | null; provider: 'openrouter' | 'lmstudio' | 'custom'; ownKey?: true };
   /** Why a stored record cannot be used as it is (an ambiguous migration, a type the node no longer
    *  allows). The record stays and the owner sees this sentence; nothing throws on data. */
   problem?: string;
@@ -365,6 +368,7 @@ function legacyOf(v: Record<string, unknown>): NonNullable<AiProvider['legacy']>
     settingsVersion: typeof v.settingsVersion === 'number' ? v.settingsVersion : null,
     keyVersion: typeof v.keyVersion === 'number' ? v.keyVersion : null,
     provider,
+    ...(v.ownKey === true ? { ownKey: true } : {}),
   };
 }
 
@@ -416,7 +420,8 @@ export function parseAiProvider(
     }
     baseUrl = fixedBaseUrlOf(config, type);
   } else if (type) {
-    const u = URL.canParse(String(raw.baseUrl ?? '')) ? new URL(String(raw.baseUrl)) : null;
+    // Text alone is an address: a list of one reads as its item, and the key check would not see it.
+    const u = typeof raw.baseUrl === 'string' && URL.canParse(raw.baseUrl) ? new URL(raw.baseUrl) : null;
     baseUrl = u && (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? stripTrailingSlashes(u.toString()) : '';
     if (!baseUrl) problems.push('baseUrl: the full http(s) address of the provider\'s OpenAI-compatible API root, with no credentials in it.');
     const host = u?.hostname.toLowerCase() ?? '';
@@ -546,6 +551,12 @@ export async function ownerProviderRecords(storage: Storage, config: AimeatConfi
     }
     if (!p.provider) {
       logger.warn('[ai] an owner AI provider record no longer parses', { owner: ownerGhii, key: r.key, problems: p.problems });
+      continue;
+    }
+    // `ai.providers.<id>` holds the provider <id>. A record that names another id would stand in for
+    // that one, with its key, at an address of its own (security review portion 31).
+    if (r.key !== `${PROVIDER_PREFIX}${p.provider.id}`) {
+      logger.warn('[ai] an owner AI provider record names another id than its key; it is no provider', { owner: ownerGhii, key: r.key, id: p.provider.id });
       continue;
     }
     if (!typeAllowed(config, p.provider.type)) {

@@ -33,13 +33,22 @@
  *   carries its own.
  * @structure
  *   DecisionProvider · ProviderAuth · ProviderLimits · BUILTIN_PROVIDERS · envKeyOf · takesNoOwnerKey · nodeProviders ·
- *   listProviders · getProvider · selectProvider · providerViolations · assertProviderReachable ·
- *   putOwnerProvider · deleteOwnerProvider · readOwnerProviderKey · readProviderChoice ·
+ *   listProviders · ownerProvider · getProvider · selectProvider · providerViolations · assertProviderReachable ·
+ *   putOwnerProvider · deleteOwnerProvider · readOwnerProviderKey · ownerProviderKeyState ·
+ *   setOwnerProviderKey · confirmOwnerProviderKeyHosts · readProviderChoice ·
  *   planProviderChoice · writeProviderChoice · providerView
  * @usage
  *   const { provider, chosenBy } = await selectProvider(storage, config, { ownerGhii, agent, named });
  *   const problems = providerViolations(provider, state, questions);
  * @version-history
+ *   2026-12-22 — A stored record that names another id than its key is no provider, an address is text, and
+ *     the key is opened for the address the request goes to (openStoredKey; security review portion 31).
+ *   2026-12-22 — An owner's provider key goes only to the host it was saved for (services/ai/key-binding.ts):
+ *     after a change of address it is held, auth.key_held says so, and the owner allows it
+ *     (confirmOwnerProviderKeyHosts) or saves a key again (setOwnerProviderKey). A changed path keeps it, and
+ *     a key stored before this is bound when the provider is saved (security review portion 31, F-e3659c17ab).
+ *   2026-12-22 — An owner's provider key set or removed writes the ai_key_changed account event with
+ *     `decide:<id>` as the provider and its title (security review portion 31, coherence C8).
  *   2026-11-04 — A new id is always claimed with createMemoryIfAbsent: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — The provider count reads at most MAX_OWNER_PROVIDERS + 1 rows (codebase analysis 2026-11-03, item C1).
@@ -72,10 +81,14 @@
  *   v1.0.0 — 2026-09-23 — Initial: decision providers (wish decision-providers-laya-locally-beside-jev).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
-import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
+import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import {
+  assertHostsConfirmed, bindKey, heldKeysOf, keyHostsOf, openStoredKey, releaseHeldKeys, storedProvider, type HeldKey,
+} from '../ai/key-binding.js';
+import { encrypt, getEncryptionKey } from '../encryption.js';
 import { upsertPrivateRecord } from '../private-record.js';
 import { emitChange } from '../event-bus.js';
+import { recordAiKeyChanged } from '../ai/settings-trail.js';
 import { logger } from '../../utils/logger.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import {
@@ -256,7 +269,8 @@ export function parseProvider(
   const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 80) : id;
   const kind = raw.kind === 'local' ? 'local' : raw.kind === 'hosted' ? 'hosted' : null;
   if (!kind) problems.push("kind: 'hosted' or 'local'.");
-  const u = URL.canParse(String(raw.url ?? '')) ? new URL(String(raw.url)) : null;
+  // Text alone is an address: a list of one reads as its item, and the key check would not see it.
+  const u = typeof raw.url === 'string' && URL.canParse(raw.url) ? new URL(raw.url) : null;
   const url = u && (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.toString() : '';
   if (!url) problems.push('url: the full http(s) address of the /v1/systemone endpoint, with no credentials in it.');
   if (url && kind === 'hosted' && url.startsWith('http:')) problems.push('url: a hosted provider is reached over https.');
@@ -369,16 +383,25 @@ export function nodeProviders(config: AimeatConfig): DecisionProvider[] {
   return out;
 }
 
-/** The owner's own providers, as stored. A record that no longer parses is skipped and logged. */
+/**
+ * The owner's own providers, as stored. A record that no longer parses, or that names another id than
+ * its key, is no provider: it is skipped and logged.
+ */
 async function ownerProviders(storage: Storage, ownerGhii: string): Promise<DecisionProvider[]> {
   const rows = await storage.listMemory(ownerGhii, { prefix: PROVIDER_PREFIX });
   const out: DecisionProvider[] = [];
   for (const r of rows) {
     const p = parseProvider(r.value, 'owner', { allowEnv: false });
-    if (p.provider) out.push(p.provider);
-    else logger.warn('[decide] an owner provider record no longer parses', { owner: ownerGhii, key: r.key, problems: p.problems });
+    if (p.provider && r.key === `${PROVIDER_PREFIX}${p.provider.id}`) out.push(p.provider);
+    else logger.warn('[decide] an owner provider record no longer parses or names another id', { owner: ownerGhii, key: r.key, problems: p.problems });
   }
   return out;
+}
+
+/** One provider of the owner's own, whether or not the node has one of that id too; null when there is none. */
+export async function ownerProvider(storage: Storage, ownerGhii: string, id: string): Promise<DecisionProvider | null> {
+  const stored = PROVIDER_ID_RE.test(id) ? await storedProvider(storage, ownerGhii, PROVIDER_PREFIX, id) : undefined;
+  return stored ? parseProvider(stored, 'owner', { allowEnv: false }).provider : null;
 }
 
 /** Every provider this owner may use: the node's first, then their own. */
@@ -388,11 +411,7 @@ export async function listProviders(storage: Storage, config: AimeatConfig, owne
 
 export async function getProvider(storage: Storage, config: AimeatConfig, ownerGhii: string, id: string): Promise<DecisionProvider | null> {
   const node = nodeProviders(config).find(p => p.id === id);
-  if (node) return node;
-  if (!PROVIDER_ID_RE.test(id)) return null;
-  const rec = await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`);
-  if (!rec) return null;
-  return parseProvider(rec.value, 'owner', { allowEnv: false }).provider;
+  return node ?? ownerProvider(storage, ownerGhii, id);
 }
 
 /** The provider an owner who chose none gets. */
@@ -531,13 +550,92 @@ export function assertProviderReachable(provider: DecisionProvider, config?: Aim
     : `The decision provider '${provider.id}' is at ${host}, on this machine. The operator lets the node reach it by adding ${new URL(provider.url).origin} to AIMEAT_DECIDE_PROVIDER_EGRESS.`);
 }
 
-/** The key of an owner's own provider, decrypted, or null. Never logged, never returned by a door. */
-export async function readOwnerProviderKey(storage: Storage, config: AimeatConfig, ownerGhii: string, id: string): Promise<string | null> {
-  const enc = (await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`))?.value as { encrypted?: unknown } | undefined;
-  if (typeof enc?.encrypted !== 'string' || !enc.encrypted) return null;
+/** An owner's provider, as far as its key needs it: the record it is stored under and where it goes. */
+type KeyedProvider = Pick<DecisionProvider, 'id' | 'title' | 'url'>;
+
+/** The host this provider sends its key to, by the rule every provider key follows (ai/key-binding.ts). */
+const keyHostOf = (storage: Storage, ownerGhii: string, url: unknown): Promise<string[] | null> =>
+  keyHostsOf(storage, ownerGhii, { baseUrl: url });
+
+/** The node's encryption key, or the refusal every key of a decision provider meets without one. */
+function encryptionKeyOf(config: AimeatConfig): NonNullable<ReturnType<typeof getEncryptionKey>> {
   const encKey = getEncryptionKey(config);
   if (!encKey) throw new DecideError('ENCRYPTION_NOT_CONFIGURED', 503, 'Encryption key not configured. Set AIMEAT_ENCRYPTION_KEY or AIMEAT_TOTP_ENCRYPTION_KEY.');
-  return decrypt(enc.encrypted, encKey);
+  return encKey;
+}
+
+/**
+ * The key of an owner's own provider, decrypted, or null: none is saved, or the saved one was given for
+ * another host than `p.url`, where the request goes, and is held (ownerProviderKeyState). Never logged,
+ * never in an answer.
+ */
+export const readOwnerProviderKey = (storage: Storage, config: AimeatConfig, ownerGhii: string, p: KeyedProvider): Promise<string | null> =>
+  openStoredKey(storage, () => encryptionKeyOf(config), ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`, { type: 'openai-compatible', baseUrl: p.url });
+
+/** What is held for this provider when its key was saved for another host than it sends to now. */
+async function heldKeyOf(storage: Storage, ownerGhii: string, p: KeyedProvider, rec: MemoryRecord | null | undefined): Promise<HeldKey | undefined> {
+  return rec ? heldKeysOf(p.id, p.title, [rec], await keyHostOf(storage, ownerGhii, p.url), rec.key) : undefined;
+}
+
+/** Whether one of the owner's own providers has a key it may send, and what is held when it is not sent. */
+export async function ownerProviderKeyState(storage: Storage, ownerGhii: string, p: KeyedProvider): Promise<{ hasKey: boolean; held?: HeldKey }> {
+  const rec = await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`);
+  const held = await heldKeyOf(storage, ownerGhii, p, rec);
+  return { hasKey: !!rec && !held, ...(held ? { held } : {}) };
+}
+
+/** A provider key as the owner sends it, checked. */
+function ownKeyOf(raw: unknown): string {
+  if (typeof raw !== 'string' || raw.trim().length < 4 || raw.length > 512 || /\s/.test(raw.trim())) {
+    throw new DecideError('INVALID_PROVIDER', 400, 'api_key: one token as the provider issued it, no spaces.');
+  }
+  return raw.trim();
+}
+
+/** Store a checked key, bound to the host the provider sends to, and write the account event. */
+async function storeOwnerProviderKey(
+  storage: Storage, ownerGhii: string, p: KeyedProvider, key: string, encKey: Buffer, acting: { by?: string },
+): Promise<void> {
+  const hosts = await keyHostOf(storage, ownerGhii, p.url);
+  await upsertPrivateRecord(storage, ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`,
+    { encrypted: encrypt(key, encKey), set_at: new Date().toISOString(), ...(hosts ? { hosts } : {}) }, ['decide', 'secret']);
+  await recordAiKeyChanged(storage, ownerGhii, { action: 'set', provider: `decide:${p.id}`, title: p.title, by: acting.by });
+}
+
+/** One of the owner's own providers as stored, or the 404 of the key endpoint. */
+async function ownProviderOf(storage: Storage, ownerGhii: string, rawId: string): Promise<DecisionProvider> {
+  const id = providerIdOf(rawId);
+  const p = id ? await ownerProvider(storage, ownerGhii, id) : null;
+  if (!p) throw new DecideError('NOT_FOUND', 404, 'No decision provider of yours has that id.');
+  return p;
+}
+
+/** Set the key of one of the owner's own providers, without sending the whole provider again. */
+export async function setOwnerProviderKey(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, apiKey: unknown, acting: { by?: string } = {},
+): Promise<void> {
+  const p = await ownProviderOf(storage, ownerGhii, rawId);
+  if (p.auth.type !== 'key') throw new DecideError('INVALID_PROVIDER', 400, `The decision provider '${p.id}' takes no key. Save it with auth { type: 'key' } first.`);
+  await storeOwnerProviderKey(storage, ownerGhii, p, ownKeyOf(apiKey), encryptionKeyOf(config), acting);
+  emitChange('ai-decisions', ownerGhii);
+}
+
+/**
+ * The owner confirms that the key held for a provider of theirs may go to the host it sends to now.
+ * `rawHosts` are the hosts the owner was shown; when the provider names another by now, the refusal says
+ * which and nothing changes. Answers whether a key was released.
+ */
+export async function confirmOwnerProviderKeyHosts(
+  storage: Storage, ownerGhii: string, rawId: string, rawHosts: unknown, acting: { by?: string } = {},
+): Promise<boolean> {
+  const p = await ownProviderOf(storage, ownerGhii, rawId);
+  const hosts = await keyHostOf(storage, ownerGhii, p.url) ?? [];
+  assertHostsConfirmed(rawHosts, hosts, 'GET /v1/ai/decide/providers');
+  const rec = await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`);
+  if (!await releaseHeldKeys(storage, ownerGhii, rec ? [rec] : [], hosts)) return false;
+  await recordAiKeyChanged(storage, ownerGhii, { action: 'confirmed', provider: `decide:${p.id}`, title: p.title, by: acting.by });
+  emitChange('ai-decisions', ownerGhii);
+  return true;
 }
 
 /**
@@ -545,7 +643,7 @@ export async function readOwnerProviderKey(storage: Storage, config: AimeatConfi
  * name always means one address. `api_key` is stored encrypted beside it and never read back.
  */
 export async function putOwnerProvider(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, body: unknown,
+  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, body: unknown, acting: { by?: string } = {},
 ): Promise<DecisionProvider> {
   // The id is read once, here, and every line below sees that one (providerIdOf).
   const id = providerIdOf(rawId);
@@ -569,14 +667,7 @@ export async function putOwnerProvider(
     const hasKey = typeof apiKey === 'string' || !!(await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`));
     if (!hasKey) throw new DecideError('INVALID_PROVIDER', 400, "auth is 'key', so send the provider's key as api_key.");
   }
-  let encKey: ReturnType<typeof getEncryptionKey> = null;
-  if (apiKey !== undefined) {
-    if (typeof apiKey !== 'string' || apiKey.trim().length < 4 || apiKey.length > 512 || /\s/.test(apiKey.trim())) {
-      throw new DecideError('INVALID_PROVIDER', 400, 'api_key: one token as the provider issued it, no spaces.');
-    }
-    encKey = getEncryptionKey(config);
-    if (!encKey) throw new DecideError('ENCRYPTION_NOT_CONFIGURED', 503, 'Encryption key not configured. Set AIMEAT_ENCRYPTION_KEY or AIMEAT_TOTP_ENCRYPTION_KEY.');
-  }
+  const newKey = apiKey === undefined ? null : { key: ownKeyOf(apiKey), encKey: encryptionKeyOf(config) };
   const { source: _s, dataStatement: _d, ...stored } = p.provider;
   void _s; void _d;
   const providerValue = () => ({ spec: 'aimeat.decision-provider/v1', ...stored, updatedAt: new Date().toISOString() });
@@ -596,21 +687,33 @@ export async function putOwnerProvider(
       throw tooMany();
     }
   }
-  if (typeof apiKey === 'string' && encKey) {
-    await upsertPrivateRecord(storage, ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`,
-      { encrypted: encrypt(apiKey.trim(), encKey), set_at: new Date().toISOString() }, ['decide', 'secret']);
+  // A key stored before the binding belongs to the address the provider has until this write.
+  // With no address to read there, nothing says where the key went: it is held until the owner allows it.
+  if (existing) {
+    const hostsBefore = await keyHostOf(storage, ownerGhii, isObj(existing.value) ? existing.value.url : null) ?? [];
+    await bindKey(storage, ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`, hostsBefore);
   }
+  if (newKey) await storeOwnerProviderKey(storage, ownerGhii, p.provider, newKey.key, newKey.encKey, acting);
   if (!created) await upsertPrivateRecord(storage, ownerGhii, key, providerValue(), ['decide', 'provider']);
   emitChange('ai-decisions', ownerGhii);
   return p.provider;
 }
 
 /** Remove an owner's provider and its key. A choice that named it is cleared with it. */
-export async function deleteOwnerProvider(storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string): Promise<boolean> {
+export async function deleteOwnerProvider(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, acting: { by?: string } = {},
+): Promise<boolean> {
   const id = providerIdOf(rawId);
-  if (!id || !(await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`))) return false;
+  const rec = id ? await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`) : null;
+  if (!id || !rec) return false;
   await storage.deleteMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`);
-  if (await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`)) await storage.deleteMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`);
+  if (await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`)) {
+    await storage.deleteMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`);
+    const title = (rec.value as { title?: unknown } | null)?.title;
+    await recordAiKeyChanged(storage, ownerGhii, {
+      action: 'removed', provider: `decide:${id}`, ...(typeof title === 'string' ? { title } : {}), by: acting.by,
+    });
+  }
   const choice = await readProviderChoice(storage, ownerGhii);
   if (choice.default === id || Object.values(choice.agents).includes(id)) {
     await writeProviderChoice(storage, config, ownerGhii, {
@@ -622,13 +725,13 @@ export async function deleteOwnerProvider(storage: Storage, config: AimeatConfig
   return true;
 }
 
-/** A provider as a door shows it: never a key, only whether one is set. */
-export function providerView(p: DecisionProvider, hasKey?: boolean): Record<string, unknown> {
+/** A provider as an endpoint shows it: never a key, only whether one is set, and what is held. */
+export function providerView(p: DecisionProvider, hasKey?: boolean, held?: HeldKey): Record<string, unknown> {
   return {
     id: p.id, title: p.title, kind: p.kind, source: p.source, url: p.url, model: p.model,
     auth: {
       type: p.auth.type, ...(p.auth.env ? { env: p.auth.env } : {}), ...(p.auth.optional ? { optional: true } : {}),
-      ...(p.source === 'owner' && p.auth.type === 'key' ? { has_key: !!hasKey } : {}),
+      ...(p.source === 'owner' && p.auth.type === 'key' ? { has_key: !!hasKey && !held, ...(held ? { key_held: held } : {}) } : {}),
     },
     limits: { context_tokens: p.limits.contextTokens, max_choice_options: p.limits.maxChoiceOptions, score_levels: p.limits.scoreLevels },
     capabilities: p.capabilities,
@@ -645,11 +748,12 @@ export async function providersView(storage: Storage, config: AimeatConfig, owne
   providers: Record<string, unknown>[]; default: string; node_default: string; agents: Record<string, string>; this_agent?: string;
 }> {
   const [all, choice] = await Promise.all([listProviders(storage, config, ownerGhii), readProviderChoice(storage, ownerGhii)]);
-  const keys = new Set((await storage.listMemoryMeta(ownerGhii, { prefix: PROVIDER_KEY_PREFIX })).map(m => m.key.slice(PROVIDER_KEY_PREFIX.length)));
+  const keys = new Map((await storage.listMemory(ownerGhii, { prefix: PROVIDER_KEY_PREFIX })).map(r => [r.key.slice(PROVIDER_KEY_PREFIX.length), r]));
   const nodeDefault = nodeDefaultProvider(config).id;
   const effective = choice.default ?? nodeDefault;
   return {
-    providers: all.map(p => providerView(p, keys.has(p.id))),
+    providers: await Promise.all(all.map(async p => providerView(p, keys.has(p.id),
+      p.source === 'owner' ? await heldKeyOf(storage, ownerGhii, p, keys.get(p.id)) : undefined))),
     default: effective,
     node_default: nodeDefault,
     agents: choice.agents,

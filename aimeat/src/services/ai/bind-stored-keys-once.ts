@@ -1,0 +1,109 @@
+/**
+ * @file src/services/ai/bind-stored-keys-once.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The keys stored before a key carried its hosts, bound once at the start of the node.
+ *
+ *   A provider key goes only to the hosts it was given for (key-binding.ts), and a key saved before
+ *   2026-12-22 has none written on it. It is bound at its first use, but until then a provider record
+ *   changed through the memory API takes the unused key along to its new address. This step closes that
+ *   time: before the node answers its first request, every stored key without hosts gets the hosts its
+ *   provider sends to at that moment. That is where the key goes today, so every key keeps paying and
+ *   nobody has to do anything.
+ *
+ *   EVERY KIND. The owner's key and their agents' keys for an AI provider (their own, an extension's,
+ *   the node's), a decision provider's key, the older key `openrouter.apikey` and the agents' older
+ *   keys. The older ones follow the rules of the migration (provider-store.ts bindLegacyKeys).
+ *
+ *   WHAT IS LEFT. A key whose provider names no address (the provider is gone, the extension is not
+ *   installed) is counted and left unbound: nothing sends it today, and the first use binds it. So does
+ *   a key that arrives after this step without hosts, from an import or a restored backup.
+ *
+ *   A key that has its hosts is never touched, so a run that stopped in the middle goes on from where
+ *   it was, and a key set or allowed meanwhile stays as the owner left it.
+ * @structure BIND_STORED_AI_KEYS_KEY · bindStoredAiKeysOnce
+ * @usage await bindStoredAiKeysOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
+ * @version-history
+ *   v1.0.1 — 2026-12-22 — A key of an id that the owner and the node both have is bound to the owner's
+ *     provider, which a call uses first; it was bound to the node's and then held (security review portion 31).
+ *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, the key kept its old address only from its first use).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
+import { ownerProvider, PROVIDER_KEY_PREFIX as DECISION_KEY_PREFIX } from '../decide/providers.js';
+import { claimOnceOnlyStep } from '../once-only-step.js';
+import {
+  AGENT_KEY_PREFIX, OLDER_AGENT_KEY_PREFIX, PROVIDER_KEY_PREFIX, bindKey, boundHostsOf, keyHostsOf, storedProvider,
+  type KeyDestination,
+} from './key-binding.js';
+import { isObj } from './provider-common.js';
+import { bindLegacyKeys } from './provider-store.js';
+import { nodeAiProviders, PROVIDER_PREFIX } from './providers.js';
+
+export const BIND_STORED_AI_KEYS_KEY = 'migrations.ai-keys-bound-to-hosts.v1';
+
+/** How many accounts are read and written side by side. */
+const ACCOUNTS_AT_ONCE = 16;
+
+const OLDER_KEY = 'openrouter.apikey';
+const isOlder = (key: string): boolean => key === OLDER_KEY || key.startsWith(OLDER_AGENT_KEY_PREFIX);
+
+/** A stored key with nothing written on it about where it may go. */
+const isUnbound = (r: MemoryRecord): boolean => isObj(r.value) && !!r.value.encrypted && !boundHostsOf(r.value);
+
+/** Bind every stored AI key that has no hosts to the hosts its provider has now. Runs once on a node. */
+export async function bindStoredAiKeysOnce(
+  storage: Storage, config: AimeatConfig,
+): Promise<{ ran: boolean; bound: number; unknown: number }> {
+  const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, BIND_STORED_AI_KEYS_KEY);
+  if (!claim) return { ran: false, bound: 0, unknown: 0 };
+  try {
+    const unbound = async (): Promise<MemoryRecord[]> => {
+      const lists = await Promise.all([PROVIDER_KEY_PREFIX, AGENT_KEY_PREFIX, DECISION_KEY_PREFIX, OLDER_KEY]
+        .map(prefix => storage.listAllMemory({ prefix, archived: 'include' })));
+      return lists.flatMap(l => l.items).filter(isUnbound);
+    };
+    const before = await unbound();
+    const nodeProviders = new Map(nodeAiProviders(config).map(p => [p.id, p]));
+
+    // The provider a key is for is the one a call uses it with. The owner's key belongs to the owner's
+    // own provider and to no other. An agent's goes to the owner's provider of that id, which a call
+    // finds first, else to the node's: the operator may have added an id the owner already had.
+    const destination = async (r: MemoryRecord): Promise<KeyDestination> => {
+      if (r.key.startsWith(DECISION_KEY_PREFIX)) {
+        return { baseUrl: (await ownerProvider(storage, r.ownerGaii, r.key.slice(DECISION_KEY_PREFIX.length)))?.url };
+      }
+      // `ai.apikey.agent.<agent>.<id>`: neither an agent's name nor a provider's id has a dot in it.
+      const ofAnAgent = r.key.startsWith(AGENT_KEY_PREFIX);
+      const id = ofAnAgent ? r.key.slice(r.key.lastIndexOf('.') + 1) : r.key.slice(PROVIDER_KEY_PREFIX.length);
+      return await storedProvider(storage, r.ownerGaii, PROVIDER_PREFIX, id) ?? (ofAnAgent ? nodeProviders.get(id) : undefined) ?? {};
+    };
+
+    const byOwner = new Map<string, MemoryRecord[]>();
+    for (const r of before) byOwner.set(r.ownerGaii, [...(byOwner.get(r.ownerGaii) ?? []), r]);
+    const bindAccount = async ([owner, records]: [string, MemoryRecord[]]): Promise<void> => {
+      // The older keys first: a copy of the older key in a migrated provider is bound with it.
+      if (records.some(r => isOlder(r.key))) await bindLegacyKeys(storage, config, owner);
+      for (const r of records) {
+        if (isOlder(r.key)) continue;
+        const hosts = await keyHostsOf(storage, owner, await destination(r));
+        if (hosts) await bindKey(storage, owner, r.key, hosts);
+      }
+    };
+    // Accounts side by side, because the node waits for this step; one account's keys in order.
+    const accounts = [...byOwner];
+    for (let i = 0; i < accounts.length; i += ACCOUNTS_AT_ONCE) {
+      await Promise.all(accounts.slice(i, i + ACCOUNTS_AT_ONCE).map(bindAccount));
+    }
+
+    const unknown = (await unbound()).length;
+    const bound = Math.max(0, before.length - unknown);
+    if (before.length) logger.info('[ai] the stored AI keys are bound to the addresses they go to now', { bound, unknown });
+    await claim.finish({ at: new Date().toISOString(), bound, unknown });
+    return { ran: true, bound, unknown };
+  } catch (err) {
+    await claim.release();
+    throw err;
+  }
+}

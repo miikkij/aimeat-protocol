@@ -20,6 +20,8 @@
  *   key can be tested again; a pass marks it `ok` and records when it was tested.
  * @structure testProvider · silentWav
  * @version-history
+ *   v1.3.2 — 2026-12-22 — The speech test names the agent that runs it, as the other tests do, so its key
+ *     and its daily cap apply (security review portion 31, F-2fc13432d1).
  *   v1.3.1 — 2026-12-02 — The image test names no size: models whose smallest picture is larger than
  *     256x256, or which take a resolution tier, refused the fixed one.
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
@@ -36,7 +38,7 @@ import { transcribeForOwner } from './transcription.js';
 import { embedForOwner } from './embed.js';
 import { streamSpeech } from './voice.js';
 import { AiCompletionError } from './errors.js';
-import { clearHealth } from './health.js';
+import { accountScope, clearHealth } from './health.js';
 import { persistHealth } from './provider-store.js';
 import { providerIdOf } from './provider-common.js';
 import type { CallerClass } from './policy.js';
@@ -98,6 +100,7 @@ export async function testProvider(
   await requireAiCallTurnOnNode(config, gaii, undefined);
   // What the process knew no longer holds: the owner is testing, maybe after a new key.
   clearHealth(gaii, id);
+  clearHealth(accountScope(gaii), id);
   const who = {
     appId: APP_ID, provider: id, fallback: false,
     ...(input.agent ? { agent: input.agent } : {}),
@@ -123,7 +126,7 @@ export async function testProvider(
     let done: Record<string, unknown> | undefined;
     await streamSpeech(storage, config, gaii, {
       input: 'ok', app_id: APP_ID, provider: id, response_format: 'mp3', speed: 1, ...counted,
-      caller: input.caller, ...(input.verifiedApp ? { verifiedApp: input.verifiedApp } : {}),
+      ...(input.agent ? { agent: input.agent } : {}), caller: input.caller, ...(input.verifiedApp ? { verifiedApp: input.verifiedApp } : {}),
     }, AbortSignal.timeout(60_000), async (e) => { if (e.type === 'done') done = e; });
     model = String(done?.model ?? ''); cost = typeof done?.cost_usd === 'number' ? done.cost_usd : 0;
     keySource = (done?.key_source as ProviderTestResult['key_source'] | undefined) ?? 'own';

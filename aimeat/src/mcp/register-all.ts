@@ -24,6 +24,8 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-22 — registerAiProviderTools gets the caller, so an app reads no name of the owner's agents
+ *     (security review portion 31).
  *   2026-12-23 — registerLearnedRuleTool (aimeat_learned_rule: a correction as a rule for every AI, mcp/learned-rules.ts).
  *   2026-12-23 — registerMatterTool (aimeat_matter: one thing two people settle together, mcp/matters.ts).
  *   2026-12-22 — registerAppTemplateProposalTools takes the session's caller, for the room in a full bin.
@@ -415,7 +417,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerAiVoiceTools(mcp, storage, config, agentGaii);
     registerAiPolicyTools(mcp, storage, config, agentGaii);
     registerAiGenRulesTools(mcp, storage, config, agentGaii);
-    registerAiProviderTools(mcp, storage, config, agentGaii);
+    registerAiProviderTools(mcp, storage, config, agentGaii, caller);
     registerAiCapabilityTools(mcp, storage, config, agentGaii);
     registerAgentCapabilityTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, caller);
     registerAgentMessageTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);

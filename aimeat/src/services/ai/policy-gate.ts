@@ -18,6 +18,9 @@
  *   - loadPolicyDecision() — the decision for one call, refusing an empty intersection
  *   - chooseModel() — the model under that decision
  * @version-history
+ *   v1.3.0 — 2026-12-22 — The app's own list is read as the calling app's only when its grant names it;
+ *     an app a call names in `app_id` goes through the app read gate (security review portion 31,
+ *     F-92d99a101c).
  *   v1.0.0 — 2026-09-28 — Initial (V2 of the System 2 plan).
  *   v1.2.0 — 2026-11-07 — The operator's list (ai.allowed_models) is the first layer of every decision.
  *   v1.1.0 — 2026-09-28 — The node's pick reads the model catalogue for what a custom list's model serves (V4).
@@ -62,7 +65,7 @@ export async function loadPolicyDecision(
   const recommended = recommendedModelsOf(config);
   const [owner, appModels] = await Promise.all([
     readOwnerAiPolicy(storage, gaii),
-    appModelsOf(storage, gaii, ctx.verifiedApp ?? ctx.appId),
+    appModelsOf(storage, gaii, ctx.verifiedApp ?? ctx.appId, { verified: !!ctx.verifiedApp }),
   ]);
   const decision = effectivePolicy(recommended, owner, {
     capability: ctx.capability, caller: ctx.caller,

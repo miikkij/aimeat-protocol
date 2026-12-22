@@ -27,8 +27,28 @@
  *   PROVIDER_KEY_PREFIX · agentProviderKeyRecord · readOwnerProviderKey · readAgentProviderKey ·
  *   providersForOwner · syncLegacyProvider · putOwnerAiProvider · deleteOwnerAiProvider ·
  *   setOwnerProviderKey · deleteOwnerProviderKey · ownerKeyIds · setAgentProviderKey ·
- *   agentProviderKeys · aiProvidersView · knownProviderIds · persistHealth
+ *   agentProviderKeys · providerViewWithKeys · aiProvidersView · knownProviderIds · persistHealth
  * @version-history
+ *   2026-12-22 — A key is read for the provider the call was planned with, never for the record read again,
+ *     and the keys of an id the owner and the node both have belong to the owner's provider in the view,
+ *     the confirmation and an agent's keys (security review portion 31).
+ *   2026-12-22 — Calls that move the older settings at the same moment write the provider once; with more
+ *     than ten at once one failed on the writes of the others.
+ *   2026-12-22 — A provider removed with its keys writes the account event of each removed key.
+ *   2026-12-22 — A key goes only to the hosts it was given for (key-binding.ts): a provider moved to
+ *     another address or type is not sent it until the owner sets it again or confirms
+ *     (confirmProviderKeyHosts), and the view says so in auth.key_held. A key the owner sets or removes
+ *     ends the legacy key, which came back at the next change of the budget. An agent's OpenRouter key
+ *     is no longer sent to a migrated provider at another address. The limit of 20 providers holds on
+ *     saves sent side by side, one capability is changed on the record as stored
+ *     (updateOwnerProviderCapability), and every key and provider change writes its account event
+ *     (security review portion 31: F-b59ec4d154, F-e3659c17ab, F-0ab4094c3f, F-0e9d23d4d1, F-6fd820fed0, C8).
+ *   2026-12-22 — providerViewWithKeys, for every answer that shows a provider after a change; the event
+ *     of a key change names the provider's title; an agent's held key says so in agentProviderKeys.
+ *   2026-12-22 — The migrated provider moves with its keys bound first and the old provider removed last,
+ *     so requests side by side never bind a key to the new address, and a copy of the older key goes only
+ *     where the providers that held it sent it. A held key an agent has for a provider of the node is
+ *     shown and can be confirmed. An app is told that a key is held, never which agents have one.
  *   2026-11-07 — aiProvidersView: routing.agent_model, the asked agent's own text model.
  *   2026-11-04 — The provider count reads at most MAX_OWNER_PROVIDERS rows (codebase analysis 2026-11-03, item C1).
  *   v1.4.1 — 2026-11-01 — free_model reads freeModelOf/freeLastResortOf: none in eu-only (ai.region_mode); openrouter_region carries the mode.
@@ -57,12 +77,16 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
+import { encrypt, getEncryptionKey } from '../encryption.js';
 import { upsertPrivateRecord, updatePrivateRecord } from '../private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { recordAccountEvent } from '../account/events.js';
-import { readAgentKey } from '../agent/ai-keys.js';
+import { agentKeyRecord } from '../agent/ai-keys.js';
+import { recordAiKeyChanged, recordAiSettingsApplied } from './settings-trail.js';
+import {
+  PROVIDER_KEY_PREFIX, AGENT_KEY_PREFIX, bindKey, bindUnboundKeys, bindOlderAgentKeys, boundHostsOf, heldKeysOf, isKeyHeld, keyHostsOf,
+  olderAgentKeyHosts, olderKeyHosts, openStoredKey, providerKeyRecords, storedProvider, assertHostsConfirmed, releaseHeldKeys,
+} from './key-binding.js';
 import { resolveModelFor, type ModelRole } from './model-defaults.js';
 import { logger } from '../../utils/logger.js';
 import { freeLastResortOf, freeModelOf, regionView } from './openrouter-region.js';
@@ -84,8 +108,7 @@ import { aiProviderDeclarationOf } from '../extension/ai-provider-declaration.js
 import { FIXED_BASE_URLS, isFixedType, type AiCapability } from './types.js';
 import { nodeOpenRouterKey } from './node-openrouter-key.js';
 
-export const PROVIDER_KEY_PREFIX = 'ai.apikey.provider.';
-const AGENT_KEY_PREFIX = 'ai.apikey.agent.';
+export { PROVIDER_KEY_PREFIX };
 const LEGACY_SETTINGS = 'openrouter.settings';
 const LEGACY_KEY = 'openrouter.apikey';
 const SPEC = 'aimeat.ai-provider/v1';
@@ -98,41 +121,55 @@ function encKeyOf(config: AimeatConfig): Buffer {
   return k;
 }
 
-function decryptRecord(config: AimeatConfig, value: unknown): string | null {
-  const enc = isObj(value) ? value.encrypted : undefined;
-  return typeof enc === 'string' && enc ? decrypt(enc, encKeyOf(config)) : null;
-}
-
-/** The owner's key for one of their providers, decrypted, or null. Never logged, never returned by an endpoint. */
-export async function readOwnerProviderKey(storage: Storage, config: AimeatConfig, ownerGhii: string, id: string): Promise<string | null> {
-  return decryptRecord(config, (await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`))?.value);
-}
+/**
+ * The owner's key for the provider a call is about to go to, decrypted, or null: none is set, or the
+ * one that is was given for another address than `p` names (key-binding.ts openStoredKey). `p` is the
+ * provider the request is made with. Never logged, never returned by an endpoint.
+ */
+export const readOwnerProviderKey = (
+  storage: Storage, config: AimeatConfig, ownerGhii: string, p: Pick<AiProvider, 'id' | 'type' | 'baseUrl' | 'extension'>,
+): Promise<string | null> => openStoredKey(storage, () => encKeyOf(config), ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`, p);
 
 /**
- * An agent's own key for this provider, or null. Its record for the provider's id first. The legacy
- * OpenRouter key an agent may hold (`openrouter.apikey.agent.<name>`) and an agent key for the id
- * `openrouter` apply to an OpenRouter provider at OpenRouter's fixed address, and to the owner's
- * migrated provider, which is where that key went before providers existed. Nowhere else.
+ * An agent's own key for this provider, or null. Its record for the provider's id first. An OpenRouter
+ * key the agent holds, for the id `openrouter` or in the older record `openrouter.apikey.agent.<name>`,
+ * applies to an OpenRouter provider at OpenRouter's fixed address. The older record alone also goes to
+ * the owner's migrated provider at another address, which is where it went before providers existed,
+ * and only when it was set before a key carried its hosts (security review portion 31, F-0ab4094c3f).
+ * A key given for another address is held (key-binding.ts).
  */
 export async function readAgentProviderKey(
   storage: Storage, config: AimeatConfig, ownerGhii: string, agent: string, p: AiProvider,
 ): Promise<string | null> {
   if (!isValidAgentName(agent)) return null;
-  const own = decryptRecord(config, (await storage.getMemory(ownerGhii, agentProviderKeyRecord(agent, p.id)))?.value);
+  const read = (key: string, bindTo?: () => Promise<string[]>) => openStoredKey(storage, () => encKeyOf(config), ownerGhii, key, p, bindTo);
+  const own = await read(agentProviderKeyRecord(agent, p.id));
   if (own) return own;
   const atOpenRouter = p.type === 'openrouter' && p.baseUrl === fixedBaseUrlOf(config, 'openrouter');
   if (!atOpenRouter && !p.legacy) return null;
-  if (p.id !== 'openrouter') {
-    const byType = decryptRecord(config, (await storage.getMemory(ownerGhii, agentProviderKeyRecord(agent, 'openrouter')))?.value);
+  if (atOpenRouter && p.id !== 'openrouter') {
+    const byType = await read(agentProviderKeyRecord(agent, 'openrouter'));
     if (byType) return byType;
   }
-  return readAgentKey(storage, config, ownerGhii, agent, 'openrouter');
+  // It goes to OpenRouter and to the migrated provider, so its first use at one binds it to both.
+  return read(agentKeyRecord('openrouter', agent), async () => {
+    const migrated = p.legacy ? p : (await ownerProviderRecords(storage, config, ownerGhii)).find(o => o.legacy);
+    return olderAgentKeyHosts(migrated ? await keyHostsOf(storage, ownerGhii, migrated) ?? [] : []);
+  });
 }
 
-/** The ids of the owner's providers that have a key set. */
+/**
+ * The ids the owner has a key set for: a held one does not count. One whose provider is not stored
+ * counts as set, and no call sends it (openStoredKey needs a provider to send it to).
+ */
 export async function ownerKeyIds(storage: Storage, ownerGhii: string): Promise<Set<string>> {
-  const meta = await storage.listMemoryMeta(ownerGhii, { prefix: PROVIDER_KEY_PREFIX });
-  return new Set(meta.map(m => m.key.slice(PROVIDER_KEY_PREFIX.length)));
+  const out = new Set<string>();
+  for (const { key } of await storage.listMemoryMeta(ownerGhii, { prefix: PROVIDER_KEY_PREFIX })) {
+    const id = key.slice(PROVIDER_KEY_PREFIX.length);
+    const [rec, provider] = await Promise.all([storage.getMemory(ownerGhii, key), storedProvider(storage, ownerGhii, PROVIDER_PREFIX, id)]);
+    if (rec && (provider === null || (provider && !isKeyHeld(rec.value, await keyHostsOf(storage, ownerGhii, provider))))) out.add(id);
+  }
+  return out;
 }
 
 // ── the migration ─────────────────────────────────────────────────────────────────────────────────
@@ -152,8 +189,11 @@ function legacyRecord(
   const baseUrl = (typeof prefs.baseUrl === 'string' && prefs.baseUrl.trim() ? prefs.baseUrl.trim() : LEGACY_DEFAULT_URL[name]).replace(/\/+$/, '');
   const hasKey = isObj(key?.value) && typeof key.value.encrypted === 'string' && !!key.value.encrypted;
   const atOpenRouter = baseUrl === FIXED_BASE_URLS.openrouter;
+  // The owner set or removed this provider's key themselves (endLegacyKey): the provider stays, with
+  // its key as they left it, whatever the legacy records say about a key.
+  const ownKey = existing?.id === name && existing.legacy?.ownKey === true;
   // On the node's key with nothing of their own: no provider. They use the node's.
-  if (name === 'openrouter' && atOpenRouter && !hasKey) return null;
+  if (name === 'openrouter' && atOpenRouter && !hasKey && !ownKey) return null;
 
   const host = URL.canParse(baseUrl) ? new URL(baseUrl).hostname.toLowerCase() : '';
   // The types the node already gave these settings (services/ai/types.ts adapterTypeOf): LM Studio on
@@ -193,13 +233,17 @@ function legacyRecord(
     title: name === 'openrouter' ? 'OpenRouter' : name === 'lmstudio' ? 'LM Studio' : 'Custom provider',
     type, ...(type === 'openrouter' ? {} : { baseUrl }),
     // OpenRouter always needed a key; the other two worked without one.
-    auth: { type: hasKey || name === 'openrouter' ? 'key' : 'none' },
+    auth: { type: hasKey || name === 'openrouter' || (ownKey && existing.auth.type === 'key') ? 'key' : 'none' },
     capabilities, health,
-    legacy: { settingsVersion: settings?.version ?? null, keyVersion: key?.version ?? null, provider: name },
+    legacy: { settingsVersion: settings?.version ?? null, keyVersion: key?.version ?? null, provider: name, ...(ownKey ? { ownKey: true } : {}) },
     ...(problem ? { problem } : {}),
     updatedAt: at,
   };
 }
+
+/** The versions of the older settings and the older key a migrated provider was written from. */
+const legacyVersions = (record: Record<string, unknown>): unknown[] =>
+  (isObj(record.legacy) ? [record.legacy.settingsVersion ?? null, record.legacy.keyVersion ?? null] : []);
 
 async function removeProvider(storage: Storage, ownerGhii: string, id: string, onlyLegacyKey: boolean): Promise<void> {
   await storage.deleteMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`);
@@ -210,39 +254,117 @@ async function removeProvider(storage: Storage, ownerGhii: string, id: string, o
 /**
  * Keep the migrated provider in step with the legacy records. Returns the owner's providers as they
  * are after it. Writes only when something changed, so a call pays for one list read.
+ *
+ * SIDE BY SIDE. Two requests can move the provider at the same moment, and either can stop in the
+ * middle. So the order is: the hosts are written on the keys, then the new key and the new provider,
+ * and the old provider is removed last. A request that reads the providers at any moment finds the old
+ * one or the new one, and one that finds neither finds the hosts on the older key itself. Until
+ * 2026-12-22 the old one was removed first, and a second request bound the key to the new address.
  */
 export async function syncLegacyProvider(
   storage: Storage, config: AimeatConfig, ownerGhii: string,
   legacy: { settings: MemoryRecord | null; key: MemoryRecord | null }, owned: AiProvider[],
 ): Promise<AiProvider[]> {
-  const linked = owned.find(p => p.legacy);
-  const next = legacyRecord(config, legacy.settings, legacy.key, linked);
-  const nextId = next ? String(next.id) : null;
-  if (linked && linked.id !== nextId) {
-    await removeProvider(storage, ownerGhii, linked.id, true);
-    owned = owned.filter(p => p !== linked);
-  } else if (linked && linked.legacy?.settingsVersion === (legacy.settings?.version ?? null)
-    && linked.legacy?.keyVersion === (legacy.key?.version ?? null)) {
-    return owned;
-  }
-  if (!next || !nextId) return owned;
-  // The owner made or took over a provider with this id: it is theirs, and the legacy records no longer write it.
-  if (owned.some(p => p.id === nextId && !p.legacy)) return owned;
-  if (!linked && owned.length >= MAX_OWNER_PROVIDERS) return owned;
+  // More than one while a move is under way, or after one that stopped before its last step.
+  const marked = owned.filter(p => p.legacy);
+  const followed = (settings: MemoryRecord | null) => marked.find(p => p.id === legacyIdOf(settings)) ?? marked[0];
+  const asRead = legacyRecord(config, legacy.settings, legacy.key, followed(legacy.settings));
+  const idRead = asRead ? String(asRead.id) : null;
+  if (!marked.length && (!asRead || owned.some(p => p.id === idRead) || owned.length >= MAX_OWNER_PROVIDERS)) return owned;
+  if (marked.length === 1 && marked[0].id === idRead && marked[0].legacy?.settingsVersion === (legacy.settings?.version ?? null)
+    && marked[0].legacy?.keyVersion === (legacy.key?.version ?? null)) return owned;
 
-  const encrypted = isObj(legacy.key?.value) ? legacy.key.value.encrypted : undefined;
-  if (typeof encrypted === 'string' && encrypted) {
-    // The same ciphertext under the same node key: copied, never decrypted here.
-    await upsertPrivateRecord(storage, ownerGhii, `${PROVIDER_KEY_PREFIX}${nextId}`,
-      { encrypted, set_at: new Date().toISOString(), legacy: true }, ['ai', 'secret']);
-  } else {
-    const k = await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${nextId}`);
-    if (k && isObj(k.value) && k.value.legacy === true) await storage.deleteMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${nextId}`);
+  // Something changed. The step is decided on the two older records as they are stored now.
+  const [settings, storedKey] = await Promise.all([storage.getMemory(ownerGhii, LEGACY_SETTINGS), storage.getMemory(ownerGhii, LEGACY_KEY)]);
+  const linked = followed(settings);
+  const { key, hosts } = await boundLegacyKey(storage, ownerGhii, storedKey, marked, owned, legacyRecord(config, settings, storedKey, linked));
+  const next = legacyRecord(config, settings, key, linked);
+  const nextId = next ? String(next.id) : null;
+  const left = marked.filter(p => p.id !== nextId);
+  const rest = owned.filter(p => !left.includes(p));
+  const dropLeft = async (): Promise<void> => {
+    for (const p of left) {
+      // Read again: an owner who saved it meanwhile took it over, and then it is theirs and stays.
+      const now = (await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${p.id}`))?.value;
+      if (isObj(now) && isObj(now.legacy)) await removeProvider(storage, ownerGhii, p.id, true);
+    }
+  };
+  // The owner made or took over a provider with this id: it is theirs, and the legacy records no longer write it.
+  if (!next || !nextId || rest.some(p => p.id === nextId && !p.legacy)) {
+    await dropLeft();
+    return rest;
   }
-  await upsertPrivateRecord(storage, ownerGhii, `${PROVIDER_PREFIX}${nextId}`, next, ['ai', 'provider']);
+
+  const sameKey = !!linked && linked.legacy?.keyVersion === (key?.version ?? null);
+  const copyKey = `${PROVIDER_KEY_PREFIX}${nextId}`;
+  const encrypted = isObj(key?.value) ? key.value.encrypted : undefined;
+  const syncKey = async (): Promise<void> => {
+    if (typeof encrypted === 'string' && encrypted) {
+      // The same ciphertext under the same node key: copied, never decrypted here. A key the owner set
+      // on the provider themselves has no legacy mark and is left. So is a copy that is there with its
+      // hosts, which the owner may have allowed a new address meanwhile.
+      await updatePrivateRecord(storage, ownerGhii, copyKey, cur => (cur && (cur.legacy !== true || (cur.encrypted === encrypted && boundHostsOf(cur)))
+        ? UNCHANGED : { encrypted, set_at: new Date().toISOString(), legacy: true, hosts }), ['ai', 'secret']);
+      return;
+    }
+    const k = await storage.getMemory(ownerGhii, copyKey);
+    if (k && isObj(k.value) && k.value.legacy === true) await storage.deleteMemory(ownerGhii, copyKey);
+  };
+  // A new provider gets its key before its record, so a call beside this one never finds it without.
+  const isNew = !linked || linked.id !== nextId;
+  if (isNew) await syncKey();
+  // The record on its version: an owner who saved the provider, or set or removed its key, since it was
+  // read keeps what they wrote, and no legacy key is written over it. Health written meanwhile stays.
+  const ownKeyWhenRead = !isNew && linked.legacy?.ownKey === true;
+  let ours = false;
+  await updatePrivateRecord(storage, ownerGhii, `${PROVIDER_PREFIX}${nextId}`, cur => {
+    ours = !cur || (isObj(cur.legacy) && (cur.legacy.ownKey === true) === ownKeyWhenRead);
+    // Another request wrote this step already: writing it again only makes the others' writes collide.
+    const written = !!cur && JSON.stringify(legacyVersions(cur)) === JSON.stringify(legacyVersions(next));
+    return ours && !written ? { ...next, ...(cur?.health ? { health: cur.health } : {}) } : UNCHANGED;
+  }, ['ai', 'provider']);
+  // Copied again only when the legacy key itself changed: a change of the budget or of an agent's cap
+  // in the settings record never writes a key (F-b59ec4d154).
+  if (ours && !isNew && !sameKey && !ownKeyWhenRead) await syncKey();
+  await dropLeft();
+  if (!ours) return ownerProviderRecords(storage, config, ownerGhii);
   logger.info('[ai] the owner\'s legacy AI setting was written as a provider record', { owner: ownerGhii, provider: nextId, first: !linked });
   const parsed = parseAiProvider(next, 'owner', config, { allowEnv: false, stored: true }).provider;
-  return parsed ? [...owned.filter(p => p.id !== nextId), parsed] : owned;
+  return parsed ? [...rest.filter(p => p.id !== nextId), parsed] : rest;
+}
+
+/**
+ * The older key and the hosts it may go to, and those hosts written on every key that has none yet: on
+ * the older key itself, on the copies and the agents' keys of the providers that follow the settings
+ * (`marked`), and on the agents' older keys. `next` is where the settings point now, which decides only
+ * for an account whose key no provider has held.
+ */
+async function boundLegacyKey(
+  storage: Storage, ownerGhii: string, key: MemoryRecord | null, marked: AiProvider[], owned: AiProvider[], next: Record<string, unknown> | null,
+): Promise<{ key: MemoryRecord | null; hosts: string[] }> {
+  const before = new Set<string>();
+  for (const p of marked) {
+    const at = await keyHostsOf(storage, ownerGhii, p) ?? [];
+    await bindUnboundKeys(storage, ownerGhii, p.id, at);
+    for (const h of at) before.add(h);
+  }
+  // Moved before, when a provider follows the settings now or the owner has taken over the one that did:
+  // where the settings point today then says nothing about the keys from before.
+  const movedBefore = marked.length > 0 || owned.some(p => p.id !== next?.id && Object.hasOwn(LEGACY_DEFAULT_URL, p.id));
+  const unknownGoesTo = movedBefore ? [...before] : next ? await keyHostsOf(storage, ownerGhii, next) ?? [] : [];
+  await bindOlderAgentKeys(storage, ownerGhii, unknownGoesTo);
+  if (!key || !isObj(key.value) || !key.value.encrypted) return { key, hosts: [] };
+  const hosts = await olderKeyHosts(storage, ownerGhii, key) ?? unknownGoesTo;
+  if (boundHostsOf(key.value) || !hosts.length) return { key, hosts };
+  await bindKey(storage, ownerGhii, LEGACY_KEY, hosts);
+  return { key: await storage.getMemory(ownerGhii, LEGACY_KEY), hosts };
+}
+
+/** The same for an account nobody has read yet, at the start of the node (bind-stored-keys-once.ts). */
+export async function bindLegacyKeys(storage: Storage, config: AimeatConfig, ownerGhii: string): Promise<void> {
+  const owned = await ownerProviderRecords(storage, config, ownerGhii);
+  const [settings, key] = await Promise.all([storage.getMemory(ownerGhii, LEGACY_SETTINGS), storage.getMemory(ownerGhii, LEGACY_KEY)]);
+  await boundLegacyKey(storage, ownerGhii, key, owned.filter(p => p.legacy), owned, legacyRecord(config, settings, key));
 }
 
 /**
@@ -300,13 +422,13 @@ export function catalogCheck(p: AiProvider): { problems: string[]; warnings: str
   return { problems, warnings };
 }
 
-/**
- * The owner adds or replaces a provider of their own. An id the node uses is refused, so a name
- * means one provider. Writing takes over a migrated provider: the legacy records stop writing it.
- */
-export async function putOwnerAiProvider(
+/** The agent that acts for the owner in a write (account:security); absent, the person does. */
+export interface ActingFor { by?: string }
+
+/** An owner's provider as a save sends it, read and held to every rule of a save, or the refusal. */
+export async function checkOwnerProvider(
   storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, body: unknown,
-): Promise<AiProvider> {
+): Promise<{ id: string; provider: AiProvider }> {
   const id = providerIdOf(rawId);
   if (!id) throw new AiCompletionError('INVALID_PROVIDER', 400, PROVIDER_ID_PROBLEM, { problems: [PROVIDER_ID_PROBLEM] });
   if (nodeAiProviders(config).some(n => n.id === id) || id === NODE_OPENROUTER_ID) {
@@ -328,28 +450,101 @@ export async function putOwnerAiProvider(
     throw new AiCompletionError('INVALID_PROVIDER', 400, checked.problems.join(' '), { problems: checked.problems });
   }
   assertHostAllowed(config, p.provider);
+  return { id, provider: p.provider };
+}
+
+/**
+ * The owner adds or replaces a provider of their own. An id the node uses is refused, so a name
+ * means one provider. Writing takes over a migrated provider: the legacy records stop writing it.
+ * When the hosts it sends to change, the keys stored for it stay with the hosts they were given for
+ * and are not sent to the new ones until the owner sets or confirms them (key-binding.ts).
+ */
+export async function putOwnerAiProvider(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, body: unknown, acting: ActingFor = {},
+): Promise<AiProvider> {
+  const { id, provider } = await checkOwnerProvider(storage, config, ownerGhii, rawId, body);
   const key = `${PROVIDER_PREFIX}${id}`;
   const existing = await storage.getMemory(ownerGhii, key);
-  // `limit` stops the read at the ceiling: the comparison needs to know only whether there are that many.
-  if (!existing && (await storage.listMemoryMeta(ownerGhii, { prefix: PROVIDER_PREFIX, limit: MAX_OWNER_PROVIDERS })).length >= MAX_OWNER_PROVIDERS) {
-    throw new AiCompletionError('TOO_MANY_PROVIDERS', 409, `An account holds at most ${MAX_OWNER_PROVIDERS} AI providers of its own.`);
+  const tooMany = () => new AiCompletionError('TOO_MANY_PROVIDERS', 409, `An account holds at most ${MAX_OWNER_PROVIDERS} AI providers of its own.`);
+  // Read at most one past the ceiling: both comparisons below (>= and >) need nothing beyond it.
+  const held = async () => (await storage.listMemoryMeta(ownerGhii, { prefix: PROVIDER_PREFIX, limit: MAX_OWNER_PROVIDERS + 1 })).length;
+  if (!existing && await held() >= MAX_OWNER_PROVIDERS) throw tooMany();
+  if (existing && isObj(existing.value)) {
+    // Before the address changes, so a key stored without its hosts is bound to the ones it had.
+    const before = await keyHostsOf(storage, ownerGhii, existing.value) ?? [];
+    const after = await keyHostsOf(storage, ownerGhii, provider) ?? [];
+    if (before.join() !== after.join()) await bindUnboundKeys(storage, ownerGhii, id, before);
   }
-  // The health of what the owner had tested stays; a capability whose model changed is untested again.
-  const before = existing ? parseAiProvider(existing.value, 'owner', config, { allowEnv: false, stored: true }).provider : null;
-  const byCapability: AiProvider['health']['byCapability'] = {};
-  for (const [c, cfg] of Object.entries(p.provider.capabilities) as [AiCapability, ProviderCapabilityConfig][]) {
-    const old = before?.health.byCapability[c];
-    if (old && before?.capabilities[c]?.model === cfg.model) byCapability[c] = old;
-  }
-  const { source: _s, dataStatement: _d, leaves: _l, ...stored } = p.provider;
+  const { source: _s, dataStatement: _d, leaves: _l, ...stored } = provider;
   void _s; void _d; void _l;
-  await upsertPrivateRecord(storage, ownerGhii, key, {
-    spec: SPEC, ...stored, ...(isFixedType(p.provider.type) ? { baseUrl: undefined } : {}),
-    health: { byCapability }, updatedAt: new Date().toISOString(),
+  let byCapability: AiProvider['health']['byCapability'] = {};
+  // The owner's own save always applies. The health of what they had tested is taken from the record as
+  // stored, and a capability whose model changed is untested again.
+  const valueOver = (cur: unknown): Record<string, unknown> => {
+    const before = cur ? parseAiProvider(cur, 'owner', config, { allowEnv: false, stored: true }).provider : null;
+    byCapability = {};
+    for (const [c, cfg] of Object.entries(provider.capabilities) as [AiCapability, ProviderCapabilityConfig][]) {
+      const old = before?.health.byCapability[c];
+      if (old && before?.capabilities[c]?.model === cfg.model) byCapability[c] = old;
+    }
+    return {
+      spec: SPEC, ...stored, ...(isFixedType(provider.type) ? { baseUrl: undefined } : {}),
+      health: { byCapability }, updatedAt: new Date().toISOString(),
+    };
+  };
+  let created = false;
+  if (!existing) {
+    // A new id is claimed and the account's providers are counted after the claim, the new one
+    // included, so saves sent side by side do not pass the limit together: a claim past it is removed
+    // and refused (F-0e9d23d4d1; the form of services/decide/providers.ts putOwnerProvider). A claim
+    // that finds the id taken meanwhile goes on as a replace.
+    const now = new Date().toISOString();
+    created = !!await storage.createMemoryIfAbsent({
+      key, ownerGaii: ownerGhii, value: valueOver(null), visibility: 'private', tags: ['ai', 'provider'],
+      ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+    });
+    if (created && await held() > MAX_OWNER_PROVIDERS) {
+      await storage.deleteMemory(ownerGhii, key);
+      throw tooMany();
+    }
+  }
+  if (!created) await updatePrivateRecord(storage, ownerGhii, key, valueOver, ['ai', 'provider']);
+  clearHealth(ownerGhii, id);
+  await recordAiSettingsApplied(storage, ownerGhii, acting.by ?? null, 'provider');
+  emitChange('ai-providers', ownerGhii);
+  return { ...provider, health: { byCapability } };
+}
+
+/**
+ * Change one capability of an owner's provider on the record as stored, on its version, and leave
+ * everything else in it (F-6fd820fed0): the owner may have changed the address or switched another
+ * capability off since the caller read it. `change` gets the capability as stored now and answers the
+ * new one; it may throw to refuse. A capability whose model changed is untested again. The change
+ * takes over a migrated provider, as a save does. Answers the provider as stored, or null when it is gone.
+ */
+export async function updateOwnerProviderCapability(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, id: string, capability: AiCapability,
+  change: (cur: ProviderCapabilityConfig | undefined) => ProviderCapabilityConfig,
+): Promise<AiProvider | null> {
+  const stored = await updatePrivateRecord(storage, ownerGhii, `${PROVIDER_PREFIX}${id}`, cur => {
+    if (!cur) return UNCHANGED;
+    const caps = isObj(cur.capabilities) ? cur.capabilities : {};
+    const before = isObj(caps[capability]) ? caps[capability] as unknown as ProviderCapabilityConfig : undefined;
+    const next = change(before);
+    const health = isObj(cur.health) && isObj(cur.health.byCapability) ? { ...cur.health.byCapability } : {};
+    if (before?.model !== next.model) delete health[capability];
+    const { legacy: taken, ...rest } = cur;
+    // The migrated provider is in the pool for everything it serves (route-plan.ts inPool). Without its
+    // mark each capability says so itself, so the other ones stay in use.
+    const changed: Record<string, unknown> = { ...caps, [capability]: next };
+    const capabilities = !isObj(taken) ? changed : Object.fromEntries(Object.entries(changed)
+      .map(([c, v]) => [c, isObj(v) && v.enabled !== false && v.model ? { ...v, pool: true } : v]));
+    return { ...rest, capabilities, health: { byCapability: health }, updatedAt: new Date().toISOString() };
   }, ['ai', 'provider']);
+  if (!stored) return null;
   clearHealth(ownerGhii, id);
   emitChange('ai-providers', ownerGhii);
-  return { ...p.provider, health: { byCapability } };
+  return parseAiProvider(stored, 'owner', config, { allowEnv: false, stored: true }).provider;
 }
 
 /** The id of the provider the legacy settings record describes (legacyRecord's name), whether or not it has a key. */
@@ -364,20 +559,30 @@ function legacyIdOf(settings: MemoryRecord | null): LegacyName {
  * read would migrate it again. So is a provider the owner took over from the migration: the write
  * took the migration's mark off it, and the legacy records still describe it.
  */
-export async function deleteOwnerAiProvider(storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string): Promise<boolean> {
+export async function deleteOwnerAiProvider(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, acting: ActingFor = {},
+): Promise<boolean> {
   const id = providerIdOf(rawId);
   const rec = id ? await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`) : null;
   if (!id || !rec) return false;
   const wasLegacy = isObj(rec.value) && isObj(rec.value.legacy);
+  // The keys the provider takes with it, a held one too: each is a key change of its own on the trail.
+  let ownKey = !!await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`);
+  const agents: string[] = [];
   await removeProvider(storage, ownerGhii, id, false);
   for (const m of await storage.listMemoryMeta(ownerGhii, { prefix: AGENT_KEY_PREFIX })) {
-    if (m.key.endsWith(`.${id}`)) await storage.deleteMemory(ownerGhii, m.key);
+    if (!m.key.endsWith(`.${id}`)) continue;
+    await storage.deleteMemory(ownerGhii, m.key);
+    agents.push(m.key.slice(AGENT_KEY_PREFIX.length, -(id.length + 1)));
   }
   const s = await storage.getMemory(ownerGhii, LEGACY_SETTINGS);
   // Until 2026-10-13 only a provider with the mark was removed at its source, so deleting one the
   // owner had changed brought it back on the next read, with the legacy key paying again.
   if (wasLegacy || legacyIdOf(s) === id) {
-    if (await storage.getMemory(ownerGhii, LEGACY_KEY)) await storage.deleteMemory(ownerGhii, LEGACY_KEY);
+    if (await storage.getMemory(ownerGhii, LEGACY_KEY)) {
+      await storage.deleteMemory(ownerGhii, LEGACY_KEY);
+      ownKey = true;
+    }
     // Onto the settings as stored, on the record's version: a budget or an agent cap written while
     // the agent keys above were removed stays.
     if (s && isObj(s.value)) {
@@ -386,38 +591,110 @@ export async function deleteOwnerAiProvider(storage: Storage, config: AimeatConf
     }
   }
   clearHealth(ownerGhii, id);
+  const gone = { action: 'removed' as const, provider: id, title: titleIn(rec.value), by: acting.by };
+  if (ownKey) await recordAiKeyChanged(storage, ownerGhii, gone);
+  for (const agent of agents) await recordAiKeyChanged(storage, ownerGhii, { ...gone, agent });
+  await recordAiSettingsApplied(storage, ownerGhii, acting.by ?? null, 'provider');
   emitChange('ai-providers', ownerGhii);
   return true;
 }
 
-/** Set the key of one of the owner's providers. On the web page, in the owner's own session only. */
+/**
+ * The owner sets or removes the key of a provider the legacy records describe: its key is the owner's
+ * from now on (`legacy.ownKey`) and the legacy key goes, so nothing copies the old key over their
+ * choice again (F-b59ec4d154). Until 2026-12-22 the legacy key stayed, and the next change of the
+ * budget or of an agent's cap brought it back. The provider still follows the legacy settings for its
+ * models and stays in the pool, so its calls go where they went.
+ */
+async function endLegacyKey(storage: Storage, ownerGhii: string, id: string): Promise<void> {
+  let linked = false;
+  await updatePrivateRecord(storage, ownerGhii, `${PROVIDER_PREFIX}${id}`, cur => {
+    linked = !!cur && isObj(cur.legacy);
+    return cur && isObj(cur.legacy) && cur.legacy.ownKey !== true ? { ...cur, legacy: { ...cur.legacy, ownKey: true } } : UNCHANGED;
+  }, stored => stored?.tags ?? ['ai', 'provider']);
+  if (!linked && legacyIdOf(await storage.getMemory(ownerGhii, LEGACY_SETTINGS)) !== id) return;
+  if (await storage.getMemory(ownerGhii, LEGACY_KEY)) await storage.deleteMemory(ownerGhii, LEGACY_KEY);
+}
+
+/** The title a provider's record or the provider itself has, for the event of a key change. */
+const titleIn = (provider: unknown): string | undefined => (isObj(provider) && typeof provider.title === 'string' ? provider.title : undefined);
+
+/** Set the key of one of the owner's providers, for the hosts the provider sends to now. On the web
+ *  page, in the owner's own session only. */
 export async function setOwnerProviderKey(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, apiKey: unknown,
+  storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string, apiKey: unknown, acting: ActingFor = {},
 ): Promise<void> {
   const id = providerIdOf(rawId);
-  if (!id || !(await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`))) {
+  const provider = id ? await storedProvider(storage, ownerGhii, PROVIDER_PREFIX, id) : undefined;
+  if (!id || !provider) {
     throw new AiCompletionError('NOT_FOUND', 404, 'No provider of yours has that id.');
   }
   if (typeof apiKey !== 'string' || apiKey.trim().length < 4 || apiKey.length > 512 || /\s/.test(apiKey.trim())) {
     throw new AiCompletionError('INVALID_BODY', 400, 'api_key: one token as the provider issued it, no spaces.');
   }
+  const encrypted = encrypt(apiKey.trim(), encKeyOf(config));
+  const hosts = await keyHostsOf(storage, ownerGhii, provider) ?? [];
+  await endLegacyKey(storage, ownerGhii, id);
   await upsertPrivateRecord(storage, ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`,
-    { encrypted: encrypt(apiKey.trim(), encKeyOf(config)), set_at: new Date().toISOString() }, ['ai', 'secret']);
+    { encrypted, set_at: new Date().toISOString(), hosts }, ['ai', 'secret']);
   clearHealth(ownerGhii, id);
-  void recordAccountEvent(storage, {
-    ownerGhii, kind: 'ai_key_changed', actorGaii: ownerGhii, link: '/v1/profile?tab=ai', data: { action: 'set', provider: id },
-  }, config);
+  await recordAiKeyChanged(storage, ownerGhii, { action: 'set', provider: id, title: titleIn(provider), by: acting.by });
   emitChange('ai-providers', ownerGhii);
 }
 
-export async function deleteOwnerProviderKey(storage: Storage, config: AimeatConfig, ownerGhii: string, rawId: string): Promise<boolean> {
+export async function deleteOwnerProviderKey(
+  storage: Storage, ownerGhii: string, rawId: string, acting: ActingFor = {},
+): Promise<boolean> {
   const id = providerIdOf(rawId);
   if (!id || !(await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`))) return false;
+  await endLegacyKey(storage, ownerGhii, id);
   await storage.deleteMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`);
   clearHealth(ownerGhii, id);
-  void recordAccountEvent(storage, {
-    ownerGhii, kind: 'ai_key_changed', actorGaii: ownerGhii, link: '/v1/profile?tab=ai', data: { action: 'removed', provider: id },
-  }, config);
+  await recordAiKeyChanged(storage, ownerGhii, {
+    action: 'removed', provider: id, title: titleIn((await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`))?.value), by: acting.by,
+  });
+  emitChange('ai-providers', ownerGhii);
+  return true;
+}
+
+/**
+ * The provider an id names for this owner's keys: their own, which a call uses first (route-plan.ts),
+ * else the node's. The operator can add a provider with an id that an owner already has.
+ */
+async function providerNamed(storage: Storage, ownerGhii: string, id: string, config?: AimeatConfig): Promise<Record<string, unknown> | undefined> {
+  return await storedProvider(storage, ownerGhii, PROVIDER_PREFIX, id)
+    ?? (config && nodeAiProviders(config).find(p => p.id === id)) as unknown as Record<string, unknown> | undefined;
+}
+
+/** Of a provider's key records, the ones its calls send: a provider of the node never sends the owner's own. */
+const keysSentBy = (ofTheNode: boolean, id: string, records: MemoryRecord[]): MemoryRecord[] =>
+  (ofTheNode ? records.filter(r => r.key !== `${PROVIDER_KEY_PREFIX}${id}`) : records);
+
+/**
+ * The owner confirms that the keys held for a provider, their own and their agents', may go to the
+ * hosts it sends to now (key-binding.ts). `rawHosts` are the hosts the owner was shown: when the
+ * provider names others by now, the refusal says which, and nothing changes. A provider of the node is
+ * named with `config`: there the held keys are the ones the owner's agents have for it, and the owner
+ * allows them after the operator changed its address. Answers whether a key was released.
+ */
+export async function confirmProviderKeyHosts(
+  storage: Storage, ownerGhii: string, rawId: string, rawHosts: unknown, acting: ActingFor = {}, config?: AimeatConfig,
+): Promise<boolean> {
+  const id = providerIdOf(rawId);
+  const provider = id ? await providerNamed(storage, ownerGhii, id, config) : undefined;
+  if (!id || !provider) throw new AiCompletionError('NOT_FOUND', 404, 'No provider you can use has that id.');
+  const hosts = await keyHostsOf(storage, ownerGhii, provider) ?? [];
+  assertHostsConfirmed(rawHosts, hosts, 'GET /v1/ai/providers');
+  const records = keysSentBy(provider.source === 'node', id, await providerKeyRecords(storage, ownerGhii, id));
+  if (!await releaseHeldKeys(storage, ownerGhii, records, hosts)) return false;
+  // The older key this one is a copy of may go there too, so that a later copy of it is not held again.
+  const copied = records.find(r => r.key === `${PROVIDER_KEY_PREFIX}${id}`)?.value;
+  if (isObj(copied) && copied.legacy === true) {
+    await updatePrivateRecord(storage, ownerGhii, LEGACY_KEY, cur => (cur && cur.encrypted === copied.encrypted
+      ? { ...cur, hosts: [...new Set([...(boundHostsOf(cur) ?? []), ...hosts])].sort() } : UNCHANGED), stored => stored?.tags ?? ['ai', 'secret']);
+  }
+  clearHealth(ownerGhii, id);
+  await recordAiKeyChanged(storage, ownerGhii, { action: 'confirmed', provider: id, title: titleIn(provider), by: acting.by });
   emitChange('ai-providers', ownerGhii);
   return true;
 }
@@ -428,43 +705,78 @@ export async function deleteOwnerProviderKey(storage: Storage, config: AimeatCon
  * calls to that provider before the owner's own key.
  */
 export async function setAgentProviderKey(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, agent: string, rawId: string, apiKey: unknown,
+  storage: Storage, config: AimeatConfig, ownerGhii: string, agent: string, rawId: string, apiKey: unknown, acting: ActingFor = {},
 ): Promise<void> {
   const id = providerIdOf(rawId);
   if (!isValidAgentName(agent)) throw new AiCompletionError('INVALID_AGENT', 400, 'Not an agent name.');
-  const known = id && (nodeAiProviders(config).some(p => p.id === id) || !!(await storage.getMemory(ownerGhii, `${PROVIDER_PREFIX}${id}`)));
+  const known = id ? await providerNamed(storage, ownerGhii, id, config) : undefined;
   if (!id || !known) throw new AiCompletionError('UNKNOWN_PROVIDER', 400, `providers.${rawId}: not a provider you can use. GET /v1/ai/providers lists them.`);
   const record = agentProviderKeyRecord(agent, id);
   if (apiKey === null || apiKey === '') {
-    if (await storage.getMemory(ownerGhii, record)) await storage.deleteMemory(ownerGhii, record);
+    if (!(await storage.getMemory(ownerGhii, record))) return;
+    await storage.deleteMemory(ownerGhii, record);
   } else {
     if (typeof apiKey !== 'string' || apiKey.trim().length < 8 || apiKey.length > 512 || /\s/.test(apiKey.trim())) {
       throw new AiCompletionError('INVALID_BODY', 400, `providers.${id}.api_key must be the key as issued: one token, no spaces.`);
     }
+    const hosts = await keyHostsOf(storage, ownerGhii, known) ?? [];
     await upsertPrivateRecord(storage, ownerGhii, record,
-      { encrypted: encrypt(apiKey.trim(), encKeyOf(config)), set_at: new Date().toISOString() }, ['ai', 'secret', 'agent']);
+      { encrypted: encrypt(apiKey.trim(), encKeyOf(config)), set_at: new Date().toISOString(), hosts }, ['ai', 'secret', 'agent']);
   }
   clearHealth(ownerGhii, id);
+  await recordAiKeyChanged(storage, ownerGhii, {
+    action: apiKey === null || apiKey === '' ? 'removed' : 'set', provider: id, title: titleIn(known), agent, by: acting.by,
+  });
   emitChange('agents', ownerGhii);
 }
 
-/** The providers an agent holds a key of its own for: never a key, only which ones and when. */
-export async function agentProviderKeys(storage: Storage, ownerGhii: string, agent: string): Promise<Record<string, { set_at: string | null }>> {
+/**
+ * The providers an agent holds a key of its own for: never a key, only which ones and when, and
+ * `held` when the provider's address changed after the key was given, so the key is not sent. With
+ * `config` it says so for the node's providers too.
+ */
+export async function agentProviderKeys(
+  storage: Storage, ownerGhii: string, agent: string, config?: AimeatConfig,
+): Promise<Record<string, { set_at: string | null; held?: true }>> {
   if (!isValidAgentName(agent)) return {};
   const prefix = `${AGENT_KEY_PREFIX}${agent}.`;
-  const out: Record<string, { set_at: string | null }> = {};
+  const out: Record<string, { set_at: string | null; held?: true }> = {};
   for (const r of await storage.listMemory(ownerGhii, { prefix })) {
     const id = r.key.slice(prefix.length);
-    if (providerIdOf(id)) out[id] = { set_at: isObj(r.value) && typeof r.value.set_at === 'string' ? r.value.set_at : null };
+    if (!providerIdOf(id)) continue;
+    const provider = await providerNamed(storage, ownerGhii, id, config);
+    // With no address to read there is nothing to allow, so the provider's problem says it, not `held`.
+    const hosts = provider ? await keyHostsOf(storage, ownerGhii, provider) : null;
+    const held = !!hosts && isKeyHeld(r.value, hosts);
+    out[id] = { set_at: isObj(r.value) && typeof r.value.set_at === 'string' ? r.value.set_at : null, ...(held ? { held } : {}) };
   }
   return out;
 }
 
 /**
+ * A provider's view with its keys, from `records` (providerKeyRecords: the owner's key for it and their
+ * agents'): `has_key` for one that may be sent, `key_held` for those held for another address
+ * (key-binding.ts). Every answer that shows a provider after a change uses it, so none says that a
+ * provider with a stored key has none.
+ */
+export async function providerViewWithKeys(
+  storage: Storage, ownerGhii: string, p: AiProvider, records: MemoryRecord[],
+): Promise<Record<string, unknown>> {
+  const sent = keysSentBy(p.source === 'node', p.id, records);
+  const held = sent.length ? heldKeysOf(p.id, p.title, sent, await keyHostsOf(storage, ownerGhii, p)) : undefined;
+  const v = providerView(p, !held?.own && records.some(r => r.key === `${PROVIDER_KEY_PREFIX}${p.id}`));
+  return held ? { ...v, auth: { ...(v.auth as Record<string, unknown>), key_held: held } } : v;
+}
+
+/**
  * What GET /v1/ai/providers and aimeat_ai_providers show: every provider the owner can use with
  * whether a key is set (never the key), and the routing. `agent` adds that agent's own list.
+ * `forApp`: a hosted or ecosystem app asks. It learns whether the owner's own key is held, and nothing
+ * about the keys of the owner's agents, whose names are not its business.
  */
-export async function aiProvidersView(storage: Storage, config: AimeatConfig, ownerGhii: string, agent?: string): Promise<{
+export async function aiProvidersView(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, agent?: string, opts: { forApp?: boolean } = {},
+): Promise<{
   providers: Record<string, unknown>[];
   routing: { defaults: RoutingDefaults; rules: RoutingRules; agent_defaults?: RoutingDefaults; agent_model?: string };
   limits: { max_owner_providers: number };
@@ -476,11 +788,19 @@ export async function aiProvidersView(storage: Storage, config: AimeatConfig, ow
   ]);
   // After the migration, which may have just written the migrated provider's key copy: read in
   // parallel, the first read after the legacy setting gained a key said it had none.
-  const keys = await ownerKeyIds(storage, ownerGhii);
+  const [ownKeys, agentKeys] = await Promise.all([
+    storage.listMemory(ownerGhii, { prefix: PROVIDER_KEY_PREFIX }),
+    opts.forApp ? [] : storage.listMemory(ownerGhii, { prefix: AGENT_KEY_PREFIX }),
+  ]);
+  // The keys of an id the owner and the node both have belong to the owner's provider (providerNamed).
+  const withKeys = (p: AiProvider): Promise<Record<string, unknown>> => providerViewWithKeys(storage, ownerGhii, p,
+    p.source === 'node' && owner.some(o => o.id === p.id) ? [] : [
+      ...ownKeys.filter(r => r.key === `${PROVIDER_KEY_PREFIX}${p.id}`), ...agentKeys.filter(r => r.key.endsWith(`.${p.id}`)),
+    ]);
   // Each capability's model with its catalogue status, so an owner sees a model that is retiring or
   // retired where it is used (plan 06, section 6). A model the catalogue does not know says nothing.
-  const withStatus = (p: AiProvider): Record<string, unknown> => {
-    const v = providerView(p, keys.has(p.id));
+  const withStatus = async (p: AiProvider): Promise<Record<string, unknown>> => {
+    const v = await withKeys(p);
     const caps: Record<string, unknown> = {};
     for (const [c, cfg] of Object.entries(p.capabilities)) {
       const m = cfg?.model ? catalogModel(p.type, cfg.model) : undefined;
@@ -491,7 +811,7 @@ export async function aiProvidersView(storage: Storage, config: AimeatConfig, ow
   // An extension provider shows its manifest's own statement of where the data goes, its hosts, its
   // ops and its models (plan 08, section 5): the owner reads them before relying on it.
   const views = await Promise.all([...owner, ...node].map(async (p) => {
-    const v = withStatus(p);
+    const v = await withStatus(p);
     if (p.type !== 'extension' || !p.extension) return v;
     // The owner's own first (services/component/address.ts), as the provider's run reads it.
     const ext = await findExtension(storage, p.extension, localAccountName(ownerGhii), 'manage');

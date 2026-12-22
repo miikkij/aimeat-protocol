@@ -28,6 +28,8 @@
  *   import { adminUsageRouter } from './routes/admin/usage.js';
  *   app.use(adminUsageRouter(config, storage));
  * @version-history
+ *   v1.6.2 — 2026-12-22 — /house: a call an agent reports is under `own`, never under `node`
+ *     (services/usage/key-scope.ts; security review portion 31).
  *   v1.7.0 — 2026-12-23 — The audit row of /calls names the person behind ?actor=, a summary of one person
  *     writes the same row, and the archive prune and the rollup rebuild write who ran them (security
  *     review portion 45, F-1639105c76, F-6e1a27491e).
@@ -205,7 +207,8 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
   // keys, and — the one nobody could see at all — which spending is NOT metered here.
   //
   // The split is `apiKeyScope`, the same field the monthly billing rollup splits on: `own` is the
-  // person's own OpenRouter account and costs the operator nothing, `node` is the house key. The
+  // person's own OpenRouter account and costs the operator nothing, `node` is the house key. A call an
+  // agent reports is never under `node`, whatever its report says (services/usage/key-scope.ts). The
   // chat agent is reported beside them and deliberately NOT summed with them: it is a `goose acp`
   // child with one process-wide provider key, so its turns never pass prepareAiCall, never land in
   // the ledger, and are invisible to every figure on this page. Stating that plainly here is the

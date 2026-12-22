@@ -26,6 +26,11 @@
  *   ROLES_KEY · ROLES_USED_KEY · OwnerRole · RoleBinding · RolesRecord · readRoles · rolesWithLegacy ·
  *   normaliseRolesInput · setRoles · resolveRole · noteRoleUsed · bindingKey
  * @version-history
+ *   2026-12-22 — A proposal is not held to the times of the last save: the same role saved again, or the
+ *     same binding made again, does not refuse it (security review portion 31).
+ *   v1.3.0 — 2026-12-22 — The roles, the bindings, the requests and the last uses are written on their
+ *     record's version (F-b65fcaf941), and a confirmed proposal whose roles or bindings the owner changed
+ *     meanwhile answers a new proposal (security review portion 31, F-f37e6fda39).
  *   v1.2.0 — 2026-11-19 — An applied change writes the ai_settings_changed account event, naming the
  *     agent that applied it with its confirm token (settings-trail.ts; feature audit 2026-11-19, 2.3).
  *   v1.1.0 — 2026-09-28 — A binding the owner's role cannot meet (a capability the app's role needs and
@@ -33,9 +38,13 @@
  *   v1.0.0 — 2026-09-28 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
-import { upsertPrivateRecord } from '../private-record.js';
+import { updatePrivateRecord } from '../private-record.js';
+import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
+import {
+  assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,
+  type ProposalRefusal, type SettingsActor,
+} from './settings-proposal.js';
 import { isObj } from './provider-common.js';
 import { logger } from '../../utils/logger.js';
 import { AiCompletionError } from './errors.js';
@@ -116,8 +125,11 @@ function readRole(id: string, v: unknown): OwnerRole | null {
 
 /** The owner's roles and bindings as stored, read leniently: what does not read is left out. */
 export async function readRoles(storage: Storage, gaii: string): Promise<RolesRecord> {
-  const rec = await storage.getMemory(gaii, ROLES_KEY);
-  const v = isObj(rec?.value) ? rec.value : {};
+  return rolesRecordOf((await storage.getMemory(gaii, ROLES_KEY))?.value);
+}
+
+function rolesRecordOf(value: unknown): RolesRecord {
+  const v = isObj(value) ? value : {};
   const roles: Record<string, OwnerRole> = {};
   if (isObj(v.roles)) for (const [id, r] of Object.entries(v.roles)) { const role = readRole(id, r); if (role) roles[id] = role; }
   const bindings: Record<string, RoleBinding> = {};
@@ -219,37 +231,66 @@ export function normaliseRolesInput(input: unknown, knownProviders: ReadonlySet<
   return problems.length ? { problems } : { value: out };
 }
 
-async function writeRoles(storage: Storage, gaii: string, change: CheckedRolesInput): Promise<RolesRecord> {
-  const current = await readRoles(storage, gaii);
-  const at = new Date().toISOString();
-  const roles = { ...current.roles };
+/**
+ * What the change replaces, as it is now: the roles and the bindings it names. A proposal is made
+ * against this part, so a change of another role does not refuse it. The times of the last save are left
+ * out: the owner is not shown them, and a save of the same content changes nothing.
+ */
+function replacedBy(change: CheckedRolesInput, cur: RolesRecord): Record<string, unknown> {
+  const roleOf = (id: string): unknown => {
+    if (!cur.roles[id]) return null;
+    const { createdAt: _created, updatedAt: _updated, ...shown } = cur.roles[id];
+    void _created; void _updated;
+    return shown;
+  };
+  return {
+    roles: Object.fromEntries(Object.keys(change.roles ?? {}).map((id) => [id, roleOf(id)])),
+    bindings: Object.fromEntries(Object.keys(change.bindings ?? {}).map((k) => [k, cur.bindings[k]?.role ?? null])),
+  };
+}
+
+/** The record with the change applied. */
+function rolesWithChange(cur: RolesRecord, change: CheckedRolesInput, at: string): RolesRecord {
+  const roles = { ...cur.roles };
+  const bindings = { ...cur.bindings };
   for (const [id, role] of Object.entries(change.roles ?? {})) {
     if (role === null) {
       delete roles[id];
       // A binding to a removed role no longer runs; it goes with the role.
-      for (const [k, b] of Object.entries(current.bindings)) if (b.role === id) delete current.bindings[k];
+      for (const [k, b] of Object.entries(bindings)) if (b.role === id) delete bindings[k];
     } else {
-      roles[id] = { ...role, createdAt: current.roles[id]?.createdAt ?? at, updatedAt: at };
+      roles[id] = { ...role, createdAt: cur.roles[id]?.createdAt ?? at, updatedAt: at };
     }
   }
-  const bindings = { ...current.bindings };
-  const dismissed: string[] = [];
   for (const [k, target] of Object.entries(change.bindings ?? {})) {
-    // Null unbinds, and dismisses the app's request for the role: the owner has seen it and said no,
-    // or the app is gone. A later call from the app asks again.
-    if (target === null) { delete bindings[k]; dismissed.push(k); }
+    if (target === null) delete bindings[k];
     else bindings[k] = { role: target, boundAt: at };
   }
-  const record: RolesRecord = { version: 1, roles, bindings, updatedAt: at };
-  await upsertPrivateRecord(storage, gaii, ROLES_KEY, record, ['ai', 'roles']);
-  const answered = [...dismissed, ...Object.keys(change.bindings ?? {}).filter((k) => change.bindings![k] !== null)];
+  return { version: 1, roles, bindings, updatedAt: at };
+}
+
+/**
+ * Apply a checked change to the record as stored, on its version: a role or a binding saved at the same
+ * moment stays, and a role removed at the same moment does not come back (F-b65fcaf941). `check` sees
+ * what the change replaces, in the write itself.
+ */
+async function writeRoles(
+  storage: Storage, gaii: string, change: CheckedRolesInput, check?: (replaced: Record<string, unknown>) => void,
+): Promise<RolesRecord> {
+  const at = new Date().toISOString();
+  await updatePrivateRecord(storage, gaii, ROLES_KEY, (stored) => {
+    const cur = rolesRecordOf(stored);
+    check?.(replacedBy(change, cur));
+    return { ...rolesWithChange(cur, change, at) };
+  }, ['ai', 'roles']);
+  // A binding made or refused answers the app's request for the role: the owner has seen it. A later
+  // call from an app that is not bound asks again.
+  const answered = Object.keys(change.bindings ?? {});
   if (answered.length) {
-    const rec = await storage.getMemory(gaii, ROLES_REQUESTS_KEY);
-    if (isObj(rec?.value) && answered.some((k) => k in (rec.value as object))) {
-      const requests = { ...rec.value };
-      for (const k of answered) delete requests[k];
-      await upsertPrivateRecord(storage, gaii, ROLES_REQUESTS_KEY, requests, ['ai', 'roles']);
-    }
+    await updatePrivateRecord(storage, gaii, ROLES_REQUESTS_KEY, (stored) => {
+      if (!stored || !answered.some((k) => Object.hasOwn(stored, k))) return UNCHANGED;
+      return Object.fromEntries(Object.entries(stored).filter(([k]) => !answered.includes(k)));
+    }, ['ai', 'roles']);
   }
   emitChange('ai-providers', gaii);
   return readRoles(storage, gaii);
@@ -278,10 +319,10 @@ async function unmetBindings(storage: Storage, gaii: string, change: CheckedRole
   return problems;
 }
 
-export type RolesActor = { kind: 'owner' } | { kind: 'agent'; principal: string; confirmToken?: string };
+export type RolesActor = SettingsActor;
 export type RolesSetResult =
   | { mode: 'applied'; roles: RolesRecord }
-  | { mode: 'proposal'; current: RolesRecord; proposed: CheckedRolesInput; confirm_token: string; expires_in_seconds: number; instructions: string };
+  | { mode: 'proposal'; refused?: ProposalRefusal; current: RolesRecord; proposed: CheckedRolesInput; confirm_token: string; expires_in_seconds: number; instructions: string };
 
 const ROLES_ACTION = 'ai_roles';
 
@@ -303,21 +344,22 @@ export async function setRoles(
     await recordAiSettingsApplied(storage, gaii, null, 'roles');
     return { mode: 'applied', roles };
   }
-  if (!actor.confirmToken) {
-    return {
-      mode: 'proposal', current, proposed: r.value,
-      confirm_token: await mintConfirmToken(actor.principal, ROLES_ACTION, r.value),
-      expires_in_seconds: 600,
-      instructions: 'Show this change to the owner. To apply EXACTLY this change, call again with the same roles plus confirm_token. Any change invalidates the token.',
-    };
-  }
+  const propose = async (shown: RolesRecord, refused?: ProposalRefusal): Promise<RolesSetResult> => ({
+    mode: 'proposal', ...(refused ? { refused } : {}), current: shown, proposed: r.value,
+    confirm_token: await proposalToken(actor.principal, ROLES_ACTION, r.value, replacedBy(r.value, shown)),
+    expires_in_seconds: 600,
+    instructions: 'Show this change to the owner. To apply EXACTLY this change, call again with the same roles plus confirm_token. Any change invalidates the token.',
+  });
+  if (!actor.confirmToken) return propose(current);
+  const seen = await confirmedState(actor.confirmToken, actor.principal, ROLES_ACTION, r.value);
+  let roles: RolesRecord;
   try {
-    await verifyConfirmToken(actor.confirmToken, actor.principal, ROLES_ACTION, r.value);
+    roles = await writeRoles(storage, gaii, r.value, (replaced) => assertStillAsProposed(seen, replaced));
   } catch (e) {
-    if (e instanceof ConfirmTokenError) throw new AiCompletionError(e.code, 403, e.message);
+    // What the owner changed after the proposal stays; the answer is a new proposal (settings-proposal.ts).
+    if (e instanceof ChangedSinceProposal) return propose(await readRoles(storage, gaii), PROPOSAL_REFUSAL);
     throw e;
   }
-  const roles = await writeRoles(storage, gaii, r.value);
   // The owner confirmed in the chat, outside the node: the row is the person's record of who applied it.
   await recordAiSettingsApplied(storage, gaii, actor.principal, 'roles');
   return { mode: 'applied', roles };
@@ -393,11 +435,9 @@ export function noteRoleUsed(storage: Storage, gaii: string, ids: string[]): voi
   for (const id of due) lastNoted.set(`${gaii}|${id}`, now);
   if (lastNoted.size > 10_000) lastNoted.clear();
   void (async () => {
-    const rec = await storage.getMemory(gaii, ROLES_USED_KEY);
-    const used = isObj(rec?.value) ? { ...rec.value } : {};
     const at = new Date(now).toISOString();
-    for (const id of due) used[id] = at;
-    await upsertPrivateRecord(storage, gaii, ROLES_USED_KEY, used, ['ai', 'roles']);
+    await updatePrivateRecord(storage, gaii, ROLES_USED_KEY,
+      (stored) => ({ ...(stored ?? {}), ...Object.fromEntries(due.map((id) => [id, at])) }), ['ai', 'roles']);
   })().catch((err) => logger.warn('[ai] could not note a role as used', { gaii, error: String(err) }));
 }
 
@@ -413,12 +453,12 @@ export function noteRoleRequest(storage: Storage, gaii: string, binding: string,
   if (now - (lastNoted.get(k) ?? 0) <= DAY_MS) return;
   lastNoted.set(k, now);
   void (async () => {
-    const rec = await storage.getMemory(gaii, ROLES_REQUESTS_KEY);
-    const requests = isObj(rec?.value) ? { ...rec.value } : {};
+    const at = new Date(now).toISOString();
     // A bounded list: the newest hundred requests.
-    const entries = Object.entries({ ...requests, [binding]: { at: new Date(now).toISOString(), needs } })
-      .sort((a, b) => String((b[1] as { at?: string }).at ?? '').localeCompare(String((a[1] as { at?: string }).at ?? ''))).slice(0, 100);
-    await upsertPrivateRecord(storage, gaii, ROLES_REQUESTS_KEY, Object.fromEntries(entries), ['ai', 'roles']);
+    await updatePrivateRecord(storage, gaii, ROLES_REQUESTS_KEY, (stored) => Object.fromEntries(
+      Object.entries({ ...(stored ?? {}), [binding]: { at, needs } })
+        .sort((a, b) => String((b[1] as { at?: string }).at ?? '').localeCompare(String((a[1] as { at?: string }).at ?? ''))).slice(0, 100),
+    ), ['ai', 'roles']);
   })().catch((err) => logger.warn('[ai] could not note a role request', { gaii, error: String(err) }));
 }
 

@@ -13,11 +13,16 @@
  *   not control, so the owner sets it on the web page. A routing change or a provider's model change
  *   over MCP is a proposal first, whoever is connected.
  *
+ *   aimeat_ai_provider_key_allow handles no key: it names the hosts the keys already saved may go to
+ *   after a provider's address changed (confirmProviderKeyHosts, which PUT /v1/ai/providers/:id/key calls).
+ *
  *   The AI roles live here too: aimeat_ai_roles and aimeat_ai_role_set call aiRolesView() and
  *   setRoles() (services/ai/roles-view.ts, roles.ts), the functions GET and PUT /v1/ai/roles call. A
  *   change to the roles or a binding of an app's role is a proposal the owner confirms, as the routing is.
- * @structure registerAiProviderTools(mcp, storage, config, getAgentGaii)
+ * @structure registerAiProviderTools(mcp, storage, config, getAgentGaii, caller)
  * @version-history
+ *   2026-12-22 — aimeat_ai_provider_key_allow, for the owner's providers and the node's; an app reads that
+ *     the owner's key is held and no agent's name (security review portion 31).
  *   2026-11-20 — aimeat_ai_provider_model_set: one capability's model of the owner's own provider,
  *     propose-then-confirm (services/ai/provider-model.ts).
  *   2026-11-07 — aimeat_ai_routing_set passes the operator's model lock, so an agent's own model is refused while it holds.
@@ -37,9 +42,9 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
-import { principalCaller } from '../services/caller-context.js';
+import { principalCaller, type CallerContext } from '../services/caller-context.js';
 import { AiCompletionError } from '../services/ai/errors.js';
-import { aiProvidersView, knownProviderIds } from '../services/ai/provider-store.js';
+import { aiProvidersView, confirmProviderKeyHosts, knownProviderIds } from '../services/ai/provider-store.js';
 import { testProvider } from '../services/ai/provider-test.js';
 import { setRouting } from '../services/ai/routing.js';
 import { setProviderModel } from '../services/ai/provider-model.js';
@@ -55,7 +60,10 @@ export function registerAiProviderTools(
   storage: Storage,
   config: AimeatConfig,
   getAgentGaii: () => string,
+  /** The session's caller: `kind` says whether an app asks, which the principal's GAII alone does not. */
+  caller: () => CallerContext,
 ): void {
+  const isApp = (): boolean => ['app', 'ecosystem'].includes(caller().kind);
   const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
   const refusal = (e: unknown) => {
     if (e instanceof AiCompletionError) return toolError(e.code, e.message);
@@ -64,8 +72,28 @@ export function registerAiProviderTools(
 
   mcp.registerTool('aimeat_ai_providers', { description: descriptionFor('aimeat_ai_providers'), inputSchema: zodShapeFor('aimeat_ai_providers'), annotations: annotationsFor('aimeat_ai_providers') }, async () => {
     const { payer, agent } = principalCaller(getAgentGaii()).payer;
-    try { return text(await aiProvidersView(storage, config, payer, agent)); } catch (e) { return refusal(e); }
+    try { return text(await aiProvidersView(storage, config, payer, agent, { forApp: isApp() })); } catch (e) { return refusal(e); }
   });
+
+  mcp.registerTool(
+    'aimeat_ai_provider_key_allow',
+    {
+        description: descriptionFor('aimeat_ai_provider_key_allow'),
+        inputSchema: zodShapeFor('aimeat_ai_provider_key_allow'),
+        annotations: annotationsFor('aimeat_ai_provider_key_allow'),
+    },
+    async ({ provider, hosts }) => {
+      // The owner and their own agents, as PUT /v1/ai/providers/:id/key answers: an app cannot widen
+      // where the owner's keys go.
+      const principal = getAgentGaii();
+      const { payer } = principalCaller(principal).payer;
+      const { kind } = caller();
+      if (kind !== 'owner' && kind !== 'agent') return toolError('ACCESS_DENIED', 'This is for the account holder and their own agents.');
+      try {
+        return text({ confirmed: await confirmProviderKeyHosts(storage, payer, provider, hosts, kind === 'agent' ? { by: principal } : {}, config) });
+      } catch (e) { return refusal(e); }
+    },
+  );
 
   mcp.registerTool(
     'aimeat_ai_provider_test',

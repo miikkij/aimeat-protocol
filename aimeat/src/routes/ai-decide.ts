@@ -19,6 +19,11 @@
  * @structure decideRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.8.0 — 2026-12-22 — PUT /v1/ai/decide/providers/:id/key sets a provider's key alone, or lets the
+ *     saved one go to the provider's new address; a saved provider is answered as the list shows it
+ *     (security review portion 31, F-e3659c17ab).
+ *   v1.7.2 — 2026-12-22 — The four routes that set or remove a decision model key name the agent that
+ *     did it in the owner's name on the account event (security review portion 31, coherence C8).
  *   v1.7.1 — 2026-10-25 — An agent's run carries its roles and scopes (readerAs), so the run reads as
  *     that agent and its clearance applies (secaudit2026oct22).
  *   v1.7.0 — 2026-10-22 — The run routes carry whether the caller reads as the owner (readsAsOwner):
@@ -57,6 +62,8 @@ import { requireOwnerPrincipal, isOwnerPrincipal } from '../auth/account-securit
 import { aiCallLimit } from '../middleware/ai-call-limit.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { success, error } from '../middleware/envelope.js';
+import { validateBody } from '../models/schemas.js';
+import { DecideProviderKeyBody } from '../models/write-body-schemas.js';
 import { resolveIdentity, isForeignPrincipal, callerPrincipal } from '../utils/gaii.js';
 import { isOwnerInPerson } from '../auth/effective-scopes.js';
 import { AiCompletionError } from '../services/ai/completion.js';
@@ -73,9 +80,10 @@ import {
   type RunItem,
 } from '../services/decide/runs.js';
 import { callerOf } from '../middleware/caller.js';
+import { aiSettingsOwner } from '../middleware/ai-settings-caller.js';
 import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
 import {
-  providersView, providerView, putOwnerProvider, deleteOwnerProvider,
+  providersView, putOwnerProvider, deleteOwnerProvider, setOwnerProviderKey, confirmOwnerProviderKeyHosts,
 } from '../services/decide/providers.js';
 
 /** The human whose account a decision belongs to, whoever asked. */
@@ -140,7 +148,7 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
 
   const fail = (res: Response, e: unknown) => {
     if (e instanceof DecideError || e instanceof AiCompletionError) {
-      const details = e instanceof DecideError ? e.details : undefined;
+      const details = e instanceof DecideError || e.code === 'KEY_HOSTS_CHANGED' ? e.details : undefined;
       const retry = (details as { retry_after_ms?: number } | undefined)?.retry_after_ms;
       if (retry) res.setHeader('Retry-After', String(Math.ceil(retry / 1000)));
       // The account's AI call limit (services/account/limits.ts) says when to come back.
@@ -302,7 +310,7 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       // The key, the provider choice and the policy: all checked before any is written.
-      await writeDecideSettings(storage, config, gaii, body);
+      await writeDecideSettings(storage, config, gaii, body, aiSettingsOwner(req, config.nodeId, storage).acting);
       res.json(success(config.nodeId, await decideSettingsView(storage, config, gaii)));
     } catch (e) { fail(res, e); }
   });
@@ -337,8 +345,26 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
   router.put('/v1/ai/decide/providers/:id', requireAuth(), requireOwnerPrincipal(OWNER_SETS_THE_MODEL), async (req: Request, res: Response) => {
     const gaii = decideOwnerOf(req.auth!, config.nodeId);
     try {
-      const p = await putOwnerProvider(storage, config, gaii, req.params.id as string, req.body ?? {});
-      res.json(success(config.nodeId, { provider: providerView(p, p.auth.type === 'key'), providers: await providersView(storage, config, gaii) }));
+      const p = await putOwnerProvider(storage, config, gaii, req.params.id as string, req.body ?? {}, aiSettingsOwner(req, config.nodeId, storage).acting);
+      // As the list shows it, so a saved key that is held after a change of address is said at once.
+      const providers = await providersView(storage, config, gaii);
+      res.json(success(config.nodeId, { provider: providers.providers.find(v => v.id === p.id), providers }));
+    } catch (e) { fail(res, e); }
+  });
+
+  // ── PUT /v1/ai/decide/providers/:id/key ── the owner in person. { api_key } sets the key alone;
+  //    { confirm_hosts } lets the saved key go to the address the provider has now, for a provider
+  //    whose address changed (services/ai/key-binding.ts).
+  router.put('/v1/ai/decide/providers/:id/key', requireAuth(), requireOwnerPrincipal(OWNER_SETS_THE_MODEL), validateBody(DecideProviderKeyBody, config.nodeId), async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as { api_key?: unknown; confirm_hosts?: unknown };
+    try {
+      const { owner, acting } = aiSettingsOwner(req, config.nodeId, storage);
+      const id = req.params.id as string;
+      if (body.confirm_hosts !== undefined && body.api_key === undefined) {
+        return res.json(success(config.nodeId, { confirmed: await confirmOwnerProviderKeyHosts(storage, owner, id, body.confirm_hosts, acting) }));
+      }
+      await setOwnerProviderKey(storage, config, owner, id, body.api_key, acting);
+      res.json(success(config.nodeId, { saved: true }));
     } catch (e) { fail(res, e); }
   });
 
@@ -346,7 +372,7 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/ai/decide/providers/:id', requireAuth(), requireOwnerPrincipal(OWNER_SETS_THE_MODEL), async (req: Request, res: Response) => {
     const gaii = decideOwnerOf(req.auth!, config.nodeId);
     try {
-      if (!(await deleteOwnerProvider(storage, config, gaii, req.params.id as string))) {
+      if (!(await deleteOwnerProvider(storage, config, gaii, req.params.id as string, aiSettingsOwner(req, config.nodeId, storage).acting))) {
         return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such provider of yours. A provider of this server is the operator\'s to remove.'));
       }
       res.json(success(config.nodeId, await providersView(storage, config, gaii)));
@@ -357,7 +383,7 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/ai/decide/settings/key', requireAuth(), requireOwnerPrincipal(OWNER_SETS_THE_MODEL), async (req: Request, res: Response) => {
     const gaii = decideOwnerOf(req.auth!, config.nodeId);
     try {
-      await clearOwnDecideKey(storage, gaii);
+      await clearOwnDecideKey(storage, gaii, aiSettingsOwner(req, config.nodeId, storage).acting);
       res.json(success(config.nodeId, await decideSettingsView(storage, config, gaii)));
     } catch (e) { fail(res, e); }
   });

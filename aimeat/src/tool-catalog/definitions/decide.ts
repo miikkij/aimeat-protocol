@@ -23,6 +23,7 @@
  * @structure decideTools -- AimeatToolDefinition[]
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-22 — aimeat_decide_settings explains `auth.key_held` (security review portion 31, F-e3659c17ab).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
  *     definition carries its annotations, scope and surfaces (secaudit 2026-10, M3).
@@ -133,7 +134,7 @@ export const decideTools = [
     },
     {
         name: 'aimeat_decide_settings',
-        description: 'Read the owner\'s decision-model settings: whether the operator has it on, the pinned model version, whether the owner has their own TypeSafe key or the node\'s key pays, and which classes of personal data the owner lets leave unscrubbed. It never shows a key. For an agent it also says whether the owner gave THIS agent a key of its own, the NAME of the environment variable that holds that key where the agent runs its own calls (never the key), its daily cap, and whether its gate is on. When the model cannot be used the answer says what to set and where, and `setup_order` gives the one order everything is set up in. `providers` lists every decision provider the owner may use, each with where it runs (`kind`: hosted or local), what it can handle (`limits`), its price, whether the data leaves the machine and a sentence saying where it goes; `default` is the owner\'s choice and `this_agent` the one you get. Nothing here can change them: the owner changes the key and the data policy on the AI models page, because they decide what the scrubber lets through.',
+        description: 'Read the owner\'s decision-model settings: whether the operator has it on, the pinned model version, whether the owner has their own TypeSafe key or the node\'s key pays, and which classes of personal data the owner lets leave unscrubbed. It never shows a key. For an agent it also says whether the owner gave THIS agent a key of its own, the NAME of the environment variable that holds that key where the agent runs its own calls (never the key), its daily cap, and whether its gate is on. When the model cannot be used the answer says what to set and where, and `setup_order` gives the one order everything is set up in. `providers` lists every decision provider the owner may use, each with where it runs (`kind`: hosted or local), what it can handle (`limits`), its price, whether the data leaves the machine and a sentence saying where it goes; `default` is the owner\'s choice and `this_agent` the one you get. `auth.key_held` on a provider of the owner\'s own means its address changed and its saved key is not sent there: tell the owner, who allows it on the AI models page or saves a key again. Nothing here can change them: the owner changes the key and the data policy on the AI models page, because they decide what the scrubber lets through.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read Decision Settings', readOnlyHint: true },

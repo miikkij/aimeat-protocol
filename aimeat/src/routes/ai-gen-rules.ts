@@ -19,6 +19,9 @@
  *     GET /v1/ai/gen-rules — the rules, their levels, the owner's exceptions, what applies to the caller
  *     PUT /v1/ai/gen-rules — owner: apply; agent: propose, then confirm with confirm_token
  * @version-history
+ *   v1.1.0 — 2026-12-22 — PUT decides the caller in aiSettingsActor, so an agent holding account:security
+ *     proposes a change of its owner's rules as over MCP; it had written to its own namespace (security
+ *     review portion 31, F-bbe1948e32).
  *   v1.0.2 — 2026-11-20 — PUT takes an exception's app named without `.html` (services/app/app-ref-inputs.ts).
  *   v1.0.1 — 2026-11-04 — The payer is the request's caller's (`callerOf(req).payer`), the answer
  *     aiPayerOf gave (codebase analysis 2026-11-03, item B1).
@@ -31,10 +34,9 @@ import { INPUT_LIMITS } from '../models/input-limits.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
-import { isOwnerPrincipal } from '../auth/account-security.js';
 import { success, error } from '../middleware/envelope.js';
-import { resolveIdentity, isForeignPrincipal } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
+import { aiSettingsActor } from '../middleware/ai-settings-caller.js';
 import { AiCompletionError } from '../services/ai/errors.js';
 import { bindGenRulesConfig, genRulesView, setOwnerGenRules } from '../services/ai/gen-rules-store.js';
 import { aiCallerOf } from './ai-policy.js';
@@ -90,28 +92,18 @@ export function aiGenRulesRouter(config: AimeatConfig, storage: Storage): Router
 
   // ── PUT /v1/ai/gen-rules ── the owner applies; an agent proposes and then confirms.
   router.put('/v1/ai/gen-rules', requireAuth(), requireScope(GEN_RULES_WRITE_SCOPE), validateBody(GenRulesBodySchema, config.nodeId), async (req: Request, res: Response) => {
-    const auth = req.auth!;
-    // An exception's `alice/shop` names `alice/shop.html` (services/app/app-ref-inputs.ts).
-    await normalizeAppRefInput('aimeat_ai_gen_rules_set', req.body, appRefCtxFor(storage, config.nodeId, auth.owner));
     // One shape, the one both MCP twins send: { gen_rules, confirm_token }; validateBody checked it.
-    const { gen_rules: input, confirm_token } = req.body as z.infer<typeof GenRulesBodySchema>;
+    const body = req.body as z.infer<typeof GenRulesBodySchema>;
     try {
-      if (isOwnerPrincipal(auth)) {
-        const r = await setOwnerGenRules(storage, config, resolveIdentity(auth, config.nodeId), input, { kind: 'owner' });
-        return res.json(success(config.nodeId, r));
-      }
-      const caller = callerOf(req, config.nodeId, storage);
-      const principal = caller.principal;
-      const { payer, agent } = caller.payer;
-      if (isForeignPrincipal(auth) || auth.roles.includes('app') || !agent) {
-        return res.status(403).json(error(config.nodeId, 'OWNER_ONLY',
-          'Only the owner, or an agent of theirs proposing a change the owner confirms, may change the generation rules.'));
-      }
-      const token = confirm_token || undefined;
-      const r = await setOwnerGenRules(storage, config, payer, input, {
-        kind: 'agent', principal, ...(token ? { confirmToken: token } : {}),
-      });
-      res.json(success(config.nodeId, r));
+      const who = aiSettingsActor(req, config.nodeId, storage, {
+        ownerOnly: 'Only the owner, or an agent of theirs proposing a change the owner confirms, may change the generation rules.',
+        scope: GEN_RULES_WRITE_SCOPE,
+        scopeDenied: `Proposing a change to the generation rules needs the ${GEN_RULES_WRITE_SCOPE} permission, which the owner grants to an agent that administers the account.`,
+      }, body.confirm_token);
+      if ('refusal' in who) return res.status(403).json(error(config.nodeId, who.refusal.code, who.refusal.message));
+      // An exception's `alice/shop` names `alice/shop.html` (services/app/app-ref-inputs.ts).
+      await normalizeAppRefInput('aimeat_ai_gen_rules_set', body, appRefCtxFor(storage, config.nodeId, req.auth!.owner));
+      res.json(success(config.nodeId, await setOwnerGenRules(storage, config, who.owner, body.gen_rules, who.actor)));
     } catch (e) { fail(res, e); }
   });
 

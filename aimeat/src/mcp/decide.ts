@@ -16,6 +16,8 @@
  * @structure registerDecideTools(mcp, storage, config, getAgentGaii, sessionCaller)
  * @usage registerDecideTools(mcp, storage, config, () => agentGaii, caller);
  * @version-history
+ *   2026-12-22 — aimeat_decide_settings says what a provider's `auth.key_held` means and how the owner
+ *     allows the key (security review portion 31, F-e3659c17ab).
  *   2026-10-25 — aimeat_decide_run reads the owner's records as the session's agent (readerAs), so its
  *     clearance applies (secaudit2026oct22).
  *   2026-10-22 — aimeat_decide_run asks the session caller whether it reads as the owner
@@ -247,7 +249,7 @@ export function registerDecideTools(
       try {
         return text({
           ...(await decideSettingsView(storage, config, ownerGhii, agentNameOf(agentGaii, ownerGhii))),
-          change_them: 'The owner changes the key and the data policy on the AI models page (/v1/profile?tab=ai), an agent\'s own key, cap and gate on that agent\'s page, and the decision providers (their own, their default, the one each agent uses) in person through PUT /v1/ai/decide/providers/{id} and PUT /v1/ai/decide/settings. No tool changes them.',
+          change_them: 'The owner changes the key and the data policy on the AI models page (/v1/profile?tab=ai), an agent\'s own key, cap and gate on that agent\'s page, and the decision providers (their own, their default, the one each agent uses) in person through PUT /v1/ai/decide/providers/{id} and PUT /v1/ai/decide/settings. A provider with `auth.key_held` has a saved key the node does not send since the provider\'s address changed: the owner allows it at the new address, or saves a key again, on the AI models page (Decision model) or through PUT /v1/ai/decide/providers/{id}/key. No tool changes them.',
         });
       } catch (e) {
         return failed(e);

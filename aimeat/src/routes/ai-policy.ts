@@ -17,6 +17,13 @@
  *     PUT  /v1/ai/policy       — owner: apply; agent: propose, then confirm with confirm_token
  *     GET  /v1/ai/recommended  — the node's recommended models per capability
  * @version-history
+ *   v1.4.0 — 2026-12-22 — PUT: `apps` or `agents` left out keeps the stored lists, `{}` clears them, and an
+ *     entry without a list is 400 AI_POLICY_INVALID. `if_updated_at`, which the AI models page sends,
+ *     answers 409 VERSION_CONFLICT when the policy changed after it was read (security review portion 31).
+ *   v1.3.0 — 2026-12-22 — Security review portion 31. PUT decides the caller in aiSettingsActor, so an
+ *     agent holding account:security proposes a change of its owner's policy as over MCP; it had written
+ *     to its own namespace (F-bbe1948e32). The app names in `apps` are resolved after the caller check
+ *     (F-b684bcd262). GET answers an app with its own rules only (F-e3d4f08a66).
  *   v1.2.3 — 2026-11-20 — PUT takes `apps` keys named without `.html` (services/app/app-ref-inputs.ts).
  *   v1.2.2 — 2026-11-04 — The payer is the request's caller's (`callerOf(req).payer`), the answer
  *     aiPayerOf gave (codebase analysis 2026-11-03, item B1).
@@ -32,15 +39,14 @@ import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
-import { isOwnerPrincipal } from '../auth/account-security.js';
 import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { success, error } from '../middleware/envelope.js';
-import { resolveIdentity, isForeignPrincipal } from '../utils/gaii.js';
-import { scopeIsCovered } from '../utils/scope-coverage.js';
+import { resolveIdentity } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
+import { aiSettingsActor } from '../middleware/ai-settings-caller.js';
 import { AiCompletionError } from '../services/ai/errors.js';
 import { policyView, recommendedModelsOf, setOwnerAiPolicy } from '../services/ai/policy-store.js';
-import type { CallerClass } from '../services/ai/policy.js';
+import type { CallerClass, OwnerAiPolicy } from '../services/ai/policy.js';
 import { aiCallerFromCredential } from '../services/ai/caller-context.js';
 import { detectLocale, localeFromCookie } from '../i18n.js';
 import type { RequestLanguage } from '../services/ai/ai-fix-words.js';
@@ -93,12 +99,14 @@ export function aiPolicyRouter(config: AimeatConfig, storage: Storage): Router {
     if (!assertAiUseAllowed(req, res, config.nodeId)) return;
     try {
       const { payer } = callerOf(req, config.nodeId, storage).payer;
-      const view = await policyView(storage, config, payer);
-      const { caller } = aiCallerOf(req, config.nodeId);
+      const { caller, verifiedApp } = aiCallerOf(req, config.nodeId);
+      // An app reads what applies to itself (policyView), as it reads its own roles on GET /v1/ai/roles.
+      const view = await policyView(storage, config, payer, caller === 'app' ? verifiedApp ?? '' : undefined);
       const key = caller === 'agent' ? 'agents' : caller === 'app' ? 'apps' : caller === 'chat' ? 'chat' : 'owner';
+      const appliesTo: Partial<OwnerAiPolicy['appliesTo']> = view.policy.appliesTo;
       res.json(success(config.nodeId, {
         ...view,
-        applies_to_caller: view.policy.mode !== 'open' && view.policy.appliesTo[key],
+        applies_to_caller: view.policy.mode !== 'open' && appliesTo[key] === true,
       }, [
         { description: 'Change the policy (the owner, or an agent proposing)', method: 'PUT', url: '/v1/ai/policy' },
       ]));
@@ -107,36 +115,26 @@ export function aiPolicyRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── PUT /v1/ai/policy ── the owner applies; an agent proposes and then confirms.
   router.put('/v1/ai/policy', requireAuth(), requireScope(POLICY_WRITE_SCOPE), async (req: Request, res: Response) => {
-    const auth = req.auth!;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    // `alice/shop` as an `apps` key names `alice/shop.html` (services/app/app-ref-inputs.ts).
-    await normalizeAppRefInput('aimeat_ai_policy_set', body, appRefCtxFor(storage, config.nodeId, auth.owner));
-    // One shape, the one both MCP twins send: { policy, confirm_token }.
-    const input = body.policy;
-    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    // One shape, the one both MCP twins send: { policy, confirm_token }; `if_updated_at` is the page's.
+    if (!body.policy || typeof body.policy !== 'object' || Array.isArray(body.policy)) {
       return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'Send { policy: { mode, ... } }, and confirm_token when confirming a proposal.'));
     }
+    const ifUpdatedAt = body.if_updated_at;
+    if (ifUpdatedAt !== undefined && ifUpdatedAt !== null && typeof ifUpdatedAt !== 'string') {
+      return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'if_updated_at is the updatedAt of the policy you read, or null when it had none.'));
+    }
     try {
-      if (isOwnerPrincipal(auth)) {
-        const r = await setOwnerAiPolicy(storage, resolveIdentity(auth, config.nodeId), input, { kind: 'owner' });
-        return res.json(success(config.nodeId, r));
-      }
-      const caller = callerOf(req, config.nodeId, storage);
-      const principal = caller.principal;
-      const { payer, agent } = caller.payer;
-      if (isForeignPrincipal(auth) || auth.roles.includes('app') || !agent) {
-        return res.status(403).json(error(config.nodeId, 'OWNER_ONLY',
-          'Only the owner, or an agent of theirs proposing a change the owner confirms, may change the model policy.'));
-      }
-      if (!scopeIsCovered(auth.scopes ?? [], POLICY_WRITE_SCOPE)) {
-        return res.status(403).json(error(config.nodeId, 'SCOPE_DENIED',
-          `Proposing a model policy needs the ${POLICY_WRITE_SCOPE} permission, which the owner grants to an agent that administers the account.`));
-      }
-      const token = typeof body.confirm_token === 'string' && body.confirm_token ? body.confirm_token : undefined;
-      const r = await setOwnerAiPolicy(storage, payer, input, {
-        kind: 'agent', principal, ...(token ? { confirmToken: token } : {}),
-      });
-      res.json(success(config.nodeId, r));
+      const who = aiSettingsActor(req, config.nodeId, storage, {
+        ownerOnly: 'Only the owner, or an agent of theirs proposing a change the owner confirms, may change the model policy.',
+        scope: POLICY_WRITE_SCOPE,
+        scopeDenied: `Proposing a model policy needs the ${POLICY_WRITE_SCOPE} permission, which the owner grants to an agent that administers the account.`,
+      }, body.confirm_token);
+      if ('refusal' in who) return res.status(403).json(error(config.nodeId, who.refusal.code, who.refusal.message));
+      // `alice/shop` as an `apps` key names `alice/shop.html` (services/app/app-ref-inputs.ts). After the
+      // caller check, because it reads the database once per key.
+      await normalizeAppRefInput('aimeat_ai_policy_set', body, appRefCtxFor(storage, config.nodeId, req.auth!.owner));
+      res.json(success(config.nodeId, await setOwnerAiPolicy(storage, who.owner, body.policy, who.actor, { ifUpdatedAt })));
     } catch (e) { fail(res, e); }
   });
 

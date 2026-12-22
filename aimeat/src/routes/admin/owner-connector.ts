@@ -43,6 +43,7 @@
  * @structure ADMIN_PASSWORD_ACTOR · adminOwnerConnectorRouter(config, storage)
  * @usage router.use(adminOwnerConnectorRouter(config, storage)); in routes/admin.ts
  * @version-history
+ *   2026-12-22 — createAnchor() comes from services/agent/anchor-create.ts.
  *   2026-12-21 — Both routes also take the node's admin password while agents.operator_anchors is on.
  *   2026-12-21 — Initial (crewfive recommendation 09, phase B, option A).
  */
@@ -54,7 +55,8 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { success, error } from '../../middleware/envelope.js';
-import { createAnchor, ANCHOR_SCOPES } from '../../services/agent/anchor.js';
+import { ANCHOR_SCOPES } from '../../services/agent/anchor.js';
+import { createAnchor } from '../../services/agent/anchor-create.js';
 import { recordOperatorAction } from '../../services/operator/access-audit.js';
 import { emitChange } from '../../services/event-bus.js';
 import { resolveIdentity } from '../../utils/gaii.js';
