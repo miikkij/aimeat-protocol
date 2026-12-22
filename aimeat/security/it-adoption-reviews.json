@@ -120,7 +120,7 @@
       "digest": "sha256:59ed3977b770f7d40fba63f8"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -140,7 +140,7 @@
         "aimeat/src/services/packages/sale/package-place-purchase.ts",
         "aimeat/src/services/packages/sale/package-seller-profile.ts"
       ],
-      "digest": "sha256:cc210ac182a01564f6b52ff3"
+      "digest": "sha256:6554723fa6ab5f9d14f1ec4a"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-16",
@@ -522,7 +522,7 @@
       "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
       "aimeat/src/services/packages/sale/package-place-purchase.ts": "1c52d718495d9736",
-      "aimeat/src/services/packages/sale/package-seller-profile.ts": "c290a6e9870f49d3"
+      "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9"
     },
     "06-ai-and-models.md": {
       "aimeat/src/services/ai/adapters/audio.ts": "254929d4cb5beacc",
