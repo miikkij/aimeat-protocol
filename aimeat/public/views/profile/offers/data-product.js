@@ -14,7 +14,8 @@
  * @version-history
  *   v1.3.0 — 2026-12-22 — An update stopped because it would change the readers' columns says what would
  *     change, and publishes it after a question that names who reads it; the owner's own apps and data
- *     products that read this one are listed under the shares.
+ *     products that read this one are listed under the shares. A failed update is the page's one notice:
+ *     the notice of a late version stands only when no failure explains it.
  *   v1.2.0 — 2026-11-01 — The version notes and the transformations in the page's language; a return to
  *     earlier bytes is its own row and the newest row is the current version; the Origin tab shows the
  *     description (Markdown), the licence as a link to its deed and the attribution; the title is the
@@ -255,7 +256,7 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
         <${Note} kind="aside" size="small">${d('product.shapeStopped', { when: ago(def.lastRun.at), changes: changesWords(def.lastRun.shape_changes) })}<//>
         <${Actions}><${Action} small disabled=${busy} onClick=${() => run()}>${d('product.shapePublish')}<//><//>`
         : def.lastRun?.ok === false ? html`<${Note} kind="aside" size="small">${d('product.lastRunFailed', { when: ago(def.lastRun.at), error: def.lastRun.error || '' })}<//>` : null}
-      ${fresh && ['late', 'stale'].includes(fresh.state) ? html`<${Note} kind="aside" size="small">${d('fresh.why.' + fresh.state)}<//>` : null}
+      ${def.lastRun?.ok !== false && fresh && ['late', 'stale'].includes(fresh.state) ? html`<${Note} kind="aside" size="small">${d('fresh.why.' + fresh.state)}<//>` : null}
       <${Tabs} kind="view" label=${d('product.tabsLabel')} value=${tab} onSelect=${setTab}
         items=${TABS.map((tb) => ({ value: tb, label: d('product.tab.' + tb), count: tb === 'shares' ? shares.length : tb === 'versions' ? versions.length : undefined }))} />
       <${Box} tone="tabbed"><${TabPanel} value=${tab} label=${d('product.tab.' + tab)}>${body}<//><//>`,
