@@ -28,6 +28,7 @@
  *   registers: Stripe's id for the UCP card, and a kept-card handler for the renewal.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=money-path-races
  * @version-history
+ *   2026-12-22 — The key-limit case leaves the node's notices out of the owner's count, as the node does since security review portion 32 (the setup matched the old count).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the consumer's balance reads the same after the refused second deliver.
  *   2026-11-15 — Audit L084 (e2e-memory-full's key-ceiling half, held here where the config is
@@ -341,8 +342,10 @@ await test('The node\'s own UCP records do not count against the seller\'s memor
     const ucp = (await storage.listMemory(shop.ghii, { prefix: 'commerce.ucp.idem.' })).length
         + (await storage.listMemory(shop.ghii, { prefix: 'commerce.ucp.session.' })).length;
     assert(ucp > 0, 'precondition: the shop has UCP records');
+    // The notices the node wrote to the shop do not count either (storage/memory-totals.ts).
+    const notices = (await storage.listMemory(shop.ghii, { prefix: 'notif.' })).length;
     const limitBefore = config.memoryMaxKeysPerAgent;
-    config.memoryMaxKeysPerAgent = all - ucp + 1;   // room for one key of the owner's own, beside the UCP records
+    config.memoryMaxKeysPerAgent = all - ucp - notices + 1;   // room for one key of the owner's own
     try {
         const w = await json('/v1/memory', { method: 'POST', headers: auth(shop.token), body: JSON.stringify({ key: `notes.races${stamp}`, value: { a: 1 } }) });
         assert(w.status === 200 || w.status === 201, `the owner's own write was refused: ${w.status} ${JSON.stringify(w.body?.error)}`);
