@@ -23,10 +23,14 @@
  *     and only two seconds later send the real signal. A node that polls the sentinel exits on its
  *     own first, with its coverage written; anything else gets the signal it was going to get.
  *     SIGKILL is passed through untouched, because a suite that asks for a hard kill is testing
- *     a crash.
+ *     a crash. A suite that tests the node's own stop sets AIMEAT_COVERAGE_OWN_STOP=1 on its node
+ *     and sends the signal with process.kill(pid), which is not patched: the node then stops as in
+ *     production and writes its coverage when it exits.
  *   Plain ESM on purpose: NODE_OPTIONS loads it before tsx is registered.
  * @usage `pnpm test:e2e:coverage --db=sqlite` (scripts/e2e-coverage.ts sets the environment).
  * @version-history
+ *   v1.2.0 — 2026-12-22 — AIMEAT_COVERAGE_OWN_STOP=1: a node that stops by itself writes its coverage
+ *     at exit. The stop file ended the node of e2e-graceful-shutdown before its own stop began.
  *   v1.1.0 — 2026-11-15 — AIMEAT_COVERAGE_PER_SUITE=<dir>: the runner gives every suite's node and
  *     suite process a coverage directory of their own under <dir> (scripts/e2e-coverage-map.ts builds
  *     the per-suite map from them), so the stop sentinels and the source maps live in <dir>/stop and
@@ -140,6 +144,14 @@ if (dir && !isMainThread) {
       try { v8.stopCoverage(); } catch { /* ignore */ }
       process.exit(0);
     }, POLL_MS).unref();
+    // A suite that tests the node's own stop sends it the real signal with process.kill(), which is
+    // not patched below. That node exits by itself, so its coverage is written at the exit.
+    if (process.env.AIMEAT_COVERAGE_OWN_STOP === '1') {
+      process.on('exit', () => {
+        flush(() => true);
+        try { v8.stopCoverage(); } catch { /* ignore */ }
+      });
+    }
   } else {
     // Decided at exit, not at start: a suite that booted a node in-process is part of the measure,
     // a suite that only drove one over HTTP is not, and the difference is whether src/server.ts

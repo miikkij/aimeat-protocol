@@ -19,6 +19,9 @@
  *   with code 1 (codebase analysis 2026-11-03, HA stage 1).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-graceful-shutdown
  * @version-history
+ *   v1.0.2 — 2026-12-22 — The stop is a real SIGTERM under coverage too. The coverage preload replaced
+ *     proc.kill with a stop file, so in the nightly's coverage run the node exited without draining
+ *     and three checks failed.
  *   v1.0.1 — 2026-11-14 — The new-connection check waits for the drain to begin and opens a raw TCP
  *     connection: a fixed 500 ms wait and fetch's keep-alive pool made the nightly SQLite sweep read
  *     a reused connection's 503 as a new connection accepted.
@@ -66,6 +69,8 @@ const proc: ChildProcess = spawn(process.execPath, [...nodeEntryArgs(), 'start',
         // The stop's own lines are logged at info.
         AIMEAT_LOG_LEVEL: 'info',
         AIMEAT_RL_GLOBAL: '10000', AIMEAT_RL_AUTH: '1000',
+        // Under coverage this node writes its own at exit (test/coverage-preload.mjs).
+        AIMEAT_COVERAGE_OWN_STOP: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
 });
@@ -75,7 +80,9 @@ const exited = new Promise<number | null>((r) => { proc.once('exit', (code) => r
 
 function stopNode(): void {
     if (process.platform === 'win32') proc.send?.('aimeat:stop');
-    else proc.kill('SIGTERM');
+    // process.kill, never proc.kill: under coverage the latter is replaced with a stop file that ends
+    // the node at once, without its own stop (test/coverage-preload.mjs).
+    else if (proc.pid) process.kill(proc.pid, 'SIGTERM');
 }
 
 /** A POST whose body is sent in two halves: the first now, the second when `finish` is called. */
