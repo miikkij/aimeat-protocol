@@ -26,6 +26,9 @@ import { logger } from '../../utils/logger.js';
 import { stateOf, isServed, hasCertificate, resolvesNowhere, type AppDomainRecord } from './contract.js';
 import { listAllDomains, readRetired } from './store.js';
 
+/** Subdomain mappings read at a time. */
+const SITES_PAGE = 500;
+
 /** One address the node answers. */
 export interface ServedDomain {
   domain: string;
@@ -88,11 +91,27 @@ function targetIs(site: SubdomainSiteRecord, r: AppDomainRecord): boolean {
 /**
  * The app's label now: the one the address was added with while it is still this app's (a label an
  * operator turned off serves nothing here either), else the one the app has instead, else none. A
- * label that names another app serves that app, on this owner's domain (F-c2f9235fd1).
+ * label that names another app serves that app, on this owner's domain (F-c2f9235fd1). The mappings are
+ * read by label, and in pages only for the apps whose label changed.
  */
-function labelNow(sites: SubdomainSiteRecord[], r: AppDomainRecord): string | null {
-  const own = sites.filter(s => targetIs(s, r));
-  return (own.find(s => s.subdomain === r.label) ?? own.find(s => s.enabled))?.subdomain ?? null;
+async function labelsNow(storage: Storage, served: AppDomainRecord[]): Promise<Map<string, string>> {
+  const labels = new Map<string, string>();
+  const moved: AppDomainRecord[] = [];
+  for (const r of served) {
+    const site = await storage.getSubdomainSite(r.label);
+    if (site && targetIs(site, r)) labels.set(r.domain, site.subdomain);
+    else moved.push(r);
+  }
+  for (let after: string | undefined; moved.length > 0;) {
+    const page = await storage.listSubdomainSitesPage({ ...(after ? { after } : {}), limit: SITES_PAGE });
+    for (const s of page) {
+      if (!s.enabled) continue;
+      for (const r of moved) if (!labels.has(r.domain) && targetIs(s, r)) labels.set(r.domain, s.subdomain);
+    }
+    if (page.length < SITES_PAGE) break;
+    after = page[page.length - 1].subdomain;
+  }
+  return labels;
 }
 
 /**
@@ -107,10 +126,10 @@ export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatC
     const retired = await readRetired(ctx);
     const now = new Date().toISOString();
     const served = all.filter(r => isServed(stateOf(r, now)));
-    const sites = served.length ? await ctx.storage.listSubdomainSites() : [];
+    const labels = await labelsNow(ctx.storage, served);
     const list: ServedDomain[] = [];
     for (const r of served) {
-      const label = labelNow(sites, r);
+      const label = labels.get(r.domain);
       if (!label) {
         logger.warn('app-domains: the app of a served address has no label now, so the address is not answered', { domain: r.domain, app: `${r.owner}/${r.filename}`, label: r.label });
         continue;
