@@ -21,6 +21,8 @@
  *   updateFinding · recordCorrection · readCorrections · startFindingsFlush · stopFindingsFlush ·
  *   storeStatus · resetFindingsStoreForTest
  * @version-history
+ *   v1.0.2 — 2026-12-22 — A read takes the queue before the store, so a finding written while the store
+ *     answered is not missed (e2e-usage-watch-export red on PostgreSQL in the nightly sweep).
  *   v1.0.1 — 2026-12-21 — A flush keeps its batch in the queue until the day record is written, so a
  *     read during the write still finds them (the person's own findings came back empty on PostgreSQL);
  *     one flush runs at a time, so two side by side do not count a dropped finding twice.
@@ -169,6 +171,17 @@ function wanted(f: WatchFinding, q: FindingFilter): boolean {
 }
 
 /**
+ * One finding from the store's version and the queue's. A finding's count grows with every version, so
+ * a stored count that is not lower means the queue's version is already written, and the stored one also
+ * holds what an operator decided. A newer version from the queue keeps that decision.
+ */
+function merged(stored: WatchFinding | null | undefined, queued: WatchFinding | undefined): WatchFinding | null {
+  if (!stored || !queued) return stored ?? queued ?? null;
+  if (stored.count >= queued.count) return stored;
+  return { ...queued, status: stored.status, corrected: stored.corrected ?? queued.corrected, incident: stored.incident ?? queued.incident };
+}
+
+/**
  * Findings of the last `days` days (the retention by default), most severe first and newest first
  * within a severity (D1), with what is still queued, and how many each day dropped.
  */
@@ -176,16 +189,16 @@ export async function listFindings(storage: Storage, nodeId: string, retentionDa
   const days = Math.max(1, Math.min(q.days ?? retentionDays, retentionDays, 365));
   const byId = new Map<string, WatchFinding>();
   let dropped = 0;
+  // The queue is read BEFORE the store. Read after it, a flush that finished while the store answered had
+  // already emptied the queue, and the finding was in neither place.
+  const queued = [...pending.values()];
   for (const day of lastDays(days)) {
     const rec = await storage.getMemory(securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`);
     const d = parseDay(rec?.value);
     dropped += d.dropped;
     for (const f of d.findings) byId.set(f.id, f);
   }
-  for (const f of pending.values()) {
-    const old = byId.get(f.id);
-    byId.set(f.id, old ? { ...f, status: old.status, corrected: old.corrected ?? f.corrected, incident: old.incident ?? f.incident } : f);
-  }
+  for (const f of queued) byId.set(f.id, merged(byId.get(f.id), f) ?? f);
   const all = [...byId.values()].filter(f => wanted(f, q))
     .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.last_at.localeCompare(a.last_at));
   return { items: all.slice(0, Math.max(1, Math.min(q.limit ?? 200, 1000))), total: all.length, dropped };
@@ -195,11 +208,10 @@ export async function listFindings(storage: Storage, nodeId: string, retentionDa
 export async function getFinding(storage: Storage, nodeId: string, id: string): Promise<WatchFinding | null> {
   const day = dayOf(id);
   if (!day) return null;
-  const rec = await storage.getMemory(securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`);
-  const stored = parseDay(rec?.value).findings.find(f => f.id === id) ?? null;
+  // The queue before the store, as in listFindings.
   const queued = pending.get(id);
-  if (!queued) return stored;
-  return stored ? { ...queued, status: stored.status, corrected: stored.corrected ?? queued.corrected, incident: stored.incident ?? queued.incident } : queued;
+  const rec = await storage.getMemory(securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`);
+  return merged(parseDay(rec?.value).findings.find(f => f.id === id), queued);
 }
 
 /**

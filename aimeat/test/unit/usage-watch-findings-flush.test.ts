@@ -8,6 +8,8 @@
  *   queue is empty and the store holds it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-watch-findings-flush.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A flush that starts and finishes inside a read: the finding was in neither the
+ *     store's answer nor the queue (e2e-usage-watch-export red on PostgreSQL in the nightly sweep).
  *   v1.0.0 — 2026-12-21 — Initial: the flush emptied the queue before it wrote, so a read during the
  *     write answered without the finding (e2e-usage-watch-steps red on PostgreSQL in the nightly sweep).
  */
@@ -59,5 +61,45 @@ describe('the findings queue while a flush writes', () => {
     // Written: off the queue, and read from the store.
     expect(storeStatus().queued).toBe(0);
     expect((await listFindings(base, NODE, 30)).items.map((f) => f.id)).toEqual([finding.id]);
+  });
+
+  // The store answers from before the write, and the whole flush runs before that answer arrives.
+  const flushedDuringRead = (base: Storage): Storage => {
+    let first = true;
+    return Object.assign(Object.create(base) as Storage, {
+      getMemory: async (...a: Parameters<Storage['getMemory']>) => {
+        const before = await base.getMemory(...a);
+        if (first) { first = false; await flushFindings(); }
+        return before;
+      },
+    });
+  };
+
+  it('a flush that finishes while the read waits on the store does not hide the finding', async () => {
+    for (const read of [
+      async (s: Storage) => (await listFindings(s, NODE, 30)).items.map((f) => f.id),
+      async (s: Storage) => [(await getFinding(s, NODE, finding.id))?.id],
+    ]) {
+      const base = new SqliteStorage(':memory:') as unknown as Storage;
+      startFindingsFlush(base, NODE, () => 30);
+      queueFinding(finding);
+      expect(await read(flushedDuringRead(base))).toEqual([finding.id]);
+      expect(storeStatus().queued).toBe(0);
+    }
+  });
+
+  it('a stored finding is not replaced by the same or an older version from the queue', async () => {
+    const base = new SqliteStorage(':memory:') as unknown as Storage;
+    startFindingsFlush(base, NODE, () => 30);
+    queueFinding(finding);
+    let first = true;
+    // The day is read after the flush and after a newer version of the finding was written.
+    const late = Object.assign(Object.create(base) as Storage, {
+      getMemory: async (...a: Parameters<Storage['getMemory']>) => {
+        if (first) { first = false; await flushFindings(); queueFinding({ ...finding, count: 12 }); await flushFindings(); }
+        return base.getMemory(...a);
+      },
+    });
+    expect((await listFindings(late, NODE, 30)).items.map((f) => f.count)).toEqual([12]);
   });
 });
