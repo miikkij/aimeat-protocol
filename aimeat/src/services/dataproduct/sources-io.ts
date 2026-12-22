@@ -20,6 +20,8 @@
  * @structure readExtensionSource · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-22 — An extension source allows the audience of what its run read (readsAudience). It was
+ *     public whatever the action read, so a public product could carry a private file's or key's rows.
  *   2026-12-18 — An extension source's run reads as the agent or the ecosystem app that builds the
  *     product, as its direct call of the action does; a definition saved before the rule keeps the
  *     owner's reach (services/extension/acts-for-keep.ts; coherence review C2, the owner's decision).
@@ -55,9 +57,11 @@ import { fileCopyTargets, packageCopyTargets } from '../datapackage/source-label
 import { atPath } from '../workflow/engine-step-rows.js';
 import { findExtension } from '../component/address.js';
 import { logger } from '../../utils/logger.js';
-import { descriptionsOfJson, fieldTypeOfJson } from './sources-memory.js';
+import type { RunRead } from '../extension/read-trail.js';
+import { workspaceCallerOf } from '../workspace/ops-caller.js';
+import { descriptionsOfJson, fieldTypeOfJson, recordsAudienceCap } from './sources-memory.js';
 import {
-    type ResolvedSource, type SourceCall, sourceError, needWord, shapeRows, tableOf, audienceOfStored,
+    type ResolvedSource, type SourceCall, sourceError, needWord, shapeRows, tableOf, audienceOfStored, narrowest,
 } from './source-common.js';
 
 const now = () => new Date().toISOString();
@@ -78,6 +82,7 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
     const actsFor = await unattendedActsFor(deps.storage, deps.config.nodeId, { kind: caller.kind, id: caller.principal }, call.savedAt);
     let result: unknown;
     let labelSources: ContentLabelTarget[];
+    let reads: RunRead[];
     try {
         const out = await runExtensionActionAsSystem(deps, {
             extensionName: spec.ext!, actionId: spec.action!, input: spec.input ?? {},
@@ -90,6 +95,7 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
         result = out.result;
         // What the run read: the rows of its answer keep those labels (datapackage/label-trail.ts).
         labelSources = out.labelSources ?? [];
+        reads = out.readAudiences ?? [];
     } catch (err) {
         throw sourceError(spec, 'SOURCE_FAILED', (err as Error).message, 502);
     } finally {
@@ -107,9 +113,28 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
     const personal = (await personalRowsFor(deps.storage, caller.ownerGhii, call.productName, { extension: spec.ext! })).length > 0;
     return {
         ...table, ...(rowSchema && !spec.columns ? { descriptions: descriptionsOfJson(rowSchema) } : {}),
-        personal: personal ? new Set(table.columns) : new Set(), audience: 'public', fetchedAt: now(), labelSources,
+        personal: personal ? new Set(table.columns) : new Set(), ...(await readsAudience(call, reads)), fetchedAt: now(), labelSources,
         provenance: { kind: 'extension', address: `ext:${spec.ext}/${spec.action}` },
     };
+}
+
+/**
+ * The widest audience the answer of an extension's action may have: the narrowest of what its run read
+ * through the node, and the item that narrowed it. A run that read nothing narrower than public (its
+ * own public keys, an outside service) allows public. Rows of a workspace cap as a records source does.
+ */
+async function readsAudience(call: SourceCall, reads: RunRead[]): Promise<{ audience: string; audienceFrom?: string }> {
+    const { deps, caller } = call;
+    const capOf = (organismId: string, ws: string) => recordsAudienceCap(call,
+        workspaceCallerOf({ principal: caller.principal, ownerName: caller.owner, roles: [...caller.roles], scopes: caller.scopes }, deps.config), organismId, ws);
+    let audience = 'public';
+    let audienceFrom: string | undefined;
+    for (const r of reads) {
+        const own = r.kind === 'stored' ? audienceOfStored(r.visibility) : await capOf(r.organismId, r.ws);
+        const next = narrowest([audience, own]);
+        if (next !== audience) { audience = next; audienceFrom = r.address; }
+    }
+    return { audience, ...(audienceFrom ? { audienceFrom } : {}) };
 }
 
 /**

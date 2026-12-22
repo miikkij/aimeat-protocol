@@ -49,6 +49,8 @@
  *     ...callerPackageReader(ext.installedBy, caller) });
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
+ *   v1.7.0 -- 2026-12-22 -- `reads`: open() and rows() record the audience of the version they read in the
+ *     run's read trail, which caps a data product built from the run's answer.
  *   v1.6.0 -- 2026-12-15 -- publish() with confirmPersonalPublic for a package an app's data map marks
  *     personal returns `publishRequest` and stores the version below public: an extension cannot give
  *     the owner's confirmation on its own (F-13af3a5d43, the developer's decision of 2026-12-15).
@@ -80,7 +82,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PublishInput, TableSchema } from './contract.js';
 import { inferSchema, validateRows, type ValidationIssue } from './table.js';
-import { openPackage, parseRef, publishPackage, readRows, recordFailure, type ProducedBy } from './store.js';
+import { openPackage, parseRef, publishPackage, readRows, recordFailure, type OpenedPackage, type ProducedBy } from './store.js';
+import { trustedPackageOf } from './audience-record.js';
+import type { ReadTrail } from '../extension/read-trail.js';
 import { packageCopyTargets, versionSourceTargets } from './source-labels.js';
 import type { LabelTrail } from './label-trail.js';
 import { ownerAuthOf, type DatapackageReader } from './audience.js';
@@ -183,6 +187,8 @@ export function makeExtensionDataPackage(deps: {
      * source of every version publish() makes. rows() adds the version it read. Absent records nothing.
      */
     trail?: LabelTrail;
+    /** The run's read trail (../extension/read-trail.ts): the audience of each package open() and rows() read. */
+    reads?: ReadTrail;
 }): ExtensionDataPackage {
     const { config, storage, ownerGhii, producedBy } = deps;
     const store = { storage, config };
@@ -196,6 +202,17 @@ export function makeExtensionDataPackage(deps: {
         if (!deps.reader) return;
         if (!(await openPackage(store, ref, config.nodeId, ownerAuthOf(ownerGhii)))) return;
         throw new Error(`Access denied for data package "${ref}".${deps.narrowedNote ? ` ${deps.narrowedNote}` : ''}`);
+    };
+    /**
+     * Who may read the version the run read: anyone, when it opens to anyone; else the package's
+     * audience, and private for an earlier version of a public package that was not made public itself.
+     */
+    const noteRead = async (ref: string, opened: OpenedPackage): Promise<void> => {
+        const parsed = parseRef(ref, config.nodeId);
+        if (!deps.reads || !parsed) return;
+        const level = opened.openToAnyone ? 'public'
+            : (await trustedPackageOf(storage, config.nodeId, parsed.ownerGhii, parsed.name))?.trusted.visibility ?? 'private';
+        deps.reads.stored(level === 'public' && !opened.openToAnyone ? 'private' : level, ref);
     };
 
     return {
@@ -281,17 +298,21 @@ export function makeExtensionDataPackage(deps: {
             // extension of another account (callerPackageReader), read as `reader`.
             const opened = await openPackage(store, String(ref || ''), config.nodeId, readAs);
             if (!opened) await refuseIfNarrowed(String(ref || ''));
+            else await noteRead(String(ref || ''), opened);
             return opened ? { ...opened.descriptor, descriptorUrl: opened.descriptorUrl } : null;
         },
 
         async rows(ref, resource, opts) {
             const out = await readRows(store, String(ref || ''), config.nodeId, String(resource || ''), opts ?? {}, readAs);
             if (!out) await refuseIfNarrowed(String(ref || ''));
-            // The version read and its file join the run's label trail.
-            if (out && deps.trail) {
+            // The version read and its file join the run's label trail, and its audience the read trail.
+            if (out && (deps.trail || deps.reads)) {
                 const parsed = parseRef(String(ref || ''), config.nodeId);
                 const opened = parsed ? await openPackage(store, String(ref || ''), config.nodeId, readAs) : null;
-                if (parsed && opened) {
+                // Withdrawn or narrowed between the two reads: the rows are out, so they count as private.
+                if (opened) await noteRead(String(ref || ''), opened);
+                else deps.reads?.stored('private', String(ref || ''));
+                if (deps.trail && parsed && opened) {
                     await deps.trail.add(await packageCopyTargets(storage, parsed.ownerGhii, parsed.name, opened.descriptor.aimeat.contentHash, String(resource || '')));
                 }
             }

@@ -28,6 +28,7 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-22 — `reads`: the visibility of each own record a script reads goes into the run's read trail.
  *   2026-12-20 — The caller claim carries the person's roles in the Microservices Central service the
  *     call goes to and their organisation (services/app/msc-roles/claim.ts callerAccessFor).
  *   2026-12-17 — ctx.fetch scrubs every answer of the values the run inserted before and of the vault
@@ -191,6 +192,7 @@ import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.
 import { CALLER_HEADER, assertAttestable, claimedAppOf, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from './caller-attestation.js';
 import { callerAccessFor } from '../app/msc-roles/claim.js';
 import { watchSignal } from '../usage-watch/watch.js';
+import type { ReadTrail } from './read-trail.js';
 
 /** How long one guest-initiated outbound call may take. Same ceiling every copy used. */
 const FETCH_TIMEOUT_MS = 30_000;
@@ -244,6 +246,9 @@ export interface ExtensionCtxDeps {
     /** An unattended run (services/extension/system-run.ts): nobody is present, so the code writer
      *  decides a vault secret's first host (ruling 6). Set by the code path, never read from roles. */
     unattended?: boolean;
+
+    /** The run's read trail: the visibility of each memory record read is recorded (./read-trail.ts). */
+    reads?: ReadTrail;
 }
 
 /** The refusal a visitor's write meets. A public action serves reading; a write needs an account. */
@@ -539,20 +544,24 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
     const callerVault = vaultOwnerForCall(deps.caller);
     const sharedVault = installerSharedFor(config, deps.extension, deps.extConfig, callerVault);
     const boundScrub = boundSecretScrub({ storage, config, vaultOwner: callerVault, ...(sharedVault ? { installerShared: sharedVault } : {}) });
+    const readOwn = async (key: string) => {
+        const stored = await storage.getMemory(extMemoryOwner, key);
+        const record = stored ? await presentMemory(ownReader, stored) : null;
+        if (record) deps.reads?.stored(stored!.visibility, `${extMemoryOwner}/${key}`);
+        return record;
+    };
 
     const ctx: ExtensionCtx = {
         memory: {
             get: async (key) => {
-                const stored = await storage.getMemory(extMemoryOwner, key);
-                const record = stored ? await presentMemory(ownReader, stored) : null;
+                const record = await readOwn(key);
                 return record ? record.value : null;
             },
 
             // The read half of compare-and-swap. `get` returns only the value, so a script had no
             // way to learn the version it needed to swap against.
             getVersioned: async (key) => {
-                const stored = await storage.getMemory(extMemoryOwner, key);
-                const record = stored ? await presentMemory(ownReader, stored) : null;
+                const record = await readOwn(key);
                 return record ? { value: record.value, version: record.version } : null;
             },
 
@@ -631,6 +640,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
                     // script, so it is refused before the values are loaded, and says what to do.
                     await searchSizeRefusal(config, storage, extMemoryOwner, prefix);
                     const records = await presentMemories(ownReader, await storage.listMemory(extMemoryOwner, { prefix }));
+                    for (const r of records) deps.reads?.stored(r.visibility, `${extMemoryOwner}/${r.key}`);
                     return records.map(r => ({ key: r.key, value: r.value }));
                 });
                 // The next search waits for this one to settle either way; the caller gets a failure through `run`.

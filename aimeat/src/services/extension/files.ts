@@ -49,6 +49,7 @@
  *     readerGaii: installer.gaii, readerOwner: installer.owner,
  *     readerRoles: installer.roles, readerScopes: installer.scopes });
  * @version-history
+ *   2026-12-22 — `reads`: the visibility of each file read goes into the run's read trail.
  *   2026-12-18 — write() stores through writeStorageFile, the write every upload route and
  *     aimeat_storage_upload use: a file an extension writes now fires the `files` and `memory` change
  *     events and the MCP resource notifications, reaches the file listeners (the content intake, the data products that run on a change),
@@ -110,6 +111,7 @@ import { readerForCaller } from '../classification/reader.js';
 import { ClassificationError } from '../classification/labels.js';
 import { fileCopyTargets, storedFileShownTo } from '../datapackage/source-labels.js';
 import type { LabelTrail } from '../datapackage/label-trail.js';
+import type { ReadTrail } from './read-trail.js';
 
 /** The warning a classified file carries when an AI caller is shown it (reader.show). */
 export interface ExtensionFileWarning { label: string; name: string; says: string }
@@ -196,6 +198,8 @@ export function makeExtensionFiles(deps: {
     publishers?: readonly PublishActor[];
     /** The run's label trail: a file read() returns is recorded (services/datapackage/label-trail.ts). */
     trail?: LabelTrail;
+    /** The run's read trail: the visibility of a file read() returns is recorded (./read-trail.ts). */
+    reads?: ReadTrail;
     /**
      * Set when the caller does not hold storage:write, which POST /v1/storage asks: the permission
      * ask (services/permission-ask.ts) a write() is refused with, as `SCOPE_DENIED: <text>`, before
@@ -271,6 +275,7 @@ export function makeExtensionFiles(deps: {
             if (!shown) {
                 throw new ClassificationError('CLASSIFIED', 403, `${gaii}/${key} is classified, and the principal this action runs for may not read it.${narrowedNote}`);
             }
+            deps.reads?.stored(file.visibility, `${gaii}/${key}`);
             // What the run read joins its label trail, so a package it publishes keeps these labels.
             if (deps.trail) await deps.trail.add(await fileCopyTargets(storage, gaii, key, file.workspaceRef));
             const warning = (shown as { classificationWarning?: ExtensionFileWarning }).classificationWarning;

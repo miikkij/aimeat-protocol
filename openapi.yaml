@@ -36646,7 +36646,8 @@ paths:
           record only when its visibility admits the caller. Needs `memory:read`; a private record of
           the owner or a sibling agent needs `memory:read-as-owner`.
         - `extension { ext, action, input?, rows_at?, instance_id? }`: the owner's own active
-          extension's action, run by the node. Needs `ext:invoke`.
+          extension's action, run by the node. Needs `ext:invoke`. The product's audience is at most
+          that of the narrowest record, file, data package or workspace the action read.
         - `file { key, sheet? }`: a stored CSV or XLSX. Needs `storage:read`.
         - `datapackage { name, owner?, resource? }`: another data package the caller may read; its
           version goes into the new version's lineage.

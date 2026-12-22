@@ -9,10 +9,12 @@
  *   THE AUDIENCE OF A SOURCE is the widest audience a product built from it may have. A private memory
  *   key, a private file and an organism workspace each cap it, so a public product from them is refused
  *   (./build.ts). It is read from what the source itself says: a record's or a file's visibility, a
- *   package's audience, the organism of a workspace.
+ *   package's audience, the organism of a workspace. An extension's action has no visibility of its own,
+ *   so what its run read through the node decides (services/extension/read-trail.ts).
  * @structure ResolvedSource · SourceDeps · tableOf · audienceOfStored · sourceError · needWord · AUDIENCE_RANK
  * @usage const t = tableOf(spec.id, rows, types);
  * @version-history
+ *   2026-12-22 — ResolvedSource.audienceFrom: the item an extension's action read that caps the audience.
  *   2026-12-18 — SourceCall.savedAt: the definition's last save, for the extension source's keep of the
  *     owner's reach (coherence review C2).
  *   v1.1.1 — 2026-11-08 — labelSources is filled by every source that copies labelled items
@@ -34,6 +36,8 @@ export interface SourceDeps { storage: Storage; config: AimeatConfig }
 /** One source, read: its table, how wide an audience it allows, and what the package says about it. */
 export interface ResolvedSource extends SourceTable {
     audience: string;
+    /** What made the audience this narrow, when it is not the source's own address: the item an extension's action read. */
+    audienceFrom?: string;
     provenance: { kind: SourceKind; address: string; title?: string; license?: string };
     /** The `pkg:owner/name@sha256:...` of a datapackage source, for the new version's lineage. */
     lineage?: string;

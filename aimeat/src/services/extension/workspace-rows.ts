@@ -22,6 +22,7 @@
  * @usage
  *   workspace: buildUnattendedExtensionWorkspace({ config, storage, ext, ownerGhii }).workspace
  * @version-history
+ *   2026-12-22 — `reads`: the workspace whose rows the run asked for goes into the run's read trail.
  *   2026-12-17 — `narrowed`: when the owner chose 'installer', the unattended row calls read as that
  *     principal, as the run's ctx.files and ctx.datapackage do; on the default the system reader reads
  *     as before (F-c96b4c4bc2). The type is imported as a type only, so the cycle note above holds.
@@ -42,6 +43,7 @@ import type { UnattendedReader } from './system-run.js';
 import { workspaceDeclarationOf, type WorkspaceDeclaration } from './workspace-declaration.js';
 import { appendRows, readRows, readRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import { tracedReader, type LabelTrail } from '../datapackage/label-trail.js';
+import type { ReadTrail } from './read-trail.js';
 
 /** A refusal a capability made, kept so the code path can answer with the service's status. */
 export interface ExtensionWorkspaceRefusal { status: number; code: string; message: string }
@@ -54,8 +56,10 @@ export function buildRowCalls(args: {
     config: AimeatConfig; storage: Storage; extName: string; installer: string;
     declaration: WorkspaceDeclaration; reader: ContentReader;
     refuse: (status: number, code: string, message: string) => never;
+    /** The run's read trail: the workspace of each row read is recorded (./read-trail.ts). */
+    reads?: ReadTrail;
 }): RowCalls {
-    const { config, storage, extName, installer, declaration, reader, refuse } = args;
+    const { config, storage, extName, installer, declaration, reader, refuse, reads } = args;
     const deps = { storage, config };
     const rowCaller: RowCaller = {
         principal: `ext:${extName}`, identity: `ext:${extName}`, owner: installer,
@@ -80,6 +84,7 @@ export function buildRowCalls(args: {
         },
         readRows: async (organismId, ws, space, opts) => {
             allowRows();
+            reads?.workspace(organismId, ws, space);
             const o = opts ?? {};
             return rowCall(() => readRows(deps, rowCaller, {
                 organismId, wsId: ws, space, reader,
@@ -98,6 +103,7 @@ export function buildRowCalls(args: {
         readRow: async (organismId, ws, space, rowId) => {
             allowRows();
             if (typeof rowId !== 'string' || !rowId) refuse(400, 'INVALID_INPUT', 'readRow() needs the row id as a string');
+            reads?.workspace(organismId, ws, space);
             try {
                 return await readRow(deps, rowCaller, organismId, ws, space, rowId, reader);
             } catch (err) {
@@ -117,6 +123,8 @@ export interface UnattendedExtensionWorkspaceDeps {
     ownerGhii: string;
     /** The run's label trail: every row the row calls return is recorded (datapackage/label-trail.ts). */
     trail?: LabelTrail;
+    /** The run's read trail: the workspace of each row read is recorded (./read-trail.ts). */
+    reads?: ReadTrail;
     /**
      * The principal the run reads as when the owner chose 'installer' for this extension
      * (system-run.ts unattendedExtensionReader); absent on the owner's reach, the default.
@@ -150,7 +158,7 @@ export function buildUnattendedExtensionWorkspace(deps: UnattendedExtensionWorks
     const reader = deps.narrowed ? readerForCaller(readerDeps, deps.narrowed) : systemReader(readerDeps, deps.ownerGhii);
     const rows = buildRowCalls({
         config: deps.config, storage: deps.storage, extName, installer: deps.ext.installedBy,
-        declaration, reader: tracedReader(reader, deps.trail), refuse,
+        declaration, reader: tracedReader(reader, deps.trail), refuse, ...(deps.reads ? { reads: deps.reads } : {}),
     });
     const workspace: NonNullable<ExtensionCtx['workspace']> = {
         index: async () => unattended(),

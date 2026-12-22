@@ -269,7 +269,6 @@ await test('D9.3a public from a private key, or from the organism workspace, is 
 });
 
 await test('D9.3b a personal column included makes public refused, until the owner confirms', async () => {
-    // An extension source is public material; the personal mark comes from a data map naming it.
     const appId = APP.replace(/\.html$/, '');
     const body = { visibility: 'members', sources: [{ kind: 'app', app: APP, key_prefix: `${appId}.people` }], columns: [{ source: 'A', from: 'name' }, { source: 'A', from: 'email', include: true }] };
     const members = await define(A.token, N('pers'), body);

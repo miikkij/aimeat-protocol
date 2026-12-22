@@ -52,6 +52,8 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-22 -- The result says who may read what the run read (readAudiences, ./read-trail.ts), so a
+ *     data product built from the answer is published no wider than that.
  *   2026-12-17 -- SystemRunArgs.actsFor: a run an agent or an ecosystem app of the owner started (its
  *     schedule, its workflow run, its data product build) reads as that principal with the scopes it
  *     holds now, as its direct call reads; what was saved before the rule keeps the owner's reach
@@ -125,6 +127,7 @@ import { makeExtensionFiles } from './files.js';
 import { buildUnattendedExtensionWorkspace } from './workspace-rows.js';
 import { makeExtensionDataPackage } from '../datapackage/ext-capability.js';
 import { makeLabelTrail } from '../datapackage/label-trail.js';
+import { makeReadTrail, type RunRead } from './read-trail.js';
 import { installerActor, type PublishActor } from '../publish-actors.js';
 import { getEncryptionKey } from '../encryption.js';
 import { findExtension, extensionHoldersOf } from '../component/address.js';
@@ -219,6 +222,9 @@ export interface SystemRunResult {
     /** The label addresses of what the run read (services/datapackage/label-trail.ts), for a caller
      *  that copies the answer into a package (a data product's extension source). */
     labelSources?: ContentLabelTarget[];
+    /** Who may read what the run read (./read-trail.ts), for the same caller: the narrowest of these is
+     *  the widest audience the answer may be published at. */
+    readAudiences?: RunRead[];
 }
 
 /** The principal an unattended run's file reads are judged against. */
@@ -357,9 +363,12 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     // the run publishes keeps those labels, and the caller gets them back (labelSources) for a copy of
     // the answer (services/datapackage/label-trail.ts).
     const trail = makeLabelTrail({ storage, config });
+    // And one read trail: who may read each thing the run read, for the same copy (./read-trail.ts).
+    const reads = makeReadTrail();
     const baseCtx: ExtensionCtx = buildExtensionCtx({
         config,
         storage,
+        reads,
         extMemoryOwner,
         extension: { name: ext.name, owner: ext.installedBy },
         capabilities: capabilitiesOfRecord(ext),
@@ -383,7 +392,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
         // calls stand on the organism naming this extension in the space (row-service.ts,
         // authorizeExtension) and on the manifest's workspace.rows, never on the owner's session.
         // The row reads follow the owner's choice too: as `narrowed` when set (F-c96b4c4bc2).
-        workspace: buildUnattendedExtensionWorkspace({ config, storage, ext, ownerGhii: storageOwnerGhii, trail, ...(narrowed ? { narrowed } : {}) }).workspace,
+        workspace: buildUnattendedExtensionWorkspace({ config, storage, ext, ownerGhii: storageOwnerGhii, trail, reads, ...(narrowed ? { narrowed } : {}) }).workspace,
         // The owner's namespace for a write, and for a read whichever authority the owner chose. See
         // the file header: handing the namespace in as the accessor was the whole defect, and which
         // principal answers the read is `unattendedReadAuthority`.
@@ -400,6 +409,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
             } : {}),
             publishers,
             trail,
+            reads,
         }),
         // The deterministic producers live here, so this is the road ctx.datapackage exists for.
         // Owner namespace on both roads, and the producer block records WHICH unattended road it
@@ -422,6 +432,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
             },
             publishers,
             trail,
+            reads,
             ...(narrowed ? {
                 reader: { sub: narrowed.gaii, owner: narrowed.owner, roles: narrowed.roles, scopes: narrowed.scopes },
                 narrowedNote: args.actsFor && narrowed.gaii === args.actsFor.id
@@ -461,5 +472,6 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
         reads: tracked?.accessLog.reads ?? [],
         writes: tracked?.accessLog.writes ?? [],
         labelSources: trail.targets(),
+        readAudiences: reads.list(),
     };
 }

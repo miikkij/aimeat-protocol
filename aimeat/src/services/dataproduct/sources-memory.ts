@@ -93,7 +93,7 @@ export function descriptionsOfJson(properties: Record<string, unknown> | undefin
  * organism (its manifest is organism, members or public). Private otherwise: a viewer or contributor
  * of a restricted workspace builds a product its readers alone may read.
  */
-async function recordsAudienceCap(call: SourceCall, wsCaller: WorkspaceOpsCaller, organismId: string, ws: string): Promise<string> {
+export async function recordsAudienceCap(call: SourceCall, wsCaller: WorkspaceOpsCaller, organismId: string, ws: string): Promise<string> {
     const { storage, config } = call.deps;
     const organism = `organism:${organismId}`;
     const membership = await storage.getMembership(organismId, wsCaller.ownerName);

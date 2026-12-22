@@ -20,6 +20,7 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const out = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-22 — AUDIENCE_WIDER_THAN_SOURCE over an extension source names what its action read.
  *   2026-12-18 — Each source is read with the definition's last save (savedAt), so an extension source
  *     of a product saved before the rule keeps the owner's reach (coherence review C2).
  *   2026-12-15 — runProduct gives the publish its app (ctx.app) and the personal columns it includes, so
@@ -106,7 +107,7 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
     const tooWide = sources.find(s => !audienceFits(def.visibility, s.audience));
     if (tooWide) {
         refusal = new DataProductError('AUDIENCE_WIDER_THAN_SOURCE',
-            `The product's audience "${def.visibility}" is wider than source ${tooWide.id} allows ("${tooWide.audience}", from ${tooWide.provenance.address}). `
+            `The product's audience "${def.visibility}" is wider than source ${tooWide.id} allows ("${tooWide.audience}", from ${tooWide.provenance.address}${tooWide.audienceFrom ? `, whose action read ${tooWide.audienceFrom}` : ''}). `
             + `The widest audience these sources allow is "${allowed}". Choose that or narrower, or widen the source first.`
             + (tooWide.provenance.kind === 'records' && tooWide.audience === 'private'
                 ? ' This workspace is open only to the members it names, so a product over it you define can only be private. '
