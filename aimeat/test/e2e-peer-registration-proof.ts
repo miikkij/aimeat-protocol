@@ -25,6 +25,8 @@
  *   routes the sweep found · cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-peer-registration-proof
  * @version-history
+ *   2026-12-22 -- A join to an address that claims an existing peer's id is refused 409 ALREADY_PEER
+ *     at once (services/federation/join.ts); the test expected the old 200 with a background exchange.
  *   2026-12-16 -- The repository node's server listens before the node boots and holds its port, so
  *     another lane of the nightly sweep cannot take it between the reservation and the listen.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -515,7 +517,8 @@ await test('A join whose target claims an existing peer\'s id changes nothing ab
     const existing = await memberPeer('existing');
     const impostor = await startStub(existing.nodeId); stubs.push(impostor);   // says it is `existing`, with its own key
     const r = await R.json('/v1/admin/federation/join', { method: 'POST', headers: auth(opsToken), body: JSON.stringify({ genesis_url: impostor.url }) });
-    assert(r.status === 200, `join: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 409 && r.body.error?.code === 'ALREADY_PEER', `join: ${r.status} ${JSON.stringify(r.body)}`);
+    // Waited out, so a join that went on in the background after its answer would show here.
     await new Promise(res => setTimeout(res, 1500));
     const p = await peerOf(existing.nodeId);
     assert(p?.url === existing.url && p.public_key === existing.keys.publicKey, `the peer kept its address and key: ${JSON.stringify(p)}`);

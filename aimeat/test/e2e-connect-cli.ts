@@ -32,6 +32,8 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-cli.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-connect-cli
  * @version-history
+ *   2026-12-22 — `skill install` and the second device approval sign the owner in again: under coverage
+ *     the suite runs 1123 s, and the setup's 900 s token had expired at `skill install`.
  *   2026-10-21 — The cleanup signs the owner in again before deleting it: the setup's token lasts
  *     900 s and the suite ran 974 s in the full postgres sweep, so the delete answered 401 (the
  *     setup no longer matched the run's length; nothing in the product changed).
@@ -733,7 +735,7 @@ await test('`client` with a fresh --home stores the credential in that home, not
   const running = runCli(['connect', 'client', 'goose', '--home', defectHome, '--url', BASE,
     '--owner', OWNER, '--agent', clientAgent],
   { home: defectAimeatHome, env: clientEnv, timeoutMs: 90_000 });
-  await approveDeviceRequest(acc.ownerToken, clientAgent, 40_000);
+  await approveDeviceRequest(await ownerToken(BASE, OWNER), clientAgent, 40_000);
   const r = await running;
 
   exited(r, 0);
@@ -869,9 +871,9 @@ await test('aimeat validate passes on a bare environment and fails on a bad valu
 
 await test('aimeat skill install writes the skill locally and stamps where it came from', async () => {
   // --node + --token, because the skills registry answers AUTH_REQUIRED to an anonymous read even
-  // for a node-scope skill. That is the pair the command documents for "an explicit node".
+  // for a node-scope skill. A fresh sign-in: under coverage the setup token's 900 s are over here.
   const r = await runCli(['skill', 'install', 'node:manage-my-agents',
-    '--node', BASE, '--token', acc.ownerToken, '--dir', skillDir], { home: emptyHome, timeoutMs: 60_000 });
+    '--node', BASE, '--token', await ownerToken(BASE, OWNER), '--dir', skillDir], { home: emptyHome, timeoutMs: 60_000 });
   exited(r, 0);
   said(r, 'Installed node:manage-my-agents');
   const md = join(skillDir, 'manage-my-agents', 'SKILL.md');
