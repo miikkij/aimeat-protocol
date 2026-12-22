@@ -11,6 +11,7 @@
  *   the Stripe handlers do; without it the suite says it skipped.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=subscriptions
  * @version-history
+ *   2026-12-22 — The 30-day period is compared with a margin for the clocks of two processes.
  *   2026-12-15 — Rule 2b: the MCP cancel reads back from the reader's subscription list, and the
  *     checkout stays open after the four refused card-page calls.
  *   v1.1.0 — 2026-10-27 — A plan period shortened after the quote is refused PRICE_CHANGED at completion
@@ -118,7 +119,8 @@ if (!moneyRail) {
     const sub = done.body.data.session.fulfillment?.results?.[0]?.result?.subscription;
     assert(sub?.plan === 'studio-harbour' && sub.auto_renew === true, `result ${JSON.stringify(done.body.data.session.fulfillment)}`);
     const days = (Date.parse(sub.active_until) - Date.now()) / 86_400_000;
-    assert(days > 29.9 && days <= 30, `one period of 30 days, got ${days}`);
+    // Above 30 by a margin: the node's clock can be a few milliseconds ahead of this process's.
+    assert(days > 29.9 && days < 30.01, `one period of 30 days, got ${days}`);
     assert(!JSON.stringify(done.body.data.session.fulfillment).includes('_revenue'), 'the payees never reach the buyer');
     net = Number(done.body.data.session.receipt.earned);
     assert(await accrued(artist.token) === before + net, `the artist is owed the studio's whole net (${net}), got ${await accrued(artist.token) - before}`);

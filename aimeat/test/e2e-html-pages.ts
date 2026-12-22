@@ -14,6 +14,8 @@
  *   form-action, the holder's frame-src against a navigation) was proven in a real browser on the
  *   sandbox and is not repeated here; this suite asserts the headers that make the browser do it.
  * @version-history
+ *   v1.6.1 — 2026-12-22 — The 90-day end is compared within a minute. The bound was exactly 90 days,
+ *     and a node whose clock was a millisecond ahead of the suite's turned two checks red.
  *   v1.6.0 — 2026-12-22 — A space named in ordinary words (a space, an ä, a slash): its HTML page opens
  *     for a member and by its share, with the 90-day end; every suite before used the name `pages`,
  *     and such a page answered 404. A refusal of the page host is readable in its frame.
@@ -49,6 +51,13 @@ async function test(name: string, fn: () => Promise<void>) {
   catch (err) { failed++; console.error(`  FAIL ${name}: ${(err as Error).message}`); }
 }
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+/**
+ * Whether an end date is the 90 days a shared HTML page gets, within a minute. The node counts them
+ * on its own clock, and on Windows two processes' clocks differ by up to a few milliseconds.
+ */
+function isNinetyDaysFromNow(end: string | undefined): boolean {
+  return Math.abs(Date.parse(end ?? '') - (Date.now() + 90 * 86_400_000)) < 60_000;
+}
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -155,9 +164,7 @@ await test('sharing an HTML page with no end gives it 90 days; a Markdown page g
   assert((await call(`/v1/organisms/${orgId}/publish`, { token: A.token, body: { ws, namespace: 'shared.pages', id: mdId } })).status === 200, 'md publish');
   const s = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws}`, { token: A.token, method: 'PUT', body: { docs: { [`pages/${pageId}`]: true, [`pages/${mdId}`]: true } } });
   assert(s.status === 200, `share: ${s.status} ${JSON.stringify(s.body.error)}`);
-  const end = Date.parse(s.body.data.share.until[`pages/${pageId}`]);
-  const days = (end - Date.now()) / 86_400_000;
-  assert(days > 89 && days <= 90, `html page end: ${s.body.data.share.until[`pages/${pageId}`]}`);
+  assert(isNinetyDaysFromNow(s.body.data.share.until[`pages/${pageId}`]), `html page end: ${s.body.data.share.until[`pages/${pageId}`]}`);
   assert(!(`pages/${mdId}` in s.body.data.share.until), `markdown page end: ${JSON.stringify(s.body.data.share.until)}`);
 });
 
@@ -167,8 +174,7 @@ await test('an end date in the past is refused, and a target that is not one is 
   const bad = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws}`, { token: A.token, method: 'PUT', body: { until: { 'no target here': '2099-01-01' } } });
   assert(bad.status === 400, `bad target: ${bad.status}`);
   const kept = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws}`, { token: A.token });
-  const days = (Date.parse(kept.body.data?.share?.until?.[`pages/${pageId}`]) - Date.now()) / 86_400_000;
-  assert(days > 89 && days <= 90 && !('no target here' in (kept.body.data?.share?.until ?? {})), `the refused changes left the end date as it was: ${JSON.stringify(kept.body.data?.share?.until ?? kept.body.error)}`);
+  assert(isNinetyDaysFromNow(kept.body.data?.share?.until?.[`pages/${pageId}`]) && !('no target here' in (kept.body.data?.share?.until ?? {})), `the refused changes left the end date as it was: ${JSON.stringify(kept.body.data?.share?.until ?? kept.body.error)}`);
 });
 
 await test('only the workspace creator or an admin may share: an outsider is refused', async () => {
@@ -288,8 +294,7 @@ await test('an HTML page of a space whose name has a space, an ä and a slash op
   const target = `${space}/${id}`;
   const s = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws2}`, { token: A.token, method: 'PUT', body: { docs: { [target]: true } } });
   assert(s.status === 200, `share: ${s.status} ${JSON.stringify(s.body.error)}`);
-  const days = (Date.parse(s.body.data.share.until?.[target]) - Date.now()) / 86_400_000;
-  assert(days > 89 && days <= 90, `the default end: ${JSON.stringify(s.body.data.share.until)}`);
+  assert(isNinetyDaysFromNow(s.body.data.share.until?.[target]), `the default end: ${JSON.stringify(s.body.data.share.until)}`);
   assert(new URL(s.body.data.viewer_url).searchParams.get('type') === space && new URL(s.body.data.viewer_url).searchParams.get('id') === id, `viewer_url: ${s.body.data.viewer_url}`);
   const e = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws2}`, { token: A.token, method: 'PUT', body: { until: { [target]: '2099-12-31', [`space:${space}`]: '2099-12-31' } } });
   assert(e.status === 200 && e.body.data.share.until[target]?.startsWith('2099-12-31'), `an end of its own: ${e.status} ${JSON.stringify(e.body.error ?? e.body.data.share.until)}`);
