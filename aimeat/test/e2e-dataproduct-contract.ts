@@ -196,7 +196,7 @@ await test('C9. The apps and products that read it are named on get, list and th
     refusedFor(r, { kind: 'source_column_missing', column: 'severity' });
     const hit = r.body.error.details.consumers as Body[];
     assert(hit?.length === 1 && hit[0]!.ref === `${A.name}/${APP}`, `only the reader of that column: ${JSON.stringify(hit)}`);
-    assert(!r.body.error.message.includes(APP), 'the sentence, which readers of the package see, names no app');
+    assert(!r.body.error.message.includes(APP), 'the sentence names no app');
     const last = (await get(name)).body.data.definition.lastRun as Body;
     assert(last.ok === false && last.code === 'SHAPE_CHANGED' && !JSON.stringify(last).includes(APP), `the stored run: ${JSON.stringify(last)}`);
     assert((await table(name)).rows[0]?.severity !== undefined, 'the readers keep the earlier version');

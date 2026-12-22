@@ -9,8 +9,10 @@
  *         AUDIENCE_WIDER_THAN_SOURCE naming the key, and X reads no row.
  *     R2  The same for A's private stored file, R3 for A's private data package, R4 for a workspace's
  *         row space, where the organism is the widest audience: B reads the organism's product.
+ *     R3b A pinned earlier version keeps its own audience: private then, private now, although the
+ *         package has opened to members since. The newest version builds at members.
  *     R5  A key that was public at the definition and is private at the run: the run is refused and the
- *         earlier version stays.
+ *         earlier version stays. The public description says that a run failed and does not name the key.
  *     U1  An action that answers literal rows, a public key of its own, or somebody's public record
  *         builds a public product, which X reads. A private product over every private read builds.
  *   R1 to R5 fail on the code before 2026-12-22, where every extension source was public material.
@@ -169,6 +171,26 @@ await test('R3. Rows, or the title, of A\'s private data package: public is refu
     await buildsPrivate('pkg');
 });
 
+await test('R3b. A pinned version that was published private caps a product after the package opened to members', async () => {
+    const publish = (note: string, visibility: string) => call('POST', '/v1/datapackages', A.token,
+        { name: N('vers'), changes: note, visibility, resources: [{ name: 'rows', rows: [{ note }], schema: 'infer' }] });
+    const v1 = await publish(SECRET, 'private');
+    assert(v1.body.ok === true, `version 1: ${show(v1)}`);
+    const v2 = await publish(OPEN, 'members');
+    assert(v2.body.ok === true, `version 2: ${show(v2)}`);
+    const list = await call('GET', `/v1/datapackages/${A.name}/${N('vers')}/versions`, A.token);
+    const hash = (list.body.data.versions as Body[]).map(v => String(v.contentHash ?? v.content_hash)).find(h => h !== String(v2.body.data.contentHash ?? v2.body.data.content_hash));
+    assert(hash, `the first version's hash: ${show(list)}`);
+    const over = (ref: string) => [{ ...source('pkg'), input: { ...source('pkg').input, pkg: ref } }];
+    const pinned = await call('PUT', `/v1/dataproducts/${N('pinned')}`, A.token, { visibility: 'members', sources: over(`pkg:${A.name}/${N('vers')}@${hash}`) });
+    assert(pinned.status === 409 && pinned.body.error?.code === 'AUDIENCE_WIDER_THAN_SOURCE' && pinned.body.error.details?.allowed === 'private', `the pinned private version: ${show(pinned)}`);
+    const newest = await call('PUT', `/v1/dataproducts/${N('newest')}`, A.token, { visibility: 'members', sources: over(`pkg:${A.name}/${N('vers')}`) });
+    assert(newest.status === 201, `the newest version, open to members: ${show(newest)}`);
+    assert((await run(N('newest'))).status === 201, 'it builds');
+    const x = await rowsOf(X.token, N('newest'));
+    assert(x.status === 200 && x.text.includes(OPEN) && !x.text.includes(SECRET), `another account reads the members' rows: ${show(x)}`);
+});
+
 await test('R4. Rows of a workspace\'s row space: public is refused, the organism is allowed and B reads it', async () => {
     await refusedPublic('rows', `organism:${orgId}`, ws);
     await refusedPublic('row', `organism:${orgId}`, ws);
@@ -188,6 +210,11 @@ await test('R5. A key that turned private after the definition: the run is refus
     assert(r.status === 409 && r.body.error?.code === 'AUDIENCE_WIDER_THAN_SOURCE', `run: ${show(r)}`);
     const v = await call('GET', `/v1/datapackages/${A.name}/${N('turns')}/versions`, A.token);
     assert(v.body.data?.total === 1, `versions: ${show(v)}`);
+    // The package is public, so its description is read with no sign-in: it says that a run failed, not over what.
+    assert(r.text.includes('own.turns'), `the owner is told what narrowed: ${show(r)}`);
+    const open = await call('GET', `/v1/datapackages/${A.name}/${N('turns')}`);
+    assert(open.status === 200 && open.text.includes('AUDIENCE_WIDER_THAN_SOURCE'), `a reader hears of the failure: ${show(open)}`);
+    assert(!open.text.includes('own.turns'), 'a reader with no sign-in learns the private key\'s name');
 });
 
 await test('U1. Literal rows, the extension\'s own public key and a public record build a public product an outsider reads', async () => {

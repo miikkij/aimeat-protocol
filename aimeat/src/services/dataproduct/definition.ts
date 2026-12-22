@@ -25,7 +25,7 @@
  *   product with an extension source is refused `on: 'change'` with NO_CHANGE_SIGNAL.
  * @structure DATAPRODUCT_SPEC · DataProductDefinition · SourceSpec · normaliseDefinition · dataProductKey
  *   · DataProductError · SOURCE_KINDS · COMBINE_MODES · FILTER_OPS · sourceLabel · runsOnChange ·
- *   scheduleLabelOf · ON_CHANGE · NO_CHANGE_SIGNAL_KINDS
+ *   scheduleLabelOf · ON_CHANGE · NO_CHANGE_SIGNAL_KINDS · failureForReaders
  * @usage
  *   const out = normaliseDefinition(name, body);
  *   if (!out.ok) return refuse(out.code, out.message);
@@ -158,6 +158,15 @@ export interface LastRun {
     /** What the run would have changed for its readers (refused), or changed (accepted). */
     shape_changes?: ShapeChange[];
     publish_request?: unknown;
+}
+
+/**
+ * What everyone who reads the package is told of a failed run. The refusal itself (`LastRun.error`) is
+ * for the owner's principals: it can name a private file, a memory key, a record or a value of a source,
+ * and a public package's readers need no sign-in.
+ */
+export function failureForReaders(code?: string): string {
+    return `The newest run of this data product did not publish a version${code ? ` (${code})` : ''}, so the version before it still stands. Its owner sees the reason on the data product.`;
 }
 
 /** One thing a run changes in the shape a data product promises its readers (./shape.ts). */

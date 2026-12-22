@@ -21,6 +21,25 @@ const base = ['extension:sync', 'extension:sync:action:run', 'extension:sync:net
 const host = (h: string) => `extension:sync:network-host:${h}`;
 const field = (f: string) => `extension:sync:network-host-field:${f}`;
 
+describe('widenedItems and an app that reads one data package', () => {
+    const word = (c: string, s: string) => `app:${c}:scope:${s}`;
+    const one = 'datapackage:read:open-findings';
+
+    it('moving from storage:read to the word for one package is not a widening', () => {
+        expect(widenedItems(['app:board', word('board', 'storage:read')], ['app:board', word('board', one)])).toEqual([]);
+    });
+
+    it('the word is a widening for an app that could not read files, and for another app of the package', () => {
+        expect(widenedItems(['app:board', word('board', 'memory:read')], ['app:board', word('board', one)])).toEqual([word('board', one)]);
+        expect(widenedItems(['app:board', word('board', 'storage:read'), 'app:list'], ['app:board', 'app:list', word('list', one)])).toEqual([word('list', one)]);
+    });
+
+    it('back to storage:read, or to another package, is a widening', () => {
+        expect(widenedItems(['app:board', word('board', one)], ['app:board', word('board', 'storage:read')])).toEqual([word('board', 'storage:read')]);
+        expect(widenedItems(['app:board', word('board', one)], ['app:board', word('board', 'datapackage:read:other')])).toEqual([word('board', 'datapackage:read:other')]);
+    });
+});
+
 describe('widenedItems and the host allowlist', () => {
     it('a version that drops the host list is a widening', () => {
         expect(widenedItems([...base, host('api.example.test')], base)).toEqual(['extension:sync:network-any-host']);

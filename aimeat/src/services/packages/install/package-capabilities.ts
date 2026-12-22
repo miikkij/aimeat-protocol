@@ -27,6 +27,7 @@
  *   const caps = packageCapabilities(pkg.components, config, owner);
  *   if (caps.carriesCode) ...   // an extension, app, cortex, skill or function part
  * @version-history
+ *   2026-12-22 — An app that moves from storage:read to the word for one data package is no widening.
  *   2026-12-17 — A function part is a capability (`function:<name>`) and counts as code, so an agent
  *     without packages:install-code asks the owner, and an update that adds one waits for them. The
  *     types that are code are one set, CODE_COMPONENT_TYPES, which package-migrate.ts reads too
@@ -65,6 +66,7 @@ import { cortexComponentsOf } from '../compose/package-component-collisions.js';
 import { memoryComponentEntries } from './package-memory-component.js';
 import { skillComponentName, skillOrganismRequestOf } from './package-skill-component.js';
 import { appScopesOf } from '../../protected-resource.js';
+import { beyondGrant } from '../../app/grant-scopes.js';
 import { capabilitiesOfRecord, declaredHostsOf } from '../../extension/capability-declaration.js';
 import { hostFieldsOf, type NetworkHostField } from '../../extension/network-hosts.js';
 import { functionComponentName } from './package-function-component.js';
@@ -237,6 +239,18 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
 }
 
 /**
+ * Is this item an app's word for one data package, when the owner approved storage:read for the same
+ * app? The word opens a part of what was approved, so the update narrows the app (beyondGrant holds the
+ * same rule for the app's grant).
+ */
+function isNarrowerRead(approved: readonly string[], item: string): boolean {
+  const m = /^(app:.+?:scope:)(.+)$/.exec(item);
+  if (!m) return false;
+  const held = approved.filter(i => i.startsWith(m[1]!)).map(i => i.slice(m[1]!.length));
+  return beyondGrant(held, [m[2]!]).length === 0;
+}
+
+/**
  * The items of `next` that `approved` did not have: what an update would add.
  *
  * A host allowlist is a restriction, written as positive items (network-host, network-host-field), so
@@ -247,7 +261,7 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
  */
 export function widenedItems(approved: string[], next: string[]): string[] {
   const had = new Set(approved);
-  const added = next.filter(i => !had.has(i));
+  const added = next.filter(i => !had.has(i) && !isNarrowerRead(approved, i));
   const restricted = (items: Iterable<string>, c: string) =>
     [...items].some(i => i.startsWith(`extension:${c}:network-host:`) || i.startsWith(`extension:${c}:network-host-field:`));
   const nextSet = new Set(next);

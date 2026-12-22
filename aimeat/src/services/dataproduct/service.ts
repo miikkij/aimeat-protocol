@@ -26,7 +26,8 @@
  *   EVERY RUN IS RECORDED on the definition as `lastRun`: when, whether it published, the version, the
  *   row counts, and for a failure the error and the source it came from. A failed run also goes on the
  *   package's pointer when the package exists (services/datapackage/store.ts recordFailure), so a
- *   consumer following the newest version sees that the newest attempt failed. A run after a source
+ *   consumer following the newest version sees that the newest attempt failed, with its code and
+ *   without the error's own words, which can name a private source (failureForReaders). A run after a source
  *   change that fails also tells the owner, once until it succeeds again (tellChangeRunFailed).
  * @structure DataProductCtx · DataProductAnswer · defineProduct · getProduct · listProducts · deleteProduct
  *   · previewProductAnswer · runStored · tellChangeRunFailed
@@ -38,6 +39,8 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-22 — The package pointer, which every reader reads, gets a failed run's code and not its
+ *     message: the message named the private file or record that stopped the run.
  *   2026-12-22 — A run that changes the shape its readers rely on is refused unless accepted
  *     (acceptShapeChange); define says what a new definition changes; get and list answer the owner's
  *     own apps and products that read the package (./consumers.ts); a failed change run tells the owner.
@@ -64,7 +67,7 @@ import { recordFailure } from '../datapackage/store.js';
 import { readPointer } from '../datapackage/version-audience.js';
 import { logger } from '../../utils/logger.js';
 import {
-    DataProductError, normaliseDefinition, dataProductKey, asDefinition, sourceLabel,
+    DataProductError, normaliseDefinition, dataProductKey, asDefinition, sourceLabel, failureForReaders,
     runsOnChange, type DataProductDefinition, type LastRun, type RunAs, type ShapeChange,
 } from './definition.js';
 import { affectedBy, consumersByPackage, consumersOf, ownDefinitions, type Consumer } from './consumers.js';
@@ -320,7 +323,7 @@ export async function tellChangeRunFailed(deps: SourceDeps, ownerGhii: string, b
         if (!now) return;   // deleted while it ran
         if (now.lastRun?.at === before.lastRun?.at) {
             await recordRun(deps, ownerGhii, before.name, { at: new Date().toISOString(), ok: false, error });
-            if (await readPointer(deps, ownerGhii, before.name)) await recordFailure(deps, ownerGhii, before.name, error);
+            if (await readPointer(deps, ownerGhii, before.name)) await recordFailure(deps, ownerGhii, before.name, failureForReaders());
         }
         if (before.lastRun?.ok === false) return;
         const name = now.title ?? now.name;
@@ -360,9 +363,10 @@ export async function runStored(ctx: DataProductCtx, name: string): Promise<Data
         const run: LastRun = { at, ok: false, error: e.message, code: e.code, ...(e.source ? { source: e.source } : {}),
             ...(e.code === 'SHAPE_CHANGED' ? { shape_changes: e.details?.changes as ShapeChange[] } : {}) };
         await recordRun(ctx.deps, ctx.caller.ownerGhii, name, run);
-        // The package's own pointer says the newest attempt failed, when the package exists already.
+        // The package's own pointer says the newest attempt failed, when the package exists already. Every
+        // reader of the package reads the pointer, so it gets the code and not the refusal's own words.
         if (await readPointer(ctx.deps, ctx.caller.ownerGhii, name)) {
-            await recordFailure(ctx.deps, ctx.caller.ownerGhii, name, e.message)
+            await recordFailure(ctx.deps, ctx.caller.ownerGhii, name, failureForReaders(e.code))
                 .catch(err => logger.warn('dataproduct: the failure could not be recorded on the package pointer', { name, error: String(err) }));
         }
         return refusal(e);

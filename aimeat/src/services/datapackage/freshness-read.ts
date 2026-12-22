@@ -13,6 +13,8 @@
  * @structure packageFreshness · PackageFreshnessOpts · FreshnessDeps
  * @usage const f = await packageFreshness({ storage, config }, ownerGhii, name, { pointer });
  * @version-history
+ *   2026-12-22 — A product's failed run is told with its code, never with the error's own words, which
+ *     can name a private source of the owner.
  *   2026-12-14 — A product's source package is left out of its freshness when the service recorded it
  *     withdrawn, not only when its pointer says so (coherence review m11, C4).
  *   v1.2.0 — 2026-11-01 — Takes the storage and the node id only (FreshnessDeps), so the EXCHANGE
@@ -25,7 +27,7 @@ import { descriptorKey, type Descriptor, type LatestPointer } from './contract.j
 import { readPointer } from './version-audience.js';
 import { trustedAudienceOf } from './audience-record.js';
 import { freshnessOf, type Freshness, type FreshnessPromise } from './freshness.js';
-import { asDefinition, dataProductKey, runsOnChange } from '../dataproduct/definition.js';
+import { asDefinition, dataProductKey, failureForReaders, runsOnChange } from '../dataproduct/definition.js';
 import { logger } from '../../utils/logger.js';
 
 export interface PackageFreshnessOpts {
@@ -75,7 +77,8 @@ export async function packageFreshness(
     // The newest success is the pointer's: every successful run writes it, a new version or the same
     // bytes again (./store.ts, ./version-audience.ts setVersionAudience), whoever produced it.
     const lastSuccessAt: string | null = pointer.updatedAt ?? null;
-    const lastError = pointer.lastError ?? (def?.lastRun && !def.lastRun.ok && def.lastRun.error ? { at: def.lastRun.at, message: def.lastRun.error } : null);
+    // Every reader of the package gets this answer, so the definition's own error text stays out of it.
+    const lastError = pointer.lastError ?? (def?.lastRun && !def.lastRun.ok && def.lastRun.error ? { at: def.lastRun.at, message: failureForReaders(def.lastRun.code) } : null);
 
     const sources: Array<{ package: string; freshness: Freshness }> = [];
     if (def && (opts.depth ?? 0) < MAX_DEPTH) {

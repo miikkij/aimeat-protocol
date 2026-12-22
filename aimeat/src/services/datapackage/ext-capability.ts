@@ -50,7 +50,8 @@
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
  *   v1.7.0 -- 2026-12-22 -- `reads`: open() and rows() record the audience of the version they read in the
- *     run's read trail, which caps a data product built from the run's answer.
+ *     run's read trail, which caps a data product built from the run's answer. An earlier version is
+ *     recorded at its own audience and the package's, so the narrower of the two caps the product.
  *   v1.6.0 -- 2026-12-15 -- publish() with confirmPersonalPublic for a package an app's data map marks
  *     personal returns `publishRequest` and stores the version below public: an extension cannot give
  *     the owner's confirmation on its own (F-13af3a5d43, the developer's decision of 2026-12-15).
@@ -84,6 +85,8 @@ import type { PublishInput, TableSchema } from './contract.js';
 import { inferSchema, validateRows, type ValidationIssue } from './table.js';
 import { openPackage, parseRef, publishPackage, readRows, recordFailure, type OpenedPackage, type ProducedBy } from './store.js';
 import { trustedPackageOf } from './audience-record.js';
+import { versionAudienceOf } from './odps-read.js';
+import { readPointer } from './version-audience.js';
 import type { ReadTrail } from '../extension/read-trail.js';
 import { packageCopyTargets, versionSourceTargets } from './source-labels.js';
 import type { LabelTrail } from './label-trail.js';
@@ -204,15 +207,18 @@ export function makeExtensionDataPackage(deps: {
         throw new Error(`Access denied for data package "${ref}".${deps.narrowedNote ? ` ${deps.narrowedNote}` : ''}`);
     };
     /**
-     * Who may read the version the run read: anyone, when it opens to anyone; else the package's
-     * audience, and private for an earlier version of a public package that was not made public itself.
+     * Who may read the version the run read: anyone, when it opens to anyone; else whoever both the
+     * package and that version admit. An earlier version keeps an audience of its own (./audience.ts
+     * versionOpenTo), so a private one stays private after the package opened to members.
      */
     const noteRead = async (ref: string, opened: OpenedPackage): Promise<void> => {
         const parsed = parseRef(ref, config.nodeId);
         if (!deps.reads || !parsed) return;
-        const level = opened.openToAnyone ? 'public'
-            : (await trustedPackageOf(storage, config.nodeId, parsed.ownerGhii, parsed.name))?.trusted.visibility ?? 'private';
-        deps.reads.stored(level === 'public' && !opened.openToAnyone ? 'private' : level, ref);
+        if (opened.openToAnyone) { deps.reads.stored('public', ref); return; }
+        const { ownerGhii: holder, name } = parsed;
+        const pkg = (await trustedPackageOf(storage, config.nodeId, holder, name))?.trusted.visibility ?? 'private';
+        const version = await versionAudienceOf(store, holder, name, opened.descriptor.aimeat.contentHash, opened.latest ?? await readPointer(store, holder, name));
+        for (const level of new Set([pkg, version])) deps.reads.stored(level, ref);
     };
 
     return {
