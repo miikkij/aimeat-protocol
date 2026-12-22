@@ -27,6 +27,9 @@
  *   applyAppInvitesForVerifiedEmail
  * @usage await applyAppInvitesForVerifiedEmail(storage, config.nodeId, emailHash, ghii);
  * @version-history
+ *   v1.7.0 — 2026-12-22 — The sender's account is asked too, by the one rule of invitation/standing.ts
+ *     (appInviterStanding): gone, or the name registered again since, deletes the invitation; deactivated,
+ *     it waits (security review portion 37, coherence C1).
  *   v1.6.0 — 2026-12-17 — An invitation is applied only while its sender may still give its role: the
  *     app's owner, or a member whose live role manages the roster; one whose sender lost that role is
  *     deleted (security review portion 24, F-a55cc6ddbc).
@@ -56,6 +59,7 @@ import { canManageRoster, isManagerRole } from './member-rules.js';
 import { approveMember, appStem } from './member-approve.js';
 import { appMemberInviteEmail, type NoticeLang } from './member-notices.js';
 import { inviteEmailHash } from '../invitations.js';
+import { inviterStanding, type InviterStanding } from '../invitation/standing.js';
 import { nodeContext } from '../node/context.js';
 import { sendMail, type AccountTurnTaken } from '../mail-gate.js';
 import { mintAppInviteLink, cancelAppInviteLinks } from './invite-link.js';
@@ -267,13 +271,17 @@ export function memberPaidOf(p: PaidInvite): MemberPaid {
 /**
  * Whether the account that sent `inv` may still give its role: the app's owner (any principal of the
  * owner's account) always; anyone else while their live row holds a managing role and the role is not
- * a managing one (roster-write.ts setMember asks the same when the invitation is sent).
+ * a managing one (roster-write.ts setMember asks the same when the invitation is sent). Before that, the
+ * account itself, as for every invitation (invitation/standing.ts): 'waits' while it is deactivated. A paid
+ * invitation is a purchase, not a roster act, so nobody's right is asked for it.
  */
-async function inviterStillMay(storage: Storage, inv: AppMemberInvite, appOwner: string): Promise<boolean> {
+export async function appInviterStanding(storage: Storage, inv: AppMemberInvite): Promise<InviterStanding> {
+  if (inv.paid) return 'ok';
   const inviter = accountOf(inv.invitedBy);
-  if (inviter === accountOf(appOwner)) return true;
+  const account = await inviterStanding(storage, { invitedBy: inviter, at: inv.at }, null);
+  if (account === 'ended' || inviter === accountOf(inv.appId.slice(0, inv.appId.indexOf('/')))) return account;
   const [plan, row] = await Promise.all([getCarryPlan(storage, inv.appId), getMember(storage, inv.appId, inviter)]);
-  return canManageRoster(plan, false, row) && !isManagerRole(plan, inv.role);
+  return canManageRoster(plan, false, row) && !isManagerRole(plan, inv.role) ? account : 'ended';
 }
 
 /**
@@ -283,7 +291,7 @@ async function inviterStillMay(storage: Storage, inv: AppMemberInvite, appOwner:
  * way: the caller logs a failure and the verification still completes.
  *
  * An invitation whose app is gone, which names the app's own owner, which has expired, or whose sender
- * no longer manages the roster is deleted.
+ * is gone or no longer manages the roster is deleted. One whose sender's account is deactivated stays open.
  * One the approval refuses (every seat taken) stays open and is tried again at the next verification
  * of the same address. Returns how many memberships were made.
  */
@@ -311,7 +319,8 @@ export async function applyAppInvitesForVerifiedEmail(
     // The inviter's right is asked when the invitation is used, not only when it was sent: a manager
     // whose managing role the owner took away has no invitation left that still makes members
     // (security review portion 24, F-a55cc6ddbc). A paid invitation is a purchase, not a roster act.
-    if (!inv.paid && !(await inviterStillMay(storage, inv, owner))) { await drop(); continue; }
+    const standing = await appInviterStanding(storage, inv);
+    if (standing !== 'ok') { if (standing === 'ended') await drop(); continue; }
     // The term the invitation carries: a paid end, else the inviter's date or days, else the role's own.
     const paidLive = inv.paid && Date.parse(inv.paid.until) > Date.now() ? inv.paid : undefined;
     const result = await approveMember(storage, nodeId, {

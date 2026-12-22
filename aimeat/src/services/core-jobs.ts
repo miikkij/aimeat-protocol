@@ -13,6 +13,8 @@
  * @version-history
  *   2026-12-23 — The notice that a timed-out dispute waits for a ruling is in the operator's language
  *     (services/disputes/timeout-notice.ts).
+ *   2026-12-22 — invitation-expiry also opens an invitation whose accept did not finish, and deletes a
+ *     registration invitation nobody accepted a week after it expired (security review portion 37).
  *   2026-12-20 — app-version-retention: the published versions of every app past the operator's keep
  *     count or age limit are removed (services/app/version-retention.ts).
  *   2026-12-15 — federation-work-outbox and federation-work-settlement: moves of work between two servers sent again, and the
@@ -122,6 +124,7 @@ import { logger } from '../utils/logger.js';
 import { installWriteClassifier, runClassificationQueueJob } from './classification-queue-job.js';
 import { installContentIntake } from './content/intake.js';
 import { refreshTrustScore } from './trust.js';
+import { claimedBefore } from './invitation/use.js';
 import { setIntermediationConfig } from './data-intermediation/gate.js';
 
 /**
@@ -732,9 +735,23 @@ async function runNonceCleanupJob(storage: Storage): Promise<void> {
   if (cleaned > 0) logger.info(`Nonce cleanup: removed ${cleaned} expired verification nonces`);
 }
 
+/**
+ * How long a registration invitation nobody accepted is kept after it expired. It holds the address
+ * of a person who asked for nothing, and the network address and browser of whoever asked for it; a
+ * week is for the person to ask the operator what the mail was (security review portion 37, F-d6c2c2ad0b).
+ */
+const UNUSED_REGISTRATION_INVITE_DAYS = 7;
+
 async function runInvitationExpiryJob(storage: Storage): Promise<void> {
+  // First the invitations an accept took and did not finish (services/invitation/use.ts), so the
+  // expiry below reads them as open.
+  const released = await storage.releaseInvitationClaims(claimedBefore());
+  if (released > 0) logger.info(`Invitation expiry: ${released} invitations whose accept did not finish are open again`);
   const expired = await storage.cleanupExpiredInvitations(new Date().toISOString());
   if (expired > 0) logger.info(`Invitation expiry: marked ${expired} email invitations expired`);
+  const cutoff = new Date(Date.now() - UNUSED_REGISTRATION_INVITE_DAYS * 86_400_000).toISOString();
+  const deleted = await storage.deleteUnusedRegistrationInvitations(cutoff);
+  if (deleted > 0) logger.info(`Invitation expiry: deleted ${deleted} registration invitations nobody accepted`);
 }
 
 async function runExecutionLogPruneJob(config: AimeatConfig, storage: Storage): Promise<void> {

@@ -150,7 +150,7 @@ const ORGANISM_PLACE_AND_ROSTER_INPUT = {
         country: z.string().max(INPUT_LIMITS.name).optional(),
         geo: z.tuple([z.number(), z.number()]).optional(),
     }) },
-    max_members: { type: 'number', description: 'How many members the organism takes at most (default 500).', zod: z.number().int().positive() },
+    max_members: { type: 'number', description: 'How many members the organism takes at most (default 500), whatever way they come in: a join, an approved request, an invitation or a direct add.', zod: z.number().int().positive() },
     member_visibility: { type: 'string', enum: ['public', 'authenticated', 'members', 'admins'], description: "Who sees the member list: anyone (public), any signed-in account (authenticated, the default), the members (members), or only the owners and admins (admins). Making it public meets the organism's classification cap and, on a node that asks the owner, waits for the owner's approval like the organism's own visibility." },
 } as const;
 // Documents and rows: the two surfaces that edit PART of a workspace object rather than replace
@@ -304,7 +304,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_organism_invitation_update',
-        description: 'Edit a PENDING name invitation\'s organism role and/or workspace grants before the invitee accepts (creator/admin only). The invitee gets the edited rights the moment they accept.',
+        description: 'Edit a PENDING name invitation\'s organism role and/or workspace grants before the invitee accepts (creator/admin only). The invitee gets the edited rights the moment they accept. The edit also makes you the sender, so it renews an invitation whose sender is no longer an admin: such an invitation cannot be accepted until then.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Edit Pending Invitation', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -377,7 +377,7 @@ export const organismsWorkspacesAppsTools = [
             message: { type: 'string', description: 'Optional personal note included in the invitation email.' },
             expires_in_days: { type: 'number', description: 'Days until the invitation expires (1–30, default 7).' },
             return_url: { type: 'string', description: 'Where the invitee lands after accepting: an app slug on this node (e.g. "my-app") or a full URL on this node or its app subdomains. Anything else is dropped and the invitee lands on their profile; return_url in the result says what was kept.' },
-            locale: { type: 'string', description: 'Language of the invitation email: en, fi or es. Without it the email uses the recipient\'s account language when the address already has an account here, else yours. email_locale in the result says which one went out.' },
+            locale: { type: 'string', description: 'Language of the invitation email: en, fi or es. Without it the email uses the recipient\'s account language when the address already has an account here, else yours. email_locale in the result is this language, or yours when you give none, and language_note then says that the recipient\'s own may have been used.' },
             sign_in: { type: 'string', description: 'How the person signs in to accept, when it must be one way: home (their own AIMEAT account on another server, through which they sign in here; give `home`), google (only where this server offers Google sign-in, else SIGN_IN_NOT_OFFERED), or password. Staff may sign in otherwise, such as with Entra. Left out: any way this server offers.', zod: z.enum(['home', 'google', 'password']) },
             home: { type: 'string', description: 'For sign_in home: the person\'s address on their own server, such as alice@their-server.', zod: z.string().min(3).max(320) },
             external_days: { type: 'number', description: 'Make the person an outsider for this many days (1 to 365): they see only the organisms they are invited to, make none of their own, and their account closes after the last day; what they wrote stays. Only an account made for this invitation becomes an outsider; one already here joins as before.', zod: z.number().int().min(1).max(365) },
@@ -386,7 +386,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_organism_invitations_email',
-        description: 'List the PENDING email invitations for an organism (creator/admin only) — each invitee email, organism role, workspace grants, and expiry. These are the outstanding invites you can cancel with aimeat_organism_invitation_email_cancel.',
+        description: 'List the PENDING email invitations for an organism (creator/admin only) — each invitee email, organism role, workspace grants, expiry, and inviter_standing: ok, waits (the sender\'s account is deactivated, so the invitation opens again when it is active) or ended (the sender may no longer invite here, so cancel it and send a new one). These are the outstanding invites you can cancel with aimeat_organism_invitation_email_cancel.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Email Invitations', readOnlyHint: true },

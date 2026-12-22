@@ -8,6 +8,9 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — activateInvitedMembership: an invitation becomes a membership only while it is one
+ *     deleteInvitedMembershipsOf: the named invitations an erased account sent
+ *     (security review portion 37).
  *   2026-12-14 — addOrganismMemberName and removeOrganismMemberName: one name onto or off the member
  *     list (and the admins list) in one transaction, so two membership changes at once both stay.
  *     addOrganismOwnerName and removeOrganismOwnerName do the same for the owner list; the removal
@@ -421,6 +424,26 @@ export const organismMethods = {
     );
     membershipChanged(this, updated.ghii);
     return updated;
+  },
+
+  async activateInvitedMembership(this: SqliteStorage, id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string }): Promise<OrganismMembershipRecord | null> {
+    const row = this.db.prepare(
+      `UPDATE organism_memberships SET status = 'active', joinedAt = ?, role = ?, invitedBy = COALESCE(?, invitedBy), invitedWorkspaces = NULL
+         WHERE id = ? AND status = 'invited' RETURNING *`
+    ).get(to.joinedAt, to.role, to.invitedBy ?? null, id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const active = this.deserializeMembership(row);
+    membershipChanged(this, active.ghii);
+    return active;
+  },
+
+  async deleteInvitedMembershipsOf(this: SqliteStorage, inviters: string[]): Promise<OrganismMembershipRecord[]> {
+    if (inviters.length === 0) return [];
+    const rows = (this.db.prepare(
+      `DELETE FROM organism_memberships WHERE status = 'invited' AND invitedBy IN (${inviters.map(() => '?').join(', ')}) RETURNING *`
+    ).all(...inviters) as Record<string, unknown>[]).map(r => this.deserializeMembership(r));
+    for (const row of rows) membershipChanged(this, row.ghii);
+    return rows;
   },
 
   async deleteMembership(this: SqliteStorage, id: string): Promise<boolean> {

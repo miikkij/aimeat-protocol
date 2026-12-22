@@ -19,19 +19,22 @@
  *   name over MCP (a CallerContext passes as it is). Both surfaces asked by that name before the move,
  *   and still do. The refusal is a code; each surface keeps its own sentence for it.
  * @structure ManagerGate · organismForManager(storage, id, who) · organismForOwner(storage, id, who) ·
- *   pendingEmailInvitationsFor(storage, id, who)
+ *   SenderMark · pendingEmailInvitationsFor(storage, id, who) · pendingNameInvitationsFor(storage, id, who)
  * @usage
  *   const gate = await organismForManager(storage, id, { owner: req.auth!.owner });
  *   if (!gate.ok) refuse(gate.code); else use(gate.organism);
  * @version-history
+ *   2026-12-22 — Each pending invitation says whether its sender may still give it (inviter_standing), and
+ *     pendingNameInvitationsFor reads the named ones (security review portion 37).
  *   v1.0.0 — 2026-11-13 — Moved from routes/organisms/membership.ts, routes/organisms/shared.ts,
  *     mcp/organisms-name-invites.ts and mcp/organisms-email-invites.ts, which each held a copy
  *     (structure programme 2026-11, unit 2b). organismForOwner from routes/organisms/membership.ts and
  *     mcp/organisms-name-invites.ts the same day.
  */
-import type { Storage, OrganismRecord } from '../../storage/interface.js';
+import type { Storage, OrganismMembershipRecord, OrganismRecord } from '../../storage/interface.js';
 import { isOrganismOwner } from '../organism/ownership.js';
 import { invitePublic } from '../invitations.js';
+import { inviterStanding, sentByEmail, sentByName, type InviterStanding } from '../invitation/standing.js';
 
 export type ManagerGate =
     | { ok: true; organism: OrganismRecord }
@@ -53,12 +56,32 @@ export async function organismForOwner(storage: Storage, organismId: string, who
     return { ok: true, organism };
 }
 
+/**
+ * The mark a pending invitation carries in the managers' lists: 'ok', or why it does not open now
+ * ('waits', 'ended'; services/invitation/standing.ts). An admin renews one with an edit.
+ */
+export interface SenderMark { inviter_standing: InviterStanding }
+
 /** The organism's pending email invitations in their public shape, when the caller manages it. */
 export async function pendingEmailInvitationsFor(
     storage: Storage, organismId: string, who: { owner: string },
-): Promise<{ ok: true; invitations: ReturnType<typeof invitePublic>[] } | Extract<ManagerGate, { ok: false }>> {
+): Promise<{ ok: true; invitations: Array<ReturnType<typeof invitePublic> & SenderMark> } | Extract<ManagerGate, { ok: false }>> {
     const gate = await organismForManager(storage, organismId, who);
     if (!gate.ok) return gate;
-    const invitations = (await storage.listInvitationsByOrganism(organismId, { status: 'pending' })).map(invitePublic);
+    const pending = await storage.listInvitationsByOrganism(organismId, { status: 'pending' });
+    const invitations = await Promise.all(pending.map(async inv =>
+        ({ ...invitePublic(inv), inviter_standing: await inviterStanding(storage, sentByEmail(inv), gate.organism) })));
+    return { ok: true, invitations };
+}
+
+/** The organism's waiting named invitations, when the caller manages it (GET /v1/organisms/:id/invitations). */
+export async function pendingNameInvitationsFor(
+    storage: Storage, organismId: string, who: { owner: string },
+): Promise<{ ok: true; invitations: Array<OrganismMembershipRecord & SenderMark> } | Extract<ManagerGate, { ok: false }>> {
+    const gate = await organismForManager(storage, organismId, who);
+    if (!gate.ok) return gate;
+    const waiting = await storage.listMembers(organismId, { status: 'invited' });
+    const invitations = await Promise.all(waiting.map(async row =>
+        ({ ...row, inviter_standing: await inviterStanding(storage, sentByName(row), gate.organism) })));
     return { ok: true, invitations };
 }

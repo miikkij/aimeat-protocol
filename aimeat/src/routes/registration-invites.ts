@@ -26,6 +26,7 @@
  * @structure registrationInvitesRouter(config, storage): POST /v1/registration-invites
  * @usage app.use(registrationInvitesRouter(config, storage));
  * @version-history
+ *   2026-12-22 — What an AI says about itself goes into the mail as one line (security review portion 37, F-81c0292c0b).
  *   2026-10-16 — A send that failed on a node with mail answers 200 not_sent with reason send_failed and the portal link, instead of 202 "sent"; the no-mail answer carries reason mail_disabled (QA audit F02a-04).
  *   2026-10-15 — A node whose email service is disabled answers 200 status not_sent with the portal link to register, instead of 202 "sent" and "Check your email" when nothing was sent (feature-list audit #23).
  *   v1.1.0 — 2026-08-18 — Registration-mode gate (open|invite|closed): the self-service door is direct, refused in invite AND closed modes.
@@ -42,9 +43,14 @@ import { createRegistrationInvitation } from '../services/invitations-agent-door
 import { registrationRefusal } from '../services/owner/provisioning.js';
 import { resolveAiClient } from '../services/ai/tool-branch.js';
 
-/** Trim a claimed field to something loggable. The AI supplies these; none is trusted. */
-const claim = (v: unknown): string | null =>
-    (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null);
+/**
+ * A claimed field as one line of text. The AI supplies these; none is trusted. The mail shows them on
+ * one line each, beside what the server observed, so a line break or a character that is not seen is
+ * one space: a claim cannot start a line of its own that reads as the node's words (security review
+ * portion 37, F-81c0292c0b).
+ */
+export const claim = (v: unknown): string | null =>
+    (typeof v === 'string' && v.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, 120).trim()) || null;
 
 export function registrationInvitesRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();

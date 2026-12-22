@@ -32,13 +32,15 @@
  *   report section 2d).
  * @structure AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
  *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSend · takeMailSendOnNode ·
- *   takeInviteEmail · takeInviteEmailOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
+ *   takeInviteEmail · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
  *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · takeExtensionAiCallOnNode · retryAfterOf
  * @usage
  *   const turn = await takeMailSendOnNode(senderGhii);
  *   if (!turn.ok) return refuse(429, turn.code, turn.message);
  *   await requireAiCallTurnOnNode(config, gaii, opts.limit);   // throws AiCompletionError RATE_LIMITED 429
  * @version-history
+ *   2026-12-22 — takeInviteNameOnNode: an organism's named invitations and direct adds, which put a notice
+ *     into another person's feed (services/invitations.ts; security review portion 37, F-cd8bb6df68).
  *   2026-12-15 — An extension's AI calls count in a bucket per extension and calling account
  *     (takeExtensionAiCallOnNode, rate_limits.extension_ai_call), no longer in the installer's own
  *     allowance; the installer still pays. accountLimiter takes what its count is keyed on (u005 lead).
@@ -140,6 +142,8 @@ const inviteSentence = (max: number, s: number): string =>
 
 const mailLimiter = accountLimiter('limit:mail-send', mailSendLimit, mailSentence);
 const inviteLimiter = accountLimiter('limit:invite-email', inviteEmailLimit, inviteSentence);
+const inviteNameLimiter = accountLimiter('limit:invite-name', () => usageLimit('inviteName'), (max, s) =>
+  `This account has invited or added ${max} people by name in the last ten minutes, which is the most one account may. Try again in ${s} seconds. The node's operator sets this number (rate_limits.invite_name).`);
 
 /** One mail sent, counted in this process only. The services count with takeMailSendOnNode. */
 export const takeMailSend = (principal: string): AccountTurn => mailLimiter.here(principal);
@@ -150,6 +154,8 @@ export const takeMailSendOnNode = (principal: string): Promise<AccountTurn> => m
 export const takeInviteEmail = (principal: string): AccountTurn => inviteLimiter.here(principal);
 /** One emailed invitation, counted across every process of the node. */
 export const takeInviteEmailOnNode = (principal: string): Promise<AccountTurn> => inviteLimiter(principal);
+/** One person invited to an organism by name or added to it directly, counted across every process of the node. */
+export const takeInviteNameOnNode = (principal: string): Promise<AccountTurn> => inviteNameLimiter(principal);
 
 /**
  * What an AI service is told about the limit. `'exempt'` is node-internal work (see the file

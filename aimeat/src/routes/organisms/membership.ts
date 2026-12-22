@@ -7,6 +7,9 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — PATCH /:id/invitations/:ghii makes the admin who edits the invitation's sender, and
+ *     POST /:id/invitations/accept answers INVITE_WAITS or INVITE_NOT_VALID when the sender may not give
+ *     it now; GET /:id/invitations says so beside each row (security review portion 37, F-7e7ef5d457).
  *   2026-12-15 — GET /:id/members takes the rows a hidden roster shows from accountabilityRows
  *     (services/organism/privacy.ts), the rule the MCP organism tools ask too; the answer is the same
  *     (coherence remark 12, security review M16).
@@ -84,7 +87,7 @@ import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/
 import { emitChange } from '../../services/event-bus.js';
 import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules, accountabilityRows } from '../../services/organism/privacy.js';
 import { handOverOwnership, addOrganismOwner, removeOrganismOwner, isOrganismOwner } from '../../services/organism/ownership.js';
-import { organismForManager, organismForOwner } from '../../services/organism-read/manager.js';
+import { organismForManager, organismForOwner, pendingNameInvitationsFor } from '../../services/organism-read/manager.js';
 import { nameInvitationsOf, nameInvitationTo } from '../../services/organism-read/name-invitations.js';
 import { organismRosterFor } from '../../services/organism-read/member.js';
 import { removeOrganismMember, MemberRemoveError } from '../../services/organism/member-remove.js';
@@ -519,7 +522,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     }
     try {
       const membership = await updateNameInvitation(storage, config, {
-        organism, inviteeRaw: req.params.ghii as string, role, workspaces,
+        organism, editorGhii: req.auth!.owner as string, inviteeRaw: req.params.ghii as string, role, workspaces,
       });
       res.json(success(config.nodeId, { invitation: membership }));
     } catch (e) {
@@ -545,18 +548,13 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
 
   /* GET /v1/organisms/:id/invitations — list outstanding invitations (creator/admin) */
   router.get('/v1/organisms/:id/invitations', requireAuth(), requireRestScope('organism:read'), requireRole('agent'), async (req, res) => {
-    const callerGhii = req.auth!.owner as string;
-    const id = req.params.id as string;
-    const organism = await storage.getOrganism(id);
-    if (!organism) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+    const out = await pendingNameInvitationsFor(storage, req.params.id as string, { owner: req.auth!.owner as string });
+    if (!out.ok) {
+      if (out.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      else res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the creator or an admin can view invitations'));
       return;
     }
-    if (!isOrganismOwner(organism, callerGhii) && !organism.admins.includes(callerGhii)) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the creator or an admin can view invitations'));
-      return;
-    }
-    const invitations = await storage.listMembers(id, { status: 'invited' });
+    const { invitations } = out;
     res.json(success(config.nodeId, { invitations, total: invitations.length }));
   });
 
@@ -592,8 +590,13 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
       return;
     }
     // Shared accept core: activates the row, syncs members/admins, applies invite-time ws grants.
-    const workspaces = await acceptNameInvitation(storage, config, { organism, membership });
-    res.json(success(config.nodeId, { status: 'joined', role: membership.role, workspaces }));
+    try {
+      const { role, workspaces } = await acceptNameInvitation(storage, config, { organism, membership });
+      res.json(success(config.nodeId, { status: 'joined', role, workspaces }));
+    } catch (e) {
+      if (e instanceof InvitationError) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
+      throw e;
+    }
   });
 
   /* POST /v1/organisms/:id/invitations/decline — the invitee declines */
@@ -602,7 +605,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     const id = req.params.id as string;
     try {
       // Shared with aimeat_organism_invitation_respond (services/invitations.ts).
-      await declineNameInvitation(storage, { organismId: id, inviteeOwner: callerGhii });
+      await declineNameInvitation(storage, config, { organismId: id, inviteeOwner: callerGhii });
     } catch (e) {
       if (e instanceof InvitationError) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
       throw e;

@@ -31,6 +31,8 @@
  *   router.post('/v1/ghii/magic-link', rateLimit(usageLimitOptions(config, 'signInLink', { keyBy: 'ip' })), …);
  *   const { max, windowMs } = usageLimit('emailLookup');
  * @version-history
+ *   2026-12-22 — rate_limits.invite_name: an organism's named invitations and direct adds have a count of
+ *     their own, wide enough for a whole team at once (security review portion 37, F-cd8bb6df68).
  *   2026-12-15 — rate_limits.extension_ai_call: the AI calls one extension starts for one calling account
  *     in a minute (default 30, the default of the account's own allowance), counted apart from the
  *     installer's own allowance, which the installer still pays (u005 lead).
@@ -48,6 +50,8 @@ interface RateLimitTier { windowMs: number; max: number }
 export const USAGE_LIMIT_DEFAULTS = {
   /** Invitations sent by email (an organism's, an app's member list, an access key's mail), per account. */
   inviteEmail: { windowMs: 10 * 60_000, max: 20 },
+  /** People invited to an organism by name or added to it directly, per account: a notice each, no mail. */
+  inviteName: { windowMs: 10 * 60_000, max: 100 },
   /** Email addresses looked up, saved as a contact or invited as a contact, per account. */
   emailLookup: { windowMs: 10 * 60_000, max: 20 },
   /** Mail sent out through a connected account or the node's sender, per account. */
@@ -88,6 +92,8 @@ export type UsageLimitName = keyof typeof USAGE_LIMIT_DEFAULTS;
 export const USAGE_LIMIT_SETTINGS = [
   { key: 'rlInviteEmail', tier: 'inviteEmail', envVar: 'AIMEAT_RL_INVITE_EMAIL', dotPath: 'rate_limits.invite_email',
     description: 'Invitations one account may send by email in 10 minutes: an organism\'s, an app member list\'s and the access keys\' mails together. The person and their agents share the count (default 20)' },
+  { key: 'rlInviteName', tier: 'inviteName', envVar: 'AIMEAT_RL_INVITE_NAME', dotPath: 'rate_limits.invite_name',
+    description: 'People one account may invite to organisms by name, or add directly, in 10 minutes. No email is sent for these. The person and their agents share the count (default 100)' },
   { key: 'rlEmailLookup', tier: 'emailLookup', envVar: 'AIMEAT_RL_EMAIL_LOOKUP', dotPath: 'rate_limits.email_lookup',
     description: 'Email addresses one account may look up in 10 minutes. Saving a person by email and inviting a contact count too, because each answers whether the address has an account here (default 20)' },
   { key: 'rlMailSend', tier: 'mailSend', envVar: 'AIMEAT_RL_MAIL_SEND', dotPath: 'rate_limits.mail_send',

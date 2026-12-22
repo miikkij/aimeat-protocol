@@ -13,6 +13,8 @@
  *     away (F-a55cc6ddbc).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-members-end.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The account that sent an invitation: deactivated, and its name registered again
+ *     (security review portion 37).
  *   v1.0.0 — 2026-12-17 — Initial (security review portion 24: C3, remark 10, F-a55cc6ddbc).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -22,7 +24,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { putMember, getMemberRow, writePrivateRecord, NS_PLAN, planKey } from '../../src/services/app/members.js';
 import { sweepLapsedMemberships } from '../../src/services/app/member-sweep.js';
 import { removeRosterMember, setMember } from '../../src/services/app/roster-write.js';
-import { putInvite, listInvites, applyAppInvitesForVerifiedEmail } from '../../src/services/app/member-invites.js';
+import { putInvite, listInvites, applyAppInvitesForVerifiedEmail, NS_INVITE, inviteKey } from '../../src/services/app/member-invites.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
 import { issueGrant, listGrantsByProvider } from '../../src/services/metered/entitlements.js';
 import type { AppOpCaller } from '../../src/services/app/op-outcome.js';
@@ -155,5 +157,37 @@ describe('an invitation a roster manager sent', () => {
     await putInvite(s, { appId, emailHash: inviteEmailHash('dave.kept@example.com'), emailShown: 'dave.kept@example.com', role: 'member', invitedBy: `claude#alice@${NODE}` });
     expect(await applyAppInvitesForVerifiedEmail(s, NODE, inviteEmailHash('dave.kept@example.com'), `dave@${NODE}`)).toBe(1);
     expect((await getMemberRow(s, appId, 'dave'))?.role).toBe('member');
+  });
+});
+
+describe('the account that sent an app invitation (security review portion 37)', () => {
+  const hash = inviteEmailHash('dave@example.com');
+  const invited = async (sender: string): Promise<string> => {
+    const { appId } = await freshApp();
+    await putInvite(s, { appId, emailHash: hash, emailShown: 'dave@example.com', role: 'member', invitedBy: `${sender}@${NODE}` });
+    return appId;
+  };
+  const apply = () => applyAppInvitesForVerifiedEmail(s, NODE, hash, `dave@${NODE}`);
+
+  it('an invitation waits while its sender is deactivated, and applies when the account is back', async () => {
+    const appId = await invited('alice');
+    await s.updateOwner('alice', { disabledAt: new Date().toISOString() });
+    try {
+      expect(await apply()).toBe(0);
+      expect(await getMemberRow(s, appId, 'dave')).toBeNull();
+      expect((await listInvites(s, appId)).length).toBe(1);
+    } finally { await s.updateOwner('alice', { disabledAt: null }); }
+    expect(await apply()).toBe(1);
+    expect((await getMemberRow(s, appId, 'dave'))?.role).toBe('member');
+  });
+
+  it('an invitation sent before the name was registered again makes no member and is deleted', async () => {
+    const appId = await invited('alice');
+    const [inv] = await listInvites(s, appId);
+    // Sent long before the account that holds the name today was made.
+    await writePrivateRecord(s, NS_INVITE, inviteKey(appId, hash), { ...inv, at: '2026-01-01T00:00:00Z' });
+    expect(await apply()).toBe(0);
+    expect(await getMemberRow(s, appId, 'dave')).toBeNull();
+    expect((await listInvites(s, appId)).length).toBe(0);
   });
 });

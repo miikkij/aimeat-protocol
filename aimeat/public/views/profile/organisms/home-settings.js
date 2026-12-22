@@ -17,6 +17,8 @@
  *   import { OrganismSettings } from '/views/profile/organisms/home-settings.js';
  *   <OrganismSettings org ghii isCreator isMember canEdit showToast confirm onBack onChanged onLeave onDeleted />
  * @version-history
+ *   v1.17.0 -- 2026-12-22 -- "Joining" has the member limit (max_members, a whole number from 1) with its
+ *     question mark, organism.max_members. Sent only when changed.
  *   v1.16.1 -- 2026-12-13 -- Section fallbacks are common nouns: "Joining" (was "Who gets in") and "Visibility" (was "Who sees").
  *   v1.16.0 -- 2026-12-03 -- Section 05 "AI rules" (agent-policy-setting.js): the AI autonomy level and the written rules every AI in the organism gets; Archive and delete is section 06.
  *   v1.15.0 -- 2026-11-20 -- "Who sees" has the check line that shows the value report per member to the creators and admins (per-member-setting.js), with its question mark organism.value_per_member; only a creator changes it.
@@ -96,6 +98,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
     agent_access: org.agentAccess === 'listed' ? 'listed' : 'all',
     access_requests: org.accessRequests === 'off' ? 'off' : 'on',
     join_apps: [...(org.joinApps || [])],
+    max_members: String(org.maxMembers || 500),
     interests: [...(org.interests || [])],
   }), [org]);
   const [form, setForm] = useState(baseline);
@@ -122,11 +125,14 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
     || form.agent_access !== baseline.agent_access
     || form.access_requests !== baseline.access_requests
     || form.join_apps.join(' ') !== baseline.join_apps.join(' ')
+    || form.max_members !== baseline.max_members
     || form.interests.join(' ') !== baseline.interests.join(' ');
 
   const saveEdit = async () => {
     if (!form.name.trim()) { showToast(t('organisms.nameRequired') || 'Name is required'); return; }
     if (!form.type.trim()) { showToast(t('organisms.typeCustomPlaceholder') || 'Give the type a word'); return; }
+    const limit = Number(form.max_members);
+    if (!Number.isInteger(limit) || limit < 1) { showToast(t('organisms.maxMembersInvalid') || 'Give the member limit as a whole number, 1 or more.', true); return; }
     setSaving(true);
     setErrors({});
     try {
@@ -138,6 +144,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
         ...(form.agent_access !== baseline.agent_access ? { agent_access: form.agent_access } : {}),
         ...(form.access_requests !== baseline.access_requests ? { access_requests: form.access_requests } : {}),
         ...(form.join_apps.join(' ') !== baseline.join_apps.join(' ') ? { join_apps: form.join_apps } : {}),
+        ...(form.max_members !== baseline.max_members ? { max_members: limit } : {}),
       });
       if (result?.ok !== false) { showToast(t('organisms.updated') || 'Shared place updated'); onChanged?.(); }
       else showToast(result?.error?.message || (t('organisms.updateError') || 'Failed to update'));
@@ -289,6 +296,8 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
           <${Choice} label=${label('setAccessRequests', 'Access requests')} value=${form.access_requests} onChange=${(id) => setForm(f => ({ ...f, access_requests: id }))}
             help="organism.access_requests"
             options=${ACCESS_REQUESTS.map(id => ({ value: id, label: t(`organisms.accessRequests.${id}`) || id }))} />
+          <${TextField} type="number" size="short" min="1" step="1" inputMode="numeric" name="max_members" label=${label('setMaxMembers', 'Maximum number of members')}
+            help="organism.max_members" value=${form.max_members} onInput=${(v) => setForm(f => ({ ...f, max_members: v }))} />
           <${TagInput} label=${label('setJoinApps', 'Apps allowed to add members')} tags=${form.join_apps}
             onChange=${(tags) => setForm(f => ({ ...f, join_apps: tags }))} placeholder=${t('organisms.joinAppsPlaceholder') || 'owner/app.html'} />
           <${Note} kind="meta">${t('organisms.joinAppsHint') || 'Each app here can add a signed-in person to this shared place, and take them out again, when the person asks in the app and has allowed it. Joining still follows the setting above. No other app can add anyone.'}<//>

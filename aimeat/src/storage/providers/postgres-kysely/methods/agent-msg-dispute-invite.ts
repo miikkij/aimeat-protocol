@@ -8,6 +8,9 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
+ *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
+ *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
+ *     (security review portion 37).
  *   2026-12-21 — listInvitationsByHash: every invitation of one hash, oldest first, at most the limit.
  *   2026-12-16 — listMessages and listThreads take withoutPendingInbound: a stopped agent's own read
  *     leaves the messages that wait for it out (security review portion 19, coherence C5).
@@ -20,7 +23,7 @@
  */
 import type { Selectable } from 'kysely';
 import type { AgentMessageRecord, DisputeRecord, DisputeAuditEntry } from '../../../interface.js';
-import type { InvitationRecord, InvitationWorkspaceGrant } from '../../../repositories/invitation.repository.js';
+import type { InvitationCondition, InvitationRecord, InvitationWorkspaceGrant } from '../../../repositories/invitation.repository.js';
 import type { AgentMessage, Dispute, DisputeAudit, Invitation } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -212,6 +215,19 @@ export const disputeMethods = {
 
 // ── Invitations (email / code) ───────────────────────────────
 
+/** The columns of a partial invitation update, shared by the plain and the conditional write. */
+function invitationColumns(updates: Partial<InvitationRecord>): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  if (updates.status !== undefined) data.status = updates.status;
+  if (updates.acceptedAt !== undefined) data.acceptedAt = updates.acceptedAt ? new Date(updates.acceptedAt) : null;
+  if (updates.acceptedBy !== undefined) data.acceptedBy = updates.acceptedBy;
+  if (updates.orgRole !== undefined) data.orgRole = updates.orgRole;
+  if (updates.workspaces !== undefined) data.workspaces = jsonb(updates.workspaces ?? []);
+  if (updates.invitedBy !== undefined) data.invitedBy = updates.invitedBy;
+  if (updates.meta !== undefined) data.meta = jsonb(updates.meta);
+  return data;
+}
+
 export const invitationMethods = {
   async createInvitation(this: PostgresKyselyStorage, rec: InvitationRecord): Promise<void> {
     await this.db.insertInto('Invitation').values({
@@ -249,8 +265,9 @@ export const invitationMethods = {
     if (opts?.type) q = q.where('type', '=', opts.type);
     return (await q.orderBy('createdAt', 'desc').execute()).map(toInvitation);
   },
-  async countInvitationsByInviter(this: PostgresKyselyStorage, invitedBy: string, opts?: { organismId?: string; type?: InvitationRecord['type']; statuses?: InvitationRecord['status'][] }): Promise<number> {
+  async countInvitationsByInviter(this: PostgresKyselyStorage, invitedBy: string, opts?: { organismId?: string | null; type?: InvitationRecord['type']; statuses?: InvitationRecord['status'][] }): Promise<number> {
     let q = this.db.selectFrom('Invitation').where('invitedBy', '=', invitedBy);
+    if (opts?.organismId === null) q = q.where('organismId', 'is', null);
     if (opts?.organismId) q = q.where('organismId', '=', opts.organismId);
     if (opts?.type) q = q.where('type', '=', opts.type);
     if (opts?.statuses && opts.statuses.length) q = q.where('status', 'in', opts.statuses);
@@ -264,15 +281,43 @@ export const invitationMethods = {
     return r ? toInvitation(r) : null;
   },
   async updateInvitation(this: PostgresKyselyStorage, id: string, updates: Partial<InvitationRecord>): Promise<InvitationRecord | null> {
-    const data: Record<string, unknown> = {};
-    if (updates.status !== undefined) data.status = updates.status;
-    if (updates.acceptedAt !== undefined) data.acceptedAt = updates.acceptedAt ? new Date(updates.acceptedAt) : null;
-    if (updates.acceptedBy !== undefined) data.acceptedBy = updates.acceptedBy;
-    if (updates.orgRole !== undefined) data.orgRole = updates.orgRole;
-    if (updates.workspaces !== undefined) data.workspaces = jsonb(updates.workspaces ?? []);
+    const data = invitationColumns(updates);
     if (Object.keys(data).length === 0) return this.getInvitation(id);
     const rows = await this.db.updateTable('Invitation').set(data as never).where('id', '=', id).returningAll().execute();
     return rows[0] ? toInvitation(rows[0]) : null;
+  },
+  async updateInvitationIf(this: PostgresKyselyStorage, id: string, when: InvitationCondition, updates: Partial<InvitationRecord>): Promise<InvitationRecord | null> {
+    let q = this.db.updateTable('Invitation').set(invitationColumns(updates) as never).where('id', '=', id);
+    if ('status' in when) q = q.where('status', '=', when.status);
+    else {
+      q = q.where('status', '=', 'accepted').where('type', '!=', 'code').where('acceptedBy', 'is', null);
+      q = 'claimedAt' in when
+        ? q.where('acceptedAt', '=', new Date(when.claimedAt))
+        : q.where('acceptedAt', '<', new Date(when.claimedBefore));
+    }
+    const rows = await q.returningAll().execute();
+    return rows[0] ? toInvitation(rows[0]) : null;
+  },
+  async endInvitationsOf(this: PostgresKyselyStorage, inviters: string[]): Promise<number> {
+    if (inviters.length === 0) return 0;
+    const cancelled = await this.db.updateTable('Invitation').set({ status: 'cancelled' })
+      .where('status', '=', 'pending').where('type', '!=', 'code').where('organismId', 'is not', null)
+      .where('invitedBy', 'in', inviters).executeTakeFirst();
+    const deleted = await this.db.deleteFrom('Invitation')
+      .where('status', '!=', 'accepted').where('type', '!=', 'code').where('organismId', 'is', null)
+      .where('invitedBy', 'in', inviters).executeTakeFirst();
+    return Number(cancelled.numUpdatedRows ?? 0) + Number(deleted.numDeletedRows ?? 0);
+  },
+  async releaseInvitationClaims(this: PostgresKyselyStorage, claimedBeforeIso: string): Promise<number> {
+    const r = await this.db.updateTable('Invitation').set({ status: 'pending', acceptedAt: null })
+      .where('status', '=', 'accepted').where('type', '!=', 'code').where('acceptedBy', 'is', null)
+      .where('acceptedAt', '<', new Date(claimedBeforeIso)).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0);
+  },
+  async deleteUnusedRegistrationInvitations(this: PostgresKyselyStorage, expiredBeforeIso: string): Promise<number> {
+    const r = await this.db.deleteFrom('Invitation').where('type', '=', 'registration').where('status', '!=', 'accepted')
+      .where('expiresAt', '<', new Date(expiredBeforeIso)).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
   },
   async cleanupExpiredInvitations(this: PostgresKyselyStorage, nowIso: string): Promise<number> {
     // Only magic-link invites auto-expire; code invites hold a real account and are reclaimed only

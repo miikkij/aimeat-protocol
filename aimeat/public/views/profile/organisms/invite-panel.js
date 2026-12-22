@@ -13,6 +13,8 @@
  * @usage import { InvitePanel, PendingInvites } from '/views/profile/organisms/invite-panel.js';
  * @version-history
  *   v1.13.0 — 2026-12-23 — A pending invitation says "1 workspace" in the singular (tn()).
+ *   v1.12.2 — 2026-12-22 — A pending invitation whose sender may no longer give it says so, and that
+ *     saving an edit renews it (inviter_standing; security review portion 37).
  *   v1.12.1 — 2026-11-27 — A sent invitation's kind (an email address or a member) draws the mail or
  *     person Glyph instead of emoji.
  *   v1.12.0 — 2026-09-28 — An email invitation can say where the invitee lands after joining: the
@@ -240,14 +242,17 @@ export function PendingInvites({ orgId, invitations, emailInvites, wsOptions, sh
   const [editing, setEditing] = useState(null);   // { kind:'name'|'email', id, role, wsSel }
   const [busy, setBusy] = useState(false);
 
+  // Said in place of the ordinary line: an invitation that does not open now, and how to renew it.
+  const senderLine = (standing, who) => standing === 'ended' ? t('organisms.inviteSenderEnded', { who })
+    : standing === 'waits' ? t('organisms.inviteSenderWaits', { who }) : '';
   const rows = [
     ...(invitations || []).map(m => ({
-      kind: 'name', id: m.ghii, label: m.ghii, role: m.role || 'member',
-      grants: m.invitedWorkspaces || [], meta: m.invitedBy ? `${t('organisms.invitedBy') || 'invited by'} ${m.invitedBy}` : '',
+      kind: 'name', id: m.ghii, label: m.ghii, role: m.role || 'member', grants: m.invitedWorkspaces || [],
+      meta: senderLine(m.inviter_standing, m.invitedBy) || (m.invitedBy ? `${t('organisms.invitedBy') || 'invited by'} ${m.invitedBy}` : ''),
     })),
     ...(emailInvites || []).map(inv => ({
-      kind: 'email', id: inv.id, label: inv.email, role: inv.org_role || 'member',
-      grants: inv.workspaces || [], meta: inv.expires_at ? `${t('organisms.expiresLabel') || 'expires'} ${fmtDate(inv.expires_at)}` : '',
+      kind: 'email', id: inv.id, label: inv.email, role: inv.org_role || 'member', grants: inv.workspaces || [],
+      meta: senderLine(inv.inviter_standing, inv.invited_by) || (inv.expires_at ? `${t('organisms.expiresLabel') || 'expires'} ${fmtDate(inv.expires_at)}` : ''),
     })),
   ];
   if (!rows.length) return null;

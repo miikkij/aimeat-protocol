@@ -29,6 +29,8 @@
  * @version-history
  *   2026-12-23 — Section 1: what a data product's rows are (content), a collected history and the search.
  *   2026-12-22 — Which app a data product comes from (origins, data_products), and the field that ties them.
+ *   2026-12-22 — Section 6: erasure ends the invitations the person had sent (services/owner/erasure.ts
+ *     step sent_invitations; security review portion 37).
  *   2026-12-22 — Section 6: erasure takes the person out of group conversations, contacts and boards
  *     (security review portion 32).
  *   2026-12-22 — A data product can publish figures in place of rows (\`aggregate\`).
@@ -630,7 +632,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   them; the mandates the node signed for their agents stay as signed statements, and their check
   answers withdrawn, never in force. When an invitation brought them in from outside the company, the
   record of their stay (its end and the organisms it was for) goes too, so whoever takes the name next
-  is not an outsider. Their publications to partners go too, with their change streams, the feedback
+  is not an outsider. The invitations they had sent and nobody had accepted open nothing any more, to an
+  organism or to a contact. Their publications to partners go too, with their change streams, the feedback
   partners sent and who acknowledged what, and so do the publications they followed on other servers; a
   partner's credential then finds no publication. Their limits on what their agents may call on remote MCP servers go too. They and their agents leave every group conversation and its invitations, also when somebody added them while the erasure ran,
   and people who had accepted them as a contact are asked again before the next holder of the name can write to them. Their posts on boards go, with the replies others wrote under them. A record that a session of theirs wrote while the erasure ran goes too: after the

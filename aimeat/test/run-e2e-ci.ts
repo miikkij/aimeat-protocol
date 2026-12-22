@@ -14,7 +14,10 @@
  * @version-history
  *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
  *   2026-12-22 -- Add e2e-dataproduct-links.ts: which app a data product comes from, who reads it, and who is told.
+ *   2026-12-22 -- Add e2e-customer-mail-rules.ts: what a mail to a customer keeps (the unsubscribe, the invoice permission, the reply address, the tracking image) (security review portion 37).
  *   2026-12-22 -- Add e2e-ext-time-limit.ts: an extension action ends at its time limit and never stops the node from answering.
+ *   2026-12-22 -- Add e2e-invitation-limits.ts: the limits on an invitation's code mails, wrong codes and notices, and a blocked inviter (security review portion 37).
+ *   2026-12-22 -- Add e2e-invitation-rights.ts: an emailed invitation after a block, after its inviter lost the right, and at one use (security review portion 37).
  *   2026-12-22 -- e2e-federation-join.ts joins the list: an operator joins another node over MCP and REST, between two real nodes.
  *   2026-12-22 -- Add e2e-app-package-scope.ts: an app's permission for one data package opens that one only.
  *   2026-12-23 -- Add e2e-dataproduct-history.ts: a data product collects a state per day, and its readers search a period.
@@ -1713,6 +1716,12 @@ const ALL_SUITES = [
     // An emailed invitation is accepted with a code to the invited address, not a password. Own node
     // on 28636 with a real SMTP sink, because the code arrives only by mail.
     'test/e2e-invite-code.ts',
+    // How many code mails, wrong codes and notices an invitation may cause, and to whom. Own node on 28638
+    // with a real SMTP sink, because the mails are what is counted.
+    'test/e2e-invitation-limits.ts',
+    // What a mail to a customer keeps: the unsubscribe, the invoice permission, the reply address and the
+    // tracking image. Own node on 28640 with a real SMTP sink, because the mail that arrives is checked.
+    'test/e2e-customer-mail-rules.ts',
     // BR-04: SAML organisation sign-in over live HTTP — doors, discovery, invite/disable refusals.
     'test/e2e-saml-login.ts',
     // BR-04: SCIM provisioning — the directory's lifecycle, and every isolation boundary as a refusal.
@@ -2038,6 +2047,8 @@ const ALL_SUITES = [
     'test/e2e-model-suite.ts',
     'test/e2e-access-page.ts',
     'test/e2e-invitations.ts',
+    // What an emailed invitation still opens after a block, after its inviter lost the right, and at one use.
+    'test/e2e-invitation-rights.ts',
     'test/e2e-invite-email-preview.ts',       // dry_run of an email invitation: what would be sent, nothing stored
     'test/e2e-invite-grants.ts',
     'test/e2e-workspace-grant-invite.ts',     // a workspace role granted to an account outside the organism invites it

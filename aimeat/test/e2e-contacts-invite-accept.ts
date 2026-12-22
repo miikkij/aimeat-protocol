@@ -11,10 +11,15 @@
  *   THE REFUSALS: a second accept of the same link is 410 INVITE_USED and makes no account; an agent
  *   without messages:send is refused the invitation and nothing is written.
  *
+ *   THE CANCEL (POST /v1/contacts/invite/cancel, aimeat_contact_invite_cancel): the old link makes no
+ *   account and the address can be invited again; somebody else's invitation, an organism's and a used
+ *   one stay as they are.
+ *
  *   The invitation makes no contact row of its own: the inviter's book holds the account because the
  *   inviter wrote the person down first, and only once the address is proven.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=contacts-invite-accept
  * @version-history
+ *   2026-12-22 — The sender cancels an open invitation, on REST and over MCP (security review portion 37, C10).
  *   2026-12-14 — Initial, moved out of e2e-contacts.ts (45, 46), which is past the 800-line limit (Rule 2b,
  *     stub scan round 2 B1).
  */
@@ -121,6 +126,110 @@ await test('MCP: J\'s agent writes the person down and invites them; the returne
     assert(!listed.isError && listed.text.includes(ghii), `the agent reads the person as the new account over aimeat_contact_list: ${listed.text.slice(0, 300)}`);
     const row = (await contactsOf(J.token)).find(c => c.contact_id === ghii);
     assert(!!row && row.saved_name === 'Mika Mcp' && row.relation === 'colleague', `J reads the card as the account: ${JSON.stringify(row)}`);
+});
+
+const invite = async (token: string, email: string) => {
+    const r = await json('/v1/contacts/invite', { method: 'POST', headers: auth(token), body: JSON.stringify({ email }) });
+    assert(r.status === 201, `invite ${r.status}: ${JSON.stringify(r.body.error)}`);
+    return { id: r.body.data.invitation.id as string, link: (r.body.data.accept_url as string).split('token=')[1] };
+};
+const cancel = (token: string, body: Record<string, unknown>) =>
+    json('/v1/contacts/invite/cancel', { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
+const accept = (link: string, username: string) =>
+    json(`/v1/invitations/${link}/accept`, { method: 'POST', body: JSON.stringify({ username, password: 'Carol-Joins-9x' }) });
+const signIn = async (username: string) =>
+    (await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username, password: 'Carol-Joins-9x' }) })).status;
+
+await test('REST: A cancels the open invitation from its row; the link makes no account, the address can be invited again, and the new link works', async () => {
+    const email = `carol-${STAMP}@example.com`;
+    const username = `cicarol${STAMP}`;
+    const rowOf = async () => (await contactsOf(A.token, '?include=invites')).find(c => c.email === email);
+    await json('/v1/contacts', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'Carol', email }) });
+    const first = await invite(A.token, email);
+    expectRefusal(await json('/v1/contacts/invite', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ email }) }), 409, 'ALREADY_INVITED');
+    const open = await rowOf();
+    assert(open?.invitation?.id === first.id, `the row names the invitation: ${JSON.stringify(open?.invitation)}`);
+
+    const done = await cancel(A.token, { invitation_id: open.invitation.id });
+    assert(done.status === 200 && done.body.data.invitation.id === first.id && done.body.data.invitation.status === 'cancelled', `cancel ${done.status}: ${JSON.stringify(done.body)}`);
+    assert((await rowOf())?.invitation === null, 'the row can be invited again');
+    expectRefusal(await json(`/v1/invitations/${first.link}`), 404, 'NOT_FOUND');
+    expectRefusal(await accept(first.link, username), 404, 'NOT_FOUND');
+    assert(await signIn(username) === 401, 'the cancelled link made no account');
+    expectRefusal(await cancel(A.token, { invitation_id: first.id }), 409, 'INVALID_STATE');
+
+    const second = await invite(A.token, email);
+    assert((await rowOf())?.invitation?.id === second.id, 'the new invitation is on the row');
+    const joined = await accept(second.link, username);
+    assert(joined.status === 200 && joined.body.data.created_account === true, `accept ${joined.status}: ${JSON.stringify(joined.body.error)}`);
+    // Used: it is no longer A's to cancel, by its id or by the address, and the account stays.
+    expectRefusal(await cancel(A.token, { invitation_id: second.id }), 409, 'INVALID_STATE');
+    expectRefusal(await cancel(A.token, { email }), 409, 'INVALID_STATE');
+    assert(await signIn(username) === 200, 'the account that accepted stays');
+});
+
+await test('REST: another account\'s invitation, an organism\'s, a request with no name and an agent without messages:send change nothing', async () => {
+    const email = `dave-${STAMP}@example.com`;
+    const mine = await invite(A.token, email);
+    expectRefusal(await cancel(J.token, { invitation_id: mine.id }), 404, 'NOT_FOUND');
+    expectRefusal(await cancel(J.token, { email }), 404, 'NOT_FOUND');
+    expectRefusal(await cancel(A.token, {}), 400, 'INVALID_INPUT');
+    expectRefusal(await cancel(A.token, { invitation_id: 'no-such-invitation' }), 404, 'NOT_FOUND');
+    const reader = await makeAgent(BASE, A, ['messages:read']);
+    expectRefusal(await cancel(reader.token, { invitation_id: mine.id }), 403);
+    const page = await json(`/v1/invitations/${mine.link}`);
+    assert(page.status === 200 && page.body.data.invitation.email === email, `the link still opens the invitation: ${page.status} ${JSON.stringify(page.body.error ?? page.body.data.invitation)}`);
+
+    const org = await json('/v1/organisms', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: `Choir ${STAMP}`, description: 'x', type: 'project' }) });
+    assert(org.status === 201, `organism ${org.status}: ${JSON.stringify(org.body.error)}`);
+    const orgId = (org.body.data.organism ?? org.body.data).id as string;
+    const toOrg = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ email: `erin-${STAMP}@example.com` }) });
+    assert(toOrg.status === 201, `organism invitation ${toOrg.status}: ${JSON.stringify(toOrg.body.error)}`);
+    expectRefusal(await cancel(A.token, { invitation_id: toOrg.body.data.invitation.id }), 404, 'NOT_FOUND');
+    const list = await json(`/v1/organisms/${orgId}/invitations/email`, { headers: auth(A.token) });
+    const kept = list.body.data.invitations.find((i: any) => i.id === toOrg.body.data.invitation.id);
+    assert(kept?.status === 'pending', `the organism's invitation is open: ${JSON.stringify(kept)}`);
+});
+
+await test('MCP: J\'s agent finds the invitation on the row and cancels it, and one to an unsaved address by the address; an agent without the word is refused', async () => {
+    const bot = await openSession(BASE, (await makeAgent(BASE, J, ['messages:send', 'contacts:read'])).token, 'contacts-invite-cancel');
+    const reader = await openSession(BASE, (await makeAgent(BASE, J, ['messages:read'])).token, 'contacts-invite-cancel-reader');
+    const email = `mcp-carol-${STAMP}@example.com`;
+    await callTool(bot, 'aimeat_contact_add', { name: 'Carol', email });
+    const inv = await callTool(bot, 'aimeat_contact_invite', { email });
+    assert(!inv.isError, `invite: ${inv.text.slice(0, 200)}`);
+    const rowOf = async () => {
+        const r = await callTool(bot, 'aimeat_contact_list', { include: 'invites', q: email });
+        assert(!r.isError, `list: ${r.text.slice(0, 200)}`);
+        return r.data.contacts.find((c: any) => c.email === email);
+    };
+    const id = (await rowOf())?.invitation?.id;
+    assert(id === inv.data.invitation.id, `the row names the invitation: ${id}`);
+
+    const refused = await callTool(reader, 'aimeat_contact_invite_cancel', { invitation_id: id });
+    assert(refused.isError && refused.text.startsWith('SCOPE_DENIED'), `an agent without the word: ${refused.text.slice(0, 200)}`);
+    assert((await rowOf())?.invitation?.id === id, 'still open after the refusal');
+    const done = await callTool(bot, 'aimeat_contact_invite_cancel', { invitation_id: id });
+    assert(!done.isError && done.data.status === 'cancelled' && done.data.invitation.status === 'cancelled', `cancel: ${done.text.slice(0, 300)}`);
+    assert((await rowOf())?.invitation === null, 'the row can be invited again');
+    const link = new URL(inv.data.accept_url).searchParams.get('token') ?? '';
+    expectRefusal(await json(`/v1/invitations/${link}`), 404, 'NOT_FOUND');
+    const twice = await callTool(bot, 'aimeat_contact_invite_cancel', { invitation_id: id });
+    assert(twice.isError && twice.text.startsWith('INVALID_STATE'), `a second cancel: ${twice.text.slice(0, 200)}`);
+    assert((await rowOf())?.invitation === null, 'and nothing is open after it');
+
+    // What the invited person's link answers, before and after.
+    const linkStatus = async (answer: { data: any }) =>
+        (await json(`/v1/invitations/${new URL(answer.data.accept_url).searchParams.get('token')}`)).status;
+    const unsaved = `mcp-dave-${STAMP}@example.com`;
+    const other = await callTool(bot, 'aimeat_contact_invite', { email: unsaved });
+    assert(!other.isError && await linkStatus(other) === 200, `the first link opens: ${other.text.slice(0, 200)}`);
+    const byAddress = await callTool(bot, 'aimeat_contact_invite_cancel', { email: unsaved });
+    assert(!byAddress.isError && byAddress.data.invitation.id === other.data.invitation.id, `by the address: ${byAddress.text.slice(0, 300)}`);
+    assert(await linkStatus(other) === 404, 'its link is closed');
+    const again = await callTool(bot, 'aimeat_contact_invite', { email: unsaved });
+    assert(!again.isError && await linkStatus(again) === 200, `invited again, and the new link opens: ${again.text.slice(0, 200)}`);
+    assert((await json(`/v1/invitations/${new URL(again.data.accept_url).searchParams.get('token')}`)).body.data.invitation.email === unsaved, 'the new link is the address\'s');
 });
 
 finish();

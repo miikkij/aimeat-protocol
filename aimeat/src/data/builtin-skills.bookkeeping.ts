@@ -29,6 +29,8 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-22 — Section 2: attaching an invoice to a mail needs finance:read beside outbound:send
+ *     (security review portion 37, F-b866d463c9).
  *   2026-12-06 — The finance settings also hold the payment reminder choices (one record, GET and PUT
  *     /v1/finance/settings); the P&L counts income and expenses without VAT.
  *   2026-12-06 — A send by an agent goes out at once unless the person chose to approve each send
@@ -145,7 +147,7 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
      When the operator refuses a submission the invoice is already sent: \`deliver\` submits it
      again, and \`delivery_status\` asks the operator how the delivery went.
    - \`email\`: records the method; the mail itself is sent with \`aimeat_mail_send\` and the
-     \`invoice_id\` (needs \`outbound:send\`), which attaches the PDF and the e-invoice file. Over REST,
+     \`invoice_id\` (needs \`outbound:send\`, and \`finance:read\` for the invoice), which attaches the PDF and the e-invoice file. Over REST,
      \`POST /v1/finance/invoices/{id}/mail\` (\`finance:write\` and \`outbound:send\`) mails a numbered
      invoice to the buyer's email address with both files, as the company it was made as.
    - \`manual\`: the person delivers it themselves (\`GET /v1/finance/invoices/{id}/pdf\` is the PDF).

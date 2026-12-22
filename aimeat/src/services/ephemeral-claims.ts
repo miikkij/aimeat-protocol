@@ -30,7 +30,7 @@
  *
  *   EXPIRED ROWS are deleted by a sweep that runs at most once a minute per storage, started by a
  *   write. A row that has expired and is not swept yet answers as expired; nothing reads it as valid.
- * @structure ClaimEntry · ClaimCodec · oneTimeStore(kind, codec) · spendOnce / spendOnceHere ·
+ * @structure ClaimEntry · ClaimCodec · oneTimeStore(kind, codec) · spendOnce / spendOnceHere / unspend ·
  *   windowCounter(kind)
  * @usage
  *   const codes = oneTimeStore<AuthCode>('mcp-oauth-code');
@@ -39,6 +39,8 @@
  *   if (!await spendOnce('signature', sig, Date.now() + 300_000)) refuse();
  *   const c = await windowCounter('mail-send').bump(account, { windowMs: 60_000 });
  * @version-history
+ *   2026-12-22 — unspend(kind, value): a place held for a check and a write is given back after them
+ *     (security review portion 37, services/invitations-agent-door.ts).
  *   v1.1.1 — 2026-11-08 — spendOnce spends in this process's memory when the registered storage has no
  *     spend (a partial storage registered for the session checks alone), as with no storage at all
  *     (secaudit2026nov08 round 14, after the operator confirm token began to spend through spendOnce).
@@ -236,6 +238,16 @@ export async function spendOnce(kind: string, value: string, expiresAt: number, 
   const first = await storage.spendEphemeralClaim(kind, rowId(kind, value), expiresAt, now);
   sweepSoon(storage, now);
   return first;
+}
+
+/**
+ * Give back a value spendOnce spent, before its time: for a spend that holds a place while a check
+ * and a write run, and never for a nonce or a signature, whose spend is what refuses the second use.
+ */
+export async function unspend(kind: string, value: string): Promise<void> {
+  const storage = claimStorage();
+  if (!storage || typeof (storage as Partial<Storage>).spendEphemeralClaim !== 'function') { local.get(kind)?.delete(value); return; }
+  await storage.deleteEphemeralClaim(kind, rowId(kind, value));
 }
 
 // ── Window counters ──────────────────────────────────────────────────────────────────────────────

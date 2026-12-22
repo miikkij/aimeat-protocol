@@ -6,6 +6,9 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-22 — PATCH /:id/invitations/email/:invId runs updateEmailInvitation: the admin who edits
+ *     becomes the invitation's sender, and an edit at the moment of an accept is refused rather than
+ *     written over the used invitation (security review portion 37, F-c09f9d3c51).
  *   2026-12-21 — A code key's invitation keeps the key's keyed hash as its token hash, so the holder signs
  *     in with the key alone in the node's own window (services/owner/code-key-lookup.ts). Only a code of
  *     20 characters or more does; the answer says which (`key_alone`), and the mail of a shorter code
@@ -143,6 +146,7 @@ import { hashPassword } from '../../services/password.js';
 import { provisionOwner, ProvisionEmailTakenError, RegistrationClosedError, emailHashOf } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
 import { isOrganismOwner } from '../../services/organism/ownership.js';
+import { memberLimitReached, organismFullSentence } from '../../services/organism/member-limit.js';
 import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/enrichment.js';
 import { isOrgManager } from '../../services/workspace/access.js';
 import { workspaceMetaReader } from '../../services/workspace/meta.js';
@@ -156,7 +160,7 @@ import { pendingEmailInvitationsFor } from '../../services/organism-read/manager
 import { servedDomain } from '../../services/app-domains/registry.js';
 import { createEmailInvitation, previewEmailInvitation } from '../../services/invitation/email.js';
 import { codeKeyTokenHash, codeSignsInAlone } from '../../services/owner/code-key-lookup.js';
-import { cancelEmailInvitation, invitePublic, resolveInvitationReturnTarget, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
+import { cancelEmailInvitation, updateEmailInvitation, invitePublic, resolveInvitationReturnTarget, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
 import type { InvitationRecord, InvitationWorkspaceGrant } from '../../storage/repositories/invitation.repository.js';
 import type { OrganismHelpers } from './shared.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
@@ -531,11 +535,12 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
         res.json(success(config.nodeId, { status: 'preview', sent: false, preview: await previewEmailInvitation(storage, config, input) }));
         return;
       }
-      const { invitation, acceptUrl, emailSent, emailLocale } = await createEmailInvitation(storage, config, input);
+      const { invitation, acceptUrl, emailSent, emailLocale, languageNote } = await createEmailInvitation(storage, config, input);
       res.status(201).json(success(config.nodeId, {
         invitation: invitePublic(invitation),
         email_sent: emailSent,
         email_locale: emailLocale,
+        ...(languageNote ? { language_note: languageNote } : {}),
         // Returned to the authorized inviter so they can share the link manually (essential when SMTP is off).
         accept_url: acceptUrl,
       }));
@@ -572,16 +577,18 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (orgRole === undefined && workspaces === undefined) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Provide "orgRole" and/or "workspaces" to update')); return;
     }
-    const updates: Partial<InvitationRecord> = {};
-    if (orgRole !== undefined) updates.orgRole = normalizeOrgRole(orgRole);
-    if (workspaces !== undefined) {
-      const wsGrants = await authorizeWorkspaceGrants(req, res, id, workspaces);
-      if (!wsGrants) return;
-      updates.workspaces = wsGrants;
+    const wsGrants = workspaces !== undefined ? await authorizeWorkspaceGrants(req, res, id, workspaces) : undefined;
+    if (wsGrants === null) return;
+    try {
+      // The admin who edits becomes the invitation's sender (services/invitations.ts updateEmailInvitation).
+      const updated = await updateEmailInvitation(storage, {
+        organismId: id, invitationId: invId, editorGhii: req.auth!.owner as string, orgRole, workspaces: wsGrants,
+      });
+      res.json(success(config.nodeId, { invitation: invitePublic(updated) }));
+    } catch (e) {
+      if (e instanceof InvitationError) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
+      throw e;
     }
-    const updated = await storage.updateInvitation(invId, updates);
-    res.json(success(config.nodeId, { invitation: invitePublic(updated ?? { ...inv, ...updates }) }));
-    emitChange('organisms');
   });
 
   /* POST /v1/organisms/:id/invitations/email/:invId/cancel — cancel a pending email invite (creator/admin) */
@@ -654,6 +661,10 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
       res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email already belongs to an account on this node.'));
       return;
     }
+    // A key makes its person a member at once, so a full organism refuses it before anything is made
+    // (services/organism/member-limit.ts).
+    const full = await memberLimitReached(storage, organism);
+    if (full) { res.status(409).json(error(config.nodeId, 'CAPACITY_FULL', organismFullSentence(organism.name, full))); return; }
     // Where the mail's button goes: the node itself or one of its apps (keyLandingTarget). Any other
     // address gives way to the node's own, as the address an omitted landing_url gets: the mail comes
     // from the node and carries its name and a real key, so a button to a page of the minter's

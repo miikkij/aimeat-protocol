@@ -11,6 +11,8 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-22 — The personal-node notices send mail through the node's mail service (security review
+ *     portion 37, F-d9df1b509d).
  *   2026-12-17 — The daily package-renewals job sends again the revokes of refunded purchases the repository
  *     did not take (package-place-refund.ts retryPendingRevokes; secaudit portion 28, F-bb31c4a63c), and gives
  *     the offers an earlier erasure left under a released name the pseudonym (scrubOffersOfErasedAuthors, F-88fbe66a7a).
@@ -856,7 +858,7 @@ export async function initializeServices(
   // Mailbox push notification service (REQ-007)
   let mailboxNotificationService: MailboxNotificationService | null = null;
   if (config.personalNodesEnabled && config.pushEnabled && config.vapidPublicKey && config.vapidPrivateKey) {
-    mailboxNotificationService = new MailboxNotificationService(config, storage);
+    mailboxNotificationService = new MailboxNotificationService(config, storage, emailService);
     logger.info('Mailbox push notification service initialized');
   }
 

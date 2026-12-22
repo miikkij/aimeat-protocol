@@ -20,6 +20,9 @@
  *   createRegistrationInvitation
  * @usage const result = await createRegistrationInvitation(storage, config, { email, agent, observed });
  * @version-history
+ *   2026-12-22 — One request at a time decides about an address, so requests at once mail one invitation
+ *     (security review portion 37, F-07effb3bf9). An invitation nobody accepts is deleted a week
+ *     after it expired (services/core-jobs.ts, F-d6c2c2ad0b).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
  *   2026-11-04 — The invitation mail goes through mail-gate.ts sendMail as a third-party mail (codebase analysis 2026-11-03, item B3).
@@ -34,6 +37,7 @@ import type { Storage } from '../storage/interface.js';
 import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
 import { hashInviteToken, inviteEmailHash, InvitationError } from './invitations.js';
 import { nodeContext } from './node/context.js';
+import { spendOnce, unspend } from './ephemeral-claims.js';
 import { sendMail } from './mail-gate.js';
 import { registrationInviteEmail } from './email/templates.js';
 import { isValidEmail } from '../utils/email-validator.js';
@@ -45,6 +49,10 @@ export const AGENT_DOOR_INVITER = 'node:agent-door';
 
 /** One live invitation per address at a time — the abuse cap on an OPEN, email-sending endpoint. */
 export const REGISTRATION_INVITE_EXPIRY_HOURS = 24;
+
+/** The place one request holds on an address while it reads and writes; a minute is past both. */
+const ADDRESS_PLACE = 'registration-invite';
+const ADDRESS_PLACE_MS = 60_000;
 
 /** What the AI said about itself. Every field is its own claim and none is verified. */
 export interface AgentSelfReport {
@@ -115,46 +123,23 @@ export async function createRegistrationInvitation(
 
     const emailHash = inviteEmailHash(cleanEmail);
 
-    // Per-address cap: one live invitation at a time, so repeating the call cannot bury an address
-    // in mail. Expired ones do not count — the next attempt is allowed once the last has lapsed.
-    const existing = await storage.listInvitationsByEmailHash(emailHash, { status: 'pending', type: 'registration' });
-    const live = existing.filter(i => new Date(i.expiresAt) > new Date());
-    if (live.length > 0) {
+    // One request at a time decides about an address, on every process: read and written without this,
+    // several requests at once each found no live invitation and each mailed one (security review
+    // portion 37, F-07effb3bf9). A second one meanwhile gets the answer of the cap below. The place is
+    // given back once the invitation is written, and it ends by itself if this process does.
+    if (!(await spendOnce(ADDRESS_PLACE, emailHash, Date.now() + ADDRESS_PLACE_MS))) {
         return { invitation: null, acceptUrl: null, emailSent: false, suppressed: 'already-pending', mailUnavailable: false, sendFailed: false };
     }
-
-    const now = Date.now();
-    const rawToken = randomBytes(32).toString('hex');
-    const invitation: InvitationRecord = {
-        id: uuidv4(),
-        tokenHash: hashInviteToken(rawToken),
-        organismId: null,
-        orgRole: 'member',
-        type: 'registration',
-        workspaces: [],
-        email: cleanEmail,
-        emailHash,
-        invitedBy: AGENT_DOOR_INVITER,
-        provisionedOwner: null,
-        message: null,
-        status: 'pending',
-        createdAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + REGISTRATION_INVITE_EXPIRY_HOURS * 3600_000).toISOString(),
-        acceptedAt: null,
-        acceptedBy: null,
-        returnUrl: null,
-        // The two kinds of fact, kept apart: `agent` is a self-report, `observed` is evidence.
-        meta: {
-            agent: {
-                model: input.agent.model ?? null,
-                vendor: input.agent.vendor ?? null,
-                client: input.agent.client ?? null,
-            },
-            observed: { ip: input.observed.ip, userAgent: input.observed.userAgent, at: input.observed.at },
-        },
-    };
-    await storage.createInvitation(invitation);
-
+    let written: { invitation: InvitationRecord; rawToken: string } | null;
+    try {
+        written = await writeRegistrationInvitation(storage, input, cleanEmail, emailHash);
+    } finally {
+        await unspend(ADDRESS_PLACE, emailHash);
+    }
+    if (!written) {
+        return { invitation: null, acceptUrl: null, emailSent: false, suppressed: 'already-pending', mailUnavailable: false, sendFailed: false };
+    }
+    const { invitation, rawToken } = written;
     const acceptUrl = `${config.baseUrl}/v1/invite?token=${rawToken}`;
 
     const { subject, html, text } = registrationInviteEmail({
@@ -188,4 +173,47 @@ export async function createRegistrationInvitation(
     }
 
     return { invitation, acceptUrl, emailSent, suppressed: null, mailUnavailable: false, sendFailed: false };
+}
+
+/** Write the invitation of one address, or null while the address has a live one. The caller holds the address. */
+async function writeRegistrationInvitation(
+    storage: Storage, input: RegistrationInviteInput, cleanEmail: string, emailHash: string,
+): Promise<{ invitation: InvitationRecord; rawToken: string } | null> {
+    // Per-address cap: one live invitation at a time, so repeating the call cannot bury an address
+    // in mail. Expired ones do not count — the next attempt is allowed once the last has lapsed.
+    const existing = await storage.listInvitationsByEmailHash(emailHash, { status: 'pending', type: 'registration' });
+    if (existing.some(i => new Date(i.expiresAt) > new Date())) return null;
+
+    const now = Date.now();
+    const rawToken = randomBytes(32).toString('hex');
+    const invitation: InvitationRecord = {
+        id: uuidv4(),
+        tokenHash: hashInviteToken(rawToken),
+        organismId: null,
+        orgRole: 'member',
+        type: 'registration',
+        workspaces: [],
+        email: cleanEmail,
+        emailHash,
+        invitedBy: AGENT_DOOR_INVITER,
+        provisionedOwner: null,
+        message: null,
+        status: 'pending',
+        createdAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + REGISTRATION_INVITE_EXPIRY_HOURS * 3600_000).toISOString(),
+        acceptedAt: null,
+        acceptedBy: null,
+        returnUrl: null,
+        // The two kinds of fact, kept apart: `agent` is a self-report, `observed` is evidence.
+        meta: {
+            agent: {
+                model: input.agent.model ?? null,
+                vendor: input.agent.vendor ?? null,
+                client: input.agent.client ?? null,
+            },
+            observed: { ip: input.observed.ip, userAgent: input.observed.userAgent, at: input.observed.at },
+        },
+    };
+    await storage.createInvitation(invitation);
+    return { invitation, rawToken };
 }

@@ -17,11 +17,13 @@
  *   organism wait in order, and across processes the holder also holds the lease
  *   `lease.wf-run.member-list.<organismId>`. It is not re-entrant: code inside it must not take it again.
  *
- *   Taken by: the join request review (services/organism-join-requests/requests.ts) and the member
- *   removal (member-remove.ts).
+ *   Taken by: the join request review (services/organism-join-requests/requests.ts), the member removal
+ *   (member-remove.ts), and every write of an invitation: its creation, change, answer and withdrawal
+ *   (services/invitations.ts, services/invitation/email.ts and join.ts).
  * @structure inMemberListOrder
  * @usage const out = await inMemberListOrder(storage, config, organismId, async () => { ... });
  * @version-history
+ *   v1.2.0 -- 2026-12-22 -- Taken by the invitations too (security review portion 37).
  *   v1.1.0 -- 2026-12-14 -- The owner, member and admin lists change by name in storage; the lock now
  *     guards only the decisions around them in the join request review and the member removal.
  *   v1.0.0 -- 2026-12-14 -- Initial: moved from the join request review's own lock, and taken by the

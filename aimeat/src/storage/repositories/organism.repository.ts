@@ -11,6 +11,9 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-22 — activateInvitedMembership: a named invitation becomes a membership only while it is
+ *     still an invitation. deleteInvitedMembershipsOf: the named invitations an account sent, for its
+ *     erasure (security review portion 37).
  *   2026-12-14 — addOrganismMemberName and removeOrganismMemberName: one name onto or off the member
  *     list atomically, so two membership changes at the same moment both stay. addOrganismOwnerName
  *     and removeOrganismOwnerName do the same for the owner list, and the removal never leaves an
@@ -77,6 +80,17 @@ export interface OrganismRepository {
   listMembers(organismId: string, opts?: { role?: string; status?: string }): Promise<OrganismMembershipRecord[]>;
   listMembershipsByGhii(ghii: string): Promise<OrganismMembershipRecord[]>;
   updateMembership(id: string, updates: Partial<OrganismMembershipRecord>): Promise<OrganismMembershipRecord | null>;
+  /**
+   * A named invitation (status 'invited') becomes an active membership, in one statement and only
+   * while it is still an invitation: one withdrawn, answered or blocked meanwhile changes nothing and
+   * answers null. The grants chosen at invite time come off the row; the caller applies them.
+   */
+  activateInvitedMembership(id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string }): Promise<OrganismMembershipRecord | null>;
+  /**
+   * Delete every named invitation (status 'invited') that one of `inviters` sent, in every organism.
+   * Answers the deleted rows. An erased account's invitations end with it.
+   */
+  deleteInvitedMembershipsOf(inviters: string[]): Promise<OrganismMembershipRecord[]>;
   deleteMembership(id: string): Promise<boolean>;
   createJoinRequest(record: JoinRequestRecord): Promise<JoinRequestRecord>;
   getJoinRequest(id: string): Promise<JoinRequestRecord | null>;

@@ -18,6 +18,9 @@
  * @usage const { invitation, acceptUrl, emailSent } = await createEmailInvitation(storage, config, input);
  *   const preview = await previewEmailInvitation(storage, config, input);
  * @version-history
+ *   2026-12-22 — Security review portion 37: the cap and the one per address hold for invitations sent at
+ *     once and count only open ones (F-e6dba3cfc2); a person who blocked the inviter gets no notice and no
+ *     mail (F-edc6abb451); the answer names no language the inviter did not choose (F-0595825264).
  *   2026-12-17 — The Google way is refused (400 SIGN_IN_NOT_OFFERED) on a node that offers no Google sign-in, so
  *     nobody receives an invitation the node cannot keep.
  *   2026-12-16 — An invitation may name the sign-in way (home, google, password), the home address and the outsider's days (federation phase D.1).
@@ -41,6 +44,8 @@ import { takeInviteEmailOnNode } from '../account/limits.js';
 import { sendMail, type ThirdPartyCount } from '../mail-gate.js';
 import { googleSignInOffered } from '../oidc-providers.js';
 import { readTeamRecord, teamDisplayName } from '../team/record.js';
+import { inMemberListOrder } from '../organism/member-list-lock.js';
+import { blockedSenderAccount } from '../contact/same-account.js';
 import {
   InvitationError, findWorkspaceEntry, hashInviteToken, inviteEmailHash, resolveInvitationReturnTarget,
   INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS, INVITE_MAX_PENDING_PER_ORG,
@@ -104,18 +109,26 @@ export interface CreateEmailInvitationResult {
   acceptUrl: string;
   emailSent: boolean;
   existingUser: boolean;
-  /** The language the email was written in (en | fi | es). */
+  /** The language chosen for the email (en | fi | es); without a choice the inviter's own, and `languageNote` then. */
   emailLocale: string;
+  languageNote?: string;
 }
+
+/** Said with a language nobody chose, on the preview and on the send alike. */
+const LANGUAGE_NOTE = 'Without locale, the email goes in the recipient\'s own language when the address already has an account here, else in this one.';
+const languageNoteOf = (locale: unknown): string | undefined => (locale != null && locale !== '' ? undefined : LANGUAGE_NOTE);
 
 /** What an email invitation will be, read and checked before anything is written. */
 interface EmailInvitationPlan {
   cleanEmail: string;
   emailHash: string;
+  inviterGhii: string;
   count: ThirdPartyCount;
   /** The recipient's account when the address has one here; never read for a preview. */
   existing: GHIIRecord | null;
+  /** The language the mail is written in, and the one the inviter is told: they differ when the recipient has an account. */
   locale: string | undefined;
+  toldLocale: string | undefined;
   inviterName: string;
   days: number;
   returnUrl: string | null;
@@ -183,13 +196,11 @@ async function planEmailInvitation(
   // The recipient knows the inviter by name, not by account name.
   const inviterName = inviter?.displayName || input.inviterGhii;
 
-  const pending = await storage.listInvitationsByOrganism(input.organism.id, { status: 'pending' });
-  if (pending.length >= INVITE_MAX_PENDING_PER_ORG) {
-    throw new InvitationError(429, 'TOO_MANY_INVITES', 'This organism has too many pending invitations — cancel some before sending more');
-  }
-  if (pending.some(p => p.emailHash === emailHash)) {
-    throw new InvitationError(409, 'ALREADY_INVITED', 'There is already a pending invitation for that email');
-  }
+  // What the inviter is told about the language: their own choice, or their own language. The
+  // recipient's language says that the address has an account here (security review portion 37, F-0595825264).
+  const toldLocale = inviteEmailLocale(input.locale, null, inviter?.locale);
+
+  await assertRoomForInvitation(storage, input.organism.id, emailHash);
 
   const days = Number.isFinite(Number(input.expiresInDays))
     ? Math.min(INVITE_MAX_EXPIRY_DAYS, Math.max(1, Math.floor(Number(input.expiresInDays))))
@@ -198,7 +209,19 @@ async function planEmailInvitation(
   const returnUrl = input.returnUrl != null ? resolveInvitationReturnTarget(input.returnUrl, config) : null;
   const message = (input.message && input.message.trim()) ? input.message.trim().slice(0, 1000) : null;
   const outsider = outsiderOf(input, config);
-  return { cleanEmail, emailHash, count, existing, locale, inviterName, days, returnUrl, message, outsider };
+  return { cleanEmail, emailHash, inviterGhii, count, existing, locale, toldLocale, inviterName, days, returnUrl, message, outsider };
+}
+
+/** The organism has room for one more open invitation, and the address has none. One that expired counts for neither. */
+async function assertRoomForInvitation(storage: Storage, organismId: string, emailHash: string): Promise<void> {
+  const now = new Date().toISOString();
+  const open = (await storage.listInvitationsByOrganism(organismId, { status: 'pending' })).filter(p => p.expiresAt > now);
+  if (open.length >= INVITE_MAX_PENDING_PER_ORG) {
+    throw new InvitationError(429, 'TOO_MANY_INVITES', 'This organism has too many pending invitations — cancel some before sending more');
+  }
+  if (open.some(p => p.emailHash === emailHash)) {
+    throw new InvitationError(409, 'ALREADY_INVITED', 'There is already a pending invitation for that email');
+  }
 }
 
 /** The invitation email's arguments: the organism and each workspace by name, and an expiry a person reads. */
@@ -265,7 +288,12 @@ export async function createEmailInvitation(
     // The inviter's decisions about the person (federation phase D.1): read by the accept route.
     meta: plan.outsider ? { ...plan.outsider } : null,
   };
-  await storage.createInvitation(invitation);
+  // The room is asked again in the organism's order, right before the write: asked only before it, several
+  // at once passed the cap together and one address got several invitations (security review portion 37, F-e6dba3cfc2).
+  await inMemberListOrder(storage, config, id, async () => {
+    await assertRoomForInvitation(storage, id, emailHash);
+    await storage.createInvitation(invitation);
+  });
 
   // The accept URL (same construction as the magic link) — the raw token lives ONLY here.
   const acceptUrl = `${config.baseUrl}/v1/invite?token=${rawToken}`;
@@ -275,7 +303,11 @@ export async function createEmailInvitation(
   // principal of the account holding memory:read, and the raw token makes a new account on the
   // signed-out accept. An id opens the invitation only for the invited person signed in
   // (routes/invite-accept.ts; secaudit2026oct31w2, R-f-2026sec-07-d7).
-  if (existing) {
+  // A person who has blocked the inviter gets neither the notice nor the mail. The inviter's answer is
+  // the one they always get, because a refusal would tell them of the block (security review portion 37,
+  // F-edc6abb451); the invitation stands, and the person may still open its link.
+  const blocked = !!existing && await blockedSenderAccount(storage, existing.ghii, plan.inviterGhii);
+  if (existing && !blocked) {
     await notify(storage, existing.ghii, {
       type: 'organism_invitation',
       title: `${inviterName} invited you to join "${input.organism.name}"`,
@@ -287,14 +319,14 @@ export async function createEmailInvitation(
 
   // Send the invitation email (best-effort; a disabled transport returns false).
   const emailSvc = nodeContext().email;
-  let emailSent = false;
-  if (emailSvc?.enabled) {
+  let emailSent = blocked && !!emailSvc?.enabled;
+  if (emailSvc?.enabled && !blocked) {
     const args = await inviteMailArgs(storage, input.organism, plan, acceptUrl, invitation.workspaces, invitation.expiresAt);
     emailSent = await sendMail(emailSvc, { kind: 'third-party', to: cleanEmail, count }, { form: 'invite', args, locale }) === 'sent';
   }
 
   emitChange('organisms');
-  return { invitation, rawToken, acceptUrl, emailSent, existingUser: !!existing, emailLocale: emailTemplateLang(locale) };
+  return { invitation, rawToken, acceptUrl, emailSent, existingUser: !!existing, emailLocale: emailTemplateLang(plan.toldLocale), languageNote: languageNoteOf(input.locale) };
 }
 
 /** Stands in the preview's email text where the send puts the accept address, which exists only then. */
@@ -330,7 +362,7 @@ export async function previewEmailInvitation(
   const plan = await planEmailInvitation(storage, config, input, 'preview');
   const expiresAt = new Date(Date.now() + plan.days * DAY_MS).toISOString();
   const args = await inviteMailArgs(storage, input.organism, plan, ACCEPT_LINK_PLACEHOLDER, input.workspaces, expiresAt);
-  const explicit = input.locale != null && input.locale !== '';
+  const note = languageNoteOf(input.locale);
   return {
     to: plan.cleanEmail,
     organism: { id: input.organism.id, name: input.organism.name },
@@ -340,7 +372,7 @@ export async function previewEmailInvitation(
     expires_at: expiresAt,
     return_url: plan.returnUrl,
     email_locale: emailTemplateLang(plan.locale),
-    ...(explicit ? {} : { language_note: 'Without locale, the email goes in the recipient\'s own language when the address already has an account here, else in this one.' }),
+    ...(note ? { language_note: note } : {}),
     email_configured: !!nodeContext().email?.enabled,
     email: { subject: inviteEmailSubject(args.orgName, plan.locale), text: inviteEmailHtml(args, plan.locale).text },
   };

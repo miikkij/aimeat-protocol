@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-22 — Step sent_invitations: what the account had sent and nobody answered ends with it
+ *     (services/invitation/erasure.ts, security review portion 37).
  *   2026-12-22 — The boards the erasure changes are held first in the transaction, and a sweep after the
  *     commit takes the places in group threads and the acceptances written beside it (portion 32).
  *   2026-12-21 — The install_reservations step frees the install places the account reserved
@@ -290,6 +292,7 @@ import { revokeEntitlementsOfAccount } from '../entitlement/erasure.js';
 import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
 import { releaseOwnerReservations } from '../install/quotas.js';
+import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { appendRequest, removeAppDocsOfOwner } from '../compliance/docs.js';
 import { eraseNameBoundGrants } from '../name-bound-grants-erasure.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
@@ -845,6 +848,12 @@ export async function eraseOwner(
       if (!inv || inv.status !== 'pending') return null;
       await storage.updateInvitation(inv.id, { status: 'cancelled' });
       return 'code_invitation';
+    }, deletionLog, storage, failed);
+
+    // The invitations this account had sent and nobody answered (services/invitation/erasure.ts).
+    await step('sent_invitations', async () => {
+      const n = await endInvitationsSentBy(storage, nodeId, name);
+      return n ? `sent_invitations:${n}` : null;
     }, deletionLog, storage, failed);
 
     // Passkeys. The row is found by credential id and names the account by its bare name, which is

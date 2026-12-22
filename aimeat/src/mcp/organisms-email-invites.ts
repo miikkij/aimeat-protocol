@@ -9,6 +9,8 @@
  *   aimeat_organism_invitations_email, aimeat_organism_invitation_email_cancel.
  * @usage registerOrganismEmailInviteTools(mcp, storage, config, getOwnerName);
  * @version-history
+ *   2026-12-22 — aimeat_organism_invite_email answers `language_note` without a chosen locale, as REST
+ *     does, and the live event is the service's own, sent after the write (security review portion 37).
  *   2026-12-16 — aimeat_organism_invite_email takes sign_in, home and external_days (federation phase D.1).
  *   2026-12-15 — aimeat_organism_invite_email takes dry_run: what would be sent, to whom, with which
  *     role and workspaces, writing and sending nothing, as POST /v1/organisms/:id/invitations/email does.
@@ -36,7 +38,6 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { cancelEmailInvitation, invitePublic, normalizeOrgRole, normalizeWorkspaceGrants, InvitationError } from '../services/invitations.js';
 import { createEmailInvitation, previewEmailInvitation } from '../services/invitation/email.js';
-import { emitChange } from '../services/event-bus.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
 export function registerOrganismEmailInviteTools(
@@ -88,11 +89,9 @@ export function registerOrganismEmailInviteTools(
                 if (dry_run === true) {
                     return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'preview', sent: false, preview: await previewEmailInvitation(storage, config, input) }) }] };
                 }
-                // Its sibling _cancel emits; this one did not, so an invitation an agent sent did
-                // not show in the organism's pending list until a reload.
-                emitChange('organisms');
-                const { invitation, acceptUrl, emailSent, emailLocale } = await createEmailInvitation(storage, config, input);
-                return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'invited', invitation: invitePublic(invitation), email_sent: emailSent, email_locale: emailLocale, accept_url: acceptUrl, return_url: invitation.returnUrl ?? null }) }] };
+                // The service emits `organisms` once the invitation is written, for REST and MCP alike.
+                const { invitation, acceptUrl, emailSent, emailLocale, languageNote } = await createEmailInvitation(storage, config, input);
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'invited', invitation: invitePublic(invitation), email_sent: emailSent, email_locale: emailLocale, ...(languageNote ? { language_note: languageNote } : {}), accept_url: acceptUrl, return_url: invitation.returnUrl ?? null }) }] };
             } catch (e) {
                 if (e instanceof InvitationError) return { content: [{ type: 'text' as const, text: e.message }], isError: true };
                 throw e;

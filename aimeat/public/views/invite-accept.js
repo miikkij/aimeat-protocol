@@ -18,6 +18,9 @@
  *   accept-as-me (email-matched) OR wrong-account panel (sign out / switch account).
  * @usage routed at /v1/invite?token=<token> by spa.html
  * @version-history
+ *   v1.8.0 — 2026-12-22 — Over a limit of the code way (RATE_LIMITED) the page says which one, keeps the
+ *     code field for the newest code, and offers the password form. A blocked person reads that the
+ *     invitation is kept (BANNED). Security review portion 37.
  *   v1.7.0 — 2026-12-14 — The node's sign-in providers ("Continue with Microsoft") stand under the
  *     invitation's summary and above the fields, with "or" under them (AskPageFirst). Under "or" at the
  *     foot, the provider an organisation node uses was the last thing on the page.
@@ -90,6 +93,9 @@ function invitedLine(who, role) {
   return fill(tr('invite.invitedPlain', '{who} invited you.'), { who });
 }
 
+/** A limit of the code way, which leaves the password way open; the route's own request limit closes both. */
+const isCodeLimit = (e) => e?.code === 'RATE_LIMITED' && e.response?.error?.details?.limit === 'invite_code';
+
 export default function InviteAccept() {
   const token = new URLSearchParams(window.location.search).get('token') || '';
   const [state, setState] = useState({ status: 'loading', inv: null, viewer: null, error: '' });
@@ -111,6 +117,10 @@ export default function InviteAccept() {
   // The code that accepts as a new account went to the invited address; or the node sends no mail.
   const [codeSent, setCodeSent] = useState(false);
   const [noMail, setNoMail] = useState(false);
+  // A limit of the code way holds: the password form is offered, and shown once it is chosen.
+  const [codeLimited, setCodeLimited] = useState(false);
+  const [passwordChosen, setPasswordChosen] = useState(false);
+  const byPassword = noMail || passwordChosen;
 
   // Social sign-in providers, rendered as co-equal buttons — an invited first-timer should not
   // conclude a password is mandatory when the node offers Google & co.
@@ -173,7 +183,11 @@ export default function InviteAccept() {
       // A refused code, in the reader's language (the accept with `code`).
       const codeWords = e && e.code === 'INVALID_CODE' ? tr('invite.confirmFailed', 'The code is wrong. Check it and try again.')
         : e && ['CODE_EXPIRED', 'TOO_MANY_ATTEMPTS'].includes(e.code) ? tr('invite.confirmExpired', 'This code no longer works. Send a new code.')
-          : '';
+          : isCodeLimit(e) ? tr('invite.codeGuessLimit', 'This invitation has had too many wrong codes. Choose a password instead, or try a code again tomorrow.')
+            : e && e.code === 'BANNED' ? tr('invite.blocked', 'You are blocked from this shared place, so the invitation does not open. It is kept: it opens when an admin of the place lifts the block.')
+              : e && e.code === 'CAPACITY_FULL' ? tr('invite.full', 'This shared place is full, so the invitation does not open yet. It is kept: open it again when an owner or an admin of the place has raised the member limit.')
+                : '';
+      if (isCodeLimit(e)) setCodeLimited(true);
       setFormError(codeWords || e.message || tr('invite.acceptFailed', 'Could not accept the invitation.'));
       setSubmitting(false);
     }
@@ -254,7 +268,15 @@ export default function InviteAccept() {
         setNoMail(true);
       }
     } catch (e) {
-      setFormError((e && e.message) || tr('invite.acceptFailed', 'Could not accept the invitation.'));
+      if (isCodeLimit(e)) {
+        // The newest code may still be good, also when it was asked before this page was loaded.
+        setCodeSent(true); setCodeLimited(true);
+        setFormError(tr('invite.codeSendLimit', 'Several codes were sent to this address already, so we sent no new one. Use the newest one, or choose a password.'));
+      } else if (e && e.code === 'BANNED') {
+        setFormError(tr('invite.blocked', 'You are blocked from this shared place, so the invitation does not open. It is kept: it opens when an admin of the place lifts the block.'));
+      } else if (e && e.code === 'CAPACITY_FULL') {
+        setFormError(tr('invite.full', 'This shared place is full, so the invitation does not open yet. It is kept: open it again when an owner or an admin of the place has raised the member limit.'));
+      } else setFormError((e && e.message) || tr('invite.acceptFailed', 'Could not accept the invitation.'));
     }
     setSubmitting(false);
   }
@@ -416,7 +438,8 @@ export default function InviteAccept() {
 
   // Not signed in: a name, then the code mailed to the invited address, which signs in and proves the
   // address. A node that sends no mail keeps the password form (`noMail`).
-  const door = noMail
+  const typeCode = codeSent && !byPassword;
+  const door = byPassword
     ? html`<${Loud} onClick=${acceptAsNew} disabled=${submitting}>
         ${submitting ? tr('invite.creating', 'Creating account…') : tr('invite.registerCta', 'Create account & join')}
       <//>`
@@ -432,7 +455,8 @@ export default function InviteAccept() {
       doors=${door}
       or=${tr('invite.or', 'OR')}
       ways=${html`
-        ${codeSent ? html`<${Action} onClick=${requestCode} disabled=${submitting}>${tr('invite.confirmResend', 'Send a new code')}<//>` : null}
+        ${codeLimited && !byPassword ? html`<${Action} onClick=${() => { setPasswordChosen(true); setFormError(''); }} disabled=${submitting}>${tr('invite.passwordInstead', 'Choose a password instead')}<//>` : null}
+        ${typeCode && !codeLimited ? html`<${Action} onClick=${requestCode} disabled=${submitting}>${tr('invite.confirmResend', 'Send a new code')}<//>` : null}
         <${Action} onClick=${signInInstead}>
           ${tr('invite.signInInstead', 'Already have an account? Sign in')}
         <//>`}>
@@ -450,15 +474,15 @@ export default function InviteAccept() {
           onInput=${(v) => setForm((f) => ({ ...f, username: v }))} placeholder=${tr('invite.usernamePlaceholder', 'e.g. alice')} />
         <${TextField} label=${tr('invite.displayNameLabel', 'Display name (optional)')} value=${form.display_name}
           onInput=${(v) => setForm((f) => ({ ...f, display_name: v }))} />
-        ${noMail ? html`
+        ${byPassword ? html`
           <${TextField} label=${tr('invite.passwordLabel', 'Choose a password')} type="password" value=${form.password}
             onInput=${(v) => setForm((f) => ({ ...f, password: v }))} placeholder=${tr('invite.passwordPlaceholder', 'At least 8 characters')} />` : null}
-        ${codeSent ? html`
+        ${typeCode ? html`
           <${TextField} label=${tr('invite.confirmCodeLabel', 'Code')} autoFocus inputMode="numeric" autoComplete="one-time-code"
             maxLength=${6} value=${code} onInput=${(v) => setCode(v)} onEnter=${acceptWithCode} />` : null}
       <//>
-      ${!codeSent && !noMail ? html`<${Note} kind="quiet">${tr('invite.codeHow', 'No password is needed. We email a six-digit code to the address above, and the code signs you in.')}<//>` : null}
-      ${codeSent ? html`<${Note} kind="lead">${fill(tr('invite.codeSentBody', 'We sent a six-digit code to {email}. Type it here to join.'), { email: inv.email || '' })}<//>` : null}
+      ${!codeSent && !byPassword ? html`<${Note} kind="quiet">${tr('invite.codeHow', 'No password is needed. We email a six-digit code to the address above, and the code signs you in.')}<//>` : null}
+      ${typeCode ? html`<${Note} kind="lead">${fill(tr('invite.codeSentBody', 'We sent a six-digit code to {email}. Type it here to join.'), { email: inv.email || '' })}<//>` : null}
       ${noMail ? html`<${Note} kind="quiet">${tr('invite.noMailBody', 'This AIMEAT sends no email, so choose a password instead.')}<//>` : null}
       ${confirmNote ? html`<${Note} kind="message">${confirmNote}<//>` : null}
       ${formError ? html`<${Note} kind="message" error>${formError}<//>` : null}

@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-22 — sent_invitations stays out of the export: it names other people (security review portion 37).
  *   2026-12-21 — install_reservations stays out of the export: a short-lived install place, not the person's data.
  *   2026-12-20 — app_builder_records names app_design_spec_history, the kept earlier spec revisions.
  *   2026-12-16 — publications, a person's publications and follows (federation phase E).
@@ -93,6 +94,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   package_records: { sections: ['package_records'] },
   name_bound_grants: { out: 'Approvals, accountant grants and agreements other people keep that name the person.' },
   code_invitation: { out: 'The organism\'s list of the keys it gave out is the organism\'s history.' },
+  sent_invitations: { out: 'An invitation nobody has answered names the invited person and their address; it ends with the account that sent it.' },
   passkeys: { out: CREDENTIAL },
   extensions: { sections: ['extensions_installed'] },
   install_reservations: { out: 'A reservation holds an install place for 120 seconds while an install runs; it is the node\'s count, and the installed extensions and cortexes are in their own sections.' },

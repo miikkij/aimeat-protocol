@@ -12,6 +12,9 @@
  *   aimeat_organism_agent_detach.
  * @usage registerOrganismNameInviteTools(mcp, storage, config, getOwnerName, agentGaii, emitResourceUpdated);
  * @version-history
+ *   2026-12-22 — An edit of a waiting invitation makes the admin who edits its sender, and an accept
+ *     answers INVITE_WAITS or INVITE_NOT_VALID when the sender may not give it now, as REST does
+ *     (security review portion 37, F-7e7ef5d457).
  *   2026-12-13 — aimeat_organism_invitations leaves out an organism that does not admit the calling agent
  *     (name-invitations.ts, F-a5f3e4fbf8).
  *   2026-12-07 — aimeat_organism_invitation_respond: accepting as an active member answers already_member;
@@ -255,7 +258,7 @@ export function registerOrganismNameInviteTools(
             }
             try {
                 const membership = await updateNameInvitation(storage, config, {
-                    organism: gate.organism, inviteeRaw: invitee, role, workspaces,
+                    organism: gate.organism, editorGhii: gate.ownerName, inviteeRaw: invitee, role, workspaces,
                 });
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'updated', organism_id, invitee: membership.ghii, role: membership.role, workspaces: membership.invitedWorkspaces ?? [] }) }] };
             } catch (e) {
@@ -329,7 +332,7 @@ export function registerOrganismNameInviteTools(
             if (decision === 'decline') {
                 // Shared with POST /:id/invitations/decline (services/invitations.ts).
                 try {
-                    await declineNameInvitation(storage, { organismId: organism_id, inviteeOwner: ownerName });
+                    await declineNameInvitation(storage, config, { organismId: organism_id, inviteeOwner: ownerName });
                 } catch (e) {
                     return { content: [{ type: 'text' as const, text: invitationErrText(e) }], isError: true };
                 }
@@ -342,9 +345,15 @@ export function registerOrganismNameInviteTools(
                 return toolError('ACCESS_DENIED', NAMED_INVITE_ACCEPT_REFUSAL);
             }
             // Shared accept core: activates the row, syncs members/admins, applies invite-time ws grants.
-            const workspaces = await acceptNameInvitation(storage, config, { organism, membership });
-            emitResourceUpdated(agentGaii, `aimeat://organisms/${encodeURIComponent(organism_id)}`);
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'joined', organism_id, role: membership.role, workspaces }) }] };
+            try {
+                const { role, workspaces } = await acceptNameInvitation(storage, config, { organism, membership });
+                emitResourceUpdated(agentGaii, `aimeat://organisms/${encodeURIComponent(organism_id)}`);
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'joined', organism_id, role, workspaces }) }] };
+            } catch (e) {
+                // The code as well as the sentence: INVITE_WAITS is tried again later, INVITE_NOT_VALID is not.
+                if (e instanceof InvitationError) return toolError(e.code, e.message);
+                throw e;
+            }
         },
     );
 }

@@ -9,6 +9,9 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
+ *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
+ *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
+ *     (security review portion 37).
  *   2026-12-21 — listInvitationsByHash: every invitation of one hash, oldest first, at most the limit.
  *   2026-12-16 — listMessages and listThreads pass withoutPendingInbound (repos/agent-message.ts).
  *   v1.1.0 — 2026-10-25 — transitionDisputeStatus: one conditional UPDATE on the status, so a dispute
@@ -20,6 +23,7 @@
  *     mirrors postgres-kysely/methods/agent-msg-dispute-invite.ts (secaudit 2026-10, M8).
  */
 import type { DisputeRecord, DisputeAuditEntry, AgentMessageRecord } from '../../../interface.js';
+import type { InvitationCondition, InvitationRecord } from '../../../repositories/invitation.repository.js';
 import type { SqliteStorage } from '../index.js';
 import * as agentMessageRepo from '../repos/agent-message.js';
 
@@ -163,6 +167,20 @@ export const disputeMethods = {
   },
 };
 
+/** The columns of a partial invitation update, shared by the plain and the conditional write. */
+function invitationColumns(updates: Partial<InvitationRecord>): { fields: string[]; values: unknown[] } {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  if (updates.status !== undefined) { fields.push('status = ?'); values.push(updates.status); }
+  if (updates.acceptedAt !== undefined) { fields.push('acceptedAt = ?'); values.push(updates.acceptedAt); }
+  if (updates.acceptedBy !== undefined) { fields.push('acceptedBy = ?'); values.push(updates.acceptedBy); }
+  if (updates.orgRole !== undefined) { fields.push('orgRole = ?'); values.push(updates.orgRole); }
+  if (updates.workspaces !== undefined) { fields.push('workspaces = ?'); values.push(JSON.stringify(updates.workspaces ?? [])); }
+  if (updates.invitedBy !== undefined) { fields.push('invitedBy = ?'); values.push(updates.invitedBy); }
+  if (updates.meta !== undefined) { fields.push('meta = ?'); values.push(updates.meta ? JSON.stringify(updates.meta) : null); }
+  return { fields, values };
+}
+
 export const invitationMethods = {
 
   // ══════════════════════════════════════════════════════════
@@ -239,9 +257,10 @@ export const invitationMethods = {
     return rows.map((r) => this.mapInvitationRow(r));
   },
 
-  async countInvitationsByInviter(this: SqliteStorage, invitedBy: string, opts?: { organismId?: string; type?: 'link' | 'code'; statuses?: string[] }): Promise<number> {
+  async countInvitationsByInviter(this: SqliteStorage, invitedBy: string, opts?: { organismId?: string | null; type?: 'link' | 'code'; statuses?: string[] }): Promise<number> {
     const where: string[] = ['invitedBy = ?'];
     const values: unknown[] = [invitedBy];
+    if (opts?.organismId === null) where.push('organismId IS NULL');
     if (opts?.organismId) { where.push('organismId = ?'); values.push(opts.organismId); }
     if (opts?.type) { where.push('type = ?'); values.push(opts.type); }
     if (opts?.statuses && opts.statuses.length) {
@@ -260,18 +279,46 @@ export const invitationMethods = {
   },
 
   async updateInvitation(this: SqliteStorage, id: string, updates: Partial<import('../../../../storage/repositories/invitation.repository.js').InvitationRecord>): Promise<import('../../../../storage/repositories/invitation.repository.js').InvitationRecord | null> {
-    const fields: string[] = [];
-    const values: unknown[] = [];
-    if (updates.status !== undefined) { fields.push('status = ?'); values.push(updates.status); }
-    if (updates.acceptedAt !== undefined) { fields.push('acceptedAt = ?'); values.push(updates.acceptedAt); }
-    if (updates.acceptedBy !== undefined) { fields.push('acceptedBy = ?'); values.push(updates.acceptedBy); }
-    if (updates.orgRole !== undefined) { fields.push('orgRole = ?'); values.push(updates.orgRole); }
-    if (updates.workspaces !== undefined) { fields.push('workspaces = ?'); values.push(JSON.stringify(updates.workspaces ?? [])); }
+    const { fields, values } = invitationColumns(updates);
     if (fields.length) {
       values.push(id);
       this.db.prepare(`UPDATE invitations SET ${fields.join(', ')} WHERE id = ?`).run(...values);
     }
     return this.getInvitation(id);
+  },
+
+  async updateInvitationIf(this: SqliteStorage, id: string, when: InvitationCondition, updates: Partial<InvitationRecord>): Promise<InvitationRecord | null> {
+    const { fields, values } = invitationColumns(updates);
+    const claim = "status = 'accepted' AND type != 'code' AND acceptedBy IS NULL";
+    const [condition, value] = 'status' in when ? ['status = ?', when.status]
+      : 'claimedAt' in when ? [`${claim} AND acceptedAt = ?`, when.claimedAt]
+        : [`${claim} AND acceptedAt < ?`, when.claimedBefore];
+    const row = this.db.prepare(`UPDATE invitations SET ${fields.join(', ')} WHERE id = ? AND ${condition} RETURNING *`)
+      .get(...values, id, value) as Record<string, unknown> | undefined;
+    return row ? this.mapInvitationRow(row) : null;
+  },
+
+  async endInvitationsOf(this: SqliteStorage, inviters: string[]): Promise<number> {
+    if (inviters.length === 0) return 0;
+    const sent = `type != 'code' AND invitedBy IN (${inviters.map(() => '?').join(', ')})`;
+    const cancelled = this.db.prepare(
+      `UPDATE invitations SET status = 'cancelled' WHERE status = 'pending' AND organismId IS NOT NULL AND ${sent}`
+    ).run(...inviters).changes;
+    const deleted = this.db.prepare(
+      `DELETE FROM invitations WHERE status != 'accepted' AND organismId IS NULL AND ${sent}`
+    ).run(...inviters).changes;
+    return cancelled + deleted;
+  },
+
+  async releaseInvitationClaims(this: SqliteStorage, claimedBeforeIso: string): Promise<number> {
+    return this.db.prepare(
+      "UPDATE invitations SET status = 'pending', acceptedAt = NULL WHERE status = 'accepted' AND type != 'code' AND acceptedBy IS NULL AND acceptedAt < ?"
+    ).run(claimedBeforeIso).changes;
+  },
+
+  async deleteUnusedRegistrationInvitations(this: SqliteStorage, expiredBeforeIso: string): Promise<number> {
+    return this.db.prepare("DELETE FROM invitations WHERE type = 'registration' AND status != 'accepted' AND expiresAt < ?")
+      .run(expiredBeforeIso).changes;
   },
 
   async cleanupExpiredInvitations(this: SqliteStorage, nowIso: string): Promise<number> {

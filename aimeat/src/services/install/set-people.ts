@@ -24,6 +24,8 @@
  *   the set's; the record's welcomed list keeps it to one mail per set.
  * @structure checkOwner() · ensureOwner() · joinMember() · ownerToWelcome() · welcomeCreated() · MemberOutcome · CreatedOrganisms
  * @version-history
+ *   2026-12-22 — A set's own people do not count toward the invitation limit of the account that applies
+ *     it: the operator approved the whole list as one act (security review portion 37, F-cd8bb6df68).
  *   2026-12-15 — createEmailInvitation is imported from invitation/email.ts, where it moved.
  *   v1.4.0 — 2026-10-04 — welcomeCreated() takes where each person's link opens; the owner's opens the
  *     set's landing app (install-set-grants.ts landingPath).
@@ -152,6 +154,7 @@ export async function joinMember(
             if (account) {
                 await addOrganismMember(storage, config, {
                     organism: record, inviterGhii: ownerName, inviteeRaw: account.username, role: m.role as OrganismRole, workspaces: grants,
+                    sendLimit: 'exempt', // the install set's own people, as the invitations below
                 });
                 out.joined.push(m.organism);
             } else {

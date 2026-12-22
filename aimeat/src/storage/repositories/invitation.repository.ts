@@ -26,6 +26,10 @@
  *   v1.4.0 — 2026-10-01 — type 'app': the sign-up link of an app invitation. The column is plain
  *     text on both backends, so no migration.
  *   v1.5.0 — 2026-12-21 — listInvitationsByHash: every invitation of one hash, for the code key lookup.
+ *   v1.6.0 — 2026-12-22 — updateInvitationIf: a change that happens only while a condition on the row
+ *     holds, so one accept uses an invitation (services/invitation/use.ts); endInvitationsOf,
+ *     releaseInvitationClaims and deleteUnusedRegistrationInvitations; countInvitationsByInviter
+ *     takes organismId null for the invitations of no organism (security review portion 37).
  */
 
 /** One selected workspace + the role the invitee should receive there. */
@@ -75,6 +79,14 @@ export interface InvitationRecord {
   meta: Record<string, unknown> | null;
 }
 
+/**
+ * What must be true of an invitation when a conditional change runs. A CLAIM is a row an accept has
+ * taken and not finished: status 'accepted', `acceptedAt` the moment it was taken, `acceptedBy` null.
+ * `claimedAt` names one claim; `claimedBefore` any claim older than that moment, whose accept ended
+ * without an answer.
+ */
+export type InvitationCondition = { status: InvitationRecord['status'] } | { claimedAt: string } | { claimedBefore: string };
+
 export interface InvitationRepository {
   /** Persist a new email invitation (token stored as hash only). */
   createInvitation(rec: InvitationRecord): Promise<void>;
@@ -98,14 +110,31 @@ export interface InvitationRepository {
     emailHash: string,
     opts?: { status?: InvitationRecord['status']; type?: InvitationRecord['type'] },
   ): Promise<InvitationRecord[]>;
-  /** Count invitations by inviter for quota enforcement (per-inviter cap on code keys). */
-  countInvitationsByInviter(invitedBy: string, opts?: { organismId?: string; type?: InvitationRecord['type']; statuses?: InvitationRecord['status'][] }): Promise<number>;
+  /** Count invitations by inviter for quota enforcement (per-inviter cap on code keys).
+   *  `organismId: null` counts only the ones with no organism (invitations to contacts). */
+  countInvitationsByInviter(invitedBy: string, opts?: { organismId?: string | null; type?: InvitationRecord['type']; statuses?: InvitationRecord['status'][] }): Promise<number>;
   /** Find the (single) code invitation that provisioned this owner account, if any. Used on the
    *  provisioned account's first login to issue durable login credentials + flip the invite to
    *  accepted. Returns null for accounts that were not created by a code key. */
   getCodeInvitationByProvisionedOwner(owner: string): Promise<InvitationRecord | null>;
   /** Partial update (status flip on accept/cancel, acceptedAt/acceptedBy). */
   updateInvitation(id: string, updates: Partial<InvitationRecord>): Promise<InvitationRecord | null>;
+  /**
+   * The same partial update, made only while `when` holds, in one statement: of several callers at
+   * once, one changes the row. Answers the changed row, or null when nothing was changed.
+   */
+  updateInvitationIf(id: string, when: InvitationCondition, updates: Partial<InvitationRecord>): Promise<InvitationRecord | null>;
+  /**
+   * End what one of `inviters` sent and nobody accepted, for the erasure of the account: an organism's
+   * pending invitation is cancelled (the organism keeps its list), and an invitation of the person's own
+   * (no organism) is deleted with the address and the message it held. A code key (type 'code') is left
+   * out: its account exists already, and it has a cancel of its own. Returns how many ended.
+   */
+  endInvitationsOf(inviters: string[]): Promise<number>;
+  /** Give back to 'pending' every claim older than `claimedBeforeIso` (see InvitationCondition). Returns count. */
+  releaseInvitationClaims(claimedBeforeIso: string): Promise<number>;
+  /** Delete every registration invitation nobody accepted whose expiry is before `expiredBeforeIso`. Returns count. */
+  deleteUnusedRegistrationInvitations(expiredBeforeIso: string): Promise<number>;
   /** Sweep: flip still-pending invitations whose expiry has passed to `expired`. Returns count. */
   cleanupExpiredInvitations(nowIso: string): Promise<number>;
 }

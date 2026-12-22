@@ -20,6 +20,15 @@
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-22 — Security review portion 37. The named accept and the direct add seat the person through
+ *     invitation/join.ts, which refuses a blocked person and an invitation whose sender may no longer
+ *     invite (F-7e7ef5d457); an accept, a withdrawal, a decline and an edit of one named invitation run
+ *     one at a time, so a withdrawn one is not accepted (F-9ff56a7b23). The write of an emailed one's
+ *     cancel is withdrawInvitation (invitation/use.ts), which a contact invitation's cancel uses too. An edit makes the editor the
+ *     sender (updateEmailInvitation, updateNameInvitation). A named invitation and a direct add count
+ *     against the account's invitation allowance (F-cd8bb6df68), and an inviter the person has blocked
+ *     sends them no notice (F-edc6abb451). applyInvitationWorkspaceGrants and findWorkspaceEntry moved
+ *     to invitation/grants.ts and are exported from here as before.
  *   2026-12-15 — createEmailInvitation, its types and inviteEmailLocale moved to invitation/email.ts
  *     (pure extraction), where its preview was added.
  *   2026-12-14 — Accepting a named invitation and a direct add put the person's name onto the
@@ -100,14 +109,22 @@ import type { InvitationRecord, InvitationWorkspaceGrant } from '../storage/repo
 import { notify } from './notify.js';
 import { emitChange } from './event-bus.js';
 import { organismLink } from './notifications/links.js';
-import { grantWorkspaceRole, revokeWorkspaceRole } from './workspace/roles.js';
+import { revokeWorkspaceRole } from './workspace/roles.js';
 import { findPendingInvitation, membershipOwner } from './invitation-lookup.js';
 import { isOrganismOwner } from './organism/ownership.js';
-import { closeJoinRequestsOnMembership } from './organism-join-requests/requests.js';
+import { inMemberListOrder } from './organism/member-list-lock.js';
 import { localAccountName } from '../utils/gaii.js';
-import { findWorkspaceRegistration, workspaceRegistrations } from './workspace/meta-read.js';
-import { promotePendingLead } from './team/leads.js';
+import { logger } from '../utils/logger.js';
+import { workspaceRegistrations } from './workspace/meta-read.js';
 import { findMemberAccount } from './federation/member-account/lookup.js';
+import { takeInviteNameOnNode } from './account/limits.js';
+import { blockedSenderAccount } from './contact/same-account.js';
+import { findWorkspaceEntry } from './invitation/grants.js';
+import { joinByInvitation } from './invitation/join.js';
+import { renewedBy } from './invitation/standing.js';
+import { withdrawInvitation } from './invitation/use.js';
+
+export { applyInvitationWorkspaceGrants, findWorkspaceEntry } from './invitation/grants.js';
 
 export const INVITE_DEFAULT_EXPIRY_DAYS = 7;
 export const INVITE_MAX_EXPIRY_DAYS = 30;
@@ -254,50 +271,8 @@ export function normalizeWorkspaceGrants(raw: unknown): InvitationWorkspaceGrant
  * A direct add skips the accept round-trip entirely (product decision 2026-07-16): the member is
  * active immediately, grants applied, and they are notified (they can always leave). */
 
-/** Find a workspace's registry entry across every member's registry copy (one key per creator).
- *  Standalone twin of services/organism/gate.ts findWsEntry, kept as it was written when that
- *  helper lived in a route file. */
-export async function findWorkspaceEntry(
-  storage: Storage, orgId: string, ws: string,
-): Promise<{ id: string; name?: string; createdBy?: string; ownerGaii: string } | null> {
-  // The registry copy that counts (workspace-meta-read.ts), not the first in store order (secaudit2026oct26).
-  const reg = await findWorkspaceRegistration(storage, orgId, ws, { archived: 'exclude' });
-  return reg ? { ...reg.entry, ownerGaii: reg.record.ownerGaii } : null;
-}
-
-/** The bare owner behind a memory record's owner identity (`agent#owner@node` / `owner@node` → `owner`). */
-function bareOwnerOf(gaii: string): string {
-  return localAccountName(gaii);
-}
-
 /**
- * Apply a set of invite-time workspace grants to a grantee: resolve each workspace's creator (= the
- * consent owner) and grant the role with source 'invite'. Skips a deleted workspace and the case
- * where the grantee IS the creator. The ONE code path behind email-invite accept, code-invite mint,
- * name-invite accept, and direct add. Returns the workspace ids actually granted.
- */
-export async function applyInvitationWorkspaceGrants(
-  storage: Storage,
-  config: AimeatConfig,
-  args: { orgId: string; grants: InvitationWorkspaceGrant[]; grantee: string; invitedBy: string },
-): Promise<string[]> {
-  const granted: string[] = [];
-  for (const g of args.grants) {
-    const entry = await findWorkspaceEntry(storage, args.orgId, g.ws);
-    if (!entry) continue; // workspace deleted since the invite — skip
-    const createdBy = entry.createdBy ?? bareOwnerOf(entry.ownerGaii);
-    if (createdBy === args.grantee) continue; // the creator already has full access
-    await grantWorkspaceRole(storage, config, {
-      creatorGhii: `${createdBy}@${config.nodeId}`, orgId: args.orgId, ws: g.ws,
-      grantee: args.grantee, role: g.role, source: 'invite', grantedBy: args.invitedBy,
-    });
-    granted.push(g.ws);
-  }
-  return granted;
-}
-
-/**
- * The inverse of {@link applyInvitationWorkspaceGrants}: strip an organism's access from someone whose
+ * The inverse of applyInvitationWorkspaceGrants (invitation/grants.ts): strip an organism's access from someone whose
  * membership has just ended, whether they left, were removed, or were banned.
  *
  * Deleting the membership row and pruning members[]/admins[] was never the whole of it, because two
@@ -428,6 +403,23 @@ export interface NameInviteInput {
   inviteeRaw: string;
   role?: unknown;                 // normalized via normalizeOrgRole
   workspaces?: unknown;           // normalized via normalizeWorkspaceGrants
+  /** 'exempt' for the operator's install set, which names its own people (as CreateEmailInvitationInput). */
+  sendLimit?: 'exempt';
+}
+
+const personGhii = (name: string, nodeId: string): string => (name.includes('@') ? name : `${name}@${nodeId}`);
+
+/**
+ * One turn of the account's allowance for people invited by name or added directly, for the account and
+ * all its agents together. Its own count, wider than the emailed one: no mail goes out, and a whole team
+ * is added at once. A named invitation and a direct add each put a notice into
+ * another person's feed, and were counted nowhere (security review portion 37, F-cd8bb6df68). Taken after
+ * every check that refuses, just before the write.
+ */
+async function takeInvitationTurn(config: AimeatConfig, input: NameInviteInput): Promise<void> {
+  if (input.sendLimit === 'exempt') return;
+  const turn = await takeInviteNameOnNode(personGhii(input.inviterGhii, config.nodeId));
+  if (!turn.ok) throw new InvitationError(429, turn.code, turn.message);
 }
 
 /** Create a name invitation carrying role + workspace grants. Throws InvitationError. */
@@ -439,13 +431,24 @@ export async function createNameInvitation(
   const role = normalizeOrgRole(input.role);
   const grants = normalizeWorkspaceGrants(input.workspaces);
   await assertWorkspacesExist(storage, input.organism.id, grants);
+  await takeInvitationTurn(config, input);
 
-  const now = new Date().toISOString();
-  const membership = await storage.createMembership({
-    id: uuidv4(), organismId: input.organism.id, ghii: invitee,
-    role, status: 'invited', invitedBy: input.inviterGhii, joinedAt: now,
-    invitedWorkspaces: grants.length ? grants : undefined,
+  // The write decides on the row as it is now: two invitations of one person at once made two rows
+  // on a store without the unique key, and a server error on one with it.
+  const membership = await inMemberListOrder(storage, config, input.organism.id, async () => {
+    const { existing: row } = await resolveInvitee(storage, config, input.organism.id, invitee);
+    if (row?.status === 'invited') throw new InvitationError(409, 'ALREADY_INVITED', 'That owner already has a pending invitation');
+    return storage.createMembership({
+      id: uuidv4(), organismId: input.organism.id, ghii: invitee,
+      role, status: 'invited', invitedBy: input.inviterGhii, joinedAt: new Date().toISOString(),
+      invitedWorkspaces: grants.length ? grants : undefined,
+    });
   });
+  emitChange('organisms');
+  // A person who has blocked the inviter gets no notice from them; the inviter's answer is the same,
+  // because a refusal would tell them of the block (security review portion 37, F-edc6abb451). The
+  // invitation stands in the person's own list, where they may accept or decline it.
+  if (await blockedSenderAccount(storage, `${invitee}@${config.nodeId}`, personGhii(input.inviterGhii, config.nodeId))) return membership;
   await notify(storage, `${invitee}@${config.nodeId}`, {
     type: 'organism_invitation',
     title: `${input.inviterGhii} invited you to join "${input.organism.name}"`,
@@ -458,31 +461,57 @@ export async function createNameInvitation(
     i18n: { key: 'organism_invitation', vars: { who: input.inviterGhii }, orgVars: { org: input.organism.id } },
   });
   emitChange('notifications', `${invitee}@${config.nodeId}`);
-  emitChange('organisms');
   return membership;
 }
 
 /** Edit a PENDING name invitation's role and/or workspace grants (rights stay editable before the
- *  invitee accepts — product decision 2026-07-16). Throws InvitationError. */
+ *  invitee accepts — product decision 2026-07-16). `editorGhii`, the creator or admin who edits, becomes
+ *  its sender: they decided what it gives, so it stands on their right from now on, also when the first
+ *  sender may no longer invite (invitation/standing.ts). Throws InvitationError. */
 export async function updateNameInvitation(
   storage: Storage, config: AimeatConfig,
-  input: { organism: OrganismRecord; inviteeRaw: string; role?: unknown; workspaces?: unknown },
+  input: { organism: OrganismRecord; editorGhii?: string; inviteeRaw: string; role?: unknown; workspaces?: unknown },
 ): Promise<OrganismMembershipRecord> {
-  const invitee = normalizeInviteeName(input.inviteeRaw, config.nodeId);
-  const membership = invitee ? await findPendingInvitation(storage, input.organism.id, invitee) : null;
-  if (!membership) {
-    throw new InvitationError(404, 'NO_INVITATION', 'No pending invitation for that owner');
-  }
   const updates: Partial<OrganismMembershipRecord> = {};
   if (input.role !== undefined) updates.role = normalizeOrgRole(input.role);
-  if (input.workspaces !== undefined) {
-    const grants = normalizeWorkspaceGrants(input.workspaces);
-    await assertWorkspacesExist(storage, input.organism.id, grants);
-    updates.invitedWorkspaces = grants;
-  }
-  const updated = await storage.updateMembership(membership.id, updates);
+  const grants = input.workspaces !== undefined ? normalizeWorkspaceGrants(input.workspaces) : null;
+  if (grants) updates.invitedWorkspaces = grants;
+  const invitee = normalizeInviteeName(input.inviteeRaw, config.nodeId);
+  // In the member-list order, on the row as it is now: an edit that landed after the accept changed
+  // the role on the membership and not on the organism's lists.
+  const out = await inMemberListOrder(storage, config, input.organism.id, async () => {
+    const membership = invitee ? await findPendingInvitation(storage, input.organism.id, invitee) : null;
+    if (!membership) throw new InvitationError(404, 'NO_INVITATION', 'No pending invitation for that owner');
+    if (grants) await assertWorkspacesExist(storage, input.organism.id, grants);
+    if (input.editorGhii) Object.assign(updates, { invitedBy: input.editorGhii, joinedAt: new Date().toISOString() });
+    return (await storage.updateMembership(membership.id, updates)) ?? { ...membership, ...updates };
+  });
   emitChange('organisms');
-  return updated ?? { ...membership, ...updates };
+  return out;
+}
+
+/**
+ * Edit a PENDING email invitation's role and/or workspace grants. The caller has authorized the editor
+ * and each grant. The editor becomes its sender, as on updateNameInvitation. Throws InvitationError when
+ * the invitation is missing, is a provisioned-code key (its grants were applied when it was made), or is
+ * used, cancelled or being accepted at this moment.
+ */
+export async function updateEmailInvitation(
+  storage: Storage,
+  input: { organismId: string; invitationId: string; editorGhii: string; orgRole?: unknown; workspaces?: InvitationWorkspaceGrant[] },
+): Promise<InvitationRecord> {
+  const inv = await storage.getInvitation(input.invitationId);
+  if (!inv || inv.organismId !== input.organismId || inv.type === 'code') {
+    throw new InvitationError(404, 'NOT_FOUND', 'Invitation not found');
+  }
+  const updated = inv.status === 'pending' ? await storage.updateInvitationIf(inv.id, { status: 'pending' }, {
+    ...(input.orgRole !== undefined ? { orgRole: normalizeOrgRole(input.orgRole) } : {}),
+    ...(input.workspaces ? { workspaces: input.workspaces } : {}),
+    ...renewedBy(input.editorGhii, inv),
+  }) : null;
+  if (!updated) throw new InvitationError(409, 'INVALID_STATE', `Invitation is already ${inv.status === 'pending' ? 'accepted or cancelled' : inv.status}`);
+  emitChange('organisms');
+  return updated;
 }
 
 /** Cancel a PENDING name invitation (creator/admin). Throws InvitationError when none exists. */
@@ -491,13 +520,25 @@ export async function cancelNameInvitation(
   input: { organism: OrganismRecord; cancellerGhii: string; inviteeRaw: string },
 ): Promise<void> {
   const invitee = normalizeInviteeName(input.inviteeRaw, config.nodeId);
-  const membership = invitee ? await findPendingInvitation(storage, input.organism.id, invitee) : null;
-  if (!membership) {
-    throw new InvitationError(404, 'NO_INVITATION', 'No pending invitation for that owner');
-  }
-  await storage.deleteMembership(membership.id);
+  // Found and deleted in the member-list order, which the accept takes too: found before it, a
+  // withdrawal deleted the membership the person had just accepted, and answered that the invitation
+  // was withdrawn while the name stayed on the member list (security review portion 37, F-9ff56a7b23).
+  const membership = await inMemberListOrder(storage, config, input.organism.id, async () => {
+    const row = invitee ? await findPendingInvitation(storage, input.organism.id, invitee) : null;
+    if (!row) throw new InvitationError(404, 'NO_INVITATION', 'No pending invitation for that owner');
+    await storage.deleteMembership(row.id);
+    return row;
+  });
+  emitChange('organisms');
   // The row may store the bare name or the full GHII; the person is the same either way.
   const target = `${membershipOwner(membership.ghii)}@${config.nodeId}`;
+  // No notice from an account the person has blocked, as when the invitation was sent.
+  // The withdrawal is done by now, so a failed read of the block sends the notice and is no error.
+  const blocked = await blockedSenderAccount(storage, target, personGhii(input.cancellerGhii, config.nodeId)).catch((err: unknown) => {
+    logger.warn('invitation withdrawal: the block could not be read, so the notice is sent', { error: String(err) });
+    return false;
+  });
+  if (blocked) return;
   await notify(storage, target, {
     type: 'organism_invitation_cancelled',
     title: `Your invitation to "${input.organism.name}" was withdrawn`,
@@ -505,7 +546,6 @@ export async function cancelNameInvitation(
     i18n: { key: 'organism_invitation_cancelled', orgVars: { org: input.organism.id } },
   });
   emitChange('notifications', target);
-  emitChange('organisms');
 }
 
 /**
@@ -519,32 +559,28 @@ export const NAMED_INVITE_ACCEPT_REFUSAL =
   + 'Tell the person: they accept it themselves, signed in, from their notifications or the organism\'s page. You may decline it for them.';
 
 /**
- * The invitee accepts: activate the membership, sync the organism roster arrays (admins too when the
- * invite carried role 'admin'), apply the invite-time workspace grants, clear them off the row, and
- * tell the inviter. The ONE accept path shared by REST and MCP. Returns the granted workspace ids.
+ * The invitee accepts. The seat, the role on both places it stands, the invite-time workspaces, the
+ * join request the person had open and a team lead's ownership are joinByInvitation's, the ONE way an
+ * invitation of either kind becomes a membership; this tells the inviter. It reads the invitation
+ * again under the member-list lock: withdrawn meanwhile it is gone, renewed meanwhile it gives what it
+ * says now. Shared by REST and MCP. Returns the role the person holds and the granted workspace ids.
+ * Throws InvitationError when nothing waits, or when its sender may not give it now
+ * (invitation/standing.ts): the invitation then stays as it is.
  */
 export async function acceptNameInvitation(
   storage: Storage, config: AimeatConfig,
   input: { organism: OrganismRecord; membership: OrganismMembershipRecord },
-): Promise<string[]> {
-  const { organism, membership } = input;
-  const invitee = membership.ghii;
-  const now = new Date().toISOString();
-  await storage.updateMembership(membership.id, { status: 'active', joinedAt: now, invitedWorkspaces: [] });
-  // One name onto the lists as they are now: written from the organism the caller read, a member
-  // removed meanwhile came back onto the list (organism.repository.ts addOrganismMemberName).
-  await storage.addOrganismMemberName(organism.id, invitee, { admin: membership.role === 'admin' });
-  const granted = await applyInvitationWorkspaceGrants(storage, config, {
-    orgId: organism.id, grants: membership.invitedWorkspaces ?? [],
-    grantee: invitee, invitedBy: membership.invitedBy ?? invitee,
+): Promise<{ role: string; workspaces: string[] }> {
+  const { organism } = input;
+  const invitee = input.membership.ghii;
+  const joined = await joinByInvitation(storage, config, {
+    organism, member: invitee, role: 'member', workspaces: [], onlyInvited: true,
+    by: { owner: invitee, principal: personGhii(invitee, config.nodeId) },
   });
-  // A join request the invitee had open is decided by the invitation they accepted.
-  await closeJoinRequestsOnMembership({ storage, config }, organism, invitee,
-    { owner: invitee, principal: invitee.includes('@') ? invitee : `${invitee}@${config.nodeId}` });
-  // A team lead's invitation makes its accepter an owner of the team.
-  await promotePendingLead(storage, config, organism.id, invitee, `name:${membership.id}`);
+  if (!joined.ok) throw new InvitationError(joined.status, joined.code, joined.message);
+  const { membership } = joined;
   if (membership.invitedBy) {
-    await notify(storage, `${membership.invitedBy}@${config.nodeId}`, {
+    await notify(storage, personGhii(membership.invitedBy, config.nodeId), {
       type: 'organism_invitation_accepted',
       title: `${invitee} accepted your invitation to "${organism.name}"`,
       link: organismLink(organism.id),
@@ -553,7 +589,7 @@ export async function acceptNameInvitation(
     emitChange('notifications');
   }
   emitChange('organisms');
-  return granted;
+  return { role: membership.role, workspaces: joined.workspaces };
 }
 
 /**
@@ -562,14 +598,17 @@ export async function acceptNameInvitation(
  * is a wrong answer about who has access, so this emits `organisms` like the accept path does.
  */
 export async function declineNameInvitation(
-  storage: Storage,
+  storage: Storage, config: AimeatConfig,
   input: { organismId: string; inviteeOwner: string },
 ): Promise<void> {
-  const membership = await storage.getMembership(input.organismId, input.inviteeOwner);
-  if (!membership || membership.status !== 'invited') {
-    throw new InvitationError(404, 'NO_INVITATION', 'You have no pending invitation to this organism');
-  }
-  await storage.deleteMembership(membership.id);
+  // Under the lock the accept takes: a decline read before an accept deleted the new membership.
+  await inMemberListOrder(storage, config, input.organismId, async () => {
+    const membership = await storage.getMembership(input.organismId, input.inviteeOwner);
+    if (!membership || membership.status !== 'invited') {
+      throw new InvitationError(404, 'NO_INVITATION', 'You have no pending invitation to this organism');
+    }
+    await storage.deleteMembership(membership.id);
+  });
   emitChange('organisms');
 }
 
@@ -590,12 +629,14 @@ export async function cancelEmailInvitation(
   if (!inv || inv.organismId !== input.organismId || inv.type === 'code') {
     throw new InvitationError(404, 'NOT_FOUND', 'Invitation not found');
   }
-  if (inv.status !== 'pending') {
-    throw new InvitationError(409, 'INVALID_STATE', `Invitation is already ${inv.status}`);
+  // The conditional write that decides between this and an accept at the same moment (F-9ff56a7b23).
+  const updated = await withdrawInvitation(storage, inv.id);
+  if (!updated) {
+    const now = await storage.getInvitation(inv.id);
+    throw new InvitationError(409, 'INVALID_STATE', `Invitation is already ${now?.status ?? 'removed'}`);
   }
-  const updated = await storage.updateInvitation(input.invitationId, { status: 'cancelled' });
   emitChange('organisms');
-  return updated ?? { ...inv, status: 'cancelled' };
+  return updated;
 }
 
 /**
@@ -607,29 +648,22 @@ export async function cancelEmailInvitation(
 export async function addOrganismMember(
   storage: Storage, config: AimeatConfig, input: NameInviteInput,
 ): Promise<{ membership: OrganismMembershipRecord; grantedWorkspaces: string[] }> {
-  const { invitee, existing } = await resolveInvitee(storage, config, input.organism.id, input.inviteeRaw);
+  const { invitee } = await resolveInvitee(storage, config, input.organism.id, input.inviteeRaw);
   const role = normalizeOrgRole(input.role);
   const grants = normalizeWorkspaceGrants(input.workspaces);
   await assertWorkspacesExist(storage, input.organism.id, grants);
+  await takeInvitationTurn(config, input);
 
-  const now = new Date().toISOString();
-  let membership: OrganismMembershipRecord;
-  if (existing) { // status 'invited' or legacy 'pending' — upgrade in place
-    membership = (await storage.updateMembership(existing.id, { status: 'active', role, joinedAt: now, invitedWorkspaces: [] }))
-      ?? { ...existing, status: 'active', role, joinedAt: now };
-  } else {
-    membership = await storage.createMembership({
-      id: uuidv4(), organismId: input.organism.id, ghii: invitee,
-      role, status: 'active', invitedBy: input.inviterGhii, joinedAt: now,
-    });
-  }
-  await storage.addOrganismMemberName(input.organism.id, invitee, { admin: role === 'admin' });
-  const grantedWorkspaces = await applyInvitationWorkspaceGrants(storage, config, {
-    orgId: input.organism.id, grants, grantee: invitee, invitedBy: input.inviterGhii,
+  // The admin decides the role and the workspaces here, in place of what an open invitation gave.
+  const joined = await joinByInvitation(storage, config, {
+    organism: input.organism, member: invitee, role, invitedBy: input.inviterGhii, workspaces: grants, replacesInvitation: true,
+    by: { owner: input.inviterGhii, principal: personGhii(input.inviterGhii, config.nodeId) },
   });
-  // The person had asked to join (or asked for access to an app here): that request is decided now.
-  await closeJoinRequestsOnMembership({ storage, config }, input.organism, invitee,
-    { owner: input.inviterGhii, principal: input.inviterGhii.includes('@') ? input.inviterGhii : `${input.inviterGhii}@${config.nodeId}` });
+  if (!joined.ok) {
+    if (joined.code === 'BANNED') throw new InvitationError(409, 'BANNED', 'That owner is blocked — lift the block before inviting');
+    throw new InvitationError(joined.status, joined.code, joined.message);
+  }
+  const { membership, workspaces: grantedWorkspaces } = joined;
   await notify(storage, `${invitee}@${config.nodeId}`, {
     type: 'organism_member_added',
     title: `${input.inviterGhii} added you to "${input.organism.name}" as ${role}`,

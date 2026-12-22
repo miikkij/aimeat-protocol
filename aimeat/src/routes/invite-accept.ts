@@ -25,6 +25,12 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-22 — Security review portion 37. A blocked person's invitation answers 403 BANNED before anything is
+ *     made and opens when the block is lifted (F-eb0ff0ad33). An invitation opens while its sender may still send
+ *     it (INVITE_NOT_VALID, INVITE_WAITS; F-c09f9d3c51, coherence C1), an app invitation's sender too, and the GET is never kept by a browser. One accept takes the invitation before an
+ *     account is made (INVITE_BUSY; F-a086179a48, F-9ff56a7b23). The code way has a limit per address and per
+ *     invitation (RATE_LIMITED; F-80d93dcdcb, F-c841b36b8c). The outsider's days mark only an account this
+ *     invitation made (F-85759350bd).
  *   2026-12-17 — The outsider's days mark only an account made for this invitation (created after it was sent) or one
  *     that is an outsider already, whose days a later invitation lengthens: an account that already existed here, a
  *     colleague's, joins as before and is never closed by the round (change-prover run).
@@ -89,10 +95,9 @@
  *     registration invite (remake 4b) made the flow shared. No behaviour change for organism
  *     invitations; the node variant is the added branch.
  */
-import { Router, type Request } from 'express';
-import { v4 as uuidv4 } from 'uuid';
+import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { Storage, OrganismRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { fromNodeMachine } from '../auth/loopback-pass.js';
@@ -108,9 +113,13 @@ import { validatePasswordStrength } from '../utils/password-validation.js';
 import { provisionOwner, ProvisionEmailTakenError, RegistrationClosedError, registrationRefusal, createdAccountIsOperator } from '../services/owner/provisioning.js';
 import { newPasswordRefusal } from '../services/sign-in-policy.js';
 import { establishOwnerSession } from '../services/owner/session.js';
-import { hashInviteToken, applyInvitationWorkspaceGrants, resolveInvitationReturnTarget } from '../services/invitations.js';
+import { hashInviteToken, resolveInvitationReturnTarget } from '../services/invitations.js';
+import { inviterStanding, sentByEmail, standingRefusal } from '../services/invitation/standing.js';
+import { InvitationUse, isAbandonedClaim, isLiveClaim } from '../services/invitation/use.js';
+import { blockedSentence, fullSentence, joinByInvitation } from '../services/invitation/join.js';
+import { memberLimitReached } from '../services/organism/member-limit.js';
 import { appInviteMeta, type AppInviteMeta } from '../services/app/invite-link.js';
-import { findInvite, applyAppInvitesForVerifiedEmail } from '../services/app/member-invites.js';
+import { appInviterStanding, findInvite, applyAppInvitesForVerifiedEmail } from '../services/app/member-invites.js';
 import { startRegistrationEmailVerification } from '../services/email/verification-start.js';
 import { createEmailService } from '../services/email.js';
 import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
@@ -154,7 +163,8 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     if (meta && live && live.emailHash === inv.emailHash && Date.parse(live.expiresAt) > Date.now()) {
       return { meta, role: live.role };
     }
-    if (inv.status === 'pending') await storage.updateInvitation(inv.id, { status: 'cancelled' });
+    // Only while it is pending: an accept that holds the invitation at this moment writes its own end.
+    await storage.updateInvitationIf(inv.id, { status: 'pending' }, { status: 'cancelled' });
     return null;
   }
 
@@ -179,23 +189,17 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
    * optionalAuth so a signed-in visitor gets a `viewer` verdict (does MY verified email match the
    * invited address?) and the accept page can warn BEFORE the button instead of after a 403. */
   router.get('/v1/invitations/:token', optionalAuth(), rateLimit(usageLimitOptions(config, 'inviteAccept', { factor: 3, windowMs: 60_000 })), async (req, res) => {
-    const token = req.params.token as string;
-    const inv = await invitationFor(token, req);
-    if (!inv || inv.status === 'cancelled' || !TOKEN_TYPES.has(inv.type)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Invitation not found')); return; }
-    if (inv.status === 'accepted') { res.status(410).json(error(config.nodeId, 'INVITE_USED', 'This invitation has already been accepted')); return; }
-    if (inv.status === 'expired' || new Date(inv.expiresAt) <= new Date()) {
-      if (inv.status === 'pending') await storage.updateInvitation(inv.id, { status: 'expired' });
-      res.status(410).json(error(config.nodeId, 'INVITE_EXPIRED', 'This invitation has expired'));
-      return;
-    }
-    // An APP invitation's link answers only while the app invitation it was sent for is open.
-    const appInvite = inv.type === 'app' ? await openAppInvitation(inv) : null;
-    if (inv.type === 'app' && !appInvite) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Invitation not found')); return; }
+    // A browser keeps a 410 without this header for good, and an edit by a present admin or a lifted
+    // block opens the same link again (F-c09f9d3c51).
+    res.set('Cache-Control', 'no-store');
+    // Every refusal the accept would give for the invitation itself: the page says so before it asks
+    // the person for a name or a code.
+    const live = await liveInvitation(req.params.token as string, req);
+    if (!live.ok) { res.status(live.status).json(error(config.nodeId, live.code, live.message)); return; }
     // A NODE-level invitation (the agent door) has no organism and no workspaces. Everything else
     // on this page — the address it was sent to, whether that address already has an account, the
     // expiry — is identical, which is why the two share this endpoint instead of forking it.
-    const organism = inv.organismId ? await storage.getOrganism(inv.organismId) : null;
-    if (inv.organismId && !organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
+    const { inv, appInvite, organism } = live;
     const registered = !!(await storage.getGHIIByEmailHash(inv.emailHash));
     const wsDisplay: Array<{ ws: string; name: string; role: string }> = [];
     if (inv.organismId) {
@@ -242,46 +246,133 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     }));
   });
 
-  /**
-   * The invitation `token` names when it can still be accepted, with its app invitation for an app
-   * link; otherwise the refusal to answer. Shared by the accept and the code route, so a code is never
-   * mailed for an invitation the accept would refuse.
-   */
-  async function liveInvitation(token: string, req: Request): Promise<
-    | { ok: true; inv: InvitationRecord; appInvite: { meta: AppInviteMeta; role: string } | null }
-    | { ok: false; status: number; code: string; message: string }
-  > {
-    const inv = await invitationFor(token, req);
-    if (!inv || inv.status === 'cancelled') return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
+  type Refusal = { ok: false; status: number; code: string; message: string };
+
+  /** Why an invitation in this state does not open, or null while it is open. */
+  function closedRefusal(inv: InvitationRecord | null): Refusal | null {
     // Only magic-link invites are redeemable via a token. A 'code' invite provisions its account at
     // mint time and its uuid tokenHash is never surfaced anywhere — defence in depth: refuse to run the
     // grant-applying accept path against a code invite even if its token were somehow presented.
-    if (!TOKEN_TYPES.has(inv.type)) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
-    if (inv.status === 'accepted') return { ok: false, status: 410, code: 'INVITE_USED', message: 'This invitation has already been accepted' };
-    if (inv.status === 'expired' || new Date(inv.expiresAt) <= new Date()) {
-      if (inv.status === 'pending') await storage.updateInvitation(inv.id, { status: 'expired' });
-      return { ok: false, status: 410, code: 'INVITE_EXPIRED', message: 'This invitation has expired' };
+    if (!inv || inv.status === 'cancelled' || !TOKEN_TYPES.has(inv.type)) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
+    // An accept holds the invitation while it runs, and one that ended without an answer holds nothing
+    // (services/invitation/use.ts).
+    if (isLiveClaim(inv)) return { ok: false, status: 409, code: 'INVITE_BUSY', message: 'This invitation is being accepted right now. If that did not finish, open the link again in a few minutes.' };
+    if (inv.status === 'accepted' && !isAbandonedClaim(inv)) return { ok: false, status: 410, code: 'INVITE_USED', message: 'This invitation has already been accepted' };
+    if (inv.status === 'expired' || new Date(inv.expiresAt) <= new Date()) return { ok: false, status: 410, code: 'INVITE_EXPIRED', message: 'This invitation has expired' };
+    return null;
+  }
+
+  /**
+   * May the person who sent the invitation still give what it gives (services/invitation/standing.ts)?
+   * Asked of an organism's, a contact and an app invitation, where the app invitation's own record names
+   * the sender (services/app/member-invites.ts); the node sent a registration invitation itself.
+   */
+  async function senderRefusal(inv: InvitationRecord, organism: OrganismRecord | null): Promise<Refusal | null> {
+    if (inv.type === 'app') {
+      const meta = appInviteMeta(inv);
+      const live = meta && await findInvite(storage, meta.appId, meta.appInviteId);
+      const refused = live && standingRefusal(await appInviterStanding(storage, live), meta.app);
+      return refused ? { ok: false, ...refused } : null;
+    }
+    if (inv.type !== 'link') return null;
+    const refusal = standingRefusal(await inviterStanding(storage, sentByEmail(inv), organism), organism?.name);
+    return refusal && { ok: false, ...refusal };
+  }
+
+  /**
+   * The invitation `token` names when it can still be accepted, with its organism, or its app invitation
+   * for an app link; otherwise the refusal to answer. Shared by the preview, the accept and the code
+   * request, so the page never offers and no code is mailed for an invitation the accept would refuse.
+   */
+  async function liveInvitation(token: string, req: Request): Promise<
+    | { ok: true; inv: InvitationRecord; appInvite: { meta: AppInviteMeta; role: string } | null; organism: OrganismRecord | null }
+    | Refusal
+  > {
+    const inv = await invitationFor(token, req);
+    const closed = closedRefusal(inv);
+    if (closed || !inv) {
+      if (inv && closed?.code === 'INVITE_EXPIRED') await storage.updateInvitationIf(inv.id, { status: 'pending' }, { status: 'expired' });
+      return closed ?? { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
     }
     // REFUSE BEFORE ANY ACCOUNT IS MADE: an app invitation that was cancelled, used up or expired
     // must not leave a fresh account behind.
     const appInvite = inv.type === 'app' ? await openAppInvitation(inv) : null;
     if (inv.type === 'app' && !appInvite) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
-    return { ok: true, inv, appInvite };
+    const organism = inv.organismId ? await storage.getOrganism(inv.organismId) : null;
+    if (inv.organismId && !organism) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+    const sender = await senderRefusal(inv, organism);
+    if (sender) return sender;
+    return { ok: true, inv, appInvite, organism };
+  }
+
+  /** True when the account is blocked from the organism. A block is lifted by its admins, never by an invitation. */
+  async function blockedFrom(organism: OrganismRecord | null, owner: string | undefined): Promise<boolean> {
+    return !!organism && !!owner && (await storage.getMembership(organism.id, owner))?.status === 'banned';
+  }
+
+  /**
+   * The refusal when the organism has no place for this person (services/organism/member-limit.ts), or
+   * null. A present member takes no new place. Asked before an account is made or a code is mailed; the
+   * join asks it again under the lock.
+   */
+  async function fullRefusal(organism: OrganismRecord | null, owner?: string): Promise<Refusal | null> {
+    if (!organism || (owner && (await storage.getMembership(organism.id, owner))?.status === 'active')) return null;
+    const full = await memberLimitReached(storage, organism);
+    return full && { ok: false, status: 409, code: 'CAPACITY_FULL', message: fullSentence(organism.name, full) };
   }
 
   /* POST /v1/invitations/:token/accept — PUBLIC: register (or use current session) + join org + workspaces */
   router.post('/v1/invitations/:token/accept', optionalAuth(), rateLimit(usageLimitOptions(config, 'inviteAccept')), async (req, res) => {
+    // The accept takes the invitation before it makes an account or a membership, and every way out
+    // that did not finish gives it back: a refusal before its answer, an error here.
+    const held: { use?: InvitationUse } = {};
+    try { await acceptInvitation(req, res, held); }
+    finally { await held.use?.giveBack(); }
+  });
+
+  async function acceptInvitation(req: Request, res: Response, held: { use?: InvitationUse }): Promise<void> {
     const token = req.params.token as string;
     const live = await liveInvitation(token, req);
     if (!live.ok) { res.status(live.status).json(error(config.nodeId, live.code, live.message)); return; }
-    const { inv, appInvite } = live;
+    const { appInvite, organism } = live;
+    let { inv } = live;
+    const use = new InvitationUse(storage, inv.id);
+
+    /**
+     * Take the invitation, after every check that needs no write. False when the answer is given: another
+     * accept or a cancel came first, or its sender lost the right in between. What an admin edited since
+     * it was read is what the person gets.
+     */
+    async function take(): Promise<boolean> {
+      const taken = await use.take();
+      if (!taken) {
+        const why = closedRefusal(await storage.getInvitation(inv.id)) ?? { status: 409, code: 'INVITE_BUSY', message: 'This invitation changed at this moment. Open the link again.' };
+        res.status(why.status).json(error(config.nodeId, why.code, why.message));
+        return false;
+      }
+      held.use = use;
+      inv = taken;
+      const sender = await senderRefusal(inv, inv.organismId ? await storage.getOrganism(inv.organismId) : null);
+      if (!sender) return true;
+      await use.giveBack();
+      res.status(sender.status).json(error(config.nodeId, sender.code, sender.message));
+      return false;
+    }
+
+    /** The answer over a limit of the code way: when it opens again, and the other way in when the node has it. */
+    const codeLimited = (retryAfterSec: number, message: string): void => {
+      res.set('Retry-After', String(retryAfterSec));
+      res.status(429).json(error(config.nodeId, 'RATE_LIMITED',
+        config.passwordSignIn === 'on' ? `${message} You can also make the account with a password now.` : message,
+        // Named, because the route's own request limit answers RATE_LIMITED too and closes both ways.
+        undefined, { limit: 'invite_code', retry_after_sec: retryAfterSec }));
+    };
+
     // A NODE-level invitation (the agent door) has no organism. Everything up to here — the token,
     // the expiry, the single-use check, the recipient binding and the account creation below — is
     // shared verbatim; only the joining is skipped. That sharing is the point: there is ONE place
     // where "click a link, pick a username, get an account" happens.
     const organismId = inv.organismId;
-    const organism = organismId ? await storage.getOrganism(organismId) : null;
-    if (organismId && !organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
 
     // What the inviter decided about the person (federation phase D.1, services/invitation/email.ts):
     // how they sign in to accept, their home address, and their days as an outsider.
@@ -340,6 +431,12 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
           'This invitation was sent to a different email address. Sign out and open the invitation link again, or ask the inviter to add your account directly.'));
         return; // do NOT consume the invite
       }
+      // Asked before anything is written (security review portion 37, F-eb0ff0ad33); the join asks it
+      // again under the lock the block takes (services/organism/seat-member.ts).
+      if (await blockedFrom(organism, ownerName)) { res.status(403).json(error(config.nodeId, 'BANNED', blockedSentence(organism!.name))); return; }
+      const full = await fullRefusal(organism, ownerName);
+      if (full) { res.status(full.status).json(error(config.nodeId, full.code, full.message)); return; }
+      if (!(await take())) return;
     } else {
       // A new account from the form is the password way (or the emailed code): an invitation that names
       // another way is accepted by signing in with it first (federation phase D.1).
@@ -352,12 +449,20 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         res.status(403).json(error(config.nodeId, 'REGISTRATION_CLOSED', modeRefusal));
         return; // the invite is NOT consumed — it works again if the node reopens
       }
+      // The invited address may belong to an account the organism has blocked: no code is mailed for it.
+      if (organism && await blockedFrom(organism, (await storage.getGHIIByEmailHash(inv.emailHash))?.ownerName)) {
+        res.status(403).json(error(config.nodeId, 'BANNED', blockedSentence(organism.name)));
+        return;
+      }
+      const full = await fullRefusal(organism);
+      if (full) { res.status(full.status).json(error(config.nodeId, full.code, full.message)); return; }
       // THE CODE, ASKED FIRST. `request_code: true` mails the six digits that accept this invitation
       // with a new account to the invited address, and makes nothing (services/invitation/code.ts). It
       // is asked on this route because the invitation token is its credential too, so the node gains no
       // second door open to every host. `sent: false` when the node sends no mail.
       if (req.body?.request_code === true) {
-        const { sent } = await sendInvitationCode({ storage, config }, inv, typeof req.body?.locale === 'string' ? req.body.locale : undefined);
+        const { sent, limited } = await sendInvitationCode({ storage, config }, inv, typeof req.body?.locale === 'string' ? req.body.locale : undefined);
+        if (limited) { codeLimited(limited.retryAfterSec, limited.message); return; }
         res.set('Cache-Control', 'no-store');
         res.json(success(config.nodeId, { status: 'code_sent', sent }));
         return;
@@ -394,8 +499,15 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
           return;
         }
         const check = await checkInvitationCode(storage, inv, code);
-        if (!check.ok) { res.status(check.status).json(error(config.nodeId, check.code, check.code === 'TOO_MANY_ATTEMPTS' ? 'Too many wrong codes. Ask for a new code.' : 'The code is not right or has expired. Ask for a new code.')); return; }
+        if (!check.ok) {
+          if (check.retryAfterSec) codeLimited(check.retryAfterSec, check.message);
+          else res.status(check.status).json(error(config.nodeId, check.code, check.message));
+          return;
+        }
       }
+      // BEFORE AN ACCOUNT IS MADE: of several accepts at once one takes the invitation, so one link
+      // makes one account (security review portion 37, F-a086179a48).
+      if (!(await take())) return;
       const passwordHash = byCode ? undefined : await hashPassword(password);
       let owner;
       try {
@@ -415,6 +527,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
           ...(byCode ? { verifiedEmail: inv.email, enableMagicLink: true } : {}),
         }));
       } catch (e) {
+        await use.giveBack(); // before the answer: the person may try again at once
         // An extension bound to pre_owner_registration refused the account (feature-list audit 89).
         if (e instanceof RegistrationClosedError) {
           res.status(403).json(error(config.nodeId, e.code, e.message));
@@ -467,7 +580,8 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         createdAccount ? { appId: appInvite.meta.appId } : undefined);
       const still = await openAppInvitation(inv);
       const joined = !still;
-      if (joined) await storage.updateInvitation(inv.id, { status: 'accepted', acceptedAt: nowIso, acceptedBy: ownerName });
+      if (joined) await use.finish(ownerName);
+      else await use.giveBack();
       const appSession = await newAccountSession(ownerName);
       const back = inv.returnUrl ? resolveInvitationReturnTarget(inv.returnUrl, config) : null;
       res.set('Cache-Control', 'no-store');
@@ -486,7 +600,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
 
     // ── NODE-level invitation: the account IS the whole outcome. ──
     if (!organismId || !organism) {
-      await storage.updateInvitation(inv.id, { status: 'accepted', acceptedAt: nowIso, acceptedBy: ownerName });
+      await use.finish(ownerName);
       // A durable mark on the account: an agent started this, and with which model (12-ai-rekisteroi.md).
       // Part of the account's history, not only a statistic — the home greets a person whose AI has
       // already been here differently.
@@ -522,39 +636,38 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       return;
     }
 
-    // Join the organism: membership row + roster arrays kept in sync (mirrors the accept handler above).
-    const existingMembership = await storage.getMembership(organismId, ownerName);
-    if (existingMembership) {
-      if (existingMembership.status !== 'active') {
-        await storage.updateMembership(existingMembership.id, { status: 'active', role: inv.orgRole, joinedAt: nowIso });
-      }
-    } else {
-      await storage.createMembership({
-        id: uuidv4(), organismId, ghii: ownerName,
-        role: inv.orgRole, status: 'active', invitedBy: inv.invitedBy, joinedAt: nowIso,
-      });
+    // Join the organism: the role on the membership and on the organism's lists, the workspaces and the
+    // person's open join request, as the named accept does (services/invitation/join.ts).
+    const join = await joinByInvitation(storage, config, {
+      organism, member: ownerName, role: inv.orgRole, invitedBy: inv.invitedBy, workspaces: inv.workspaces,
+      by: { owner: ownerName, principal: `${ownerName}@${config.nodeId}` },
+    });
+    if (!join.ok) {
+      await use.giveBack();
+      // An account made a moment ago stays: the person signs in with it when the invitation opens.
+      res.status(join.status).json(error(config.nodeId, join.code, join.message));
+      return;
     }
-    // One name onto the lists as they are now, never the lists read before (organism.repository.ts).
-    await storage.addOrganismMemberName(organismId, ownerName, { admin: inv.orgRole === 'admin' });
-
-    // Apply the workspace grants (resolve each workspace's creator = the consent owner — shared core).
-    const grantedWs = await applyInvitationWorkspaceGrants(storage, config, { orgId: organismId, grants: inv.workspaces, grantee: ownerName, invitedBy: inv.invitedBy });
+    const grantedWs = join.workspaces;
     // A team lead's invitation makes its accepter an owner of the team (services/team/leads.ts).
     await promotePendingLead(storage, config, organismId, ownerName, `email:${inv.id}`);
 
     // An outsider for some days (federation phase D.1): sees only the organisms they are in, and their
-    // account closes after the last day (services/account/external.ts). Only an account made for this
-    // invitation becomes one: an account that was here before it was sent (a colleague's) joins as before,
-    // and the hourly round never closes it.
+    // account closes after the last day (services/account/external.ts). Only an account this invitation
+    // made becomes one: made on this accept, or by the sign-in the invitation names, after it was sent
+    // (their home account, or Google and no password of its own). An account that was here before, or
+    // that the person made some other way meanwhile, joins as before, and the hourly round never closes
+    // it (security review portion 37, F-85759350bd).
     if (typeof outsider.external_days === 'number') {
       const account = createdAccount ? null : await storage.getGHII(`${ownerName}@${config.nodeId}`);
-      const madeForThis = createdAccount || (!!account?.createdAt && account.createdAt >= inv.createdAt);
+      const signInMadeIt = outsider.sign_in === 'home' || (outsider.sign_in === 'google' && !account?.passwordHash);
+      const madeForThis = createdAccount || (signInMadeIt && !!account?.createdAt && account.createdAt >= inv.createdAt);
       // An outsider already: a later invitation lengthens the days and adds its organism (account/external.ts).
       if (madeForThis || await isExternalAccount(storage, ownerName)) await markExternal(storage, ownerName, { days: outsider.external_days, organismId });
     }
 
     // Consume the invite (single-use) + tell the inviter.
-    await storage.updateInvitation(inv.id, { status: 'accepted', acceptedAt: nowIso, acceptedBy: ownerName });
+    await use.finish(ownerName);
     await notify(storage, `${inv.invitedBy}@${config.nodeId}`, {
       type: 'organism_invitation_accepted',
       title: `${ownerName} accepted your invitation to "${organism.name}"`,
@@ -581,7 +694,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       // ?joined=1 = fresh join; the generic profile is what an invited member measurably bounced off (UX-remake v3, P8).
       redirect: returnTarget ?? `/v1/profile?tab=organisms&org=${encodeURIComponent(organismId)}&joined=1`,
     }));
-  });
+  }
 
   return router;
 }
