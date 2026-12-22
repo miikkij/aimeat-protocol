@@ -9,6 +9,8 @@
  * @structure partyMe · partyConnection · acceptShareTerms · declineShare · rotatePartyKey · partyTokenFor
  * @usage const out = await partyMe(deps, ctx);
  * @version-history
+ *   v1.1.0 — 2026-12-22 — A rotation asks that its key still exists (F-459b11bc09), and an ended share does
+ *     not name the package's current title (F-d6bc641e81; security review portion 30).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D2.1, D3.3, D3.7).
  */
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
@@ -20,7 +22,7 @@ import { PARTY_TOKEN_TTL_SECONDS } from './contract.js';
 import { newPartyKey, newPartyKeyId } from './keys.js';
 import { changeParty } from './store.js';
 import { mintPartyToken } from './token.js';
-import { connectionFileOf, descriptorFor, isLiveShare, packageOfPattern, partySharesOf, setShareMeta, shareMetaOf, shareView } from './shares.js';
+import { connectionFileOf, descriptorFor, isLiveShare, packageOfPattern, partySharesOf, setShareMeta, shareMetaOf, shareView, standingShares } from './shares.js';
 import type { PartyContext } from './verify.js';
 import type { PartyAnswer } from './service.js';
 
@@ -32,9 +34,12 @@ export async function partyMe(deps: Deps, ctx: PartyContext): Promise<PartyAnswe
     const shares = await partySharesOf(deps.storage, ctx.ownerGhii, ctx.party, deps.config.nodeId);
     const base = deps.config.baseUrl.replace(/\/+$/, '');
     const out = [];
+    // What the read gate serves (./read-gate.ts): a share that stands. An ended one names the package by the
+    // name the party already had, never by the title of a version published after the end.
+    const standing = new Set((await standingShares(deps.storage, ctx.ownerGhii, shares)).map(c => c.id));
     for (const c of shares.sort((a, b) => Number(isLiveShare(b)) - Number(isLiveShare(a)))) {
         const name = packageOfPattern(c.dataPattern) ?? '';
-        const d = await descriptorFor(deps.storage, ctx.ownerGhii, name, shareMetaOf(c).pinnedVersion);
+        const d = standing.has(c.id) ? await descriptorFor(deps.storage, ctx.ownerGhii, name, shareMetaOf(c).pinnedVersion) : null;
         out.push(shareView(c, {
             title: d?.title ?? name, live: isLiveShare(c),
             connection_url: `${base}/v1/parties/me/shares/${encodeURIComponent(c.id)}/connection`,
@@ -89,11 +94,16 @@ export async function declineShare(deps: Deps, ctx: PartyContext, shareId: strin
 export async function rotatePartyKey(deps: Deps, ctx: PartyContext): Promise<PartyAnswer<Record<string, unknown>>> {
     const fresh = newPartyKey();
     const id = newPartyKeyId();
+    // Decided on the version that is written: the key this request was verified with must still be there and
+    // the party active, so one key becomes one new key, and a key the owner deleted becomes none.
+    let rotated = false as boolean;
     const after = await changeParty(deps.storage, ctx.ownerGhii, ctx.party.name, p => {
-        if (p.uid !== ctx.party.uid) return UNCHANGED;
+        rotated = p.uid === ctx.party.uid && p.status === 'active' && p.keys.some(k => k.id === ctx.keyId);
+        if (!rotated) return UNCHANGED;
         return { ...p, keys: [...p.keys.filter(k => k.id !== ctx.keyId), { id, hash: fresh.hash, createdAt: new Date().toISOString(), lastUsedAt: null }] };
     });
     if (!after || after.uid !== ctx.party.uid) return refuse(401, 'INVALID_PARTY_CREDENTIAL', 'This party no longer exists.');
+    if (!rotated) return refuse(401, 'INVALID_PARTY_CREDENTIAL', 'The key of this request no longer works: it was replaced or deleted while the request was made. Use the new key, or ask the owner for one.');
     return { ok: true, data: { key: fresh.key, key_id: id, retired_key_id: ctx.keyId, key_note: 'This key is shown once. The key you used for this request no longer works.' } };
 }
 

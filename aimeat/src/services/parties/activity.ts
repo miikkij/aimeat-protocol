@@ -17,14 +17,18 @@
  *   depends on them.
  *
  *   THE CAP. A month's record holds at most READ_LOG_MONTH_CAP entries (a record is at most 1024 kB;
- *   an entry is about 200 bytes). Past the cap an entry is not stored and the record's `dropped`
- *   counts it, so the owner sees how many reads the log could not keep. The first entries of the month
- *   stay; a refused read past the cap is counted the same way.
- * @structure READ_LOG_MONTH_CAP · PartyReadEntry · PartyReadLog · logPartyRead · noteKeyUse ·
+ *   an entry is about 200 bytes, and `what` is cut to WHAT_MAX). A refusal repeated within a minute is
+ *   one entry with `times`. In a full log every party keeps a share: the reads of the party that holds
+ *   the most entries are counted, newest first, to make room for a party that holds fewer, so one
+ *   party's reads never leave another party's without a trace. `dropped` counts every read that is not
+ *   listed and `notKept` says whose they were and when the last one was.
+ * @structure READ_LOG_MONTH_CAP · PartyReadEntry · PartyReadLog · addReads · logPartyRead · noteKeyUse ·
  *   noteFailedAttempt · takeReadSlot · flushOwner · flushAll · readLogKey · parseReadLog ·
  *   holdPartyActivityForErasure
  * @usage logPartyRead(storage, ownerGhii, { at, share, party, uid, what, verdict: 'served' });
  * @version-history
+ *   v1.3.0 — 2026-12-22 — One party cannot fill the month's log for the others: each party keeps a share,
+ *     repeated refusals are one entry, and a long name is cut (security review portion 30, F-89684cf7e8).
  *   v1.2.0 — 2026-11-14 — holdPartyActivityForErasure: before the erasure cascade, the owner's waiting
  *     read entries and counters are dropped and a write in progress answers, and none of the owner's is
  *     kept until it ends. A waiting entry wrote the month's read log back under the erased GHII
@@ -40,6 +44,8 @@ import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
 /** The most read entries one owner's month record keeps; past it they are counted in `dropped`. */
 export const READ_LOG_MONTH_CAP = 4000;
+/** The longest `what` an entry keeps: a package and a resource name of the longest kind fit. */
+const WHAT_MAX = 160;
 /** How long read entries wait before they are written, per owner. */
 const READ_LOG_FLUSH_MS = 2_000;
 /** The shortest time between two writes of an owner's party counters. */
@@ -63,12 +69,18 @@ export interface PartyReadEntry {
     verdict: 'served' | 'refused';
     /** The refusal's code, for a refused read. */
     code?: string;
+    /** How many times the same refusal came within the entry's minute, when more than once. */
+    times?: number;
 }
 
 export interface PartyReadLog {
     month: string;
     entries: PartyReadEntry[];
+    /** The reads that are counted and not listed, of every party. */
     dropped: number;
+    /** The same count for each party (uid), with the time of its last one. A record from before
+     *  2026-12-22 has none for the reads it dropped then. */
+    notKept?: Record<string, { n: number; last: string }>;
 }
 
 /** The read log key of the month `at` falls in. */
@@ -78,7 +90,67 @@ export function readLogKey(at: string | Date = new Date()): string {
 
 export function parseReadLog(v: unknown, month: string): PartyReadLog {
     const r = (v && typeof v === 'object' ? v : {}) as Partial<PartyReadLog>;
-    return { month: typeof r.month === 'string' ? r.month : month, entries: Array.isArray(r.entries) ? r.entries : [], dropped: Number(r.dropped) || 0 };
+    return {
+        month: typeof r.month === 'string' ? r.month : month, entries: Array.isArray(r.entries) ? r.entries : [], dropped: Number(r.dropped) || 0,
+        ...(r.notKept && typeof r.notKept === 'object' ? { notKept: r.notKept } : {}),
+    };
+}
+
+/** One entry for a refusal repeated within a minute. Past the rate limit the name asked for says nothing. */
+const repeatKey = (e: PartyReadEntry): string => `${e.uid}\n${e.code ?? ''}\n${e.at.slice(0, 16)}\n${e.code === 'RATE_LIMITED' ? '' : `${e.share ?? ''}\n${e.what}`}`;
+
+/**
+ * Add a batch of reads to a month's log (see THE CAP in the file header). A full log makes room for a
+ * party by counting, in place of listing, one read of the party that holds the most entries: its newest
+ * refused one, or its newest. So a party with few reads is always listed, whatever another party does.
+ */
+export function addReads(cur: PartyReadLog, batch: readonly PartyReadEntry[], cap = READ_LOG_MONTH_CAP): PartyReadLog {
+    const entries: Array<PartyReadEntry | null> = [...cur.entries];
+    const held = new Map<string, number>();
+    const refusals = new Map<string, number>();
+    cur.entries.forEach((e, i) => {
+        held.set(e.uid, (held.get(e.uid) ?? 0) + 1);
+        if (e.verdict === 'refused') refusals.set(repeatKey(e), i);
+    });
+    let size = entries.length;
+    let dropped = cur.dropped;
+    const notKept = { ...(cur.notKept ?? {}) };
+    const count = (e: PartyReadEntry): void => {
+        const n = e.times ?? 1;
+        const was = notKept[e.uid];
+        dropped += n;
+        notKept[e.uid] = { n: (was?.n ?? 0) + n, last: was && was.last > e.at ? was.last : e.at };
+    };
+    for (const e of batch) {
+        const same = e.verdict === 'refused' ? refusals.get(repeatKey(e)) : undefined;
+        const first = same === undefined ? null : entries[same];
+        if (first) { entries[same!] = { ...first, times: (first.times ?? 1) + 1 }; continue; }
+        if (size >= cap) {
+            let most = e.uid;
+            for (const [uid, n] of held) if (n > (held.get(most) ?? 0)) most = uid;
+            // Its own share is as large as anybody's: the read is counted and not listed.
+            if (most === e.uid || (held.get(most) ?? 0) <= (held.get(e.uid) ?? 0) + 1) { count(e); continue; }
+            let out = -1;
+            for (let i = entries.length - 1; i >= 0; i--) {
+                const x = entries[i];
+                if (x?.uid !== most) continue;
+                if (out < 0) out = i;
+                if (x.verdict === 'refused') { out = i; break; }
+            }
+            count(entries[out]!);
+            entries[out] = null;
+            held.set(most, held.get(most)! - 1);
+            size--;
+        }
+        if (e.verdict === 'refused') refusals.set(repeatKey(e), entries.length);
+        entries.push(e);
+        held.set(e.uid, (held.get(e.uid) ?? 0) + 1);
+        size++;
+    }
+    return {
+        month: cur.month, entries: entries.filter((e): e is PartyReadEntry => e !== null), dropped,
+        ...(Object.keys(notKept).length ? { notKept } : {}),
+    };
 }
 
 interface Touch { failed: number; lastSeenAt?: string; keys: Map<string, string> }
@@ -139,7 +211,8 @@ export function logPartyRead(storage: Storage, ownerGhii: string, entry: PartyRe
     // An owner being erased: the cascade deletes the read log, so it is not started again.
     if (erasing.covers(ownerGhii)) return;
     const p = pendingOf(storage, ownerGhii);
-    p.reads.push(entry);
+    // A refused read may name anything the caller typed, so its name is cut to a fixed length.
+    p.reads.push(entry.what.length > WHAT_MAX ? { ...entry, what: `${entry.what.slice(0, WHAT_MAX)}…` } : entry);
     if (p.readTimer) return;
     p.readTimer = setTimeout(() => { void flushReads(ownerGhii); }, READ_LOG_FLUSH_MS);
     p.readTimer.unref?.();
@@ -158,8 +231,7 @@ async function flushReads(ownerGhii: string): Promise<void> {
         const month = key.slice(PARTY_READS_PREFIX.length);
         try {
             await erasing.track(updateRecord(p.storage, ownerGhii, key, v => parseReadLog(v, month), cur => {
-                const room = Math.max(0, READ_LOG_MONTH_CAP - cur.entries.length);
-                return { month, entries: [...cur.entries, ...entries.slice(0, room)], dropped: cur.dropped + Math.max(0, entries.length - room) };
+                return { ...addReads(cur, entries), month };
             }, { tag: 'party-reads' }));
         } catch (err) {
             logger.warn('party read log: a batch could not be written; those entries are lost', { owner: ownerGhii, entries: entries.length, error: String(err) });

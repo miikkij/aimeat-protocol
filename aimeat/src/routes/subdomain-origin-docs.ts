@@ -24,6 +24,8 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   2026-12-22 — A legal page clears a former holder's browser storage, as the app's page does
+ *     (F-9fb880f1e2), and an own domain answers for its own app only (security review portion 30).
  *   2026-12-16 — The app grant is checked against the app as served (access-token.ts code mark;
  *     security review portion 23, F-a87dd6fd14).
  *   v1.9.0 — 2026-12-12 — An app with its own icon image puts that picture in its manifest for
@@ -81,6 +83,8 @@ import { visitSignals } from '../utils/visit-signals.js';
 import type { VisibilityDoc } from '../models/visibility-schemas.js';
 import { originGrant, APP_ACCESS_COOKIE } from './origin-grant-cookie.js';
 import { appAccessGranted } from '../services/app/access-token.js';
+import { siteOfOrigin } from '../services/subdomain/origin-site.js';
+import { markOriginOwner } from './origin-owner-cookie.js';
 
 export interface AppOriginDocDeps {
   resolveApp: (target: string) => Promise<AppRecord | null>;
@@ -109,9 +113,8 @@ export function registerAppOriginDocs(
    * through this so they cannot disagree about which app they are describing.
    */
   async function appForOrigin(req: Request): Promise<AppRecord | null> {
-    const sub = req.subdomain;
-    if (!req.appOrigin || !sub || !config.appOriginEnabled) return null;
-    const site = await storage.getSubdomainSite(sub);
+    if (!req.appOrigin || !config.appOriginEnabled) return null;
+    const site = await siteOfOrigin(storage, req);
     if (!site || !site.enabled || site.kind !== 'app') return null;
     const app = await deps.resolveApp(site.target);
     if (!app || deps.isRestricted(app)) return null;
@@ -127,9 +130,8 @@ export function registerAppOriginDocs(
    * could install one. `restricted` tells the caller to keep its answer out of shared caches.
    */
   async function installableAppForOrigin(req: Request, res: Response): Promise<{ app: AppRecord; restricted: boolean } | null> {
-    const sub = req.subdomain;
-    if (!req.appOrigin || !sub || !config.appOriginEnabled) return null;
-    const site = await storage.getSubdomainSite(sub);
+    if (!req.appOrigin || !config.appOriginEnabled) return null;
+    const site = await siteOfOrigin(storage, req);
     if (!site || !site.enabled || site.kind !== 'app') return null;
     const app = await deps.resolveApp(site.target);
     if (!app) return null;
@@ -225,6 +227,9 @@ export function registerAppOriginDocs(
     const body = applyServeMarks(page.html, {
       provenance: prov, visibleLabel: { config, locale }, reviewedBy: appReviewedBy(app.manifest),
     });
+    // The owner's document may carry a script, and it runs on the label's origin: the storage a former
+    // holder's app left in this browser is cleared first, as on the app's page (routes/origin-owner-cookie.ts).
+    await markOriginOwner(req, res, storage, config, app);
     // The app's base CSP (no apex framing, no frame grant): the owner's document on the owner's
     // app, with no more reach than the app itself has on the apex.
     res.setHeader('Content-Type', 'text/html; charset=utf-8');

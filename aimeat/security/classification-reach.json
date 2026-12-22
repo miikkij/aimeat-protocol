@@ -988,6 +988,12 @@
       },
       "why": "Reviewed 2026-12-01, the node's own read: the list of removed own domains whose certificates the server task deletes (app-domains.retired) under system@<node>. Domain names only, no content."
     },
+    "src/services/app-domains/suspensions.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-22, the node's own read: the own domains an operator suspended whose address was removed since (app-domains.suspended) under system@<node>. A domain name, a time and the operator's reason, which only the operators' list shows. No content."
+    },
     "src/services/app-parties/move-to-tables.ts": {
       "reads": {
         "listAllMemory": 1
@@ -1011,15 +1017,28 @@
         "getMemory": 1,
         "getStorageFileMeta": 1
       },
-      "why": "Written 2026-12-09 (app space phase 5). The adopt tool's plan reads the owner's own aimeat-assets manifest and the metadata of files in the owner's own storage and the owner's agents' storage, for the owner or the owner's agent only (adopt.ts gate). The owner sees everything their own agents hold (security rule); no other person's file is read."
+      "why": "Written 2026-12-09 (app space phase 5), read again 2026-12-22. The adopt tool's plan reads the owner's own aimeat-assets manifest and the metadata of files in the owner's own storage and the owner's agents' storage, for the owner or the owner's agent only (adopt.ts gate). What an agent is shown and moves is asked first in adopt-access.ts: the file's label through storedFileShownTo, its visibility through aiFileRefusal, the manifest through ownerScopeViewAdmitting. No other person's file is read."
     },
     "src/services/app-space/adopt.ts": {
       "reads": {
-        "getStorageFileMeta": 2,
-        "getStorageFile": 1,
+        "listMemoryMeta": 1,
+        "getStorageFileMeta": 1,
         "getMemory": 1
       },
-      "why": "Written 2026-12-09 (app space phase 5). The copy reads the owner's own files and the owner's agents' files to write them into the owner's app space, and the space's own record of what it copied; release reads the space's copies to compare sizes. Only the owner and the owner's agents run it, and nothing leaves the owner's account."
+      "why": "Written 2026-12-09 (app space phase 5), read again 2026-12-22. The space's own record of what a copy took, the names of the space's keys beside the manifest (to keep their audience), and the size of the space's copy before a release compares it. Every read is of the app space (owner app:<appId>), never a person's content; the owner's files are copied by copy-file.ts, after adopt-access.ts admitted them."
+    },
+    "src/services/app-space/copy-file.ts": {
+      "reads": {
+        "getStorageFile": 3,
+        "getStorageFileMeta": 1
+      },
+      "why": "Written 2026-12-22 (security review portion 30). Copies one file into an app space and compares two stored files byte by byte; it answers whether they are the same and hands no content out. Its callers decide first: promote.ts after decideAppSpace (the space's own draft side), adopt.ts for the files adopt-access.ts admitted the caller to (label, visibility and storage:read for an agent)."
+    },
+    "src/services/app-space/file-write.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "Written 2026-12-22 (security review portion 30). The node's own read before a file of an app space is replaced: whether the bytes under the key are in an object store. No content is read."
     },
     "src/services/app-space/files.ts": {
       "reads": {
@@ -1044,9 +1063,9 @@
     "src/services/app-space/promote.ts": {
       "reads": {
         "listMemory": 1,
-        "getStorageFile": 1
+        "getMemory": 1
       },
-      "why": "Written 2026-12-08 (an app's own space). The promote copies the space's own draft side to its live side, after decideAppSpace admitted the promoter; nothing leaves the space and nobody reads the content."
+      "why": "Written 2026-12-08 (an app's own space), read again 2026-12-22. The promote copies the space's own draft side to its live side, after decideAppSpace admitted the promoter, and reads the live value to pass over one that is the same; nothing leaves the space and nobody reads the content."
     },
     "src/services/app-tools/manifest-read.ts": {
       "reads": {
@@ -3765,10 +3784,11 @@
     },
     "src/services/quota.ts": {
       "reads": {
-        "listStorageFiles": 1,
+        "listStorageFiles": 2,
+        "getStorageFileMeta": 1,
         "getMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: File sizes and key existence for quota."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), read again 2026-12-22, the node's own read: File sizes (the size of the file a write replaces too) and key existence for quota."
     },
     "src/services/receivers/deliveries.ts": {
       "reads": {

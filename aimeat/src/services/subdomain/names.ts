@@ -12,12 +12,16 @@
  *            ensureAppSubdomain — the app's own label, created on first use.
  * @usage import { ensureAppSubdomain, SUBDOMAIN_RE } from './names.js';
  * @version-history
+ *   v1.1.0 — 2026-12-22 — Security review portion 30: an app whose every candidate label is taken gets one
+ *     with a random tail (F-5f8a57e5fb), and a punycode label that reads as a node name is not assigned
+ *     (F-3543b5f2eb).
  *   v1.0.0 — 2026-11-04 — Moved unchanged from routes/subdomains.ts, where the history of these
  *     names stays (codebase analysis 2026-11-03, item D-d).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { isNodeApexLabel } from './node-labels.js';
+import { randomBytes } from 'node:crypto';
+import { isNodeApexLabel, looksLikeNodeName } from './node-labels.js';
 import { autoLabelCandidates } from './site-origin.js';
 
 /** Subdomains that can never be mapped (infrastructure / future use). */
@@ -54,7 +58,7 @@ export function draftBaseLabel(label: string): string | null {
  * the per-app origin — and therefore seamless SSO — work WITHOUT the operator assigning subdomains
  * by hand: the first time an app is opened it auto-gets a `<sub>.apps.<domain>` from its filename
  * (collision-handled), so existing apps migrate transparently. Returns null when the app origin is
- * not configured or no valid name is free. Idempotent + race-safe.
+ * not configured or the operator turned the app's label off. Idempotent + race-safe.
  */
 export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig, ownerBare: string, filename: string): Promise<string | null> {
   if (!config.appHost) return null;
@@ -69,24 +73,38 @@ export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig,
   // A label held since its app went away (services/held-app-labels.ts) is this target's own: the
   // owner published the same app again, so it is no longer held.
   for (const s of forTarget) if (s.heldSince) await storage.updateSubdomainSite(s.subdomain, { heldSince: null });
-  const live = forTarget.find(s => s.enabled);
-  if (live) return live.subdomain;
+  // A redirect of the operator's that was held with the app when it was deleted (holdForwardsTo there) is
+  // one more address of the app, never its own: the app keeps the origin its visitors' storage is on.
+  const live = forTarget.filter(s => s.enabled);
+  const own = live.find(s => !(s.origin === 'publisher' && s.createdBy !== `${ownerBare}@${config.nodeId}`)) ?? live[0];
+  if (own) return own.subdomain;
   if (forTarget.length > 0) return null;
 
   const taken = new Set(sites.map(s => s.subdomain));
-  // A node name (login, account, pay...) is never an app's label (services/subdomain/node-labels.ts).
-  const free = (n: string) => SUBDOMAIN_RE.test(n) && !RESERVED_SUBDOMAINS.has(n) && !isNodeApexLabel(n, config) && !taken.has(n) && draftBaseLabel(n) === null;
-  const name = autoLabelCandidates(ownerBare, filename).find(free);
-  if (!name) return null;
+  // A node name (login, account, pay...) is never an app's label, nor is a punycode one that a person
+  // reads as a node name (services/subdomain/node-labels.ts).
+  const free = (n: string) => SUBDOMAIN_RE.test(n) && !RESERVED_SUBDOMAINS.has(n) && !isNodeApexLabel(n, config)
+    && !looksLikeNodeName(n, config, RESERVED_SUBDOMAINS) && !taken.has(n) && draftBaseLabel(n) === null;
+  const candidates = autoLabelCandidates(ownerBare, filename);
+  // Another account's apps may hold every candidate. The app then gets a label with a random tail, because
+  // without one it is served on the address it shares with other apps (routes/subdomains.ts).
+  const withTail = () => `${candidates[1].slice(0, 50).replace(/-+$/, '')}-${randomBytes(4).toString('hex')}`;
 
-  const now = new Date().toISOString();
-  try {
-    // origin 'publisher': this label is served only on the app origin (services/subdomain/site-origin.ts).
-    await storage.createSubdomainSite({ subdomain: name, kind: 'app', target, enabled: true, createdBy: `${ownerBare}@${config.nodeId}`, createdAt: now, updatedAt: now, origin: 'publisher' });
-    return name;
-  } catch {
-    // Race: a concurrent request created the mapping — re-resolve, on the same terms as above.
-    const after = (await storage.listSubdomainSites()).find(s => s.enabled && s.kind === 'app' && s.target === target);
-    return after?.subdomain ?? null;
+  for (let i = 0; i < 3; i++) {
+    const name = [...candidates, withTail()].find(free);
+    if (!name) return null;
+    const now = new Date().toISOString();
+    try {
+      // origin 'publisher': this label is served only on the app origin (services/subdomain/site-origin.ts).
+      await storage.createSubdomainSite({ subdomain: name, kind: 'app', target, enabled: true, createdBy: `${ownerBare}@${config.nodeId}`, createdAt: now, updatedAt: now, origin: 'publisher' });
+      return name;
+    } catch {
+      // Race: a concurrent request created the mapping — re-resolve, on the same terms as above.
+      const after = (await storage.listSubdomainSites()).find(s => s.enabled && s.kind === 'app' && s.target === target);
+      if (after) return after.subdomain;
+      // Another app took the label meanwhile: the next free one.
+      taken.add(name);
+    }
   }
+  return null;
 }

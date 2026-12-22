@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-22 — subdomain_delete passes the config, so an app's own domains follow at once.
  *   2026-12-21 — errors without a filename: every app of the caller's that has errors (error-overview.ts).
  *   2026-12-21 — legal with format statement passes the statement's facts to ownerAppLegal.
  *   2026-12-20 — errors and errors_clear call services/app/error-reports.ts, the service of GET and
@@ -457,7 +458,7 @@ export function registerAppManageTool(
                 if (action === 'subdomain_list') return answer(await listSubdomainSites(storage));
                 const sub = String(args.subdomain);
                 if (action === 'subdomain_delete') {
-                    const out = await deleteSubdomainSite(storage, sub);
+                    const out = await deleteSubdomainSite(storage, config, sub);
                     return out.ok ? answer(out) : refusalText(out);
                 }
                 const body: Record<string, unknown> = pick(args, ['target', 'enabled', 'origin']);

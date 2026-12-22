@@ -18,6 +18,7 @@
  *   import { appFrameHostHtml } from '../utils/app-frame-assets.js';
  *   const html = appFrameHostHtml(); if (html) res.send(html);
  * @version-history
+ *   v1.3.0 — 2026-12-22 — withFrameShim takes `standalone`, for an app on the shared app host.
  *   v1.2.1 — 2026-11-22 — Comment only: appcat's viewer.js imports app-frame-core.js; the old
  *     catalogue's bundle is removed.
  *   v1.2.0 — 2026-10-16 — The page frame's support script (src/static/page-frame-shim.js), put in
@@ -91,12 +92,15 @@ export const FRAME_SUPPORT_MARK = 'data-aimeat-frame-support';
  * Put the frame support script in front of everything the app wrote: right after `<head>`, else after
  * `<html>`, else after the doctype, else at the very start. It has to run before the app's first line,
  * because that line may be the localStorage read the browser refuses in an opaque origin.
+ * `standalone`: no page of the node's holds this document (an app on the shared app host,
+ * routes/subdomains.ts), so the script never waits for one.
  */
-export function withFrameShim(body: Buffer | Uint8Array | string): Buffer {
+export function withFrameShim(body: Buffer | Uint8Array | string, opts: { standalone?: boolean } = {}): Buffer {
   const raw = typeof body === 'string' ? body : Buffer.from(body).toString('utf-8');
   const source = appFrameShimSource();
   if (!source) return Buffer.from(raw, 'utf-8');
-  return Buffer.from(insertFirst(raw, `<script ${FRAME_SUPPORT_MARK}>${source}</script>`), 'utf-8');
+  const flag = opts.standalone ? 'window.__AIMEAT_NO_FRAME_PAGE__=true;' : '';
+  return Buffer.from(insertFirst(raw, `<script ${FRAME_SUPPORT_MARK}>${flag}${source}</script>`), 'utf-8');
 }
 
 /** `tag` in front of everything the document wrote: after `<head>`, else `<html>`, else the doctype, else at the start. */

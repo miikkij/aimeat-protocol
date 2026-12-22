@@ -24,6 +24,8 @@
  *   setAppPartyStatus · setPartyMember · listRegistrationRequests · decideRegistration
  * @usage const out = await setRegistration(deps, caller, { owner, filename }, { open: true });
  * @version-history
+ *   2026-12-22 — The signup of a hidden app and of a deactivated owner's app reads as closed (security
+ *     review portion 30, F-b11eeb15a8).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.3.0 — 2026-11-15 — The parties are rows: the list is paged (limit, offset, total) and answers the
  *     cap; the roster reads follow the page size. A deleted app's parties go with it (./app-removal.ts).
@@ -46,6 +48,8 @@ import { emitChange } from '../event-bus.js';
 import { APP_PARTIES_PREFIX, appPartyView, fromPartyRow, parseAppPartiesValue, type AppPartyRegistration } from './contract.js';
 import { appIdOf, changeAppParties, changeAppParty, findParty, partyLimit, readAppParties, registrationMode, signupOpen } from './store.js';
 import { appNotFoundMessage } from '../app/app-ref.js';
+import { appClosedNow } from '../app/access.js';
+import { deactivatedSince } from '../account/deactivated.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type AppRef = { owner: string; filename: string };
@@ -68,12 +72,19 @@ async function ownerCtx(deps: Deps, caller: RosterCaller, ref: AppRef) {
     return c;
 }
 
-/** Whether people may sign up to the app now: public, so the app's page knows to offer it. */
+/**
+ * Whether people may sign up to the app now: public, so the app's page knows to offer it. An app the
+ * operator hid, and one whose owner is deactivated, takes no signup (./service.ts signUp), so it reads
+ * as closed here, as an app that does not exist does.
+ */
 export async function getRegistration(deps: Deps, ref: AppRef): Promise<AppOpOutcome> {
     const ownerGhii = await rosterBucketOf(deps.storage, deps.config, ref.owner);
     const rec = await readAppParties(deps.storage, ownerGhii, appIdOf(ref.owner, ref.filename));
     const view = registrationView(deps.config, rec.registration);
-    return done({ open: view.open, effective: view.effective });
+    const open = view.open === true
+        && !(await appClosedNow(deps.storage, { ownerName: ref.owner, filename: ref.filename }))
+        && !(await deactivatedSince(deps.storage, ownerGhii));
+    return done({ open, effective: view.effective });
 }
 
 /** Open or close the app's signup, and set the role a registered party gets (see the file header). */

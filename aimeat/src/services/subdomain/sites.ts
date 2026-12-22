@@ -16,12 +16,14 @@
  *   - listSubdomainSites(storage)
  *   - createSubdomainSite(storage, config, input, createdBy)
  *   - updateSubdomainSite(storage, config, subdomain, input)
- *   - deleteSubdomainSite(storage, subdomain)
+ *   - deleteSubdomainSite(storage, config, subdomain)
  * @usage
  *   import { createSubdomainSite } from './sites.js';
  *   const out = await createSubdomainSite(storage, config, req.body ?? {}, resolveIdentity(req.auth!, config.nodeId));
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.5.0 — 2026-12-22 — A changed or removed mapping is followed by the apps' own domains at once
+ *     (security review portion 30, F-c2f9235fd1).
  *   2026-11-20 — An app target named without `.html` is stored as the app's file (services/app/app-ref.ts).
  *   2026-11-13 — resolveAppTarget comes from services/app-access.ts, not from a route file (structure
  *     programme 2026-11, unit 4).
@@ -45,6 +47,8 @@ import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE, draftBaseLabel, DRAFT_LABEL_SUFFIX }
 import { appNeedsCodeOrPayment } from '../app/access.js';
 import { isNodeApexLabel } from './node-labels.js';
 import { resolveOwnerAppRef } from '../app/app-ref.js';
+import { refreshAppDomains } from '../app-domains/registry.js';
+import { emitChange } from '../event-bus.js';
 
 /** A refusal, in the shape each door renders as its own error envelope. */
 export interface SubdomainRefusal {
@@ -208,12 +212,24 @@ export async function updateSubdomainSite(
   }
 
   const site = await storage.updateSubdomainSite(subdomain, updates);
+  await domainsFollow(storage, config);
   return { ok: true, site };
+}
+
+/**
+ * An app's own domains follow its label (services/app-domains/registry.ts), which every process keeps a
+ * copy of: read it again now, here and in the other processes, not at the next sweep. Until a process has
+ * read it, a request on the domain answers not found when the label serves another app (./origin-site.ts).
+ */
+async function domainsFollow(storage: Storage, config: AimeatConfig): Promise<void> {
+  await refreshAppDomains({ storage, config });
+  emitChange('app-domains');
 }
 
 /** Remove a mapping. NOT_FOUND when the label was not mapped. */
 export async function deleteSubdomainSite(
   storage: Storage,
+  config: AimeatConfig,
   subdomainRaw: string,
 ): Promise<{ ok: true; deleted: true; subdomain: string } | SubdomainRefusal> {
   const subdomain = subdomainRaw.trim().toLowerCase();
@@ -221,5 +237,6 @@ export async function deleteSubdomainSite(
   if (!deleted) {
     return refuse(404, 'NOT_FOUND', `Subdomain "${subdomain}" is not mapped`);
   }
+  await domainsFollow(storage, config);
   return { ok: true, deleted: true, subdomain };
 }

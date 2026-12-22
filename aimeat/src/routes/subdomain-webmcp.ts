@@ -15,12 +15,14 @@
  *   check of the apex route, the exchange:write an agent or ecosystem app is asked included
  *   (routes/webmcp-invoke-gate.ts). Nothing on this origin may answer the invoke on its own.
  * @version-history
+ *   v1.0.2 — 2026-12-22 — An own domain answers for its own app only (services/subdomain/origin-site.ts).
  *   v1.0.1 — 2026-10-22 — Header only: the invoke on this origin is asked exchange:write by the apex
  *     handler it is rewritten to (secaudit 2026-10, v72); test/e2e-app-tool-invoke-scope.ts proves it here.
  *   v1.0.0 — 2026-07-29 — Extracted from subdomains.ts (max-file-lines) as it was written.
  */
 import type { Router, Request, Response } from 'express';
 import type { Storage } from '../storage/interface.js';
+import { siteOfOrigin } from '../services/subdomain/origin-site.js';
 
 /**
  * The two lookups this needs, handed in rather than imported: both are private to subdomains.ts,
@@ -41,9 +43,7 @@ export interface AppOriginDeps {
  */
 export function registerAppOriginWebmcp(router: Router, storage: Storage, deps: AppOriginDeps): void {
   router.all(['/webmcp', '/webmcp/*splat'], async (req: Request, res: Response, next) => {
-    const sub = req.subdomain;
-    if (!sub) return next();
-    const site = await storage.getSubdomainSite(sub);
+    const site = await siteOfOrigin(storage, req);
     if (!site || !site.enabled || site.kind !== 'app') return next();
     const app = await deps.resolveApp(site.target);
     if (!app || deps.isRestricted(app)) return next();

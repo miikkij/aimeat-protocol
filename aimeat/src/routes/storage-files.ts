@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-22 -- An outside party's download address lives as long as any other reader's who does not own
+ *     the file, not the owner's hour (security review portion 30).
  *   2026-12-16 -- GET /v1/pub takes ?filename=, the name the bytes are saved as, cleaned as the handle
  *     mode cleans it; without it the answer is unchanged (pitfall review 2026-12-16).
  *   2026-12-15 -- GET /v1/pub asks "signed in" once (signedIn) for the held-file check and the inline answer's
@@ -621,6 +623,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // An outside party reads the files of a package shared with it, and nothing else (routes/pub-party-read.ts).
         const party = await partyPubReader(req, res, { storage, config }, gaii, key);
         if (party === null) return;
+        const partySub = party === 'none' ? undefined : party.reader.sub;
         // An account holding an EXCHANGE contract on the package reads the files of the versions the
         // contract covers, as on REST, OData and MCP: the service decides it and meters a CSV read
         // (services/datapackage/contract-read.ts). A reader the audience admits gets no contract answer.
@@ -643,7 +646,9 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             if (await hiddenFromCaller()) { absent(); return; }
             const viewer = req.auth?.sub ? resolveIdentity(req.auth, config.nodeId) : gaii;
             const prov = await markProvenance(res, file, !!req.auth?.sub && viewer === gaii);
-            if (handleMode) { await sendHandle(viewer, prov); return; }
+            // An outside party has no session and is not the owner: its handle outlives a stopped party or an
+            // ended share by the short lifetime of every reader who does not own the file.
+            if (handleMode) { await sendHandle(partySub ?? viewer, prov); return; }
             res.setHeader('Cache-Control', 'private, max-age=300');
             if (!await serveStoredFile(res, named, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found'));
@@ -667,7 +672,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // A caller with no credential gets the handle the owner's GAII would: it lives the owner's
             // hour, as it always has. The handle names the file version it was minted for, so a later
             // private re-upload under the key is not served through it whatever its TTL.
-            if (handleMode) { await sendHandle(req.auth?.sub ? viewer : gaii, prov); return; }
+            if (handleMode) { await sendHandle(partySub ?? (req.auth?.sub ? viewer : gaii), prov); return; }
             // A public file is world-readable by definition, and for a long time only by <img>: a
             // script that fetched the same bytes got no Access-Control-Allow-Origin and was blocked.
             // The global CORS middleware resolves allowed origins from the CALLER's identity, and a

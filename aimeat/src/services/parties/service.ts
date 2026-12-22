@@ -19,6 +19,9 @@
  *   stopParty · resumeParty · deleteParty · createKey · deleteKey · readsOfParty · shareWithParty
  * @usage const out = await createParty({ deps, caller }, body); if (!out.ok) render(out);
  * @version-history
+ *   v1.4.0 — 2026-12-22 — Security review portion 30: the owner's stop is kept beside the operator's
+ *     (F-63eadc0cf5), deleting a party ends its prepaid contracts, and the reads answer counts the reads
+ *     of the party asked for (F-89684cf7e8).
  *   v1.3.1 — 2026-11-28 — managerRefusal refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.3.0 — 2026-11-01 — shareWithParty takes `recipient` (name@their-node): a share to a person on
  *     another AIMEAT node, who reads signed in as a visitor (shareWithVisitor, `sign_in`, `read`). A
@@ -46,6 +49,8 @@ import { connectionFileOf, descriptorFor, endShares, isVisitorRecipient, package
 import { homeNodeSignIn } from '../../auth/visitor-peer.js';
 import { packageFreshness } from '../datapackage/freshness-read.js';
 import { partyReads, shareReadStats } from './read-stats.js';
+import { readContractForCall, revokeEntitlement } from '../metered/entitlements.js';
+import { datapackageCoordinate } from '../exchange/datapackage.js';
 
 export type PartyAnswer<T> =
     | { ok: true; data: T }
@@ -76,12 +81,11 @@ function managerRefusal(caller: CallerContext): Refusal | null {
 const nowIso = () => new Date().toISOString();
 const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
 
-/** The view of one party with its shares and their read counts. */
-async function partyWithShares(ctx: PartyServiceCtx, p: PartyRecord): Promise<Record<string, unknown>> {
+/** The view of one party with its shares and their read counts (`stats`: the owner's read log, read once by the caller). */
+async function partyWithShares(ctx: PartyServiceCtx, p: PartyRecord, stats: Awaited<ReturnType<typeof shareReadStats>>): Promise<Record<string, unknown>> {
     const { storage, config } = ctx.deps;
     const ownerGhii = ctx.caller.ownerGhii;
     const shares = await partySharesOf(storage, ownerGhii, p, config.nodeId);
-    const stats = await shareReadStats(storage, ownerGhii);
     // The freshness of each shared package, once per package (services/datapackage/freshness.ts, D6.1).
     const fresh = new Map<string, string>();
     for (const pkg of new Set(shares.map(c => packageOfPattern(c.dataPattern)).filter((x): x is string => !!x))) {
@@ -136,8 +140,9 @@ export async function listParties(ctx: PartyServiceCtx): Promise<PartyAnswer<Rec
     if (denied) return denied;
     await flushOwner(ctx.caller.ownerGhii);
     const { parties } = await readParties(ctx.deps.storage, ctx.caller.ownerGhii);
+    const stats = await shareReadStats(ctx.deps.storage, ctx.caller.ownerGhii);
     const out = [];
-    for (const p of parties) out.push(await partyWithShares(ctx, p));
+    for (const p of parties) out.push(await partyWithShares(ctx, p, stats));
     // dataspace: whether this node speaks the Dataspace Protocol (AIMEAT_DATASPACE_ENABLED, plan D8), so a
     // share form offers a dataspace party only where one can connect.
     const dataspace = (ctx.deps.config as unknown as { dataspaceEnabled?: unknown }).dataspaceEnabled === true;
@@ -150,7 +155,7 @@ export async function getParty(ctx: PartyServiceCtx, name: string): Promise<Part
     await flushOwner(ctx.caller.ownerGhii);
     const p = await findParty(ctx.deps.storage, ctx.caller.ownerGhii, name);
     if (!p) return refuse(404, 'NOT_FOUND', `You have no party called "${name}".`);
-    return { ok: true, data: { party: await partyWithShares(ctx, p) } };
+    return { ok: true, data: { party: await partyWithShares(ctx, p, await shareReadStats(ctx.deps.storage, ctx.caller.ownerGhii)) } };
 }
 
 /** Change a party's display name, contact or kind. */
@@ -176,6 +181,8 @@ async function setOwnerStop(ctx: PartyServiceCtx, name: string, stop: boolean): 
     let operatorHeld = false;
     const after = await changeParty(ctx.deps.storage, ctx.caller.ownerGhii, name, p => {
         if (!stop && p.stoppedBy === 'operator') { operatorHeld = true; return UNCHANGED; }
+        // The owner's stop is kept beside the operator's, so the party stays stopped when the operator resumes it.
+        if (stop && p.stoppedBy === 'operator') return p.ownerStoppedAt ? UNCHANGED : { ...p, ownerStoppedAt: nowIso() };
         if (stop && p.status === 'stopped') return UNCHANGED;
         if (!stop && p.status === 'active') return UNCHANGED;
         return stop
@@ -191,12 +198,30 @@ async function setOwnerStop(ctx: PartyServiceCtx, name: string, stop: boolean): 
 export const stopParty = (ctx: PartyServiceCtx, name: string) => setOwnerStop(ctx, name, true);
 export const resumeParty = (ctx: PartyServiceCtx, name: string) => setOwnerStop(ctx, name, false);
 
-/** Delete a party: its keys and tokens end at once, then every share it held. */
+/**
+ * End the prepaid contracts a deleted party bought (services/exchange/party-buy.ts). A contract is keyed
+ * on the party's name, so one left active would be there for the next party of the name.
+ */
+async function endContractsOf(ctx: PartyServiceCtx, removed: PartyRecord): Promise<void> {
+    const { storage, config } = ctx.deps;
+    const ref = partyRefOf(ctx.caller.owner, removed.name, config.nodeId);
+    for (const c of await partySharesOf(storage, ctx.caller.ownerGhii, removed, config.nodeId)) {
+        const bought = shareMetaOf(c).contract;
+        const pkg = packageOfPattern(c.dataPattern);
+        if (!bought || !pkg) continue;
+        const { ext, action } = datapackageCoordinate(ctx.caller.owner, pkg);
+        const ent = await readContractForCall(storage, ref, ext, action);
+        if (ent && ent.entitlementId === bought.entitlementId && ent.state !== 'revoked') await revokeEntitlement(storage, ref, ext, action);
+    }
+}
+
+/** Delete a party: its keys and tokens end at once, then its contracts and every share it held. */
 export async function deleteParty(ctx: PartyServiceCtx, name: string): Promise<PartyAnswer<Record<string, unknown>>> {
     const denied = managerRefusal(ctx.caller);
     if (denied) return denied;
     const removed = await removeParty(ctx.deps.storage, ctx.caller.ownerGhii, name);
     if (!removed) return refuse(404, 'NOT_FOUND', `You have no party called "${name}".`);
+    await endContractsOf(ctx, removed);
     const ended = await endShares(ctx.deps.storage, ctx.caller.ownerGhii, c => shareMetaOf(c).partyUid === removed.uid, 'party-deleted');
     emitChange('consent', ctx.caller.ownerGhii);
     return { ok: true, data: { deleted: true, name, uid: removed.uid, shares_ended: ended } };
@@ -239,8 +264,13 @@ export async function readsOfParty(ctx: PartyServiceCtx, name: string, limit?: n
     if (denied) return denied;
     const p = await findParty(ctx.deps.storage, ctx.caller.ownerGhii, name);
     if (!p) return refuse(404, 'NOT_FOUND', `You have no party called "${name}".`);
-    const { entries, dropped } = await partyReads(ctx.deps.storage, ctx.caller.ownerGhii, p.uid, limit);
-    return { ok: true, data: { name, uid: p.uid, reads: entries, total: entries.length, not_kept_this_period: dropped } };
+    const { entries, dropped, lastDropped } = await partyReads(ctx.deps.storage, ctx.caller.ownerGhii, p.uid, limit);
+    return {
+        ok: true, data: {
+            name, uid: p.uid, reads: entries, total: entries.length, not_kept_this_period: dropped,
+            ...(lastDropped ? { last_not_kept_at: lastDropped } : {}),
+        },
+    };
 }
 
 /** The one sentence the AI tells the owner after a share (D3.6). */

@@ -12,6 +12,7 @@
  * @structure subdomainAdminRouter(config, storage)
  * @usage app.use(subdomainAdminRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-22 — The delete passes the config, so an app's own domains follow at once.
  *   v1.1.0 — 2026-09-27 — requireRole('operator') became requireOperatorPrincipal(storage,
  *     OPERATOR_ADMIN_SCOPE) on all four doors, so an agent holding operator:admin may manage the list
  *     (developer decision 2026-09-27). List, validation, create, update and delete moved to
@@ -61,7 +62,7 @@ export function subdomainAdminRouter(config: AimeatConfig, storage: Storage): Ro
 
   // DELETE /v1/admin/subdomains/:subdomain — remove a mapping
   router.delete('/v1/admin/subdomains/:subdomain', ...operatorOnly, async (req, res) => {
-    const out = await deleteSubdomainSite(storage, req.params.subdomain as string);
+    const out = await deleteSubdomainSite(storage, config, req.params.subdomain as string);
     if (!out.ok) { refuse(res, out); return; }
     res.json(success(config.nodeId, { deleted: true, subdomain: out.subdomain }));
   });

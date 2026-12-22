@@ -17,6 +17,8 @@
  *   resolveAppOriginTarget · resolveFrameAppTarget · appRecordForAuthorize
  * @usage const resolved = await resolveAppOriginTarget(config, storage, req.query.origin);
  * @version-history
+ *   2026-12-22 — An own domain binds to its own app only, whatever its label serves now (security review
+ *     portion 30, F-c2f9235fd1).
  *   2026-12-01 — appOriginHostFamily: an app's own address the node verified (services/app-domains/) is
  *     the app family, with the app's own label, so the grant redirect check, the silent bridge and the
  *     contact picker bind it to its app like the app's address on the app host.
@@ -53,6 +55,7 @@ import type { AppManifest } from '../../storage/types/apps.js';
 import { resolvePublishedPortfolio } from '../portfolio/published.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE, draftBaseLabel, DRAFT_LABEL_SUFFIX } from '../subdomain/names.js';
 import { servedDomain } from '../app-domains/registry.js';
+import { siteOfOrigin, type OriginRequest } from '../subdomain/origin-site.js';
 
 /**
  * A grant target for a portfolio origin reads `portfolio:<username>`. An app target reads
@@ -123,11 +126,11 @@ export type AppOriginTarget =
  * items, findings 1 and 2).
  */
 export async function appOfRequestOrigin(
-  storage: Storage, req: { appOrigin?: boolean; subdomain?: string | null },
+  storage: Storage, req: { appOrigin?: boolean } & OriginRequest,
 ): Promise<{ target: string | null; draft: boolean } | null> {
   if (!req.appOrigin || !req.subdomain) return null;
   const draftOf = draftBaseLabel(req.subdomain);
-  const site = await storage.getSubdomainSite(draftOf ?? req.subdomain);
+  const site = await siteOfOrigin(storage, req, draftOf ?? req.subdomain);
   const target = site && site.enabled && site.kind === 'app' ? site.target : null;
   return { target, draft: draftOf !== null };
 }
@@ -158,8 +161,9 @@ export async function resolveAppOriginTarget(
     const draftOf = draftBaseLabel(family.label);
     const sub = draftOf ?? family.label; // single-label per-app subdomain only (appOriginHostFamily)
 
-    // Subdomain → the app it serves. This binding is what ties a token to one app's origin.
-    const site = await storage.getSubdomainSite(sub);
+    // Subdomain → the app it serves. This binding is what ties a token to one app's origin. An own
+    // domain binds to its own app only, whatever its label serves now (services/subdomain/origin-site.ts).
+    const site = await siteOfOrigin(storage, { appDomain: servedDomain(host) }, sub);
     if (!site || !site.enabled || site.kind !== 'app') return { ok: false, error: 'unknown_app' };
     const slash = site.target.indexOf('/');
     if (slash <= 0) return { ok: false, error: 'unknown_app' };

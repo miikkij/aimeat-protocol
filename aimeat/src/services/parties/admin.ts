@@ -5,10 +5,13 @@
  * @description The operator's side of outside parties (plan doc-mvwxcas3dom3, D2.9; regulation (EU)
  *   2022/868 art. 12 (g)): stop any party for abuse and resume it, and the counts the Security page
  *   shows. A party the operator stopped is not resumed by its owner (./service.ts answers 409
- *   STOPPED_BY_OPERATOR). The routes ask requireOperator and the MCP tool askOperator before these run.
+ *   STOPPED_BY_OPERATOR), and a party its owner stopped is not resumed by the operator (409
+ *   STOPPED_BY_OWNER; a party both stopped stays stopped by its owner). The routes ask requireOperator and the MCP tool askOperator before these run.
  * @structure operatorSetStop · partySecurityCounts
  * @usage await operatorSetStop(deps, 'alice', 'matti', true, 'scraping');
  * @version-history
+ *   v1.1.0 — 2026-12-22 — The operator's resume ends the operator's stop only (security review portion 30,
+ *     F-63eadc0cf5).
  *   2026-11-04 — No zero counts for a storage without getMemoryByKeysAnyOwner: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D2.9).
@@ -30,15 +33,23 @@ export async function operatorSetStop(
     const account = localAccountName(owner.includes('@') ? owner : `${owner}@${deps.config.nodeId}`);
     if (!account) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No account ${owner} on this node.` };
     const ownerGhii = `${account}@${deps.config.nodeId}`;
+    // Each side ends its own stop only: the owner's stop stays when the operator resumes the party.
+    let ownersStop = false;
     const after = await changeParty(deps.storage, ownerGhii, name, p => {
+        ownersStop = false;
         if (stop) {
             if (p.status === 'stopped' && p.stoppedBy === 'operator') return UNCHANGED;
-            return { ...p, status: 'stopped', stoppedBy: 'operator', stoppedAt: new Date().toISOString(), ...(reason ? { stopReason: reason.slice(0, 500) } : {}) };
+            const ownerStoppedAt = p.status === 'stopped' ? p.stoppedAt ?? new Date().toISOString() : undefined;
+            return { ...p, status: 'stopped', stoppedBy: 'operator', stoppedAt: new Date().toISOString(), ownerStoppedAt, ...(reason ? { stopReason: reason.slice(0, 500) } : {}) };
         }
         if (p.status === 'active') return UNCHANGED;
-        return { ...p, status: 'active', stoppedBy: undefined, stoppedAt: undefined, stopReason: undefined };
+        if (p.stoppedBy !== 'operator') { ownersStop = true; return UNCHANGED; }
+        return p.ownerStoppedAt
+            ? { ...p, stoppedBy: 'owner', stoppedAt: p.ownerStoppedAt, ownerStoppedAt: undefined, stopReason: undefined }
+            : { ...p, status: 'active', stoppedBy: undefined, stoppedAt: undefined, stopReason: undefined };
     });
     if (!after) return { ok: false, status: 404, code: 'NOT_FOUND', message: `The account ${account} has no party called "${name}".` };
+    if (ownersStop) return { ok: false, status: 409, code: 'STOPPED_BY_OWNER', message: `The account ${account} stopped this party itself, so only that account resumes it.` };
     emitChange('consent', ownerGhii);
     return { ok: true, data: { owner: account, party: partyView(after, partyRefOf(account, name, deps.config.nodeId)) } };
 }

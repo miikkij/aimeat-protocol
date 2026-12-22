@@ -20,7 +20,8 @@
  *
  *   SIGN-IN LINKS (POST /v1/ghii/magic-link) count the same way, with a number the operator sets:
  *   rate_limits.sign_in_link_recipient, default 10 an hour per address (takeSignInLinkMail). Over it the
- *   route gives its usual answer and sends nothing; a link mailed before still works.
+ *   route gives its usual answer and sends nothing; a link mailed before still works. The sign-in links
+ *   of an app's own users (services/app-parties/service.ts sendLink) are on the same count.
  *
  *   PER PROCESS, like every limiter here (services/rate-buckets.ts).
  * @structure SIGN_IN_MAIL_LIMIT · SignInMailKind · takeSignInMail(kind, key) · recipientKey(address) ·
@@ -28,6 +29,7 @@
  * @usage
  *   if (takeSignInMail('reset', recipientKey(to)).ok) await sendMail(...);
  * @version-history
+ *   2026-12-22 — Header only: the links of an app's own users count here too (F-818fd414cd).
  *   2026-12-15 — Initial (F-41c0b50763, F-8e53b7f33a); sign-in links per address, a setting (lead u004).
  */
 import { createHash } from 'node:crypto';

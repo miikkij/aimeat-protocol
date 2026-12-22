@@ -13,15 +13,18 @@
  * @structure
  *   - NODE_APEX_LABELS            — the fixed names
  *   - isNodeApexLabel(label, cfg) — a fixed name, or the label of a configured node host
+ *   - looksLikeNodeName(label, cfg, reserved) — a punycode label a person reads as a node name
  *   - nodeLabelAppOrigin(cfg, label, originalUrl) — the per-app origin address for that label, or null
  * @usage import { isNodeApexLabel, nodeLabelAppOrigin } from './node-labels.js';
  * @version-history
+ *   v1.1.0 — 2026-12-22 — looksLikeNodeName (security review portion 30, F-3543b5f2eb).
  *   v1.0.2 — 2026-10-25 — nodeLabelAppOrigin also answers for a publisher's label (secaudit2026oct22).
  *   v1.0.1 — 2026-10-25 — Moved unchanged from routes/ to services/: services/subdomain-sites.ts reads
  *     it, and a service does not import a route (check:deps).
  *   v1.0.0 — 2026-10-24 — Initial (secaudit2026oct22, subdomains.ts app-label-served-on-apex-namespace).
  */
 import type { AimeatConfig } from '../../config.js';
+import { readsLikeAny } from './lookalike.js';
 
 /**
  * Names a visitor takes for the node's own sign-in, account, payment or support pages. A page on
@@ -46,16 +49,25 @@ function labelUnderApex(host: string, apexHost: string): string | null {
   return label && !label.includes('.') ? label : null;
 }
 
+/** The labels of the node's configured host families. A baseUrl that is not a URL has none. */
+function nodeHostLabels(config: HostConfig): string[] {
+  if (!URL.canParse(config.baseUrl)) return [];
+  const apexHost = new URL(config.baseUrl).hostname.toLowerCase();
+  return [config.appHost, config.portfolioHost, config.coHost, config.pageHost]
+    .map(host => labelUnderApex((host || '').toLowerCase(), apexHost)).filter((l): l is string => l !== null);
+}
+
 /** True when `label` is a node name: a fixed one, or the label of a configured node host family. */
 export function isNodeApexLabel(label: string, config: HostConfig): boolean {
-  if (NODE_APEX_LABELS.has(label)) return true;
-  // A baseUrl that is not a URL has no host families.
-  if (!URL.canParse(config.baseUrl)) return false;
-  const apexHost = new URL(config.baseUrl).hostname.toLowerCase();
-  for (const host of [config.appHost, config.portfolioHost, config.coHost, config.pageHost]) {
-    if (labelUnderApex((host || '').toLowerCase(), apexHost) === label) return true;
-  }
-  return false;
+  return NODE_APEX_LABELS.has(label) || nodeHostLabels(config).includes(label);
+}
+
+/**
+ * True when a person may read a punycode label as a node name (./lookalike.ts) or as one of `reserved`.
+ * Asked for a label the node assigns to a publisher's app; an operator may still map one by hand.
+ */
+export function looksLikeNodeName(label: string, config: HostConfig, reserved: Iterable<string> = []): boolean {
+  return readsLikeAny(label, [...NODE_APEX_LABELS, ...nodeHostLabels(config), ...reserved]);
 }
 
 /**

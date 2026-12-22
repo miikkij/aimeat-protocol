@@ -7,13 +7,15 @@
  *   AppPartyData table (storage/types/app-parties.ts), never one row per field. The party names only the
  *   collection; the node puts the party's uid in the row, so a party reads and writes its own rows and
  *   nothing else, and reads with `shared` the collections the app shares to all its parties (party uid
- *   APP_PARTY_SHARED). The owner, or the app's own token, writes the shared ones.
+ *   APP_PARTY_SHARED). The app's owner and the people who may publish it write the shared ones.
  *
  *   Until 2026-11-15 each collection was a memory key under the app owner's GHII, which counted toward
  *   the owner's own key budget; ./move-to-tables.ts moved them.
  * @structure getPartyData · putPartyData · deletePartyData · putSharedData
  * @usage const out = await getPartyData(deps, ctx, 'cart', { shared: false });
  * @version-history
+ *   v1.2.0 — 2026-12-22 — A shared collection is written by the app's owner and its publishers; the app's
+ *     token of any signed-in visitor wrote it (security review portion 30, F-96604a6eff).
  *   v1.1.0 — 2026-11-15 — The collections are AppPartyData rows; the collection count and the write are
  *     one transaction (storage putAppPartyData).
  *   2026-11-04 — The collection count reads at most MAX_PARTY_COLLECTIONS meta rows, no values
@@ -24,7 +26,7 @@ import { APP_PARTY_SHARED, type Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { rosterContext, rosterBucketOf, type RosterCaller } from '../app/roster-context.js';
 import { done, refuse, type AppOpOutcome } from '../app/op-outcome.js';
-import { tokenOfThisApp } from '../app/record-keys.js';
+import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
 import { DATA_KEY_RE, MAX_PARTY_COLLECTIONS, MAX_PARTY_VALUE_BYTES } from './contract.js';
 import type { AppPartyCtx } from './service.js';
 
@@ -67,12 +69,20 @@ export async function deletePartyData(deps: Deps, ctx: AppPartyCtx, key: string)
     return done({ key, deleted: await deps.storage.deleteAppPartyData(ctx.appId, ctx.party.uid, key) });
 }
 
-/** Write a collection the app shares to every party of it: the app's owner, or its own token. */
+/**
+ * Write a collection the app shares to every party of it: the app's owner (in person, an agent of
+ * theirs, or signed in to the app) and a person who may publish the app. The app's token names the app
+ * AND the person signed in to it, and it carries that person's standing only: a visitor's token of this
+ * app is not the app's owner.
+ */
 export async function putSharedData(deps: Deps, caller: RosterCaller, ref: { owner: string; filename: string }, key: string, value: unknown): Promise<AppOpOutcome> {
     if (!DATA_KEY_RE.test(key)) return badKey();
     const c = await rosterContext(deps.storage, deps.config, caller, ref.owner, ref.filename);
     if (!c.ok) return c;
-    if (!c.isOwner && !tokenOfThisApp(caller, c.appId)) return refuse(403, 'FORBIDDEN', 'Only the app\'s owner, or the app itself, writes what it shares to the people registered to it.');
+    if (!c.isOwner) {
+        const dev = await effectiveDevLevel(deps.storage, { owner: c.owner, filename: c.filename, principal: c.callerGaii });
+        if (!mayAct(dev?.level, 'publish')) return refuse(403, 'FORBIDDEN', 'Only the app\'s owner, and the people the owner lets publish the app, write what it shares to the people registered to it.');
+    }
     const bytes = sizeOf(value);
     if (bytes > MAX_PARTY_VALUE_BYTES) return refuse(413, 'TOO_LARGE', `One collection holds at most ${MAX_PARTY_VALUE_BYTES / 1024} kB.`);
     if (value === null) return done({ key, deleted: await deps.storage.deleteAppPartyData(c.appId, APP_PARTY_SHARED, key) });

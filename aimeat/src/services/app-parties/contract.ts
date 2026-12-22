@@ -28,6 +28,7 @@
  *   fromPartyRow · emailHashOf · appPartyView · PARTY_DATA_PREFIX · partyDataKey · sharedDataKey · DATA_KEY_RE
  * @usage const v = parseAppPartiesValue(rec?.value);
  * @version-history
+ *   2026-12-22 — A link carries the seed its token is derived from (security review portion 30, F-818fd414cd).
  *   v1.2.0 — 2026-11-15 — The parties leave the memory record for the AppParty table; the cap is the
  *     node setting consent.app_party_max (10 000 by default) in place of MAX_APP_PARTIES = 1000.
  *     pendingSinceOf, liveRuleOf, toPartyRow and fromPartyRow carry stalePending's rule to the rows.
@@ -66,8 +67,12 @@ export interface AppPartyRecord extends Omit<PartyRecord, 'status'> {
     /** SHA-256 of the lowercased address, to find the party by it. */
     emailHash: string;
     verifiedAt: string | null;
-    /** The one open link: its SHA-256, what it does and until when. */
-    link: { hash: string; purpose: 'verify' | 'signin'; expiresAt: string } | null;
+    /**
+     * The one open link: its SHA-256, what it does and until when. `seed`: what the link's token is
+     * derived from with a key of the node (./service.ts linkToken), so a request made while the link is
+     * open mails the same link again. A link made before 2026-12-22 has none and is replaced.
+     */
+    link: { hash: string; purpose: 'verify' | 'signin'; expiresAt: string; seed?: string } | null;
     /** A token carries this; a sign-out or a removal raises it, and every older token ends. */
     epoch: number;
 }

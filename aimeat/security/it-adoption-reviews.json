@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:40fee4cd8e29d64d6154150f"
+      "digest": "sha256:5d9786073fbc02b5ffe8e737"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -229,7 +229,7 @@
       "digest": "sha256:e3bca54c60c36713d4165e12"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -271,7 +271,7 @@
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:2a93297a987a2e642c3ce684"
+      "digest": "sha256:63664bb0f15ba7f3f1aa7db8"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2026-12-21",
@@ -333,7 +333,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:0bb127324900504a51923eb0"
+      "digest": "sha256:5f82a08e697edd50de618c5d"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -388,7 +388,7 @@
       "digest": "sha256:c7f6dc3ef23eba5885c20636"
     },
     "19-microsoft-copilot-studio.md": {
-      "reviewedOn": "2026-12-18",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/protected-resource.ts",
         "aimeat/src/mcp/oauth-metadata.ts",
@@ -398,7 +398,7 @@
         "aimeat/src/mcp/oauth-jwt-bearer.ts",
         "aimeat/src/tool-catalog/surfaces.ts"
       ],
-      "digest": "sha256:32d58e88ff1686873e0fd179"
+      "digest": "sha256:4a38225403a66abc358b6fe1"
     }
   },
   "fileDigests": {
@@ -423,7 +423,7 @@
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403",
       "aimeat/Dockerfile": "43e958540ec9fb9d",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "docs/operations/production-deployment.md": "9c9d3125d2b9ef88",
+      "docs/operations/production-deployment.md": "84b61bf6e32b762d",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "e792e25e21899bfb",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
@@ -632,7 +632,7 @@
       "aimeat/src/services/config/strictness.ts": "6e3518f9a2629778"
     },
     "15-operations-runbook.md": {
-      "docs/operations/production-deployment.md": "9c9d3125d2b9ef88",
+      "docs/operations/production-deployment.md": "84b61bf6e32b762d",
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403"
     },
     "16-known-limitations.md": {
@@ -688,14 +688,14 @@
       "aimeat/src/mcp/oauth.ts": "6c90527fac1e14f2",
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
-      "aimeat/src/middleware/rate-limit.ts": "404690c7b00408d5",
+      "aimeat/src/middleware/rate-limit.ts": "758f7e3f3d80c740",
       "aimeat/src/services/ai-jobs/service.ts": "41f763a75666368e",
       "aimeat/src/services/config/apply.ts": "a50009bed31d0cf1",
       "aimeat/src/services/operator/access-audit.ts": "6a6ef13e19197094",
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "7edc99f6692c9862",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "3a657627fd087853",
+      "aimeat/security/process-local-baseline.json": "091f30f5f83239b3",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
@@ -710,7 +710,7 @@
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97"
     },
     "19-microsoft-copilot-studio.md": {
-      "aimeat/src/services/protected-resource.ts": "470ef7650067c6d2",
+      "aimeat/src/services/protected-resource.ts": "35d9add248010a02",
       "aimeat/src/mcp/oauth-metadata.ts": "8874b035675f422c",
       "aimeat/src/mcp/unauthenticated-answer.ts": "82f4baeec2605f1b",
       "aimeat/src/services/oauth/client-metadata.ts": "b34fe2cc17e15dbe",

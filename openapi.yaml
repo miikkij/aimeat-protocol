@@ -546,11 +546,11 @@ components:
               value: { type: string }
               why: { type: string, enum: [ownership, points_here] }
         cname_instead: { type: object, nullable: true, description: 'For a name under the owner''s own domain, one CNAME that may replace the A and AAAA records.' }
-        dns: { type: object, nullable: true, description: 'What the last check saw: checked_at, txt, points_here, a, aaaa, cname, foreign, error, seen.' }
+        dns: { type: object, nullable: true, description: 'What the last check saw: checked_at, txt, points_here, a, aaaa, cname, foreign, more, error, seen. At most 20 addresses of a kind are given, and `more` counts the rest. An address of an internal network that is not this server''s reads "private address", and cname is then null.' }
         next_check_at: { type: string, format: date-time }
         verified_at: { type: string, nullable: true, format: date-time }
-        approval: { type: object, description: 'required, status (not_needed, waiting, approved, declined), reason, until, under, decided_by, decided_at, note.' }
-        certificate: { type: object, description: 'status (none, issued, failed), issued_at, expires_at, last_error, next_try_at.' }
+        approval: { type: object, description: 'required, status (not_needed, waiting, approved, declined), request_id (names this request in a decision; null when none is needed), reason, until, under, decided_by, decided_at, note.' }
+        certificate: { type: object, description: 'status (none, issued, failed), issued_at, expires_at, last_error, next_try_at. An operator reads the certificate task''s own error in last_error; the owner reads what they can check.' }
         failing_since: { type: string, nullable: true, format: date-time }
         suspended: { type: object, nullable: true }
         added_by: { type: string }
@@ -34187,6 +34187,7 @@ paths:
         '409': { description: 'ALREADY_COMPLETED or PURCHASE_BUSY' }
         '410': { description: 'PURCHASE_EXPIRED (the hour passed and no payment was made for the purchase)' }
         '422': { description: 'HANDLER_MISMATCH or UNKNOWN_PAYMENT_HANDLER' }
+        '429': { description: 'TOO_MANY_TRIES: one purchase takes 30 tries an hour, and one network address 300 over every purchase. The purchase stays as it is; Retry-After says when to try again' }
         '503': { description: 'TRY_AGAIN (the webhook completed the purchase and its answer could not be made just now; nothing was delivered, send the same request again)' }
   /v1/exchange/purchases/{id}:
     get:
@@ -37483,7 +37484,8 @@ paths:
       description: |
         For the party itself, with HTTP Basic or a party token: its name and kind, and every share it
         holds, live ones first, with the package's title, the purpose, the end, whether the terms are
-        accepted, and the address of the share's connection file.
+        accepted, and the address of the share's connection file. An ended share has the package's name
+        as its title.
       tags: [Parties]
       security: [{ PartyBasicAuth: [] }, { PartyTokenAuth: [] }]
       responses:
@@ -37575,7 +37577,7 @@ paths:
     delete:
       operationId: deleteParty
       summary: Delete a party
-      description: Its keys and tokens end at once (the next request is 401), then every share it held (status revoked, ended_reason party-deleted). A party made later under the same name has a new uid and none of it.
+      description: Its keys and tokens end at once (the next request is 401), then the prepaid contracts it bought and every share it held (status revoked, ended_reason party-deleted). A party made later under the same name has a new uid and none of it.
       tags: [Parties]
       security: [{ BearerAuth: [] }]
       responses:
@@ -37735,15 +37737,18 @@ paths:
       summary: What the party read, and what was refused
       description: |
         The party's entries of the owner's read log (`party-reads.<yyyy-mm>`, this month and last),
-        newest first: `{ at, share, party, uid, what, rows?, verdict: served | refused, code? }`. A
-        month keeps at most 4000 entries; past that they are counted in `not_kept_this_period`.
+        newest first: `{ at, share, party, uid, what, rows?, verdict: served | refused, code?, times? }`
+        (`times`: how often the same refusal came within that minute). A month keeps at most 4000
+        entries, and every party keeps a share of them: in a full month the reads of the party that has
+        the most are counted instead of listed. `not_kept_this_period` counts this party's reads that
+        are not listed, and `last_not_kept_at` is the time of the last of them.
       tags: [Parties]
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
         - { name: limit, in: query, required: false, schema: { type: integer, maximum: 2000 } }
       responses:
-        '200': { description: '`{ name, uid, reads, total, not_kept_this_period }`' }
+        '200': { description: '`{ name, uid, reads, total, not_kept_this_period, last_not_kept_at? }`' }
         '404': { description: NOT_FOUND }
   /v1/receive/{owner}/{name}:
     parameters:
@@ -38061,6 +38066,9 @@ paths:
     post:
       operationId: adminResumeParty
       summary: Resume a party (operator)
+      description: >-
+        Ends the operator's own stop. A party its owner also stopped stays stopped by the owner
+        (`stopped_by: owner` in the answer), and one only the owner stopped answers 409 STOPPED_BY_OWNER.
       tags: [Parties]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -38070,6 +38078,7 @@ paths:
         '200': { description: '`{ owner, party }`' }
         '403': { description: Not the operator (operator:admin) }
         '404': { description: NOT_FOUND }
+        '409': { description: STOPPED_BY_OWNER }
 
   # ── Binary Storage ─────────────────────────────────────────
   /v1/storage:
@@ -49759,7 +49768,9 @@ paths:
         Body `{ prefix?, folder?, only? }`: the keys under `prefix`, the files under `folder`, or
         everything; `only` "keys" or "files" narrows it. It overwrites and adds and never deletes. The
         owner, the owner's agents with `app:write`, and a publisher or full collaborator promote; a
-        drafter is refused 403 `DRAFT_ONLY`. At most 500 items a call: `more` true means call again.
+        drafter is refused 403 `DRAFT_ONLY`. An item the live side already holds with the same content is
+        passed over and counted in `unchanged`. At most 500 items are copied a call: `more` true means
+        call again with the same scope, and it goes on with the rest.
         `stopped` names the item a refusal (a limit) stopped at. Written in the app's audit log as
         `space.promote`.
       tags: [Apps]
@@ -49777,7 +49788,7 @@ paths:
                 folder: { type: string }
                 only: { type: string, enum: [keys, files] }
       responses:
-        '200': { description: '`{ keys, files, more, stopped? }`' }
+        '200': { description: '`{ keys, files, unchanged, more, stopped? }`' }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
@@ -49794,14 +49805,18 @@ paths:
         answers `from` (principal, prefix, the addresses as written), `to` (the folder in the space and
         its address), `files`, `bytes`, `audience` (public when every file is public) and a `sample`;
         `page_changes` lists each old address and its new one. Only the owner and the owner's agents
-        with `app:write` read it.
+        with `app:write` read it. An agent is shown the files it may read where they are: public ones,
+        and with `storage:read` the ones the owner lets it read. The others are counted in `not_taken`
+        with the reason, and so is a manifest it may not read. The manifest's `audience` follows its
+        record: `builders` when the record is not public. `not_taken` names at most 500 addresses in
+        other people's storage; `not_taken_more` counts the rest.
       tags: [Apps]
       security:
         - BearerAuth: []
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: '`{ app_id, page_version, sources, files, bytes, manifest, page_changes, not_taken, missing, next }`' }
+        '200': { description: '`{ app_id, page_version, sources, files, bytes, manifest, page_changes, not_taken, not_taken_more, missing, next }`' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN or SCOPE_DENIED' }
         '404': { description: APP_NOT_FOUND }
@@ -49811,12 +49826,15 @@ paths:
       description: >-
         Body `{ sources? }`: the sources to take, each by the `from.prefix` the plan answered; none named
         takes every source. Copies each file into the live side (a file already copied with the same
-        size is skipped), declares each folder in the data map's `space.parts`, copies the manifest to
+        content is skipped), declares each folder in the data map's `space.parts` (one that holds a file
+        that is not public is declared for the builders before the first file is copied, and `stopped`
+        says `PART_IS_OPEN` when the data map opens a folder below it), copies the manifest to
         the space key `assets` with its addresses rewritten, records the copied sources in the space key
         `adopt.sources` and writes a draft of the page with only the old addresses replaced. It never
         publishes; an app that already has a draft keeps it, and `draft.replacements` lists what to
         replace. At most 500 files a call: `more` true means call again. Written in the app's audit log
-        as `space.adopt`. The originals stay.
+        as `space.adopt`. The originals stay. An agent needs `app:write` and `memory:write`, and copies
+        the files the plan shows it; `not_taken` names what was left out.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -49830,7 +49848,7 @@ paths:
               properties:
                 sources: { type: array, items: { type: string }, maxItems: 50 }
       responses:
-        '200': { description: '`{ copied, skipped, bytes, more, stopped?, parts, manifest, draft }`' }
+        '200': { description: '`{ copied, skipped, bytes, more, stopped?, parts, manifest, not_taken, draft }`' }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN or SCOPE_DENIED' }
@@ -49842,7 +49860,8 @@ paths:
       summary: Delete the originals of an app's content that a copy moved into its space
       description: >-
         Body `{ sources? }`, as for the copy. Deletes only originals a copy recorded, and of those only
-        the files whose copy is in the live space with the same size; the others are answered in `kept`.
+        the files whose copy is in the live space with the same content; the others are answered in
+        `kept` with the reason. An agent needs `app:write` and `storage:write`.
         Refused 409 `STILL_NAMED` while the published page still names a source. When the space holds
         the manifest's copy, the owner's old manifest key is removed (`manifest_removed`). Written in the
         app's audit log as `space.adopt_release`.
@@ -49906,7 +49925,9 @@ paths:
         members (the app's roster) or builders. A space with `onePerUser` keeps one row per person and
         an append replaces it; with `keep` higher or lower the better `rankBy` value stays, and `kept`
         counts the rows that did not beat it. The space's `schema` binds every body; one bad row writes
-        nothing. The bytes count in the app space quota, past which the app's owner pays.
+        nothing. The bytes count in the app space quota. Past it the app's owner pays for the builders'
+        rows, and a row of anybody else is refused 413 `QUOTA_EXCEEDED`. A person's rows a minute count
+        every row written, a replaced one and one removed since too.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -50533,11 +50554,16 @@ paths:
         and tells the owner when it is live. The app's first address is primary. Where an operator
         approves (`mode` operator), `reason` is required, `until` may end it, and the answer is 202
         `outcome` requested; elsewhere 201 `outcome` added and the operators are told. Adding a
-        declined or ended address of the same app asks again (202 `outcome` asked_again). Refusals:
+        declined or ended address of the same app asks again (202 `outcome` asked_again). When another
+        account's app has the name, the 409 DOMAIN_TAKEN message names the TXT record that proves the
+        caller holds it; once that record is in DNS and the other account's is not, the same call
+        gives the caller the domain. A domain an operator suspended comes back suspended, whoever adds
+        it, until an operator resumes it. Refusals:
         400 INVALID_DOMAIN, 400 DOMAIN_OF_THIS_NODE, 400 REASON_REQUIRED, 400 INVALID_INPUT, 403
         APP_DOMAINS_OFF, 403 APP_HIDDEN, 409 DOMAIN_TAKEN, 409 DOMAIN_ALREADY_ADDED, 409
         TOO_MANY_DOMAINS, 409 NO_APP_ADDRESS, 422 NOT_A_PAGE, 503 APP_DOMAINS_NOT_SET_UP, 404 for an
-        unknown app or another account's.
+        unknown app or another account's, 429 RATE_LIMITED past three times `max_per_owner` adds a day
+        (at least 60) per caller.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -50574,7 +50600,8 @@ paths:
         '400': { description: 'INVALID_DOMAIN, DOMAIN_OF_THIS_NODE, REASON_REQUIRED or INVALID_INPUT' }
         '403': { description: APP_DOMAINS_OFF or APP_HIDDEN }
         '404': { description: "Unknown app, or not the caller's" }
-        '409': { description: 'DOMAIN_TAKEN, DOMAIN_ALREADY_ADDED, TOO_MANY_DOMAINS or NO_APP_ADDRESS' }
+        '409': { description: 'DOMAIN_TAKEN (`error.details.proof` is the TXT record, `name` and `value`, that proves another account''s domain is the caller''s), DOMAIN_ALREADY_ADDED, TOO_MANY_DOMAINS or NO_APP_ADDRESS' }
+        '429': { description: RATE_LIMITED }
         '503': { description: APP_DOMAINS_NOT_SET_UP }
     patch:
       operationId: setAppDomains
@@ -50620,7 +50647,8 @@ paths:
       summary: Check one address's DNS records now
       description: >-
         Runs the node's DNS check at once instead of at the next due time, and answers the address
-        with what was seen. 404 for an address not of this app or not the caller's.
+        with what was seen. 404 for an address not of this app or not the caller's, 429 RATE_LIMITED
+        past 30 checks and removals a minute per caller.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -50643,14 +50671,16 @@ paths:
                         properties:
                           domain: { $ref: '#/components/schemas/AppDomain' }
         '404': { description: Unknown address }
+        '429': { description: RATE_LIMITED }
   /v1/apps/{owner}/{filename}/domains/{domain}:
     delete:
       operationId: removeAppDomain
       summary: Remove one of the app's addresses
       description: >-
         The app stops answering at the address at once, and the server's certificate task removes its
-        certificate. When the primary one goes, the oldest one left becomes primary. 404 for an
-        address that is not the caller's.
+        certificate, when it had got one. When the primary one goes, the oldest one left becomes
+        primary. 404 for an address that is not of this app or not the caller's, 429 RATE_LIMITED past
+        30 checks and removals a minute per caller.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -50683,7 +50713,7 @@ paths:
         token, the route answers 404. `issue`: names to get a certificate for (their DNS points here
         and, where an operator approves, they are approved; a failed one waits longer each time, up
         to a day). `keep`: names whose certificate end date the task reports. `remove`: names whose
-        certificate the task deletes.
+        certificate the task deletes, only ones it reported a certificate for before.
       tags: [Apps]
       responses:
         '200':
@@ -50709,7 +50739,8 @@ paths:
       description: >-
         One result per name: issued (with `expires_at`), failed (with `error`), present (the
         certificate is there; `expires_at`), absent (the server holds none for a name the node thought
-        had one) or removed. The run counts as the task's last run on the admin page; no run for 6 hours
+        had one) or removed. A result the node did not ask for (a certificate for a name nobody
+        proved, an end date for one it knows no certificate of) is not applied and not counted. The run counts as the task's last run on the admin page; no run for 6 hours
         opens an incident on the Security page. Same token rule as the GET.
       tags: [Apps]
       requestBody:
@@ -51119,7 +51150,9 @@ paths:
       description: >-
         The node's `mode` and `policy`, whether it is `ready`, the addresses owners' records point at,
         `counts` (all, live, waiting_operator, waiting_owner, failing, expiring, suspended), `task`
-        (the certificate task's last run and whether it is `late`) and `domains`. `state` narrows the
+        (the certificate task's last run and whether it is `late`), `kept_suspensions` (names an
+        operator suspended whose address was removed since; each comes back suspended when somebody
+        adds it, until an operator resumes it) and `domains`. `state` narrows the
         list; waiting_operator is the approval queue. Reserved to the node operator; an operator's agent
         also needs the scope `operator:admin`.
       tags: [Admin]
@@ -51145,6 +51178,15 @@ paths:
                           ready: { type: boolean }
                           counts: { type: object, additionalProperties: { type: integer } }
                           task: { type: object }
+                          kept_suspensions:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                domain: { type: string }
+                                display: { type: string, description: The form a person reads. }
+                                at: { type: string, format: date-time, description: When an operator suspended it. }
+                                reason: { type: string }
                           domains: { type: array, items: { $ref: '#/components/schemas/AppDomain' } }
         '403': { description: Not an operator }
   /v1/admin/app-domains/{domain}:
@@ -51169,8 +51211,9 @@ paths:
       description: >-
         Approving before the DNS is right is allowed; the address then opens once its records are
         found. A decline needs `note`, which the owner reads. The owner is told either way. 400
-        NOTE_REQUIRED or INVALID_INPUT, 409 NOT_NEEDED (no approval on this node for it) or
-        ALREADY_DECIDED, 404 for an unknown address. Reserved to the node operator; an operator's agent
+        NOTE_REQUIRED or INVALID_INPUT, 409 NOT_NEEDED (no approval on this node for it),
+        ALREADY_DECIDED or REQUEST_CHANGED (`request_id` names an earlier request than the one that
+        waits now; nothing is decided), 404 for an unknown address. Reserved to the node operator; an operator's agent
         also needs the scope `operator:admin`.
       tags: [Admin]
       security:
@@ -51186,17 +51229,19 @@ paths:
               properties:
                 decision: { type: string, enum: [approve, decline] }
                 note: { type: string, maxLength: 500 }
+                request_id: { type: string, description: 'approval.request_id of the request that was read, so the decision reaches that request and no later one.' }
       responses:
         '200': { description: Decided }
         '400': { description: NOTE_REQUIRED or INVALID_INPUT }
         '404': { description: Unknown address }
-        '409': { description: NOT_NEEDED or ALREADY_DECIDED }
+        '409': { description: 'NOT_NEEDED, ALREADY_DECIDED or REQUEST_CHANGED' }
   /v1/admin/app-domains/{domain}/suspend:
     post:
       operationId: adminSuspendAppDomain
       summary: Suspend an app address at once (operator)
       description: >-
-        The app stops answering there; the owner's settings stay and the owner reads `reason`. 400
+        The app stops answering there; the owner's settings stay and the owner reads `reason`. The
+        suspension stands when the address is removed and added again, by any account. 400
         REASON_REQUIRED, 404 for an unknown address. Reserved to the node operator; an operator's agent
         also needs the scope `operator:admin`.
       tags: [Admin]
@@ -51221,7 +51266,9 @@ paths:
       operationId: adminResumeAppDomain
       summary: Serve a suspended app address again (operator)
       description: >-
-        The address is checked again at once. 409 NOT_SUSPENDED, 404 for an unknown address. Reserved to
+        The address is checked again at once. A name in `kept_suspensions` has no address: its
+        suspension is lifted and the answer is `released`, the name. 409 NOT_SUSPENDED, 404 for an
+        unknown address. Reserved to
         the node operator; an operator's agent also needs the scope `operator:admin`.
       tags: [Admin]
       security:
@@ -52965,9 +53012,16 @@ paths:
         opened the signup (under apps-ask, and the operator approved it). 503 MAIL_NOT_CONFIGURED on a
         node that sends no mail. A new address makes a pending person party of the app's owner,
         `party:<owner>/ap-<hex>@<node>`, and mails a link to the app's address with
-        `?aimeat_party_link=`, good for 30 minutes and once. The answer is the same 202 for an address
-        already registered, so it says nothing about who is. Browser: AIMEAT.parties.signUp(email).
-        A pending signup holds its place in the app's 1000 people for consent.app_party_pending_hours
+        `?aimeat_party_link=`, good for 30 minutes after the last mail and once. The answer is the same
+        202 for an address already registered, and goes out before the mail does, so neither it nor its
+        time says who is. An app that is full answers 429 TOO_MANY_PARTIES for every address; a person
+        who has registered uses the sign-in. An app the operator hid answers 404 as a missing one, and
+        403 ACCOUNT_DISABLED while the owner's account is deactivated. Browser: AIMEAT.parties.signUp(email).
+        A link is mailed to one person once a minute at most, and to one address
+        rate_limits.sign_in_link_recipient times an hour (10) over the node, its own sign-in links
+        included; past that the answer is the same and nothing is mailed. A request made while a link is
+        open mails the same link again.
+        A pending signup holds its place among the app's people for consent.app_party_pending_hours
         (AIMEAT_APP_PARTY_PENDING_HOURS, 24) after its last link; the next new signup drops the ones past
         it. One network address may sign up consent.app_party_signups_per_hour times an hour over every
         app (AIMEAT_APP_PARTY_SIGNUPS_PER_HOUR, 30; 0 = no limit); past it 429 RATE_LIMITED with Retry-After.
@@ -52984,7 +53038,7 @@ paths:
       responses:
         '202': { description: '`{ sent: true, note }`' }
         '400': { description: INVALID_INPUT }
-        '403': { description: 'PARTY_REGISTRATION_OFF or PARTY_REGISTRATION_CLOSED' }
+        '403': { description: 'PARTY_REGISTRATION_OFF, PARTY_REGISTRATION_CLOSED or ACCOUNT_DISABLED' }
         '404': { description: No such app }
         '429': { description: 'TOO_MANY_PARTIES, or RATE_LIMITED (consent.app_party_signups_per_hour)' }
         '503': { description: MAIL_NOT_CONFIGURED }
@@ -52992,7 +53046,11 @@ paths:
     post:
       operationId: appPartySignin
       summary: A registered person asks for a new sign-in link
-      description: The same 202 whether or not the address is registered. 403 PARTY_REGISTRATION_OFF when the node lets nobody register.
+      description: |
+        The same 202 whether or not the address is registered, before any mail goes out. The link and its
+        limits per address are the signup's. 403 PARTY_REGISTRATION_OFF when the node lets nobody
+        register. One network address may ask consent.app_party_signups_per_hour times an hour over every
+        app, on a count of its own beside the signup's; past it 429 RATE_LIMITED with Retry-After.
       tags: [Apps]
       security: [{}]
       parameters:
@@ -53005,7 +53063,9 @@ paths:
             schema: { type: object, required: [email], properties: { email: { type: string }, lang: { type: string } } }
       responses:
         '202': { description: '`{ sent: true, note }`' }
-        '403': { description: PARTY_REGISTRATION_OFF }
+        '403': { description: PARTY_REGISTRATION_OFF or ACCOUNT_DISABLED }
+        '404': { description: No such app }
+        '429': { description: 'RATE_LIMITED (consent.app_party_signups_per_hour)' }
         '503': { description: MAIL_NOT_CONFIGURED }
   /v1/apps/{owner}/{filename}/parties/verify:
     post:
@@ -53016,7 +53076,8 @@ paths:
         answers a purpose token (`aimeat_party_…`, `typ: party`) that names this app: it opens this
         app's party endpoints only, never a node session and never another app (lead decision L2). It
         lasts 7 days and ends at a sign-out or a removal. A used, expired or unknown link is 401
-        LINK_INVALID. A later passkey sign-in is an extension point, not built.
+        LINK_INVALID. A later passkey sign-in is an extension point, not built. One network address may
+        open consent.app_party_signups_per_hour links an hour, on a count of its own.
       tags: [Apps]
       security: [{}]
       parameters:
@@ -53030,7 +53091,9 @@ paths:
       responses:
         '200': { description: '`{ token, token_type, expires_in, party, role }`' }
         '401': { description: LINK_INVALID }
-        '403': { description: PARTY_REGISTRATION_OFF }
+        '403': { description: PARTY_REGISTRATION_OFF or ACCOUNT_DISABLED }
+        '404': { description: No such app }
+        '429': { description: 'RATE_LIMITED (consent.app_party_signups_per_hour)' }
   /v1/apps/{owner}/{filename}/parties/me:
     get:
       operationId: appPartyMe
@@ -53209,7 +53272,10 @@ paths:
     put:
       operationId: appPartyDataSharedPut
       summary: Write a collection the app shares to every registered person
-      description: The app's owner (app:write) or the app's own token. `{ value }`; a null value deletes it.
+      description: >-
+        The app's owner, in person, through an agent with app:write or signed in to the app, and a person
+        the owner lets publish the app. The app's own token carries the rights of the person signed in, so
+        a visitor's is refused 403. `{ value }`; a null value deletes it.
       tags: [Apps]
       security: [{ BearerAuth: [] }]
       parameters:

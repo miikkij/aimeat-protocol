@@ -29,6 +29,7 @@
  *   import { buildProtectedResourceMetadata } from '../services/protected-resource.js';
  *   res.json(await buildProtectedResourceMetadata(req, config, storage));
  * @version-history
+ *   2026-12-22 — An own domain names its own app only (services/subdomain/origin-site.ts).
  *   2026-12-18 — Every MCP address has its own document: mcpPathOf(req) names the address a request
  *     was made to (`/v1/mcp`, `/mcp`, `/v2/mcp/<role>`), and mcpResourceMetadata and
  *     mcpResourceMetadataUrl take it. A 401 on `/v2/mcp/primitives` named the `/v1/mcp` document,
@@ -61,6 +62,7 @@ import { localAccountName } from '../utils/gaii.js';
 import { stripTrailingSlashes } from '../utils/url-validator.js';
 import { tagAttributes } from '../utils/html-tag-scan.js';
 import { cached, TTL } from './cache.js';
+import { siteOfOrigin, type OriginRequest } from './subdomain/origin-site.js';
 
 /** The document served at `/.well-known/oauth-protected-resource` (RFC 9728 + AIMEAT extension). */
 export interface ProtectedResourceMetadata {
@@ -193,9 +195,9 @@ export function appScopesOf(html: string): { scopes: string[]; declared: boolean
     : { scopes: [...DEFAULT_APP_SCOPES], declared: false };
 }
 
-/** Resolve the published app a mapped app subdomain serves, or null. */
-async function appOfSubdomain(storage: Storage, subdomain: string): Promise<AppRecord | null> {
-  const site = await storage.getSubdomainSite(subdomain);
+/** Resolve the published app the request's mapped app subdomain serves, or null. */
+async function appOfSubdomain(storage: Storage, req: OriginRequest): Promise<AppRecord | null> {
+  const site = await siteOfOrigin(storage, req);
   if (!site || !site.enabled || site.kind !== 'app') return null;
   const slash = site.target.indexOf('/');
   if (slash <= 0 || slash === site.target.length - 1) return null;
@@ -269,7 +271,7 @@ export async function buildProtectedResourceMetadata(
   }
 
   if (!req.subdomain) return base;
-  const app = await appOfSubdomain(storage, req.subdomain);
+  const app = await appOfSubdomain(storage, req);
   if (!app) return base;
 
   // Scopes are parsed out of the served body; cache per published version so a scan (or a burst of

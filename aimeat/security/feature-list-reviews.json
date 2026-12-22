@@ -90,7 +90,7 @@
       "digest": "sha256:44e6d75e83df7750afacd8d6"
     },
     "5. Memory, files and search": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/routes/memory.ts",
         "aimeat/src/routes/memory/history.ts",
@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:a912aa397b717c8872d8a738"
+      "digest": "sha256:bd767753887a83b5237e35ba"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-20",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:747a92e629d1bfc377dfb992"
+      "digest": "sha256:12f81e3386b59ecb654a2b2f"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-21",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:d4b1fd0e703a684514ea9db9"
+      "digest": "sha256:07380de860f70cb269c47b8d"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-20",
@@ -962,7 +962,7 @@
       "aimeat/src/routes/memory.ts": "7f04e5dd4346b09f",
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
-      "aimeat/src/routes/storage-files.ts": "376f9ef0b8e77284",
+      "aimeat/src/routes/storage-files.ts": "1c709d65c9208424",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/services/memory-bin-sweep.ts": "f52473451c0130f9",
       "aimeat/src/services/schema-lock-rule.ts": "cdd24287062eb450",
@@ -1139,7 +1139,7 @@
       "aimeat/src/data/library-packs/sdk-labels.ts": "22c1a15ec66425fa",
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
       "aimeat/src/data/library-packs/sdk-offline.ts": "02db2e9a4b8b2bb0",
-      "aimeat/src/data/library-packs/sdk-parties.ts": "44523bd4cfd1cf45",
+      "aimeat/src/data/library-packs/sdk-parties.ts": "0f757e824fc7295e",
       "aimeat/src/data/library-packs/sdk-picture.ts": "7dfdec34747b40e5",
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
@@ -1397,7 +1397,7 @@
     },
     "20. Security": {
       "aimeat/src/middleware/app-origin-sign-in.ts": "9944dc1e844669c7",
-      "aimeat/src/middleware/rate-limit.ts": "404690c7b00408d5",
+      "aimeat/src/middleware/rate-limit.ts": "758f7e3f3d80c740",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/utils/url-validator.ts": "c62c5d7a5b71451b",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",

@@ -26,6 +26,9 @@
  *   await holdAppLabels(storage, ownerName, filename, config);       // when an app goes away
  *   scheduler.registerCoreHandler('held-label-release', () => sweepHeldAppLabels(storage, config));
  * @version-history
+ *   v1.4.0 — 2026-12-22 — A redirect held with a deleted app, and a label moved to another owner, are
+ *     publisher labels: an app runs on the node's own domain only where the operator chose that app of
+ *     that owner (security review portion 30, coherence C2 and the transfer lead).
  *   v1.3.0 — 2026-12-16 — holdForwardsTo: a forward to an app that goes away becomes that app's held label.
  *   v1.3.0 — 2026-12-16 — forwardAppLabels: an app moved to another of its owner's apps leaves its own
  *     addresses as permanent forwards to the new one (services/app/move-ops.ts).
@@ -132,7 +135,10 @@ export async function holdForwardsTo(storage: Storage, ownerBare: string, filena
   const held: string[] = [];
   for (const s of sites) {
     if (s.kind !== 'redirect' || !URL.canParse(s.target) || !hosts.has(new URL(s.target).hostname.toLowerCase())) continue;
-    await storage.updateSubdomainSite(s.subdomain, { kind: 'app', target, heldSince: now, updatedAt: now });
+    // An operator's redirect was a choice of an address to send people to, never of an app to run on the
+    // node's own domain: the row it becomes is a publisher's, so a republished app answers on its app
+    // address and `<label>.<apex>` sends people there, as the redirect did.
+    await storage.updateSubdomainSite(s.subdomain, { kind: 'app', target, heldSince: now, updatedAt: now, origin: 'publisher' });
     held.push(s.subdomain);
   }
   return held;
@@ -141,13 +147,16 @@ export async function holdForwardsTo(storage: Storage, ownerBare: string, filena
 /**
  * An app moved to another owner (services/app/transfer/steps.ts): every app label that served
  * `fromRef` serves `toRef`. The label, and so the origin, stays the same, and a held mark is kept as it
- * was. Returns how many labels were changed.
+ * was. A label the operator chose is a publisher's label from now on: the operator let the earlier
+ * owner's app run on the node's own domain, not the next owner's. `<label>.<apex>` answers with the
+ * app's address, and the operator can let the app run there again on the Subdomains page (origin
+ * 'operator'). Returns how many labels were changed.
  */
 export async function moveAppLabels(storage: Storage, fromRef: string, toRef: string): Promise<number> {
   let n = 0;
   for (const s of await allSites(storage)) {
     if (s.kind !== 'app' || s.target !== fromRef) continue;
-    await storage.updateSubdomainSite(s.subdomain, { target: toRef, updatedAt: new Date().toISOString() });
+    await storage.updateSubdomainSite(s.subdomain, { target: toRef, updatedAt: new Date().toISOString(), origin: 'publisher' });
     n++;
   }
   return n;

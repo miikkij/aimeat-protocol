@@ -57,6 +57,9 @@
  *   const done = await completePartyPurchase(deps, purchaseId, { handler: 'test.money', instrument: 'x' });
  *   const r = await completePartyPurchaseFromStripe(deps, sellerGhii, purchaseId, stripeSessionId);
  * @version-history
+ *   2026-12-22 -- A new party of a removed party's name does not get the reads or the time the removed one
+ *     had paid for: a contract is topped up only for the party whose share names it (security review
+ *     portion 30).
  *   2026-12-17 -- The late card page rule moved to commerce/late-card-page.ts unchanged, so the other purchases
  *     paid on the card page follow it (secaudit portion 28, coherence C1).
  *   2026-12-12 -- isPartyPurchaseId reads the id's whole shape. It took every `pp_` id, so a place's purchase
@@ -496,16 +499,21 @@ export async function completePartyPurchase(
         // The prepaid contract, keyed on the party's identity like any consumer's.
         const before = await readContractForCall(storage, ref, o.ext, o.action);
         made.contract = { before, ext: o.ext, action: o.action };
-        const pricing = prepaidPricing(stored, o, before?.state === 'revoked' ? null : before?.pricing ?? null, Date.now());
+        // The contract is keyed on the party's NAME, so the one found may be what a removed party of the
+        // same name had paid for. It is topped up only when a share of THIS party (its uid) names it.
+        const partyShares = await partySharesOf(storage, stored.providerGhii, party, config.nodeId);
+        const own = before && before.state !== 'revoked'
+            && partyShares.some(c => shareMetaOf(c).contract?.entitlementId === before.entitlementId) ? before : null;
+        const pricing = prepaidPricing(stored, o, own?.pricing ?? null, Date.now());
         const ent = await createEntitlement(storage, {
             consumerGaii: ref, providerGhii: o.providerGhii, ext: o.ext, action: o.action,
             capabilityLabel: `${surface.packageName} v${surface.ifaceVersion}`, unit: 'money', pricePerCall: o.basePrice,
             currency: stored.currency, pricing, capUnits: null, contractRef: `offering:${o.offeringId}`, surface, tollMorsels: 0,
-            createdBy: `exchange:purchase:${id}`, carrySpend: before && before.state !== 'revoked' ? before : null,
+            createdBy: `exchange:purchase:${id}`, carrySpend: own,
         });
 
         // The share: the live one this party's contract has, else a new one bound to the purchase.
-        let share = (await partySharesOf(storage, stored.providerGhii, party, config.nodeId))
+        let share = partyShares
             .find(c => isLiveShare(c) && shareMetaOf(c).contract?.offeringId === o.offeringId);
         if (!share) {
             // Granted in the provider's name: listing the package for sale is the provider's consent to

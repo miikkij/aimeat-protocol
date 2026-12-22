@@ -22,6 +22,9 @@
  *   - POST   /v1/admin/app-party-registrations/:owner/:filename   approve or refuse (operator)
  * @usage router.use(appPartiesRouter(config, storage))
  * @version-history
+ *   v1.3.0 — 2026-12-22 — The sign-in and the opening of a link are counted per network address as the
+ *     signup is, each on its own count (F-4f3e6f1525), and the link is mailed after the answer
+ *     (F-3db9a36fee; security review portion 30).
  *   2026-11-04 — The party's own endpoints (me, signout, party-data) declare the credential strategy
  *     acceptCredential('app-party') instead of calling partyOf() first in each handler; same answers
  *     (codebase analysis 2026-11-03, item B8).
@@ -51,6 +54,7 @@ import { signUp, signIn, verifyLink, partyMe, signOut, type AppPartyAnswer, type
 import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
 import { getRegistration, setRegistration, listAppParties, removeAppParty, setAppPartyStatus, listRegistrationRequests, decideRegistration } from '../services/app-parties/owner.js';
 import { getPartyData, putPartyData, deletePartyData, putSharedData } from '../services/app-parties/data.js';
+import { logger } from '../utils/logger.js';
 import { sendAppOp } from './app-op-answer.js';
 
 const refOf = (req: Request) => ({ owner: String(req.params.owner ?? ''), filename: String(req.params.filename ?? '') });
@@ -69,26 +73,42 @@ export function appPartiesRouter(config: AimeatConfig, storage: Storage): Router
 
     // Signups one network address (IPv6 by its /64) may make in an hour over every app:
     // consent.app_party_signups_per_hour, 0 = no limit. Read on every request, so a saved value applies at once.
-    const takeSignup = rateBuckets(3_600_000);
-    const signupLimit = (req: Request, res: Response, next: NextFunction): void => {
-        const max = config.appPartySignupsPerHour ?? 30;
-        if (!(max > 0)) { next(); return; }
-        const t = takeSignup(ipRateKey(req.ip ?? req.socket.remoteAddress), max);
-        if (t.ok) { next(); return; }
-        res.setHeader('Retry-After', t.retryAfterSec);
-        res.setHeader('Cache-Control', 'no-store');
-        res.status(429).json(error(config.nodeId, 'RATE_LIMITED',
-            `Your network has made ${max} signups to apps on this server in the last hour, which is the most this server takes from one network in an hour. `
-            + `The limit stops one network from filling the apps with signups. Try again in ${Math.ceil(t.retryAfterSec / 60)} minutes. `
-            + 'Many people behind one network, for example a school, can ask the operator of this server to raise "Signups to apps from one address in an hour" in the admin settings, under Config.',
-            429, { limit: max, retry_after_seconds: t.retryAfterSec, setting: 'consent.app_party_signups_per_hour', env: 'AIMEAT_APP_PARTY_SIGNUPS_PER_HOUR' }));
+    // Sign-in links asked for and links opened have a count of their own beside it, each with the same
+    // number, so one network cannot try a list of addresses against the apps: a signup, a sign-in and
+    // the opening of its link are one act each, and an office that may sign up may also sign in.
+    const perNetwork = (what: string, why: string) => {
+        const take = rateBuckets(3_600_000);
+        return (req: Request, res: Response, next: NextFunction): void => {
+            const max = config.appPartySignupsPerHour ?? 30;
+            if (!(max > 0)) { next(); return; }
+            const t = take(ipRateKey(req.ip ?? req.socket.remoteAddress), max);
+            if (t.ok) { next(); return; }
+            res.setHeader('Retry-After', t.retryAfterSec);
+            res.setHeader('Cache-Control', 'no-store');
+            res.status(429).json(error(config.nodeId, 'RATE_LIMITED',
+                `Your network has made ${max} ${what} on this server in the last hour, which is the most this server takes from one network in an hour. `
+                + `The limit stops one network from ${why}. Try again in ${Math.ceil(t.retryAfterSec / 60)} minutes. `
+                + 'Many people behind one network, for example a school, can ask the operator of this server to raise "Signups to apps from one address in an hour" in the admin settings, under Config.',
+                429, { limit: max, retry_after_seconds: t.retryAfterSec, setting: 'consent.app_party_signups_per_hour', env: 'AIMEAT_APP_PARTY_SIGNUPS_PER_HOUR' }));
+        };
+    };
+    const signupLimit = perNetwork('signups to apps', 'filling the apps with signups');
+    const signinLimit = perNetwork('sign-in requests to apps', 'trying addresses against the apps');
+    const verifyLimit = perNetwork('openings of app sign-in links', 'trying links against the apps');
+
+    // The link is mailed after the answer went out, so the time of the answer does not tell a registered
+    // address from an unknown one. A mail that fails is logged; the person asks for a new link.
+    const afterAnswer = (mail: () => Promise<unknown>): void => {
+        setImmediate(() => {
+            mail().catch((err: unknown) => logger.warn('app-parties: mailing a sign-in link failed', { error: String(err) }));
+        });
     };
 
     router.post('/v1/apps/:owner/:filename/parties/signup', signupLimit, validateBody(AppPartySignupSchema, config.nodeId), async (req, res) =>
-        send(res, await signUp(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>)));
-    router.post('/v1/apps/:owner/:filename/parties/signin', validateBody(AppPartySigninSchema, config.nodeId), async (req, res) =>
-        send(res, await signIn(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>)));
-    router.post('/v1/apps/:owner/:filename/parties/verify', validateBody(AppPartyVerifySchema, config.nodeId), async (req, res) =>
+        send(res, await signUp(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>, afterAnswer)));
+    router.post('/v1/apps/:owner/:filename/parties/signin', signinLimit, validateBody(AppPartySigninSchema, config.nodeId), async (req, res) =>
+        send(res, await signIn(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>, afterAnswer)));
+    router.post('/v1/apps/:owner/:filename/parties/verify', verifyLimit, validateBody(AppPartyVerifySchema, config.nodeId), async (req, res) =>
         send(res, await verifyLink(deps, refOf(req), (req.body ?? {}) as Record<string, unknown>)));
     router.get('/v1/apps/:owner/:filename/parties/me', acceptCredential('app-party', deps), async (req, res) => {
         send(res, await partyMe(deps, partyOf(req)));

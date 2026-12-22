@@ -13,6 +13,8 @@
  *   - GET  /v1/exchange/purchases/:id            the purchase's state
  * @usage app.use(exchangePartyBuyRouter(config, storage))
  * @version-history
+ *   v1.3.0 — 2026-12-22 — The tries to complete a purchase are counted per purchase and per address
+ *     (security review portion 30, F-297ea51c62).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5.4).
  *   v1.0.1 — 2026-11-01 — The signed-in refusal tests for a session, not its `sub` (check:identity-resolution).
  *   v1.1.0 — 2026-11-02 — secaudit2026nov02d round 13: an opening without a party key counts against
@@ -41,6 +43,9 @@ import { rateBuckets } from '../services/rate-buckets.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
 
 const OPEN_WINDOW_MS = 60 * 60 * 1000;
+/** Completion tries in an hour: a buyer makes one or two, and an office behind one address many purchases. */
+const COMPLETE_TRIES_PER_PURCHASE = 30;
+const COMPLETE_TRIES_PER_ADDRESS = 300;
 
 export function exchangePartyBuyRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -85,7 +90,27 @@ export function exchangePartyBuyRouter(config: AimeatConfig, storage: Storage): 
         ]));
     });
 
+    // Each try of an open card purchase asks Stripe with the seller's key and writes the seller's record,
+    // so the tries are counted, for the purchase and for the address. A paid card purchase is still
+    // completed after the hour, by the buyer or by the seller's webhook, which is not counted here.
+    const takeTry = rateBuckets(OPEN_WINDOW_MS);
+    const takeAddressTry = rateBuckets(OPEN_WINDOW_MS);
+    const triesLeft = (req: Request, res: Response): boolean => {
+        const address = takeAddressTry(ipRateKey(req.ip ?? req.socket.remoteAddress), COMPLETE_TRIES_PER_ADDRESS);
+        // A refused address counts no purchase, so made-up purchase ids do not grow the second count.
+        const counted = address.ok ? takeTry(String(req.params.id), COMPLETE_TRIES_PER_PURCHASE) : address;
+        if (counted.ok) return true;
+        const minutes = Math.max(1, Math.ceil(counted.retryAfterSec / 60));
+        res.setHeader('Retry-After', counted.retryAfterSec);
+        res.status(429).json(error(config.nodeId, 'TOO_MANY_TRIES',
+            `${address.ok ? 'This purchase was' : 'Purchases were'} tried ${counted.limit} times ${address.ok ? '' : 'from this address '}in an hour, which is the most this server takes. `
+            + `Try again in ${minutes === 1 ? '1 minute' : `${minutes} minutes`}. The purchase stays as it is, and a payment you made is not lost.`,
+            undefined, { limit: counted.limit, retry_after_seconds: counted.retryAfterSec }));
+        return false;
+    };
+
     router.post('/v1/exchange/purchases/:id/complete', validateBody(PartyPurchaseCompleteSchema, config.nodeId), async (req: Request, res: Response) => {
+        if (!triesLeft(req, res)) return;
         const body = (req.body ?? {}) as Record<string, unknown>;
         const out = await completePartyPurchase(deps, req.params.id as string, { handler: body.handler, instrument: body.instrument });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }

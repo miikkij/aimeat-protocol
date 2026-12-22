@@ -7,6 +7,7 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-22 -- e2e-party-access-ends joins ANONYMOUS_OFF_SUITES (security review portion 30).
  *   2026-12-15 -- AIMEAT_RL_SIGN_IN_LINK_RECIPIENT is pinned high, as the other limiters are.
  *   2026-12-08 -- e2e-app-space-rows joins ANONYMOUS_OFF_SUITES (a signed-out append to a row space).
  *   2026-12-08 -- e2e-app-space joins ANONYMOUS_OFF_SUITES (a signed-out read of an app space).
@@ -258,6 +259,8 @@ export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     'e2e-exchange-datapackage',
     // Runs its own node with anonymous mode off; listed so the runner's node matches (plan D4).
     'e2e-app-parties',
+    // The same: a refused party credential and a signed-out call on its own node (security review portion 30).
+    'e2e-party-access-ends',
     // The same, for a person registered to an app as an AIMEAT.iam member (WP9d).
     'e2e-iam-parties',
     // A DSP credential refused on a path the anonymous reader would otherwise reach, and the transfer
@@ -289,6 +292,8 @@ export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     'e2e-app-space',
     // A signed-out append to a row space is refused 401, and a signed-out read reads a public one only.
     'e2e-app-space-rows',
+    // A signed-out read of a hidden app's space, and of a list whose cursor must name no builders' key.
+    'e2e-app-space-closed',
 ];
 
 /**

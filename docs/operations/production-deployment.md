@@ -138,13 +138,19 @@ lists every domain, the approval queue and the task's health.
    `CERTBOT_EMAIL`, then `systemctl enable --now aimeat-app-domains-certs.timer`. Every five minutes
    it asks the node for its work (`GET /v1/app-domains/task`), runs certbot, and reports
    (`POST /v1/app-domains/task`). Renewals are certbot's own timer; the task reports the new end date.
+   The task deletes only certificates it made itself. It keeps their names in
+   `/var/lib/aimeat-app-domains-certs/made.json` (`CERTS_MADE_LIST` names another file), so a
+   certificate you made for another site on the same server is never touched. The first run with the
+   list writes it from the certificates the node knows the task made.
 6. Check: an owner adds a domain on the App Catalog's **Own domains** section, adds the records, and
    the domain reaches "Live" within minutes. The admin page shows the task's last run; no run for six
    hours turns it red and opens an incident on the Security page.
 
 The node sends HSTS without `includeSubDomains` on an own domain, because the rest of that domain
 is the owner's. A domain whose DNS stops pointing here is marked at once, suspended after 7 days and
-removed after 30; a removed domain's certificate is deleted by the task's next run. The node makes
+removed after 30; a removed domain's certificate is deleted by the task's next run. A domain an
+operator suspends stays suspended when it is removed and added again, by any account, until an
+operator resumes it. The node makes
 outbound DNS queries for these checks, through the resolver the machine is set up with.
 
 ## What the proxy must pass through

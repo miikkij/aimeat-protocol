@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-22 -- Add e2e-party-access-ends.ts: where an outside party's access ends (security review portion 30).
  *   2026-12-21 -- Add e2e-operator-anchor.ts: the operator makes a person's anchor and moves their agent onto a key (port 28993).
  *   2026-12-21 -- Add e2e-extension-script-paths.ts: one manifest through both install routes, a named refusal's status.
  *   2026-12-20 -- Add e2e-app-version-retention.ts: apps.version_keep, the publish that removes old versions;
@@ -995,6 +996,9 @@ const ALL_SUITES = [
     'test/e2e-app-space-overview.ts',
     // An app's content moved into its space from personal storage: plan, copy, release (app space phase 5, 2026-12-09).
     'test/e2e-app-space-adopt.ts',
+    // What an app space keeps closed and counts: an app the operator hid, list cursors, people's rows at the
+    // quota, one row id under a race, what an agent adopts and releases (security review portion 30, 2026-12-22).
+    'test/e2e-app-space-closed.ts',
     // A key's and a file's live event for the readers of that part, and the app spaces in the owner's
     // data export (app space phase 5, 2026-12-09).
     'test/e2e-app-space-live-export.ts',
@@ -1069,6 +1073,8 @@ const ALL_SUITES = [
     'test/e2e-app-internet-opening.ts',
     // Self-spawns its own node (block 32600) with the DNS stand-in: an app on its own domain.
     'test/e2e-app-domains.ts',
+    // Self-spawns its own node on the same block: who holds a domain, and what its removal leaves behind.
+    'test/e2e-app-domains-holder.ts',
     // What the law still asks of an owner's apps: one app, the owner's list, the MCP action.
     'test/e2e-app-compliance.ts',
     // Self-spawns its own node (block 30500) with its file bytes in an S3 store inside the test
@@ -2165,6 +2171,8 @@ const ALL_SUITES = [
     'test/e2e-exchange-datapackage.ts',
     // An app's own users as outside parties: the setting, signup by mail, data isolation, the roster (plan doc-mvwxcas3dom3, D4). Runs its own node with mail on.
     'test/e2e-app-parties.ts',
+    // Where a party's access ends: shared collections, a hidden app, the two stops, one key, a short download address (security review portion 30). Its own node with mail on (28574).
+    'test/e2e-party-access-ends.ts',
     // A company's public facts with no sign-in: JSON, Markdown, llms.txt, the A2A card and its interface, the switch (NextGen 2026-12 #7). Runs its own node (28905).
     'test/e2e-company-public.ts',
     // Appointment booking with no account: free times, the mailed link, the row, overlap at write time, limits (NextGen 2026-12 #7). Runs its own node with mail on (28907).

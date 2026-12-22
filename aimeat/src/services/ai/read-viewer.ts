@@ -23,6 +23,7 @@
  *   const viewer = aiReadViewerOf(job.started_by);
  *   const refusal = await aiFileRefusal(storage, config, viewer, meta);
  * @version-history
+ *   v1.1.0 -- 2026-12-22 -- aiFileRefusal takes `noAudit`, for the adopt plan (services/app-space/adopt-access.ts).
  *   v1.0.1 -- 2026-11-05 -- Moved unchanged from src/services/ai-read-viewer.ts to src/services/ai/read-viewer.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 -- 2026-10-22 -- Initial (secaudit 2026-10, r49, v75).
  */
@@ -88,13 +89,15 @@ export async function aiFileRefusal(
   config: AimeatConfig,
   viewer: AiReadViewer | undefined,
   file: Pick<StorageFileRecord, 'key' | 'ownerGaii' | 'visibility' | 'groupId' | 'workspaceRef'>,
+  /** `noAudit`: a plan over many files, which reads none; a refusal writes no consent audit row. */
+  opts: { noAudit?: boolean } = {},
 ): Promise<string | null> {
   if (!viewer || viewer.readsAll || file.ownerGaii === viewer.principal) return null;
   const decision = await authorizeRead(storage, config, {
     ownerGaii: file.ownerGaii, accessorGaii: viewer.principal, resourceKey: `storage:${file.key}`,
     visibility: file.visibility, groupId: file.groupId, workspaceRef: file.workspaceRef,
     accessorSub: viewer.principal, accessorOwner: viewer.owner, action: 'read',
-    ...(viewer.federated ? { accessorFederated: true } : {}),
+    ...(viewer.federated ? { accessorFederated: true } : {}), ...(opts.noAudit ? { noAudit: true } : {}),
   });
   if (decision.allowed) return null;
   return `The file "${file.key}" is one the owner keeps private, and ${viewer.principal} may not read it. `

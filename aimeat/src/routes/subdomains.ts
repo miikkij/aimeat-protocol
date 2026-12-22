@@ -15,6 +15,9 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-22 — Security review portion 30: an app without an address of its own is served with an origin
+ *     of its own (F-5f8a57e5fb); the draft origin clears a former holder's storage (F-b26db42550); an own
+ *     domain whose label serves another app now answers not found, and its draft link opens the draft.
  *   2026-12-16 — The app grant is checked against the app as served, so a grant minted under an access
  *     code the owner changed or removed opens nothing (security review portion 23, F-a87dd6fd14).
  *   v1.46.1 — 2026-12-14 — An app whose tool listing answers 404 to everyone (an access code, an
@@ -245,6 +248,8 @@ import { markOriginOwner } from './origin-owner-cookie.js';
 import { nodeLabelAppOrigin } from '../services/subdomain/node-labels.js';
 import { relaxAppCspMeta } from './subdomain-app-html.js';
 import { apexServesSite } from '../services/subdomain/site-origin.js';
+import { siteOfOrigin } from '../services/subdomain/origin-site.js';
+import { withFrameShim } from '../utils/app-frame-assets.js';
 import {
   RESERVED_SUBDOMAINS, SUBDOMAIN_RE, DRAFT_LABEL_SUFFIX, draftBaseLabel, ensureAppSubdomain,
 } from '../services/subdomain/names.js';
@@ -475,6 +480,9 @@ async function serveDraftPreview(
     sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'No draft to preview'));
     return;
   }
+  // The draft origin is a label's origin too: it clears the former holder's storage once, as the app's
+  // own origin does (routes/origin-owner-cookie.ts).
+  await markOriginOwner(req, res, storage, config, { ownerName: bareOwner });
   res.setHeader('Content-Type', appContentType(draft.mimeType));
   res.setHeader('Content-Security-Policy', csp);
   res.setHeader('Cache-Control', 'no-store');       // a draft is never cached
@@ -643,7 +651,8 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       return;
     }
 
-    const site = await storage.getSubdomainSite(sub);
+    // On an app's own domain the row counts only while it serves that domain's app (siteOfOrigin).
+    const site = await siteOfOrigin(storage, req);
     if (!site || !site.enabled) return notFound();
 
     if (site.kind === 'redirect') {
@@ -685,9 +694,13 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     // published app gets. The preview link moves to the draft's origin, whose sign-in asks.
     const previewToken = req.query.preview as string | undefined;
     if (previewToken) {
-      const draftOrigin = appOriginFor(req, config).replace(`//${sub}.`, `//${sub}${DRAFT_LABEL_SUFFIX}.`);
+      // An own domain has no draft origin beside it: the draft opens on the app host's. Built from the
+      // request's host, the address was this one again, without end.
+      const there = req.appDomain ? nodeLabelAppOrigin(config, `${sub}${DRAFT_LABEL_SUFFIX}`, req.originalUrl)
+        : `${appOriginFor(req, config).replace(`//${sub}.`, `//${sub}${DRAFT_LABEL_SUFFIX}.`)}${req.originalUrl}`;
+      if (!there) return notFound();
       res.setHeader('Cache-Control', 'no-store');
-      res.redirect(302, `${draftOrigin}${req.originalUrl}`);
+      res.redirect(302, there);
       return;
     }
 
@@ -780,14 +793,18 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       res.redirect(302, `${scheme}://${sub}.${config.appHost}${portSuffix}/${q >= 0 ? req.originalUrl.slice(q) : ''}`);
       return;
     }
-    // No per-app origin: the app is served on this shared host, so the grant moves to the cookie here.
+    // No per-app origin: the operator switched the app's address off. The app opens here, on an address
+    // it shares with every such app, so the document gets an origin of its own from the policy (appCsp
+    // sandboxed, the isolated frame's): its script reads no other app's storage, page or cookie.
     if (restricted) {
       const grant = await originGrant(req, res, config, grantSpec);
       if (grant === 'refused') refuse();
       if (grant !== 'granted') return;
     }
     const discoverShared ={ baseUrl: config.baseUrl, toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config) };
-    await serveApp(res, storage, app, csp, apexOrigin,
+    // An opaque origin has no browser storage, so the app gets the frame's stand-in for as long as it is open.
+    const isolated = /text\/html/i.test(app.mimeType) ? { ...app, data: withFrameShim(app.data, { standalone: true }) } : app;
+    await serveApp(res, storage, isolated, appCsp(apexOrigin, '', { sandboxed: true }), apexOrigin,
       { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) }, discoverShared,
       await loadServedProvenance(storage, config, app.aiProvenanceId), // no subdomain available → serve on the shared host (no SSO)
       { config, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });

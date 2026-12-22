@@ -88,6 +88,8 @@ export interface PartyRecord {
     stoppedBy?: 'owner' | 'operator';
     stoppedAt?: string;
     stopReason?: string;
+    /** The owner's own stop while the operator's holds the party: it stays when the operator resumes it. */
+    ownerStoppedAt?: string;
     createdAt: string;
     /** The principal that made it (the owner's GHII, or the agent's GAII). */
     createdBy: string;
@@ -255,6 +257,7 @@ export function partyView(p: PartyRecord, ref: string): Record<string, unknown> 
         status: p.status,
         ...(p.stoppedBy ? { stopped_by: p.stoppedBy, stopped_at: p.stoppedAt ?? null } : {}),
         ...(p.stopReason ? { stop_reason: p.stopReason } : {}),
+        ...(p.ownerStoppedAt ? { owner_stopped_at: p.ownerStoppedAt } : {}),
         created_at: p.createdAt, created_by: p.createdBy,
         keys: p.keys.map(k => ({ id: k.id, created_at: k.createdAt, last_used_at: k.lastUsedAt, expires_at: k.expiresAt ?? null, ...(k.transfer ? { dsp_transfer: k.transfer } : {}) })),
         failed_attempts: p.failedAttempts ?? 0,

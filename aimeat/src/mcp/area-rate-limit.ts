@@ -29,6 +29,7 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-22 — aimeat_app_domain_add, _check and _remove count in the limits of their REST routes (F-0bbf46a4b5).
  *   2026-12-20 — aimeat_app_msc_roles counts in the limit of /v1/apps/:appId/msc-roles.
  *   2026-12-17 — aimeat_app_transfer's offer counts in the limit of POST /v1/apps/:appId/transfer
  *     (security review portion 25, F-fec0967db1).
@@ -135,6 +136,11 @@ const ROUTE_LIMIT_OF_TOOL: ReadonlyMap<string, RouteLimitOfTool> = new Map<strin
   ['aimeat_app_transfer', { limit: 'apps.transfer-offer', counts: (a) => a.action === 'offer' }],
   // /v1/apps/:appId/msc-roles, 60 a minute: every action reads the service's catalogue on Central.
   ['aimeat_app_msc_roles', { limit: 'apps.msc-roles', counts: () => true }],
+  // /v1/apps/:owner/:filename/domains (routes/apps/app-domains.ts): an add tells every operator, and an
+  // add and a check ask DNS (security review portion 30, F-0bbf46a4b5).
+  ['aimeat_app_domain_add', { limit: 'apps.domain-add' }],
+  ['aimeat_app_domain_check', { limit: 'apps.domain-change' }],
+  ['aimeat_app_domain_remove', { limit: 'apps.domain-change' }],
 ]);
 
 /** The limit one call of `tool` with `args` counts in: its area's, its route's, or none. */

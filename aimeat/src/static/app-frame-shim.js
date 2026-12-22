@@ -22,6 +22,7 @@
  *   new frame and stops, so the app never runs without its storage.
  *   The leading comment block is removed before the script is served (utils/app-frame-assets.ts).
  * @version-history
+ *   v1.3.0 — 2026-12-22 — A document with no frame page (withFrameShim standalone) runs on without one.
  *   v1.2.0 — 2026-10-05 — Secaudit 2026-10, WEB-1: the secret, window.name cleared at once, the
  *     request for a new frame when there is no boot data.
  *   v1.0.0 — 2026-09-25 — Initial (audit A7-1: apps on shared nodes without an app origin).
@@ -56,7 +57,9 @@
   // Ask the page for a new frame and stop here, before the app runs without its storage. Only the
   // node's own pages may frame these bytes (frame-ancestors 'self'), so the page that hears this is
   // the node's. A srcdoc preview has no address of its own, so it asks on '*'.
-  if (framed && !boot) {
+  // A document served with no page of the node's around it (window.__AIMEAT_NO_FRAME_PAGE__, an app on the
+  // shared app host) has nobody to ask: it runs with the storage below for as long as it is open.
+  if (framed && !boot && !window.__AIMEAT_NO_FRAME_PAGE__) {
     try {
       var srcdoc = location.protocol === 'about:';
       window.parent.postMessage({ type: 'aimeat_frame_boot', path: srcdoc ? '' : location.pathname + location.search + location.hash }, srcdoc ? '*' : hostOrigin);

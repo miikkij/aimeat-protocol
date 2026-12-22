@@ -9,6 +9,7 @@
  * @structure readLogsOf · shareReadStats · ReadStats30 · readStats30 · partyReads
  * @usage const stats = await shareReadStats(storage, ownerGhii);  stats.get(shareId)?.reads_7d
  * @version-history
+ *   v1.2.0 — 2026-12-22 — partyReads counts the reads of the party asked for (F-89684cf7e8).
  *   v1.1.0 — 2026-11-02 — readStats30: the served reads of 30 days per share, per package and per reader,
  *     for the owner's "Data you share" and the operator's list (WP11).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D3.5).
@@ -88,9 +89,21 @@ export async function readStats30(storage: Storage, ownerGhii: string, now = new
     return out;
 }
 
-/** One party's read log entries (served and refused), newest first, with the entries the months could not keep. */
-export async function partyReads(storage: Storage, ownerGhii: string, uid: string, limit = 500): Promise<{ entries: PartyReadEntry[]; dropped: number }> {
+/**
+ * One party's read log entries (served and refused), newest first, with the reads the months counted and
+ * did not list: this party's, and when its last one was. A record from before 2026-12-22 did not say
+ * whose the reads it dropped were, so those are in the count of every party.
+ */
+export async function partyReads(storage: Storage, ownerGhii: string, uid: string, limit = 500): Promise<{ entries: PartyReadEntry[]; dropped: number; lastDropped: string | null }> {
     const logs = await readLogsOf(storage, ownerGhii);
     const entries = logs.flatMap(l => l.entries).filter(e => e.uid === uid).sort((a, b) => (a.at < b.at ? 1 : -1));
-    return { entries: entries.slice(0, Math.max(1, Math.min(limit, 2000))), dropped: logs.reduce((n, l) => n + l.dropped, 0) };
+    let dropped = 0;
+    let lastDropped: string | null = null;
+    for (const l of logs) {
+        const named = Object.values(l.notKept ?? {}).reduce((n, x) => n + x.n, 0);
+        const mine = l.notKept?.[uid];
+        dropped += (mine?.n ?? 0) + Math.max(0, l.dropped - named);
+        if (mine && (!lastDropped || mine.last > lastDropped)) lastDropped = mine.last;
+    }
+    return { entries: entries.slice(0, Math.max(1, Math.min(limit, 2000))), dropped, lastDropped };
 }

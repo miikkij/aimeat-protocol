@@ -31,6 +31,8 @@
  *   visiblePackages · viewerOf · shareRow · versionFacts
  * @usage const rows = await visiblePackages(deps, viewerOf(config, req.auth), 'shared');
  * @version-history
+ *   2026-12-22 — A visitor's list leaves out the shares of a deactivated account, which the read refuses
+ *     (security review portion 30, F-93d152c359).
  *   2026-11-08 — A party's and a visitor's shares are listed through the reader the read builds from the
  *     same share (publicOnly, the pin, the versions of a purchased interface), and a row carries the facts
  *     of the version that read serves (secaudit2026nov08 round 14,
@@ -58,6 +60,7 @@ import { contractVersionHashes } from '../exchange/datapackage.js';
 import { isLiveShare, packageOfPattern, partySharesOf, shareMetaOf, standingShares } from '../parties/shares.js';
 import { shareOfUnversionedRead, shareReader } from '../parties/read-gate.js';
 import type { PartyContext } from '../parties/verify.js';
+import { deactivatedSince } from '../account/deactivated.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -227,7 +230,8 @@ async function visitorShares(
     for (const owner of new Set(all.map(f => f.ownerGhii))) {
         const shares = (await deps.storage.listConsents(owner, { recipient: visitorGhii }))
             .filter(c => c.recipient === visitorGhii && shareMetaOf(c).visitor === true && isLiveShare(c));
-        if (!shares.length) continue;
+        // A deactivated account's shares wait (services/parties/visitor-read.ts), so the list names none.
+        if (!shares.length || await deactivatedSince(deps.storage, owner)) continue;
         for (const f of all.filter(x => x.ownerGhii === owner)) {
             const t = live(f);
             const mine = shares.filter(c => packageOfPattern(c.dataPattern) === f.name);

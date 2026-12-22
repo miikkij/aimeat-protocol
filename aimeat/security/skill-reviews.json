@@ -283,7 +283,7 @@
       "digest": "sha256:a1d97905ba6ccb7c7de85021"
     },
     "node:aimeat-app-space": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-21",
       "watches": [
         "aimeat/src/services/app-space/adopt.ts",
         "aimeat/src/services/app-space/adopt-sources.ts",
@@ -292,7 +292,7 @@
         "aimeat/src/tool-catalog/definitions/app-space.ts",
         "aimeat/src/static/sdk-libs/app-space/index.js"
       ],
-      "digest": "sha256:2f8a4f526a6dd0a7efa67c2f"
+      "digest": "sha256:afc7d5d30d459624edad505d"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-12-09",
@@ -783,7 +783,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:05e1334639b9eec99ccfe0f3",
+      "digest": "sha256:64f560b4b4a3a39279dd9a6b",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -811,7 +811,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:6f7a5c7bf7247ceffa8e7682",
+      "digest": "sha256:0706da00a6f4f6497d88827d",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1221,7 +1221,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "e8dcd0eec63445d3"
+      "aimeat/test/run-e2e-ci.ts": "9ae5c1798216dfbd"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "9c8e27949d061db2",
@@ -1230,7 +1230,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "dca6628b8b6954c9",
-      "aimeat/test/run-e2e-ci.ts": "e8dcd0eec63445d3"
+      "aimeat/test/run-e2e-ci.ts": "9ae5c1798216dfbd"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1307,11 +1307,11 @@
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
     },
     "node:aimeat-app-space": {
-      "aimeat/src/services/app-space/adopt.ts": "4d5b64e2f680354b",
-      "aimeat/src/services/app-space/adopt-sources.ts": "db3e82d921af8708",
-      "aimeat/src/services/app-space/access.ts": "da2ca632ecd11b9f",
+      "aimeat/src/services/app-space/adopt.ts": "11cb5d372777064b",
+      "aimeat/src/services/app-space/adopt-sources.ts": "2d4ac422b85c43e9",
+      "aimeat/src/services/app-space/access.ts": "8043ca5493cd0d9c",
       "aimeat/src/services/app-space/quota.ts": "ed75804b7a1e85fd",
-      "aimeat/src/tool-catalog/definitions/app-space.ts": "f701092ab1542cf1",
+      "aimeat/src/tool-catalog/definitions/app-space.ts": "1496b0d58e2e8505",
       "aimeat/src/static/sdk-libs/app-space/index.js": "4e67604a6dbe9626"
     },
     "agent:change-prover": {

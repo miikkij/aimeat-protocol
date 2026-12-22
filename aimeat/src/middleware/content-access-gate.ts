@@ -47,6 +47,7 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-22 — An own domain answers for its own app only (services/subdomain/origin-site.ts).
  *   2026-12-14 — isOpenRoute folds the path with the shared routePathKey (middleware/route-path-key.ts,
  *     coherence R10); the patterns were already case-insensitive, so every answer is the same.
  *   v1.8.0 — 2026-12-14 — A library file of a cortex the node ships (GET /v1/cortex/:name/libs/:file)
@@ -132,6 +133,7 @@ import { fileOpenRedirect } from './file-open-redirect.js';
 import { routePathKey } from './route-path-key.js';
 import { appAccessGranted } from '../services/app/access-token.js';
 import type { Storage } from '../storage/interface.js';
+import { siteOfOrigin } from '../services/subdomain/origin-site.js';
 import {
   anyOpenings, isAppOpenToInternet, isOpenedIntakeRoute, isTargetOpenToInternet,
 } from '../services/internet-opening/opening-registry.js';
@@ -425,7 +427,7 @@ export function contentAccessGate(
       // origin's app is one keyed read, made only while some app is open.
       const storage = storageOf?.();
       if (req.appOrigin && storage && req.subdomain && anyOpenings() && isOpenedOriginDocument(req.method, req.path)) {
-        const site = await storage.getSubdomainSite(req.subdomain);
+        const site = await siteOfOrigin(storage, req);
         if (site && site.enabled && site.kind === 'app' && isTargetOpenToInternet(site.target)) return next();
       }
       // An app's own legal pages go on to their route for a request that carries the app's access

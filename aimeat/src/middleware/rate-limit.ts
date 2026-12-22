@@ -10,6 +10,8 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-22 — RouteLimit names the limits of an app's own domains: an add ('apps.domain-add'), a check and
+ *     a removal ('apps.domain-change'), which their MCP twins count in (security review portion 30, F-0bbf46a4b5).
  *   2026-12-20 — RouteLimit names the limit of /v1/apps/:appId/msc-roles ('apps.msc-roles'), which
  *     aimeat_app_msc_roles counts in.
  *   2026-12-17 — RouteLimit names the limit of POST /v1/apps/:appId/transfer ('apps.transfer-offer'),
@@ -118,7 +120,8 @@ export type RouteLimit =
     | 'docsign.validate' | 'docsign.lookup'
     | 'apps.organism-request'
     | 'apps.transfer-offer'
-    | 'apps.msc-roles';
+    | 'apps.msc-roles'
+    | 'apps.domain-add' | 'apps.domain-change';
 
 /** One count against an area's limit, with the window the limit counts in. */
 export type AreaTake = RateTake & { windowMs: number };
