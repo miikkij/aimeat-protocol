@@ -27,12 +27,9 @@
       "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
     },
     "POST /v1/apps/:owner/:filename/parties/signin": {
-      "deactivated": "ANSWER — A party is a person registered to one app without an account on this node, so there is no owner record to deactivate; the app's owner stops a party with POST /v1/apps/:owner/:filename/parties/:name/stop.",
-      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover.",
-      "limiter": "QUESTION — not yet read"
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
     },
     "POST /v1/apps/:owner/:filename/parties/signup": {
-      "deactivated": "ANSWER — A party is a person registered to one app without an account on this node, so there is no owner record to deactivate; the app's owner stops a party with POST /v1/apps/:owner/:filename/parties/:name/stop.",
       "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
     },
     "POST /v1/auth/anonymous": {
