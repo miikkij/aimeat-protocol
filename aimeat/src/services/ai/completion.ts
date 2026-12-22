@@ -423,8 +423,9 @@ export async function prepareAiCall(
   if (!opts || typeof opts.caller !== 'string') {
     throw new AiCompletionError('INTERNAL', 500, 'An AI call must say who is asking (caller); none was given.');
   }
-  // Only a text call that named no model has another answer when the operator's key has no room: the free model.
-  const mayReplan = (opts.op ?? 'text') === 'text' && !opts.model;
+  // Only a text call that named no model has another answer when the operator's key has no room: the free
+  // model. Under the operator's lock a model the call names is set aside, so there it named none.
+  const mayReplan = (opts.op ?? 'text') === 'text' && (!opts.model || modelsLocked(config));
   try {
     const plan = await planAiCall(storage, config, gaii, opts);
     return mayReplan ? { ...plan, replan: () => planAiCall(storage, config, gaii, opts, { readOnly: true }) } : plan;

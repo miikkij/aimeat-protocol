@@ -27,6 +27,8 @@
  *   - llmProxyRouter(config, storage) — POST /v1/llm/chat/completions, GET /v1/llm/models
  * @usage mounted in server-bootstrap/routes-loader.ts; an agent uses <node>/v1/llm as its base URL
  * @version-history
+ *   v1.15.1 -- 2026-12-22 -- A call that is planned again checks its provider tools again (security review
+ *     portion 31, round 14).
  *   v1.15.0 -- 2026-12-22 -- The provider's answer is read under a ceiling, whole and streamed, and a slow
  *     client slows the read (F-a5fa0eb00a); the stream's usage is read with the shared line reader
  *     (services/ai/sse.ts); the call runs through runHeldCall, so an answer that never arrived is
@@ -244,6 +246,15 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
             });
             // A tool the provider runs on a model of its own follows the model rules of this call.
             assertProviderToolModels(plan, body.tools);
+            // And the rules of the plan that takes its place when the money moved meanwhile (ai/call-run.ts).
+            const { replan } = plan;
+            if (replan) {
+                plan = { ...plan, replan: async () => {
+                    const again = await replan();
+                    assertProviderToolModels(again, body.tools);
+                    return again;
+                } };
+            }
         } catch (err) {
             sendError(res, config.nodeId, err);
             return;

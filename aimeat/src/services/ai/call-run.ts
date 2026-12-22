@@ -191,6 +191,7 @@ async function holdOnMoneyNow(
         logger.debug('[ai] the call has no other plan; its refusal stands', { gaii: input.gaii, why: String(why) });
         throw e;
       });
+      if (await account.gone()) throw accountGoneError();
     }
   }
 }

@@ -20,6 +20,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 import { aiUnitNode, chatAnswer, gate, onNodeKey, providerNet, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { answered, busyNode, pause, until } from '../helpers/budget-busy.js';
 import { holdBudget } from '../../src/services/ai/budget-hold.js';
+import { llmProxyRouter } from '../../src/routes/llm-proxy.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';
@@ -127,7 +128,7 @@ function stopAt(method: string, match: (a: unknown[]) => boolean, nth = 1): { re
 /** A node whose key pays, up to `free` for the account. The call whose prompt holds First answers when `gate` opens and costs `usd`. */
 async function onTheNodesKey(free: number, usd: number, first: { wait: Promise<void> }, over: Record<string, unknown> = {}) {
     providerNet.reset();
-    node = await aiUnitNode({ nodeId: `aimeat-spend-${n++}`, settings: null as never, config: onNodeKey(free, over as never) as never });
+    node = await aiUnitNode({ nodeId: `aimeat-spend-${n++}`, settings: null as never, config: onNodeKey(free, over as never) as never, routers: (c, s) => [llmProxyRouter(c, s)] });
     await loadCatalog(node.storage, node.config);
     providerNet.answer = async (c) => {
         const isFirst = JSON.stringify(c.body).includes('First');
@@ -171,14 +172,14 @@ describe('a call that is recorded and still holds its price', () => {
 
 describe('the room on the node\'s key', () => {
     /** The second call is planned while there is room, and held when the first has used it. */
-    async function spentMeanwhile(over: Record<string, unknown>): Promise<string> {
+    async function spentMeanwhile(over: Record<string, unknown>, config: Record<string, unknown> = {}, second?: () => Promise<string>): Promise<string> {
         const first = gate();
-        await onTheNodesKey(0.02, 0.0195, first, { aiFreeModelLastResort: true });
+        await onTheNodesKey(0.02, 0.0195, first, { aiFreeModelLastResort: true, ...config });
         const who = { maxTokens: 500, caller: 'agent', agent: 'scout', ...over };
         const a = call('First', who);
         await until(() => providerNet.sent.length === 1);
-        const plan = stopNextPlan('openrouter.settings', 2);
-        const b = call('Second', who);
+        const plan = second ? stopNextPlan('ai-usage.allowance') : stopNextPlan('openrouter.settings', 2);
+        const b = second ? second() : call('Second', who);
         await plan.reached;
         first.open();
         await a;
@@ -189,6 +190,23 @@ describe('the room on the node\'s key', () => {
     it('a text call that named no model gets the free model when the room is gone, as it does a moment later', async () => {
         expect(await spentMeanwhile({})).toBe('ran');
         expect(providerNet.sent.map(c => c.body.model)).toEqual(['openai/gpt-4o', 'openrouter/free']);
+    });
+
+    it('and so does one that named a model the operator\'s lock sets aside', async () => {
+        expect(await spentMeanwhile({ model: 'openai/gpt-4o' }, { aiModelsLocked: true })).toBe('ran');
+        expect(providerNet.sent.map(c => c.body.model)).toEqual(['openai/gpt-4o', 'openrouter/free']);
+    });
+
+    it('the chat proxy: a provider tool on a model the call may not run is refused then too, and is not sent', async () => {
+        const post = async (): Promise<string> => {
+            const r = await fetch(`${node!.base}/v1/llm/chat/completions`, {
+                method: 'POST', headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ messages: [{ role: 'user', content: 'Second' }], max_tokens: 500, tools: [{ type: 'openrouter:advisor', parameters: { model: 'openai/gpt-4o' } }] }),
+            });
+            return `${r.status} ${/"code":"([A-Z_]+)"/.exec(await r.text())?.[1] ?? ''}`;
+        };
+        expect(await spentMeanwhile({}, { aiModelsLocked: true }, post)).toBe('402 QUOTA_EXHAUSTED');
+        expect(providerNet.sent).toHaveLength(1);
     });
 
     it('and one that named its model is refused', async () => {
