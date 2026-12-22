@@ -13,18 +13,12 @@
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
  */
+import { assert, BASE, finish, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36).slice(-6);
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -81,9 +75,9 @@ await test('F1. The reader gets the figures by component and by day, and no tabl
     await first(N('open'), [BY_COMPONENT, BY_DAY]);
     const c = await rowsOf(N('open'), 'by-component');
     assert(c.status === 200, `rows: ${show(c)}`);
-    assert(JSON.stringify(c.body.data.rows) === JSON.stringify([{ component: 'node', open: 1, worst: 5 }, { component: 'sdk', open: 1, worst: 4 }]), `by component: ${JSON.stringify(c.body.data.rows)}`);
+    assert(sameJson(c.body.data.rows, [{ component: 'node', open: 1, worst: 5 }, { component: 'sdk', open: 1, worst: 4 }]),`by component: ${JSON.stringify(c.body.data.rows)}`);
     const day = await rowsOf(N('open'), 'by-day');
-    assert(JSON.stringify(day.body.data.rows) === JSON.stringify([{ found_day: '2026-12-20', found: 1 }, { found_day: '2026-12-22', found: 2 }]), `by day: ${JSON.stringify(day.body.data.rows)}`);
+    assert(sameJson(day.body.data.rows, [{ found_day: '2026-12-20', found: 1 }, { found_day: '2026-12-22', found: 2 }]),`by day: ${JSON.stringify(day.body.data.rows)}`);
     const pkg = await call('GET', `/v1/datapackages/${A.name}/${N('open')}`, A.token);
     const resources = pkg.body.data.descriptor.resources as Body[];
     assert(resources.map(r => r.name).join() === 'by-component,by-day', `tables: ${resources.map(r => r.name).join()}`);
@@ -194,5 +188,4 @@ await test('F9. An agent that may only read neither publishes nor accepts a chan
     assert((await rowsOf(N('cols'), 'by-component')).body.data.rows[0].worst === 5, 'the figures did not change');
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed ? 1 : 0);
+finish();

@@ -19,17 +19,10 @@
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
  */
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36).slice(-6);
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -204,6 +197,9 @@ await test('C9. The apps and products that read it are named on get, list and th
     const hit = r.body.error.details.consumers as Body[];
     assert(hit?.length === 1 && hit[0]!.ref === `${A.name}/${APP}`, `only the reader of that column: ${JSON.stringify(hit)}`);
     assert(!r.body.error.message.includes(APP), 'the sentence, which readers of the package see, names no app');
+    const last = (await get(name)).body.data.definition.lastRun as Body;
+    assert(last.ok === false && last.code === 'SHAPE_CHANGED' && !JSON.stringify(last).includes(APP), `the stored run: ${JSON.stringify(last)}`);
+    assert((await table(name)).rows[0]?.severity !== undefined, 'the readers keep the earlier version');
 });
 
 await test('C9b. A data map\'s `reads` entry with no package is a finding, and a `reads` that is no list is refused', async () => {
@@ -231,10 +227,12 @@ await test('C10. A run after a source change that fails tells the owner in the b
 
 await test('C11. Another account finds no product to accept a change of, and an unknown run field is refused', async () => {
     const other = await run(N('gonelist'), { accept_shape_change: true }, B.token);
-    assert(other.status === 404, `another account: ${show(other)}`);
+    expectHiddenFromOther(other, 'another account accepts a change');
+    expectHiddenFromOther(await get(N('gonelist'), B.token), 'another account reads the definition');
     assert((await run(N('gonelist'), { accept: true })).status === 400, 'an unknown field');
     assert((await run(N('gonelist'))).status === 409, 'still refused after both');
+    const t = await table(N('gonelist'));
+    assert(t.fields.severity === 'integer' && !('level' in t.fields), `the readers keep the earlier version: ${JSON.stringify(t.fields)}`);
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed ? 1 : 0);
+finish();

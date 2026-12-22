@@ -18,17 +18,10 @@
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
  */
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36).slice(-6);
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -96,7 +89,7 @@ async function refusedPublic(action: string, allowed: string, names: string): Pr
     assert(d.status === 409 && d.body.error?.code === 'AUDIENCE_WIDER_THAN_SOURCE', `define: ${show(d)}`);
     assert(d.body.error?.details?.allowed === allowed, `allowed "${allowed}": ${show(d)}`);
     assert(d.text.includes(names), `the refusal names what the action read ("${names}"): ${show(d)}`);
-    assert((await rowsOf(X.token, name)).status !== 200, 'an outsider reads the package');
+    expectHiddenFromOther(await rowsOf(X.token, name), 'an outsider reads the package');
 }
 /** The same action builds a private product, which A reads. */
 async function buildsPrivate(action: string): Promise<void> {
@@ -184,7 +177,7 @@ await test('R4. Rows of a workspace\'s row space: public is refused, the organis
     assert((await run(N('orgrows'))).status === 201, 'run at the organism');
     const b = await rowsOf(B.token, N('orgrows'));
     assert(b.status === 200 && b.text.includes(SECRET), `B, a member, reads it: ${show(b)}`);
-    assert((await rowsOf(X.token, N('orgrows'))).status !== 200, 'X, not a member, reads it');
+    expectHiddenFromOther(await rowsOf(X.token, N('orgrows')), 'X, not a member, reads the organism\'s product');
 });
 
 await test('R5. A key that turned private after the definition: the run is refused and the earlier version stays', async () => {
@@ -203,5 +196,4 @@ await test('U1. Literal rows, the extension\'s own public key and a public recor
     await buildsPublic('getpublic');
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed ? 1 : 0);
+finish();

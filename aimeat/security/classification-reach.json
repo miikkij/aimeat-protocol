@@ -1901,6 +1901,12 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D1.1, D1.3), passes the reader at the point of use: the node-wide scan of the data package catalogue manifests (packages/*/manifest tagged data-package), cached and shared. publicDatasetFacts passes the anonymous classification reader before the DCAT feed, the dataset sitemap and the IndexNow plan; the discovery source passes the caller's reader (ctx.reader.show) and the package audience rule; the MCP resource list names packages the session's audience rule admits, as the descriptor read does."
     },
+    "src/services/datapackage/current-tables.ts": {
+      "reads": {
+        "getStorageFile": 2
+      },
+      "why": "Written 2026-12-22 (the data contract of a data product), the node's own read: the newest version's descriptor and, for a column whose type would change, that table's CSV, read when the package's own producer builds the next version, to compare the two shapes. The answer holds table names, column names and column types; of the CSV only whether the column held any value. No row or value reaches a caller. The sources of the new version were read before this through the source readers, which pass the caller's classification reader."
+    },
     "src/services/datapackage/file-read.ts": {
       "reads": {
         "getStorageFile": 2
@@ -1994,6 +2000,12 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D0.3), the node's own read: the owner's own package files listed to delete them on a purge, and the package's catalogue manifest read for the entry keys to remove. Nothing read is answered; the caller is the owner or the owner's principal with storage:write."
     },
+    "src/services/dataproduct/consumers.ts": {
+      "reads": {
+        "listMemory": 2
+      },
+      "why": "Written 2026-12-22 (who reads a data product), the node's own read: the owner's own app data maps (apps.<app>.datamap, public declarations by design) and the owner's own data product definitions (dataproducts.*, a reserved, service-owned prefix), to name which of them read a package. Only the app or product name, the table, the columns and the map's own sentence are answered, and only to the owner's own principals. ownDefinitions moved here from ./service.ts."
+    },
     "src/services/dataproduct/on-change.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1,
@@ -2015,10 +2027,9 @@
     },
     "src/services/dataproduct/service.ts": {
       "reads": {
-        "getMemory": 1,
-        "listMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D9), the node's own read: the caller's own data product definitions (dataproducts.*), a reserved, service-owned prefix, read to answer the caller about its own definitions and to build them. The material a definition names is read by the source readers, through the classification reader."
+      "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D9), the node's own read: the caller's own data product definitions (dataproducts.*), a reserved, service-owned prefix, read to answer the caller about its own definitions and to build them. The material a definition names is read by the source readers, through the classification reader. 2026-12-22: the listing of the definitions moved to ./consumers.ts (ownDefinitions), and the second getMemory reads one definition after a run that a source change started has failed, for the notice to its owner."
     },
     "src/services/dataproduct/sources-memory.ts": {
       "reads": {
@@ -2392,7 +2403,7 @@
     },
     "src/services/extension/ctx.ts": {
       "reads": {
-        "getMemory": 6,
+        "getMemory": 5,
         "listMemory": 1,
         "listMemoryMeta": 1
       },
@@ -3785,8 +3796,8 @@
     "src/services/quota.ts": {
       "reads": {
         "listStorageFiles": 2,
-        "getStorageFileMeta": 1,
-        "getMemory": 1
+        "getMemory": 1,
+        "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), read again 2026-12-22, the node's own read: File sizes (the size of the file a write replaces too) and key existence for quota."
     },

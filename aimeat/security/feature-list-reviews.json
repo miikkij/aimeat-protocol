@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:db786be81768ef1401866dd0"
+      "digest": "sha256:53368b74a44325db4b1efcb4"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-21",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:67b83c2062a7804138fd3dc8"
+      "digest": "sha256:f80adc0162fd66e83d1fed7a"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-21",
@@ -296,7 +296,7 @@
       "digest": "sha256:eed84af7fe70d6d8dd27242e"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:9c2428461ce837b23e1b6c3a"
+      "digest": "sha256:96a504b29008a4efce81d086"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-13",
@@ -396,7 +396,7 @@
       "digest": "sha256:07380de860f70cb269c47b8d"
     },
     "21. Standards the node speaks": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-22",
       "watches": [
         "aimeat/security/protocol-versions.json",
         "aimeat/src/routes/wellknown.ts",
@@ -407,7 +407,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:83aa002c0d8cfb9e215d81e5"
+      "digest": "sha256:80d80a07d4bed02da3231102"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-12-22",
@@ -928,7 +928,7 @@
       "aimeat/src/services/consent/organism-member.ts": "fe4af1ef7a155cdb",
       "aimeat/src/services/consent/write.ts": "3b51f3f6fcb9bb9a",
       "aimeat/src/routes/consent.ts": "70e28e2387a4ad34",
-      "aimeat/src/routes/app-grants.ts": "c3be6adbcd2d2db2",
+      "aimeat/src/routes/app-grants.ts": "4e04e8c882e995f4",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
       "aimeat/src/services/publish-gate.ts": "cd5ee0a0b03ff157",
       "aimeat/src/services/internet-opening/opening-door.ts": "41a835d8a373d62d",
@@ -1132,7 +1132,7 @@
       "aimeat/src/data/library-packs/sdk-app-space.ts": "af017914da615077",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b7fa2b7a5c7e4a2a",
       "aimeat/src/data/library-packs/sdk-datafile.ts": "e4dceb02237586ea",
-      "aimeat/src/data/library-packs/sdk-datapackage.ts": "4f5132383939c99e",
+      "aimeat/src/data/library-packs/sdk-datapackage.ts": "e86e0ab2af788bf7",
       "aimeat/src/data/library-packs/sdk-decide.ts": "9ec6d0ab969e6504",
       "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
       "aimeat/src/data/library-packs/sdk-intake-connect.ts": "ba83c58e16ec89b1",
@@ -1238,10 +1238,10 @@
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
       "aimeat/src/routes/companies.ts": "beaa478241430c79",
-      "aimeat/src/routes/dataproducts.ts": "2ce11cca5df59748",
+      "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
-      "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f",
-      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "be0acb9f36899fe8",
+      "aimeat/src/routes/odata.ts": "afae58d2608e61f2",
+      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "e479850ed7dbe910",
       "aimeat/src/services/finance/accountant-access.ts": "1a14860bb292378c",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "9ca5dbd61e50aac5",
       "aimeat/src/services/finance/buyer-lookup.ts": "f745a419c29bd607",
@@ -1413,7 +1413,7 @@
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",
       "aimeat/src/services/oasf-projection.ts": "6fc5ca010c15aac5",
       "aimeat/src/mcp/oauth-metadata.ts": "8874b035675f422c",
-      "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"
+      "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
     "22. Companion projects": {
       "python/aimeat-crewai/pyproject.toml": "e86d5f1045dab63f",

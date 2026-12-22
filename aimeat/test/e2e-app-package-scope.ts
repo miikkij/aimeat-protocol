@@ -13,19 +13,12 @@
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import { assert, BASE, finish, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const stamp = Date.now().toString(36).slice(-6);
 const REDIRECT = 'http://localhost:9911/callback';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -66,6 +59,7 @@ const publishApp = async (scopes: string) => {
     assert(r.body.ok === true, `publish app: ${show(r)}`);
 };
 
+// suite-hygiene: tests the oauth round of an app grant (the word is asked, consented and refreshed here).
 const verifier = randomBytes(32).toString('base64url');
 const challenge = createHash('sha256').update(verifier).digest('base64url');
 async function authorize(scope: string): Promise<Response> {
@@ -202,5 +196,4 @@ await test('S7. A word for every package, for no package or for writing one is r
     }
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed ? 1 : 0);
+finish();
