@@ -25,6 +25,8 @@
  * @usage
  *   const out = await setClassificationSwitch({ storage, config }, { auth: req.auth!, scopes }, 'all');
  * @version-history
+ *   v1.2.3 — 2026-12-23 — The value in use and an AI's loosening are judged in the turn that saves the switch,
+ *     and a refusal there keeps its own answer (security review portion 50, C4).
  *   v1.2.2 — 2026-12-23 — A switch leaves the operator trail line the Config page leaves (settings-trail.ts;
  *     security review portion 50, C2).
  *   v1.2.1 — 2026-11-04 — Moved unchanged from services/classification/, which it imports through
@@ -130,11 +132,16 @@ export async function setClassificationSwitch(
     const r = sealRefusal(CLASSIFICATION_MODE_PATH);
     throw new ClassificationError(r.code, 403, r.message);
   }
-  const from = config.classificationMode;
-  if (from === next) return { applied: false, mode: next, from };
-  const refusal = switchRefusal(caller, from, next);
-  if (refusal) throw refusal;
-  const { applied, errors } = await applyConfigChanges({ ...deps, caller }, [{ path: CLASSIFICATION_MODE_PATH, value: next }]);
+  // Judged in the turn that saves it, from the value in use then (services/config/apply.ts).
+  let from = config.classificationMode;
+  const { applied, errors } = await applyConfigChanges({ ...deps, caller }, async () => {
+    from = config.classificationMode;
+    if (from === next) return [];
+    const refusal = switchRefusal(caller, from, next);
+    if (refusal) throw refusal;
+    return [{ path: CLASSIFICATION_MODE_PATH, value: next }];
+  });
+  if (!applied.length && !errors.length) return { applied: false, mode: next, from };
   if (errors.length) {
     throw new ClassificationError('NOT_SAVED', 500, errors.map(e => e.reason).join(' '));
   }

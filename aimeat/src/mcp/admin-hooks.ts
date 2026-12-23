@@ -13,6 +13,7 @@
  * @structure registerAdminHooksTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminHooksTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — The `config` event of a change is sent by setHookBinding (security review portion 50, C4).
  *   2026-12-23 — aimeat_admin_hook_set names the agent that asked, for the operator's usage history
  *     (security review portion 45, F-337154b7e4).
  *   2026-11-19 — aimeat_admin_hook_set takes `when_missing` and calls setHookBinding, the PUT route's write.
@@ -32,7 +33,6 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { buildHooksOverview, setHookBinding } from '../services/hooks-overview.js';
-import { emitChange } from '../services/event-bus.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
@@ -63,7 +63,6 @@ export function registerAdminHooksTools(
       if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
       const out = await setHookBinding(config, storage, agentGaii, hook, { actions, when_missing });
       if (!out.ok) return refuse(`${out.code}: ${out.message}`);
-      emitChange('config');
       return text(out);
     });
 }

@@ -14,9 +14,10 @@
  *   read the start applied (config/overrides.ts), so what another process saves while this one starts is
  *   taken at its first reload.
  *
- *   EVERY WRITER TAKES A TURN: applyConfigChanges, with its check of what an AI may change, resetConfigValue,
- *   the hook rows (services/hooks/stored-row.ts, hooks-overview.ts) and the pass that encrypts a row
- *   (at-rest-rows.ts). `aimeat config import` runs in a process of its own and has no reload.
+ *   EVERY WRITER TAKES A TURN: applyConfigChanges, with its check of what an AI may change and the checks its
+ *   caller makes on the settings in use, resetConfigValue, the hook rows (services/hooks/stored-row.ts,
+ *   hooks-overview.ts), the pass that encrypts a row (at-rest-rows.ts) and the date of the old refresh cookie
+ *   (services/owner/session.ts). `aimeat config import` runs in a process of its own and has no reload.
  * @structure inRowTurn(config, fn) · noteStoredRow(config, path, raw) · seenRows(config)
  * @usage await inRowTurn(config, async () => { await storeConfigValue(storage, config, path, raw); take(); });
  * @version-history

@@ -29,6 +29,9 @@
  * @structure ThemeError · Theme · ThemeInput · ThemeService · themeSnapshot · INNER_PATHS
  * @usage const svc = new ThemeService(config, storage); await svc.offered();
  * @version-history
+ *   v2.10.2 — 2026-12-23 — setPolicy works out what it writes in the turn that saves it, so a change of the
+ *     default does not undo the list another request is saving, and what was saved is told to the node's
+ *     other processes also when a later part could not be (security review portion 50, C4).
  *   v2.10.1 — 2026-12-23 — setPolicy takes the operator's credential and writes the operator trail, as the
  *     Config page does for the same settings (security review portion 50, C2).
  *   v2.10.0 — 2026-12-13 — The offered list and the catalogue carry a shipped theme's and style's
@@ -559,6 +562,17 @@ export class ThemeService {
      * on the operator trail in its name.
      */
     async setPolicy(input: { personalChoice?: boolean; offered?: string[]; default?: string }, caller: SettingsActor): Promise<ThemeSnapshot> {
+        const { applied, errors } = await applyConfigChanges({ config: this.config, storage: this.storage, caller }, () => this.policyChanges(input));
+        // Before the errors are answered: a part that was saved is on the trail, and reaches the node's
+        // other processes, when another was not.
+        recordSettingsChange(this.config, caller, applied);
+        if (applied.length) emitChange('config');
+        if (errors.length) throw new ThemeError('NOT_SAVED', errors.map((e) => `${e.path}: ${e.reason}`).join('; '), 500);
+        return this.offered();
+    }
+
+    /** The settings a change of the choices writes, from the choices in use now: setPolicy asks it in the turn that saves them. */
+    private async policyChanges(input: { personalChoice?: boolean; offered?: string[]; default?: string }): Promise<Array<{ path: string; value: unknown }>> {
         const themes = await this.listAll();
         const live = themes.filter((t) => !t.retired).map((t) => t.id);
         const current = this.policyFrom(themes);
@@ -579,12 +593,7 @@ export class ThemeService {
         ];
         const sealed = changes.map((c) => c.path).filter((p) => isSealed(this.config, p));
         if (sealed.length) throw new ThemeError('SEALED_CONFIG', sealRefusal(sealed[0]).message, 403);
-        const { applied, errors } = await applyConfigChanges({ config: this.config, storage: this.storage, caller }, changes);
-        // Before the errors are answered: a part that was saved is on the trail when another was not.
-        recordSettingsChange(this.config, caller, applied);
-        if (errors.length) throw new ThemeError('NOT_SAVED', errors.map((e) => `${e.path}: ${e.reason}`).join('; '), 500);
-        emitChange('config');
-        return this.offered();
+        return changes;
     }
 
     // ── A person's choice ──

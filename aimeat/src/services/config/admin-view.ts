@@ -18,6 +18,8 @@
  * @usage const view = buildConfigView({ config, storage, provenance });
  *        const r = await changeNodeSettings({ config, storage, provenance }, req.auth!, changes);
  * @version-history
+ *   2026-12-23 — The checks of a request are made in the turn that saves it (apply.ts), so two requests at the
+ *     same time cannot each pass on the settings the other is changing (security review portion 50, C4).
  *   2026-12-23 — changeNodeSettings normalises the values before the first check, so a list sent as text is
  *     judged as the list it is stored as, and refuses a request past MAX_CHANGES_PER_REQUEST (security review
  *     portion 50, F-f4388b578e and F-2eea4c88fd). recordSettingsChange is in settings-trail.ts (C2).
@@ -223,6 +225,8 @@ export const MAX_CHANGES_PER_REQUEST = 2000;
  * Check and apply a batch of setting changes for an operator: what PUT /v1/admin/config and
  * aimeat_admin_config_set both do, and the Consul import with its own values (services/config/
  * consul-import.ts, `source: 'consul'`). The caller has already been checked to be an operator.
+ * A caller in the code may give a `value` as a function: it is called in the turn that saves the request
+ * and gives the value from the settings in use then (JSON carries no function).
  */
 export async function changeNodeSettings(
     deps: ConfigViewDeps, caller: SwitchCaller, sent: unknown, opts: { source?: 'consul' } = {},
@@ -258,6 +262,52 @@ export async function changeNodeSettings(
                 : `${sealedPaths.join(', ')} are set by whoever runs this node and cannot be changed here. Nothing in this request was applied.` };
     }
 
+    // Every check on the settings in use is made in the turn that saves the request (services/config/apply.ts),
+    // so none of them judges a value an earlier request is still replacing.
+    let refusal = null as Extract<ChangeSettingsResult, { ok: false }> | null;
+    // The loop that checks, persists and applies each change: services/config/apply.ts, shared with
+    // the other door that changes settings (Themes & Styles' who-chooses). It asks the tighten-only rule
+    // for the same caller, and finds nothing more to refuse.
+    const { applied, errors } = await applyConfigChanges({ ...deps, caller }, async () => {
+        const now = normalizedChanges(changes.map(c => (typeof c?.value === 'function' ? { ...c, value: (c.value as () => unknown)() } : c)));
+        refusal = await requestRefusal(config, storage, caller, now);
+        return refusal ? [] : now;
+    });
+    if (refusal) return refusal;
+    const switched = applied.filter(a => a.path === CLASSIFICATION_MODE_PATH);
+    const modeBefore = switched[0]?.old_value as AimeatConfig['classificationMode'] | undefined;
+    const modeAfter = switched[switched.length - 1]?.new_value as AimeatConfig['classificationMode'] | undefined;
+    if (modeBefore !== undefined && modeAfter !== undefined && modeBefore !== modeAfter) {
+        recordSwitchChange(config.nodeId, caller, modeBefore, modeAfter);
+        // A node that ran before gets the default caps offered when classification comes into use (L5.1).
+        await offerDefaultCapsWhenSwitchedOn(config, storage, modeBefore, modeAfter);
+        emitChange('classification');
+    }
+
+    recordSettingsChange(config, caller, applied, opts.source);
+
+    if (applied.length === 0 && errors.length > 0) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No valid changes applied', details: { errors } };
+    }
+    emitChange('config');
+    const later = applied.filter(a => a.applies === 'restart').map(a => a.path);
+    return {
+        ok: true,
+        applied,
+        ...(errors.length > 0 ? { errors } : {}),
+        note: later.length === 0
+            ? 'Config updated and persisted to database. Changes survive restart.'
+            : `Config persisted to database. ${later.join(', ')} ${later.length === 1 ? 'takes' : 'take'} effect when this node next starts; until then it runs with the old value.`,
+    };
+}
+
+/**
+ * Why nothing of this request may be saved, judged on the settings in use, or null. changeNodeSettings
+ * asks it in the turn that saves the request.
+ */
+async function requestRefusal(
+    config: AimeatConfig, storage: Storage, caller: SwitchCaller, changes: ConfigChange[],
+): Promise<Extract<ChangeSettingsResult, { ok: false }> | null> {
     // An operator service's own agent does not write the operator services (services/operator-services/config-write.ts, S6).
     const credential = credentialSettingRefusal(config, caller, { changes });
     if (credential) return { ok: false, ...credential, message: `${credential.message} Nothing in this request was applied.` };
@@ -269,11 +319,10 @@ export async function changeNodeSettings(
     // applied (services/config/strictness.ts). The refusals of the groups up to the sign-in policy are
     // answered before its two cross-checks below and the later groups after them, the order these
     // checks had when each was written out here, so a request with two refusals gets the same answer.
-    const loosening = requestLooseningRefusal(caller, config, changes as ConfigChange[]);
-    const refusedRequest = (r: TightenRefusal): ChangeSettingsResult => ({ ok: false, status: r.status, code: r.code,
+    const loosening = requestLooseningRefusal(caller, config, changes);
+    const refusedRequest = (r: TightenRefusal): Extract<ChangeSettingsResult, { ok: false }> => ({ ok: false, status: r.status, code: r.code,
         ...(r.details ? { details: r.details } : {}), message: `${r.message} Nothing in this request was applied.` });
     if (loosening && loosening.rank <= tightenOnlyRank(TWO_STEP_REQUIRED_PATH)) return refusedRequest(loosening);
-    const modeBefore = config.classificationMode;
 
     // The sign-in policy's cross-checks (services/sign-in-policy.ts): two-step sign-in required needs
     // TOTP on, and password sign-in off is refused while no operator account has another way in, on the
@@ -301,32 +350,5 @@ export async function changeNodeSettings(
         if (lockout) return { ok: false, status: lockout.status, code: lockout.code, message: `${lockout.message} Nothing in this request was applied.` };
     }
     // The groups after the sign-in policy (mcp.capability_use_approval, and any later row), as before.
-    if (loosening) return refusedRequest(loosening);
-
-    // The loop that checks, persists and applies each change: services/config/apply.ts, shared with
-    // the other door that changes settings (Themes & Styles' who-chooses). It asks the same rule for the
-    // same caller, and finds nothing more to refuse.
-    const { applied, errors } = await applyConfigChanges({ ...deps, caller }, changes as ConfigChange[]);
-    if (applied.some(a => a.path === CLASSIFICATION_MODE_PATH) && config.classificationMode !== modeBefore) {
-        recordSwitchChange(config.nodeId, caller, modeBefore, config.classificationMode);
-        // A node that ran before gets the default caps offered when classification comes into use (L5.1).
-        await offerDefaultCapsWhenSwitchedOn(config, storage, modeBefore, config.classificationMode);
-        emitChange('classification');
-    }
-
-    recordSettingsChange(config, caller, applied, opts.source);
-
-    if (applied.length === 0 && errors.length > 0) {
-        return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No valid changes applied', details: { errors } };
-    }
-    emitChange('config');
-    const later = applied.filter(a => a.applies === 'restart').map(a => a.path);
-    return {
-        ok: true,
-        applied,
-        ...(errors.length > 0 ? { errors } : {}),
-        note: later.length === 0
-            ? 'Config updated and persisted to database. Changes survive restart.'
-            : `Config persisted to database. ${later.join(', ')} ${later.length === 1 ? 'takes' : 'take'} effect when this node next starts; until then it runs with the old value.`,
-    };
+    return loosening ? refusedRequest(loosening) : null;
 }

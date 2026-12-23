@@ -21,6 +21,8 @@
  *   - GET  /v1/admin/usage-watch/taxii2/api/collections/:id
  *   - GET  /v1/admin/usage-watch/taxii2/api/collections/:id/objects   ?added_after=
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A rule is saved through services/usage-watch/save-rule.ts, and a refused one is
+ *     answered with its reason (security review portion 50, C4).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
 import { Router, type Request, type Response } from 'express';
@@ -29,7 +31,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { callerOf } from '../../middleware/caller.js';
-import { changeNodeSettings } from '../../services/config/admin-view.js';
+import { saveCustomRule } from '../../services/usage-watch/save-rule.js';
 import { provenanceOf } from '../../services/config/provenance.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { investigationBundle } from '../../services/usage-watch/bundle.js';
@@ -65,11 +67,8 @@ export function usageWatchIntelRouter(config: AimeatConfig, storage: Storage): R
     const out = fromSigma(sigma);
     if (!out.ok) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', out.message)); return; }
     if (req.body?.save !== true) { res.json(success(config.nodeId, { rule: out.rule, saved: false })); return; }
-    const current = (Array.isArray(config.usageWatchCustomRules) ? config.usageWatchCustomRules : []) as Array<{ id?: string }>;
-    const next = [...current.filter(r => r?.id !== out.rule.id), out.rule];
-    const r = await changeNodeSettings({ config, storage, provenance: provenanceOf(config), closeMcpSessions: closeMcpSessionsForGaii }, req.auth!, [{ path: 'usage_watch.custom_rules', value: next }]);
+    const r = await saveCustomRule({ config, storage, provenance: provenanceOf(config), closeMcpSessions: closeMcpSessionsForGaii }, req.auth!, out.rule);
     if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details)); return; }
-    if (r.errors?.length) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', String((r.errors[0] as { message?: string }).message ?? 'the rule was refused'))); return; }
     res.json(success(config.nodeId, { rule: out.rule, saved: true }));
   });
 

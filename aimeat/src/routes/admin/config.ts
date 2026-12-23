@@ -18,6 +18,8 @@
  *   - mutation routes: validate + persist mutable config, emit change events
  *
  * @version-history
+ *   2026-12-23 -- A reset asks about an operator service's own agent in the turn that removes the row
+ *     (security review portion 50, C4).
  *   2026-12-23 -- The Consul import brings the agents in line with the "Allow always" settings, as PUT does.
  *   2026-12-23 -- The Consul import goes through the Config page's checks, trail and signal
  *     (services/config/consul-import.ts) and names a value it leaves out in `held_back` or
@@ -163,13 +165,9 @@ export function adminConfigRouter(
         // A setting an AI may only make stricter is not reset by an AI either: the value it falls back to
         // can be less strict. resetConfigValue asks the setting's row before storage is touched
         // (services/config/apply.ts, config-strictness.ts).
-        // An operator service's own agent does not reset the operator services either (S6).
-        const credential = credentialSettingRefusal(config, req.auth!, { path });
-        if (credential) {
-            res.status(credential.status).json(error(config.nodeId, credential.code, credential.message));
-            return;
-        }
-        const reset = await resetConfigValue({ config, storage, caller: req.auth! }, path);
+        // An operator service's own agent does not reset the operator services either (S6), judged on the
+        // entries in use when the row is removed.
+        const reset = await resetConfigValue({ config, storage, caller: req.auth!, check: () => credentialSettingRefusal(config, req.auth!, { path }) }, path);
         if (!reset.ok) {
             res.status(reset.status).json(error(config.nodeId, reset.code, reset.message, undefined, reset.details));
             return;

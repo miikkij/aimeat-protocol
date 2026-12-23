@@ -12,6 +12,8 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-23 — The date of the old refresh cookie is stored in a turn and counts as seen, so the first
+ *     reload of the settings does not report it as another process's change (security review portion 50, C4).
  *   2026-12-15 — signInAtHomeSentence(home): the one sentence every SIGN_IN_AT_HOME answer gives, in
  *     plain words, with the server to sign in on (middleware/refusals.ts refuseSignInAtHome).
  *   2026-12-15 — establishOwnerSession refuses an account whose home is another node (SignInAtHomeError,
@@ -96,6 +98,7 @@ import { issueFirstLoginKeyCredentials, owePendingKeyCredentials, type IssuedKey
 import { logger } from '../../utils/logger.js';
 import { isExternalPrincipal } from '../../utils/gaii.js';
 import { twoStepCovers, hasStrongWayIn, TWO_STEP_SETUP_REQUIRED } from '../sign-in-policy.js';
+import { inRowTurn, noteStoredRow } from '../config/stored-rows.js';
 import { cookieSecure } from '../../utils/cookies.js';
 import { requestFromApp } from '../../middleware/app-origin-sign-in.js';
 import { requestMadeByThisOrigin } from '../../middleware/own-origin-request.js';
@@ -268,7 +271,10 @@ export async function settleRefreshCookieWindowAtStart(
   config.refreshCookieLegacyUntil = until;
   if (!storage.supportsConfigPersistence()) return;
   try {
-    await storage.setConfigValue(LEGACY_UNTIL_PATH, until);
+    await inRowTurn(config, async () => {
+      await storage.setConfigValue(LEGACY_UNTIL_PATH, until);
+      noteStoredRow(config, LEGACY_UNTIL_PATH, until);
+    });
     logger.info(`owner-session: the old refresh cookie name is read on https until ${until}`);
   } catch (err) {
     logger.warn('owner-session: the refresh cookie window could not be stored; it holds for this process', { error: String(err) });

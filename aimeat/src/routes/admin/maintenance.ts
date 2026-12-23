@@ -13,6 +13,7 @@
  *   - POST /v1/admin/maintenance/compact-workspace-versions: one-shot version-history compaction
  *
  * @version-history
+ *   v1.5.1 — 2026-12-23 — A hook change's `config` event is sent by setHookBinding (security review portion 50, C4).
  *   v1.5.0 — 2026-12-23 — A hook change, maintenance mode on and off, the version compaction and the feed
  *     backfill write the operator's usage line (security review portion 45, F-337154b7e4).
  *   v1.4.0 — 2026-11-19 — PUT on a hook takes `when_missing` ('pass' | 'refuse') for a blocking hook,
@@ -80,7 +81,6 @@ export function adminMaintenanceRouter(
             return;
         }
         res.json(success(config.nodeId, { ...out, updated: true }));
-        emitChange('config');
     });
 
     // DELETE /v1/admin/hooks/:hookName — clear all actions from a hook
@@ -96,7 +96,6 @@ export function adminMaintenanceRouter(
             return;
         }
         res.json(success(config.nodeId, { ...out, updated: true }));
-        emitChange('config');
     });
 
     // POST /v1/admin/maintenance/compact-workspace-versions — one-shot workspace version-history

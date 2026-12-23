@@ -10,6 +10,8 @@
  * @structure ConfigRowStore · sealSettingForStorage · sealPlaintextConfigSecrets
  * @usage await storage.setConfigValue(path, sealSettingForStorage(path, serializeConfigValue(value), config));
  * @version-history
+ *   2026-12-23 — A row counts as seen only when it held the value this process runs with (security review
+ *     portion 50, C4).
  *   2026-12-23 — The pass takes its turn among the saves of the process, so it does not write back the
  *     value a save has just replaced (security review portion 50, C4).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09, S4b).
@@ -17,7 +19,7 @@
 import { ALL_CONFIG_MAP } from './schema.js';
 import { isSecretField } from './sealing.js';
 import { sealSettingValue, openStoredSetting, SEALED_SETTING_PREFIX, type AtRestKeyConfig } from './at-rest.js';
-import { inRowTurn, noteStoredRow } from './stored-rows.js';
+import { inRowTurn, noteStoredRow, seenRows } from './stored-rows.js';
 import { logger } from '../../utils/logger.js';
 
 /** The part of storage the boot step reads and writes. */
@@ -65,7 +67,9 @@ export async function sealPlaintextConfigSecrets(storage: ConfigRowStore, config
         if (next === null) return;
         if (openStoredSetting(path, next, config) !== raw) continue;
         await storage.setConfigValue(path, next);
-        noteStoredRow(config, path, next);
+        // Only the value this process runs with counts as seen. One another process saved since the start
+        // read the rows is taken at the first reload.
+        if (seenRows(config).get(path) === raw) noteStoredRow(config, path, next);
         sealed++;
       }
     });

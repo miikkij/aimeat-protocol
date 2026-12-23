@@ -35,6 +35,8 @@
  * @usage
  *   const overview = await buildHooksOverview(config, storage);
  * @version-history
+ *   2026-12-23 — setHookBinding sends the `config` event itself, also when only the first of its two writes was
+ *     saved (security review portion 50, C4).
  *   2026-12-23 — The two moves of stored bindings read and write them in one turn among the saves and
  *     reloads of the process (services/config/stored-rows.ts; security review portion 50, C4).
  *   2026-12-23 — setHookActions writes through storeHookRow, and a cleared event is cleared on the node's
@@ -84,6 +86,7 @@ import { storeHookRow, writeHookRow } from './hooks/stored-row.js';
 import { inRowTurn } from './config/stored-rows.js';
 import type { HookWhenMissing } from '../config-types.js';
 import { operatorActor, recordOperatorNodeAct } from './operator/access-audit.js';
+import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 
 /** Which part of the node a moment belongs to. The page groups its rows by this. */
@@ -358,7 +361,12 @@ export async function setHookBinding(
     }
     return out;
   } finally {
-    if (done.hook !== undefined) recordOperatorNodeAct({ ...operatorActor(actor), area: 'hook', action: 'set', meta: { ...done } });
+    if (done.hook !== undefined) {
+      recordOperatorNodeAct({ ...operatorActor(actor), area: 'hook', action: 'set', meta: { ...done } });
+      // Here and not in the route or the tool: a binding that was saved reaches the node's other processes
+      // also when the choice after it could not be.
+      emitChange('config');
+    }
   }
 }
 

@@ -11,6 +11,8 @@
  *   The steps: aimeat_admin_usage_watch_steps (the operator's) and aimeat_usage_watch_mine (the person's
  *   own), over services/usage-watch/steps.ts, which the REST routes call too.
  * @version-history
+ *   v1.1.1 — 2026-12-23 — import_rule saves through services/usage-watch/save-rule.ts, as the route does
+ *     (security review portion 50, C4).
  *   v1.1.0 — 2026-12-17 — aimeat_admin_usage_watch_steps and aimeat_usage_watch_mine (slice 5).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
@@ -23,6 +25,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { changeNodeSettings } from '../services/config/admin-view.js';
+import { saveCustomRule } from '../services/usage-watch/save-rule.js';
 import { provenanceOf } from '../services/config/provenance.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
 import {
@@ -116,11 +119,8 @@ export function registerAdminUsageWatchTools(
         const out = fromSigma(sigma);
         if (!out.ok) return toolError('INVALID_INPUT', out.message);
         if (save !== true) return text({ rule: out.rule, saved: false });
-        const current = (Array.isArray(config.usageWatchCustomRules) ? config.usageWatchCustomRules : []) as Array<{ id?: string }>;
-        const r = await changeNodeSettings({ config, storage, provenance: provenanceOf(config), closeMcpSessions: closeMcpSessionsForGaii }, caller().auth,
-          [{ path: 'usage_watch.custom_rules', value: [...current.filter(x => x?.id !== out.rule.id), out.rule] }]);
+        const r = await saveCustomRule({ config, storage, provenance: provenanceOf(config), closeMcpSessions: closeMcpSessionsForGaii }, caller().auth, out.rule);
         if (!r.ok) return toolError(r.code, r.message);
-        if (r.errors?.length) return toolError('INVALID_INPUT', String((r.errors[0] as { message?: string }).message ?? 'the rule was refused'));
         return text({ rule: out.rule, saved: true });
       }
       if (!id) return toolError('INVALID_INPUT', `decision "${decision}" takes \`id\`, from aimeat_admin_usage_watch.`);
