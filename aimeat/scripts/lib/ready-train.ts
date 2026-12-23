@@ -38,6 +38,7 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.12.0 — 2026-12-23 — The second look at the PostgreSQL unit files runs only the red ones.
  *   v1.12.0 — 2026-12-23 — Fifty suites at most, not ten, ranked by how much they use the changed code and
  *     not by the alphabet (capSuites); they run on PostgreSQL, and on SQLite too only for a change under
  *     src/storage/ (suitesByBackend).
@@ -80,7 +81,8 @@
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { flakyLine, readRunResults } from './e2e-run-results.js';
 import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
@@ -89,7 +91,7 @@ import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
 import { rankSuites } from './ready-reach.js';
 import { changedFiles, readyScope } from './ready-scope.js';
-import { emptyPgUnitDatabase, pgUnitFilesReached } from './ready-pg-unit.js';
+import { emptyPgUnitDatabase, pgUnitArgs, pgUnitFilesReached, pgUnitRedFiles } from './ready-pg-unit.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
 import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-ports.js';
 
@@ -435,16 +437,17 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             if (files.length === 0) { cfg.say(`${name}: the change reaches none`); passed?.add('pg-unit'); return { ok: true }; }
             cfg.say(`${name}: ${files.length} file(s): ${files.slice(0, 6).join(', ')}${files.length > 6 ? ', …' : ''}`);
             const from = logSize(cfg);
-            const args = ['--env-file=.env.test.postgres-kysely', 'node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', ...files];
+            const report = path.join(mkdtempSync(path.join(tmpdir(), 'aimeat-ready-pg-unit-')), 'report.json');
             const env = { AIMEAT_CONFORMANCE_REQUIRE_POSTGRES: 'true', AIMEAT_VITEST_NO_LOCK: '1' };
-            const runOnEmpty = async (label: string) => { await emptyPgUnitDatabase(aimeat); return runLogged(cfg, label, process.execPath, args, { cwd: aimeat, env }); };
-            const status = await timed(cfg, name, () => runOnEmpty(name), s => s === 0);
+            const runOnEmpty = async (label: string, run: readonly string[], out: string) => { await emptyPgUnitDatabase(aimeat); return runLogged(cfg, label, process.execPath, pgUnitArgs(run, out), { cwd: aimeat, env }); };
+            const status = await timed(cfg, name, () => runOnEmpty(name, files, report), s => s === 0);
             if (status === 0) { passed?.add('pg-unit'); return { ok: true }; }
-            cfg.red?.unit.push(...files.map(f => `postgres:${f}`));
+            const red = pgUnitRedFiles(report, files);
+            cfg.red?.unit.push(...red.map(f => `postgres:${f}`));
             return {
                 ok: false,
-                detail: `${files.length} unit file(s) on PostgreSQL: ${files.slice(0, 8).join(', ')}\n${logTail(cfg, from)}`,
-                probe: async () => await runOnEmpty(`${name} again`) !== 0,
+                detail: `${red.length} unit file(s) on PostgreSQL: ${red.slice(0, 8).join(', ')}\n${logTail(cfg, from)}`,
+                probe: async () => await runOnEmpty(`${name} again`, red, `${report}.again`) !== 0,
             };
         },
     });
