@@ -22,6 +22,8 @@
  *   year a date falls in is resolved in fiscal-years.ts)
  * @usage const svc = financeInvoiceService(storage); await svc.send(ownerGhii, id, ...);
  * @version-history
+ *   2026-12-23 — computeLines takes the seller: one outside the VAT register gets no line with a VAT rate, and a
+ *     send reads the company's VAT status again (seller-vat-status.ts).
  *   2026-12-23 — The fiscal year and the payment's voucher go into the books of the company the
  *     invoice was made as (company-scope.ts booksOfInvoice), also when it has no organism.
  *   2026-12-22 — applyOverdue changes a sent invoice only (security review portion 37, F-cb5c614375).
@@ -52,6 +54,8 @@ import { finnishReference, rfReference } from './reference-number.js';
 import { bookVoucher } from './vouchers.js';
 import { booksOfInvoice } from './company-scope.js';
 import { fiscalYearForDate } from './fiscal-years.js';
+import { assertLinesFitSeller } from './seller-vat.js';
+import { sellerAtEdit, sellerAtSend } from './seller-vat-status.js';
 
 /** Line input from the API: amounts are computed here, never trusted from the caller. */
 export interface LineInput {
@@ -70,6 +74,8 @@ export interface DraftInput {
   currency?: string;
   paymentTermsDays?: number;
   notes?: string | null;
+  /** The lines are the draft's own, unchanged by this edit. */
+  linesKept?: boolean;
 }
 
 export function assertParty(party: InvoiceParty, which: 'seller' | 'buyer'): void {
@@ -91,8 +97,11 @@ export function assertLines(lines: LineInput[]): void {
   }
 }
 
-/** Computes line amounts + totals with the VAT rates valid on rateDate. Half-up rounding per line. */
-export async function computeLines(storage: Storage, lines: LineInput[], rateDate: string): Promise<{
+/**
+ * Computes line amounts + totals with the VAT rates valid on rateDate. Half-up rounding per line.
+ * A seller outside the VAT register is refused a line with a rate above zero.
+ */
+export async function computeLines(storage: Storage, lines: LineInput[], rateDate: string, seller: Pick<InvoiceParty, 'vatStatus'>): Promise<{
   lines: InvoiceLine[]; totalNetMinor: number; totalVatMinor: number; totalGrossMinor: number; vatBreakdown: VatBreakdownEntry[];
 }> {
   const out: InvoiceLine[] = [];
@@ -111,6 +120,7 @@ export async function computeLines(storage: Storage, lines: LineInput[], rateDat
     entry.vatMinor += vatMinor;
     byCode.set(code.id, entry);
   }
+  assertLinesFitSeller(seller, out);
   const totalNetMinor = out.reduce((s, l) => s + l.netMinor, 0);
   const totalVatMinor = out.reduce((s, l) => s + l.vatMinor, 0);
   return { lines: out, totalNetMinor, totalVatMinor, totalGrossMinor: totalNetMinor + totalVatMinor, vatBreakdown: [...byCode.values()] };
@@ -144,7 +154,7 @@ export async function createDraft(storage: Storage, ownerGhii: string, input: Dr
   if (!Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 120) {
     throw new FinanceError('INVALID_PAYMENT_TERMS', 400, 'paymentTermsDays must be an integer 0-120');
   }
-  const computed = await computeLines(storage, input.lines, todayIso());
+  const computed = await computeLines(storage, input.lines, todayIso(), input.seller);
   const now = new Date().toISOString();
   const record: InvoiceRecord = {
     id: randomUUID(), ownerGhii, organismId: input.organismId ?? null,
@@ -172,12 +182,16 @@ export async function updateDraft(storage: Storage, ownerGhii: string, id: strin
   assertParty(input.seller, 'seller');
   assertParty(input.buyer, 'buyer');
   assertLines(input.lines);
-  const computed = await computeLines(storage, input.lines, todayIso());
+  // A credit note keeps the VAT status of the invoice it mirrors, as at its send.
+  const seller = inv.type === 'credit_note'
+    ? { ...input.seller, vatStatus: inv.seller.vatStatus }
+    : await sellerAtEdit(storage, ownerGhii, inv.seller, input.seller, input.linesKept === true);
+  const computed = await computeLines(storage, input.lines, todayIso(), seller);
   const updated: InvoiceRecord = {
     ...inv,
     // Absent keeps the books the draft is in; a value, null included, moves it (null: the owner's own books).
     organismId: input.organismId !== undefined ? input.organismId : inv.organismId,
-    seller: input.seller, buyer: input.buyer,
+    seller, buyer: input.buyer,
     lines: computed.lines,
     totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
     totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,
@@ -212,13 +226,16 @@ export async function send(storage: Storage, ownerGhii: string, id: string, deli
   const fiscalYear = await fiscalYearForDate(storage, ownerGhii, invoiceDate, await booksOfInvoice(storage, ownerGhii, inv));
   if (fiscalYear.locked) throw new FinanceError('FISCAL_YEAR_LOCKED', 409, `Fiscal year ${fiscalYear.label} is locked`);
 
+  // A credit note mirrors the invoice it credits, so it keeps that invoice's seller as it was.
+  const seller = inv.type === 'credit_note' ? inv.seller : await sellerAtSend(storage, ownerGhii, inv.seller);
   // Re-snapshot rates on the legally operative date.
   const computed = await computeLines(storage, inv.lines.map((l) => ({
     description: l.description, quantityMilli: l.quantityMilli, unit: l.unit,
     unitPriceMinor: l.unitPriceMinor, vatCodeId: l.vatCodeId,
-  })), invoiceDate);
+  })), invoiceDate, seller);
   await storage.updateInvoiceDraft({
     ...inv,
+    seller,
     lines: computed.lines,
     totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
     totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,

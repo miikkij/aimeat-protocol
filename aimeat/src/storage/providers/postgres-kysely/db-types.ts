@@ -1269,6 +1269,7 @@ export interface Company {
   streetAddress: string | null;
   updatedAt: string;
   vatId: string | null;
+  vatStatus: string | null;
   verification: string | null;
 }
 

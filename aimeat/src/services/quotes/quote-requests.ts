@@ -29,6 +29,7 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   2026-12-23 — The mail and the customer's view of a seller outside the VAT register say nothing of VAT.
  *   v1.2.2 — 2026-12-23 — The mail of a seller in a Spanish-speaking country is in Spanish.
  *   v1.2.1 — 2026-12-23 — The owner's notification of an acceptance is written in their language, and
  *     the English mail writes the last valid day in words.
@@ -45,7 +46,7 @@ import type { InvoiceRecord, InvoiceStatus } from '../../models/finance-schemas.
 import type { QuoteRecord, QuoteStatus } from '../../models/quote-schemas.js';
 import { FinanceError } from '../finance/errors.js';
 import {
-  PartySchema, LineSchema, resolveSeller, resolveBuyer, type FinanceDeps, type DraftReach, type SendCaller,
+  PartySchema, SellerSchema, LineSchema, resolveSeller, resolveBuyer, type FinanceDeps, type DraftReach, type SendCaller,
 } from '../finance/invoice-requests.js';
 import { readFinanceSettings } from '../finance/finance-settings.js';
 import { fileSendRequest, clearSendRequest, listSendRequests, type SendRequest } from '../finance/send-approval.js';
@@ -67,6 +68,7 @@ import {
 } from './quote-service.js';
 import { renderQuotePdf, quoteSaveName } from './quote-pdf.js';
 import { sellerLang } from '../finance/seller-language.js';
+import { outsideVatRegister } from '../finance/seller-vat.js';
 
 // ── Body schemas ─────────────────────────────────────────────────────────────
 
@@ -74,7 +76,7 @@ const QUOTE_FIELDS = {
   organism_id: z.string().max(80).nullish(),
   /** The company the quote is made as: its registered details become the seller. */
   company_id: z.string().max(80).optional(),
-  seller: PartySchema.optional(),
+  seller: SellerSchema.optional(),
   buyer: PartySchema.optional(),
   /** Instead of `buyer`: a name looked up among the owner's earlier invoices and contacts. */
   buyer_name: z.string().min(2).max(140).optional(),
@@ -143,6 +145,8 @@ export function quoteOfferView(q: QuoteRecord) {
     number: q.quoteNumber, title: q.title, status: q.status,
     seller: {
       name: s.name, ...(s.businessId ? { businessId: s.businessId } : {}),
+      // The page the customer opens shows no VAT when the seller is not in the VAT register.
+      ...(s.vatStatus ? { vatStatus: s.vatStatus } : {}),
       ...(s.streetAddress ? { streetAddress: s.streetAddress } : {}), ...(s.postalCode ? { postalCode: s.postalCode } : {}),
       ...(s.city ? { city: s.city } : {}), ...(s.email ? { email: s.email } : {}),
     },
@@ -240,21 +244,22 @@ export interface QuoteSendAnswer extends QuoteAnswer {
 
 function mailWords(q: QuoteRecord, link: string): { subject: string; body: string } {
   const lang = q.lang ?? sellerLang(q.seller);
+  const noVat = outsideVatRegister(q.seller);
   if (lang === 'fi') {
     return {
       subject: `Tarjous ${q.quoteNumber}: ${q.title}`,
-      body: `Hei,\n\nliitteenä on tarjous ${q.quoteNumber}: ${q.title}.\n\nSumma: ${euros(q.totalGrossMinor)} (sis. ALV)\nVoimassa: ${finDate(q.validUntil)} asti\n\nVoit lukea ja hyväksyä tarjouksen tästä linkistä:\n${link}\n\nLinkki on tarkoitettu vain sinulle ja toimii yhden kerran. Hyväksyntä kirjataan tälle sähköpostiosoitteelle.\n\n${q.seller.name}`,
+      body: `Hei,\n\nliitteenä on tarjous ${q.quoteNumber}: ${q.title}.\n\nSumma: ${euros(q.totalGrossMinor)}${noVat ? '' : ' (sis. ALV)'}\nVoimassa: ${finDate(q.validUntil)} asti\n\nVoit lukea ja hyväksyä tarjouksen tästä linkistä:\n${link}\n\nLinkki on tarkoitettu vain sinulle ja toimii yhden kerran. Hyväksyntä kirjataan tälle sähköpostiosoitteelle.\n\n${q.seller.name}`,
     };
   }
   if (lang === 'es') {
     return {
       subject: `Cotización ${q.quoteNumber}: ${q.title}`,
-      body: `Hola:\n\nAdjuntamos la cotización ${q.quoteNumber}: ${q.title}.\n\nTotal: ${euros(q.totalGrossMinor)} (IVA incluido)\nVálida hasta: ${calendarDayText(q.validUntil ?? '', 'es')}\n\nPuedes leer y aceptar la cotización en este enlace:\n${link}\n\nEl enlace es solo para ti y funciona una vez. La aceptación se registra para esta dirección de correo.\n\n${q.seller.name}`,
+      body: `Hola:\n\nAdjuntamos la cotización ${q.quoteNumber}: ${q.title}.\n\nTotal: ${euros(q.totalGrossMinor)}${noVat ? '' : ' (IVA incluido)'}\nVálida hasta: ${calendarDayText(q.validUntil ?? '', 'es')}\n\nPuedes leer y aceptar la cotización en este enlace:\n${link}\n\nEl enlace es solo para ti y funciona una vez. La aceptación se registra para esta dirección de correo.\n\n${q.seller.name}`,
     };
   }
   return {
     subject: `Quote ${q.quoteNumber}: ${q.title}`,
-    body: `Hello,\n\nplease find quote ${q.quoteNumber} attached: ${q.title}.\n\nTotal: ${euros(q.totalGrossMinor)} (incl. VAT)\nValid until: ${calendarDayText(q.validUntil ?? '', 'en')}\n\nYou can read and accept the quote through this link:\n${link}\n\nThe link is for you only and works once. The acceptance is recorded for this email address.\n\n${q.seller.name}`,
+    body: `Hello,\n\nplease find quote ${q.quoteNumber} attached: ${q.title}.\n\nTotal: ${euros(q.totalGrossMinor)}${noVat ? '' : ' (incl. VAT)'}\nValid until: ${calendarDayText(q.validUntil ?? '', 'en')}\n\nYou can read and accept the quote through this link:\n${link}\n\nThe link is for you only and works once. The acceptance is recorded for this email address.\n\n${q.seller.name}`,
   };
 }
 

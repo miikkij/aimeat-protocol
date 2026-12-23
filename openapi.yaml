@@ -108365,6 +108365,7 @@ paths:
                     name: { type: string }
                     businessId: { type: string }
                     vatId: { type: string }
+                    vatStatus: { type: string, enum: [registered, not_registered], description: 'Whether the seller is in the VAT register. With not_registered the PDF and the Finvoice show no VAT rate, no VAT amount and no VAT number, and a line whose VAT code has a rate above zero answers 422 SELLER_NOT_VAT_REGISTERED. When the seller is one of the owner''s companies, the company''s own vat_status decides.' }
                     email: { type: string }
                     streetAddress: { type: string }
                     postalCode: { type: string }
@@ -108834,6 +108835,7 @@ paths:
                     name: { type: string, minLength: 2, maxLength: 140 }
                     businessId: { type: string, maxLength: 35 }
                     vatId: { type: string, maxLength: 35 }
+                    vatStatus: { type: string, enum: [registered, not_registered], description: 'Whether the seller is in the VAT register. With not_registered the PDF and the Finvoice show no VAT rate, no VAT amount and no VAT number, and a line whose VAT code has a rate above zero answers 422 SELLER_NOT_VAT_REGISTERED. When the seller is one of the owner''s companies, the company''s own vat_status decides.' }
                     contactId: { type: string, maxLength: 80 }
                     email: { type: string, format: email, maxLength: 200 }
                     streetAddress: { type: string, maxLength: 70 }
@@ -111308,6 +111310,7 @@ paths:
                 organism_id: { type: string, nullable: true }
                 business_id: { type: string, nullable: true }
                 vat_id: { type: string, nullable: true }
+                vat_status: { type: string, nullable: true, maxLength: 20, description: 'Whether the company is in the VAT register: registered or not_registered; null or an empty string when it is not known. With not_registered its invoices and quotes show no VAT. Another word answers 400 INVALID_VAT_STATUS.' }
                 street_address: { type: string, nullable: true }
                 postal_code: { type: string, nullable: true }
                 city: { type: string, nullable: true }
@@ -111380,6 +111383,7 @@ paths:
                 organism_id: { type: string, nullable: true }
                 business_id: { type: string, nullable: true }
                 vat_id: { type: string, nullable: true }
+                vat_status: { type: string, nullable: true, maxLength: 20, description: 'Whether the company is in the VAT register: registered or not_registered; null or an empty string when it is not known. With not_registered its invoices and quotes show no VAT. Another word answers 400 INVALID_VAT_STATUS.' }
                 street_address: { type: string, nullable: true }
                 postal_code: { type: string, nullable: true }
                 city: { type: string, nullable: true }

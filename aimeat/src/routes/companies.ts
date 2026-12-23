@@ -13,6 +13,7 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-23 — POST and PUT /v1/companies[/:id] take vat_status.
  *   2026-12-20 — PUT /v1/companies/:id/smtp takes auth_method, entra_tenant_id, entra_client_id and
  *     client_secret: an Entra app registration signs in with XOAUTH2 instead of a password.
  *   2026-12-16 — The limit of POST /v1/companies is named ('companies.create'), so aimeat_company_create
@@ -105,6 +106,8 @@ const IdentitySchema = {
   organism_id: z.string().max(80).nullish(),
   business_id: z.string().max(35).nullish(),
   vat_id: z.string().max(35).nullish(),
+  /** 'registered' or 'not_registered'; the service checks it, as the MCP tools need the same refusal. */
+  vat_status: z.string().max(20).nullish(),
   street_address: z.string().max(70).nullish(),
   postal_code: z.string().max(20).nullish(),
   city: z.string().max(70).nullish(),
@@ -193,7 +196,7 @@ function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
 /** Wire names → record names. Shared by create and update, and read by both mappers below. */
 const FIELD_MAP: Record<string, string> = {
   description: 'description', organism_id: 'organismId',
-  business_id: 'businessId', vat_id: 'vatId', street_address: 'streetAddress',
+  business_id: 'businessId', vat_id: 'vatId', vat_status: 'vatStatus', street_address: 'streetAddress',
   postal_code: 'postalCode', city: 'city', country: 'country',
   email: 'email', phone: 'phone', iban: 'iban', bic: 'bic',
   einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator', peppol_id: 'peppolId',
@@ -232,6 +235,7 @@ function toInput(b: z.infer<typeof CreateSchema>): Record<string, unknown> {
     organismId: any.organism_id ?? null,
     businessId: any.business_id ?? null,
     vatId: any.vat_id ?? null,
+    vatStatus: any.vat_status ?? null,
     streetAddress: any.street_address ?? null,
     postalCode: any.postal_code ?? null,
     city: any.city ?? null,

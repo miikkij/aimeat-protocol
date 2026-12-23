@@ -15,6 +15,7 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-23 — IDENTITY_FIELDS gains vat_status: whether the company is in the VAT register.
  *   2026-12-15 — aimeat_company_create and aimeat_company_list say that a server serving no company addresses
  *     gives the company no address (seventh chat walk).
  *   2026-12-15 — aimeat_company_create says the reserved address shows nothing until a page is published,
@@ -57,6 +58,7 @@ export const IDENTITY_FIELDS = {
     organism_id: { type: 'string', description: 'The organism this company keeps its knowledge in. An empty string unlinks it.' },
     business_id: { type: 'string', description: 'Company registration number (Finnish Y-tunnus, e.g. "1234567-8").' },
     vat_id: { type: 'string', description: 'VAT number (e.g. "FI12345678").' },
+    vat_status: { type: 'string', description: 'Whether the company is in the VAT register: "registered" or "not_registered"; an empty string when it is not known. With "not_registered" its invoices and quotes show no VAT rate, no VAT amount and no VAT number, and a line with a VAT rate above zero is refused (use vatCodeId "fi-exempt"). Ask the person; never conclude it from a missing VAT number.' },
     street_address: { type: 'string', description: 'Street address of the registered office.' },
     postal_code: { type: 'string', description: 'Postal code.' },
     city: { type: 'string', description: 'City.' },

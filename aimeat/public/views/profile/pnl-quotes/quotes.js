@@ -15,6 +15,7 @@
  * @structure stateOf · sentenceOf · QuoteActions · NewQuote · QuotesSection
  * @usage html`<${QuotesSection} num="05" showToast=${showToast} />`
  * @version-history
+ *   2026-12-23 — A company outside the VAT register: the form offers no VAT rate, and the totals show no VAT.
  *   v1.0.1 — 2026-12-05 — The PDF is saved under the name the node gives it (the kind, the number,
  *     the title, the seller; a draft's day), read from the answer; it was saved as "tarjous.pdf".
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -27,6 +28,7 @@ import { getLocale } from '/js/i18n.js';
 import { apiGet, apiPost, apiDelete } from '/js/api.js';
 import { authHeaders } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
+import { refusalMessage } from '/js/refusal-words.js';
 import { downloadNameOf } from '/js/utils.js';
 import { PageSection } from '/components/PageSection.js';
 import { List, Row, Name, Num, Cell, Doors, RowOpen } from '/components/List.js';
@@ -99,12 +101,12 @@ function QuoteActions({ q, onDone, showToast }) {
       if (mail && !mail.sent) showToast?.(`${tt('done.mailFailed')} ${mail.message ?? ''}`, 'error');
       else if (doneKey) showToast?.(tt(doneKey), 'success');
       await onDone();
-    } catch (e) { showToast?.(e?.message || String(e), 'error'); await onDone(); }
+    } catch (e) { showToast?.(refusalMessage(e), 'error'); await onDone(); }
     setBusy(false);
   }, [onDone, showToast]);
 
   const at = `/v1/finance/quotes/${q.id}`;
-  const facts = detail ? html`<${Note} kind="quiet">${tt('facts', {
+  const facts = detail ? html`<${Note} kind="quiet">${tt(detail.seller?.vatStatus === 'not_registered' ? 'factsNoVat' : 'facts', {
     buyer: detail.buyer.name, email: detail.buyer.email || tt('noEmail'),
     net: euros(detail.totalNetMinor), vat: euros(detail.totalVatMinor), gross: euros(detail.totalGrossMinor),
   })} ${q.status === 'draft' ? tt('validDays', { n: String(detail.validDays) }) : ''}<//>` : null;
@@ -190,6 +192,8 @@ function NewQuote({ onMade, onCancel, showToast }) {
     return () => clearTimeout(timer);
   }, [buyerName, buyer]);
 
+  // A company outside the VAT register sells without VAT: its lines carry the code of no VAT.
+  const noVat = (companies ?? []).find((c) => c.id === companyId)?.vatStatus === 'not_registered';
   const make = useCallback(async () => {
     setBusy(true);
     try {
@@ -198,15 +202,15 @@ function NewQuote({ onMade, onCancel, showToast }) {
       const res = await apiPost('/v1/finance/quotes', {
         company_id: companyId, title: title.trim(), buyer: party, valid_days: Math.round(number(line.valid)) || 14,
         lines: [{
-          description: line.description.trim(), unit: line.unit.trim() || 'kpl', vatCodeId: line.vat,
+          description: line.description.trim(), unit: line.unit.trim() || 'kpl', vatCodeId: noVat ? 'fi-exempt' : line.vat,
           quantityMilli: Math.round(number(line.quantity) * 1000), unitPriceMinor: Math.round(number(line.price) * 100),
         }],
       });
       showToast?.(tt('done.draft'), 'success');
       await onMade(res?.data?.quote?.id);
-    } catch (e) { showToast?.(e?.message || String(e), 'error'); }
+    } catch (e) { showToast?.(refusalMessage(e), 'error'); }
     setBusy(false);
-  }, [buyer, buyerName, email, companyId, title, line, onMade, showToast]);
+  }, [buyer, buyerName, email, companyId, noVat, title, line, onMade, showToast]);
 
   if (companies === null) return null;
   if (!companies.length) {
@@ -217,7 +221,7 @@ function NewQuote({ onMade, onCancel, showToast }) {
   }
 
   const hasEmail = !!(email.trim() || buyer?.party?.email);
-  const ready = companyId && title.trim().length >= 2 && (buyer || buyerName.trim().length >= 2) && line.description.trim() && number(line.quantity) > 0 && number(line.price) >= 0 && line.price !== '' && line.vat;
+  const ready = companyId && title.trim().length >= 2 && (buyer || buyerName.trim().length >= 2) && line.description.trim() && number(line.quantity) > 0 && number(line.price) >= 0 && line.price !== '' && (noVat || line.vat);
   return html`<${Card} tone="section" title=${tt('newTitle')}>
     <${Stack} gap="medium">
       ${companies.length > 1 && html`<${Select} label=${tt('company')} value=${companyId} onChange=${setCompanyId}
@@ -242,12 +246,12 @@ function NewQuote({ onMade, onCancel, showToast }) {
       <${Line} gap="medium" wrap align="end">
         <${TextField} label=${tt('line.quantity')} inputMode="decimal" value=${line.quantity} onInput=${(v) => setLine((l) => ({ ...l, quantity: v }))} />
         <${TextField} label=${tt('line.unit')} value=${line.unit} onInput=${(v) => setLine((l) => ({ ...l, unit: v }))} />
-        <${TextField} label=${tt('line.price')} inputMode="decimal" value=${line.price} placeholder="85,00" onInput=${(v) => setLine((l) => ({ ...l, price: v }))} />
-        <${Select} label=${tt('line.vat')} value=${line.vat} onChange=${(v) => setLine((l) => ({ ...l, vat: v }))}
-          options=${codes.map((c) => [c.id, c.label?.[getLocale()] ?? c.label?.en ?? c.id])} />
+        <${TextField} label=${tt(noVat ? 'line.priceNoVat' : 'line.price')} inputMode="decimal" value=${line.price} placeholder="85,00" onInput=${(v) => setLine((l) => ({ ...l, price: v }))} />
+        ${!noVat && html`<${Select} label=${tt('line.vat')} value=${line.vat} onChange=${(v) => setLine((l) => ({ ...l, vat: v }))}
+          options=${codes.map((c) => [c.id, c.label?.[getLocale()] ?? c.label?.en ?? c.id])} />`}
         <${TextField} label=${tt('line.valid')} inputMode="numeric" value=${line.valid} onInput=${(v) => setLine((l) => ({ ...l, valid: v }))} />
       <//>
-      <${Hint}>${hasEmail ? tt('newHint') : tt('newHintNoEmail')}<//>
+      <${Hint}>${noVat ? `${tt('line.noVat')} ` : ''}${hasEmail ? tt('newHint') : tt('newHintNoEmail')}<//>
       <${Actions} under>
         <${Loud} control disabled=${busy || !ready} onClick=${make}>${tt('makeDraft')}<//>
         <${Action} disabled=${busy} onClick=${onCancel}>${tt('cancel')}<//>

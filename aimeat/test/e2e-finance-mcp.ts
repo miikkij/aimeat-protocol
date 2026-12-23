@@ -17,6 +17,8 @@
  *   without finance:read. The finance permission does not open the address book: a buyer who is only
  *   a contact is found with contacts:read and not without it.
  * @version-history
+ *   2026-12-23 — 20b: a company outside the VAT register, set over MCP: a line with a rate is refused, and the
+ *     sent invoice's PDF and Finvoice carry no VAT.
  *   2026-12-15 — Rule 2b: the stored invoice is read back after each send and company move, the
  *     list count after each refused draft, and the company after a refused and a cleared Peppol id.
  *   v1.1.1 — 2026-12-06 — Test 8: the P&L income is the invoice's net, the source was broken (it
@@ -29,6 +31,7 @@
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { readPdfBounded, DEFAULT_PDF_READ_LIMITS } from '../src/services/file-text/pdf-bounded.js';
 
 type Body = Record<string, any>;
 const stamp = Date.now().toString(36).slice(-6);
@@ -373,6 +376,47 @@ await test('20. a company keeps its Peppol id and its invoices carry it; a malfo
   const cleared = await callTool(s, 'aimeat_company_update', { company_id: id, peppol_id: '' });
   assert(!cleared.isError && cleared.data.company.peppolId === null, `an empty string clears it: ${cleared.text.slice(0, 200)}`);
   assert(await peppolOf() === null, 'the cleared Peppol id is still stored');
+});
+
+await test('20b. a company outside the VAT register invoices without VAT, and joining the register changes the next invoice', async () => {
+  const s = await openSession(BASE, (await makeAgent(BASE, alice, ['finance:read', 'finance:write', 'company:read', 'company:write'])).token, 'finance-novat');
+  const name = `Alice Pienyritys ${stamp}`;
+  const bad = await callTool(s, 'aimeat_company_create', { name, vat_status: 'maybe' });
+  assert(bad.isError && bad.text.startsWith('INVALID_VAT_STATUS'), `another word: ${bad.text.slice(0, 200)}`);
+  const made = await callTool(s, 'aimeat_company_create', { name, business_id: '2345678-0', vat_id: 'FI23456780', iban: SELLER.iban, vat_status: 'not_registered' });
+  assert(!made.isError && made.data.company.vatStatus === 'not_registered', made.text.slice(0, 300));
+  const id = made.data.company.id as string;
+  const phone = await callTool(s, 'aimeat_company_update', { company_id: id, phone: '+358401234567' });
+  assert(!phone.isError && phone.data.company.vatStatus === 'not_registered', `another field kept it: ${phone.text.slice(0, 200)}`);
+
+  const count = async () => (await callTool(s, 'aimeat_finance_invoice', { action: 'list' })).data.total as number;
+  const before = await count();
+  const taxed = await callTool(s, 'aimeat_finance_invoice', { action: 'draft', company_id: id, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(1)] });
+  assert(taxed.isError && taxed.text.startsWith('SELLER_NOT_VAT_REGISTERED') && /fi-exempt/.test(taxed.text), `a rate: ${taxed.text.slice(0, 300)}`);
+  assert(await count() === before, 'a refused draft was stored');
+
+  const line = { ...HOURS(1), vatCodeId: 'fi-exempt' };
+  const draft = await callTool(s, 'aimeat_finance_invoice', { action: 'draft', company_id: id, buyer_name: 'Virtanen Rakennus Oy', lines: [line] });
+  assert(!draft.isError && draft.data.invoice.seller.vatStatus === 'not_registered', draft.text.slice(0, 300));
+  const invoice = draft.data.invoice.id as string;
+  const sent = await callTool(s, 'aimeat_finance_invoice', { action: 'send', id: invoice, delivery_method: 'finvoice' });
+  assert(!sent.isError && sent.data.invoice.operatorMessageId, `the operator took it: ${sent.text.slice(0, 300)}`);
+  const auth = { headers: { Authorization: `Bearer ${alice.token}` } };
+  const xml = await (await fetch(`${BASE}/v1/finance/invoices/${invoice}/finvoice.xml`, auth)).text();
+  assert(xml.includes('<VatCode>O</VatCode>') && !/VatRatePercent|VatRateAmount|InvoiceTotalVatAmount|SellerOrganisationTaxCode/.test(xml), `finvoice: ${xml.slice(0, 600)}`);
+  const pdf = await fetch(`${BASE}/v1/finance/invoices/${invoice}/pdf`, auth);
+  const text = String((await readPdfBounded(Buffer.from(await pdf.arrayBuffer()), DEFAULT_PDF_READ_LIMITS, { text: true })).text ?? '');
+  assert(/ei ole arvonlisäverovelvollisten rekisterissä/.test(text) && !/\bALV\b|FI23456780/.test(text), `pdf: ${text.slice(0, 500)}`);
+
+  // The use that stays: in the register, the same company invoices with VAT.
+  const joined = await rest(`/v1/companies/${id}`, alice.token, { method: 'PUT', body: { vat_status: 'registered' } });
+  assert(joined.status === 200 && joined.body.data.company.vatStatus === 'registered', JSON.stringify(joined.body).slice(0, 300));
+  const next = await callTool(s, 'aimeat_finance_invoice', { action: 'draft', company_id: id, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(1)] });
+  assert(!next.isError && next.data.invoice.totalVatMinor === 2168, `with VAT: ${next.text.slice(0, 300)}`);
+  const other = await rest(`/v1/companies/${id}`, bob.token, { method: 'PUT', body: { vat_status: 'not_registered' } });
+  assert(other.status === 404, `bob changed it: ${other.status}`);
+  const kept = await callTool(s, 'aimeat_company_list', {});
+  assert((kept.data.companies as Body[]).find(c => c.id === id)?.vatStatus === 'registered', 'the stored status after the refusal');
 });
 
 await test('21. over REST the buyer lookup and the draft PATCH refuse an agent without the permission, and another owner', async () => {

@@ -7,6 +7,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-23 — vatStatus (schema.ts safeAddColumn).
  *   2026-12-20 — company_smtp carries authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get): its key is ciphertext,
@@ -43,6 +44,7 @@ function toCompany(r: Row): CompanyRecord {
     frontPageAccess: s('frontPageAccess'),
     businessId: s('businessId'),
     vatId: s('vatId'),
+    vatStatus: s('vatStatus') as CompanyRecord['vatStatus'],
     streetAddress: s('streetAddress'),
     postalCode: s('postalCode'),
     city: s('city'),
@@ -77,15 +79,15 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
         id, slug, ownerGhii, name, description, organismId, frontPageKind, frontPageTarget,
         businessId, vatId, streetAddress, postalCode, city, country, email, phone,
         iban, bic, einvoiceAddress, einvoiceOperator, status, createdAt, updatedAt, descriptionProvenanceId,
-        frontPageAccess, peppolId
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        frontPageAccess, peppolId, vatStatus
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
       row.id, row.slug, row.ownerGhii, row.name, row.description, row.organismId,
       row.frontPage.kind, row.frontPage.target,
       row.businessId, row.vatId, row.streetAddress, row.postalCode, row.city, row.country,
       row.email, row.phone, row.iban, row.bic, row.einvoiceAddress, row.einvoiceOperator,
       row.status, row.createdAt, row.updatedAt, row.descriptionProvenanceId,
-      row.frontPageAccess ?? null, row.peppolId ?? null,
+      row.frontPageAccess ?? null, row.peppolId ?? null, row.vatStatus ?? null,
     );
   },
 
@@ -120,13 +122,15 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
         slug = ?, name = ?, description = ?, organismId = ?, frontPageKind = ?, frontPageTarget = ?,
         businessId = ?, vatId = ?, streetAddress = ?, postalCode = ?, city = ?, country = ?,
         email = ?, phone = ?, iban = ?, bic = ?, einvoiceAddress = ?, einvoiceOperator = ?,
-        status = ?, updatedAt = ?, descriptionProvenanceId = ?, frontPageAccess = ?, peppolId = ?
+        status = ?, updatedAt = ?, descriptionProvenanceId = ?, frontPageAccess = ?, peppolId = ?,
+        vatStatus = ?
       WHERE id = ?
     `).run(
       row.slug, row.name, row.description, row.organismId, row.frontPage.kind, row.frontPage.target,
       row.businessId, row.vatId, row.streetAddress, row.postalCode, row.city, row.country,
       row.email, row.phone, row.iban, row.bic, row.einvoiceAddress, row.einvoiceOperator,
-      row.status, row.updatedAt, row.descriptionProvenanceId, row.frontPageAccess ?? null, row.peppolId ?? null, row.id,
+      row.status, row.updatedAt, row.descriptionProvenanceId, row.frontPageAccess ?? null, row.peppolId ?? null,
+      row.vatStatus ?? null, row.id,
     );
   },
 

@@ -25,6 +25,76 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-invoices-without-vat",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Invoices without VAT",
+        "fi": "Lasku ilman arvonlisäveroa"
+      },
+      "body": {
+        "en": "If your company is not in the VAT register, its invoices and quotes no longer show VAT.",
+        "fi": "Jos yrityksesi ei ole ALV-rekisterissä, sen laskuissa ja tarjouksissa ei enää näy arvonlisäveroa."
+      },
+      "summary": {
+        "en": "The invoices and quotes of a company outside the VAT register no longer show VAT.",
+        "fi": "ALV-rekisteriin kuulumattoman yrityksen laskuissa ja tarjouksissa ei enää näy arvonlisäveroa."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
+      "id": "2026-12-23-a-lost-chargeback-ends-the-purchase",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "A lost chargeback ends the purchase",
+        "fi": "Hävitty maksukiista päättää käyttöoikeuden"
+      },
+      "body": {
+        "en": "When a buyer gets the money back in a chargeback, what they bought ends. Add the event charge.dispute.closed to your Stripe webhook.",
+        "fi": "Kun ostaja saa rahansa takaisin maksukiistassa, hänen ostamansa käyttöoikeus päättyy. Lisää Stripen webhookiin tapahtuma charge.dispute.closed."
+      },
+      "summary": {
+        "en": "When a buyer gets the money back in a chargeback, what they bought ends.",
+        "fi": "Kun ostaja saa rahansa takaisin maksukiistassa, hänen ostamansa käyttöoikeus päättyy."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "fix",
+      "id": "2026-12-23-agents-keep-working-when-you-remove-your-own-key",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Agents keep working when you remove your own key",
+        "fi": "Agentit jatkavat, kun poistat oman avaimesi"
+      },
+      "body": {
+        "en": "When you remove your own AI key, your agents use the server's key, if it has one.",
+        "fi": "Kun poistat oman tekoälyavaimesi, agenttisi käyttävät palvelimen avainta, jos sellainen on."
+      },
+      "summary": {
+        "en": "When you remove your own AI key, your agents use the server's key, if it has one.",
+        "fi": "Kun poistat oman tekoälyavaimesi, agenttisi käyttävät palvelimen avainta, jos sellainen on."
+      },
+      "impact": {
+        "en": "Agents that stopped after you removed your key work again; nothing to do.",
+        "fi": "Avaimen poiston jälkeen pysähtyneet agentit toimivat taas, eikä sinun tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-see-what-a-package-can-do",
       "highlight": false,
       "audience": [

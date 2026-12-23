@@ -24,6 +24,7 @@
  *   another owner reads and changes nothing. A quote expires by moving its valid-until date in
  *   storage, because no route moves a date into the past.
  * @version-history
+ *   2026-12-23 — 10b: a quote of a company outside the VAT register, from the draft to the customer's acceptance.
  *   v1.1.0 — 2026-12-06 — 3: a quote's waiting send is in the one store of waiting sends (kind "quote"),
  *     and the owner declines it; an agent cannot.
  *   v1.0.1 — 2026-12-06 — The owner's setting is send_waits_for_owner.
@@ -237,6 +238,29 @@ await test('10. mailing the quote again replaces its link: the old one opens not
   assert(second.token !== first.token, 'the new mail carries the old token');
   assert((await link(first, 'card', { token: first.token })).status === 404, 'the replaced link still opens');
   assert((await link(second, 'card', { token: second.token })).status === 200, 'the new link does not open');
+});
+
+await test('10b. a company outside the VAT register: the mail and the page show one price and no VAT, and the invoice follows', async () => {
+  const made = await call('/v1/companies', alice.token, { body: { name: 'Alice Pihatyöt', business_id: '2345678-0', iban: 'FI2112345600000785', vat_status: 'not_registered' } });
+  assert(made.status === 201 && made.body.data.company.vatStatus === 'not_registered', `company ${show(made)}`);
+  const id = made.body.data.company.id as string;
+  const smtpSet = await call(`/v1/companies/${id}/smtp`, alice.token, { method: 'PUT', body: { host: '127.0.0.1', port: SMTP_PORT, from_address: `piha${stamp}@example.test`, from_name: 'Alice Pihatyöt' } });
+  assert(smtpSet.status === 200, `smtp ${show(smtpSet)}`);
+  const body = { company_id: id, buyer: BUYER('piha'), title: 'Pihan kevättyöt', lines: LINES };
+  const taxed = await call('/v1/finance/quotes', alice.token, { body });
+  assert(taxed.status === 422 && taxed.body.error?.code === 'SELLER_NOT_VAT_REGISTERED', `a rate ${show(taxed)}`);
+  const draft = await call('/v1/finance/quotes', alice.token, { body: { ...body, lines: LINES.map((l) => ({ ...l, vatCodeId: 'fi-exempt' })) } });
+  assert(draft.status === 201 && draft.body.data.quote.totalGrossMinor === 52000, `draft ${show(draft)}`);
+  const l = await sendAndRead(draft.body.data.quote, 'piha');
+  const mail = smtp.mailTo(BUYER('piha').email).at(-1)!;
+  assert(/520,00/.test(mail.text) && !/ALV/.test(mail.text), `mail ${mail.text.slice(0, 300)}`);
+  const card = await link(l, 'card', { token: l.token });
+  assert(card.status === 200 && card.body.data.quote.seller.vatStatus === 'not_registered', `card ${show(card)}`);
+  const accepted = await link(l, 'sign', { token: l.token });
+  assert(accepted.status === 200, `sign ${show(accepted)}`);
+  const read = (await call(`/v1/finance/quotes/${draft.body.data.quote.id}`, alice.token)).body.data;
+  const sent = await call(`/v1/finance/invoices/${read.invoice.id}/send`, alice.token, { body: { delivery_method: 'manual' } });
+  assert(sent.status === 200 && sent.body.data.invoice.totalVatMinor === 0 && sent.body.data.invoice.totalGrossMinor === 52000, `invoice ${show(sent)}`);
 });
 
 await test('11. ten wrong tokens stop the request: then its right token is refused too', async () => {

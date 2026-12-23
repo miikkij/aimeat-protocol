@@ -1,0 +1,12 @@
+-- 0177_company_vat_status.sql
+--
+-- Whether a company is in the VAT register.
+--
+--   "Company"."vatStatus"  'registered', 'not_registered', or NULL when the owner has not said, which
+--                          is every existing row. NULL keeps the invoices as they were.
+--
+-- The storage layer stores the string as given; the service validates it (company-service.ts). An
+-- invoice's seller carries its own "vatStatus" inside the seller JSON, which needs no column.
+--
+-- Mirrors the SQLite column added in schema.ts. This file only adds.
+ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "vatStatus" TEXT;

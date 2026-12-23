@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:a9a03746c0a518c4f5bbe199"
+      "digest": "sha256:3fe2d16598beccfee58b125b"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-12-23",
@@ -459,7 +459,7 @@
       "digest": "sha256:098223fdb21aed6f9e174a7a"
     },
     "node:aimeat-app-payments": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/services/app/products.ts",
         "aimeat/src/commerce/product-sale.ts",
@@ -469,7 +469,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:692405728b43dad7189d47c4"
+      "digest": "sha256:8d4c5d2ca59023c6f8f00069"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-04",
@@ -605,7 +605,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:7f8df2a053afe2e0c8a1eb4a",
+      "digest": "sha256:f0fbfc8892210034b9063d46",
       "note": "The skill says which parts of bookkeeping are MCP tools (invoices, reports, receipts) and which are REST only (fiscal years, exports, the accountant grant); a tool for one of those makes it false."
     },
     "node:aimeat-ai-capabilities": {
@@ -634,7 +634,7 @@
       "digest": "sha256:8156c64f2abb9ca9e3d39307"
     },
     "node:diagnose-a-workflow": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -644,7 +644,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:d961f9e4ae3bdfd9c2f49ff4"
+      "digest": "sha256:60aaa7446123afe28d277c66"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-23",
@@ -985,7 +985,7 @@
       "aimeat/src/models/workflow-schemas.ts": "398f7f019ec9397c",
       "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
       "aimeat/src/services/scheduler.ts": "0b7f7d7ab6b6e18a",
-      "aimeat/src/services/ai/route-plan.ts": "076c117e7ab342ab",
+      "aimeat/src/services/ai/route-plan.ts": "40dee80b6be21f0e",
       "aimeat/src/services/workflow/team-doer.ts": "17badef6bd8ee6cd",
       "aimeat/src/services/workflow/team-run.ts": "a98e568ba5ff1277",
       "aimeat/src/services/workflow/engine-rerun.ts": "0af054fffaa91dde"
@@ -1138,7 +1138,7 @@
     "node:aimeat-bookkeeping": {
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
       "aimeat/src/routes/finance-ledger.ts": "c9945c2d9ceeed8d",
-      "aimeat/src/services/finance/invoice-service.ts": "d0e3cb35e0f96eb3",
+      "aimeat/src/services/finance/invoice-service.ts": "98de36cbcf3ce13f",
       "aimeat/src/services/finance/fiscal-years.ts": "c3d62ab4365a7e40",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
@@ -1262,7 +1262,7 @@
     "node:aimeat-app-payments": {
       "aimeat/src/services/app/products.ts": "d48a624f31317fc0",
       "aimeat/src/commerce/product-sale.ts": "cedb1d29a00ee297",
-      "aimeat/src/services/app/sale-readiness.ts": "bc21e2ca79884f4b",
+      "aimeat/src/services/app/sale-readiness.ts": "8c37bbc4c40ae828",
       "aimeat/src/routes/apps/products.ts": "84f64d52ea25dbe1",
       "aimeat/src/static/sdk-libs/commerce/products.js": "314ccc2e9f869c56",
       "aimeat/src/static/sdk-libs/_core/purchases.js": "4ee0b98c93f2bb83",
@@ -1299,9 +1299,9 @@
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
     "node:aimeat-quote-to-payment": {
-      "aimeat/src/tool-catalog/definitions/finance.ts": "8a61418bc728636f",
-      "aimeat/src/services/quotes/quote-requests.ts": "c1899a5cfbc0676d",
-      "aimeat/src/services/quotes/quote-service.ts": "2ea4f8f5d7510786",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "e987ff8a14a4e246",
+      "aimeat/src/services/quotes/quote-requests.ts": "f4ef4caabfa9d756",
+      "aimeat/src/services/quotes/quote-service.ts": "090022eb9341d926",
       "aimeat/src/services/payment-reminders/reminders.ts": "6a5937bb4ffc5e25",
       "aimeat/src/services/docsign/email-link.ts": "73bfd3974d774022",
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"

@@ -17,10 +17,14 @@
  *
  * @usage const xml = buildFinvoiceXml(invoice); // invoice must be sent (number + dates assigned)
  * @version-history
+ *   2026-12-23 — A seller outside the VAT register: no rate, no VAT amount and no VAT number, and the code O
+ *     (not subject to VAT, UNTDID 5305) with the reason, as EN 16931 asks (BR-O-05, BR-O-10).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import type { InvoiceRecord } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
+import { sellerLang } from './seller-language.js';
+import { outsideVatRegister, NO_VAT_NOTE } from './seller-vat.js';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -71,6 +75,7 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
   }
   const cur = inv.currency;
   const isCredit = inv.type === 'credit_note';
+  const noVat = outsideVatRegister(inv.seller);
   const seller = inv.seller;
   const buyer = inv.buyer;
   if (!seller.iban) throw new FinanceError('MISSING_IBAN', 422, 'seller.iban is required for Finvoice generation (payment instructions)');
@@ -86,7 +91,7 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
   push('  <SellerPartyDetails>');
   if (seller.businessId) push(`    <SellerPartyIdentifier>${esc(clip(seller.businessId, 35))}</SellerPartyIdentifier>`);
   push(`    <SellerOrganisationName>${esc(clip(seller.name, 70))}</SellerOrganisationName>`);
-  if (seller.vatId) push(`    <SellerOrganisationTaxCode>${esc(clip(seller.vatId, 35))}</SellerOrganisationTaxCode>`);
+  if (seller.vatId && !noVat) push(`    <SellerOrganisationTaxCode>${esc(clip(seller.vatId, 35))}</SellerOrganisationTaxCode>`);
   if (seller.streetAddress && seller.city && seller.postalCode) {
     push('    <SellerPostalAddressDetails>');
     push(`      <SellerStreetName>${esc(clip(seller.streetAddress, 35))}</SellerStreetName>`);
@@ -123,9 +128,16 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
     push(`    <OriginalInvoiceNumber>${esc(clip(opts.originalInvoiceNumber, 20))}</OriginalInvoiceNumber>`);
   }
   push(`    <InvoiceTotalVatExcludedAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalNetMinor)}</InvoiceTotalVatExcludedAmount>`);
-  push(`    <InvoiceTotalVatAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalVatMinor)}</InvoiceTotalVatAmount>`);
+  if (!noVat) push(`    <InvoiceTotalVatAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalVatMinor)}</InvoiceTotalVatAmount>`);
   push(`    <InvoiceTotalVatIncludedAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalGrossMinor)}</InvoiceTotalVatIncludedAmount>`);
-  for (const entry of inv.vatBreakdown) {
+  if (noVat) {
+    push('    <VatSpecificationDetails>');
+    push(`      <VatBaseAmount AmountCurrencyIdentifier="${cur}">${money(inv.totalNetMinor)}</VatBaseAmount>`);
+    push('      <VatCode>O</VatCode>');
+    push(`      <VatFreeText>${esc(NO_VAT_NOTE[sellerLang(seller)])}</VatFreeText>`);
+    push('    </VatSpecificationDetails>');
+  }
+  for (const entry of noVat ? [] : inv.vatBreakdown) {
     push('    <VatSpecificationDetails>');
     push(`      <VatBaseAmount AmountCurrencyIdentifier="${cur}">${money(entry.netMinor)}</VatBaseAmount>`);
     push(`      <VatRatePercent>${percent(entry.vatRateBp)}</VatRatePercent>`);
@@ -144,8 +156,11 @@ export function buildFinvoiceXml(inv: InvoiceRecord, opts?: { originalInvoiceNum
     push(`    <ArticleName>${esc(clip(line.description, 100))}</ArticleName>`);
     push(`    <DeliveredQuantity QuantityUnitCode="${esc(line.unit)}">${quantity(line.quantityMilli)}</DeliveredQuantity>`);
     push(`    <UnitPriceAmount AmountCurrencyIdentifier="${cur}">${money(line.unitPriceMinor)}</UnitPriceAmount>`);
-    push(`    <RowVatRatePercent>${percent(line.vatRateBp)}</RowVatRatePercent>`);
-    push(`    <RowVatAmount AmountCurrencyIdentifier="${cur}">${money(line.vatMinor)}</RowVatAmount>`);
+    if (noVat) push('    <RowVatCode>O</RowVatCode>');
+    else {
+      push(`    <RowVatRatePercent>${percent(line.vatRateBp)}</RowVatRatePercent>`);
+      push(`    <RowVatAmount AmountCurrencyIdentifier="${cur}">${money(line.vatMinor)}</RowVatAmount>`);
+    }
     push(`    <RowVatExcludedAmount AmountCurrencyIdentifier="${cur}">${money(line.netMinor)}</RowVatExcludedAmount>`);
     push(`    <RowAmount AmountCurrencyIdentifier="${cur}">${money(line.grossMinor)}</RowAmount>`);
     push('  </InvoiceRow>');

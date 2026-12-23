@@ -8,6 +8,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-23 — vatStatus (migration 0177).
  *   2026-12-20 — CompanySmtp carries authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get; migration 0146): its key
@@ -43,6 +44,7 @@ function toCompany(r: Selectable<CompanyRow>): CompanyRecord {
     frontPageAccess: r.frontPageAccess ?? null,
     businessId: r.businessId ?? null,
     vatId: r.vatId ?? null,
+    vatStatus: (r.vatStatus as CompanyRecord['vatStatus']) ?? null,
     streetAddress: r.streetAddress ?? null,
     postalCode: r.postalCode ?? null,
     city: r.city ?? null,
@@ -73,6 +75,7 @@ function values(row: CompanyRecord) {
     frontPageAccess: row.frontPageAccess ?? null,
     businessId: row.businessId,
     vatId: row.vatId,
+    vatStatus: row.vatStatus ?? null,
     streetAddress: row.streetAddress,
     postalCode: row.postalCode,
     city: row.city,

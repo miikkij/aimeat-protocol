@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-23 — companies.vatStatus (migration 0177).
  *   2026-12-23 — outbound_contacts.mailedAt (migration 0175).
  *   2026-12-22 — outbound_contacts.optOutBy and removedAt, outbound_messages.companyId (migration 0174).
  *   2026-12-22 — The peer columns moved to schema-columns-peers.ts unchanged (max-file-lines).
@@ -786,6 +787,8 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('companies', 'frontPageAccess', 'TEXT');
   // A company's Peppol participant id (scheme, colon, identifier). Mirrors Postgres 0144.
   safeAddColumn('companies', 'peppolId', 'TEXT');
+  // Whether a company is in the VAT register; NULL when its owner has not said. Mirrors Postgres 0177.
+  safeAddColumn('companies', 'vatStatus', 'TEXT');
   // A company's own account at the e-invoice operator: the account id, and its key as ciphertext. Mirrors Postgres 0146.
   safeAddColumn('companies', 'einvoiceAccountId', 'TEXT');
   safeAddColumn('companies', 'einvoiceAccountKeyEnc', 'TEXT');

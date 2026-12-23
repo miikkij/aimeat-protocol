@@ -2,10 +2,10 @@
  * @file src/commerce/payment-reversal.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A payment that went back to the buyer in full ends every right it bought from this
- *   seller. Two Stripe events say so, and both take this one path (routes/commerce-webhooks.ts):
- *   `charge.refunded` with `refunded: true`, and `charge.dispute.closed` with status `lost`, a
- *   chargeback the bank decided for the buyer. Until 2026-12-23 a lost chargeback ended nothing, so the
+ * @description A payment that went back to the buyer ends every right it bought from this seller. Two
+ *   Stripe events say so, and both take this one path (routes/commerce-webhooks.ts): `charge.refunded`
+ *   with `refunded: true`, and `charge.dispute.closed` with status `lost`, a chargeback the bank decided
+ *   for the buyer, whatever part of the payment it was about. Until 2026-12-23 a lost chargeback ended nothing, so the
  *   buyer had the money and the access both.
  *
  *   What ends: a package sold to an account, a node's package purchase or renewal with its grant, an app

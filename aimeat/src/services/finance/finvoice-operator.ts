@@ -31,6 +31,7 @@
  *   finvoiceBlocker() · submitInvoice() / refreshDeliveryStatus() glue used by the finance routes
  * @usage const op = getFinvoiceOperator(config); if (op) await submitInvoice(...)
  * @version-history
+ *   2026-12-23 — sellerCompanyOf answers the company's VAT status too.
  *   2026-12-22 — The delivery fields are written without the invoice's status, so a payment recorded
  *     while the operator answers stays (security review portion 37, F-cb5c614375).
  *   v1.3.0 — 2026-12-05 — operatorForInvoice(): with Maventa, the seller company's own account when it has
@@ -46,6 +47,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvoiceRecord, InvoiceDeliveryStatus } from '../../models/finance-schemas.js';
+import type { CompanyRecord } from '../../models/company-schemas.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { redactKeyShaped } from '../../utils/redact-credentials.js';
@@ -182,7 +184,7 @@ const sameText = (a: string | null | undefined, b: string | null | undefined): b
  * The owner's company an invoice was made as: matched by the seller's business id, or by its name
  * when the invoice has no business id. Null when the seller is none of the owner's companies.
  */
-export async function sellerCompanyOf(storage: Storage, ownerGhii: string, invoice: Pick<InvoiceRecord, 'seller'>): Promise<{ id: string } | null> {
+export async function sellerCompanyOf(storage: Storage, ownerGhii: string, invoice: Pick<InvoiceRecord, 'seller'>): Promise<Pick<CompanyRecord, 'id' | 'vatStatus'> | null> {
   const companies = await storage.listCompanies({ ownerGhii, limit: 200 });
   const seller = invoice.seller;
   return companies.find((c) => (seller.businessId ? sameText(c.businessId, seller.businessId) : sameText(c.name, seller.name))) ?? null;

@@ -10,6 +10,7 @@
  * @structure companyPatchColumns(patch)
  * @usage for (const [column, value] of companyPatchColumns(patch)) set.push(`${column} = ?`)
  * @version-history
+ *   2026-12-23 — vatStatus.
  *   2026-12-16 — Initial (portion 17).
  */
 import type { CompanyPatch } from '../models/company-schemas.js';
@@ -17,7 +18,7 @@ import type { CompanyPatch } from '../models/company-schemas.js';
 /** Patch fields that are one column each, by the same name. */
 const PLAIN_COLUMNS = [
   'name', 'description', 'descriptionProvenanceId', 'organismId', 'frontPageAccess',
-  'businessId', 'vatId', 'streetAddress', 'postalCode', 'city', 'country', 'email', 'phone',
+  'businessId', 'vatId', 'vatStatus', 'streetAddress', 'postalCode', 'city', 'country', 'email', 'phone',
   'iban', 'bic', 'einvoiceAddress', 'einvoiceOperator', 'peppolId', 'status', 'updatedAt',
 ] as const satisfies ReadonlyArray<keyof CompanyPatch>;
 

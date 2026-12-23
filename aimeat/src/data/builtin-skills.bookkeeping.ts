@@ -29,6 +29,7 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-23 — vat_status: a company outside the VAT register invoices without VAT.
  *   2026-12-23 — Every company keeps its own books, with or without an organism; the page that shows them.
  *   2026-12-23 — A receipt is booked, attached and reversed with aimeat_finance_voucher: the opening
  *     section and section 3 (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
@@ -111,12 +112,20 @@ exports are files any bookkeeping program reads.
 ## 1. The company an invoice is sent as
 
 A person who sends invoices as a company registers it once: \`aimeat_company_create\` with \`name\` and
-the legal identity (\`business_id\`, \`vat_id\`, address, \`email\`, \`iban\`, \`bic\`,
+the legal identity (\`business_id\`, \`vat_id\`, \`vat_status\`, address, \`email\`, \`iban\`, \`bic\`,
 \`einvoice_address\`, \`einvoice_operator\`, and \`peppol_id\`: the company's Peppol id, for a Finnish
 company \`0216:\` and its OVT code, e.g. \`0216:003712345671\`). \`aimeat_company_update\` changes it,
 \`aimeat_company_list\` lists them. An invoice drafted with \`company_id\` takes the seller's details
 from that record; a \`seller\` block in the draft wins over it. Write only details the person stated:
 these are printed on every invoice.
+
+**Is the company in the VAT register?** Ask before its first invoice, and write the answer to
+\`vat_status\`: \`registered\` or \`not_registered\`. A small business can be outside the register. Its
+invoices and quotes may then show no VAT rate and no VAT amount, and the node leaves both out of the
+PDF and the e-invoice. Give every line the code \`fi-exempt\`: a line with a rate is refused (422
+\`SELLER_NOT_VAT_REGISTERED\`). When the company joins the register, change \`vat_status\`; a draft
+made before that is refused at the send (409 \`SELLER_VAT_STATUS_CHANGED\`) until its lines get their
+VAT codes again. An empty \`vat_status\` means nobody has said, and invoices show VAT as before.
 
 **A company's own e-invoice account.** By default every company's e-invoices go out through the
 server's account at the e-invoice operator. With Maventa a company can send from its own account:

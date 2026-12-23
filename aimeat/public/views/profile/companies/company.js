@@ -11,6 +11,7 @@
  * @structure renderCompany · secFacts · secFront · secActors · secEvents · smtpFold · chatFold
  * @usage import { renderCompany } from './companies/company.js';
  * @version-history
+ *   2026-12-23 — The VAT register is a choice among the details, with its explanation (help company.vatStatus).
  *   2026-12-20 -- The sending identity asks how the server signs in: username and password, or a
  *     Microsoft 365 app registration (tenant id, client id, client secret, mailbox), with help
  *     company.smtpAuth. A stored secret shows as kept only under the sign-in it was given for.
@@ -74,7 +75,7 @@ import { FileDrop } from '/components/FileDrop.js';
 import { Note } from '/components/Note.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Row as Line } from '/components/Layout.js';
-import { c, crumb, pageLinks, goTab, FIELDS, fieldLabel, factsOf, missingWord, kindWord } from './frame.js';
+import { c, crumb, pageLinks, goTab, FIELDS, VAT_CHOICES, valueOf, fieldsOf, fieldLabel, factsOf, missingWord, kindWord } from './frame.js';
 import { Hint } from '/components/Hint.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { EinvoiceSection } from './einvoice.js';
@@ -84,7 +85,7 @@ import { SignatoriesSection } from './signatories-section.js';
 import { CompanyAiAct } from '../company-ai-act.js';
 
 /** The registered details that open an explanation: the wire name and its `explain.<term>`. */
-const FIELD_HELP = { einvoice_operator: 'company.einvoiceOperator' };
+const FIELD_HELP = { einvoice_operator: 'company.einvoiceOperator', vat_status: 'company.vatStatus' };
 
 /** A Facts row's name, with its explanation when the detail has one. */
 const factName = (wire) => (FIELD_HELP[wire]
@@ -174,7 +175,9 @@ function secFacts(ctx, co) {
     <${PageSection} id="co-facts" num="01" title=${c('secFacts')} count=${c('secFactsSub')} doors=${doors} first>
       ${ctx.editingFacts ? html`
         <${Fields} cols=${2}>
-          ${FIELDS.map(([wire]) => html`
+          ${FIELDS.map(([wire]) => wire === 'vat_status' ? html`
+            <${Select} key=${wire} label=${fieldLabel(wire)} help=${FIELD_HELP[wire]} value=${ctx.factValues[wire] ?? ''} onChange=${(v) => ctx.setFact(wire, v)}
+              options=${VAT_CHOICES.map(([v, name]) => [v, c('vat.' + name)])} />` : html`
             <${TextField} key=${wire} label=${fieldLabel(wire)} help=${FIELD_HELP[wire]} value=${ctx.factValues[wire] ?? ''} onInput=${(v) => ctx.setFact(wire, v)} />`)}
         <//>
         <${FormActions}>
@@ -182,7 +185,7 @@ function secFacts(ctx, co) {
           <${Action} small soft onClick=${() => ctx.cancelFacts()}>${t('common.cancel')}<//>
         <//>`
       : html`
-        <${Facts} rows=${FIELDS.map(([wire, rec, tag]) => ({ key: wire, k: factName(wire), v: co[rec] || missingWord(tag), missing: !co[rec] }))} />`}
+        <${Facts} rows=${fieldsOf(co).map(([wire, rec, tag]) => ({ key: wire, k: factName(wire), v: valueOf(co, wire, rec) || missingWord(tag), missing: !co[rec] }))} />`}
       <${Hint}>${c('factsHint')}<//>
     <//>`;
 }

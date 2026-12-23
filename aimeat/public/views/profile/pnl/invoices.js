@@ -16,6 +16,7 @@
  * @structure euros · day · stateOf · sentenceOf · why · nameOf · InvoiceActions · NewInvoice · InvoicesSection
  * @usage html`<${InvoicesSection} num="04" showToast=${showToast} />`
  * @version-history
+ *   2026-12-23 — A company outside the VAT register: the form offers no VAT rate, and the totals show no VAT.
  *   v1.0.2 — 2026-12-06 — The box "An invoice my agent sends waits for my approval" reads and sets
  *     send_waits_for_owner, off by default: an agent's send goes out at once unless the person ticks it.
  *   v1.0.1 — 2026-12-05 — The PDF is saved under the name the node gives it ("Lasku 2026-3 <buyer>.pdf",
@@ -31,6 +32,7 @@ import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { authHeaders } from '/js/services/auth.js';
 import { date as formatDate } from '/js/format.js';
 import { swallowed } from '/js/swallowed.js';
+import { refusalMessage } from '/js/refusal-words.js';
 import { downloadBlob, downloadNameOf } from '/js/utils.js';
 import { PageSection } from '/components/PageSection.js';
 import { List, Row, Name, Num, Cell, Doors, RowOpen } from '/components/List.js';
@@ -143,7 +145,7 @@ function InvoiceActions({ inv, onDone, showToast }) {
       await work();
       if (doneKey) showToast?.(tt(doneKey), 'success');
       await onDone();
-    } catch (e) { showToast?.(e?.message || String(e), 'error'); await onDone(); }
+    } catch (e) { showToast?.(refusalMessage(e), 'error'); await onDone(); }
     setBusy(false);
   }, [onDone, showToast]);
 
@@ -154,7 +156,8 @@ function InvoiceActions({ inv, onDone, showToast }) {
   }, method === 'finvoice' ? 'done.finvoice' : method === 'email' ? 'done.email' : 'done.manual');
 
   const delivery = detail?.delivery;
-  const total = detail?.invoice ? html`<${Note} kind="quiet">${tt('totals', {
+  const noVat = detail?.invoice?.seller?.vatStatus === 'not_registered';
+  const total = detail?.invoice ? html`<${Note} kind="quiet">${tt(noVat ? 'totalsNoVat' : 'totals', {
     net: euros(detail.invoice.totalNetMinor), vat: euros(detail.invoice.totalVatMinor), gross: euros(detail.invoice.totalGrossMinor),
   })}${detail.invoice.referenceNumber ? ` ${tt('reference', { ref: detail.invoice.referenceNumber })}` : ''}<//>` : null;
 
@@ -227,6 +230,8 @@ function NewInvoice({ onMade, onCancel, showToast }) {
     return () => clearTimeout(timer);
   }, [buyerName, buyer]);
 
+  // A company outside the VAT register sells without VAT: its lines carry the code of no VAT.
+  const noVat = (companies ?? []).find((c) => c.id === companyId)?.vatStatus === 'not_registered';
   const make = useCallback(async () => {
     setBusy(true);
     try {
@@ -237,15 +242,15 @@ function NewInvoice({ onMade, onCancel, showToast }) {
       const res = await apiPost('/v1/finance/invoices', {
         company_id: companyId, buyer: party, payment_terms_days: Math.round(number(line.terms)) || 14,
         lines: [{
-          description: line.description.trim(), unit: line.unit.trim() || 'kpl', vatCodeId: line.vat,
+          description: line.description.trim(), unit: line.unit.trim() || 'kpl', vatCodeId: noVat ? 'fi-exempt' : line.vat,
           quantityMilli: Math.round(number(line.quantity) * 1000), unitPriceMinor: Math.round(number(line.price) * 100),
         }],
       });
       showToast?.(tt('done.draft'), 'success');
       await onMade(res?.data?.invoice?.id);
-    } catch (e) { showToast?.(e?.message || String(e), 'error'); }
+    } catch (e) { showToast?.(refusalMessage(e), 'error'); }
     setBusy(false);
-  }, [buyer, buyerName, fresh, companyId, line, onMade, showToast]);
+  }, [buyer, buyerName, fresh, companyId, noVat, line, onMade, showToast]);
 
   if (companies === null) return null;
   if (!companies.length) {
@@ -255,7 +260,7 @@ function NewInvoice({ onMade, onCancel, showToast }) {
     <//>`;
   }
 
-  const ready = companyId && (buyer || buyerName.trim().length >= 2) && line.description.trim() && number(line.quantity) > 0 && number(line.price) >= 0 && line.price !== '' && line.vat;
+  const ready = companyId && (buyer || buyerName.trim().length >= 2) && line.description.trim() && number(line.quantity) > 0 && number(line.price) >= 0 && line.price !== '' && (noVat || line.vat);
   const how = (b) => (b.has_einvoice_address ? tt('buyer.einvoice') : b.party.email ? tt('buyer.email') : tt('buyer.neither'));
   return html`<${Card} tone="section" title=${tt('newTitle')}>
     <${Stack} gap="medium">
@@ -285,12 +290,12 @@ function NewInvoice({ onMade, onCancel, showToast }) {
       <${Line} gap="medium" wrap align="end">
         <${TextField} label=${tt('line.quantity')} inputMode="decimal" value=${line.quantity} onInput=${(v) => setLine((l) => ({ ...l, quantity: v }))} />
         <${TextField} label=${tt('line.unit')} value=${line.unit} onInput=${(v) => setLine((l) => ({ ...l, unit: v }))} />
-        <${TextField} label=${tt('line.price')} inputMode="decimal" value=${line.price} placeholder="85,00" onInput=${(v) => setLine((l) => ({ ...l, price: v }))} />
-        <${Select} label=${tt('line.vat')} value=${line.vat} onChange=${(v) => setLine((l) => ({ ...l, vat: v }))}
-          options=${codes.map((c) => [c.id, c.label?.[getLocale()] ?? c.label?.en ?? c.id])} />
+        <${TextField} label=${tt(noVat ? 'line.priceNoVat' : 'line.price')} inputMode="decimal" value=${line.price} placeholder="85,00" onInput=${(v) => setLine((l) => ({ ...l, price: v }))} />
+        ${!noVat && html`<${Select} label=${tt('line.vat')} value=${line.vat} onChange=${(v) => setLine((l) => ({ ...l, vat: v }))}
+          options=${codes.map((c) => [c.id, c.label?.[getLocale()] ?? c.label?.en ?? c.id])} />`}
         <${TextField} label=${tt('line.terms')} inputMode="numeric" value=${line.terms} onInput=${(v) => setLine((l) => ({ ...l, terms: v }))} />
       <//>
-      <${Hint}>${tt('newHint')}<//>
+      <${Hint}>${noVat ? `${tt('line.noVat')} ` : ''}${tt('newHint')}<//>
       <${Actions} under>
         <${Loud} control disabled=${busy || !ready} onClick=${make}>${tt('makeDraft')}<//>
         <${Action} disabled=${busy} onClick=${onCancel}>${tt('cancel')}<//>

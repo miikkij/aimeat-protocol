@@ -26,6 +26,7 @@
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
  * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
+ *   2026-12-23 — SellerSchema: a seller block takes vatStatus, and the company record decides it.
  *   v1.1.4 — 2026-12-06 — A waiting send is filed and read through the one service of invoices and
  *     quotes (send-approval.ts, kind "invoice"); the setting is read from finance-settings.ts.
  *   v1.1.3 — 2026-12-06 — The list's `company` of a company with no organism gives the invoices it sent as
@@ -46,6 +47,7 @@ import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvoiceRecord, InvoiceParty, InvoiceStatus } from '../../models/finance-schemas.js';
+import { VAT_STATUSES } from '../../models/finance-schemas.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
 import { requireOwnCompany } from '../company/company-service.js';
 import { FinanceError } from './errors.js';
@@ -57,6 +59,7 @@ import { fileSendRequest, clearSendRequest, listSendRequests, type SendRequest }
 import { readFinanceSettings } from './finance-settings.js';
 import { resolveInvoiceCompanyScope } from './company-scope.js';
 import { findBuyers } from './buyer-lookup.js';
+import { withCompanyVatStatus } from './seller-vat-status.js';
 
 export interface FinanceDeps { config: AimeatConfig; storage: Storage }
 
@@ -79,6 +82,9 @@ export const PartySchema = z.object({
   bic: z.string().max(11).optional(),
 }).strict();
 
+/** The seller block: a party, and whether it is in the VAT register. */
+export const SellerSchema = PartySchema.extend({ vatStatus: z.enum(VAT_STATUSES).optional() }).strict();
+
 export const LineSchema = z.object({
   description: z.string().min(1).max(500),
   quantityMilli: z.number().int().positive(),
@@ -100,7 +106,7 @@ const DRAFT_FIELDS = {
    * invoice. An explicit `seller` still wins: the company is a default.
    */
   company_id: z.string().max(80).optional(),
-  seller: PartySchema.optional(),
+  seller: SellerSchema.optional(),
   buyer: PartySchema.optional(),
   /** Instead of `buyer`: a name looked up among the owner's earlier invoices and contacts. */
   buyer_name: z.string().min(2).max(140).optional(),
@@ -136,7 +142,7 @@ export function parseBody<T>(schema: z.ZodType<T>, body: unknown, code: string):
 // ── Parties ──────────────────────────────────────────────────────────────────
 
 /** A party with its Peppol id checked and stored in its normal form; a malformed id is refused. */
-function checkedParty(party: z.infer<typeof PartySchema>, which: 'seller' | 'buyer'): InvoiceParty {
+function checkedParty(party: z.infer<typeof SellerSchema>, which: 'seller' | 'buyer'): InvoiceParty {
   if (party.peppolId === undefined) return party;
   const checked = checkPeppolId(party.peppolId);
   if (!checked.ok) throw new FinanceError('INVALID_PEPPOL_ID', 400, `${which}.peppolId: ${checked.message}`);
@@ -148,15 +154,16 @@ function checkedParty(party: z.infer<typeof PartySchema>, which: 'seller' | 'buy
  * explicit seller block. An explicit seller wins, so the company is a default.
  */
 export async function resolveSeller(
-  storage: Storage, ownerGhii: string, companyId: string | undefined, explicit: z.infer<typeof PartySchema> | undefined,
+  storage: Storage, ownerGhii: string, companyId: string | undefined, explicit: z.infer<typeof SellerSchema> | undefined,
 ): Promise<InvoiceParty> {
-  if (explicit) return checkedParty(explicit, 'seller');
+  if (explicit) return withCompanyVatStatus(storage, ownerGhii, checkedParty(explicit, 'seller'));
   if (!companyId) throw new FinanceError('INVALID_PARTY', 400, 'Either seller or company_id is required');
   const company = await requireOwnCompany(storage, ownerGhii, companyId);
   return {
     name: company.name,
     ...(company.businessId ? { businessId: company.businessId } : {}),
     ...(company.vatId ? { vatId: company.vatId } : {}),
+    ...(company.vatStatus ? { vatStatus: company.vatStatus } : {}),
     ...(company.email ? { email: company.email } : {}),
     ...(company.streetAddress ? { streetAddress: company.streetAddress } : {}),
     ...(company.postalCode ? { postalCode: company.postalCode } : {}),
@@ -309,7 +316,7 @@ export async function patchDraft(deps: FinanceDeps, ownerGhii: string, id: strin
     ? { organismId: b.organism_id }
     : b.company_id ? { organismId: (await requireOwnCompany(storage, ownerGhii, b.company_id)).organismId } : {};
   const invoice = await updateDraft(storage, ownerGhii, id, {
-    ...books, seller, buyer, lines: (b.lines as LineInput[] | undefined) ?? lineInputs(current),
+    ...books, seller, buyer, lines: (b.lines as LineInput[] | undefined) ?? lineInputs(current), linesKept: !b.lines,
     currency: b.currency, paymentTermsDays: b.payment_terms_days,
     ...(b.notes !== undefined ? { notes: b.notes } : {}),
   });

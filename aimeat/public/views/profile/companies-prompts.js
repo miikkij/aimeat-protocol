@@ -24,6 +24,7 @@
  * @structure buildSettingsPrompt · buildPortfolioPrompt · buildAppPrompt
  * @usage import { buildSettingsPrompt } from './companies-prompts.js';
  * @version-history
+ *   2026-12-23 — The details prompt asks whether the company is in the VAT register.
  *   (2026-11-04) A new app is sent to the Atelier track; Classic stays for an app already on it.
  *   v1.1.0 — 2026-08-31 — buildCompaniesPrompt: the cover's registry-level prompt (list, register,
  *     fill in), for the person who has not opened one company yet.
@@ -34,6 +35,7 @@
 const DETAIL_FIELDS = [
   ['business_id', 'businessId', 'company registration number (Finnish Y-tunnus)'],
   ['vat_id', 'vatId', 'VAT number'],
+  ['vat_status', 'vatStatus', 'whether the company is in the VAT register: "registered" or "not_registered"'],
   ['street_address', 'streetAddress', 'street address'],
   ['postal_code', 'postalCode', 'postal code'],
   ['city', 'city', 'city'],
@@ -95,7 +97,7 @@ HOW TO DO IT
 1. Call aimeat_company_list and find the company with id ${company.id}, so you are working from
    the current record rather than from this message.
 2. Ask me for the missing values. Ask in small batches — a few related fields at a time, not a
-   long list of twelve questions. If I give you a company registration number, you may look up what
+   long list of thirteen questions. If I give you a company registration number, you may look up what
    is publicly known about it and offer the rest for me to confirm.
 3. Write what I confirm with aimeat_company_update, passing ONLY the fields I have given you.
    Fields you leave out keep their current value, so it is safe to call it several times as we go.

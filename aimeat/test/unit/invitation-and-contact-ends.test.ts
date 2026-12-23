@@ -109,7 +109,7 @@ describe.each(names)('contact removal after a mail that never left (%s)', which 
       await s.createCompany({
         id, slug: `co-${id.slice(0, 12)}`, ownerGhii: ghii, name: 'Bakery', description: null, descriptionProvenanceId: null, organismId: null,
         frontPage: { kind: 'none', target: '' }, frontPageAccess: null, businessId: null, vatId: null, streetAddress: null, postalCode: null, city: null,
-        country: null, email: null, phone: null, iban: null, bic: null, einvoiceAddress: null, einvoiceOperator: null, peppolId: null,
+        country: null, email: null, phone: null, iban: null, bic: null, einvoiceAddress: null, einvoiceOperator: null, peppolId: null, vatStatus: null,
         status: 'active', createdAt: now(), updatedAt: now(),
       } as never);
       return id;

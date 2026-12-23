@@ -24,6 +24,7 @@
  *   deleteQuoteDraft · markQuoteSent · saveQuote · markQuoteAccepted · invoiceDraftFromQuote · quoteNumberOf
  * @usage const q = await createQuoteDraft(storage, ownerGhii, { title, seller, buyer, lines });
  * @version-history
+ *   2026-12-23 — A quote's lines follow the seller's VAT status, read from its company again at the send.
  *   v1.2.0 — 2026-12-23 — A send fixes the quote's language on the record, and the note on the invoice
  *     draft is in the invoice's language.
  *   v1.1.1 — 2026-12-06 — A new quote row no longer carries `sendRequest: null`.
@@ -38,6 +39,7 @@ import type { QuoteRecord, QuoteAcceptance } from '../../models/quote-schemas.js
 import { FinanceError } from '../finance/errors.js';
 import { clearSendRequest } from '../finance/send-approval.js';
 import { sellerLang } from '../finance/seller-language.js';
+import { sellerAtEdit, sellerAtSend } from '../finance/seller-vat-status.js';
 import { QUOTE_WORDS } from './quote-words.js';
 import {
   assertParty, assertLines, computeLines, createDraft, todayIso, addDays, type LineInput,
@@ -110,7 +112,7 @@ export async function createQuoteDraft(storage: Storage, ownerGhii: string, inpu
   const validDays = input.validDays ?? DEFAULT_VALID_DAYS;
   const paymentTermsDays = input.paymentTermsDays ?? 14;
   assertTerms(validDays, paymentTermsDays);
-  const computed = await computeLines(storage, input.lines, todayIso());
+  const computed = await computeLines(storage, input.lines, todayIso(), input.seller);
   const now = new Date().toISOString();
   const record: QuoteRecord = {
     id: randomUUID(), ownerGhii, organismId: input.organismId ?? null, status: 'draft',
@@ -130,7 +132,7 @@ export async function createQuoteDraft(storage: Storage, ownerGhii: string, inpu
 export async function updateQuoteDraft(storage: Storage, ownerGhii: string, id: string, patch: Partial<QuoteDraftInput>): Promise<QuoteRecord> {
   const q = await requireOwnQuote(storage, ownerGhii, id);
   if (q.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, 'Only a draft quote can be edited; a sent quote stays as the customer got it. Make a new quote instead.');
-  const seller = patch.seller ?? q.seller;
+  const seller = await sellerAtEdit(storage, ownerGhii, q.seller, patch.seller ?? q.seller, !patch.lines);
   const buyer = patch.buyer ?? q.buyer;
   assertParty(seller, 'seller');
   assertParty(buyer, 'buyer');
@@ -139,7 +141,7 @@ export async function updateQuoteDraft(storage: Storage, ownerGhii: string, id: 
   const validDays = patch.validDays ?? q.validDays;
   const paymentTermsDays = patch.paymentTermsDays ?? q.paymentTermsDays;
   assertTerms(validDays, paymentTermsDays);
-  const computed = await computeLines(storage, lines, todayIso());
+  const computed = await computeLines(storage, lines, todayIso(), seller);
   return saveQuote(storage, q, {
     ...(patch.organismId !== undefined ? { organismId: patch.organismId } : {}),
     title: patch.title !== undefined ? assertTitle(patch.title) : q.title,
@@ -171,14 +173,15 @@ export const quoteNumberOf = (seq: number): string => `T-${String(seq).padStart(
 export async function markQuoteSent(storage: Storage, q: QuoteRecord): Promise<QuoteRecord> {
   if (q.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, `The quote is already ${q.status}`);
   const quoteDate = todayIso();
-  const computed = await computeLines(storage, quoteLineInputs(q), quoteDate);
+  const seller = await sellerAtSend(storage, q.ownerGhii, q.seller);
+  const computed = await computeLines(storage, quoteLineInputs(q), quoteDate, seller);
   const numberSeq = await storage.nextFinanceCounter(q.ownerGhii, q.organismId ? `quote:${q.organismId}` : 'quote');
   const sent = await saveQuote(storage, q, {
-    status: 'sent', numberSeq, quoteNumber: quoteNumberOf(numberSeq),
+    status: 'sent', numberSeq, quoteNumber: quoteNumberOf(numberSeq), seller,
     lines: computed.lines, totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
     totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,
     quoteDate, validUntil: addDays(quoteDate, q.validDays), sentAt: new Date().toISOString(),
-    lang: sellerLang(q.seller),
+    lang: sellerLang(seller),
   });
   // A send that waited for the owner is done (services/finance/send-approval.ts).
   await clearSendRequest(storage, q.ownerGhii, 'quote', q.id);

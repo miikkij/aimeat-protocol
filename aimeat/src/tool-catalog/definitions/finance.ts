@@ -20,6 +20,7 @@
  * @structure FINANCE_INVOICE_ACTION_NAMES · FINANCE_INVOICE_ACTIONS · FINANCE_REPORT_NAMES · FINANCE_VOUCHER_ACTION_NAMES · financeTools
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-23 — A seller block takes vatStatus.
  *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: book, attach and reverse (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   v1.1.0 — 2026-12-05 — aimeat_finance_invoice also carries quotes (`kind: "quote"` on draft, list, get,
  *     update, delete, send and deliver; action to_invoice) and payment reminders (actions reminders, remind,
@@ -86,7 +87,7 @@ export const financeTools = [
             message: { type: 'string', description: 'For "remind": the reminder the customer reads, written in the person\'s tone (10 to 4000 characters).', zod: z.string().min(10).max(4000) },
             subject: { type: 'string', description: 'For "remind": the mail\'s subject line. Absent: the subject the reminder has.', zod: z.string().min(2).max(200) },
             company_id: { type: 'string', description: 'For "draft" and "update": the company the invoice is sent as (aimeat_company_list); its details become the seller. For "list": only that company\'s invoices.', zod: z.string().max(80) },
-            seller: { type: 'object', description: `For "draft" and "update", instead of company_id: the seller party { ${PARTY_FIELDS}, iban, bic }.` },
+            seller: { type: 'object', description: `For "draft" and "update", instead of company_id: the seller party { ${PARTY_FIELDS}, iban, bic, vatStatus ("registered" or "not_registered" in the VAT register; one of the person's own companies follows its own record) }.` },
             buyer: { type: 'object', description: `For "draft" and "update": the buyer party { ${PARTY_FIELDS} }. Only what the person stated: leave a field out when it is not known.` },
             buyer_name: { type: 'string', description: 'For "draft" and "update", instead of buyer: the buyer\'s name, looked up among earlier invoices and contacts.', zod: z.string().min(2).max(140) },
             lines: { type: 'array', description: 'For "draft" and "update": the invoice lines [{ description, quantityMilli, unit, unitPriceMinor, vatCodeId }]. On "update" the list replaces the lines.', zod: z.array(z.record(z.string(), z.unknown())).min(1).max(200) },

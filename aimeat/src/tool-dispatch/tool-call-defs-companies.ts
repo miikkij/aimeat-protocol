@@ -16,6 +16,7 @@
  * @structure companyCliTools[] — the handler table, spread by index.ts
  * @usage import { companyCliTools } from './tool-call-defs-companies.js';
  * @version-history
+ *   2026-12-23 — aimeat_company_create and aimeat_company_update forward vat_status.
  *   v1.3.1 — 2026-12-06 — A comment names the verification routes at their new path (routes/company/).
  *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards public_facts, booking and booking_decision, and
  *     aimeat_company_list forwards public_for (routes/company/public.ts).
@@ -36,7 +37,7 @@ import { query, requiredString, optionalString, optionalNumber, optionalBoolean,
 /** Wire name → the record field the GET returns, for the merge in aimeat_company_update. */
 const RECORD_FIELD: Record<string, string> = {
     description: 'description', organism_id: 'organismId',
-    business_id: 'businessId', vat_id: 'vatId',
+    business_id: 'businessId', vat_id: 'vatId', vat_status: 'vatStatus',
     street_address: 'streetAddress', postal_code: 'postalCode', city: 'city', country: 'country',
     email: 'email', phone: 'phone', iban: 'iban', bic: 'bic',
     einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator', peppol_id: 'peppolId',

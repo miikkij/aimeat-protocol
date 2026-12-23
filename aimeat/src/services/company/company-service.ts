@@ -21,6 +21,7 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-23 — vatStatus: whether the company is in the VAT register, checked before the write.
  *   2026-12-16 — updateCompany and setFrontPage write only what they change (storage patchCompany). Each
  *     wrote back the whole record it read, so a detail another write of the same owner changed in between
  *     went back to its old value: an IBAN, a front page, a name (portion 17). Same answers.
@@ -54,6 +55,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
 import type { CompanyRecord, CompanyPatch, NewCompanyInput, CompanyFrontPage } from '../../models/company-schemas.js';
+import { VAT_STATUSES, type VatStatus } from '../../models/finance-schemas.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE } from '../subdomain/names.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
@@ -172,6 +174,15 @@ function peppolIdOrNull(v: string | null | undefined): string | null {
   return checked.value;
 }
 
+/** The VAT register status as stored, or null for not said. Any other word is refused. */
+function vatStatusOrNull(v: string | null | undefined): VatStatus | null {
+  const word = typeof v === 'string' ? v.trim() : '';
+  if (!word) return null;
+  const known = VAT_STATUSES.find((s) => s === word);
+  if (!known) throw new CompanyError('INVALID_VAT_STATUS', 400, `vat_status is ${VAT_STATUSES.map((s) => `"${s}"`).join(' or ')}, or empty when it is not known.`);
+  return known;
+}
+
 /**
  * Who writes a company's description and what they say about how it was made. The description is
  * the sentence the front page and the company tools show, so it carries AI provenance like a board
@@ -235,6 +246,7 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
   const slug = (input.slug?.trim().toLowerCase()) || slugify(name);
   assertSlug(slug);
   const peppolId = peppolIdOrNull(input.peppolId);
+  const vatStatus = vatStatusOrNull(input.vatStatus);
 
   await refuseDeclaration(storage, provenance);
   const now = new Date().toISOString();
@@ -249,6 +261,7 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
     frontPageAccess: null,
     businessId: trimOrNull(input.businessId, 35),
     vatId: trimOrNull(input.vatId, 35),
+    vatStatus,
     streetAddress: trimOrNull(input.streetAddress, 70),
     postalCode: trimOrNull(input.postalCode, 20),
     city: trimOrNull(input.city, 70),
@@ -280,6 +293,7 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
   const newName = input.name !== undefined ? (input.name ?? '').trim() : company.name;
   if (newName.length < 2 || newName.length > 140) throw new CompanyError('INVALID_NAME', 400, 'name must be 2-140 characters');
   const peppolId = input.peppolId !== undefined ? peppolIdOrNull(input.peppolId) : company.peppolId;
+  const vatStatus = input.vatStatus !== undefined ? vatStatusOrNull(input.vatStatus) : company.vatStatus;
   // A new description gets its own record; an update that leaves it alone keeps the one it has.
   const descriptionChanges = input.description !== undefined;
   if (descriptionChanges) await refuseDeclaration(storage, provenance);
@@ -297,6 +311,7 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
   if (input.organismId !== undefined) patch.organismId = trimOrNull(input.organismId, 80);
   if (input.businessId !== undefined) patch.businessId = trimOrNull(input.businessId, 35);
   if (input.vatId !== undefined) patch.vatId = trimOrNull(input.vatId, 35);
+  if (input.vatStatus !== undefined) patch.vatStatus = vatStatus;
   if (input.streetAddress !== undefined) patch.streetAddress = trimOrNull(input.streetAddress, 70);
   if (input.postalCode !== undefined) patch.postalCode = trimOrNull(input.postalCode, 20);
   if (input.city !== undefined) patch.city = trimOrNull(input.city, 70);

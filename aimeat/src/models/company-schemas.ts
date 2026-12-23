@@ -19,6 +19,7 @@
  * @structure CompanyFrontPage · CompanyRecord · CompanyPatch · CompanyQuery · NewCompanyInput
  * @usage import type { CompanyRecord } from '../models/company-schemas.js';
  * @version-history
+ *   2026-12-23 — vatStatus: whether the company is in the VAT register (migration 0177).
  *   2026-12-16 — CompanyPatch: the details one update writes, so an update never puts back a value
  *     another write changed after its read (portion 17).
  *   v1.4.0 — 2026-12-05 — peppolId: the company's Peppol participant id (NextGen 2026-12 #5).
@@ -28,6 +29,7 @@
  *   v1.1.0 — 2026-08-08 — Front page kind 'portfolio': a company's own HTML page.
  *   v1.0.0 — 2026-08-07 — Company-in-a-box: the company registry + co origin.
  */
+import type { VatStatus } from './finance-schemas.js';
 
 /**
  * What {slug}.co.<apex> serves.
@@ -80,6 +82,8 @@ export interface CompanyRecord {
   // ── Legal identity: the seller-party snapshot an invoice needs ──
   businessId: string | null;
   vatId: string | null;
+  /** Whether the company is in the VAT register; null when the owner has not said. Its invoices follow it. */
+  vatStatus: VatStatus | null;
   streetAddress: string | null;
   postalCode: string | null;
   city: string | null;
@@ -124,7 +128,7 @@ export interface CompanyQuery {
 
 /** Fields a caller may set when creating a company (id/slug-normalisation happen in the service). */
 export type NewCompanyInput = Pick<CompanyRecord,
-  'name' | 'description' | 'organismId' | 'businessId' | 'vatId' | 'streetAddress' |
+  'name' | 'description' | 'organismId' | 'businessId' | 'vatId' | 'vatStatus' | 'streetAddress' |
   'postalCode' | 'city' | 'country' | 'email' | 'phone' | 'iban' | 'bic' |
   'einvoiceAddress' | 'einvoiceOperator' | 'peppolId'
 > & { slug?: string };

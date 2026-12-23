@@ -29,6 +29,7 @@
  * @usage import type { InvoiceRecord, ... } from '../models/finance-schemas.js';
  *
  * @version-history
+ *   2026-12-23 — VatStatus, and InvoiceParty.vatStatus: a seller outside the VAT register shows no VAT.
  *   2026-12-23 — Books, and companyId on a voucher and a fiscal year: every company of an account
  *     keeps its own books, with or without an organism (migration 0176, wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-23 — InvoiceQuery.seller replaces sellerBusinessId and sellerName.
@@ -58,6 +59,10 @@ export type InvoiceType = 'invoice' | 'credit_note';
 /** Delivery outcome reported by the e-invoice operator (or the email door). */
 export type InvoiceDeliveryStatus = 'pending' | 'delivered' | 'rejected';
 
+/** Whether a seller is in the VAT register. */
+export const VAT_STATUSES = ['registered', 'not_registered'] as const;
+export type VatStatus = typeof VAT_STATUSES[number];
+
 /**
  * Party snapshot embedded in the invoice. A snapshot, not a contact reference: the
  * bookkeeping record must show the party as it was at invoice time even if the contact
@@ -70,6 +75,8 @@ export interface InvoiceParty {
   businessId?: string;
   /** EU VAT id, e.g. "FI33235535". */
   vatId?: string;
+  /** Seller only: whether it is in the VAT register. Absent when it has not said (services/finance/seller-vat.ts). */
+  vatStatus?: VatStatus;
   /** Contact id in the owner's contact book (buyer only; sellers have no contact). */
   contactId?: string;
   email?: string;

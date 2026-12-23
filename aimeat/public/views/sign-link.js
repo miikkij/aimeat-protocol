@@ -18,6 +18,7 @@
  * @structure default export SignLink() — loading · gone · the offer or the document · accepted
  * @usage routed at /v1/sign-link by spa.html (and SPA_PAGE_PATHS in src/data/spa-page-paths.ts)
  * @version-history
+ *   2026-12-23 — A quote whose seller is outside the VAT register shows its lines and one total, no VAT.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { h } from 'preact';
@@ -56,6 +57,7 @@ async function withToken(id, what, token, blob) {
 
 /** The quote's lines and sums, as the customer reads them. */
 function Offer({ quote }) {
+  const noVat = quote.seller?.vatStatus === 'not_registered';
   const facts = [
     { key: 'for', k: x('f.for'), v: quote.buyerName },
     { key: 'valid', k: x('f.validUntil'), v: dayFull(quote.validUntil) },
@@ -63,14 +65,14 @@ function Offer({ quote }) {
   ];
   return html`
     <${Facts} rows=${facts} />
-    <${List} cols="name-n-n" keepCols head=${[x('col.what'), x('col.amount'), x('col.net')]}>
+    <${List} cols="name-n-n" keepCols head=${[x('col.what'), x('col.amount'), x(noVat ? 'col.sum' : 'col.net')]}>
       ${quote.lines.map((l, i) => html`<${Row} key=${i}>
-        <${Name} desc=${x('line.detail', { price: euros(l.unitPriceMinor), unit: l.unit, vat: percent(l.vatRateBp) })}>${l.description}<//>
+        <${Name} desc=${x(noVat ? 'line.detailNoVat' : 'line.detail', { price: euros(l.unitPriceMinor), unit: l.unit, vat: percent(l.vatRateBp) })}>${l.description}<//>
         <${Num} quiet>${quantity(l.quantityMilli)} ${l.unit}<//>
         <${Num}>${euros(l.netMinor)}<//>
       <//>`)}
-      <${Row} key="net"><${Name}>${x('sum.net')}<//><${Cell} /><${Num}>${euros(quote.totalNetMinor)}<//><//>
-      ${quote.vatBreakdown.map((v, i) => html`<${Row} key=${`vat${i}`}><${Name}>${x('sum.vat', { rate: percent(v.vatRateBp) })}<//><${Cell} /><${Num}>${euros(v.vatMinor)}<//><//>`)}
+      ${noVat ? null : html`<${Row} key="net"><${Name}>${x('sum.net')}<//><${Cell} /><${Num}>${euros(quote.totalNetMinor)}<//><//>`}
+      ${(noVat ? [] : quote.vatBreakdown).map((v, i) => html`<${Row} key=${`vat${i}`}><${Name}>${x('sum.vat', { rate: percent(v.vatRateBp) })}<//><${Cell} /><${Num}>${euros(v.vatMinor)}<//><//>`)}
       <${Row} key="gross"><${Name}>${x('sum.gross')}<//><${Cell} /><${Num} strong>${euros(quote.totalGrossMinor)}<//><//>
     <//>
     ${quote.notes ? html`<${Note}>${quote.notes}<//>` : null}`;
@@ -145,7 +147,7 @@ export default function SignLink() {
         <${Loud} control disabled=${busy} onClick=${accept}>${busy ? x('working') : x(quote ? 'accept.quote' : 'accept.document')}<//>`}>
       <${Stack} gap="medium">
         ${quote
-          ? html`<${Note} kind="lead">${x('lead.quote', { seller: seller.name, total: euros(quote.totalGrossMinor) })}<//><${Offer} quote=${quote} />`
+          ? html`<${Note} kind="lead">${x(seller.vatStatus === 'not_registered' ? 'lead.quoteNoVat' : 'lead.quote', { seller: seller.name, total: euros(quote.totalGrossMinor) })}<//><${Offer} quote=${quote} />`
           : html`
             <${Note} kind="lead">${x('lead.document')}<//>
             ${card.message ? html`<${Note}>${card.message}<//>` : null}

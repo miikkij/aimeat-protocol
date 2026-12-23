@@ -6,9 +6,10 @@
  *   missing detail costs), the detail-field inventory with its consequences, relative time, the
  *   crumb and the cross-page rail links. The field labels themselves come from the established
  *   profile.companies.field.* keys, which all three languages already carry.
- * @structure c · day · rel · FIELDS · factsOf · missingWord · kindWord · senderWord · crumb · pageLinks
+ * @structure c · day · rel · FIELDS · VAT_CHOICES · valueOf · fieldsOf · factsOf · missingWord · kindWord · senderWord · crumb · pageLinks
  * @usage import { c, FIELDS, factsOf, crumb, pageLinks } from './frame.js';
  * @version-history
+ *   2026-12-23 — vat_status, the VAT register, is the thirteenth detail; valueOf says a detail in words.
  *   v1.1.0 — 2026-09-26 — The crumb and the rail's sibling pages are data for SettingsPage; goTab is
  *     the Rail's openTab (component plan C9); this file writes no markup (page group G8).
  *   v1.0.0 — 2026-08-31 — Initial (design canvas "AIMEAT Yritysten sivu", direction A).
@@ -25,7 +26,7 @@ export const day = (iso) => (iso ? fmtDate(iso) : '');
 export const rel = (iso) => { if (!iso) return ''; const d = new Date(iso); return Date.now() - d.getTime() > 30 * 864e5 ? day(iso) : formatRelativeTime(iso); };
 
 /**
- * The twelve registered details, each with what its absence costs: 'invoice' blocks the invoice
+ * The thirteen registered details, each with what its absence costs: 'invoice' blocks the invoice
  * itself, 'payment' leaves the invoice without payment details, 'finvoice' blocks the e-invoice,
  * 'plain' costs nothing until something asks for it. Wire names match the PUT body and the
  * profile.companies.field.* label keys.
@@ -33,6 +34,7 @@ export const rel = (iso) => { if (!iso) return ''; const d = new Date(iso); retu
 export const FIELDS = [
   ['business_id', 'businessId', 'invoice'],
   ['vat_id', 'vatId', 'plain'],
+  ['vat_status', 'vatStatus', 'plain'],
   ['street_address', 'streetAddress', 'invoice'],
   ['postal_code', 'postalCode', 'invoice'],
   ['city', 'city', 'invoice'],
@@ -47,12 +49,26 @@ export const FIELDS = [
 
 export const fieldLabel = (wire) => t('profile.companies.field.' + wire);
 
-/** Which of the twelve are filled in, and what the gaps cost. */
+/** What the VAT register detail can say: the stored word and the key of its name. '' is not said. */
+export const VAT_CHOICES = [['', 'unknown'], ['registered', 'registered'], ['not_registered', 'notRegistered']];
+
+/** A detail as a person reads it: the value itself, and the VAT register in words. */
+export function valueOf(company, wire, rec) {
+  const v = company?.[rec];
+  const known = wire === 'vat_status' ? VAT_CHOICES.find(([word]) => word === v) : null;
+  return v && known ? c('vat.' + known[1]) : v;
+}
+
+/** The details this company can have: one outside the VAT register has no VAT ID to fill in. */
+export const fieldsOf = (company) => FIELDS.filter(([, rec]) => rec !== 'vatId' || company?.vatId || company?.vatStatus !== 'not_registered');
+
+/** Which of the details are filled in, and what the gaps cost. */
 export function factsOf(company) {
-  const missing = FIELDS.filter(([, rec]) => !company?.[rec]);
+  const fields = fieldsOf(company);
+  const missing = fields.filter(([, rec]) => !company?.[rec]);
   return {
-    done: FIELDS.length - missing.length,
-    total: FIELDS.length,
+    done: fields.length - missing.length,
+    total: fields.length,
     missing,
     blocksInvoice: missing.some(([, , tag]) => tag === 'invoice'),
     blocksFinvoice: missing.some(([, , tag]) => tag === 'finvoice'),

@@ -14,6 +14,8 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-23 — aimeat_company_create and aimeat_company_update take vat_status, and an update writes only the
+ *     fields it was sent.
  *   2026-12-15 — aimeat_company_create answers address_shows and next_step while the address serves no page.
  *   2026-12-13 — booking_decision passes who decides (the caller's inPerson): during a place stop an agent's
  *     decision is refused with PLACE_AGENTS_STOPPED and its details (round 2 of F-2bbf6fb531).
@@ -80,7 +82,7 @@ type IdentityInput = { [K in keyof typeof IDENTITY_FIELDS]?: string };
 function toRecordFields(input: IdentityInput): Record<string, string> {
     const map: Record<keyof IdentityInput, string> = {
         description: 'description', organism_id: 'organismId',
-        business_id: 'businessId', vat_id: 'vatId',
+        business_id: 'businessId', vat_id: 'vatId', vat_status: 'vatStatus',
         street_address: 'streetAddress', postal_code: 'postalCode', city: 'city', country: 'country',
         email: 'email', phone: 'phone', iban: 'iban', bic: 'bic',
         einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator', peppol_id: 'peppolId',
@@ -254,19 +256,11 @@ export function registerCompanyTools(
                     return ok({ company: wire(current), updated_fields: [], ...publicSide, ...(await act()) });
                 }
                 emitChange('companies');
-                // The description is left out unless the caller sent one: the service keeps a field it
-                // is not given, and a description it IS given gets a new provenance record.
+                // Only what the caller sent: the service keeps a field it is not given. Sending back the
+                // record read above undid a change another write stored in between, and a description it
+                // IS given gets a new provenance record.
                 const company = await updateCompany(storage, ownerGhii(), company_id, {
-                    name: name ?? current.name,
-                    organismId: current.organismId,
-                    businessId: current.businessId, vatId: current.vatId,
-                    streetAddress: current.streetAddress, postalCode: current.postalCode,
-                    city: current.city, country: current.country,
-                    email: current.email, phone: current.phone,
-                    iban: current.iban, bic: current.bic,
-                    einvoiceAddress: current.einvoiceAddress, einvoiceOperator: current.einvoiceOperator,
-                    peppolId: current.peppolId,
-                    ...patch,
+                    ...(name !== undefined ? { name } : {}), ...patch,
                 } as never, provenanceOf(ai_provenance, ai_provenance_id));
                 const wroteDescription = 'description' in patch;
                 return ok({

@@ -20,6 +20,7 @@
  * @structure QUOTE_TO_PAYMENT_SKILL_ENTRY
  * @usage import { QUOTE_TO_PAYMENT_SKILL_ENTRY } from './builtin-skills.quote-to-payment.js';
  * @version-history
+ *   2026-12-23 — A company outside the VAT register quotes without VAT.
  *   2026-12-23 — The language of a quote and its mail: the seller's country.
  *   2026-12-06 — A quote by an agent goes out at once unless the person chose to approve each send.
  *   2026-12-06 — Read against the code: MISSING_EMAIL names the refusal, a quote goes out at once when the owner allowed agents
@@ -60,9 +61,11 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    \`unit\`, \`unitPriceMinor\` in cents without VAT, \`vatCodeId\`). Optional \`valid_days\` (default
    14) and \`payment_terms_days\` for the invoice that follows. The node computes every sum. The
    buyer needs an **email address**: without one the send is refused (\`MISSING_EMAIL\`), so ask for
-   it now.
+   it now. A company outside the VAT register (\`vat_status: "not_registered"\` on its record) quotes
+   and invoices with \`vatCodeId: "fi-exempt"\`, and its documents show no VAT; when the record does
+   not say, ask, and write the answer with \`aimeat_company_update\`.
    Ask the person for what you do not know (hours, prices, materials); never invent a price.
-2. **STOP: show the quote and wait for the person's yes.** Give the lines, the total with VAT and
+2. **STOP: show the quote and wait for the person's yes.** Give the lines, the total (with VAT, when there is any) and
    how long it is valid. \`update\` (kind "quote") changes a draft; a sent quote never changes.
 3. **Send:** action \`send\` with \`kind: "quote"\`. The quote gets its number (T-0001, its own series),
    and the customer gets a mail with the PDF and a personal link. The PDF and the mail are in the

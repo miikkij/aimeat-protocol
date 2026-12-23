@@ -33,7 +33,7 @@ const book = (s: Storage, who: string, companyId: string | null, organismId: str
 let seq = 0;
 const company = (s: Storage, who: string, name: string) => createCompany(s, who, {
   name, slug: `books-${randomUUID().slice(0, 12)}`, description: null, organismId: null, businessId: null, vatId: null, streetAddress: null, postalCode: null,
-  city: null, country: null, email: null, phone: null, iban: null, bic: null, einvoiceAddress: null, einvoiceOperator: null, peppolId: null,
+  city: null, country: null, email: null, phone: null, iban: null, bic: null, einvoiceAddress: null, einvoiceOperator: null, peppolId: null, vatStatus: null,
 });
 
 /** A sent invoice whose seller block is as given. */
