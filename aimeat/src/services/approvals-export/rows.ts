@@ -16,11 +16,13 @@
  *   share the time of the first row left out are dropped too, so the boundary falls between two
  *   times: the next export asked with `to` = `next_to` holds exactly the rows this one left out.
  * @structure ApprovalRow · ApprovalSource · SOURCES · COLUMNS · Span · inSpan · kindOfIdentity ·
- *   readDecisionSummary · isApprovalAct · cutRows
+ *   ofAccount · readDecisionSummary · isApprovalAct · cutRows
  * @usage const { rows, cut, next_to } = cutRows(all, config.approvalsExportMaxRows);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — ofAccount moved here from sources.ts: the workflow answers ask it too (workflow-answers.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { principalKindOf } from '../caller-facts.js';
 
 /** Where a row comes from; each is one CSV file of the export. */
@@ -79,6 +81,12 @@ export function kindOfIdentity(identity: string): ApprovalRow['decided_by_kind']
   if (!identity || identity === 'timeout-default' || identity === 'system') return 'node';
   const kind = principalKindOf(identity);
   return kind === 'eco' ? 'app' : kind;
+}
+
+/** Does `identity` (a GHII, a GAII, or a bare account name) act in the account `ownerGhii`? */
+export function ofAccount(identity: string | undefined, ownerGhii: string): boolean {
+  if (!identity) return false;
+  return ownerGhiiOf(identity) === ownerGhii || identity === localAccountName(ownerGhii);
 }
 
 /**

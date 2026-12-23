@@ -6,13 +6,14 @@
  *   store of its own: reviews of AI decisions (table ai_decisions, `record.review`), an organism's
  *   decided approvals (table pending_approvals; a team's approval gate files `team:` actions there),
  *   an organism's decision log and its archive (services/organism/decision-archive.ts), the answers
- *   people gave to workflow questions (the run records), and the approval acts in the action trail
- *   (services/place-trail.ts over usage_calls).
+ *   given to workflow questions (the run logs, workflow-answers.ts), and the approval acts in the action
+ *   trail (services/place-trail.ts over usage_calls).
  *
  *   THREE REACHES.
- *   - own: what one account decided. Its AI decision reviews, its workflow answers, its trail's
- *     approval acts, and, in the organisms it belongs to now, the approvals it decided and the
- *     decision-log rows it or its agents wrote.
+ *   - own: what one account decided. Its AI decision reviews, the workflow questions it or its agents
+ *     answered (in its own runs and in the workspace workflows it reads now), its trail's approval acts,
+ *     and, in the organisms it belongs to now, the approvals it decided and the decision-log rows it or
+ *     its agents wrote.
  *   - organism: every decided approval of one organism and its whole decision log with the archive.
  *     A person's own AI decisions, workflow answers and trail are not an organism's, so they are not in it.
  *   - node: every account's and every organism's rows. The operator is not the reader of what was
@@ -28,6 +29,8 @@
  * @structure CollectAsk · Collected · CollectStopped · collectApprovalRows
  * @usage const { rows, stopped } = await collectApprovalRows(deps, { reach: 'own', ownerGhii, span, maxRows });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The workflow answers come from the run logs (workflow-answers.ts), the reach own holds the
+ *     answers of the account and not of whoever answered in its runs, and `answersFrom` (coherence review of portion 39, C6).
  *   v1.1.0 — 2026-12-05 — The whole node's reach can be narrowed to one organism.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
@@ -36,9 +39,10 @@ import type { Storage, PendingApprovalRecord } from '../../storage/interface.js'
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isTeamGateAction } from '../team/action-gate.js';
 import { readDecisionArchive } from '../organism/decision-archive.js';
-import { DEF_LIST_PREFIX, listRuns, listWorkflows } from '../workflow/store.js';
+import { DEF_LIST_PREFIX } from '../workflow/store.js';
 import { readTrail } from '../place-trail.js';
-import { inSpan, isApprovalAct, kindOfIdentity, readDecisionSummary, type ApprovalRow, type ApprovalSource, type Span } from './rows.js';
+import { holderAnswerRows, teamAnswerRows } from './workflow-answers.js';
+import { inSpan, isApprovalAct, kindOfIdentity, ofAccount, readDecisionSummary, type ApprovalRow, type ApprovalSource, type Span } from './rows.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -56,6 +60,8 @@ export interface Collected {
   rows: ApprovalRow[];
   /** The sources that stopped at their read bound before the span's start, with the time they reached. */
   stopped: Array<{ source: ApprovalSource; reached: string }>;
+  /** The workflow answers are complete from this time: an older run that may have asked somebody is gone (workflow-answers.ts). */
+  answersFrom?: string;
 }
 
 /** Thrown when the job's signal says the person cancelled it. */
@@ -70,12 +76,6 @@ const DECISION_PAGE = 200;
 const WORKFLOW_PAGE = 200;
 
 const text = (v: unknown, max = 300): string => (typeof v === 'string' ? v.slice(0, max) : '');
-
-/** Does `identity` (a GHII, a GAII, or a bare account name) act in the account `ownerGhii`? */
-function ofAccount(identity: string | undefined, ownerGhii: string): boolean {
-  if (!identity) return false;
-  return ownerGhiiOf(identity) === ownerGhii || identity === localAccountName(ownerGhii);
-}
 
 /**
  * The reviews of AI decisions: one account's, or every account's when none is named. The store
@@ -165,46 +165,23 @@ async function decisionLogRows(deps: Deps, organismId: string, span: Span, out: 
   for (const r of await readDecisionArchive(deps.storage, organismId)) add(r, true);
 }
 
-/** The answers given to the questions of one workflow's runs. */
-async function runAnswerRows(deps: Deps, ownerGhii: string, workflowId: string, span: Span, out: Collected): Promise<void> {
-  for (const run of await listRuns(deps.storage, ownerGhii, workflowId)) {
-    for (const [stepId, step] of Object.entries(run.steps ?? {})) {
-      const h = step?.human;
-      if (!h?.answer || !h.answeredAt || !inSpan(h.answeredAt, span)) continue;
-      const by = h.answer.by;
-      out.rows.push({
-        at: h.answeredAt, source: 'workflow-answers',
-        verdict: `${by === 'timeout-default' ? 'default-after-timeout' : 'answered'}:${text(h.answer.pick, 80)}`,
-        kind: 'workflow-question', decided_by: by, decided_by_kind: kindOfIdentity(by),
-        asked_by: text((run as { principal?: string }).principal), asked_at: h.askedAt, place: ownerGhii,
-        ref: `${run.workflowId}/${run.runId}/${stepId}`, subject: '',
-        ground: `workflow ${run.workflowId}, step ${stepId}`,
-        reason: text(h.answer.other, 1000), from_archive: '',
-      });
-    }
-  }
-}
-
-/** The answers given to the questions of one account's workflow runs. */
-async function workflowAnswerRows(deps: Deps, ownerGhii: string, span: Span, out: Collected): Promise<void> {
-  for (const def of await listWorkflows(deps.storage, ownerGhii)) await runAnswerRows(deps, ownerGhii, def.id, span, out);
-}
-
 /**
- * The answers of every account's workflow runs: the workflow definitions of the whole node, a page
- * at a time, then each one's runs through the workflow store. No list of accounts is read. Runs
- * have no order by answer time across workflows, so every definition is read: the work grows with
- * the node's workflows, in pages, inside a background job.
+ * The answers in every account's workflow runs: the workflow definitions of the whole node, a page at a
+ * time, and the runs of each account that holds one (workflow-answers.ts). No list of accounts is read.
+ * Runs have no order by answer time across workflows, so every one is read: the work grows with the
+ * node's workflow runs, in pages, inside a background job.
  */
 async function allWorkflowAnswerRows(deps: Deps, span: Span, out: Collected, between: () => void): Promise<void> {
+  const holders = new Set<string>();
   for (let offset = 0; ; offset += WORKFLOW_PAGE) {
     const { items } = await deps.storage.listAllMemory({ prefix: DEF_LIST_PREFIX, limit: WORKFLOW_PAGE, offset, excludeVersionRows: true });
     for (const rec of items) {
       const id = rec.key.slice(DEF_LIST_PREFIX.length);
       // A definition is `workflows.def.<id>` under the account that owns it; anything deeper is not one.
-      if (!id || id.includes('.')) continue;
+      if (!id || id.includes('.') || holders.has(rec.ownerGaii)) continue;
+      holders.add(rec.ownerGaii);
       between();
-      await runAnswerRows(deps, rec.ownerGaii, id, span, out);
+      await holderAnswerRows(deps, rec.ownerGaii, { span, between }, out);
     }
     if (items.length < WORKFLOW_PAGE) return;
   }
@@ -270,11 +247,13 @@ export async function collectApprovalRows(deps: Deps, ask: CollectAsk, signal?: 
     const ownerGhii = ask.ownerGhii!;
     await aiReviewRows(deps, ownerGhii, ask.span, budget, out);
     stop();
-    await workflowAnswerRows(deps, ownerGhii, ask.span, out);
+    const orgs = (await storage.listMembershipsByGhii(localAccountName(ownerGhii))).filter(m => m.status === 'active').map(m => m.organismId);
+    const answers = { span: ask.span, answererGhii: ownerGhii, between: stop };
+    await holderAnswerRows(deps, ownerGhii, answers, out);
+    await teamAnswerRows(deps, ownerGhii, orgs, answers, out);
     stop();
     await trailRows(deps, ownerGhii, ask.span, budget, out);
     stop();
-    const orgs = (await storage.listMembershipsByGhii(localAccountName(ownerGhii))).filter(m => m.status === 'active').map(m => m.organismId);
     await organismApprovalRows(deps, orgs, ask.span, out, ownerGhii);
     for (const id of orgs) { stop(); await decisionLogRows(deps, id, ask.span, out, ownerGhii); }
     return out;

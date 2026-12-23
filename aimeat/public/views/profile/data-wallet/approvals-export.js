@@ -23,6 +23,7 @@
  * @structure useApprovalsExport · ApprovalsExportState · EarlierExports · ax
  * @usage const apx = useApprovalsExport({ base, confirm, toast });  html`<${ApprovalsExportState} apx=${apx} />`
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A ready export says from which time its workflow answers are complete (workflow_answers_from).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export's pages).
  */
 import { h } from 'preact';
@@ -149,6 +150,7 @@ function Ready({ apx }) {
           <${Action} small disabled=${apx.busy} onClick=${() => apx.start({ ...(job.next?.from ? { from: job.next.from } : {}), to: job.next?.to, ...(job.reach === 'node' && job.organism_id ? { organism_id: job.organism_id } : {}) })}>${ax('older')}<//>
         <//>` : null}
       ${stopped.map((s) => html`<${Note} kind="hint" key=${s.source}>${ax('stopped', { source: ax('source.' + s.source), reached: day(s.reached) })}<//>`)}
+      ${job.workflow_answers_from ? html`<${Note} kind="hint">${ax('answersFrom', { from: dateTime(job.workflow_answers_from) })}<//>` : null}
       <${Facts} wide rows=${[...rows,
         { k: ax('checksum'), v: job.checksum?.sha256 || '', mono: true, sub: ax('checksumSub') },
         // The address is long: it stands as text that wraps, and the action under it opens it.

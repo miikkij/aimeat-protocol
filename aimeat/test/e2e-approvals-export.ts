@@ -22,9 +22,11 @@
  *     ones with their checks, the limits, the decision log's keeping, the organisms to narrow to; it
  *     refuses another owner, a plain member and an owner who does not run the node;
  *   - the operator narrows the whole node's export to one organism (organism_id, REST and MCP); an
- *     unknown organism and organism_id on another reach are refused.
+ *     unknown organism and organism_id on another reach are refused;
+ *   - an answer to a workflow question is a row that names who answered and whose run asked.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=approvals-export
  * @version-history
+ *   v1.2.0 — 2026-12-23 — 14: the answer to a workflow question (coherence review, portion 39, C6).
  *   v1.1.0 — 2026-12-06 — 12b to 12d: the page read and the one-organism narrowing (NextGen 2026-12, feature 19).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19).
  */
@@ -390,6 +392,30 @@ await test('13. An export is removed on request, and its link then answers 404',
   assert(del.status === 200 && del.body.data.export.state === 'cancelled', `removed: ${del.status} ${short(del.body)}`);
   assert((await fetch(url)).status === 404, 'the link is dead');
   expectRefusal(await call(`${orgPath()}/current`, alice.token, { method: 'DELETE' }), 404, 'NO_EXPORT');
+});
+
+await test('14. An answer to a workflow question is a row of the own export: who answered, whose run asked, and the words, and carol\'s export has none of it', async () => {
+  const def = {
+    title: { en_US: 'Plan review' }, description: { en_US: 'One question' }, trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect',
+    steps: [{ id: 'review', description: { en_US: 'Is the plan right?' }, required_to_function: 'none', action: { kind: 'human-input', question: { prompt: 'Is the plan right?', options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], allowOther: true } } }],
+  };
+  const put = await call('/v1/workflows/plan-review', alice.token, { method: 'PUT', body: def });
+  assert(put.status === 200, `workflow ${put.status} ${short(put.body)}`);
+  const run = await call('/v1/workflows/plan-review/run', alice.token, { body: { mode: 'full' } });
+  assert(run.status === 200, `run ${run.status} ${short(run.body)}`);
+  const runId = run.body.data.runId as string;
+  const words = 'After the second check';
+  const answered = await call(`/v1/workflows/plan-review/runs/${runId}/steps/review/answer`, alice.token, { body: { picks: ['yes'], other: words } });
+  assert(answered.status === 200, `answer ${answered.status} ${short(answered.body)}`);
+
+  const { view, files } = await exportOf(ownPath(), alice.token);
+  const rows = csvRows(files.get('workflow-answers.csv')).filter(r => r.ref === `plan-review/${runId}/review`);
+  assert(rows.length === 1 && view.by_source['workflow-answers'] >= 1, `one row for the one answer: ${short(rows)}`);
+  assert(rows[0]!.verdict === 'answered:yes' && rows[0]!.decided_by === alice.ghii && rows[0]!.reason === words, `who answered, and what: ${short(rows[0])}`);
+  assert(rows[0]!.asked_by === alice.ghii, `the principal the run acts for asked: ${short(rows[0])}`);
+
+  const theirs = await exportOf(`/v1/owners/${carol.name}/approvals-export`, carol.token);
+  assert(!theirs.files.get('workflow-answers.csv')!.toString('utf8').includes(runId), 'carol\'s own export does not hold alice\'s answer');
 });
 
 finish();

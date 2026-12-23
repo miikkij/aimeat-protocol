@@ -39,6 +39,7 @@
  * @structure ApprovalsTarget · ApprovalsExportDeps · approvalsExportOverview · startApprovalsExport · approvalsExportStatus · cancelApprovalsExport
  * @usage const out = await startApprovalsExport(deps, caller, { reach: 'own', owner: caller.owner }, {});
  * @version-history
+ *   2026-12-23 — The state answers workflow_answers_from with a note (coherence review of portion 39, C6).
  *   2026-12-13 — place_in_queue counts the order the runner takes the queue, round-robin by account.
  *   v1.1.0 — 2026-12-05 — approvalsExportOverview for the pages; the whole node's export can be
  *     narrowed to one organism (organism_id).
@@ -157,6 +158,10 @@ async function jobView(deps: ApprovalsExportDeps, job: ExportJob, links: boolean
       ...(res.read_stopped?.length ? {
         read_stopped: res.read_stopped,
         read_stopped_note: 'The sources named here were read back to the time given and no further. Ask for an export with that time as `to` to read past it.',
+      } : {}),
+      ...(res.workflow_answers_from ? {
+        workflow_answers_from: res.workflow_answers_from,
+        workflow_answers_note: 'The workflow answers are complete from the time in workflow_answers_from. Older ones may be missing: a workflow keeps its newest runs, and an answer goes with its run. To keep them longer, set log_retention_days on the workflow (up to 3650 days).',
       } : {}),
     } : {}),
     ...(files ? {

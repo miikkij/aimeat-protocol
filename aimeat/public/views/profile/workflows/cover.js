@@ -14,6 +14,7 @@
  * @structure renderWorkflowsView · renderCover · secWorkflows · secWaiting · questionBlock · secNew · pasteBlock
  * @usage import { renderWorkflowsView } from './workflows/cover.js';
  * @version-history
+ *   v1.22.0 -- 2026-12-23 -- "Stopped short" also counts a last run that was stopped or refused (runTone, the tone of the run's own word), in the figure and in the list's order; "no doer" counts only a run that is still going (coherence review of portion 39, C7).
  *   v1.21.0 -- 2026-12-09 -- A question the node itself asks (a loop's limit, a round with nothing new, the spending limit) is said in the reader's words, its answers too, and one with no deadline says only when it was asked.
  *   v1.20.0 -- 2026-12-05 -- Workspace workflows: the choice between the person's own workflows and one workspace's stands over the sections; "Waiting for you" also holds the steps the person is asked to allow, each answer on its own row with what it does; a question says its workspace, when it moves on and the record it is about; the fold "My consents"; the strip of a workspace's list counts the workflows whose step has no doer.
  *   v1.19.1 -- 2026-11-28 -- The empty list's prompt and the two chat roads' prompts copy under
@@ -74,7 +75,7 @@ import { TextField, TextArea } from '/components/TextField.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Stack } from '/components/Layout.js';
-import { c, loc, rel, day, triggerWords, crumb, workflowRows, pageLinks } from './frame.js';
+import { c, loc, rel, day, triggerWords, crumb, workflowRows, pageLinks, runTone } from './frame.js';
 import { renderDetail } from './detail.js';
 import { renderRun } from './run.js';
 import { renderForm } from './form.js';
@@ -96,8 +97,10 @@ export function renderWorkflowsView(ctx) {
   return renderCover(ctx);
 }
 
-/** A last run that stopped short: the strip's figure and the list's order read the same test. */
-const stoppedShort = (i) => !!i.lastRun && (i.lastRun.status === 'partial' || i.lastRun.status === 'red');
+/** A last run that stopped short: the strip's figure and the list's order read the same test, the tone the run's own word has. */
+export const stoppedShort = (i) => !!i.lastRun && runTone(i.lastRun.status) === 'bad';
+/** A last run that is still going and has a step no member may do now. An ended run waits for nobody. */
+export const waitsForDoer = (i) => runTone(i.lastRun?.status) === 'wait' && Object.values(i.lastRun.steps || {}).some(s => s.state === 'waiting-doer');
 /** The list order: a workflow that waits for the person, then one whose last run stopped short, then the rest. */
 const rankOf = (i) => (i.waiting ? 0 : stoppedShort(i) ? 1 : 2);
 
@@ -108,7 +111,7 @@ function renderCover(ctx) {
   // What waits for this person: the questions put to them, and the steps they are asked to allow.
   const asked = ctx.consents.filter(cn => cn.state === 'waiting' && cn.current).length;
   const waiting = ctx.pending.length + asked;
-  const noDoer = items.filter(i => Object.values(i.lastRun?.steps || {}).some(s => s.state === 'waiting-doer'));
+  const noDoer = items.filter(waitsForDoer);
   const partial = items.filter(stoppedShort).length;
   const latest = items.filter(i => i.lastRun).sort((a, z) => new Date(z.lastRun.startedAt).getTime() - new Date(a.lastRun.startedAt).getTime())[0];
   // The figures, from what the page already read: every workflow (and how many run on a schedule),

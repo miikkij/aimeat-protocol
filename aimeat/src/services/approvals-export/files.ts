@@ -23,6 +23,7 @@
  * @structure ExportMeta · ExportFile · BuiltExport · csvCell · csvOf · summaryLines · buildExportFiles · sha256Hex
  * @usage const built = await buildExportFiles(rows, meta, createT(meta.lang));
  * @version-history
+ *   v1.2.0 — 2026-12-23 — ExportMeta.answersFrom: the summary says from which time the workflow answers are complete.
  *   v1.1.0 — 2026-12-05 — ExportMeta.narrowedTo: the summary names the one organism a whole-node export was narrowed to.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
@@ -49,6 +50,8 @@ export interface ExportMeta {
   cut: boolean;
   nextTo?: string;
   stopped: Array<{ source: ApprovalSource; reached: string }>;
+  /** The workflow answers are complete from this time; older ones may be missing (workflow-answers.ts). */
+  answersFrom?: string;
 }
 
 export interface ExportFile { name: string; data: Buffer; sha256: string; bytes: number }
@@ -104,6 +107,7 @@ export function summaryLines(meta: ExportMeta, rows: number, bySource: Record<st
   ];
   if (meta.cut) out.push(text(k('cut', { rows, limit: meta.maxRows, next: meta.nextTo ?? '' })));
   for (const s of meta.stopped) out.push(text(k('stopped', { source: `${s.source}.csv`, reached: s.reached })));
+  if (meta.answersFrom) out.push(text(k('answersFrom', { from: meta.answersFrom })));
   out.push({ kind: 'section', text: k('checkTitle') }, text(k('check')));
   return out;
 }

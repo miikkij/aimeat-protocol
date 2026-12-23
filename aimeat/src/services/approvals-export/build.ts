@@ -19,6 +19,8 @@
  * @structure buildApprovalsExport(deps, job, signal, onProgress, turn?) → { volumes, result }
  * @usage const { volumes, result } = await buildApprovalsExport(deps, job, controller.signal, p => ...);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — workflow_answers_from: from which time the workflow answers are complete (coherence review of
+ *     portion 39, C6).
  *   v1.1.0 — 2026-12-14 — `turn`: the runner's checkpoint between the files (decision of 2026-12-14).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
@@ -65,6 +67,7 @@ export async function buildApprovalsExport(
   // A source that stopped at its read bound matters only when the kept rows reach back that far.
   const oldest = rows.length ? rows[rows.length - 1].at : undefined;
   const stopped = cut ? [] : collected.stopped;
+  const answersFrom = collected.answersFrom && !(cut && oldest && collected.answersFrom < oldest) ? collected.answersFrom : undefined;
 
   const madeAt = new Date().toISOString();
   const organism = ask.organism ? await storage.getOrganism(ask.organism) : null;
@@ -73,6 +76,7 @@ export async function buildApprovalsExport(
     subject: ask.reach === 'own' ? job.ghii : ask.reach === 'organism' ? `${organism?.name ?? ''} (${ask.organism})` : config.nodeId,
     ...(ask.reach === 'node' && ask.organism ? { narrowedTo: `${organism?.name ?? ''} (${ask.organism})` } : {}),
     ...span, maxRows: ask.maxRows, cut, ...(next_to ? { nextTo: next_to } : {}), stopped,
+    ...(answersFrom ? { answersFrom } : {}),
   }, createT(ask.lang));
 
   if (signal.aborted) throw new ExportStopped('cancelled', 'The approvals export was cancelled.');
@@ -106,6 +110,7 @@ export async function buildApprovalsExport(
       result: {
         rows: rows.length, by_source: built.bySource, cut, ...(next_to ? { next_to } : {}),
         ...(stopped.length ? { read_stopped: stopped } : {}),
+        ...(answersFrom ? { workflow_answers_from: answersFrom } : {}),
         ...(oldest ? { oldest, newest: rows[0].at } : {}),
         checksums_sha256: built.checksumsSha256, attestation: attestation.id, files: listed,
       },

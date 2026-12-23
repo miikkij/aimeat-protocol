@@ -19,6 +19,8 @@
  *     verify with its payload altered, with its seal taken from another node, or without its seal.
  * @usage cd aimeat && pnpm exec vitest run test/unit/approvals-export.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The run fixture's `principal` is the object production stores ({ kind, id }). It was a string, so it
+ *     did not show that `asked_by` was always empty (coherence review of portion 39, C6; approvals-export-workflow-answers.test.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -285,7 +287,7 @@ describe('the sources the E2E suite does not write: reviews of AI decisions and 
     key, ownerGaii, value, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: t(0), updatedAt: t(0),
   } as MemoryRecord);
   const run = (workflowId: string, runId: string, by: string, pick: string, answeredAt: string) => ({
-    runId, workflowId, principal: `runner#${by.includes('@') ? by : ALICE}`, defSnapshot: { id: workflowId, title: 'Publish', steps: [] }, resolved: [], vars: {},
+    runId, workflowId, principal: { kind: 'agent', id: `runner#${by.includes('@') ? by : ALICE}` }, defSnapshot: { id: workflowId, title: 'Publish', steps: [] }, resolved: [], vars: {},
     mode: 'full-live', status: 'done', startedAt: t(1),
     steps: {
       ask: { state: 'green', writes: [], human: { question: { question: 'Publish the SECRET-DRAFT?', options: [] }, askedAt: t(2), answeredAt, answer: { picks: [pick], pick, other: 'looks fine', by } } },

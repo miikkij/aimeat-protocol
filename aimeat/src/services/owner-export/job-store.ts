@@ -26,6 +26,7 @@
  *   signed checksum. The list moves to the next job of the slot, so it outlives the file, and the
  *   signed record it names still verifies after the file is gone.
  * @version-history
+ *   2026-12-23 — ApprovalsExportResult.workflow_answers_from (coherence review of portion 39, C6).
  *   2026-12-23 — claimExportJob takes the id of the job it may replace.
  *   2026-12-14 — ExportJob.turns and toBack: a job that yields the node's export slot at its time limit
  *     goes to the end of the queue (runner.ts; decision of 2026-12-14).
@@ -90,6 +91,8 @@ export interface ApprovalsExportResult {
   next_to?: string;
   /** Sources that were read back to a time and no further (their read bound); rows older than that are not in the export. */
   read_stopped?: Array<{ source: string; reached: string }>;
+  /** The workflow answers are complete from this time; older ones may be missing, because their runs are gone. */
+  workflow_answers_from?: string;
   /** The oldest and the newest row's time, when there is a row. */
   oldest?: string;
   newest?: string;
